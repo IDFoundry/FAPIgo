@@ -169,8 +169,8 @@ func (d *DB) sweepBatch(ctx context.Context, name, query string, args []any) (in
 }
 
 // tableSchema is the name of the Postgres schema that d's table name
-// resolves to on q's connection, as the statements of d's that name it
-// unqualified do: the first schema on the search_path holding it.
+// resolves to on q's connection, using the same qualified or unqualified
+// name as the batch it protects.
 func (d *DB) tableSchema(ctx context.Context, q querier, name string) (string, error) {
 	var schema string
 	err := q.QueryRowContext(ctx, d.q("SELECT n.nspname FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace WHERE c.oid = '{"+name+"}'::regclass")).Scan(&schema)

@@ -212,6 +212,9 @@ jobs:
       # Its coverage profile goes to the test job, for SonarQube and
       # Codecov: only the profile, a data file, so the drivers' code
       # never runs in a job holding those tokens.
+      - name: Tenant isolation through PgBouncer (PostgreSQL 17 and 18)
+        run: ../.github/scripts/test-sqlstore-tenant-pools.sh
+
       - name: go test (race, SQLite and PostgreSQL)
         run: go test -race -coverprofile=coverage.out ./...
 

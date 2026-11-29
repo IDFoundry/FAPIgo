@@ -92,6 +92,12 @@ func (d *DB) statements(m migration) []string {
 	var out []string
 	for _, stmt := range strings.Split(text, ";") {
 		if stmt = strings.TrimSpace(stmt); stmt != "" {
+			// PostgreSQL places an index in its table's schema and requires
+			// the index name itself to be unqualified.
+			if index, ok := strings.CutPrefix(stmt, "CREATE INDEX {"); ok {
+				name, rest, _ := strings.Cut(index, "}")
+				stmt = "CREATE INDEX " + d.prefix + name + rest
+			}
 			out = append(out, d.q(stmt))
 		}
 	}
@@ -224,7 +230,8 @@ func (d *DB) apply(ctx context.Context, q querier, m migration) error {
 // lockMigration takes, for the rest of q's transaction, the Postgres
 // advisory locks that serialize Migrates of d's tables: a shared hold
 // of legacyMigrationLockKey(d.prefix), then migrationLockKey for the
-// schema they are created in. That schema is current_schema(), the
+// schema they are created in. With Options.Schema set, the qualified CREATE TABLE uses that schema.
+// Otherwise it is current_schema(), the
 // first schema on the search_path that exists: where Migrate's
 // unqualified CREATE TABLE IF NOT EXISTS creates them, and checks for
 // them (it doesn't look further along the path) — read on q, before any
@@ -244,7 +251,7 @@ func (d *DB) apply(ctx context.Context, q querier, m migration) error {
 // none of these deadlocks.
 func (d *DB) lockMigration(ctx context.Context, q querier) error {
 	var schema string
-	if err := q.QueryRowContext(ctx, "SELECT COALESCE(current_schema(), '') FROM pg_advisory_xact_lock_shared($1)", legacyMigrationLockKey(d.prefix)).Scan(&schema); err != nil {
+	if err := q.QueryRowContext(ctx, "SELECT COALESCE(NULLIF($2::text, ''), pg_catalog.current_schema()::text, '') FROM pg_catalog.pg_advisory_xact_lock_shared($1)", legacyMigrationLockKey(d.prefix), d.schema).Scan(&schema); err != nil {
 		return err
 	}
 	_, err := q.ExecContext(ctx, "SELECT pg_advisory_xact_lock($1)", migrationLockKey(schema, d.prefix))

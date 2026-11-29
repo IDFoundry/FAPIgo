@@ -59,6 +59,14 @@ type Options struct {
 	// means "fapigo_".
 	TablePrefix string
 
+	// Schema names an existing PostgreSQL schema for all of this DB's
+	// tables, including migration and maintenance operations. Set it on
+	// every handle for a schema-based tenant. Empty preserves lookup by
+	// search_path. SQLite requires it to be empty. Use lower-case ASCII
+	// letters, digits or underscores, starting with a letter, at most
+	// 63 bytes. PostgreSQL system schema names are reserved.
+	Schema string
+
 	// SQLiteBusyTimeout is how long a SQLite write waits for another
 	// connection's write lock before failing. Zero means 10 seconds.
 	// Ignored for Postgres. It applies to this package's writes only,
@@ -130,6 +138,7 @@ type DB struct {
 	db      *sql.DB
 	dialect Dialect
 	prefix  string
+	schema  string
 	busy    time.Duration
 
 	// sqliteWrites serializes this DB's own SQLite write transactions,
@@ -162,7 +171,10 @@ type DB struct {
 
 const defaultTablePrefix = "fapigo_"
 
-var tablePrefixPattern = regexp.MustCompile(`^[a-z][a-z0-9_]{0,31}$`)
+var (
+	tablePrefixPattern = regexp.MustCompile(`^[a-z][a-z0-9_]{0,31}$`)
+	schemaPattern      = regexp.MustCompile(`^[a-z][a-z0-9_]{0,62}$`)
+)
 
 // New returns a DB using db, a database of dialect. It doesn't touch the
 // database: run Migrate, from a deployment step or at startup, before
@@ -181,6 +193,14 @@ func New(db *sql.DB, dialect Dialect, opts Options) (*DB, error) {
 	if !tablePrefixPattern.MatchString(prefix) {
 		return nil, fmt.Errorf("sqlstore: table prefix %q must be lower-case letters, digits and underscores, starting with a letter, at most 32 characters", prefix)
 	}
+	if opts.Schema != "" {
+		if dialect != Postgres {
+			return nil, errors.New("sqlstore: Schema requires PostgreSQL")
+		}
+		if !schemaPattern.MatchString(opts.Schema) || strings.HasPrefix(opts.Schema, "pg_") || opts.Schema == "information_schema" {
+			return nil, fmt.Errorf("sqlstore: invalid PostgreSQL schema %q: use a non-system identifier of up to 63 lower-case letters, digits and underscores, starting with a letter", opts.Schema)
+		}
+	}
 	busy := opts.SQLiteBusyTimeout
 	if busy < 0 {
 		return nil, errors.New("sqlstore: negative SQLiteBusyTimeout")
@@ -197,7 +217,7 @@ func New(db *sql.DB, dialect Dialect, opts Options) (*DB, error) {
 	if opts.ClientCacheTTL > MaxClientCacheTTL {
 		return nil, fmt.Errorf("sqlstore: ClientCacheTTL %v is over %v: a client removed or rekeyed through another instance would go on authenticating here that long", opts.ClientCacheTTL, MaxClientCacheTTL)
 	}
-	d := &DB{db: db, dialect: dialect, prefix: prefix, busy: busy, sealer: opts.Sealer, readUnsealed: opts.ReadUnsealed, sqliteWrites: make(chan struct{}, 1)}
+	d := &DB{db: db, dialect: dialect, prefix: prefix, schema: opts.Schema, busy: busy, sealer: opts.Sealer, readUnsealed: opts.ReadUnsealed, sqliteWrites: make(chan struct{}, 1)}
 	d.clients.ttl = opts.ClientCacheTTL
 	d.nonces = &NonceStore{d}
 	return d, nil
@@ -238,7 +258,8 @@ type querier interface {
 }
 
 // q turns template into the dialect's query: each {name} becomes the
-// prefixed table name, and each ? a Postgres $n placeholder.
+// prefixed table name, qualified when Schema is set, and each ? a
+// Postgres $n placeholder.
 func (d *DB) q(template string) string {
 	if v, ok := d.queries.Load(template); ok {
 		return v.(string)
@@ -249,6 +270,11 @@ func (d *DB) q(template string) string {
 		switch c := template[i]; {
 		case c == '{':
 			end := strings.IndexByte(template[i:], '}')
+			if d.schema != "" {
+				b.WriteByte('"')
+				b.WriteString(d.schema)
+				b.WriteString(`".`)
+			}
 			b.WriteString(d.prefix)
 			b.WriteString(template[i+1 : i+end])
 			i += end

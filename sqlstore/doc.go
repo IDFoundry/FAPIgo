@@ -307,6 +307,13 @@
 // RevokeRefreshToken deletes a tombstone as it deletes a token, so a
 // revocation made by a v0.9 instance has v0.9's guarantee only.
 //
+// # PostgreSQL schema selection
+//
+// Options.Schema binds each PostgreSQL table reference to one existing
+// schema, including migrations, sweeping and sealing. Use the same schema
+// on all handles meant to share tables. An empty Schema retains search_path
+// lookup. Schema does not modify sealing keys, additional data or privileges.
+//
 // # Sealing
 //
 // Options.Sealer seals every record blob the stores write with an AEAD

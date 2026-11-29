@@ -303,6 +303,16 @@ between instances: use SQLite there.
   migrates implicitly. `Options.TablePrefix` (default `fapigo_`)
   prefixes every table, so these tables can share a database, and a
   `*sql.DB`, with OID4VCgo's sqlstore (`oid4vc_`).
+- **PostgreSQL tenant schema.** Set `Options.Schema` on every FAPIgo store
+  handle for the tenant, including Authorization Server and resource server
+  handles sharing the tenant's tables. For example, pass
+  `sqlstore.Options{Schema: "tenant_a", Sealer: sealer}` to `New`.
+  This qualifies table names for reads, writes, migrations and maintenance
+  regardless of the connection's search path. Provision the schema and grant
+  the database role the required privileges first. Existing tables, prefixes,
+  keys and sealed records can be used in place. Empty `Schema` retains the
+  previous lookup rules. Other libraries sharing the pool need their own
+  tenant isolation.
 - **Sweeping**: stores never delete expired rows. Call
   `db.Sweep(ctx, time.Now())` every few minutes. CIBA requests are kept
   an hour past their expiry, so a late poll gets `expired_token`;

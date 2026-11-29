@@ -213,6 +213,22 @@ For a deployment keeping its stores in the
   time, or the tables grow without bound. A CIBA request is kept
   `BackchannelExpiredRetention` (an hour) past its expiry, so a late
   poll is told `expired_token`.
+- [ ] **Isolate pooled PostgreSQL tenants.** For schema-based tenancy, give
+  each tenant a backend role whose default `search_path` selects its schema,
+  with a separate PgBouncer pool for each database and backend role, or use
+  a database per tenant. Check the pooler's actual backend roles. Selecting
+  schemas through DSN `search_path` or `options` on a shared transaction pool
+  can misroute records on PostgreSQL 13–17. Apply database or role isolation
+  on PostgreSQL 18 too. Run `Migrate` and `SealRecords` directly against the
+  intended tenant. Use distinct sealing keys or table prefixes across tenants.
+- [ ] **Recover from a previously shared schema-selection pool.** Stop the
+  affected traffic, preserve the database and incident records, and correct
+  routing for the Authorization Server and its resource servers. Reconcile
+  grants, affected token and grant revocations, and client registrations
+  against independent records for each issuer. Reapply revocations for the
+  affected interval using isolated connections and verify the result from
+  each resource server before resuming. Fixing routing alone cannot restore
+  a revocation previously written into the wrong schema.
 - [ ] **One `TablePrefix` per role and tenant:** the authorization
   server and the resource servers reading its opaque access tokens or
   revocations share the server's prefix (and `Sealer`); a resource

@@ -545,7 +545,7 @@
 // and every read a consume makes inside its write, already runs on the
 // database the writes go to. PgBouncer in transaction mode (see
 // Performance and scaling) sends each transaction to the one database
-// it pools, so it's fine. A SQLite file has no replicas.
+// it pools. Keep tenant pools isolated as described under Performance and scaling. A SQLite file has no replicas.
 //
 // # Clients
 //
@@ -768,8 +768,15 @@
 // Many instances, or many processes with a pool each (resource servers
 // too), can exceed max_connections however each is sized: put PgBouncer
 // in front in transaction mode. Every operation here that runs more
-// than one statement is one transaction (Migrate's advisory lock is a
-// transaction's too), so transaction pooling keeps their guarantees.
+// than one statement is one transaction. If tenants have separate schemas,
+// each needs its own backend login role with that schema as its default
+// search_path, or its own database. PgBouncer must keep a separate pool
+// per (database, backend role). A forced shared backend user defeats
+// role isolation. On PostgreSQL 13–17, selecting a tenant schema through
+// the client's DSN search_path or options on a shared transaction pool
+// can direct an ordinary read or write to another tenant. Use separate
+// roles or databases on PostgreSQL 18 as well. Run Migrate and SealRecords
+// over direct tenant connections. See the production checklist for recovery.
 // pgx's default prepares and caches named statements per connection,
 // which transaction pooling breaks; set default_query_exec_mode in the
 // DSN to exec, or cache_describe, neither of which names statements:
@@ -783,8 +790,7 @@
 // kept its name taken. (statement_cache_capacity sizes only the default
 // mode's cache.) PgBouncer refuses startup parameters it doesn't track,
 // so set default_transaction_isolation and the like on the role or
-// database, not in the DSN, and add search_path, if the DSN sets it, to
-// track_extra_parameters.
+// database. Parameter tracking is insufficient for tenant isolation.
 //
 // A login writes roughly 70 KB of WAL (45 KB for its pushed request and
 // authorization, 27 KB for the code exchange, measured with the stores'

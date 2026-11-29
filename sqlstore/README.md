@@ -295,8 +295,7 @@ between instances: use SQLite there.
   per-user caps), a reused authorization code read as unknown (so its
   tokens aren't revoked), a pairwise subject just forgotten still
   resolve, or a forgotten user get their old pairwise subject back, and
-  a removed or rekeyed client still be served. PgBouncer in transaction
-  mode is fine. See the package documentation's "Reading from the
+  a removed or rekeyed client still be served. With PgBouncer, also apply the tenant isolation below. See the package documentation's "Reading from the
   primary" section.
 - **Migrations** are embedded and versioned. `Migrate` applies the
   missing ones and is safe to run from several processes at once; nothing
@@ -403,8 +402,12 @@ and measure your own deployment.
   `MaxOpenConns` × instances (plus headroom) below `max_connections`. A
   modest pool is enough: busy connections ≈ requests/s × round trips ×
   round-trip time.
-- **PgBouncer** in transaction mode works: every multi-statement
-  operation is one transaction. Set `default_query_exec_mode=exec` (or
+- **PgBouncer and tenants.** Isolate schema-based tenants by backend login
+  role (with a fixed default `search_path`) or by database. Each tenant must
+  have its own PgBouncer (database, backend role) pool. A client DSN setting
+  on a shared pool can route revocation and replay records to the wrong tenant.
+  Run migrations and record sealing over direct connections to the tenant.
+  See the [production checklist](../docs/PRODUCTION_CHECKLIST.md). Set `default_query_exec_mode=exec` (or
   `cache_describe`) in the pgx DSN, since pgx's default named prepared
   statements don't survive transaction pooling, and set
   `default_transaction_isolation` and similar on the role, not the DSN.

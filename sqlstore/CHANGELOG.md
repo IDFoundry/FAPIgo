@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.13.1](https://github.com/IDFoundry/FAPIgo/compare/sqlstore/v0.13.0...sqlstore/v0.13.1) (2026-11-29)
+
+
+### Bug Fixes
+
+* **sqlstore:** bind PostgreSQL table access to the configured tenant schema ([0987a82](https://github.com/IDFoundry/FAPIgo/commit/0987a822e21ca191b6ad6be5560f3734ec9ed656))
+
 ## [0.13.0](https://github.com/IDFoundry/FAPIgo/compare/sqlstore/v0.12.0...sqlstore/v0.13.0) (2026-11-26)
 
 

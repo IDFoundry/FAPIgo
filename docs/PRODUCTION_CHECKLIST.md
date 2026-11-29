@@ -213,6 +213,38 @@ For a deployment keeping its stores in the
   time, or the tables grow without bound. A CIBA request is kept
   `BackchannelExpiredRetention` (an hour) past its expiry, so a late
   poll is told `expired_token`.
+- [ ] **Isolate pooled PostgreSQL tenants.** For schema-based tenancy, give
+  each tenant a backend role whose default `search_path` selects its schema,
+  with a separate PgBouncer pool for each database and backend role, or use
+  a database per tenant. Check the pooler's actual backend roles. Selecting
+  schemas through DSN `search_path` or `options` on a shared transaction pool
+  can misroute records on PostgreSQL 13–17. Apply database or role isolation
+  on PostgreSQL 18 too. Run `Migrate` and `SealRecords` directly against the
+  intended tenant. Use distinct sealing keys or table prefixes across tenants.
+- [ ] **Verify the pool cutover before restoring traffic.** Remove tenant
+  `search_path` overrides from client DSNs, including those passed in
+  `options`. PostgreSQL applies a login role's new default to fresh
+  backend sessions. If reusing a login, stop affected application traffic
+  and drain the old sessions after changing its default. In PgBouncer,
+  `PAUSE` the affected database, wait for the command to finish, then
+  `RESUME` with application traffic still stopped. Through each tenant's
+  Authorization Server and resource server pools, check that
+  `SELECT current_database(), session_user, current_schema()` returns the
+  expected database, backend login and schema.
+- [ ] **Recover from a previously shared schema-selection pool.** Stop the
+  affected traffic, preserve the database and incident records, and correct
+  routing for the Authorization Server and its resource servers. For each
+  issuer, compare successful token issuances during the exposure window
+  with independent records of the grants and client registrations valid
+  there at the time. Include tokens issued under another tenant's client
+  registration, even if nobody requested revocation. Through isolated
+  connections, reapply missed revocations and revoke improperly issued
+  grants and their refresh tokens. Use the issuing server's
+  `RevokeGrant` for a known grant ID. For access tokens outside that
+  grant's coverage, deny them at each resource server or keep the affected
+  access blocked until they expire. Before restoring access, verify that
+  the Authorization Server refuses affected refresh tokens and that each
+  resource server refuses the affected access tokens.
 - [ ] **One `TablePrefix` per role and tenant:** the authorization
   server and the resource servers reading its opaque access tokens or
   revocations share the server's prefix (and `Sealer`); a resource

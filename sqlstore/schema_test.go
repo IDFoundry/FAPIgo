@@ -1,6 +1,7 @@
 package sqlstore_test
 
 import (
+	"bytes"
 	"database/sql"
 	"errors"
 	"os"
@@ -51,20 +52,13 @@ func TestPostgresConfiguredSchema(t *testing.T) {
 func checkTenantSchemas(t *testing.T, pool *sql.DB) {
 	t.Helper()
 	ctx := t.Context()
-	prefix := newPlace(t, sqlstore.Postgres).prefix
-	store := func(schema string, connections *sql.DB) *sqlstore.DB {
-		t.Helper()
-		d, err := sqlstore.New(connections, sqlstore.Postgres, sqlstore.Options{Schema: schema, TablePrefix: prefix})
-		if err != nil {
-			t.Fatal(err)
-		}
-		return d
-	}
+	p := newPlace(t, sqlstore.Postgres)
 	// Both handles share a pool, prefix and login. Confirm their physical
 	// tables using independent direct connections to each tenant schema.
 	schemaA, directA := otherSchemaPool(t)
 	schemaB, directB := otherSchemaPool(t)
-	a, b := store(schemaA, pool), store(schemaB, pool)
+	a := p.handleWith(pool, sqlstore.Options{Schema: schemaA})
+	b := p.handleWith(pool, sqlstore.Options{Schema: schemaB})
 	for _, d := range []*sqlstore.DB{a, b} {
 		if err := d.Migrate(ctx); err != nil {
 			t.Fatal(err)
@@ -74,11 +68,37 @@ func checkTenantSchemas(t *testing.T, pool *sql.DB) {
 		}
 	}
 	t.Run("migration lock", func(t *testing.T) {
-		holdLock(t, sqlstore.MigrationLockKeyOf(schemaA, prefix), false)
+		holdLock(t, sqlstore.MigrationLockKeyOf(schemaA, p.prefix), false)
 		migrateCompletes(t, b)
 		migrateWaits(t, a)
 	})
-	legacyA, legacyB := store("", directA), store("", directB)
+	legacyA, legacyB := p.handle(directA), p.handle(directB)
+	t.Run("SealRecords", func(t *testing.T) {
+		// Both schemas hold the same kinds of unsealed records, including
+		// matching row keys. Only A is being migrated.
+		writeOneOfEach(t, legacyA)
+		writeOneOfEach(t, legacyB)
+		hashA := createRefreshToken(t, legacyA, "client-a")
+		createRefreshToken(t, legacyB, "client-b")
+		sealer := testSealer(t)
+		migratingA := p.handleWith(pool, sqlstore.Options{Schema: schemaA, Sealer: sealer, ReadUnsealed: true})
+		if n, err := migratingA.SealRecords(t.Context()); err != nil || n != 8 {
+			t.Fatalf("SealRecords for A = %d, %v, want 8, nil", n, err)
+		}
+
+		// Read the physical schemas directly. A requires a sealed record
+		// on every read, while B still opens its original plaintext.
+		sealedA := p.handleWith(directA, sqlstore.Options{Sealer: sealer})
+		checkOneOfEach(t, sealedA)
+		got, err := sealedA.Grants().RedeemRefreshToken(t.Context(), storage.RefreshTokenRedemption{TokenHash: hashA})
+		if err != nil || !bytes.Equal(got.Grant, secretGrant) {
+			t.Fatalf("read A's sealed refresh token: grant = %s, err = %v", got.Grant, err)
+		}
+		checkOneOfEach(t, legacyB)
+		if got := rawColumn(t, p, directB, "refresh_tokens", "record", "client-b"); !bytes.Equal(got, secretGrant) {
+			t.Fatal("SealRecords for A changed B's refresh token record")
+		}
+	})
 	until := time.Now().Add(time.Hour)
 	if err := a.Revocation().Revoke(ctx, "grant", until); err != nil {
 		t.Fatal(err)
@@ -113,7 +133,7 @@ func checkTenantSchemas(t *testing.T, pool *sql.DB) {
 	}
 	check(legacyA, false)
 	check(legacyB, true)
-	missing := store("absent_"+randomHex(6), pool)
+	missing := p.handleWith(pool, sqlstore.Options{Schema: "absent_" + randomHex(6)})
 	if err := missing.CheckSchema(ctx); err == nil {
 		t.Fatal("CheckSchema succeeded for an absent schema")
 	}

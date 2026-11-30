@@ -193,13 +193,8 @@ func New(db *sql.DB, dialect Dialect, opts Options) (*DB, error) {
 	if !tablePrefixPattern.MatchString(prefix) {
 		return nil, fmt.Errorf("sqlstore: table prefix %q must be lower-case letters, digits and underscores, starting with a letter, at most 32 characters", prefix)
 	}
-	if opts.Schema != "" {
-		if dialect != Postgres {
-			return nil, errors.New("sqlstore: Schema requires PostgreSQL")
-		}
-		if !schemaPattern.MatchString(opts.Schema) || strings.HasPrefix(opts.Schema, "pg_") || opts.Schema == "information_schema" {
-			return nil, fmt.Errorf("sqlstore: invalid PostgreSQL schema %q: use a non-system identifier of up to 63 lower-case letters, digits and underscores, starting with a letter", opts.Schema)
-		}
+	if err := validateSchema(dialect, opts.Schema); err != nil {
+		return nil, err
 	}
 	busy := opts.SQLiteBusyTimeout
 	if busy < 0 {
@@ -221,6 +216,20 @@ func New(db *sql.DB, dialect Dialect, opts Options) (*DB, error) {
 	d.clients.ttl = opts.ClientCacheTTL
 	d.nonces = &NonceStore{d}
 	return d, nil
+}
+
+// validateSchema checks the optional schema used to qualify table names.
+func validateSchema(dialect Dialect, schema string) error {
+	if schema == "" {
+		return nil
+	}
+	if dialect != Postgres {
+		return errors.New("sqlstore: Schema requires PostgreSQL")
+	}
+	if !schemaPattern.MatchString(schema) || strings.HasPrefix(schema, "pg_") || schema == "information_schema" {
+		return fmt.Errorf("sqlstore: invalid PostgreSQL schema %q: use a non-system identifier of up to 63 lower-case letters, digits and underscores, starting with a letter", schema)
+	}
+	return nil
 }
 
 // MaxClientCacheTTL is the longest Options.ClientCacheTTL New accepts:

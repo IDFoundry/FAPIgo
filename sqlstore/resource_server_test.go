@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/idfoundry/fapigo/resource"
 	"github.com/idfoundry/fapigo/sqlstore"
 	"github.com/idfoundry/fapigo/storage"
 )
@@ -27,15 +28,16 @@ func TestResourceServerStores(t *testing.T) {
 		rs, err := sqlstore.ResourceServer(serverDB, ownDB)
 		must(t, err)
 		expires := time.Now().Add(time.Hour)
-		must(t, serverDB.Revocation().Revoke(ctx, "grant:g1", expires))
-		wantRevoked(t, "the resource server's Revocation", rs.Revocation, true)
-		wantRevoked(t, "the resource server's BatchingRevocation", rs.BatchingRevocation, true)
+		const grantKey = "grant:g1"
+		must(t, serverDB.Revocation().Revoke(ctx, grantKey, expires))
+		wantRevoked(t, "the resource server's Revocation", rs.Revocation, grantKey, true)
+		wantRevoked(t, "the resource server's BatchingRevocation", rs.BatchingRevocation, grantKey, true)
 		if batch, ok := rs.BatchingRevocation.(storage.RevocationBatchChecker); !ok {
 			t.Error("the resource server's BatchingRevocation isn't a storage.RevocationBatchChecker")
-		} else if revoked, err := batch.IsAnyRevoked(ctx, []string{"grant:g0", "grant:g1"}); err != nil || !revoked {
+		} else if revoked, err := batch.IsAnyRevoked(ctx, []string{"grant:g0", grantKey}); err != nil || !revoked {
 			t.Errorf("the resource server's BatchingRevocation: IsAnyRevoked(a grant the server revoked) = %v, %v, want true", revoked, err)
 		}
-		wantRevoked(t, "the resource server's own DB's Revocation", ownDB.Revocation(), false)
+		wantRevoked(t, "the resource server's own DB's Revocation", ownDB.Revocation(), grantKey, false)
 
 		hash := sha256.Sum256([]byte("opaque access token"))
 		must(t, serverDB.AccessTokens().CreateAccessToken(ctx, storage.NewAccessToken{TokenHash: hash, ClientID: "c", ExpiresAt: expires}))
@@ -59,14 +61,12 @@ func TestResourceServerStores(t *testing.T) {
 	})
 }
 
-// wantRevoked fails t unless checker reports grant g1 revoked as want.
-func wantRevoked(t *testing.T, what string, checker interface {
-	IsRevoked(context.Context, string) (bool, error)
-}, want bool) {
+// wantRevoked checks the revocation state of key through checker.
+func wantRevoked(t *testing.T, what string, checker resource.RevocationChecker, key string, want bool) {
 	t.Helper()
-	got, err := checker.IsRevoked(context.Background(), "grant:g1")
+	got, err := checker.IsRevoked(t.Context(), key)
 	if err != nil || got != want {
-		t.Errorf("%s: IsRevoked(a grant the server revoked) = %v, %v, want %v", what, got, err, want)
+		t.Errorf("%s: IsRevoked(%q) = %t, %v, want %t, nil", what, key, got, err, want)
 	}
 }
 

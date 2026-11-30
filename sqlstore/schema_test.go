@@ -99,24 +99,18 @@ func checkTenantSchemas(t *testing.T, pool *sql.DB) {
 			t.Fatal("SealRecords for A changed B's refresh token record")
 		}
 	})
+	const grantKey = "grant"
 	until := time.Now().Add(time.Hour)
-	if err := a.Revocation().Revoke(ctx, "grant", until); err != nil {
+	if err := a.Revocation().Revoke(ctx, grantKey, until); err != nil {
 		t.Fatal(err)
 	}
-	check := func(d *sqlstore.DB, want bool) {
-		t.Helper()
-		got, err := d.Revocation().IsRevoked(ctx, "grant")
-		if err != nil || got != want {
-			t.Fatalf("revocation = %t, %v; want %t", got, err, want)
-		}
-	}
-	check(legacyA, true)
-	check(legacyB, false)
-	check(b, false)
-	if err := legacyB.Revocation().Revoke(ctx, "grant", until); err != nil {
+	wantRevoked(t, "schema A (direct)", legacyA.Revocation(), grantKey, true)
+	wantRevoked(t, "schema B (direct)", legacyB.Revocation(), grantKey, false)
+	wantRevoked(t, "schema B (configured)", b.Revocation(), grantKey, false)
+	if err := legacyB.Revocation().Revoke(ctx, grantKey, until); err != nil {
 		t.Fatal(err)
 	}
-	check(b, true)
+	wantRevoked(t, "schema B (configured)", b.Revocation(), grantKey, true)
 	use := storage.ReplayUse{ExpiresAt: until}
 	for _, d := range []*sqlstore.DB{a, b} {
 		if err := d.Replay().UseOnce(ctx, use); err != nil {
@@ -131,8 +125,8 @@ func checkTenantSchemas(t *testing.T, pool *sql.DB) {
 	if _, err := a.Sweep(ctx, until.Add(time.Minute)); err != nil {
 		t.Fatal(err)
 	}
-	check(legacyA, false)
-	check(legacyB, true)
+	wantRevoked(t, "schema A (direct)", legacyA.Revocation(), grantKey, false)
+	wantRevoked(t, "schema B (direct)", legacyB.Revocation(), grantKey, true)
 	missing := p.handleWith(pool, sqlstore.Options{Schema: "absent_" + randomHex(6)})
 	if err := missing.CheckSchema(ctx); err == nil {
 		t.Fatal("CheckSchema succeeded for an absent schema")

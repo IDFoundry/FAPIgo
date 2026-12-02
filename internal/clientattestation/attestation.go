@@ -108,6 +108,9 @@ type VerifyPolicy struct {
 	// draft-08 removed it), must equal it exactly. Required.
 	ExpectedIssuer string
 
+	// RequireIssuer applies draft-07's mandatory iss claim.
+	RequireIssuer bool
+
 	// ExpectedSubject is the client_id being authenticated. The
 	// attestation's sub claim must equal it exactly.
 	ExpectedSubject string
@@ -205,7 +208,7 @@ func (a Attestation) Verify(pub crypto.PublicKey, policy VerifyPolicy) (Verified
 	// established by the key that verified the signature, which the
 	// caller resolved from the client's registration (or, for an "x5c"
 	// chain, bound to it), never from iss.
-	if c.Issuer != "" && c.Issuer != policy.ExpectedIssuer {
+	if (policy.RequireIssuer || c.Issuer != "") && c.Issuer != policy.ExpectedIssuer {
 		return VerifiedAttestation{}, ErrIssuerMismatch
 	}
 	if c.Subject != policy.ExpectedSubject {

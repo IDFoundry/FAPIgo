@@ -12,6 +12,7 @@ import (
 	"github.com/idfoundry/fapigo/internal/depcheck"
 	"github.com/idfoundry/fapigo/internal/nofollow"
 	"github.com/idfoundry/fapigo/internal/querystring"
+	"github.com/idfoundry/fapigo/internal/validation"
 	"github.com/idfoundry/fapigo/keys"
 	"github.com/idfoundry/fapigo/storage"
 )
@@ -842,10 +843,8 @@ func checkScopeTokens(scope []string) *Error {
 		if s == "" {
 			return newError(ErrorInvalidRequest, "a Scope element is empty", nil)
 		}
-		for i := 0; i < len(s); i++ {
-			if c := s[i]; c < 0x21 || c > 0x7e || c == '"' || c == '\\' {
-				return newError(ErrorInvalidRequest, fmt.Sprintf("Scope element %q isn't one scope-token (RFC 6749 §3.3): pass each scope as its own element", s), nil)
-			}
+		if !validation.ScopeToken(s) {
+			return newError(ErrorInvalidRequest, fmt.Sprintf("Scope element %q isn't one scope-token (RFC 6749 §3.3): pass each scope as its own element", s), nil)
 		}
 	}
 	return nil

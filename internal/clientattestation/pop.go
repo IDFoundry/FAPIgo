@@ -61,6 +61,9 @@ type PoPVerifyPolicy struct {
 	// Required.
 	ClientID string
 
+	// RequireIssuer applies draft-07's mandatory iss claim.
+	RequireIssuer bool
+
 	// ExpectedAudience is this authorization server's own RFC 8414
 	// issuer identifier (draft-12 §5.1, §7.2 rule 7) — a single value,
 	// unlike clientassertion.VerifyPolicy.ExpectedAudiences, since the
@@ -144,7 +147,7 @@ func (p PoP) Verify(ctx context.Context, confirmationJWK []byte, policy PoPVerif
 	}
 	c := p.claims
 
-	if c.Issuer != "" && c.Issuer != policy.ClientID {
+	if (policy.RequireIssuer || c.Issuer != "") && c.Issuer != policy.ClientID {
 		return VerifiedPoP{}, ErrIssuerMismatch
 	}
 	if string(c.Audience) != policy.ExpectedAudience {

@@ -84,6 +84,7 @@ func (s *Server) authenticateClientViaAttestation(ctx context.Context, formClien
 
 	verifiedPoP, err := parsedPoP.Verify(ctx, verifiedAttestation.ConfirmationJWK, clientattestation.PoPVerifyPolicy{
 		ClientID:         client.ID().String(),
+		RequireIssuer:    s.cfg.RequireClientAttestationIssuers,
 		ExpectedAudience: s.cfg.Issuer.String(),
 		Now:              s.deps.Clock.Now(),
 		MaxAge:           s.cfg.Limits.MaxClientAttestationPoPAge,
@@ -122,6 +123,7 @@ func (s *Server) verifyClientAttestation(ctx context.Context, client storage.Reg
 		return clientattestation.VerifiedAttestation{}, attesterSigner{}, newError(ErrorInvalidClient, 401, "no matching attester key", err)
 	}
 	verified, err := attestation.Verify(signer.key, clientattestation.VerifyPolicy{
+		RequireIssuer:   s.cfg.RequireClientAttestationIssuers,
 		ExpectedIssuer:  client.ExpectedAttesterIssuer(),
 		ExpectedSubject: client.ID().String(),
 		Algorithm:       client.ClientAttestationAlgorithm(),

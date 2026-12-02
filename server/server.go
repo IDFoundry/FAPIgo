@@ -305,6 +305,9 @@ func validateCIBAAlgorithms(cfg Config, cibaEnabled bool) error {
 
 func validateAttestationAlgorithms(cfg Config) error {
 	if !cfg.AttestationBasedClientAuthentication {
+		if cfg.RequireClientAttestationIssuers {
+			return errors.New("server: requiring client attestation issuers requires attestation-based client authentication")
+		}
 		return nil
 	}
 	if len(cfg.Algorithms.ClientAttestation) == 0 {

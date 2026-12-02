@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.89.0](https://github.com/IDFoundry/FAPIgo/compare/v0.88.1...v0.89.0) (2026-12-02)
+
+
+### Features
+
+* **server:** support credential issuance scope and attestation issuer policies ([0f4d446](https://github.com/IDFoundry/FAPIgo/commit/0f4d4462f3983dbdc56e854a96d685709bf40220))
+
+
+### Bug Fixes
+
+* address FAPIgo findings from the credential integration audit ([2b41b44](https://github.com/IDFoundry/FAPIgo/commit/2b41b445054609466dc18b506988a1140169eced))
+* **fapihttp:** suppress the default User-Agent on outbound requests ([8374e1b](https://github.com/IDFoundry/FAPIgo/commit/8374e1b37ca461617e602365745b1fac0fb4956f))
+* **server:** check certificate signature algorithms before verification ([c9be2b4](https://github.com/IDFoundry/FAPIgo/commit/c9be2b481c4baa9f94ce3a41948043f3af82b810))
+* use module-generated AES-GCM nonces for sealed state and JWE ([5bd139c](https://github.com/IDFoundry/FAPIgo/commit/5bd139c9ef07893e03ae887278e4196e7edb45b1))
+
 ## [0.88.1](https://github.com/IDFoundry/FAPIgo/compare/v0.88.0...v0.88.1) (2026-11-27)
 
 

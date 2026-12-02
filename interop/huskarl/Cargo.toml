@@ -12,7 +12,7 @@ publish = false
 [dependencies]
 bytes = "=1.12.2"
 http = "=1.5.0"
-huskarl = "=0.11.10"
+huskarl = "=0.11.11"
 huskarl-crypto-native = "=0.11.4"
 huskarl-reqwest = { version = "=0.9.4", features = ["rustls-tls"] }
 # TLS trust (the run's test CA) and the consent-form requests.

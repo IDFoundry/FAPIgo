@@ -113,17 +113,18 @@ func checkAgainstCRLs(cert, issuer *x509.Certificate, lists []*x509.RevocationLi
 type crlVerdict int
 
 const (
-	crlUsable       crlVerdict = iota
-	crlOtherIssuer             // nil, or names another issuer
-	crlOutOfDate               // not yet valid, expired, or without a nextUpdate
-	crlUnreadable              // incomplete, or marks critical an extension this type can't process
-	crlBadSignature            // names issuer, but issuer didn't sign it
+	crlUsable               crlVerdict = iota
+	crlOtherIssuer                     // nil, or names another issuer
+	crlOutOfDate                       // not yet valid, expired, or without a nextUpdate
+	crlUnreadable                      // incomplete, or marks critical an extension this type can't process
+	crlBadSignature                    // names issuer, but issuer didn't sign it
+	crlUnsupportedSignature            // uses a signature algorithm we cannot verify
 )
 
 // crlSkips counts the lists naming an issuer that were skipped, by why.
 type crlSkips struct {
-	usable                              bool
-	outOfDate, unreadable, badSignature int
+	usable                                                    bool
+	outOfDate, unreadable, badSignature, unsupportedSignature int
 }
 
 func (s *crlSkips) count(v crlVerdict) {
@@ -134,6 +135,8 @@ func (s *crlSkips) count(v crlVerdict) {
 		s.unreadable++
 	case crlBadSignature:
 		s.badSignature++
+	case crlUnsupportedSignature:
+		s.unsupportedSignature++
 	}
 }
 
@@ -148,6 +151,7 @@ func (s crlSkips) describe(issuer *x509.Certificate) string {
 		{s.outOfDate, "not current"},
 		{s.unreadable, "unreadable (incomplete, or a critical extension it can't process)"},
 		{s.badSignature, "not signed by the issuer"},
+		{s.unsupportedSignature, "using an unsupported signature algorithm"},
 	} {
 		if r.n > 0 {
 			reasons = append(reasons, fmt.Sprintf("%d %s", r.n, r.what))
@@ -173,10 +177,26 @@ func crlVerdictFor(list *x509.RevocationList, issuer *x509.Certificate, check Cl
 	if !crlExtensionsReadable(list.Extensions) || !crlEntryExtensionsReadable(list.RevokedCertificateEntries) {
 		return crlUnreadable
 	}
+	if !supportedCertificateSignature(list.SignatureAlgorithm) {
+		return crlUnsupportedSignature
+	}
 	if list.CheckSignatureFrom(issuer) != nil {
 		return crlBadSignature
 	}
 	return crlUsable
+}
+
+// supportedCertificateSignature accepts the modern signature algorithms Go
+// verifies for certificates and CRLs. Check before asking x509 to hash input.
+func supportedCertificateSignature(alg x509.SignatureAlgorithm) bool {
+	switch alg {
+	case x509.SHA256WithRSA, x509.SHA384WithRSA, x509.SHA512WithRSA,
+		x509.SHA256WithRSAPSS, x509.SHA384WithRSAPSS, x509.SHA512WithRSAPSS,
+		x509.ECDSAWithSHA256, x509.ECDSAWithSHA384, x509.ECDSAWithSHA512, x509.PureEd25519:
+		return true
+	default:
+		return false
+	}
 }
 
 // crlExtensionsReadable reports whether a CRL with extensions is

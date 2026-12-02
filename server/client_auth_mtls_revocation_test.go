@@ -243,6 +243,8 @@ func TestClientCertificateCRLs(t *testing.T) {
 		return ca.crl(t, now.Add(-time.Minute), now.Add(time.Hour), extensions, revoked...)
 	}
 	deltaIndicator := []pkix.Extension{{Id: asn1.ObjectIdentifier{2, 5, 29, 27}, Critical: true, Value: []byte{0x02, 0x01, 0x01}}}
+	unsupported := current(nil)
+	unsupported.SignatureAlgorithm = x509.UnknownSignatureAlgorithm
 
 	cases := []struct {
 		name        string
@@ -254,6 +256,7 @@ func TestClientCertificateCRLs(t *testing.T) {
 		{name: "revoked", lists: []*x509.RevocationList{current(nil, cert)}, wantErr: "is revoked", wantRevoked: true},
 		{name: "revoked in one of several current lists", lists: []*x509.RevocationList{current(nil), current(nil, cert)}, wantErr: "is revoked", wantRevoked: true},
 		{name: "no list", wantErr: `no usable CRL from "CN=crl-ca": no list names it`},
+		{name: "unsupported signature", lists: []*x509.RevocationList{unsupported}, wantErr: "skipped as 1 using an unsupported signature algorithm"},
 		{name: "stale", lists: []*x509.RevocationList{ca.crl(t, now.Add(-2*time.Hour), now.Add(-time.Hour), nil)}, wantErr: "skipped as 1 not current"},
 		{name: "not yet valid", lists: []*x509.RevocationList{ca.crl(t, now.Add(time.Minute), now.Add(time.Hour), nil)}, wantErr: "skipped as 1 not current"},
 		{name: "signed by a same-named impostor", lists: []*x509.RevocationList{impostor.crl(t, now.Add(-time.Minute), now.Add(time.Hour), nil)}, wantErr: "skipped as 1 not signed by the issuer"},

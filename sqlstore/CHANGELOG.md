@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.14.0](https://github.com/IDFoundry/FAPIgo/compare/sqlstore/v0.13.1...sqlstore/v0.14.0) (2026-12-02)
+
+
+### Features
+
+* **sqlstore:** bind registrations to issuers and propagate sealer contexts ([60967dd](https://github.com/IDFoundry/FAPIgo/commit/60967dddd4e7dc7bf9d6d66074128dd80357ef1f))
+
+
+### Bug Fixes
+
+* address FAPIgo findings from the credential integration audit ([2b41b44](https://github.com/IDFoundry/FAPIgo/commit/2b41b445054609466dc18b506988a1140169eced))
+
 ## [0.13.1](https://github.com/IDFoundry/FAPIgo/compare/sqlstore/v0.13.0...sqlstore/v0.13.1) (2026-11-29)
 
 

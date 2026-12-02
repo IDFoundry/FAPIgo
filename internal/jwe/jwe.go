@@ -123,16 +123,20 @@ func checkCEKLength(enc fapi.ContentEncryptionAlgorithm, cek []byte) error {
 	return nil
 }
 
-// sealContent encrypts plaintext under cek and iv with enc, returning
-// ciphertext and its authentication tag as separate values.
-func sealContent(enc fapi.ContentEncryptionAlgorithm, cek, iv, plaintext, aad []byte) (ciphertext, tag []byte, err error) {
+// sealContent returns the IV, ciphertext and authentication tag as JWE segments.
+func sealContent(enc fapi.ContentEncryptionAlgorithm, cek, plaintext, aad []byte, random io.Reader) (iv, ciphertext, tag []byte, err error) {
 	switch enc {
 	case fapi.A256GCM:
-		return seal(cek, iv, plaintext, aad)
+		return sealGCM(cek, plaintext, aad)
 	case fapi.A256CBCHS512:
-		return sealCBCHMAC(cek, iv, plaintext, aad)
+		iv = make([]byte, cbcIVSize)
+		if _, err := io.ReadFull(random, iv); err != nil {
+			return nil, nil, nil, fmt.Errorf("jwe: generate iv: %w", err)
+		}
+		ciphertext, tag, err = sealCBCHMAC(cek, iv, plaintext, aad)
+		return iv, ciphertext, tag, err
 	default:
-		return nil, nil, fmt.Errorf("jwe: unsupported content encryption algorithm %v", enc)
+		return nil, nil, nil, fmt.Errorf("jwe: unsupported content encryption algorithm %v", enc)
 	}
 }
 
@@ -186,7 +190,7 @@ type EncryptRequest struct {
 	AgreementPartyUInfo []byte
 	AgreementPartyVInfo []byte
 
-	// Random is the source of randomness for the CEK, the IV, and (for
+	// Random is the source of randomness for the CEK, the CBC IV, and (for
 	// ECDHESA256KW) the ephemeral key pair. crypto/rand.Reader if nil.
 	Random io.Reader
 
@@ -229,15 +233,7 @@ func Encrypt(req EncryptRequest) (string, error) {
 	}
 	protected := base64.RawURLEncoding.EncodeToString(headerJSON)
 
-	ivLen, err := ivSizeFor(req.Encryption)
-	if err != nil {
-		return "", err
-	}
-	iv := make([]byte, ivLen)
-	if _, err := io.ReadFull(random, iv); err != nil {
-		return "", fmt.Errorf("jwe: generate iv: %w", err)
-	}
-	ciphertext, tag, err := sealContent(req.Encryption, cek, iv, req.Plaintext, []byte(protected))
+	iv, ciphertext, tag, err := sealContent(req.Encryption, cek, req.Plaintext, []byte(protected), random)
 	if err != nil {
 		return "", err
 	}
@@ -311,17 +307,15 @@ func wrapCEKECDHESA256KW(header Header, recipientKey any, cek []byte, random io.
 	return encryptedKey, ephemeral.PublicKey(), nil
 }
 
-// seal encrypts plaintext under cek with A256GCM, returning ciphertext
-// and its authentication tag as separate values — RFC 7516's compact
-// serialization carries them in separate components, unlike Go's
-// cipher.AEAD.Seal, which appends the tag to the ciphertext it returns.
-func seal(cek, iv, plaintext, aad []byte) (ciphertext, tag []byte, err error) {
+// sealGCM splits Go's nonce-prefixed output into the three RFC 7516 segments.
+func sealGCM(cek, plaintext, aad []byte) (iv, ciphertext, tag []byte, err error) {
 	gcm, err := newGCM(cek)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
-	sealed := gcm.Seal(nil, iv, plaintext, aad)
-	return sealed[:len(sealed)-gcm.Overhead()], sealed[len(sealed)-gcm.Overhead():], nil
+	sealed := gcm.Seal(nil, nil, plaintext, aad)
+	end := len(sealed) - gcmTagSize
+	return sealed[:gcmNonceSize], sealed[gcmNonceSize:end], sealed[end:], nil
 }
 
 func newGCM(cek []byte) (cipher.AEAD, error) {
@@ -329,7 +323,7 @@ func newGCM(cek []byte) (cipher.AEAD, error) {
 	if err != nil {
 		return nil, fmt.Errorf("jwe: a256gcm: %w", err)
 	}
-	gcm, err := cipher.NewGCM(block)
+	gcm, err := cipher.NewGCMWithRandomNonce(block)
 	if err != nil {
 		return nil, fmt.Errorf("jwe: a256gcm: %w", err)
 	}
@@ -574,8 +568,8 @@ func open(cek, iv, ciphertext, tag, aad []byte) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	sealed := slices.Concat(ciphertext, tag)
-	plaintext, err := gcm.Open(nil, iv, sealed, aad)
+	sealed := slices.Concat(iv, ciphertext, tag)
+	plaintext, err := gcm.Open(nil, nil, sealed, aad)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrDecryptionFailed, err)
 	}

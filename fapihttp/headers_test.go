@@ -20,6 +20,9 @@ func TestFetchAndPostSendAcceptLanguageAndReturnHeaders(t *testing.T) {
 	languages := map[string]string{}
 	var ts *httptest.Server
 	ts = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if _, present := r.Header["User-Agent"]; present {
+			t.Errorf("%s %s included User-Agent", r.Method, r.URL.Path)
+		}
 		mu.Lock()
 		languages[r.Method+" "+r.URL.Path] = r.Header.Get("Accept-Language")
 		mu.Unlock()

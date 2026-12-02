@@ -57,7 +57,9 @@
 // another's. That is a backstop, not a reason to share. A record written
 // before records carried an issuer (v0.58.0 for request, grant and CIBA
 // records, v0.61.0 for opaque access tokens) can't be told apart from
-// another issuer's, and is refused.
+// another issuer's, and is refused. Operator-provisioned client registrations
+// need their own issuer isolation. sqlstore.Options.ClientIssuer can bind
+// registrations and their signing and encryption keys to the expected issuer.
 //
 // An error from a store means what its method's contract says (unknown,
 // already used, refused). A store that couldn't answer at all — its

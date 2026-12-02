@@ -55,7 +55,7 @@ func (r *ClientRepository) config(ctx context.Context, op string, id fapi.Client
 		return nil, fmt.Errorf("sqlstore: %s: %w", op, notFound("client"))
 	}
 	var config []byte
-	err := r.d.queryRow(ctx, "SELECT config FROM {clients} WHERE client_id = ?", string(id)).Scan(&config)
+	err := r.d.queryRow(ctx, "SELECT config FROM {clients} WHERE client_id = ? AND issuer = ?", string(id), r.d.clientIssuer).Scan(&config)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		return nil, fmt.Errorf("sqlstore: %s: %w", op, notFound("client"))
@@ -113,7 +113,7 @@ func (r *ClientRepository) All(ctx context.Context) iter.Seq2[storage.Registered
 // rows reads every row of the clients table, in client_id order, and
 // any error that stopped it.
 func (r *ClientRepository) rows(ctx context.Context) ([]fapi.ClientID, [][]byte, error) {
-	rows, err := r.d.db.QueryContext(ctx, r.d.q("SELECT client_id, config FROM {clients} ORDER BY client_id")) // NOSONAR: go:S2077 — a constant query of this package's; q substitutes only the validated TablePrefix.
+	rows, err := r.d.db.QueryContext(ctx, r.d.q("SELECT client_id, config FROM {clients} WHERE issuer = ? ORDER BY client_id"), r.d.clientIssuer) // NOSONAR: go:S2077 — a constant query of this package's; q substitutes only the validated TablePrefix.
 	if err != nil {
 		return nil, nil, err
 	}
@@ -168,13 +168,21 @@ func (r *ClientRepository) PutWithKeys(ctx context.Context, cfg storage.Register
 	// Whether or not the write committed, which a failed COMMIT leaves
 	// unknown.
 	defer r.d.clients.invalidate(cfg.ID)
+	var written int64
 	err = r.d.writeOne(ctx, func(q querier) error {
-		_, err := q.ExecContext(ctx, r.d.q("INSERT INTO {clients} (client_id, config) VALUES (?, ?) ON CONFLICT (client_id) DO UPDATE SET config = excluded.config"),
-			string(cfg.ID), string(config))
+		res, err := q.ExecContext(ctx, r.d.q("INSERT INTO {clients} AS registered (client_id, config, issuer) VALUES (?, ?, ?) ON CONFLICT (client_id) DO UPDATE SET config = excluded.config WHERE registered.issuer = excluded.issuer"),
+			string(cfg.ID), string(config), r.d.clientIssuer)
+		if err != nil {
+			return err
+		}
+		written, err = res.RowsAffected()
 		return err
 	})
 	if err != nil {
 		return unavailable("put client", err)
+	}
+	if written == 0 {
+		return fmt.Errorf("%w: client ID belongs to a different issuer", ErrClientConfig)
 	}
 	return nil
 }
@@ -189,7 +197,7 @@ func (r *ClientRepository) Delete(ctx context.Context, id fapi.ClientID) (bool, 
 	defer r.d.clients.invalidate(id)
 	var n int64
 	err := r.d.writeOne(ctx, func(q querier) error {
-		res, err := q.ExecContext(ctx, r.d.q("DELETE FROM {clients} WHERE client_id = ?"), string(id))
+		res, err := q.ExecContext(ctx, r.d.q("DELETE FROM {clients} WHERE client_id = ? AND issuer = ?"), string(id), r.d.clientIssuer)
 		if err != nil {
 			return err
 		}

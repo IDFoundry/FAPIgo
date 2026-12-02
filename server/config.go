@@ -676,6 +676,12 @@ type Config struct {
 	// in favour of the attestation.
 	AttestationBasedClientAuthentication bool
 
+	// RequireClientAttestationIssuers requires both the Client Attestation and
+	// its PoP to carry iss, as in draft-07. The attestation must name the
+	// registered attester and the PoP must name the client. Later drafts omit
+	// these claims. A nonempty issuer must match in either mode.
+	RequireClientAttestationIssuers bool
+
 	// OAuthOnly, if set, makes this server a pure OAuth 2.0 + FAPI 2.0
 	// authorization server: it never issues an ID token and never
 	// advertises OIDC-only Metadata fields (subject_types_supported,
@@ -686,8 +692,8 @@ type Config struct {
 	// claims_parameter_supported) — even when Algorithms configures the
 	// ID token or UserInfo ones — regardless of what an
 	// individual RegisteredClient's own AllowedScopes says. "openid" is
-	// refused as a requested scope at PAR (client_credentials and
-	// IssueRefreshToken refuse it whatever this says), and checked again
+	// refused at PAR (or dropped with IgnoreUnregisteredPARScopes). Both
+	// client_credentials and IssueRefreshToken refuse it. It is checked again
 	// when a refresh issues tokens from a stored grant, so a client can
 	// never end up with "openid" in a granted scope for the openid-gated
 	// branches (ID token issuance and friends) to act on; this is what lets Metadata's own claims and this
@@ -701,6 +707,13 @@ type Config struct {
 	// (Endpoints.BackchannelAuthentication) can't be enabled with it:
 	// every CIBA request must include "openid" (CIBA §7.1).
 	OAuthOnly bool
+
+	// IgnoreUnregisteredPARScopes narrows a pushed authorization request to
+	// scopes permitted for its client, for OpenID4VCI 1.0 §5.1.2. Under
+	// OAuthOnly it also drops openid. An explicit scope with no permitted
+	// values is refused. Consent and token issuance use the narrowed scope.
+	// Other grants and subsequent checks of a stored grant remain strict.
+	IgnoreUnregisteredPARScopes bool
 
 	// Federation configures this server's OpenID Federation 1.0
 	// self-issuance — see FederationConfig's own doc comment. Zero

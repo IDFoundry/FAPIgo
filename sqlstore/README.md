@@ -347,7 +347,13 @@ between instances: use SQLite there.
 - **Clients** are rows the operator manages: a `client_id` and a
   versioned JSON configuration, written with `Clients().Put` or
   `MarshalClientConfig`. See the package documentation's Clients
-  section for the document's members.
+  section for the document's members. For issuer-bound registrations, set
+  `Options.ClientIssuer` to the authorization server's exact issuer on every
+  handle. Migration 0006 leaves existing rows unbound. Deploy the migration
+  and new binary first, then quiesce the registry, verify each row against
+  the provisioning inventory and assign its issuer before enabling the
+  option. Restrict writes to the issuer column to the provisioning service.
+  Keep each tenant's database isolation in place.
 - **Client keys** live in the same document, as a `jwks_uri` or an
   inline `jwks`, so the clients table is the one registry: write them
   with `Clients().PutWithKeys` (or `MarshalClientConfigWithKeys`) and
@@ -442,9 +448,10 @@ and measure your own deployment.
   recording DPoP replay digests counts), add
   `_pragma=journal_size_limit(67108864)` to cap the WAL file, and move to
   PostgreSQL for more instances or more writes than the disk allows.
-- **The `Sealer` must be local and fast**: it runs on every sealed write
-  and read, sometimes inside a transaction. Don't call a KMS per record;
-  unwrap the key once at startup and use `AESGCMSealer`.
+- **Sealing latency** affects every sealed read and write, sometimes inside
+  a transaction. A local `AESGCMSealer` can use a key unwrapped at startup.
+  A remote key service can implement `SealerContext` to receive cancellation
+  and deadlines from store operations, key rotation and `SealRecords`.
 - **Rotate the key by seal volume.** `AESGCMSealer` allows 2^32 seals
   per key. A login seals five records and a refresh one, so 2,000
   logins a second (10,000 seals) reach the limit in five days; rotating

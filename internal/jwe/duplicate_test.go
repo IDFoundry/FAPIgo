@@ -34,11 +34,8 @@ func sealWithHeader(t *testing.T, recipient *ecdh.PublicKey, header func(x, y st
 // it chooses.
 func sealFromEphemeralKey(t *testing.T, recipient *ecdh.PublicKey, eph *ecdh.PrivateKey, header func(x, y []byte) string) string {
 	t.Helper()
-	cek, iv := make([]byte, 32), make([]byte, 12)
+	cek := make([]byte, 32)
 	if _, err := rand.Read(cek); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := rand.Read(iv); err != nil {
 		t.Fatal(err)
 	}
 	z, err := eph.ECDH(recipient)
@@ -55,7 +52,7 @@ func sealFromEphemeralKey(t *testing.T, recipient *ecdh.PublicKey, eph *ecdh.Pri
 	}
 	point := eph.PublicKey().Bytes() // 0x04 || x || y
 	protected := base64.RawURLEncoding.EncodeToString([]byte(header(point[1:1+p256CoordinateSize], point[1+p256CoordinateSize:])))
-	ciphertext, tag, err := seal(cek, iv, []byte("plaintext"), []byte(protected))
+	iv, ciphertext, tag, err := sealGCM(cek, []byte("plaintext"), []byte(protected))
 	if err != nil {
 		t.Fatalf("seal: %v", err)
 	}

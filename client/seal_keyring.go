@@ -1,11 +1,10 @@
 package client
 
 import (
-	"crypto/aes"
 	"crypto/cipher"
-	"crypto/rand"
 	"crypto/sha256"
 	"encoding/binary"
+
 	"github.com/idfoundry/fapigo/internal/sealkeys"
 )
 
@@ -34,10 +33,10 @@ func newSealKeyring(what string, keys [][]byte) (sealKeyring, error) {
 	}
 	var r sealKeyring
 	for _, k := range keys {
-		// A 32-byte key always makes an AES-256 block, and AES always
-		// makes a GCM.
-		block, _ := aes.NewCipher(k)
-		aead, _ := cipher.NewGCM(block)
+		aead, err := sealkeys.NewGCM(k)
+		if err != nil {
+			return sealKeyring{}, err
+		}
 		sum := sha256.Sum256(k)
 		r.keys = append(r.keys, sealKey{id: [4]byte(sum[:4]), aead: aead})
 	}
@@ -48,11 +47,8 @@ func newSealKeyring(what string, keys [][]byte) (sealKeyring, error) {
 // version, then the key's ID, the nonce and the ciphertext.
 func (r sealKeyring) seal(version byte, plaintext, additionalData []byte) []byte {
 	key := r.keys[0]
-	nonce := make([]byte, key.aead.NonceSize())
-	_, _ = rand.Read(nonce) // never fails: it crashes the program instead (Go 1.24+)
 	out := append([]byte{version}, key.id[:]...)
-	out = append(out, nonce...)
-	return key.aead.Seal(out, nonce, plaintext, additionalData)
+	return key.aead.Seal(out, nil, plaintext, additionalData)
 }
 
 // open reverses seal: the plaintext, and the index of the key that
@@ -65,10 +61,10 @@ func (r sealKeyring) open(version byte, sealed, additionalData []byte) (plaintex
 	}
 	id, rest := [4]byte(sealed[1:5]), sealed[5:]
 	for i, key := range r.keys {
-		if key.id != id || len(rest) < key.aead.NonceSize() {
+		if key.id != id {
 			continue
 		}
-		plaintext, err := key.aead.Open(nil, rest[:key.aead.NonceSize()], rest[key.aead.NonceSize():], additionalData)
+		plaintext, err := key.aead.Open(nil, nil, rest, additionalData)
 		if err != nil {
 			return nil, 0, false
 		}

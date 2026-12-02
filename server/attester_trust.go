@@ -248,7 +248,7 @@ func samePublicKey(a, b crypto.PublicKey) bool {
 //
 // A valid chain proves only that some attester certified under an
 // anchor signed the attestation, not which one. The attestation's "iss"
-// is checked against the client's ExpectedAttesterIssuer, but "iss" is
+// is checked when present against the client's ExpectedAttesterIssuer, but "iss" is
 // a claim the attester writes itself, so on its own it binds nothing:
 // with anchors shared between attesters — a trust list whose CA
 // certifies many Wallet Providers, StaticAttesterTrustAnchors across
@@ -319,8 +319,8 @@ const (
 
 	// AttesterIssuerInCertificate requires the signing certificate to
 	// carry a URI subject alternative name exactly equal to the client's
-	// ExpectedAttesterIssuer, which the attestation's "iss" must also
-	// equal. That stops an attester from claiming another's identity
+	// ExpectedAttesterIssuer. An attestation that includes "iss" must name
+	// that issuer too. That stops an attester from claiming another's identity
 	// only while it can't put that identity in a certificate: with
 	// anchors shared between attesters — a trust list, one anchor pool
 	// for every client — any attester that runs a CA under any of the
@@ -707,6 +707,9 @@ func verifyAttesterChain(ders [][]byte, roots *x509.CertPool, now time.Time) (*x
 		cert, err := x509.ParseCertificate(der)
 		if err != nil {
 			return nil, nil, fmt.Errorf("parse x5c certificate %d: %w", i, err)
+		}
+		if !supportedCertificateSignature(cert.SignatureAlgorithm) {
+			return nil, nil, fmt.Errorf("x5c certificate %d: unsupported signature algorithm %s", i, cert.SignatureAlgorithm)
 		}
 		// Before any of these keys checks a signature (isSelfSigned,
 		// path building): the caller chose them, and crypto/x509 bounds

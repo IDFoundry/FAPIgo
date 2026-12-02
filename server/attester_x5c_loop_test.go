@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"encoding/base64"
 	"fmt"
 	"math/big"
 	"strings"
@@ -71,4 +72,30 @@ func certificationLoop(t *testing.T, oneKey bool) [][]byte {
 		ders = append(ders, issue(int64(i+2), names[i%2], names[(i+1)%2], true))
 	}
 	return ders
+}
+
+func TestCertificateSignaturePolicy(t *testing.T) {
+	// A CA-issued P-256 leaf signed with ECDSA-SHA1. Using a fixture lets
+	// the same test run in environments that forbid issuing such a leaf.
+	const legacyLeaf = "MIIBZjCCAQygAwIBAgIBATAJBgcqhkjOPQQBMBwxGjAYBgNVBAMMEUxlZ2FjeSBmaXh0dXJlIENBMB4XDTI2MTIwMjEyNDgzOVoXDTI2MTIwMzEyNDgzOVowGjEYMBYGA1UEAwwPTGVnYWN5IGF0dGVzdGVyMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEJ8W0vADlIJFPMCBArQIoU7oTSdgEUOBNQuxCvrk2BYsxnBSZVm+BBV5nR75yjFSDx+8wAAE4kHlGNxetdofRNKNCMEAwHQYDVR0OBBYEFGcE6adFB0BJ+d9FRNUrkMOzRmRzMB8GA1UdIwQYMBaAFADW4u5g4bSd8/mJ2EUFT3zDDw/ZMAkGByqGSM49BAEDSQAwRgIhAJle1EMjMgBlbLSiv8pa2BZiePde6lCG4LY07T2KLp/CAiEA8zSccTtW++3cP+qgHTC+NtWnOSfy0u7uUKHpgmuGqJU="
+	der, err := base64.StdEncoding.DecodeString(legacyLeaf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := verifyAttesterChain([][]byte{der}, x509.NewCertPool(), time.Date(2026, 12, 3, 0, 0, 0, 0, time.UTC)); err == nil || !strings.Contains(err.Error(), "unsupported signature algorithm ECDSA-SHA1") {
+		t.Fatalf("verifyAttesterChain with a legacy leaf = %v", err)
+	}
+	for _, alg := range []x509.SignatureAlgorithm{
+		x509.UnknownSignatureAlgorithm, x509.MD2WithRSA, x509.MD5WithRSA,
+		x509.SHA1WithRSA, x509.DSAWithSHA1, x509.ECDSAWithSHA1,
+	} {
+		if supportedCertificateSignature(alg) {
+			t.Errorf("accepted %v", alg)
+		}
+	}
+	for _, alg := range []x509.SignatureAlgorithm{x509.SHA256WithRSA, x509.SHA512WithRSAPSS, x509.ECDSAWithSHA384, x509.PureEd25519} {
+		if !supportedCertificateSignature(alg) {
+			t.Errorf("refused %v", alg)
+		}
+	}
 }

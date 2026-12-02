@@ -39,7 +39,7 @@ func (s *GrantStore) CreateAuthorizationCode(ctx context.Context, code storage.N
 		return errors.New("sqlstore: create authorization code: client_id isn't valid UTF-8 without NUL")
 	}
 	expires := nanos(code.ExpiresAt)
-	record, err := s.d.seal(blobRef{"authorization_codes", recordColumn, string(code.CodeHash[:]), string(code.ClientID), expires, nil}, code.Grant)
+	record, err := s.d.seal(ctx, blobRef{"authorization_codes", recordColumn, string(code.CodeHash[:]), string(code.ClientID), expires, nil}, code.Grant)
 	if err != nil {
 		return unavailable("create authorization code", err)
 	}
@@ -79,7 +79,7 @@ func (s *GrantStore) RedeemAuthorizationCode(ctx context.Context, redemption sto
 	case err != nil:
 		return storage.RedeemedAuthorizationCode{}, unavailable("redeem authorization code", err)
 	}
-	grant, err := s.d.open(blobRef{"authorization_codes", recordColumn, string(redemption.CodeHash[:]), clientID, expires, nil}, record)
+	grant, err := s.d.open(ctx, blobRef{"authorization_codes", recordColumn, string(redemption.CodeHash[:]), clientID, expires, nil}, record)
 	if err != nil {
 		return storage.RedeemedAuthorizationCode{}, fmt.Errorf("sqlstore: redeem authorization code: %w", err)
 	}
@@ -230,7 +230,7 @@ func (s *GrantStore) CreateRefreshToken(ctx context.Context, token storage.NewRe
 		return err
 	}
 	expires := nanos(token.ExpiresAt)
-	record, err := s.d.seal(blobRef{"refresh_tokens", recordColumn, string(token.TokenHash[:]), string(token.ClientID), expires, nil}, token.Grant)
+	record, err := s.d.seal(ctx, blobRef{"refresh_tokens", recordColumn, string(token.TokenHash[:]), string(token.ClientID), expires, nil}, token.Grant)
 	if err != nil {
 		return unavailable(opCreateRefreshToken, err)
 	}
@@ -372,7 +372,7 @@ func (s *GrantStore) RedeemRefreshToken(ctx context.Context, redemption storage.
 	case err != nil:
 		return storage.RedeemedRefreshToken{}, unavailable("redeem refresh token", err)
 	}
-	grant, err := s.d.open(blobRef{"refresh_tokens", recordColumn, string(redemption.TokenHash[:]), clientID, expires, nil}, record)
+	grant, err := s.d.open(ctx, blobRef{"refresh_tokens", recordColumn, string(redemption.TokenHash[:]), clientID, expires, nil}, record)
 	if err != nil {
 		return storage.RedeemedRefreshToken{}, fmt.Errorf("sqlstore: redeem refresh token: %w", err)
 	}

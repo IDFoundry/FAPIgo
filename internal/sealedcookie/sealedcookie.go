@@ -15,9 +15,7 @@
 package sealedcookie
 
 import (
-	"crypto/aes"
 	"crypto/cipher"
-	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
@@ -25,9 +23,9 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/idfoundry/fapigo/internal/sealkeys"
-	"time"
 )
 
 // version prefixes every sealed value, so a later format can be told
@@ -67,10 +65,10 @@ func New(pkg string, keys [][]byte, name, path string) (*Jar, error) {
 	}
 	j := &Jar{pkg: pkg, name: name, path: path}
 	for _, k := range keys {
-		// A 32-byte key always makes an AES-256 block, and AES always
-		// makes a GCM.
-		block, _ := aes.NewCipher(k)
-		aead, _ := cipher.NewGCM(block)
+		aead, err := sealkeys.NewGCM(k)
+		if err != nil {
+			return nil, err
+		}
 		sum := sha256.Sum256(k)
 		j.keys = append(j.keys, key{id: [4]byte(sum[:4]), aead: aead})
 	}
@@ -99,10 +97,8 @@ func (j *Jar) Set(w http.ResponseWriter, value any, expiresAt, now time.Time) er
 	// An integer and valid JSON: encoding can't fail.
 	plaintext, _ := json.Marshal(envelope{ExpiresAt: expiresAt.Unix(), Value: encoded})
 	k := j.keys[0]
-	nonce := make([]byte, k.aead.NonceSize())
-	_, _ = rand.Read(nonce) // never fails: it crashes the program instead (Go 1.24+)
-	box := append(append([]byte{version}, k.id[:]...), nonce...)
-	box = k.aead.Seal(box, nonce, plaintext, j.additionalData())
+	box := append([]byte{version}, k.id[:]...)
+	box = k.aead.Seal(box, nil, plaintext, j.additionalData())
 	sealed := base64.RawURLEncoding.EncodeToString(box)
 	if len(sealed) > MaxValueBytes {
 		return ErrTooLarge
@@ -125,10 +121,10 @@ func (j *Jar) Open(r *http.Request, now time.Time, v any) bool {
 	}
 	id, rest := [4]byte(box[1:5]), box[5:]
 	for _, k := range j.keys {
-		if k.id != id || len(rest) < k.aead.NonceSize() {
+		if k.id != id {
 			continue
 		}
-		plaintext, err := k.aead.Open(nil, rest[:k.aead.NonceSize()], rest[k.aead.NonceSize():], j.additionalData())
+		plaintext, err := k.aead.Open(nil, nil, rest, j.additionalData())
 		if err != nil {
 			return false
 		}

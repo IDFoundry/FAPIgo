@@ -19,6 +19,7 @@ import (
 	"github.com/idfoundry/fapigo/internal/pkce"
 	"github.com/idfoundry/fapigo/internal/redact"
 	"github.com/idfoundry/fapigo/internal/requestobject"
+	"github.com/idfoundry/fapigo/internal/validation"
 	"github.com/idfoundry/fapigo/keys"
 	"github.com/idfoundry/fapigo/storage"
 )
@@ -890,14 +891,8 @@ func (s *Server) validateAuthorizationParameters(params map[string]json.RawMessa
 		return nil, requestError(ErrorInvalidRequest, err)
 	}
 
-	if scopeRaw, ok := params["scope"]; ok {
-		scope, err := jsonStringValue(scopeRaw)
-		if err != nil {
-			return nil, newError(ErrorInvalidRequest, 400, "scope must be a string", err)
-		}
-		if err := s.validateScope(scope, client); err != nil {
-			return nil, newError(ErrorInvalidScope, 400, "scope is not valid for this client", err)
-		}
+	if err := s.checkPARScope(params, client); err != nil {
+		return nil, err
 	}
 
 	return params, nil
@@ -1004,6 +999,41 @@ func reconcileParDPoPBinding(thumbprint string, params map[string]json.RawMessag
 	}
 	out["dpop_jkt"] = encoded
 	return out, nil
+}
+
+// checkPARScope applies the registration before the request reaches storage.
+func (s *Server) checkPARScope(params map[string]json.RawMessage, client storage.RegisteredClient) *Error {
+	raw, present := params["scope"]
+	if !present {
+		return nil
+	}
+	scope, err := jsonStringValue(raw)
+	if err != nil {
+		return newError(ErrorInvalidRequest, 400, "scope must be a string", err)
+	}
+	if !s.cfg.IgnoreUnregisteredPARScopes {
+		if err := s.validateScope(scope, client); err != nil {
+			return newError(ErrorInvalidScope, 400, "scope is not valid for this client", err)
+		}
+		return nil
+	}
+	var allowed []string
+	for value := range strings.SplitSeq(scope, " ") {
+		if value == "" {
+			continue
+		}
+		if !validation.ScopeToken(value) {
+			return newError(ErrorInvalidScope, 400, "scope contains a malformed value", nil)
+		}
+		if s.clientAllowsScope(client, value) {
+			allowed = append(allowed, value)
+		}
+	}
+	if len(allowed) == 0 {
+		return newError(ErrorInvalidScope, 400, "scope contains no permitted value", nil)
+	}
+	params["scope"], _ = json.Marshal(strings.Join(allowed, " "))
+	return nil
 }
 
 func (s *Server) validateScope(scope string, client storage.RegisteredClient) error {

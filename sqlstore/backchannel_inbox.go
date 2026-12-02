@@ -34,7 +34,7 @@ func (b backchannelInbox) AddBackchannelRequest(ctx context.Context, entry stora
 		return errors.New("sqlstore: add backchannel request: subject key or client_id isn't valid UTF-8 without NUL")
 	}
 	expires := nanos(entry.ExpiresAt)
-	record, err := b.d.seal(inboxEntryRef(entry.HandleHash, string(entry.ClientID), expires), entry.Record)
+	record, err := b.d.seal(ctx, inboxEntryRef(entry.HandleHash, string(entry.ClientID), expires), entry.Record)
 	if err != nil {
 		return unavailable("add backchannel request", err)
 	}
@@ -74,7 +74,7 @@ func (b backchannelInbox) ListBackchannelRequests(ctx context.Context, listing s
 			return nil, unavailable(opListBackchannelRequests, errors.New("stored handle hash isn't 32 bytes"))
 		}
 		copy(hash[:], hashBytes)
-		plain, err := b.d.open(inboxEntryRef(hash, clientID, expires), record)
+		plain, err := b.d.open(ctx, inboxEntryRef(hash, clientID, expires), record)
 		if err != nil {
 			return nil, unavailable(opListBackchannelRequests, err)
 		}

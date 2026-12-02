@@ -32,7 +32,7 @@ func (r grantRegistry) RecordGrant(ctx context.Context, entry storage.NewGrantEn
 		return errors.New("sqlstore: record grant: key, subject key or client_id isn't valid UTF-8 without NUL")
 	}
 	expires := nanos(entry.ExpiresAt)
-	record, err := r.d.seal(grantEntryRef(entry.Key, string(entry.ClientID), expires), entry.Record)
+	record, err := r.d.seal(ctx, grantEntryRef(entry.Key, string(entry.ClientID), expires), entry.Record)
 	if err != nil {
 		return unavailable("record grant", err)
 	}
@@ -71,7 +71,7 @@ func (r grantRegistry) ListGrants(ctx context.Context, listing storage.GrantList
 		if err := rows.Scan(&key, &clientID, &record, &expires); err != nil {
 			return nil, unavailable(opListGrants, err)
 		}
-		plain, err := r.d.open(grantEntryRef(key, clientID, expires), record)
+		plain, err := r.d.open(ctx, grantEntryRef(key, clientID, expires), record)
 		if err != nil {
 			return nil, unavailable(opListGrants, err)
 		}

@@ -470,6 +470,9 @@ func (c *Client) doRoundTrip(ctx context.Context, method string, target *url.URL
 	if err != nil {
 		return nil, fmt.Errorf("fapihttp: build request: %w", err)
 	}
+	// Omit Go's identifying default on wallet request_uri fetches, including
+	// POST (OpenID4VP 1.0 §§15.6, 15.8). An empty header suppresses it on the wire.
+	httpReq.Header.Set("User-Agent", "")
 	if contentType != "" {
 		httpReq.Header.Set(contentTypeHeader, contentType)
 	}

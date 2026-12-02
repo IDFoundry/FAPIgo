@@ -2007,8 +2007,8 @@
   {
     "id": "sealedcookie-key-id",
     "file": "internal/sealedcookie/sealedcookie.go",
-    "old": "if k.id != id || len(rest)",
-    "new": "if _ = id; len(rest)",
+    "old": "if k.id != id {",
+    "new": "if _ = id; false {",
     "module": "root",
     "packages": [
       "./client/sessioncookie",

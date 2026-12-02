@@ -7,6 +7,8 @@ package sealkeys
 
 import (
 	"bytes"
+	"crypto/aes"
+	"crypto/cipher"
 	"fmt"
 )
 
@@ -53,4 +55,13 @@ func isText(k []byte) bool {
 		}
 	}
 	return true
+}
+
+// NewGCM builds the AEAD that stores its random 96-bit nonce before the ciphertext.
+func NewGCM(key []byte) (cipher.AEAD, error) {
+	block, err := aes.NewCipher(key)
+	if err != nil {
+		return nil, err
+	}
+	return cipher.NewGCMWithRandomNonce(block)
 }

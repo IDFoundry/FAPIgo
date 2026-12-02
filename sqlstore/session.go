@@ -33,7 +33,7 @@ func (s *SessionStore) Create(ctx context.Context, session storage.NewSession) e
 		return errors.New("sqlstore: create session: state isn't valid UTF-8 without NUL")
 	}
 	expires := nanos(session.ExpiresAt)
-	record, err := s.d.seal(blobRef{sessionsTable, recordColumn, session.State, "", expires, nil}, session.Record)
+	record, err := s.d.seal(ctx, blobRef{sessionsTable, recordColumn, session.State, "", expires, nil}, session.Record)
 	if err != nil {
 		return unavailable("create session", err)
 	}
@@ -65,7 +65,7 @@ func (s *SessionStore) Consume(ctx context.Context, consumption storage.SessionC
 			Scan(&stored, &expires); err != nil {
 			return err
 		}
-		record, err := s.d.open(blobRef{sessionsTable, recordColumn, consumption.State, "", expires, nil}, stored)
+		record, err := s.d.open(ctx, blobRef{sessionsTable, recordColumn, consumption.State, "", expires, nil}, stored)
 		if err != nil {
 			return err
 		}

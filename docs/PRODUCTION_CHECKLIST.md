@@ -269,3 +269,16 @@ For a deployment keeping its stores in the
   access:** sealing keeps records confidential and bound to their row,
   but anyone who can write can still delete rows or change lookup
   columns.
+
+## Approved-mode cryptography
+
+The built-in AES-GCM cookie, client session, token-set and SQL record sealers
+generate their 96-bit nonces inside Go's cryptographic module. A256GCM JWE
+content encryption uses the same service. Existing ciphertexts remain
+readable. Enforce each sealer's per-key encryption limit across all replicas.
+
+A FIPS assessment also covers the toolchain, key management and every
+algorithm the deployment enables. In particular, the ECDH-ES JWE path
+uses a Go implementation of the JOSE Concat KDF outside the validated
+module. Follow the [Go FIPS documentation](https://go.dev/doc/security/fips140)
+for the supported build and runtime settings.

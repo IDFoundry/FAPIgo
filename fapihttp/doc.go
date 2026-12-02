@@ -3,6 +3,8 @@
 // verification, response-size limits, bounded (or disabled) redirects,
 // endpoint origin validation, connection and body-read deadlines, SSRF
 // restrictions for discovery and JWKS fetches, and content-type checks.
+// Fetch and Post omit User-Agent, including on redirected fetches, to
+// avoid identifying a wallet's HTTP implementation (OpenID4VP 1.0 §15.8).
 //
 // Callers configure a role via a narrow HTTPClient interface (a Do method,
 // matching *http.Client); fapihttp wraps whatever is supplied with these

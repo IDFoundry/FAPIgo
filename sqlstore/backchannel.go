@@ -108,11 +108,11 @@ func (s *BackchannelAuthenticationStore) CreateBackchannelAuthentication(ctx con
 	expires, sweepAfter := nanos(record.ExpiresAt), nanos(record.ExpiresAt.Add(BackchannelExpiredRetention))
 	key, clientID := string(record.AuthReqIDHash[:]), string(record.ClientID)
 	bound := backchannelBound{record.HandleHash[:], record.DeliveryMode, int64(record.PollInterval), expires}
-	sealedRecord, err := s.d.seal(bound.ref(recordColumn, key, clientID), plainRecord)
+	sealedRecord, err := s.d.seal(ctx, bound.ref(recordColumn, key, clientID), plainRecord)
 	if err != nil {
 		return unavailable(opCreateBackchannel, err)
 	}
-	sealedDecision, err := s.d.seal(bound.ref(decisionColumn, key, clientID), plainDecision)
+	sealedDecision, err := s.d.seal(ctx, bound.ref(decisionColumn, key, clientID), plainDecision)
 	if err != nil {
 		return unavailable(opCreateBackchannel, err)
 	}
@@ -143,7 +143,7 @@ func (s *BackchannelAuthenticationStore) LookupBackchannelAuthentication(ctx con
 	case err != nil:
 		return storage.LookedUpBackchannelAuthentication{}, unavailable(opLookUpBackchannel, err)
 	}
-	record, err := s.openRecord(bound.ref(recordColumn, string(key), clientID), stored)
+	record, err := s.openRecord(ctx, bound.ref(recordColumn, string(key), clientID), stored)
 	if err != nil {
 		return storage.LookedUpBackchannelAuthentication{}, fmt.Errorf("sqlstore: look up backchannel authentication: %w", err)
 	}
@@ -176,14 +176,14 @@ func (s *BackchannelAuthenticationStore) DecideBackchannelAuthentication(ctx con
 			int(decision.Status), "ping", decision.HandleHash[:], int(storage.BackchannelAuthenticationPending)).Scan(&key, &clientID, &bound.deliveryMode, &stored, &bound.pollInterval, &bound.expires); err != nil {
 			return err
 		}
-		sealed, err := s.d.seal(bound.ref(decisionColumn, string(key), clientID), plainDecision)
+		sealed, err := s.d.seal(ctx, bound.ref(decisionColumn, string(key), clientID), plainDecision)
 		if err != nil {
 			return err
 		}
 		if _, err := q.ExecContext(ctx, s.d.q("UPDATE {backchannel_authentications} SET decision = ? WHERE auth_req_id_hash = ?"), sealed, key); err != nil {
 			return err
 		}
-		record, err := s.openRecord(bound.ref(recordColumn, string(key), clientID), stored)
+		record, err := s.openRecord(ctx, bound.ref(recordColumn, string(key), clientID), stored)
 		if err != nil {
 			return err
 		}
@@ -325,17 +325,17 @@ func (s *BackchannelAuthenticationStore) pollLocked(ctx context.Context, q queri
 		nanos(poll.Now), redeemed, poll.AuthReqIDHash[:]); err != nil || *refusal != nil {
 		return storage.PolledBackchannelAuthentication{}, err
 	}
-	return s.polled(string(poll.AuthReqIDHash[:]), r)
+	return s.polled(ctx, string(poll.AuthReqIDHash[:]), r)
 }
 
 // polled is what a poll of r, keyed by key, returns.
-func (s *BackchannelAuthenticationStore) polled(key string, r polledRow) (storage.PolledBackchannelAuthentication, error) {
+func (s *BackchannelAuthenticationStore) polled(ctx context.Context, key string, r polledRow) (storage.PolledBackchannelAuthentication, error) {
 	bound := backchannelBound{r.handleHash, r.deliveryMode, r.interval, r.expires}
-	record, err := s.openRecord(bound.ref(recordColumn, key, r.clientID), r.record)
+	record, err := s.openRecord(ctx, bound.ref(recordColumn, key, r.clientID), r.record)
 	if err != nil {
 		return storage.PolledBackchannelAuthentication{}, err
 	}
-	plain, err := s.d.open(bound.ref(decisionColumn, key, r.clientID), r.decision)
+	plain, err := s.d.open(ctx, bound.ref(decisionColumn, key, r.clientID), r.decision)
 	if err != nil {
 		return storage.PolledBackchannelAuthentication{}, err
 	}
@@ -367,8 +367,8 @@ func (b backchannelBound) ref(column, key, clientID string) blobRef {
 }
 
 // openRecord opens and decodes stored, the record column ref names.
-func (s *BackchannelAuthenticationStore) openRecord(ref blobRef, stored []byte) (backchannelRecord, error) {
-	plain, err := s.d.open(ref, stored)
+func (s *BackchannelAuthenticationStore) openRecord(ctx context.Context, ref blobRef, stored []byte) (backchannelRecord, error) {
+	plain, err := s.d.open(ctx, ref, stored)
 	if err != nil {
 		return backchannelRecord{}, err
 	}

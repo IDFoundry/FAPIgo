@@ -601,3 +601,34 @@ func requireNoClientIDRead(t *testing.T, params map[string]string, paramsErr err
 		t.Fatalf("client_id %q (present %v), authenticated %q", got, ok, attested.Client.ID())
 	}
 }
+
+func TestRequireClientAttestationIssuers(t *testing.T) {
+	attester, instance := generateKey(t), generateKey(t)
+	h := newHarnessWithAttestationClientCredentials(t, attester)
+	h = rebuild(t, h, func(cfg *server.Config) { cfg.RequireClientAttestationIssuers = true }, h.deps)
+	withIssuer := createAttestationHeader(t, attester, testClientID.String(), &instance.PublicKey, h.now, time.Hour)
+	withoutIssuer := draft12Attestation(t, attester, nil, &instance.PublicKey, h.now, time.Hour)
+	for _, tc := range []struct {
+		name, attestation string
+		popIssuer         bool
+		wantOK            bool
+	}{
+		{"both issuers", withIssuer, true, true},
+		{"missing attester", withoutIssuer, true, false},
+		{"missing client", withIssuer, false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var claims map[string]any
+			if tc.popIssuer {
+				claims = map[string]any{"iss": testClientID.String()}
+			}
+			err := attestedClientCredentials(t, h, tc.attestation, draft12PoP(t, instance, testIssuer, h.now, claims))
+			if tc.wantOK && err != nil {
+				t.Fatal(err)
+			}
+			if !tc.wantOK && serverErrorCode(t, err) != server.ErrorInvalidClient {
+				t.Fatalf("expected invalid_client, got %v", err)
+			}
+		})
+	}
+}

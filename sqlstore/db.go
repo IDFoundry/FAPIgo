@@ -16,6 +16,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	fapi "github.com/idfoundry/fapigo"
 	"github.com/idfoundry/fapigo/storage"
 )
 
@@ -66,6 +67,12 @@ type Options struct {
 	// letters, digits or underscores, starting with a letter, at most
 	// 63 bytes. PostgreSQL system schema names are reserved.
 	Schema string
+
+	// ClientIssuer binds this handle's client registrations and keys to the
+	// authorization server's exact issuer. A zero value selects legacy rows
+	// with an empty issuer. Before enabling it, bind existing registrations
+	// to their verified owner as described in the Clients section.
+	ClientIssuer fapi.URL
 
 	// SQLiteBusyTimeout is how long a SQLite write waits for another
 	// connection's write lock before failing. Zero means 10 seconds.
@@ -135,11 +142,12 @@ type Options struct {
 // methods, one per server.Dependencies field, and Sessions for
 // client.Dependencies.Sessions. It's safe for concurrent use.
 type DB struct {
-	db      *sql.DB
-	dialect Dialect
-	prefix  string
-	schema  string
-	busy    time.Duration
+	db           *sql.DB
+	dialect      Dialect
+	prefix       string
+	schema       string
+	clientIssuer string
+	busy         time.Duration
 
 	// sqliteWrites serializes this DB's own SQLite write transactions,
 	// which would otherwise only wait on SQLite's busy handler for each
@@ -196,6 +204,12 @@ func New(db *sql.DB, dialect Dialect, opts Options) (*DB, error) {
 	if err := validateSchema(dialect, opts.Schema); err != nil {
 		return nil, err
 	}
+	issuer := opts.ClientIssuer.String()
+	if !opts.ClientIssuer.IsZero() {
+		if _, err := fapi.ParseIssuerURL(issuer, fapi.AllowLoopbackHTTP()); err != nil {
+			return nil, fmt.Errorf("sqlstore: client issuer: %w", err)
+		}
+	}
 	busy := opts.SQLiteBusyTimeout
 	if busy < 0 {
 		return nil, errors.New("sqlstore: negative SQLiteBusyTimeout")
@@ -212,7 +226,7 @@ func New(db *sql.DB, dialect Dialect, opts Options) (*DB, error) {
 	if opts.ClientCacheTTL > MaxClientCacheTTL {
 		return nil, fmt.Errorf("sqlstore: ClientCacheTTL %v is over %v: a client removed or rekeyed through another instance would go on authenticating here that long", opts.ClientCacheTTL, MaxClientCacheTTL)
 	}
-	d := &DB{db: db, dialect: dialect, prefix: prefix, schema: opts.Schema, busy: busy, sealer: opts.Sealer, readUnsealed: opts.ReadUnsealed, sqliteWrites: make(chan struct{}, 1)}
+	d := &DB{db: db, dialect: dialect, prefix: prefix, schema: opts.Schema, clientIssuer: issuer, busy: busy, sealer: opts.Sealer, readUnsealed: opts.ReadUnsealed, sqliteWrites: make(chan struct{}, 1)}
 	d.clients.ttl = opts.ClientCacheTTL
 	d.nonces = &NonceStore{d}
 	return d, nil

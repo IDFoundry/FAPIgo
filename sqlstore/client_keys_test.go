@@ -219,3 +219,54 @@ func TestClientKeyRegistrationRoundTrips(t *testing.T) {
 		}
 	}
 }
+
+func TestClientIssuerOwnsRegistrationAndKeys(t *testing.T) {
+	forEachDialect(t, func(t *testing.T, dialect sqlstore.Dialect) {
+		p := newPlace(t, dialect)
+		legacy := p.migrated()
+		_, db := p.open()
+		owner := p.handleWith(db, sqlstore.Options{ClientIssuer: mustURL(t, "https://a.example"), ClientCacheTTL: time.Second})
+		other := p.handleWith(db, sqlstore.Options{ClientIssuer: mustURL(t, "https://b.example")})
+		ctx := t.Context()
+		cfg := keyedClient("client")
+		keys := sqlstore.ClientKeyRegistration{JWKS: clientJWKS(t, "a")}
+		must(t, legacy.Clients().PutWithKeys(ctx, cfg, keys))
+		if _, err := owner.Clients().ResolveClient(ctx, cfg.ID); !errors.Is(err, sqlstore.ErrNotFound) {
+			t.Fatalf("unbound registration before backfill: %v", err)
+		}
+		if err := owner.Clients().Put(ctx, cfg); !errors.Is(err, sqlstore.ErrClientConfig) {
+			t.Fatalf("claiming an unbound registration: %v", err)
+		}
+		rawExec(t, p, db, "UPDATE "+p.prefix+"clients SET issuer = ? WHERE client_id = ? AND issuer = ''", "https://a.example", string(cfg.ID))
+		must(t, owner.Clients().PutWithKeys(ctx, cfg, keys))
+		if _, err := owner.Clients().ResolveClient(ctx, cfg.ID); err != nil {
+			t.Fatal(err)
+		}
+		source, err := owner.ClientKeys(nil)
+		must(t, err)
+		wantKIDs(t, source, cfg.ID, "a")
+		for _, foreign := range []*sqlstore.DB{other, legacy} {
+			if _, err := foreign.Clients().ResolveClient(ctx, cfg.ID); !errors.Is(err, sqlstore.ErrNotFound) {
+				t.Fatalf("foreign registration: %v", err)
+			}
+			source, err := foreign.ClientKeys(nil)
+			must(t, err)
+			if _, err := resolveKIDs(source, cfg.ID); !errors.Is(err, sqlstore.ErrNotFound) {
+				t.Fatalf("foreign client keys: %v", err)
+			}
+			for c, err := range foreign.Clients().All(ctx) {
+				t.Fatalf("foreign listing yielded client %s, error %v", c.ID(), err)
+			}
+			if err := foreign.Clients().Put(ctx, cfg); !errors.Is(err, sqlstore.ErrClientConfig) {
+				t.Fatalf("foreign update: %v", err)
+			}
+			if deleted, err := foreign.Clients().Delete(ctx, cfg.ID); deleted || err != nil {
+				t.Fatalf("foreign delete = %t, %v", deleted, err)
+			}
+		}
+		deleted, err := owner.Clients().Delete(ctx, cfg.ID)
+		if !deleted || err != nil {
+			t.Fatalf("owner delete = %t, %v", deleted, err)
+		}
+	})
+}

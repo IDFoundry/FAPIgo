@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -315,6 +316,24 @@ func TestAESGCMSealer(t *testing.T) {
 	}
 }
 
+// Records sealed before the switch to module-generated nonces carry the
+// twelve-byte nonce before the ciphertext and tag.
+func TestAESGCMSealerOpensLegacyRecord(t *testing.T) {
+	key := make([]byte, 32)
+	for i := range key {
+		key[i] = byte(i)
+	}
+	s, err := sqlstore.AESGCMSealer(key)
+	must(t, err)
+	record, err := hex.DecodeString("000102030405060708090a0b3476b969a081e269e822f8f9d5e016f597184bb3e91f16c1fd607b201d")
+	must(t, err)
+	plain, err := s.Open(record, []byte("row binding"))
+	must(t, err)
+	if string(plain) != "stored record" {
+		t.Fatalf("Open = %q", plain)
+	}
+}
+
 // AESGCMSealer refuses a key that's certainly not random — a placeholder,
 // a passphrase, or an encoded key not yet decoded — as FAPIgo's other
 // sealers do, and RotatingSealer one key twice.
@@ -569,4 +588,56 @@ func TestCreateSealerFailures(t *testing.T) {
 			})
 		}
 	}
+}
+
+// markedSealer stands in for a KMS that needs the caller's request context.
+type markedSealer struct {
+	local sqlstore.Sealer
+}
+type sealRequestKey struct{}
+
+func (s markedSealer) Seal(_, _ []byte) ([]byte, error) {
+	return nil, errors.New("missing seal context")
+}
+func (s markedSealer) Open(_, _ []byte) ([]byte, error) {
+	return nil, errors.New("missing open context")
+}
+func (s markedSealer) SealContext(ctx context.Context, plain, ad []byte) ([]byte, error) {
+	if ctx.Value(sealRequestKey{}) == nil {
+		return nil, errors.New("missing request marker on seal")
+	}
+	return s.local.Seal(plain, ad)
+}
+func (s markedSealer) OpenContext(ctx context.Context, sealed, ad []byte) ([]byte, error) {
+	if ctx.Value(sealRequestKey{}) == nil {
+		return nil, errors.New("missing request marker on open")
+	}
+	return s.local.Open(sealed, ad)
+}
+
+func TestStorePropagatesSealerContext(t *testing.T) {
+	forEachDialect(t, func(t *testing.T, dialect sqlstore.Dialect) {
+		p := newPlace(t, dialect)
+		legacy := p.migrated()
+		old := markedSealer{testSealer(t)}
+		current := markedSealer{testSealer(t)}
+		ctx := context.WithValue(t.Context(), sealRequestKey{}, true)
+		record := storage.NewSession{State: "legacy", Record: secretGrant, ExpiresAt: time.Now().Add(time.Hour)}
+		must(t, legacy.Sessions().Create(ctx, record))
+		migrating := p.migratedWith(sqlstore.Options{Sealer: old, ReadUnsealed: true})
+		if count, err := migrating.SealRecords(ctx); err != nil || count != 1 {
+			t.Fatalf("SealRecords = %d, %v", count, err)
+		}
+		ring, err := sqlstore.RotatingSealer(current, old)
+		must(t, err)
+		d := p.migratedWith(sqlstore.Options{Sealer: ring})
+		record.State = "new"
+		must(t, d.Sessions().Create(ctx, record))
+		for _, state := range []string{"new", "legacy"} {
+			session, err := d.Sessions().Consume(ctx, storage.SessionConsumption{State: state})
+			if err != nil || !bytes.Equal(session.Record, secretGrant) {
+				t.Fatalf("Consume(%s) = %s, %v", state, session.Record, err)
+			}
+		}
+	})
 }

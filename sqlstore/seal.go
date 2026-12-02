@@ -5,7 +5,6 @@ import (
 	"context"
 	"crypto/aes"
 	"crypto/cipher"
-	"crypto/rand"
 	"crypto/sha256"
 	"database/sql"
 	"encoding/binary"
@@ -27,6 +26,34 @@ import (
 type Sealer interface {
 	Seal(plaintext, additionalData []byte) ([]byte, error)
 	Open(sealed, additionalData []byte) ([]byte, error)
+}
+
+// SealerContext is an optional extension for remote key services. Stores pass
+// their operation's context through reads, writes, rotation and SealRecords.
+type SealerContext interface {
+	Sealer
+	SealContext(ctx context.Context, plaintext, additionalData []byte) ([]byte, error)
+	OpenContext(ctx context.Context, sealed, additionalData []byte) ([]byte, error)
+}
+
+func sealWithContext(ctx context.Context, s Sealer, plain, ad []byte) ([]byte, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if sc, ok := s.(SealerContext); ok {
+		return sc.SealContext(ctx, plain, ad)
+	}
+	return s.Seal(plain, ad)
+}
+
+func openWithContext(ctx context.Context, s Sealer, sealed, ad []byte) ([]byte, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if sc, ok := s.(SealerContext); ok {
+		return sc.OpenContext(ctx, sealed, ad)
+	}
+	return s.Open(sealed, ad)
 }
 
 // AESGCMSealer is a Sealer that seals with AES-256-GCM under key (32
@@ -62,7 +89,7 @@ func AESGCMSealer(key []byte) (Sealer, error) {
 	if err != nil {
 		return nil, fmt.Errorf("sqlstore: record sealer: %w", err)
 	}
-	aead, err := cipher.NewGCM(block)
+	aead, err := cipher.NewGCMWithRandomNonce(block)
 	if err != nil {
 		return nil, fmt.Errorf("sqlstore: record sealer: %w", err)
 	}
@@ -140,13 +167,24 @@ func RotatingSealer(current Sealer, previous ...Sealer) (Sealer, error) {
 type rotatingSealer struct{ sealers []Sealer }
 
 func (s rotatingSealer) Seal(plaintext, additionalData []byte) ([]byte, error) {
-	return s.sealers[0].Seal(plaintext, additionalData)
+	return s.SealContext(context.Background(), plaintext, additionalData)
+}
+
+func (s rotatingSealer) SealContext(ctx context.Context, plaintext, additionalData []byte) ([]byte, error) {
+	return sealWithContext(ctx, s.sealers[0], plaintext, additionalData)
 }
 
 func (s rotatingSealer) Open(sealed, additionalData []byte) ([]byte, error) {
+	return s.OpenContext(context.Background(), sealed, additionalData)
+}
+
+func (s rotatingSealer) OpenContext(ctx context.Context, sealed, additionalData []byte) ([]byte, error) {
 	var errs []error
 	for _, sealer := range s.sealers {
-		plain, err := sealer.Open(sealed, additionalData)
+		plain, err := openWithContext(ctx, sealer, sealed, additionalData)
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
 		if err == nil {
 			return plain, nil
 		}
@@ -163,19 +201,11 @@ type gcmSealer struct {
 }
 
 func (s gcmSealer) Seal(plaintext, additionalData []byte) ([]byte, error) {
-	nonce := make([]byte, s.aead.NonceSize())
-	if _, err := rand.Read(nonce); err != nil {
-		return nil, err
-	}
-	return s.aead.Seal(nonce, nonce, plaintext, additionalData), nil
+	return s.aead.Seal(nil, nil, plaintext, additionalData), nil
 }
 
 func (s gcmSealer) Open(sealed, additionalData []byte) ([]byte, error) {
-	if len(sealed) < s.aead.NonceSize() {
-		return nil, errors.New("sealed data is too short")
-	}
-	nonce, ciphertext := sealed[:s.aead.NonceSize()], sealed[s.aead.NonceSize():]
-	return s.aead.Open(nil, nonce, ciphertext, additionalData)
+	return s.aead.Open(nil, nil, sealed, additionalData)
 }
 
 // ErrRecordFormat is what a store returns, wrapped, for a record blob it
@@ -240,14 +270,14 @@ func isSealed(stored []byte) bool {
 // seal is plaintext as ref's column value: sealed with d's Sealer, or
 // as is without one. Its caller wraps its error, a Sealer's failure,
 // with storage.ErrStoreUnavailable, as it does the database's.
-func (d *DB) seal(ref blobRef, plaintext []byte) ([]byte, error) {
+func (d *DB) seal(ctx context.Context, ref blobRef, plaintext []byte) ([]byte, error) {
 	if d.sealer == nil {
 		if isSealed(plaintext) {
 			return nil, fmt.Errorf("sqlstore: %s %s: an unsealed record can't start with byte %d", ref.table, ref.column, plaintext[0])
 		}
 		return blob(plaintext), nil
 	}
-	sealed, err := d.sealer.Seal(plaintext, ref.additionalData(d.prefix, recordSealed))
+	sealed, err := sealWithContext(ctx, d.sealer, plaintext, ref.additionalData(d.prefix, recordSealed))
 	if err != nil {
 		return nil, fmt.Errorf("sqlstore: seal %s %s: %w", ref.table, ref.column, err)
 	}
@@ -255,7 +285,7 @@ func (d *DB) seal(ref blobRef, plaintext []byte) ([]byte, error) {
 }
 
 // open is seal's inverse: the record in stored, ref's column value.
-func (d *DB) open(ref blobRef, stored []byte) ([]byte, error) {
+func (d *DB) open(ctx context.Context, ref blobRef, stored []byte) ([]byte, error) {
 	sealed := isSealed(stored)
 	switch {
 	case sealed && d.sealer == nil:
@@ -265,9 +295,12 @@ func (d *DB) open(ref blobRef, stored []byte) ([]byte, error) {
 	case !sealed:
 		return rawJSON(stored), nil
 	}
-	opened, err := d.sealer.Open(stored[1:], ref.additionalData(d.prefix, stored[0]))
+	opened, err := openWithContext(ctx, d.sealer, stored[1:], ref.additionalData(d.prefix, stored[0]))
 	if err != nil {
-		return nil, d.recordFormat(ref, "open: "+err.Error())
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		return nil, fmt.Errorf("%w: %w", d.recordFormat(ref, "open"), err)
 	}
 	return rawJSON(opened), nil
 }
@@ -478,11 +511,11 @@ func (d *DB) sealRows(ctx context.Context, q querier, c sealedColumn, rows []uns
 		plain := r.stored
 		if len(r.stored) > 0 && r.stored[0] == recordSealedV1 {
 			var err error
-			if plain, err = d.sealer.Open(r.stored[1:], ref.additionalData(d.prefix, recordSealedV1)); err != nil {
-				return 0, d.recordFormat(ref, "open a v1 sealed record: "+err.Error())
+			if plain, err = d.open(ctx, ref, r.stored); err != nil {
+				return 0, fmt.Errorf("open a v1 sealed record: %w", err)
 			}
 		}
-		sealed, err := d.seal(ref, plain)
+		sealed, err := d.seal(ctx, ref, plain)
 		if err != nil {
 			return 0, err
 		}

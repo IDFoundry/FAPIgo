@@ -37,7 +37,7 @@ func (s *TransactionStore) CreatePAR(ctx context.Context, record storage.NewPARR
 		return errors.New("sqlstore: create pushed request: reference or client_id isn't valid UTF-8 without NUL")
 	}
 	expires := nanos(record.ExpiresAt)
-	request, err := s.d.seal(blobRef{"par_requests", requestColumn, record.Reference, string(record.ClientID), expires, nil}, record.Request)
+	request, err := s.d.seal(ctx, blobRef{"par_requests", requestColumn, record.Reference, string(record.ClientID), expires, nil}, record.Request)
 	if err != nil {
 		return unavailable("create pushed request", err)
 	}
@@ -85,11 +85,11 @@ func (s *TransactionStore) BeginAuthorization(ctx context.Context, txn storage.B
 			return err
 		}
 		// The interaction's copy is sealed for its own row.
-		plain, err := s.d.open(blobRef{"par_requests", requestColumn, txn.Reference, clientID, expires, nil}, request)
+		plain, err := s.d.open(ctx, blobRef{"par_requests", requestColumn, txn.Reference, clientID, expires, nil}, request)
 		if err != nil {
 			return err
 		}
-		copied, err := s.d.seal(interactionRef(txn.Handle, clientID, txn.Reference, handleExpires), plain)
+		copied, err := s.d.seal(ctx, interactionRef(txn.Handle, clientID, txn.Reference, handleExpires), plain)
 		if err != nil {
 			return err
 		}
@@ -138,7 +138,7 @@ func (s *TransactionStore) CompleteAuthorization(ctx context.Context, txn storag
 		if n != 1 {
 			return errRequestURIConsumed
 		}
-		plain, err := s.d.open(interactionRef(txn.Handle, clientID, reference, expires), request)
+		plain, err := s.d.open(ctx, interactionRef(txn.Handle, clientID, reference, expires), request)
 		if err != nil {
 			return err
 		}
@@ -197,7 +197,7 @@ func (l interactionLookup) LookupAuthorization(ctx context.Context, txn storage.
 	case err != nil:
 		return storage.PendingInteraction{}, unavailable("look up interaction", err)
 	}
-	plain, err := l.d.open(interactionRef(txn.Handle, clientID, reference, expires), request)
+	plain, err := l.d.open(ctx, interactionRef(txn.Handle, clientID, reference, expires), request)
 	if err != nil {
 		return storage.PendingInteraction{}, unavailable("look up interaction", err)
 	}

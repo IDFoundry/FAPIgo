@@ -556,6 +556,23 @@
 //
 // # Clients
 //
+// Options.ClientIssuer binds the operator-managed registrations and their
+// verification and encryption keys to one authorization server. Use its
+// exact issuer on every registry handle. The empty value selects legacy
+// registrations. An issuer-bound handle lists and reads only its own rows,
+// and refuses to replace a registration belonging to a different issuer.
+// A client ID is still unique within the table. The platform provisioning
+// clients must control writes to the issuer column. This check complements
+// the independent database, schema or backend-role isolation of each tenant.
+//
+// Migration 0006 adds the issuer column with an empty default. Deploy the
+// migration and the new binary everywhere first. To turn binding on for an
+// existing registry, pause client provisioning and serving, verify each
+// registration against its issuer's independent inventory, set issuer on
+// those rows and start every handle with that ClientIssuer. Rows left
+// unassigned are unavailable to bound handles. Old binaries ignore the
+// column, so drain them before relying on the check.
+//
 // ClientRepository reads the clients table, which the operator manages:
 // a client_id column and a config column holding the client's
 // storage.RegisteredClientConfig, less its ID, as a versioned JSON

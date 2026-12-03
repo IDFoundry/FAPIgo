@@ -6,7 +6,7 @@ require (
 	github.com/idfoundry/fapigo v0.86.0
 	github.com/idfoundry/fapigo/examples/internal/demokit v0.0.0-00010101000000-000000000000
 	github.com/idfoundry/fapigo/sqlstore v0.0.0-00010101000000-000000000000
-	modernc.org/sqlite v1.62.0
+	modernc.org/sqlite v1.63.0
 )
 
 require (

@@ -6071,8 +6071,8 @@
   {
     "id": "server-dpop-route-alias-without-any-alias-500",
     "file": "server/endpoint_route.go",
-    "old": "\t\tif s.cfg.MTLSEndpoints.IsZero() {",
-    "new": "\t\tif false && s.cfg.MTLSEndpoints.IsZero() {",
+    "old": "\t\tif !aliasesAdvertised {",
+    "new": "\t\tif false && !aliasesAdvertised {",
     "module": "root",
     "packages": [
       "./server"
@@ -6083,8 +6083,8 @@
   {
     "id": "server-dpop-route-unadvertised-alias-400",
     "file": "server/endpoint_route.go",
-    "old": "\t\tif s.cfg.MTLSEndpoints.IsZero() {",
-    "new": "\t\tif true || s.cfg.MTLSEndpoints.IsZero() {",
+    "old": "\t\tif !aliasesAdvertised {",
+    "new": "\t\tif true || !aliasesAdvertised {",
     "module": "root",
     "packages": [
       "./server"
@@ -6286,7 +6286,7 @@
   },
   {
     "id": "server-clientless-dpop-passes-route",
-    "file": "server/extension_grants.go",
+    "file": "server/token_request_dpop.go",
     "old": "proof, req.parts.get().HTTP.EndpointRoute)",
     "new": "proof, 0*req.parts.get().HTTP.EndpointRoute)",
     "module": "root",
@@ -6295,6 +6295,18 @@
     ],
     "run": "^TestVerifyTokenRequestDPoPAtTheMTLSAlias$",
     "why": "VerifyTokenRequestDPoP checks a DPoP proof against the URL its request's route names"
+  },
+  {
+    "id": "server-token-request-dpop-verifier-replay-assurance",
+    "file": "server/token_request_dpop.go",
+    "old": "\t\tcheckStoreAssurance(\"replay\", deps.Replay, true, scaled),\n",
+    "new": "",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestNewTokenRequestDPoPVerifierUnderProduction$",
+    "why": "a standalone token request DPoP verifier under AssuranceProduction refuses a replay store that doesn't declare what production depends on"
   },
   {
     "id": "resource-origin-filters-resource-urls",

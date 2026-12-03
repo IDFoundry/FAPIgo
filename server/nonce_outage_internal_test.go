@@ -43,11 +43,10 @@ func TestCheckDPoPNonceAnswersALookupOutageWithServerError(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			store := lookupFailingNonceStore{NonceStore: memstore.NewNonceStore(), lookupErr: tc.lookupErr}
-			s := &Server{deps: Dependencies{Nonces: store, Random: rand.Reader}}
-			s.cfg.Limits.DPoPNonceLifetime = time.Minute
-			err := s.checkDPoPNonce(tc.ctx, "presented-nonce", time.Now())
+			nonces := newDPoPNonces(store, rand.Reader, time.Minute)
+			err := nonces.check(tc.ctx, "presented-nonce", time.Now())
 			if err == nil || err.Code() != tc.want || err.HTTPStatus() != tc.status {
-				t.Fatalf("checkDPoPNonce = %v, want %s (%d)", err, tc.want, tc.status)
+				t.Fatalf("check = %v, want %s (%d)", err, tc.want, tc.status)
 			}
 			if tc.want == ErrorUseDPoPNonce && err.Nonce() == "" {
 				t.Error("the challenge carries no nonce")

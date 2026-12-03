@@ -154,8 +154,9 @@ func (s *Server) verifyExtensionGrantBinding(ctx context.Context, client storage
 	return TokenBinding{Thumbprint: thumbprint, SenderConstrain: client.SenderConstrain(), NextDPoPNonce: nextNonce, verifiedFor: client.ID(), verifiedThumbprint: thumbprint}, nil
 }
 
-// DPoPProofBinding is what VerifyTokenRequestDPoP verified: the DPoP key
-// a token request without an authenticated client proved possession of.
+// DPoPProofBinding is what VerifyTokenRequestDPoP, or a
+// TokenRequestDPoPVerifier, verified: the DPoP key a token request
+// without an authenticated client proved possession of.
 //
 // It is deliberately not a TokenBinding, so IssueAccessToken and
 // IssueRefreshToken don't accept it: those issue tokens for an
@@ -193,30 +194,12 @@ type DPoPProofBinding struct {
 // is the grant itself. Errors are *Error, as at this server's token
 // endpoint. Every call records an AuditEventVerifyTokenRequestDPoP,
 // with no client ID.
+//
+// It is TokenRequestDPoPVerifier.Verify, for the verifier this server
+// checks its own token requests' proofs with. A deployment serving such
+// a grant without a Server builds one with NewTokenRequestDPoPVerifier.
 func (s *Server) VerifyTokenRequestDPoP(ctx context.Context, req TokenEndpointRequest) (DPoPProofBinding, error) {
-	binding, err := s.verifyClientlessDPoP(ctx, req)
-	if err != nil {
-		s.audit(ctx, AuditEventVerifyTokenRequestDPoP, "", AuditOutcomeFailure, string(err.Code()))
-		return DPoPProofBinding{}, err
-	}
-	s.audit(ctx, AuditEventVerifyTokenRequestDPoP, "", AuditOutcomeSuccess, "")
-	return binding, nil
-}
-
-func (s *Server) verifyClientlessDPoP(ctx context.Context, req TokenEndpointRequest) (DPoPProofBinding, *Error) {
-	proof, err := resolveDPoPProof(req.parts.get().DPoPProofs)
-	if err != nil {
-		return DPoPProofBinding{}, err
-	}
-	verified, err := s.verifyTokenRequestDPoP(ctx, proof, req.parts.get().HTTP.EndpointRoute)
-	if err != nil {
-		return DPoPProofBinding{}, err
-	}
-	nextNonce, err := s.nextTokenEndpointDPoPNonce(ctx, s.deps.Clock.Now())
-	if err != nil {
-		return DPoPProofBinding{}, err
-	}
-	return DPoPProofBinding{Thumbprint: verified.Thumbprint.String(), NextDPoPNonce: nextNonce}, nil
+	return s.tokenRequestDPoP.Verify(ctx, req)
 }
 
 // ownGrantTypes are the grant types this package serves itself, and

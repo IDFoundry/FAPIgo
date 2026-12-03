@@ -827,21 +827,7 @@ func (s *Server) nextDPoPNonce(ctx context.Context, client storage.RegisteredCli
 	if client.SenderConstrain() != storage.SenderConstrainDPoP {
 		return "", nil
 	}
-	return s.nextTokenEndpointDPoPNonce(ctx, now)
-}
-
-// nextTokenEndpointDPoPNonce is the DPoP-Nonce the token endpoint's next
-// DPoP proof should carry, or "" when the server doesn't issue nonces:
-// nextDPoPNonce without a client, for VerifyTokenRequestDPoP.
-func (s *Server) nextTokenEndpointDPoPNonce(ctx context.Context, now time.Time) (string, *Error) {
-	if s.deps.Nonces == nil {
-		return "", nil
-	}
-	nextNonce, err := s.issueDPoPNonce(ctx, now)
-	if err != nil {
-		return "", newError(ErrorServerError, 500, "failed to issue dpop nonce", err)
-	}
-	return nextNonce, nil
+	return s.tokenRequestDPoP.nextNonce(ctx, now)
 }
 
 // resolveDPoPProof reduces proofs — a request's own DPoPProofs field —
@@ -881,7 +867,7 @@ func (s *Server) verifyTokenRequestBinding(ctx context.Context, client storage.R
 		}
 		return mtls.Thumbprint(peerCert), nil
 	}
-	verified, err := s.verifyTokenRequestDPoP(ctx, dpopProof, route)
+	verified, err := s.tokenRequestDPoP.verifyProof(ctx, dpopProof, route)
 	if err != nil {
 		return "", err
 	}
@@ -900,29 +886,6 @@ func tokenTypeFor(senderConstrain storage.SenderConstrain) string {
 		return "Bearer"
 	}
 	return "DPoP"
-}
-
-func (s *Server) verifyTokenRequestDPoP(ctx context.Context, proof string, route EndpointRoute) (dpop.VerifiedProof, *Error) {
-	if proof == "" {
-		return dpop.VerifiedProof{}, newError(ErrorInvalidRequest, 400, "DPoP proof is required", nil)
-	}
-	verified, err := s.verifyEndpointDPoP(ctx, dpop.VerifyRequest{
-		Proof:        proof,
-		Method:       "POST",
-		Now:          s.deps.Clock.Now(),
-		MaxProofAge:  s.cfg.Limits.MaxDPoPProofAge,
-		MaxClockSkew: s.cfg.Limits.MaxClockSkew,
-		Replay:       s.dpopReplayChecker(),
-	}, s.cfg.Endpoints.Token, s.cfg.MTLSEndpoints.Token, route)
-	if err != nil {
-		return dpop.VerifiedProof{}, err
-	}
-	if s.deps.Nonces != nil {
-		if challenge := s.checkDPoPNonce(ctx, verified.Nonce, s.deps.Clock.Now()); challenge != nil {
-			return dpop.VerifiedProof{}, challenge
-		}
-	}
-	return verified, nil
 }
 
 // withIdentityClaims merges whatever Dependencies.IdentityClaims

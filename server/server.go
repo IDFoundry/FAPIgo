@@ -18,9 +18,12 @@ type Server struct {
 	cfg  Config
 	deps Dependencies
 
-	// nonces holds the DPoP nonce this server currently hands out, when
-	// deps.Nonces is set.
-	nonces dpopnonce.Rotator
+	// nonces issues and checks this server's DPoP nonces; nil when
+	// deps.Nonces is.
+	nonces *dpopNonces
+
+	// tokenRequestDPoP verifies every token request's DPoP proof.
+	tokenRequestDPoP *TokenRequestDPoPVerifier
 
 	// auditFailsClosed is deps.Audit's FailClosedAuditSink declaration,
 	// read once by New.
@@ -82,6 +85,8 @@ func New(cfg Config, deps Dependencies) (*Server, error) {
 		return nil, fmt.Errorf("server: config: automatic_registration: %w", err)
 	}
 	s := &Server{cfg: cfg, deps: deps, auditFailsClosed: auditFailsClosed(deps.Audit)}
+	s.nonces = newDPoPNonces(deps.Nonces, deps.Random, cfg.Limits.DPoPNonceLifetime)
+	s.tokenRequestDPoP = newServerTokenRequestDPoPVerifier(s)
 	if err := s.checkSigningKeys(); err != nil {
 		return nil, err
 	}

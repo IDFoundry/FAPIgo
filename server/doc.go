@@ -22,8 +22,14 @@
 // package's own, and IssueRefreshToken a refresh token that
 // RefreshAccessToken redeems like its own. They are
 // scoped to one endpoint's client authentication and sender-constraint
-// checks, not generic JWT primitives. CheckClientRegistration checks a
-// client's registration against this server's configuration (a Rich
+// checks, not generic JWT primitives. A TokenRequestDPoPVerifier
+// (NewTokenRequestDPoPVerifier) is VerifyTokenRequestDPoP's check for a
+// deployment without a Server — a Credential Issuer that serves only
+// the pre-authorized code grant, say — built from the token endpoint's
+// URL, DPoP limits, replay and nonce stores alone, and sharing a
+// Server's replay record when given its replay store.
+// CheckClientRegistration checks a client's registration against this
+// server's configuration (a Rich
 // Authorization Request type Config.RAR doesn't register), for an
 // application to call when it registers a client. Metadata and PublicJWKS are the
 // exceptions: Metadata describes the server itself rather than

@@ -1394,6 +1394,19 @@ client when your grant expected none. `IssueAccessToken` issues only
 for an authenticated client, so issue that access token yourself,
 bound to the thumbprint.
 
+A deployment serving only such a grant, with no `server.Server` — a
+Credential Issuer that serves only the pre-authorized code grant, as
+its own authorization server for it, say — has no clients, pushed
+requests or signing keys for `server.New` to check. Build a
+`server.TokenRequestDPoPVerifier` with `NewTokenRequestDPoPVerifier`
+instead, from the token endpoint's URL, the DPoP limits, a replay
+store, a nonce store (or `NoDPoPNonces{}`), a clock and, under
+`AssuranceProduction`, an audit sink, and call its `Verify`: it is the
+check `VerifyTokenRequestDPoP` makes, with the same results and errors.
+Given the replay store of a `server.Server` in the same deployment, it
+shares that server's replay record, so a proof is accepted by only one
+of them.
+
 **Letting clients revoke their refresh tokens.** Set
 `Config.Endpoints.Revocation` and serve it with `RevokeToken`, reading
 the request with `server.TokenRevocationRequestFromHTTP`: a nil error

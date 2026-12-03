@@ -949,14 +949,14 @@ func (s *Server) verifyOptionalDPoPProof(ctx context.Context, proof string, endp
 	if proof == "" {
 		return "", nil
 	}
-	verified, err := s.verifyEndpointDPoP(ctx, dpop.VerifyRequest{
+	verified, err := verifyEndpointDPoP(ctx, dpop.VerifyRequest{
 		Proof:        proof,
 		Method:       "POST",
 		Now:          s.deps.Clock.Now(),
 		MaxProofAge:  s.cfg.Limits.MaxDPoPProofAge,
 		MaxClockSkew: s.cfg.Limits.MaxClockSkew,
 		Replay:       s.dpopReplayChecker(),
-	}, endpoint, mtlsAlias, route)
+	}, endpoint, mtlsAlias, !s.cfg.MTLSEndpoints.IsZero(), route)
 	if err != nil {
 		return "", err
 	}

@@ -94,12 +94,14 @@ const endpointRouteSetters = "server.WithEndpointRoute on the listener, FormRequ
 // endpoint that received it — primary, or alias, its mTLS alias, by
 // route — never for either (RFC 9449 §4.3): where the two routes keep
 // separate replay records, a proof accepted at both could be used once
-// at each. See endpointDPoPTarget for the URL each route names.
+// at each. aliasesAdvertised is whether the deployment advertises an
+// mTLS alias for any endpoint at all. See endpointDPoPTarget for the URL
+// each route names.
 //
 // A proof refused is a 400 invalid_dpop_proof, or a 500 when the
 // replay store couldn't answer.
-func (s *Server) verifyEndpointDPoP(ctx context.Context, req dpop.VerifyRequest, primary, alias fapi.URL, route EndpointRoute) (dpop.VerifiedProof, *Error) {
-	target, targetErr := s.endpointDPoPTarget(primary, alias, route)
+func verifyEndpointDPoP(ctx context.Context, req dpop.VerifyRequest, primary, alias fapi.URL, aliasesAdvertised bool, route EndpointRoute) (dpop.VerifiedProof, *Error) {
+	target, targetErr := endpointDPoPTarget(primary, alias, aliasesAdvertised, route)
 	if targetErr != nil {
 		return dpop.VerifiedProof{}, targetErr
 	}
@@ -117,12 +119,13 @@ func (s *Server) verifyEndpointDPoP(ctx context.Context, req dpop.VerifyRequest,
 //     alias, sent without a route, is refused as any other proof for
 //     another URL is (see unroutedMismatch).
 //   - MTLSEndpointAlias: alias. An endpoint with none, on a server
-//     advertising aliases for others, was called at a URL this server
-//     doesn't advertise: the client's mistake, 400 invalid_dpop_proof.
-//     On a server advertising no alias at all, no request can arrive
-//     at one, so the route is the deployment's mistake: 500.
+//     advertising aliases for others (aliasesAdvertised), was called at
+//     a URL this server doesn't advertise: the client's mistake, 400
+//     invalid_dpop_proof. On a server advertising no alias at all, no
+//     request can arrive at one, so the route is the deployment's
+//     mistake: 500.
 //   - any other value: the deployment's mistake, 500.
-func (s *Server) endpointDPoPTarget(primary, alias fapi.URL, route EndpointRoute) (url.URL, *Error) {
+func endpointDPoPTarget(primary, alias fapi.URL, aliasesAdvertised bool, route EndpointRoute) (url.URL, *Error) {
 	switch route {
 	case 0, PrimaryEndpoint:
 		return primary.URL(), nil
@@ -130,8 +133,8 @@ func (s *Server) endpointDPoPTarget(primary, alias fapi.URL, route EndpointRoute
 		if !alias.IsZero() {
 			return alias.URL(), nil
 		}
-		if s.cfg.MTLSEndpoints.IsZero() {
-			return url.URL{}, newError(ErrorServerError, 500, "cannot determine DPoP request target", errors.New("the request's endpoint route is MTLSEndpointAlias, but Config.MTLSEndpoints configures no alias: set that route, with "+endpointRouteSetters+", only for requests received at an mTLS alias"))
+		if !aliasesAdvertised {
+			return url.URL{}, newError(ErrorServerError, 500, "cannot determine DPoP request target", errors.New("the request's endpoint route is MTLSEndpointAlias, but no mTLS alias is configured (Config.MTLSEndpoints, or TokenRequestDPoPConfig.MTLSTokenEndpoint): set that route, with "+endpointRouteSetters+", only for requests received at an mTLS alias"))
 		}
 		return url.URL{}, newError(ErrorInvalidDPoPProof, 400, "DPoP proof verification failed", errors.New("the request was received at the mTLS alias route, but Config.MTLSEndpoints configures no alias for this endpoint, so no URL there is one a DPoP proof can name"))
 	default:

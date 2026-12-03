@@ -340,7 +340,14 @@ refresh token (RFC 7009), the CIBA and client credentials grants,
 authentication, `VerifyTokenRequestDPoP`) let an embedder serve its own
 grant type at the same token endpoint; they fit this rule because each is one
 endpoint's own check, run exactly as the server's own grants run it,
-not a generic primitive. `IssueRefreshToken` then issues a refresh token
+not a generic primitive. `TokenRequestDPoPVerifier` is
+`VerifyTokenRequestDPoP`'s check without a `server.Server`, for a
+deployment serving only such a grant (a Credential Issuer that serves
+only the pre-authorized code grant): the `Server` checks its own token
+requests' proofs with one, so there is one implementation and, given
+the same replay store, one replay record. Like `keys.PublicJWKS`, it
+needs only what its one check uses — the token endpoint's URL, DPoP
+limits, replay and nonce stores, a clock — not a full `Config`. `IssueRefreshToken` then issues a refresh token
 for such a grant, which `RefreshAccessToken` redeems as it does its own. The server only ever verifies; it must not expose
 `client`'s request-building functionality, and it must not expose a
 generic `HandleRequest(map[string]any)` or bare `ValidateJWT(token

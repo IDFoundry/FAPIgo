@@ -9,10 +9,13 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/json"
+	"encoding/pem"
 	"fmt"
 	"math/big"
 	"net"
 	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -54,6 +57,92 @@ func selfSignedClientCert(t *testing.T) tls.Certificate {
 		t.Fatalf("create client certificate: %v", err)
 	}
 	return tls.Certificate{Certificate: [][]byte{der}, PrivateKey: priv}
+}
+
+// Sign a second certificate for the same client key and subject so the only
+// difference at the token endpoint is whether the certificate chains to the CA.
+func issueClientCertificate(t *testing.T, client *x509.Certificate) (string, *x509.Certificate) {
+	t.Helper()
+	caKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ca := &x509.Certificate{
+		SerialNumber:          big.NewInt(1),
+		Subject:               pkix.Name{CommonName: "conformance client CA"},
+		NotBefore:             client.NotBefore,
+		NotAfter:              client.NotAfter,
+		KeyUsage:              x509.KeyUsageCertSign,
+		BasicConstraintsValid: true,
+		IsCA:                  true,
+	}
+	caDER, err := x509.CreateCertificate(rand.Reader, ca, ca, &caKey.PublicKey, caKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	leafDER, err := x509.CreateCertificate(rand.Reader, client, ca, client.PublicKey, caKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	issued, err := x509.ParseCertificate(leafDER)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: caDER})), issued
+}
+
+func TestTokenUsesConfiguredClientCA(t *testing.T) {
+	selfSigned, err := x509.ParseCertificate(selfSignedClientCert(t).Certificate[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	caPEM, issued := issueClientCertificate(t, selfSigned)
+	cfg := validTopLevelConfig()
+	cfg.ClientCAPEM = caPEM
+	cfg.MTLSListenAddr = "127.0.0.1:8444"
+	cfg.Clients = []ClientConfig{{
+		ID:                           "pki-client",
+		RedirectURIs:                 []string{"https://rp.example/callback"},
+		AllowedScopes:                []string{"accounts"},
+		ClientAuthMethod:             "tls_client_auth",
+		ExpectedSubjectDN:            selfSigned.Subject.String(),
+		SenderConstrain:              "mtls",
+		AllowsClientCredentialsGrant: true,
+	}}
+	resolved, err := cfg.Resolve(true, AccessTokenFormatJWT)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resolved.MTLSEndpoints, err = resolveMTLSEndpoints(false, resolved, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mux, err := newServerMux(resolved, false, false, false, false, true, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tokenURL := resolved.MTLSEndpoints.Token
+	handler := listenerHandler(mux, server.MTLSEndpointAlias, tokenURL)
+	for _, tc := range []struct {
+		name string
+		cert *x509.Certificate
+		want int
+	}{
+		{"CA-issued", issued, http.StatusOK},
+		{"self-signed with the same subject and key", selfSigned, http.StatusUnauthorized},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			form := url.Values{"grant_type": {"client_credentials"}, "client_id": {"pki-client"}, "scope": {"accounts"}}
+			req := httptest.NewRequest(http.MethodPost, tokenURL.String(), strings.NewReader(form.Encode()))
+			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			req.TLS.PeerCertificates = []*x509.Certificate{tc.cert}
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, req)
+			if rec.Code != tc.want {
+				t.Errorf("token endpoint returned HTTP %d, want %d", rec.Code, tc.want)
+			}
+		})
+	}
 }
 
 // TestSmokeMTLSFlow is TestSmokeAuthorizationCodeFlow's mTLS

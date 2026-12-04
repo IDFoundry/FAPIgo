@@ -56,8 +56,9 @@ type clientConfigV1 struct {
 	ExpectedAttesterIssuer           string   `json:"expected_attester_issuer,omitempty"`
 	ClientAttestationAlgorithm       string   `json:"client_attestation_algorithm,omitempty"`
 
-	RequestObjectAlgorithm string `json:"request_object_algorithm,omitempty"`
-	SenderConstrain        string `json:"sender_constrain,omitempty"`
+	RequireSignedRequestObject bool   `json:"require_signed_request_object,omitempty"`
+	RequestObjectAlgorithm     string `json:"request_object_algorithm,omitempty"`
+	SenderConstrain            string `json:"sender_constrain,omitempty"`
 
 	IDTokenEncryptionKeyManagement      string `json:"id_token_encryption_key_management,omitempty"`
 	IDTokenEncryptionContentEncryption  string `json:"id_token_encryption_content_encryption,omitempty"`
@@ -214,6 +215,7 @@ func MarshalClientConfigWithKeys(cfg storage.RegisteredClientConfig, reg ClientK
 		ExpectedSANEmail:                          cfg.ExpectedSANEmail,
 		ExpectedAttesterIssuer:                    cfg.ExpectedAttesterIssuer,
 		ClientAttestationAlgorithm:                wire(cfg.ClientAttestationAlgorithm),
+		RequireSignedRequestObject:                cfg.RequireSignedRequestObject,
 		RequestObjectAlgorithm:                    wire(cfg.RequestObjectAlgorithm),
 		SenderConstrain:                           wire(cfg.SenderConstrain),
 		IDTokenEncryptionKeyManagement:            wire(cfg.IDTokenEncryptionKeyManagement),
@@ -311,6 +313,7 @@ func ParseClientConfig(id fapi.ClientID, data []byte) (storage.RegisteredClientC
 		ExpectedSANEmail:                          doc.ExpectedSANEmail,
 		ExpectedAttesterIssuer:                    doc.ExpectedAttesterIssuer,
 		ClientAttestationAlgorithm:                one(p, "client_attestation_algorithm", doc.ClientAttestationAlgorithm, fapi.ParseSignatureAlgorithm),
+		RequireSignedRequestObject:                doc.RequireSignedRequestObject,
 		RequestObjectAlgorithm:                    one(p, "request_object_algorithm", doc.RequestObjectAlgorithm, fapi.ParseSignatureAlgorithm),
 		SenderConstrain:                           one(p, "sender_constrain", doc.SenderConstrain, storage.ParseSenderConstrain),
 		IDTokenEncryptionKeyManagement:            one(p, "id_token_encryption_key_management", doc.IDTokenEncryptionKeyManagement, fapi.ParseKeyManagementAlgorithm),

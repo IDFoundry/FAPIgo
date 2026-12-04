@@ -607,6 +607,12 @@
 // (ErrClientConfig, wrapping storage.ErrStoreUnavailable), not as an
 // unknown client.
 //
+// Set require_signed_request_object to true for a client that requires
+// signed requests at PAR. Upgrade every registration reader and writer before
+// enabling the field. For existing registrations that require signing,
+// reapply the requirement from the provisioning inventory. Older documents
+// omit the field and decode with the requirement disabled.
+//
 // The document holds the client's keys too, so the clients table is the
 // one registry of clients and their keys: a jwks_uri member (an https
 // URL) or an inline jwks member (a JWK Set), never both (RFC 7591 §2),

@@ -93,11 +93,11 @@ function formValue(html, name) {
 // approveBackchannel plays the user's authentication device for a CIBA
 // request: conformance-as's POST /backchannel-approve, the endpoint the
 // OIDF suite's automated approval calls.
-export async function approveBackchannel(run, issuer, authReqId) {
-  const url = new URL(`${issuer}/backchannel-approve`)
+export async function approveBackchannel(run, authReqId) {
+  const url = new URL(`${urls.asMTLS}/backchannel-approve`)
   url.searchParams.set('auth_req_id', authReqId)
   url.searchParams.set('action', 'allow')
-  const res = await run.fetch(url.href, { method: 'POST' })
+  const res = await run.mtlsFetch('client-approval')(url.href, { method: 'POST' })
   if (res.status !== 200) {
     throw new Error(`backchannel approval: HTTP ${res.status}: ${await res.text()}`)
   }

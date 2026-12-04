@@ -49,7 +49,7 @@ export default async function cibaPing(run) {
     const authReq = await client.initiateBackchannelAuthentication(config, { request })
     assert.ok(authReq.auth_req_id)
 
-    await approveBackchannel(run, urls.as, authReq.auth_req_id)
+    await approveBackchannel(run, authReq.auth_req_id)
     let timer
     const ping = await Promise.race([
       received,

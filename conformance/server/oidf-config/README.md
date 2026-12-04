@@ -757,14 +757,18 @@ tool's own `setupCIBAMTLS`. `ciba.config.json`/`conformance-as-ciba`
 `run-all.sh` — that config still cannot pass `fapi-ciba-id1-test-plan`
 at all, for the unconditional MTLS mandate documented above.
 
-`automated_ciba_approval_url` in `ciba-plan.json` points at this
-binary's own `/backchannel-approve?auth_req_id={auth_req_id}&action={action}`
-— the suite's documented mechanism
-(`net.openid.conformance.condition.client.CallAutomatedCibaApprovalEndpoint`)
-for driving an approve/deny decision when there's no real out-of-band
-device for an automated test run to click through; see
-`cmd/conformance-as/backchannel.go`'s own doc comment for what that
-endpoint does. `client.hint_type`/`client.hint_value` (`"login_hint"`/
+Local CIBA plans send approval decisions to a relay bound to loopback inside
+the suite server container. It forwards each decision to the AS mTLS listener
+using a dedicated certificate. The AS checks the certificate pin before it
+accepts the decision. This also works when a test module removes its OAuth
+client certificate. `setup-config` generates the relay identity in the
+git-ignored `ciba-approver/` directory and upgrades existing plans.
+`run-all.sh` starts the relay. For a manual local run, start the suite and run
+`docker compose up -d ciba-approval-relay` from `conformance/server`. Set
+`OIDF_SUITE_SERVER_CONTAINER` if your suite server has a different container
+name from `conformance-suite-server-1`. Hosted runs use the manual approval UI.
+
+`client.hint_type`/`client.hint_value` (`"login_hint"`/
 the AS's own `default_subject`) are CIBA's equivalent of `login_hint`
 under the `plain_fapi` profile — `client.login_hint` itself is a
 Brazil/ConnectID-specific field the suite hides for this profile.

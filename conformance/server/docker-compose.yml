@@ -78,6 +78,16 @@ services:
       - -key=/certs/server.key
       - -access-token-format=${ACCESS_TOKEN_FORMAT:-jwt}
 
+  ciba-approval-relay:
+    image: registry.gitlab.com/openid/conformance-suite/nginx:release-v5.3.5@sha256:fd5ae05bf2a8f246f600b16a198dd670051bbad44f0b59d903da6e294e02707d
+    profiles: ["ciba-approval"]
+    network_mode: "container:${OIDF_SUITE_SERVER_CONTAINER:-conformance-suite-server-1}"
+    entrypoint: ["nginx", "-g", "daemon off;", "-c", "/relay/nginx.conf"]
+    volumes:
+      - ./ciba-approval-relay.conf:/relay/nginx.conf:ro
+      - ./certs/server.crt:/relay/server.crt:ro
+      - ./oidf-config/ciba-approver:/approval:ro
+
   conformance-as-ciba:
     build:
       context: ../..
@@ -95,6 +105,8 @@ services:
       - -key=/certs/server.key
       - -access-token-format=${ACCESS_TOKEN_FORMAT:-jwt}
       - -ciba
+      - -mtls
+      - -mtls-listen=:8444
 
   conformance-as-ciba-mtls:
     build:

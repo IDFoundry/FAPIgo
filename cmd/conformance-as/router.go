@@ -44,13 +44,15 @@ func newRouter(srv *server.Server, consent *consentHandler, backchannel *backcha
 	// See accountsHandler's own doc comment (resource.go) for why this
 	// binary needs a second protected-resource endpoint.
 	mux.HandleFunc("/accounts", accountsHandler(resourceVerifier))
-	// Both registered unconditionally, matching /userinfo's own
+	// The authentication endpoint is registered unconditionally, matching /userinfo's own
 	// always-registered-even-when-the-feature-is-off precedent —
 	// handleAuthenticate itself fails cleanly (server_error) when -ciba
 	// wasn't passed, since BeginBackchannelAuthentication checks
 	// Config.Endpoints.BackchannelAuthentication is set.
 	mux.HandleFunc("POST /backchannel-authenticate", backchannel.handleAuthenticate)
-	mux.HandleFunc("POST /backchannel-approve", backchannel.handleApprove)
+	if len(backchannel.approverPins) > 0 {
+		mux.HandleFunc("POST /backchannel-approve", backchannel.handleApprove)
+	}
 	// See backchannel_ui.go's own doc comment on why this is
 	// token-gated and only registered at all when a token is
 	// configured — off by default, matching -ciba/-client-credentials-grant's

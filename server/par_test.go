@@ -2175,3 +2175,35 @@ func TestNarrowPARScopes(t *testing.T) {
 		})
 	}
 }
+
+func TestClientRequiresSignedPAR(t *testing.T) {
+	h := newHarness(t, server.ProfileFAPISecurity, true)
+	cfg := storage.RegisteredClientConfig{
+		ID: testClientID, RedirectURIs: []fapi.RegisteredRedirectURI{testRedirectURI},
+		ClientAssertionAlgorithm: fapi.ES256, AllowedScopes: []string{"openid", "accounts"},
+		RequireSignedRequestObject: true,
+	}
+	if _, err := storage.NewRegisteredClient(cfg); err == nil {
+		t.Fatal("registration accepted a missing request object algorithm")
+	}
+	cfg.RequestObjectAlgorithm = fapi.ES256
+	client, err := storage.NewRegisteredClient(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.clients.clients[testClientID] = client
+	push := func(form []server.FormParameter) error {
+		_, err := h.server.PushAuthorizationRequest(t.Context(), server.PushAuthorizationRequest{HTTP: server.FormRequest{Parameters: form}})
+		return err
+	}
+	if err := push(plainFormParameters(t, h.clientAssertion(t), nil)); err == nil || serverErrorCode(t, err) != server.ErrorInvalidRequest {
+		t.Fatalf("unsigned PAR = %v, want invalid_request", err)
+	}
+	if err := push([]server.FormParameter{
+		formParam("client_assertion", h.clientAssertion(t)),
+		formParam("client_assertion_type", clientassertion.AssertionType),
+		formParam("request", h.requestObject(t, standardAuthParams(t))),
+	}); err != nil {
+		t.Fatalf("signed PAR: %v", err)
+	}
+}

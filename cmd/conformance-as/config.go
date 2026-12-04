@@ -126,6 +126,7 @@ type ClientConfig struct {
 	ID                                        string   `json:"id"`
 	RedirectURIs                              []string `json:"redirect_uris"`
 	ClientAssertionAlgorithm                  string   `json:"client_assertion_algorithm"`
+	RequireSignedRequestObject                bool     `json:"require_signed_request_object,omitempty"`
 	RequestObjectAlgorithm                    string   `json:"request_object_algorithm,omitempty"`
 	BackchannelAuthenticationRequestAlgorithm string   `json:"backchannel_authentication_request_algorithm,omitempty"`
 	AllowedScopes                             []string `json:"allowed_scopes"`
@@ -496,6 +497,7 @@ func resolveClient(c ClientConfig) (storage.RegisteredClient, ephemeral.ClientKe
 		ClientAssertionAlgorithm:      assertionAlg,
 		ExpectedCertificateThumbprint: c.ExpectedCertificateThumbprint,
 		ExpectedSubjectDN:             c.ExpectedSubjectDN,
+		RequireSignedRequestObject:    c.RequireSignedRequestObject,
 		RequestObjectAlgorithm:        requestObjectAlg,
 		BackchannelAuthenticationRequestAlgorithm: backchannelAuthenticationRequestAlg,
 		AllowedScopes:                         c.AllowedScopes,

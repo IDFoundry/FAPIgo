@@ -32,3 +32,17 @@ func TestRecommendedLimitsAcceptedInProduction(t *testing.T) {
 		t.Fatalf("NewVerifier(RecommendedLimits, AssuranceProduction): %v", err)
 	}
 }
+
+func TestVerifierAssuranceLevel(t *testing.T) {
+	cfg, deps := productionSetup(t)
+	for _, level := range []resource.AssuranceLevel{resource.AssuranceProduction, resource.AssuranceDevelopment} {
+		cfg.Assurance = level
+		v, err := resource.NewVerifier(cfg, deps)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := v.AssuranceLevel(); got != level {
+			t.Errorf("AssuranceLevel() = %v, want %v", got, level)
+		}
+	}
+}

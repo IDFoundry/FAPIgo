@@ -206,6 +206,7 @@ type RegisteredClient struct {
 	applicationType                  ApplicationType
 	clientAssertionAlgorithm         fapi.SignatureAlgorithm
 	clientAssertionAlgorithms        []fapi.SignatureAlgorithm
+	requireSignedRequestObject       bool
 	requestObjectAlgorithm           fapi.SignatureAlgorithm
 	senderConstrain                  SenderConstrain
 	clientAuthMethod                 ClientAuthMethod
@@ -397,6 +398,10 @@ type RegisteredClientConfig struct {
 	// request objects are accepted under. Leave zero if the client is
 	// not permitted to submit request objects at all.
 	RequestObjectAlgorithm fapi.SignatureAlgorithm
+
+	// RequireSignedRequestObject requires a signed request object on every
+	// PAR for this client (RFC 9101 §10.5). Set RequestObjectAlgorithm too.
+	RequireSignedRequestObject bool
 
 	// SenderConstrain selects how this client's tokens are
 	// sender-constrained — SenderConstrainDPoP (the zero value) or
@@ -692,6 +697,7 @@ func NewRegisteredClient(cfg RegisteredClientConfig) (RegisteredClient, error) {
 		applicationType:                           cfg.ApplicationType,
 		clientAssertionAlgorithm:                  primaryAlg,
 		clientAssertionAlgorithms:                 algs,
+		requireSignedRequestObject:                cfg.RequireSignedRequestObject,
 		requestObjectAlgorithm:                    cfg.RequestObjectAlgorithm,
 		senderConstrain:                           cfg.SenderConstrain,
 		clientAuthMethod:                          methods[0],
@@ -852,6 +858,9 @@ func validateAttestationFields(cfg RegisteredClientConfig) error {
 // — split out of NewRegisteredClient for the same reason
 // validateClientAuthMethodFields is.
 func validateRequestAndDeliveryFields(cfg RegisteredClientConfig) error {
+	if cfg.RequireSignedRequestObject && cfg.RequestObjectAlgorithm == 0 {
+		return fmt.Errorf("storage: client %q requires a signed request object but has no request object algorithm", cfg.ID)
+	}
 	if cfg.RequestObjectAlgorithm != 0 && !cfg.RequestObjectAlgorithm.IsValid() {
 		return fmt.Errorf("storage: client %q has an invalid request object algorithm", cfg.ID)
 	}
@@ -1134,6 +1143,9 @@ func (c RegisteredClient) ClientAssertionAlgorithms() []fapi.SignatureAlgorithm 
 func (c RegisteredClient) AllowsClientAssertionAlgorithm(alg fapi.SignatureAlgorithm) bool {
 	return slices.Contains(c.clientAssertionAlgorithms, alg)
 }
+
+// RequireSignedRequestObject reports whether this client requires signed PAR parameters.
+func (c RegisteredClient) RequireSignedRequestObject() bool { return c.requireSignedRequestObject }
 
 // RequestObjectAlgorithm returns the algorithm this client's request
 // objects must be signed with, and whether the client is permitted to

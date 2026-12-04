@@ -113,8 +113,9 @@ type OpenIDRelyingPartyMetadata struct {
 	// a federation signing key it would rather reuse for this too.
 	SignedJWKSURI string `json:"signed_jwks_uri,omitempty"`
 
-	IDTokenSignedResponseAlg string `json:"id_token_signed_response_alg,omitempty"`
-	RequestObjectSigningAlg  string `json:"request_object_signing_alg,omitempty"`
+	IDTokenSignedResponseAlg   string `json:"id_token_signed_response_alg,omitempty"`
+	RequireSignedRequestObject bool   `json:"require_signed_request_object,omitempty"`
+	RequestObjectSigningAlg    string `json:"request_object_signing_alg,omitempty"`
 
 	// SubjectType is the kind of sub this RP asks for (OpenID Connect
 	// Dynamic Client Registration 1.0 §2): "public" or "pairwise"

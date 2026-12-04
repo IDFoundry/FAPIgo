@@ -765,10 +765,10 @@ func (s *Server) resolveAuthorizationParameters(ctx context.Context, params map[
 
 // resolvePlainAuthorizationParameters is resolveAuthorizationParameters
 // for a request without a request object: refused under
-// ProfileFAPISecurityWithMessageSigning, otherwise the form parameters
+// ProfileFAPISecurityWithMessageSigning or a registration requiring JAR, otherwise the form parameters
 // as JSON, with their extension claims.
 func (s *Server) resolvePlainAuthorizationParameters(ctx context.Context, params map[string]string, client storage.RegisteredClient) (map[string]json.RawMessage, map[string]json.RawMessage, *Error) {
-	if s.cfg.Profile == ProfileFAPISecurityWithMessageSigning {
+	if s.cfg.Profile == ProfileFAPISecurityWithMessageSigning || client.RequireSignedRequestObject() {
 		return nil, nil, newError(ErrorInvalidRequest, 400, "a signed request object is required", nil)
 	}
 	if err := checkPlainClaimsParameter(params); err != nil {

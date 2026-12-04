@@ -58,9 +58,9 @@ func useKidlessClientKeys(t *testing.T, h *Harness) ([]string, *recordingClientK
 	t.Helper()
 	assertionKey, objectKey := generateClientKey(t), generateClientKey(t)
 	km, err := keys.NewKeyManagerFromSigners([]keys.SignerSpec{
-		{Purpose: keys.ClientAuthentication, Algorithm: fapi.ES256, Signer: assertionKey},
-		{Purpose: keys.RequestObjectSigning, Algorithm: fapi.ES256, Signer: objectKey},
-		{Purpose: keys.DPoPProofSigning, Algorithm: fapi.ES256, Signer: generateClientKey(t)},
+		{Purpose: keys.ClientAuthentication, Algorithm: fapi.ES256, Signer: keys.HoldSigner(assertionKey)},
+		{Purpose: keys.RequestObjectSigning, Algorithm: fapi.ES256, Signer: keys.HoldSigner(objectKey)},
+		{Purpose: keys.DPoPProofSigning, Algorithm: fapi.ES256, Signer: keys.HoldSigner(generateClientKey(t))},
 	})
 	if err != nil {
 		t.Fatalf("NewKeyManagerFromSigners: %v", err)

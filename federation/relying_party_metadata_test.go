@@ -19,6 +19,7 @@ func TestOpenIDRelyingPartyMetadataJSONTags(t *testing.T) {
 		JWKS:                        json.RawMessage(`{"keys":[]}`),
 		SignedJWKSURI:               "https://rp.example.org/signed_jwks.jose",
 		IDTokenSignedResponseAlg:    "ES256",
+		RequireSignedRequestObject:  true,
 		RequestObjectSigningAlg:     "ES256",
 		OrganizationName:            "Example Org",
 		ClientName:                  "Example RP",
@@ -39,7 +40,7 @@ func TestOpenIDRelyingPartyMetadataJSONTags(t *testing.T) {
 	wantKeys := []string{
 		"client_registration_types", "redirect_uris", "response_types", "grant_types",
 		"application_type", "token_endpoint_auth_method", "token_endpoint_auth_signing_alg",
-		"jwks", "signed_jwks_uri", "id_token_signed_response_alg", "request_object_signing_alg",
+		"jwks", "signed_jwks_uri", "id_token_signed_response_alg", "request_object_signing_alg", "require_signed_request_object",
 		"organization_name", "client_name", "logo_uri", "contacts",
 	}
 	for _, k := range wantKeys {

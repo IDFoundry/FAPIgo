@@ -285,7 +285,7 @@ var exemptTypes = map[string]string{
 	"federation.SubordinateIssueConfig": configuration, "federation.TrustMarkIssueConfig": configuration, "keys.ClientKeyMaterial": configuration,
 	"ephemeral.ClientKeySpec": configuration, "serverresource.Options": configuration,
 	"federation.HistoricalKeysIssueDependencies": keyMaterial, "federation.ResolveIssueDependencies": keyMaterial, "federation.SelfIssueDependencies": keyMaterial,
-	"federation.SubordinateIssueDependencies": keyMaterial, "federation.TrustMarkIssueDependencies": keyMaterial, "keys.SignerSpec": keyMaterial,
+	"federation.SubordinateIssueDependencies": keyMaterial, "federation.TrustMarkIssueDependencies": keyMaterial, "keys.SignerSpec": keyMaterial, "keys.SignerHandle": keyMaterial,
 	"pairwise.HMACDeriver": keyMaterial, "pairwise.ReversibleDeriver": keyMaterial, "ephemeral.KeyManager": keyMaterial,
 	"backchannelhttp.Notifier": engine, "fapihttp.Client": engine, "federation.AutomaticClientKeySource": engine,
 	"federation.AutomaticClientRepository": engine, "federation.HistoricalKeysIssuer": engine, "federation.ResolveIssuer": engine,

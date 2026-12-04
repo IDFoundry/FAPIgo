@@ -80,9 +80,9 @@ func (w *World) newIdentityProvider(c country, ta *entity) (*identityProvider, e
 	}
 	manager, err := keys.NewKeyManagerFromSigners(
 		[]keys.SignerSpec{
-			{Purpose: keys.FederationEntitySigning, Algorithm: fapi.ES256, Signer: fedKey.signer, KeyID: fedKey.kid},
-			{Purpose: keys.IDTokenSigning, Algorithm: fapi.ES256, Signer: tokenSigner, KeyID: c.key + "-id-token-1"},
-			{Purpose: keys.AccessTokenSigning, Algorithm: fapi.ES256, Signer: tokenSigner, KeyID: c.key + "-id-token-1"},
+			{Purpose: keys.FederationEntitySigning, Algorithm: fapi.ES256, Signer: keys.HoldSigner(fedKey.signer), KeyID: fedKey.kid},
+			{Purpose: keys.IDTokenSigning, Algorithm: fapi.ES256, Signer: keys.HoldSigner(tokenSigner), KeyID: c.key + "-id-token-1"},
+			{Purpose: keys.AccessTokenSigning, Algorithm: fapi.ES256, Signer: keys.HoldSigner(tokenSigner), KeyID: c.key + "-id-token-1"},
 		},
 	)
 	if err != nil {

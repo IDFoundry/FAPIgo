@@ -156,9 +156,9 @@ func newClientKeys(kid string) (clientKeys, error) {
 	}
 	manager, err := keys.NewKeyManagerFromSigners(
 		[]keys.SignerSpec{
-			{Purpose: keys.ClientAuthentication, Algorithm: fapi.ES256, Signer: auth, KeyID: kid},
-			{Purpose: keys.BackchannelAuthenticationRequestSigning, Algorithm: fapi.ES256, Signer: auth, KeyID: kid},
-			{Purpose: keys.DPoPProofSigning, Algorithm: fapi.ES256, Signer: dpop},
+			{Purpose: keys.ClientAuthentication, Algorithm: fapi.ES256, Signer: keys.HoldSigner(auth), KeyID: kid},
+			{Purpose: keys.BackchannelAuthenticationRequestSigning, Algorithm: fapi.ES256, Signer: keys.HoldSigner(auth), KeyID: kid},
+			{Purpose: keys.DPoPProofSigning, Algorithm: fapi.ES256, Signer: keys.HoldSigner(dpop)},
 		},
 	)
 	if err != nil {

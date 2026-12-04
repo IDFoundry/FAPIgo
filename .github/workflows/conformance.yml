@@ -210,4 +210,4 @@ jobs:
         if: always()
         run: |
           (cd /tmp/conformance-suite && docker compose -f docker-compose-prebuilt.yml -f "$GITHUB_WORKSPACE/conformance/scripts/suite-host-gateway.override.yml" -f "$GITHUB_WORKSPACE/conformance/scripts/suite-pinned.override.yml" down -v) || true
-          (cd conformance/server && docker compose down) || true
+          (cd conformance/server && docker compose --profile ciba-approval down) || true

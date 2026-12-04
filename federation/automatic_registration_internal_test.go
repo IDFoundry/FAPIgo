@@ -476,11 +476,15 @@ func TestRegisteredClientConfigFromMetadataAcceptsRequestObjectSigningAlg(t *tes
 		"token_endpoint_auth_method": "private_key_jwt",
 		"token_endpoint_auth_signing_alg": "ES256",
 		"request_object_signing_alg": "ES256",
+		"require_signed_request_object": true,
 		"jwks": ` + testRPJWKS + `
 	}`
 	cfg, _, err := call(t, newTestAutomaticClientRepository(AutomaticRegistrationConfig{AllowedScopes: []string{"openid"}}), raw)
 	if err != nil {
 		t.Fatalf("registeredClientConfigFromMetadata: %v", err)
+	}
+	if !cfg.RequireSignedRequestObject {
+		t.Error("require_signed_request_object was lost during registration")
 	}
 	if alg, permitted := cfg.RequestObjectAlgorithm, cfg.RequestObjectAlgorithm != 0; !permitted || alg != fapi.ES256 {
 		t.Errorf("RequestObjectAlgorithm = %v, permitted = %v, want ES256/true", alg, permitted)

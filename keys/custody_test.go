@@ -26,7 +26,7 @@ func TestNewKeyManagerFromSignersDeclaresCustodyOnlyWhenAsked(t *testing.T) {
 	if err != nil {
 		t.Fatalf("generate key: %v", err)
 	}
-	specs := []keys.SignerSpec{{Purpose: keys.IDTokenSigning, Algorithm: fapi.ES256, Signer: priv, KeyID: "k1"}}
+	specs := []keys.SignerSpec{{Purpose: keys.IDTokenSigning, Algorithm: fapi.ES256, Signer: keys.HoldSigner(priv), KeyID: "k1"}}
 
 	plain, err := keys.NewKeyManagerFromSigners(specs)
 	if err != nil {

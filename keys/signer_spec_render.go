@@ -22,7 +22,7 @@ type signerSpecShadow struct {
 
 func (s SignerSpec) shadow() signerSpecShadow {
 	signer := redact.Hidden("")
-	if s.Signer != nil {
+	if s.Signer.key != nil {
 		signer = redact.Redacted
 	}
 	return signerSpecShadow{Purpose: s.Purpose, Algorithm: s.Algorithm, Signer: signer, KeyID: s.KeyID, Previous: s.Previous}
@@ -32,9 +32,8 @@ func (s SignerSpec) shadow() signerSpecShadow {
 // and previous public keys, and [REDACTED] for its Signer, under every
 // verb and flag. Signer is often the private key itself: an
 // ed25519.PrivateKey, say, which fmt would otherwise print byte by
-// byte. fmt's reflection fallback, for a SignerSpec in an unexported
-// field, still sees Signer as the exported field it is. Encoders are
-// refused outright: see MarshalText.
+// byte. The handle also protects the signer's bytes when a containing
+// value is printed by reflection. See MarshalText for encoding.
 func (s SignerSpec) Format(f fmt.State, verb rune) {
 	redact.Format(f, verb, s.shadow(), "keys.signerSpecShadow", "keys.SignerSpec")
 }

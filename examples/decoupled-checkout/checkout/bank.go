@@ -69,8 +69,8 @@ func (w *World) newBank(till, pocketwise clientKeys) (*bank, error) {
 	}
 	manager, err := keys.NewKeyManagerFromSigners(
 		[]keys.SignerSpec{
-			{Purpose: keys.IDTokenSigning, Algorithm: fapi.ES256, Signer: signer, KeyID: "alder-1"},
-			{Purpose: keys.AccessTokenSigning, Algorithm: fapi.ES256, Signer: signer, KeyID: "alder-1"},
+			{Purpose: keys.IDTokenSigning, Algorithm: fapi.ES256, Signer: keys.HoldSigner(signer), KeyID: "alder-1"},
+			{Purpose: keys.AccessTokenSigning, Algorithm: fapi.ES256, Signer: keys.HoldSigner(signer), KeyID: "alder-1"},
 		},
 	)
 	if err != nil {

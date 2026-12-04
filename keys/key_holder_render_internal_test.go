@@ -31,7 +31,7 @@ func ed25519TestKey(t *testing.T) ed25519.PrivateKey {
 // its reflection fallback included.
 func TestSignerKeyManagerPrintsNoKey(t *testing.T) {
 	key := ed25519TestKey(t)
-	specs := []SignerSpec{{Purpose: JARMSigning, Algorithm: fapi.EdDSA, Signer: key, KeyID: "k1"}}
+	specs := []SignerSpec{{Purpose: JARMSigning, Algorithm: fapi.EdDSA, Signer: HoldSigner(key), KeyID: "k1"}}
 	plain, err := NewKeyManagerFromSigners(specs)
 	if err != nil {
 		t.Fatal(err)
@@ -66,7 +66,7 @@ func TestSignerKeyManagerPrintsNoKey(t *testing.T) {
 // algorithm and kid, and [REDACTED] for its signer.
 func TestSignerKeyManagerLogsNoKey(t *testing.T) {
 	key := ed25519TestKey(t)
-	km, err := NewKeyManagerFromSigners([]SignerSpec{{Purpose: JARMSigning, Algorithm: fapi.EdDSA, Signer: key, KeyID: "k1"}}, DeclareCustody(KeyCustody{Durable: true}))
+	km, err := NewKeyManagerFromSigners([]SignerSpec{{Purpose: JARMSigning, Algorithm: fapi.EdDSA, Signer: HoldSigner(key), KeyID: "k1"}}, DeclareCustody(KeyCustody{Durable: true}))
 	if err != nil {
 		t.Fatal(err)
 	}

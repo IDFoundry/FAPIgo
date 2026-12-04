@@ -20,7 +20,7 @@ export default async function cibaPoll(run) {
   const polling = client.pollBackchannelAuthenticationGrant(config, authReq)
   // Approve only after the first poll has come back pending.
   await sleep((authReq.interval + 1) * 1000)
-  await approveBackchannel(run, urls.as, authReq.auth_req_id)
+  await approveBackchannel(run, authReq.auth_req_id)
   const tokens = await polling
 
   assert.equal(tokens.token_type.toLowerCase(), 'bearer')

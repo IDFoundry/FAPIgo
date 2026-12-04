@@ -62,8 +62,8 @@ func (w *World) newBank(ctx context.Context, apps apps) (*bank, error) {
 	}
 	manager, err := keys.NewKeyManagerFromSigners(
 		[]keys.SignerSpec{
-			{Purpose: keys.IDTokenSigning, Algorithm: fapi.ES256, Signer: signer, KeyID: bankKeyID},
-			{Purpose: keys.AccessTokenSigning, Algorithm: fapi.ES256, Signer: signer, KeyID: bankKeyID},
+			{Purpose: keys.IDTokenSigning, Algorithm: fapi.ES256, Signer: keys.HoldSigner(signer), KeyID: bankKeyID},
+			{Purpose: keys.AccessTokenSigning, Algorithm: fapi.ES256, Signer: keys.HoldSigner(signer), KeyID: bankKeyID},
 		},
 	)
 	if err != nil {

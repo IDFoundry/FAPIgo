@@ -2,8 +2,6 @@ package sqlstore_test
 
 import (
 	"context"
-	"crypto/ecdsa"
-	"crypto/elliptic"
 	"crypto/rand"
 	"net/http"
 	"strings"
@@ -14,6 +12,7 @@ import (
 	"github.com/idfoundry/fapigo/client"
 	"github.com/idfoundry/fapigo/fapihttp"
 	"github.com/idfoundry/fapigo/keys"
+	"github.com/idfoundry/fapigo/keys/ephemeral"
 	"github.com/idfoundry/fapigo/pairwise"
 	"github.com/idfoundry/fapigo/server"
 	"github.com/idfoundry/fapigo/serverresource"
@@ -27,6 +26,27 @@ type discardAudit struct{}
 
 func (discardAudit) Record(context.Context, server.AuditEvent) error { return nil }
 
+// fixtureSigningKeys supplies the test-only custody declaration required by
+// the production configurations. These tests exercise the SQL stores.
+type fixtureSigningKeys struct{ *ephemeral.KeyManager }
+
+func (fixtureSigningKeys) KeyCustody() keys.KeyCustody {
+	return keys.KeyCustody{Durable: true, CrossInstanceConsistent: true}
+}
+
+func fixtureKeys(t *testing.T, purposes ...keys.SigningPurpose) fixtureSigningKeys {
+	t.Helper()
+	algs := make(map[keys.SigningPurpose]fapi.SignatureAlgorithm, len(purposes))
+	for _, p := range purposes {
+		algs[p] = fapi.ES256
+	}
+	manager, err := ephemeral.NewKeyManager(algs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return fixtureSigningKeys{manager}
+}
+
 // productionServer builds a server.New configuration and dependencies
 // under AssuranceProduction for deployment, with every store this
 // package provides taken from d: CIBA on, with d's
@@ -34,7 +54,7 @@ func (discardAudit) Record(context.Context, server.AuditEvent) error { return ni
 // AccessTokenStore; and pairwise subjects by default, mapped in its
 // PairwiseSubjectStore; and clients' keys from d's clients table
 // (ClientKeys, with no fetcher). What it doesn't provide — signing
-// keys — are the library's own production-ready ones.
+// keys — uses a fixture that declares the required custody.
 func productionServer(t *testing.T, d *sqlstore.DB, deployment server.Deployment) (server.Config, server.Dependencies) {
 	t.Helper()
 	url := func(raw string) fapi.URL { return mustURL(t, raw) }
@@ -42,18 +62,7 @@ func productionServer(t *testing.T, d *sqlstore.DB, deployment server.Deployment
 	if err != nil {
 		t.Fatal(err)
 	}
-	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var specs []keys.SignerSpec
-	for _, purpose := range []keys.SigningPurpose{keys.IDTokenSigning, keys.AccessTokenSigning, keys.UserInfoSigning} {
-		specs = append(specs, keys.SignerSpec{Purpose: purpose, Algorithm: fapi.ES256, Signer: key})
-	}
-	km, err := keys.NewKeyManagerFromSigners(specs, keys.DeclareCustody(keys.KeyCustody{Durable: true, CrossInstanceConsistent: true}))
-	if err != nil {
-		t.Fatal(err)
-	}
+	km := fixtureKeys(t, keys.IDTokenSigning, keys.AccessTokenSigning, keys.UserInfoSigning)
 	clientKeys, err := d.ClientKeys(nil)
 	if err != nil {
 		t.Fatal(err)
@@ -232,17 +241,7 @@ func productionClient(t *testing.T, d *sqlstore.DB) (client.Config, client.Depen
 	if err != nil {
 		t.Fatal(err)
 	}
-	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	if err != nil {
-		t.Fatal(err)
-	}
-	km, err := keys.NewKeyManagerFromSigners([]keys.SignerSpec{
-		{Purpose: keys.ClientAuthentication, Algorithm: fapi.ES256, Signer: key},
-		{Purpose: keys.DPoPProofSigning, Algorithm: fapi.ES256, Signer: key},
-	}, keys.DeclareCustody(keys.KeyCustody{Durable: true}))
-	if err != nil {
-		t.Fatal(err)
-	}
+	km := fixtureKeys(t, keys.ClientAuthentication, keys.DPoPProofSigning)
 	issuerKeys, err := keys.NewLocalIssuerKeys(issuer, km)
 	if err != nil {
 		t.Fatal(err)

@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.90.0](https://github.com/IDFoundry/FAPIgo/compare/v0.89.0...v0.90.0) (2026-12-04)
+
+
+### ⚠ BREAKING CHANGES
+
+* **keys:** wrap signer inputs to protect key material during formatting
+
+### Features
+
+* enforce each registered client's signed request policy ([5c713b5](https://github.com/IDFoundry/FAPIgo/commit/5c713b583633a460f591644604f770d606976a4e))
+* enforce signed request objects for individual clients ([8832a94](https://github.com/IDFoundry/FAPIgo/commit/8832a94bb69692b01061bf9212bc2f7f719c4283))
+* **resource:** expose the configured assurance level ([3e73bbf](https://github.com/IDFoundry/FAPIgo/commit/3e73bbf397e3f1c13876f92254f386d2bca8e051))
+
+
+### Bug Fixes
+
+* **conformance:** authenticate automated CIBA approval decisions ([f4d80eb](https://github.com/IDFoundry/FAPIgo/commit/f4d80eb635ce3a768480d4e99bd26badf4df7efb))
+* **conformance:** authenticate CIBA approval decisions with a dedicated certificate ([8384b9d](https://github.com/IDFoundry/FAPIgo/commit/8384b9d5ceebba9fbaa9f28f3acfd812082e357a))
+* **conformance:** report temporary approval identity cleanup errors ([d029768](https://github.com/IDFoundry/FAPIgo/commit/d0297684bf5e42f272701cf54d18916d2cef3cad))
+* **keys:** wrap signer inputs to protect key material during formatting ([d853323](https://github.com/IDFoundry/FAPIgo/commit/d853323a4d29b54833cbb4a78650c2d0b89644cb))
+
 ## [0.89.0](https://github.com/IDFoundry/FAPIgo/compare/v0.88.1...v0.89.0) (2026-12-02)
 
 

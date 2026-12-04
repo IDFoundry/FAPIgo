@@ -34,6 +34,7 @@ func fullClientConfig(t *testing.T) storage.RegisteredClientConfig {
 		ClientAssertionAlgorithms:                 []fapi.SignatureAlgorithm{fapi.ES256, fapi.PS256},
 		ExpectedCertificateThumbprint:             "x5t-1",
 		AdditionalCertificateThumbprints:          []string{"x5t-2"},
+		RequireSignedRequestObject:                true,
 		RequestObjectAlgorithm:                    fapi.ES256,
 		SenderConstrain:                           storage.SenderConstrainMTLS,
 		IDTokenEncryptionKeyManagement:            fapi.RSAOAEP256,

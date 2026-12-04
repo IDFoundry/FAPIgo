@@ -1042,10 +1042,3 @@ Wired into `../scripts/run-all.sh` as its own four "AS
 `expected-warnings-*-client-credentials.json`/
 `expected-skips-*-client-credentials.json` all stay empty, matching
 every other clean profile above.
-
-
-For local CIBA runs, rerun `setup-config` before starting the AS. It
-synchronizes each plan's TLS certificate thumbprints and approval URL.
-The AS enables automatic approval only for explicitly listed certificates
-when CIBA is enabled. A hosted run can leave the list empty and use the
-manual approval UI.

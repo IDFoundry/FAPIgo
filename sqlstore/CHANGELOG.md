@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.14.1](https://github.com/IDFoundry/FAPIgo/compare/sqlstore/v0.14.0...sqlstore/v0.14.1) (2026-12-04)
+
+
+### Bug Fixes
+
+* **sqlstore:** preserve the signed request requirement in client registrations ([8a3c417](https://github.com/IDFoundry/FAPIgo/commit/8a3c417334b583f911f534e6409c2ca50ceed2c2))
+* **sqlstore:** preserve the signed request requirement in client registrations ([edb1d52](https://github.com/IDFoundry/FAPIgo/commit/edb1d52c65c6af805b06868e8a4aceb2146a076a))
+
 ## [0.14.0](https://github.com/IDFoundry/FAPIgo/compare/sqlstore/v0.13.1...sqlstore/v0.14.0) (2026-12-02)
 
 

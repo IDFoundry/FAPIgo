@@ -103,8 +103,8 @@ sketches a checker.
 // Signers backed by the Secure Enclave or Android Keystore.
 km, err := keys.NewKeyManagerFromSigners(
 	[]keys.SignerSpec{
-		{Purpose: keys.DPoPProofSigning, Algorithm: fapi.ES256, Signer: dpopKey},
-		{Purpose: keys.ClientAttestationPoPSigning, Algorithm: fapi.ES256, Signer: instanceKey},
+		{Purpose: keys.DPoPProofSigning, Algorithm: fapi.ES256, Signer: keys.HoldSigner(dpopKey)},
+		{Purpose: keys.ClientAttestationPoPSigning, Algorithm: fapi.ES256, Signer: keys.HoldSigner(instanceKey)},
 	},
 	keys.DeclareCustody(keys.KeyCustody{Durable: true}),
 )

@@ -210,7 +210,7 @@ func TestNewRejectsMissingFederationSigningKey(t *testing.T) {
 	cfg := federationConfiguredConfig(t)
 	deps := validDependencies()
 	km, err := keys.NewKeyManagerFromSigners([]keys.SignerSpec{
-		{Purpose: keys.IDTokenSigning, Algorithm: fapi.ES256, Signer: sharedTestKey, KeyID: "as-key-1"},
+		{Purpose: keys.IDTokenSigning, Algorithm: fapi.ES256, Signer: keys.HoldSigner(sharedTestKey), KeyID: "as-key-1"},
 	})
 	if err != nil {
 		t.Fatalf("NewKeyManagerFromSigners: %v", err)

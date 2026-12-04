@@ -147,7 +147,7 @@ func (w *World) newBank(rps ...*relyingParty) (*bank, error) {
 	purposes := []keys.SigningPurpose{keys.IDTokenSigning, keys.AccessTokenSigning, keys.UserInfoSigning}
 	specs := make([]keys.SignerSpec, 0, len(purposes))
 	for _, p := range purposes {
-		specs = append(specs, keys.SignerSpec{Purpose: p, Algorithm: fapi.ES256, Signer: signer, KeyID: bankKeyID})
+		specs = append(specs, keys.SignerSpec{Purpose: p, Algorithm: fapi.ES256, Signer: keys.HoldSigner(signer), KeyID: bankKeyID})
 	}
 	manager, err := keys.NewKeyManagerFromSigners(specs)
 	if err != nil {

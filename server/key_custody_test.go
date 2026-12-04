@@ -44,7 +44,7 @@ func declaredSignerKeys(t *testing.T, custody keys.KeyCustody) keys.KeyManager {
 	purposes := []keys.SigningPurpose{keys.IDTokenSigning, keys.JARMSigning, keys.AccessTokenSigning}
 	specs := make([]keys.SignerSpec, 0, len(purposes))
 	for _, p := range purposes {
-		specs = append(specs, keys.SignerSpec{Purpose: p, Algorithm: fapi.ES256, Signer: priv})
+		specs = append(specs, keys.SignerSpec{Purpose: p, Algorithm: fapi.ES256, Signer: keys.HoldSigner(priv)})
 	}
 	km, err := keys.NewKeyManagerFromSigners(specs, keys.DeclareCustody(custody))
 	if err != nil {

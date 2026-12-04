@@ -237,7 +237,7 @@ func newKeyManager(leg legConfig, shape clientShape) (keys.KeyManager, error) {
 			purposes = append(purposes, keys.BackchannelAuthenticationRequestSigning)
 		}
 		for _, purpose := range purposes {
-			specs = append(specs, keys.SignerSpec{Purpose: purpose, Algorithm: fapi.ES256, Signer: signer, KeyID: leg.SigningKeyID})
+			specs = append(specs, keys.SignerSpec{Purpose: purpose, Algorithm: fapi.ES256, Signer: keys.HoldSigner(signer), KeyID: leg.SigningKeyID})
 		}
 	}
 	if !shape.senderMTLS {
@@ -245,7 +245,7 @@ func newKeyManager(leg legConfig, shape clientShape) (keys.KeyManager, error) {
 		if err != nil {
 			return nil, fmt.Errorf("generate DPoP key: %w", err)
 		}
-		specs = append(specs, keys.SignerSpec{Purpose: keys.DPoPProofSigning, Algorithm: fapi.ES256, Signer: dpopKey})
+		specs = append(specs, keys.SignerSpec{Purpose: keys.DPoPProofSigning, Algorithm: fapi.ES256, Signer: keys.HoldSigner(dpopKey)})
 	}
 	if len(specs) == 0 {
 		return nil, nil

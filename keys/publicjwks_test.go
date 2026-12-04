@@ -29,7 +29,7 @@ func TestPublicJWKSWorksWithNoEngineAtAll(t *testing.T) {
 	}
 	km, err := keys.NewKeyManagerFromSigners(
 		[]keys.SignerSpec{
-			{Purpose: keys.ClientAuthentication, Algorithm: fapi.ES256, Signer: priv, KeyID: "onboarding-kid"},
+			{Purpose: keys.ClientAuthentication, Algorithm: fapi.ES256, Signer: keys.HoldSigner(priv), KeyID: "onboarding-kid"},
 		},
 	)
 	if err != nil {
@@ -93,8 +93,8 @@ func TestPublicJWKSDedupesAcrossUses(t *testing.T) {
 	}
 	km, err := keys.NewKeyManagerFromSigners(
 		[]keys.SignerSpec{
-			{Purpose: keys.ClientAuthentication, Algorithm: fapi.ES256, Signer: priv, KeyID: "same-kid"},
-			{Purpose: keys.RequestObjectSigning, Algorithm: fapi.ES256, Signer: priv, KeyID: "same-kid"},
+			{Purpose: keys.ClientAuthentication, Algorithm: fapi.ES256, Signer: keys.HoldSigner(priv), KeyID: "same-kid"},
+			{Purpose: keys.RequestObjectSigning, Algorithm: fapi.ES256, Signer: keys.HoldSigner(priv), KeyID: "same-kid"},
 		},
 	)
 	if err != nil {
@@ -182,7 +182,7 @@ func TestPublicJWKSRejectsEmptyKeyID(t *testing.T) {
 	}
 	km, err := keys.NewKeyManagerFromSigners(
 		[]keys.SignerSpec{
-			{Purpose: keys.ClientAuthentication, Algorithm: fapi.ES256, Signer: priv},
+			{Purpose: keys.ClientAuthentication, Algorithm: fapi.ES256, Signer: keys.HoldSigner(priv)},
 		},
 	)
 	if err != nil {
@@ -225,13 +225,13 @@ func TestPublicJWKSRejectsOneKidForTwoKeys(t *testing.T) {
 		// two keys come from two managers, as an access-token issuer's own
 		// manager and the server's would.
 		first, err := keys.NewKeyManagerFromSigners([]keys.SignerSpec{
-			{Purpose: keys.ClientAuthentication, Algorithm: fapi.ES256, Signer: newSigner(), KeyID: "same-kid"},
+			{Purpose: keys.ClientAuthentication, Algorithm: fapi.ES256, Signer: keys.HoldSigner(newSigner()), KeyID: "same-kid"},
 		})
 		if err != nil {
 			t.Fatalf("NewKeyManagerFromSigners: %v", err)
 		}
 		second, err := keys.NewKeyManagerFromSigners([]keys.SignerSpec{
-			{Purpose: keys.RequestObjectSigning, Algorithm: fapi.ES256, Signer: newSigner(), KeyID: "same-kid"},
+			{Purpose: keys.RequestObjectSigning, Algorithm: fapi.ES256, Signer: keys.HoldSigner(newSigner()), KeyID: "same-kid"},
 		})
 		if err != nil {
 			t.Fatalf("NewKeyManagerFromSigners: %v", err)
@@ -248,7 +248,7 @@ func TestPublicJWKSRejectsOneKidForTwoKeys(t *testing.T) {
 	t.Run("signing and encryption keys", func(t *testing.T) {
 		km, err := keys.NewKeyManagerFromSigners(
 			[]keys.SignerSpec{
-				{Purpose: keys.ClientAuthentication, Algorithm: fapi.ES256, Signer: newSigner(), KeyID: "shared-kid"},
+				{Purpose: keys.ClientAuthentication, Algorithm: fapi.ES256, Signer: keys.HoldSigner(newSigner()), KeyID: "shared-kid"},
 			},
 		)
 		if err != nil {

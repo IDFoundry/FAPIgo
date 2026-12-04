@@ -24,7 +24,7 @@ import (
 // when its SignerSpec names none: key's RFC 7638 thumbprint.
 func derivedKeyID(t *testing.T, key *ecdsa.PrivateKey) string {
 	t.Helper()
-	km, err := keys.NewKeyManagerFromSigners([]keys.SignerSpec{{Purpose: keys.ClientAuthentication, Algorithm: fapi.ES256, Signer: key}})
+	km, err := keys.NewKeyManagerFromSigners([]keys.SignerSpec{{Purpose: keys.ClientAuthentication, Algorithm: fapi.ES256, Signer: keys.HoldSigner(key)}})
 	if err != nil {
 		t.Fatalf("NewKeyManagerFromSigners: %v", err)
 	}

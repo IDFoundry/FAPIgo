@@ -11,6 +11,7 @@ import (
 	"fmt"
 
 	fapi "github.com/idfoundry/fapigo"
+	"github.com/idfoundry/fapigo/internal/depcheck"
 	"github.com/idfoundry/fapigo/internal/jose"
 )
 
@@ -31,8 +32,8 @@ type SignerSpec struct {
 	// exposes no more than Public() and Sign(). Required.
 	Algorithm fapi.SignatureAlgorithm
 
-	// Signer holds the key this purpose currently signs with. Required.
-	Signer crypto.Signer
+	// Signer holds the key this purpose currently signs with. Use HoldSigner.
+	Signer SignerHandle
 
 	// KeyID is the key's "kid". Empty derives one: the RFC 7638 JWK
 	// thumbprint of Signer's public key (base64url, unpadded) — stable
@@ -48,6 +49,24 @@ type SignerSpec struct {
 	// Previous once nothing it signed can still be in use (e.g. after
 	// the longest lifetime of anything signed for this purpose).
 	Previous []PublicKeyInfo
+}
+
+// SignerHandle holds a signing key for SignerSpec. Its zero value has no key.
+type SignerHandle struct {
+	key **heldSigner
+}
+
+type heldSigner struct{ signer crypto.Signer }
+
+// HoldSigner wraps a software or hardware signer for use in SignerSpec.
+// Two levels of indirection protect the key even when fmt retries an unsupported
+// verb on an individual pointer during reflective formatting.
+func HoldSigner(signer crypto.Signer) SignerHandle {
+	if depcheck.IsNil(signer) {
+		return SignerHandle{}
+	}
+	held := &heldSigner{signer: signer}
+	return SignerHandle{key: &held}
 }
 
 // signerBackend pairs one purpose's crypto.Signer with the algorithm it
@@ -123,7 +142,7 @@ func NewKeyManagerFromSigners(specs []SignerSpec, opts ...CustodyOption) (KeyMan
 		if _, dup := backends[spec.Purpose]; dup {
 			return nil, fmt.Errorf("keys: signing purpose %v appears in more than one SignerSpec", spec.Purpose)
 		}
-		if err := claimKeyID(kids, backend.kid, spec.Signer.Public()); err != nil {
+		if err := claimKeyID(kids, backend.kid, backend.signer.Public()); err != nil {
 			return nil, err
 		}
 		for _, prev := range backend.previous {
@@ -145,13 +164,14 @@ func newSignerBackend(spec SignerSpec) (signerBackend, error) {
 	if spec.Purpose == 0 {
 		return signerBackend{}, fmt.Errorf("keys: a SignerSpec has no signing purpose")
 	}
-	if spec.Signer == nil {
+	if spec.Signer.key == nil {
 		return signerBackend{}, fmt.Errorf("keys: nil signer for signing purpose %v", spec.Purpose)
 	}
 	if spec.Algorithm == 0 {
 		return signerBackend{}, fmt.Errorf("keys: no algorithm specified for signing purpose %v", spec.Purpose)
 	}
-	kid, err := keyIDFor(spec.KeyID, spec.Signer.Public(), spec.Algorithm)
+	signer := (*spec.Signer.key).signer
+	kid, err := keyIDFor(spec.KeyID, signer.Public(), spec.Algorithm)
 	if err != nil {
 		return signerBackend{}, fmt.Errorf("keys: signing purpose %v: %w", spec.Purpose, err)
 	}
@@ -163,7 +183,7 @@ func newSignerBackend(spec SignerSpec) (signerBackend, error) {
 		}
 		previous = append(previous, PublicKeyInfo{KeyID: prevKID, PublicKey: prev.PublicKey})
 	}
-	return signerBackend{signer: spec.Signer, algorithm: spec.Algorithm, kid: kid, previous: previous}, nil
+	return signerBackend{signer: signer, algorithm: spec.Algorithm, kid: kid, previous: previous}, nil
 }
 
 // keyIDFor checks pub against algorithm and returns kid, or, when kid

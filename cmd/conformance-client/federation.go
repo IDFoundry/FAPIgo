@@ -222,9 +222,9 @@ func runFederationRP(apiBase, evidenceDir, expectedFailuresFile string) error {
 		// The request object is signed with the same published RP key
 		// as the client assertion — OpenID Federation 1.0 §12.1.1.1
 		// only requires it to be a key in the RP's own JWK Set.
-		{Purpose: keys.ClientAuthentication, Algorithm: fapi.ES256, Signer: rpClientAuthPriv, KeyID: "rp-client-key1"},
-		{Purpose: keys.RequestObjectSigning, Algorithm: fapi.ES256, Signer: rpClientAuthPriv, KeyID: "rp-client-key1"},
-		{Purpose: keys.DPoPProofSigning, Algorithm: fapi.ES256, Signer: dpopSigner},
+		{Purpose: keys.ClientAuthentication, Algorithm: fapi.ES256, Signer: keys.HoldSigner(rpClientAuthPriv), KeyID: "rp-client-key1"},
+		{Purpose: keys.RequestObjectSigning, Algorithm: fapi.ES256, Signer: keys.HoldSigner(rpClientAuthPriv), KeyID: "rp-client-key1"},
+		{Purpose: keys.DPoPProofSigning, Algorithm: fapi.ES256, Signer: keys.HoldSigner(dpopSigner)},
 	})
 	if err != nil {
 		return fmt.Errorf("build key manager: %w", err)

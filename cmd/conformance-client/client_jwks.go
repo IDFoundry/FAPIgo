@@ -157,7 +157,7 @@ func buildFixedClientKeyManager(jwksFile string, purposes map[keys.SigningPurpos
 	specs := make([]keys.SignerSpec, 0, len(purposes))
 	for purpose, alg := range purposes {
 		if isFixedPurpose[purpose] {
-			specs = append(specs, keys.SignerSpec{Purpose: purpose, Algorithm: alg, Signer: fixedSigner, KeyID: kid})
+			specs = append(specs, keys.SignerSpec{Purpose: purpose, Algorithm: alg, Signer: keys.HoldSigner(fixedSigner), KeyID: kid})
 			anyFixed = true
 			continue
 		}
@@ -165,7 +165,7 @@ func buildFixedClientKeyManager(jwksFile string, purposes map[keys.SigningPurpos
 		if err != nil {
 			return nil, fmt.Errorf("generate ephemeral key for purpose %v: %w", purpose, err)
 		}
-		specs = append(specs, keys.SignerSpec{Purpose: purpose, Algorithm: alg, Signer: signer})
+		specs = append(specs, keys.SignerSpec{Purpose: purpose, Algorithm: alg, Signer: keys.HoldSigner(signer)})
 	}
 	if !anyFixed {
 		return nil, fmt.Errorf("-client-jwks given but this run has no client-assertion or request-object " +

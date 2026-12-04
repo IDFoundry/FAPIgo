@@ -63,9 +63,9 @@ func (w *World) newRelyingParty(s serviceSpec) (*relyingParty, error) {
 		// OpenID Federation 1.0 §12.1.1.1: the request object is signed
 		// with a key from the RP's own published JWK Set, the same one
 		// its client assertions use.
-		{Purpose: keys.ClientAuthentication, Algorithm: fapi.ES256, Signer: authKey.signer, KeyID: authKey.kid},
-		{Purpose: keys.RequestObjectSigning, Algorithm: fapi.ES256, Signer: authKey.signer, KeyID: authKey.kid},
-		{Purpose: keys.DPoPProofSigning, Algorithm: fapi.ES256, Signer: dpop},
+		{Purpose: keys.ClientAuthentication, Algorithm: fapi.ES256, Signer: keys.HoldSigner(authKey.signer), KeyID: authKey.kid},
+		{Purpose: keys.RequestObjectSigning, Algorithm: fapi.ES256, Signer: keys.HoldSigner(authKey.signer), KeyID: authKey.kid},
+		{Purpose: keys.DPoPProofSigning, Algorithm: fapi.ES256, Signer: keys.HoldSigner(dpop)},
 	})
 	if err != nil {
 		return nil, err

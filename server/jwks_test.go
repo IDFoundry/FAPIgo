@@ -562,7 +562,7 @@ func TestNewRejectsErroringKeyManager(t *testing.T) {
 // first token request, or a failing /jwks.
 func TestNewChecksSigningKeysAtStartup(t *testing.T) {
 	es256, err := keys.NewKeyManagerFromSigners([]keys.SignerSpec{
-		{Purpose: keys.AccessTokenSigning, Algorithm: fapi.ES256, Signer: generateKey(t), KeyID: "at-1"},
+		{Purpose: keys.AccessTokenSigning, Algorithm: fapi.ES256, Signer: keys.HoldSigner(generateKey(t)), KeyID: "at-1"},
 	})
 	if err != nil {
 		t.Fatalf("NewKeyManagerFromSigners: %v", err)

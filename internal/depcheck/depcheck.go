@@ -50,6 +50,11 @@ func FindTypedNil(deps any, overrides map[string]string) (TypedNil, bool) {
 	return TypedNil{}, false
 }
 
+// IsNil reports whether v is nil or holds a typed nil dependency.
+func IsNil(v any) bool {
+	return v == nil || isNilValue(reflect.ValueOf(v))
+}
+
 // isNilValue reports whether v is of a kind that can be nil, and is.
 func isNilValue(v reflect.Value) bool {
 	switch v.Kind() {

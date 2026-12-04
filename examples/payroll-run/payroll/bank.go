@@ -75,7 +75,7 @@ func (w *World) newBank(certs certificates) (*bank, error) {
 	}
 	manager, err := keys.NewKeyManagerFromSigners(
 		[]keys.SignerSpec{
-			{Purpose: keys.AccessTokenSigning, Algorithm: fapi.ES256, Signer: signer, KeyID: bankKeyID},
+			{Purpose: keys.AccessTokenSigning, Algorithm: fapi.ES256, Signer: keys.HoldSigner(signer), KeyID: bankKeyID},
 		},
 	)
 	if err != nil {

@@ -8,12 +8,8 @@
 // Client authentication supports private_key_jwt (the default),
 // self_signed_tls_client_auth, and tls_client_auth (subject_dn variant
 // only — see storage.ClientAuthMethodTLSClientAuth's own doc comment);
-// see ClientConfig.ClientAuthMethod. This binary does not stand up a CA
-// trust store, so tls_client_auth here is DN-matching only, with no
-// certificate-chain trust enforcement — wiring.go passes
-// server.NoClientCertificateChainTrust{} to make that an explicit
-// choice rather than a silent gap; a real tls_client_auth deployment
-// would pass server.TrustedClientCAs{Roots: ...} instead.
+// see ClientConfig.ClientAuthMethod. Set client_ca_pem to the dedicated
+// test CA for PKI client authentication.
 // mTLS sender-constrained access tokens (RFC 8705 §3, cnf.x5t#S256) are
 // a separate, orthogonal capability, supported as an alternative to
 // DPoP: see -mtls and ClientConfig.SenderConstrain.
@@ -22,6 +18,7 @@ package main
 import (
 	"bytes"
 	"crypto/sha256"
+	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -45,7 +42,8 @@ import (
 // that's a legitimate choice for a real deployment in a way it isn't
 // for this repo's own conformance testing.
 type Config struct {
-	ListenAddr string `json:"listen_addr"`
+	ClientCAPEM string `json:"client_ca_pem,omitempty"`
+	ListenAddr  string `json:"listen_addr"`
 	// MTLSListenAddr is the second listener's bind address, required
 	// only when -mtls is passed — see main.go's own flag doc comment.
 	// It reuses the same TLS.CertFile/KeyFile as the primary listener
@@ -203,6 +201,7 @@ func LoadConfig(path string) (Config, error) {
 // ResolvedConfig is Config translated into the typed values server.Config,
 // the storage/key implementations, and main's own listener setup need.
 type ResolvedConfig struct {
+	ClientCAs                          *x509.CertPool
 	CIBAApprovalCertificateThumbprints []string
 	ListenAddr                         string
 	MTLSListenAddr                     string
@@ -261,6 +260,12 @@ type ResolvedFederation struct {
 // descriptive error identifying the first problem found.
 func (cfg Config) Resolve(allowLoopbackHTTP bool, accessTokenFormat AccessTokenFormat) (ResolvedConfig, error) {
 	var out ResolvedConfig
+	if cfg.ClientCAPEM != "" {
+		out.ClientCAs = x509.NewCertPool()
+		if !out.ClientCAs.AppendCertsFromPEM([]byte(cfg.ClientCAPEM)) {
+			return ResolvedConfig{}, fmt.Errorf("client_ca_pem contains no certificate")
+		}
+	}
 	for _, pin := range cfg.CIBAApprovalCertificateThumbprints {
 		digest, err := base64.RawURLEncoding.Strict().DecodeString(pin)
 		if err != nil || len(digest) != sha256.Size {

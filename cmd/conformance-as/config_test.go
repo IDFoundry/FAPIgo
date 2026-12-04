@@ -1,10 +1,32 @@
 package main
 
 import (
+	"encoding/pem"
+	"strings"
 	"testing"
 
 	"github.com/idfoundry/fapigo/storage"
 )
+
+func TestResolveClientCARoots(t *testing.T) {
+	cfg := validTopLevelConfig()
+	resolved, err := cfg.Resolve(true, AccessTokenFormatJWT)
+	if err != nil || resolved.ClientCAs != nil {
+		t.Fatalf("default client roots = %v, err = %v", resolved.ClientCAs, err)
+	}
+
+	cert, expectedRoots := selfSignedCert(t)
+	cfg.ClientCAPEM = string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: cert.Certificate[0]}))
+	resolved, err = cfg.Resolve(true, AccessTokenFormatJWT)
+	if err != nil || resolved.ClientCAs == nil || !resolved.ClientCAs.Equal(expectedRoots) {
+		t.Fatalf("configured client roots did not match the supplied certificate: %v", err)
+	}
+
+	cfg.ClientCAPEM = "invalid PEM"
+	if _, err := cfg.Resolve(true, AccessTokenFormatJWT); err == nil || !strings.Contains(err.Error(), "client_ca_pem") {
+		t.Fatalf("invalid client roots returned %v", err)
+	}
+}
 
 func validClientConfig() ClientConfig {
 	return ClientConfig{

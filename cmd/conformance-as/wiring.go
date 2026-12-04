@@ -355,24 +355,21 @@ func newServerMux(resolved ResolvedConfig, allowLoopbackHTTP, dpopNonceChallenge
 	}
 
 	transactions := memstore.NewTransactionStore()
+	var clientTrust server.ClientCertificateTrust = server.NoClientCertificateChainTrust{}
+	if resolved.ClientCAs != nil {
+		clientTrust = server.TrustedClientCAs{Roots: resolved.ClientCAs, Revocation: server.NoClientCertificateRevocationCheck{}}
+	}
+
 	srvDeps := server.Dependencies{
-		Clients:      clientRepo,
-		Transactions: transactions,
-		Grants:       memstore.NewGrantStore(),
-		Replay:       replayStore,
-		ClientKeys:   clientKeys,
-		Keys:         keyManager,
-		AccessTokens: srvAccessTokens,
-		Revocation:   revocationStore,
-		// This binary's mTLS listener (see newMTLSServer in main.go) only
-		// requests a client certificate (tls.RequestClientCert); it never
-		// verifies the chain itself, and this binary stands up no CA
-		// trust store of its own to verify against — see config.go's own
-		// top-of-file doc comment. NoClientCertificateChainTrust{} makes
-		// that pre-existing, deliberate limitation an explicit, visible
-		// choice instead of an implicit one: a real tls_client_auth
-		// deployment would pass TrustedClientCAs{Roots: ...} here instead.
-		ClientCertificateTrust: server.NoClientCertificateChainTrust{},
+		Clients:                clientRepo,
+		Transactions:           transactions,
+		Grants:                 memstore.NewGrantStore(),
+		Replay:                 replayStore,
+		ClientKeys:             clientKeys,
+		Keys:                   keyManager,
+		AccessTokens:           srvAccessTokens,
+		Revocation:             revocationStore,
+		ClientCertificateTrust: clientTrust,
 		Clock:                  server.SystemClock{},
 		Random:                 rand.Reader,
 		IdentityClaims:         identityClaims,

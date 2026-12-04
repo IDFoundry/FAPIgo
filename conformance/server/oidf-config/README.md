@@ -1042,3 +1042,23 @@ Wired into `../scripts/run-all.sh` as its own four "AS
 `expected-warnings-*-client-credentials.json`/
 `expected-skips-*-client-credentials.json` all stay empty, matching
 every other clean profile above.
+
+
+## Additional FAPI Security Profile variants
+
+After `setup-config` and TLS certificate generation, run
+`python3 conformance/server/scripts/generate-variants.py` from the
+repository root. The matrix runner does this before starting the AS.
+The three generated plans use the `conformance-as-client-auth-pki` service.
+
+- `client-auth-pki` registers two CA-issued client certificates using
+  `tls_client_auth` and distinct subject DNs. The AS trusts the generated
+  client CA. The fixture explicitly declines CRL checking.
+- `rar` pushes a `transaction_approval` authorization detail and checks
+  that the token response carries it.
+- `plain-oauth` requests `accounts offline_access` and uses the accounts
+  resource in an authorization-code flow.
+
+The suite's private client keys stay in git-ignored files under
+`oidf-config/`. The AS receives the public CA certificate. These local runs are separate from the public
+certification submission for version 0.25.0.

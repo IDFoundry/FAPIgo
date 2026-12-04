@@ -34,6 +34,8 @@ profile.cov
 # keys (throwaway/ephemeral, but still real key material - don't commit
 # private keys even throwaway ones).
 /conformance/server/oidf-config/*-plan.json
+/conformance/server/oidf-config/client-auth-pki.generated.json
+/conformance/server/oidf-config/oidf-client-pki.json
 /conformance/server/oidf-config/ciba-approver/
 
 # the interop harness's npm install (interop/run-openid-client.sh runs

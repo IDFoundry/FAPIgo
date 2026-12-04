@@ -656,6 +656,16 @@ log "bringing up conformance-as containers"
 # changed.
 python3 "$SERVER_DIR/scripts/generate-variants.py"
 (cd "$SERVER_DIR" && docker compose up -d --build conformance-as-client-auth-pki conformance-as-baseline conformance-as-pairwise conformance-as-message-signing conformance-as-ciba-mtls conformance-as-mtls conformance-as-message-signing-mtls conformance-as-client-auth-mtls conformance-as-client-auth-mtls-and-mtls) >"$WORKDIR/docker-compose.log" 2>&1
+# The suite's callback is trusted only on loopback inside its own server container.
+if [[ -z "${OIDF_SUITE_SERVER_CONTAINER:-}" ]]; then
+	OIDF_SUITE_SERVER_CONTAINER=$(docker ps --filter "network=${SUITE_NETWORK:-conformance-suite_default}" --filter label=com.docker.compose.service=server --format '{{.ID}}')
+	if [[ -z "$OIDF_SUITE_SERVER_CONTAINER" || "$OIDF_SUITE_SERVER_CONTAINER" == *$'\n'* ]]; then
+		echo "Set OIDF_SUITE_SERVER_CONTAINER to the running suite server container." >&2
+		exit 1
+	fi
+	export OIDF_SUITE_SERVER_CONTAINER
+fi
+(cd "$SERVER_DIR" && docker compose up -d ciba-approval-relay) >>"$WORKDIR/docker-compose.log" 2>&1
 wait_as_ready 18443
 wait_as_ready 18444
 wait_as_ready 18446

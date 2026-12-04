@@ -122,7 +122,7 @@ func mustKeyManager(t *testing.T, purpose keys.SigningPurpose) keys.KeyManager {
 	if err != nil {
 		t.Fatal(err)
 	}
-	manager, err := keys.NewKeyManagerFromSigners([]keys.SignerSpec{{Purpose: purpose, Algorithm: fapi.ES256, Signer: key, KeyID: "k-1"}})
+	manager, err := keys.NewKeyManagerFromSigners([]keys.SignerSpec{{Purpose: purpose, Algorithm: fapi.ES256, Signer: keys.HoldSigner(key), KeyID: "k-1"}})
 	if err != nil {
 		t.Fatal(err)
 	}

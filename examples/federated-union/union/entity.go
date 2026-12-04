@@ -34,7 +34,7 @@ func newSigningKey(kid string, purpose keys.SigningPurpose) (signingKey, error) 
 	}
 	manager, err := keys.NewKeyManagerFromSigners(
 		[]keys.SignerSpec{
-			{Purpose: purpose, Algorithm: fapi.ES256, Signer: signer, KeyID: kid},
+			{Purpose: purpose, Algorithm: fapi.ES256, Signer: keys.HoldSigner(signer), KeyID: kid},
 		},
 	)
 	if err != nil {

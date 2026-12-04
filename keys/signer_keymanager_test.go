@@ -28,7 +28,7 @@ func TestNewKeyManagerFromSignersRoundTripES256(t *testing.T) {
 	}
 	m, err := keys.NewKeyManagerFromSigners(
 		[]keys.SignerSpec{
-			{Purpose: keys.AccessTokenSigning, Algorithm: fapi.ES256, Signer: priv, KeyID: "es256-kid"},
+			{Purpose: keys.AccessTokenSigning, Algorithm: fapi.ES256, Signer: keys.HoldSigner(priv), KeyID: "es256-kid"},
 		},
 	)
 	if err != nil {
@@ -69,7 +69,7 @@ func TestNewKeyManagerFromSignersRoundTripPS256(t *testing.T) {
 	}
 	m, err := keys.NewKeyManagerFromSigners(
 		[]keys.SignerSpec{
-			{Purpose: keys.ClientAuthentication, Algorithm: fapi.PS256, Signer: priv},
+			{Purpose: keys.ClientAuthentication, Algorithm: fapi.PS256, Signer: keys.HoldSigner(priv)},
 		},
 	)
 	if err != nil {
@@ -107,7 +107,7 @@ func TestNewKeyManagerFromSignersRoundTripEdDSA(t *testing.T) {
 	}
 	m, err := keys.NewKeyManagerFromSigners(
 		[]keys.SignerSpec{
-			{Purpose: keys.RequestObjectSigning, Algorithm: fapi.EdDSA, Signer: priv},
+			{Purpose: keys.RequestObjectSigning, Algorithm: fapi.EdDSA, Signer: keys.HoldSigner(priv)},
 		},
 	)
 	if err != nil {
@@ -135,7 +135,7 @@ func TestNewKeyManagerFromSignersRejectsEmptySigners(t *testing.T) {
 func TestNewKeyManagerFromSignersRejectsNilSigner(t *testing.T) {
 	if _, err := keys.NewKeyManagerFromSigners(
 		[]keys.SignerSpec{
-			{Purpose: keys.AccessTokenSigning, Algorithm: fapi.ES256, Signer: nil},
+			{Purpose: keys.AccessTokenSigning, Algorithm: fapi.ES256, Signer: keys.HoldSigner(nil)},
 		},
 	); err == nil {
 		t.Fatal("NewKeyManagerFromSigners(nil signer) = nil error, want error")
@@ -149,7 +149,7 @@ func TestNewKeyManagerFromSignersRejectsMissingAlgorithm(t *testing.T) {
 	}
 	if _, err := keys.NewKeyManagerFromSigners(
 		[]keys.SignerSpec{
-			{Purpose: keys.AccessTokenSigning, Signer: priv},
+			{Purpose: keys.AccessTokenSigning, Signer: keys.HoldSigner(priv)},
 		},
 	); err == nil {
 		t.Fatal("NewKeyManagerFromSigners(no algorithm) = nil error, want error")
@@ -186,7 +186,7 @@ func TestNewKeyManagerFromSignersRejectsWrongKeyType(t *testing.T) {
 			[]keys.SignerSpec{
 				// An explicit KeyID, so the key-type check itself refuses
 				// the key rather than kid derivation failing on it.
-				{Purpose: keys.AccessTokenSigning, Algorithm: tc.alg, Signer: tc.signer, KeyID: "k1"},
+				{Purpose: keys.AccessTokenSigning, Algorithm: tc.alg, Signer: keys.HoldSigner(tc.signer), KeyID: "k1"},
 			},
 		); err == nil {
 			t.Errorf("NewKeyManagerFromSigners(%s) = nil error, want error", name)
@@ -201,7 +201,7 @@ func TestNewKeyManagerFromSignersRejectsNonP256Curve(t *testing.T) {
 	}
 	if _, err := keys.NewKeyManagerFromSigners(
 		[]keys.SignerSpec{
-			{Purpose: keys.AccessTokenSigning, Algorithm: fapi.ES256, Signer: priv},
+			{Purpose: keys.AccessTokenSigning, Algorithm: fapi.ES256, Signer: keys.HoldSigner(priv)},
 		},
 	); err == nil {
 		t.Fatal("NewKeyManagerFromSigners(P-384 key for ES256) = nil error, want error")
@@ -215,7 +215,7 @@ func TestNewKeyManagerFromSignersRejectsSmallRSAKey(t *testing.T) {
 	}
 	if _, err := keys.NewKeyManagerFromSigners(
 		[]keys.SignerSpec{
-			{Purpose: keys.ClientAuthentication, Algorithm: fapi.PS256, Signer: priv},
+			{Purpose: keys.ClientAuthentication, Algorithm: fapi.PS256, Signer: keys.HoldSigner(priv)},
 		},
 	); err == nil {
 		t.Fatal("NewKeyManagerFromSigners(1024-bit rsa key) = nil error, want error")
@@ -229,7 +229,7 @@ func TestNewKeyManagerFromSignersSignRejectsUnconfiguredPurpose(t *testing.T) {
 	}
 	m, err := keys.NewKeyManagerFromSigners(
 		[]keys.SignerSpec{
-			{Purpose: keys.AccessTokenSigning, Algorithm: fapi.ES256, Signer: priv},
+			{Purpose: keys.AccessTokenSigning, Algorithm: fapi.ES256, Signer: keys.HoldSigner(priv)},
 		},
 	)
 	if err != nil {
@@ -255,7 +255,7 @@ func TestNewKeyManagerFromSignersSignRejectsAlgorithmMismatch(t *testing.T) {
 	}
 	m, err := keys.NewKeyManagerFromSigners(
 		[]keys.SignerSpec{
-			{Purpose: keys.AccessTokenSigning, Algorithm: fapi.ES256, Signer: priv},
+			{Purpose: keys.AccessTokenSigning, Algorithm: fapi.ES256, Signer: keys.HoldSigner(priv)},
 		},
 	)
 	if err != nil {
@@ -281,7 +281,7 @@ func TestNewKeyManagerFromSignersDerivesKeyID(t *testing.T) {
 	}
 	kidOf := func(priv crypto.Signer) string {
 		m, err := keys.NewKeyManagerFromSigners([]keys.SignerSpec{
-			{Purpose: keys.IDTokenSigning, Algorithm: fapi.ES256, Signer: priv},
+			{Purpose: keys.IDTokenSigning, Algorithm: fapi.ES256, Signer: keys.HoldSigner(priv)},
 		})
 		if err != nil {
 			t.Fatalf("NewKeyManagerFromSigners: %v", err)
@@ -325,7 +325,7 @@ func TestNewKeyManagerFromSignersPublishesPreviousKeys(t *testing.T) {
 		t.Fatalf("generate ecdsa key: %v", err)
 	}
 	m, err := keys.NewKeyManagerFromSigners([]keys.SignerSpec{{
-		Purpose: keys.IDTokenSigning, Algorithm: fapi.ES256, Signer: current, KeyID: "k2",
+		Purpose: keys.IDTokenSigning, Algorithm: fapi.ES256, Signer: keys.HoldSigner(current), KeyID: "k2",
 		Previous: []keys.PublicKeyInfo{{KeyID: "k1", PublicKey: outgoing.Public()}},
 	}})
 	if err != nil {
@@ -373,21 +373,21 @@ func TestNewKeyManagerFromSignersRefusesInconsistentSpecs(t *testing.T) {
 	}
 	a, b := newKey(), newKey()
 	for name, specs := range map[string][]keys.SignerSpec{
-		"no purpose": {{Algorithm: fapi.ES256, Signer: a}},
+		"no purpose": {{Algorithm: fapi.ES256, Signer: keys.HoldSigner(a)}},
 		"one purpose twice": {
-			{Purpose: keys.IDTokenSigning, Algorithm: fapi.ES256, Signer: a},
-			{Purpose: keys.IDTokenSigning, Algorithm: fapi.ES256, Signer: b},
+			{Purpose: keys.IDTokenSigning, Algorithm: fapi.ES256, Signer: keys.HoldSigner(a)},
+			{Purpose: keys.IDTokenSigning, Algorithm: fapi.ES256, Signer: keys.HoldSigner(b)},
 		},
 		"one kid for two keys": {
-			{Purpose: keys.IDTokenSigning, Algorithm: fapi.ES256, Signer: a, KeyID: "k"},
-			{Purpose: keys.JARMSigning, Algorithm: fapi.ES256, Signer: b, KeyID: "k"},
+			{Purpose: keys.IDTokenSigning, Algorithm: fapi.ES256, Signer: keys.HoldSigner(a), KeyID: "k"},
+			{Purpose: keys.JARMSigning, Algorithm: fapi.ES256, Signer: keys.HoldSigner(b), KeyID: "k"},
 		},
 		"previous key with the current kid": {{
-			Purpose: keys.IDTokenSigning, Algorithm: fapi.ES256, Signer: a, KeyID: "k",
+			Purpose: keys.IDTokenSigning, Algorithm: fapi.ES256, Signer: keys.HoldSigner(a), KeyID: "k",
 			Previous: []keys.PublicKeyInfo{{KeyID: "k", PublicKey: b.Public()}},
 		}},
 		"previous key of the wrong type": {{
-			Purpose: keys.IDTokenSigning, Algorithm: fapi.ES256, Signer: a,
+			Purpose: keys.IDTokenSigning, Algorithm: fapi.ES256, Signer: keys.HoldSigner(a),
 			Previous: []keys.PublicKeyInfo{{KeyID: "old", PublicKey: rsaKey.Public()}},
 		}},
 	} {
@@ -400,8 +400,8 @@ func TestNewKeyManagerFromSignersRefusesInconsistentSpecs(t *testing.T) {
 
 	// One key serving two purposes under one kid is fine.
 	if _, err := keys.NewKeyManagerFromSigners([]keys.SignerSpec{
-		{Purpose: keys.IDTokenSigning, Algorithm: fapi.ES256, Signer: a, KeyID: "shared"},
-		{Purpose: keys.JARMSigning, Algorithm: fapi.ES256, Signer: a, KeyID: "shared"},
+		{Purpose: keys.IDTokenSigning, Algorithm: fapi.ES256, Signer: keys.HoldSigner(a), KeyID: "shared"},
+		{Purpose: keys.JARMSigning, Algorithm: fapi.ES256, Signer: keys.HoldSigner(a), KeyID: "shared"},
 	}); err != nil {
 		t.Fatalf("NewKeyManagerFromSigners(one key, two purposes) = %v, want nil", err)
 	}
@@ -413,5 +413,15 @@ func TestSigningPurposeString(t *testing.T) {
 	}
 	if got := keys.SigningPurpose(200).String(); got != "signing_purpose(200)" {
 		t.Fatalf("SigningPurpose(200).String() = %q", got)
+	}
+}
+
+func TestHoldSignerTypedNil(t *testing.T) {
+	var signer *ecdsa.PrivateKey
+	_, err := keys.NewKeyManagerFromSigners([]keys.SignerSpec{
+		{Purpose: keys.IDTokenSigning, Algorithm: fapi.ES256, Signer: keys.HoldSigner(signer)},
+	})
+	if err == nil {
+		t.Fatal("accepted a typed nil signer")
 	}
 }

@@ -319,6 +319,13 @@ func main() {
 		log.Fatalf("ciba-ping-client-auth-mtls: %v", err)
 	}
 
+	if err := configureCIBAApprovers(dir, "ciba", []string{"ciba"}); err != nil {
+		log.Fatal(err)
+	}
+	if err := configureCIBAApprovers(dir, "ciba-mtls", []string{"ciba-mtls", "ciba-ping", "ciba-client-auth-mtls", "ciba-ping-client-auth-mtls"}); err != nil {
+		log.Fatal(err)
+	}
+
 	// Must run after the profiles/setupClientAuthMTLSVariant loops
 	// above: each of these appends one more client to a config.json one
 	// of those already wrote.
@@ -946,7 +953,7 @@ func setupCIBA(dir string) error {
 		ACRValue: silverACR,
 	}
 	cfg.Resource.ResourceURL = issuerURL(p.issuerHost, userinfoPath)
-	cfg.AutomatedCibaApprovalURL = issuerURL(p.issuerHost, backchannelApprovalPath) + cibaApprovalQuery
+	cfg.AutomatedCibaApprovalURL = localApprovalURL(p.issuerHost)
 
 	out, err := marshalIndentNoEscape(cfg)
 	if err != nil {
@@ -1222,7 +1229,7 @@ func setupCIBAMTLS(dir string) error {
 	// listener has no way to bind the access token to this connection's
 	// certificate at all.
 	cfg.Resource.ResourceURL = mtlsURL(issuerHost, userinfoPath)
-	cfg.AutomatedCibaApprovalURL = issuerURL(issuerHost, backchannelApprovalPath) + cibaApprovalQuery
+	cfg.AutomatedCibaApprovalURL = localApprovalURL(issuerHost)
 
 	out, err := marshalIndentNoEscape(cfg)
 	if err != nil {
@@ -1725,7 +1732,7 @@ func setupCIBAPing(dir string) error {
 	// resource call must go over the mTLS listener itself — mirrors
 	// setupCIBAMTLS's own identical reasoning.
 	cfg.Resource.ResourceURL = mtlsURL(issuerHost, userinfoPath)
-	cfg.AutomatedCibaApprovalURL = issuerURL(issuerHost, backchannelApprovalPath) + cibaApprovalQuery
+	cfg.AutomatedCibaApprovalURL = localApprovalURL(issuerHost)
 
 	out, err := marshalIndentNoEscape(cfg)
 	if err != nil {
@@ -1948,7 +1955,7 @@ func setupCIBAClientAuthMTLSVariant(dir, suffix, deliveryMode string) error {
 		ACRValue: silverACR,
 	}
 	cfg.Resource.ResourceURL = mtlsURL(issuerHost, userinfoPath)
-	cfg.AutomatedCibaApprovalURL = issuerURL(issuerHost, backchannelApprovalPath) + cibaApprovalQuery
+	cfg.AutomatedCibaApprovalURL = localApprovalURL(issuerHost)
 
 	out, err := marshalIndentNoEscape(cfg)
 	if err != nil {

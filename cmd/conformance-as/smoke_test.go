@@ -24,6 +24,7 @@ import (
 	"github.com/idfoundry/fapigo/extension"
 	"github.com/idfoundry/fapigo/fapihttp"
 	"github.com/idfoundry/fapigo/internal/jose"
+	"github.com/idfoundry/fapigo/internal/mtls"
 	"github.com/idfoundry/fapigo/keys"
 	"github.com/idfoundry/fapigo/keys/ephemeral"
 	"github.com/idfoundry/fapigo/server"
@@ -116,12 +117,13 @@ type smokeHarness struct {
 	// session is the client SessionHandle of the flow runToConsent last
 	// began — what a real relying party would keep in a cookie and pass
 	// back as AuthorizationCallback.Session.
-	session    client.SessionHandle
-	httpClient *http.Client
-	authorize  string // base authorize endpoint URL, for building decision requests
-	token      string // base token endpoint URL, for tests that POST to it directly
-	par        string // base PAR endpoint URL, for tests that POST to it directly
-	userinfo   string // UserInfo endpoint URL, for tests that call it directly
+	session      client.SessionHandle
+	approvalHTTP *http.Client
+	httpClient   *http.Client
+	authorize    string // base authorize endpoint URL, for building decision requests
+	token        string // base token endpoint URL, for tests that POST to it directly
+	par          string // base PAR endpoint URL, for tests that POST to it directly
+	userinfo     string // UserInfo endpoint URL, for tests that call it directly
 
 	// backchannelApprove is the base "/backchannel-approve" URL —
 	// populated only when newSmokeHarnessWithOptions was built with
@@ -164,7 +166,9 @@ func newSmokeHarnessWithOptions(t *testing.T, format AccessTokenFormat, dpopNonc
 	if err != nil {
 		t.Fatalf("listen: %v", err)
 	}
+	approverCert, _ := selfSignedCert(t)
 	tlsListener := tls.NewListener(tcpListener, &tls.Config{
+		ClientAuth:   tls.RequestClientCert,
 		Certificates: []tls.Certificate{cert},
 		MinVersion:   tls.VersionTLS12,
 	})
@@ -272,6 +276,9 @@ func newSmokeHarnessWithOptions(t *testing.T, format AccessTokenFormat, dpopNonc
 		AdvertisedScopes:  []string{"openid", "accounts", "offline_access"},
 	}
 
+	if ciba {
+		resolved.CIBAApprovalCertificateThumbprints = []string{mtls.Thumbprint(approverCert.Leaf)}
+	}
 	for _, m := range mutate {
 		m(&resolved)
 	}
@@ -370,6 +377,7 @@ func newSmokeHarnessWithOptions(t *testing.T, format AccessTokenFormat, dpopNonc
 
 	return &smokeHarness{
 		t: t, client: c, httpClient: httpClient,
+		approvalHTTP:            &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: pool, Certificates: []tls.Certificate{approverCert}, MinVersion: tls.VersionTLS12}}},
 		authorize:               endpoints.Authorization.String(),
 		token:                   endpoints.Token.String(),
 		par:                     endpoints.PushedAuthorizationRequest.String(),
@@ -856,7 +864,7 @@ func (h *smokeHarness) callBackchannelApprove(ctx context.Context, authReqID, ac
 	if err != nil {
 		h.t.Fatalf("build backchannel-approve request: %v", err)
 	}
-	res, err := h.httpClient.Do(req)
+	res, err := h.approvalHTTP.Do(req)
 	if err != nil {
 		h.t.Fatalf("POST backchannel-approve: %v", err)
 	}

@@ -18,6 +18,12 @@ Most production-assurance changes only affect `Config.Assurance =
 AssuranceProduction`. A development-assurance setup built on `memstore`
 and `keys/ephemeral` needs only the steps not marked *production only*.
 
+## Supplying a signer to keys.SignerSpec
+
+Wrap each software or hardware signer with `keys.HoldSigner` when setting
+`SignerSpec.Signer`. For example, use `Signer: keys.HoldSigner(privateKey)`.
+Keep your original signer if your application also uses it directly.
+
 ## v0.88.1
 
 ### JSON you supply may not repeat a member with differing values (server, serverresource, federation, client)

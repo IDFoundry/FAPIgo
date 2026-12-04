@@ -58,7 +58,7 @@ func generateP256(t *testing.T) *ecdsa.PrivateKey {
 // thumbprint.
 func derivedKeyID(t *testing.T, key crypto.Signer, alg fapi.SignatureAlgorithm) string {
 	t.Helper()
-	km, err := keys.NewKeyManagerFromSigners([]keys.SignerSpec{{Purpose: keys.ClientAuthentication, Algorithm: alg, Signer: key}})
+	km, err := keys.NewKeyManagerFromSigners([]keys.SignerSpec{{Purpose: keys.ClientAuthentication, Algorithm: alg, Signer: keys.HoldSigner(key)}})
 	if err != nil {
 		t.Fatalf("NewKeyManagerFromSigners: %v", err)
 	}

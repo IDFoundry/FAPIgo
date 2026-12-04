@@ -85,7 +85,7 @@ func TestStaticClientKeysServesKeysGivenDirectly(t *testing.T) {
 // kid, and a key with a KeyID still matches only that kid.
 func TestStaticClientKeysMatchesThumbprintOfKeyWithoutKeyID(t *testing.T) {
 	rp, other := newP256(t), newP256(t)
-	km, err := keys.NewKeyManagerFromSigners([]keys.SignerSpec{{Purpose: keys.ClientAuthentication, Algorithm: fapi.ES256, Signer: rp}})
+	km, err := keys.NewKeyManagerFromSigners([]keys.SignerSpec{{Purpose: keys.ClientAuthentication, Algorithm: fapi.ES256, Signer: keys.HoldSigner(rp)}})
 	if err != nil {
 		t.Fatalf("NewKeyManagerFromSigners: %v", err)
 	}

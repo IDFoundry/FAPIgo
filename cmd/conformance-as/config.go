@@ -17,7 +17,9 @@ package main
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"crypto/x509"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -53,6 +55,10 @@ type Config struct {
 	Issuer         string `json:"issuer"`
 	Profile        string `json:"profile"` // "fapi2-security" | "fapi2-security-message-signing"
 	DefaultSubject string `json:"default_subject"`
+
+	// CIBAApprovalCertificateThumbprints lists the SHA-256 leaf certificate
+	// thumbprints allowed to operate the local suite's approval endpoint.
+	CIBAApprovalCertificateThumbprints []string `json:"ciba_approval_certificate_thumbprints,omitempty"`
 
 	Clients []ClientConfig `json:"clients"`
 
@@ -124,6 +130,7 @@ type ClientConfig struct {
 	ID                                        string   `json:"id"`
 	RedirectURIs                              []string `json:"redirect_uris"`
 	ClientAssertionAlgorithm                  string   `json:"client_assertion_algorithm"`
+	RequireSignedRequestObject                bool     `json:"require_signed_request_object,omitempty"`
 	RequestObjectAlgorithm                    string   `json:"request_object_algorithm,omitempty"`
 	BackchannelAuthenticationRequestAlgorithm string   `json:"backchannel_authentication_request_algorithm,omitempty"`
 	AllowedScopes                             []string `json:"allowed_scopes"`
@@ -194,15 +201,16 @@ func LoadConfig(path string) (Config, error) {
 // ResolvedConfig is Config translated into the typed values server.Config,
 // the storage/key implementations, and main's own listener setup need.
 type ResolvedConfig struct {
-	ClientCAs         *x509.CertPool
-	ListenAddr        string
-	MTLSListenAddr    string
-	Issuer            fapi.URL
-	Profile           server.Profile
-	DefaultSubject    string
-	Algorithms        server.AlgorithmPolicy
-	Limits            server.Limits
-	AccessTokenFormat AccessTokenFormat
+	ClientCAs                          *x509.CertPool
+	CIBAApprovalCertificateThumbprints []string
+	ListenAddr                         string
+	MTLSListenAddr                     string
+	Issuer                             fapi.URL
+	Profile                            server.Profile
+	DefaultSubject                     string
+	Algorithms                         server.AlgorithmPolicy
+	Limits                             server.Limits
+	AccessTokenFormat                  AccessTokenFormat
 
 	// MTLSEndpoints is not populated by Resolve — it depends on
 	// -mtls/-mtls-listen, runtime flags Resolve never sees (the same
@@ -257,6 +265,13 @@ func (cfg Config) Resolve(allowLoopbackHTTP bool, accessTokenFormat AccessTokenF
 		if !out.ClientCAs.AppendCertsFromPEM([]byte(cfg.ClientCAPEM)) {
 			return ResolvedConfig{}, fmt.Errorf("client_ca_pem contains no certificate")
 		}
+	}
+	for _, pin := range cfg.CIBAApprovalCertificateThumbprints {
+		digest, err := base64.RawURLEncoding.Strict().DecodeString(pin)
+		if err != nil || len(digest) != sha256.Size {
+			return ResolvedConfig{}, fmt.Errorf("ciba_approval_certificate_thumbprints must contain base64url SHA-256 digests")
+		}
+		out.CIBAApprovalCertificateThumbprints = append(out.CIBAApprovalCertificateThumbprints, pin)
 	}
 	out.ListenAddr = cfg.ListenAddr
 	out.MTLSListenAddr = cfg.MTLSListenAddr
@@ -501,6 +516,7 @@ func resolveClient(c ClientConfig) (storage.RegisteredClient, ephemeral.ClientKe
 		ClientAssertionAlgorithm:      assertionAlg,
 		ExpectedCertificateThumbprint: c.ExpectedCertificateThumbprint,
 		ExpectedSubjectDN:             c.ExpectedSubjectDN,
+		RequireSignedRequestObject:    c.RequireSignedRequestObject,
 		RequestObjectAlgorithm:        requestObjectAlg,
 		BackchannelAuthenticationRequestAlgorithm: backchannelAuthenticationRequestAlg,
 		AllowedScopes:                         c.AllowedScopes,

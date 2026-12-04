@@ -36,6 +36,7 @@ profile.cov
 /conformance/server/oidf-config/*-plan.json
 /conformance/server/oidf-config/client-auth-pki.generated.json
 /conformance/server/oidf-config/oidf-client-pki.json
+/conformance/server/oidf-config/ciba-approver/
 
 # the interop harness's npm install (interop/run-openid-client.sh runs
 # npm ci; its keys and certificates live in a temporary directory)

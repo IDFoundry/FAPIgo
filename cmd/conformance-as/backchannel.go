@@ -4,6 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"slices"
+
+	"github.com/idfoundry/fapigo/internal/mtls"
 
 	"github.com/idfoundry/fapigo/server"
 )
@@ -37,6 +40,7 @@ type pendingBackchannelAuthentication struct {
 type backchannelHandler struct {
 	srv            *server.Server
 	clock          server.Clock
+	approverPins   []string
 	defaultSubject string
 
 	// See pendingSet's own doc comment for the single-use/TTL-eviction
@@ -149,6 +153,10 @@ func (h *backchannelHandler) decide(ctx context.Context, authReqID, action strin
 // CallAutomatedCibaApprovalEndpoint condition substitutes both query
 // values itself from the plan config's URL template.
 func (h *backchannelHandler) handleApprove(w http.ResponseWriter, r *http.Request) {
+	if r.TLS == nil || len(r.TLS.PeerCertificates) == 0 || !slices.Contains(h.approverPins, mtls.Thumbprint(r.TLS.PeerCertificates[0])) {
+		http.Error(w, "approval certificate required", http.StatusForbidden)
+		return
+	}
 	authReqID := r.URL.Query().Get("auth_req_id")
 	action := r.URL.Query().Get("action")
 

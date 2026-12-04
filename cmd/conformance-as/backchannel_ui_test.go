@@ -2,8 +2,12 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
+	"crypto/x509"
+	"github.com/idfoundry/fapigo/internal/mtls"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
@@ -289,5 +293,36 @@ func TestCIBAApproveUISubmitRequiresToken(t *testing.T) {
 	if goodRes.StatusCode != http.StatusOK {
 		body, _ := io.ReadAll(goodRes.Body)
 		t.Fatalf("POST /ciba-approve (right token, after a wrong-token attempt) status = %d, want %d, body: %s", goodRes.StatusCode, http.StatusOK, body)
+	}
+}
+
+func TestAutomatedApprovalRequiresPinnedPeer(t *testing.T) {
+	approver, _ := selfSignedCert(t)
+	other, _ := selfSignedCert(t)
+	h := &backchannelHandler{approverPins: []string{mtls.Thumbprint(approver.Leaf)}}
+	for _, state := range []*tls.ConnectionState{nil, {}, {PeerCertificates: []*x509.Certificate{other.Leaf}}} {
+		r := httptest.NewRequest(http.MethodPost, "https://as.example/backchannel-approve", nil)
+		r.TLS = state
+		w := httptest.NewRecorder()
+		h.handleApprove(w, r)
+		if w.Code != http.StatusForbidden {
+			t.Errorf("approval returned %d, want 403", w.Code)
+		}
+	}
+}
+
+func TestAutomatedApprovalDisabledByDefault(t *testing.T) {
+	h := newSmokeHarnessWithOptions(t, AccessTokenFormatJWT, false, false, true, "", func(cfg *ResolvedConfig) { cfg.CIBAApprovalCertificateThumbprints = nil })
+	r, err := http.NewRequestWithContext(t.Context(), http.MethodPost, h.backchannelApprove, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := h.approvalHTTP.Do(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusNotFound {
+		t.Fatalf("disabled approval endpoint returned %d", res.StatusCode)
 	}
 }

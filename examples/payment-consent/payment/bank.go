@@ -65,9 +65,9 @@ func (w *World) newBank(shop clientKeys) (*bank, error) {
 	}
 	manager, err := keys.NewKeyManagerFromSigners(
 		[]keys.SignerSpec{
-			{Purpose: keys.IDTokenSigning, Algorithm: fapi.ES256, Signer: signer, KeyID: bankKeyID},
-			{Purpose: keys.AccessTokenSigning, Algorithm: fapi.ES256, Signer: signer, KeyID: bankKeyID},
-			{Purpose: keys.JARMSigning, Algorithm: fapi.ES256, Signer: signer, KeyID: bankKeyID},
+			{Purpose: keys.IDTokenSigning, Algorithm: fapi.ES256, Signer: keys.HoldSigner(signer), KeyID: bankKeyID},
+			{Purpose: keys.AccessTokenSigning, Algorithm: fapi.ES256, Signer: keys.HoldSigner(signer), KeyID: bankKeyID},
+			{Purpose: keys.JARMSigning, Algorithm: fapi.ES256, Signer: keys.HoldSigner(signer), KeyID: bankKeyID},
 		},
 	)
 	if err != nil {

@@ -1123,6 +1123,7 @@ type relyingPartyMetadata struct {
 	// supports; the singular values above, when present, must be in them.
 	TokenEndpointAuthMethodsSupported          []string        `json:"token_endpoint_auth_methods_supported"`
 	TokenEndpointAuthSigningAlgValuesSupported []string        `json:"token_endpoint_auth_signing_alg_values_supported"`
+	RequireSignedRequestObject                 bool            `json:"require_signed_request_object"`
 	RequestObjectSigningAlg                    string          `json:"request_object_signing_alg"`
 	JWKS                                       json.RawMessage `json:"jwks"`
 	JWKSURI                                    string          `json:"jwks_uri"`
@@ -1324,6 +1325,7 @@ func (a *AutomaticClientRepository) registeredClientConfigFromMetadata(ctx conte
 
 	cfg := storage.RegisteredClientConfig{
 		ID: id, RedirectURIs: redirectURIs,
+		RequireSignedRequestObject:      m.RequireSignedRequestObject,
 		RequestObjectAlgorithm:          requestObjectAlg,
 		SenderConstrain:                 senderConstrain,
 		AllowedResources:                a.cfg.AllowedResources,

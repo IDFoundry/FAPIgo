@@ -71,7 +71,7 @@ openssl x509 -req -days 1 -in "${certs}/server.csr" \
   -extfile "${certs}/server.ext" -out "${certs}/server.crt" 2>/dev/null
 # Self-signed client certificates: self_signed_tls_client_auth and
 # certificate binding compare thumbprints, not chains.
-for name in client-mtls client-ciba; do
+for name in client-mtls client-ciba client-approval; do
   openssl req -x509 -nodes -newkey ec -pkeyopt ec_paramgen_curve:P-256 -days 1 \
     -subj "/CN=${name}" -addext "extendedKeyUsage=clientAuth" \
     -keyout "${certs}/${name}.key" -out "${certs}/${name}.crt" 2>/dev/null

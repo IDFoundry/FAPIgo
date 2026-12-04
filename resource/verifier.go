@@ -21,6 +21,11 @@ type Verifier struct {
 	nonces dpopnonce.Rotator
 }
 
+// AssuranceLevel returns the level checked by NewVerifier at construction.
+func (v *Verifier) AssuranceLevel() AssuranceLevel {
+	return v.cfg.Assurance
+}
+
 // NewVerifier validates cfg and deps and returns a Verifier.
 // Construction fails unless every configuration value and dependency is
 // present and valid — see Config, Limits and Dependencies for what "no

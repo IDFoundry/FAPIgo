@@ -35,15 +35,8 @@ var cibaApproveTemplate = template.Must(template.New("ciba-approve").Parse(`<!do
 `))
 
 // validCIBAApprovalUIToken gates access to the manual CIBA approve/deny
-// UI below. POST /backchannel-approve itself has no auth at all — by
-// design, see backchannelHandler's own doc comment: it's meant to be
-// called automatically, unauthenticated, by the local suite's own
-// automated_ciba_approval_url mechanism. A page letting a human drive
-// the same decision over the public internet — for a hosted
-// certification run, where nothing calls that mechanism — needs its
-// own gate instead. A random token in the URL is enough for a
-// throwaway certification box (no real user data, no financial value),
-// not real login/session infrastructure. Compared with
+// UI below. Automated approval uses explicitly pinned TLS client certificates.
+// The hosted manual form uses its own token, compared with
 // subtle.ConstantTimeCompare, not ==, since it's still gating a live
 // control endpoint reachable from the public internet.
 func validCIBAApprovalUIToken(configured, supplied string) bool {

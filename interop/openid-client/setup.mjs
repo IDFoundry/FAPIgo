@@ -60,6 +60,7 @@ const baseline = {
   issuer: urls.as,
   profile: 'fapi2-security',
   default_subject: SUBJECT,
+  ciba_approval_certificate_thumbprints: [certificateThumbprint(join(certs, 'client-approval.crt'))],
   tls: { cert_file: join(certs, 'server.crt'), key_file: join(certs, 'server.key') },
   clients: [
     {

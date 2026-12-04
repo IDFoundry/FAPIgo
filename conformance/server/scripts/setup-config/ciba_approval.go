@@ -33,16 +33,15 @@ func relayCertificatePin(dir string) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		defer os.Remove(tmp.Name())
 		_, writeErr := tmp.WriteString(cert + key)
-		closeErr := tmp.Close()
-		if writeErr != nil {
-			return "", writeErr
+		err = errors.Join(writeErr, tmp.Close())
+		if err == nil {
+			err = os.Link(tmp.Name(), path)
+			if errors.Is(err, os.ErrExist) {
+				err = nil // A concurrent setup installed the identity first.
+			}
 		}
-		if closeErr != nil {
-			return "", closeErr
-		}
-		if err := os.Link(tmp.Name(), path); err != nil && !errors.Is(err, os.ErrExist) {
+		if err := errors.Join(err, os.Remove(tmp.Name())); err != nil {
 			return "", err
 		}
 	} else if err != nil {

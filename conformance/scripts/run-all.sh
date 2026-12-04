@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Runs all twenty-four FAPI2/FAPI-CIBA/OpenID-Federation test
+# Runs all twenty-seven FAPI2/FAPI-CIBA/OpenID-Federation test
 # configurations this repo has driver support for — one underlying OIDF
-# conformance suite, exercised under twenty-four different plan/variant
-# combinations: AS baseline, AS pairwise, AS message-signing, AS
+# conformance suite, exercised under twenty-seven different plan/variant
+# combinations: AS baseline, AS rar, AS plain-oauth, AS client-auth-pki, AS pairwise, AS message-signing, AS
 # ciba-mtls, AS ciba-ping, AS mtls, AS message-signing-mtls, AS
 # client-auth-mtls, AS client-auth-mtls-and-mtls, AS
 # ciba-client-auth-mtls, AS ciba-ping-client-auth-mtls, AS
@@ -654,7 +654,8 @@ log "bringing up conformance-as containers"
 # build` layer even when the source changed. Not the default here
 # since it'd make every routine run take minutes even when nothing
 # changed.
-(cd "$SERVER_DIR" && docker compose up -d --build conformance-as-baseline conformance-as-pairwise conformance-as-message-signing conformance-as-ciba-mtls conformance-as-mtls conformance-as-message-signing-mtls conformance-as-client-auth-mtls conformance-as-client-auth-mtls-and-mtls) >"$WORKDIR/docker-compose.log" 2>&1
+python3 "$SERVER_DIR/scripts/generate-variants.py"
+(cd "$SERVER_DIR" && docker compose up -d --build conformance-as-client-auth-pki conformance-as-baseline conformance-as-pairwise conformance-as-message-signing conformance-as-ciba-mtls conformance-as-mtls conformance-as-message-signing-mtls conformance-as-client-auth-mtls conformance-as-client-auth-mtls-and-mtls) >"$WORKDIR/docker-compose.log" 2>&1
 wait_as_ready 18443
 wait_as_ready 18444
 wait_as_ready 18446
@@ -668,12 +669,26 @@ wait_as_ready 18449
 wait_as_ready 18454
 wait_as_ready 18455
 wait_as_ready 18458
+wait_as_ready 18459
 
 run_as_plan "baseline" \
 	'fapi2-security-profile-final-test-plan[client_auth_type=private_key_jwt][sender_constrain=dpop][fapi_profile=plain_fapi][openid=openid_connect]' \
 	"$SERVER_DIR/oidf-config/baseline-plan.json" \
 	"$SERVER_DIR/expected-warnings-baseline.json" \
 	"$SERVER_DIR/expected-skips-baseline.json"
+
+for variant in rar plain-oauth; do
+	selection='[openid=openid_connect][authorization_request_type=rar]'
+	if [[ "$variant" == plain-oauth ]]; then selection='[openid=plain_oauth]'; fi
+	run_as_plan "$variant" \
+		"fapi2-security-profile-final-test-plan[client_auth_type=private_key_jwt][sender_constrain=dpop][fapi_profile=plain_fapi]${selection}" \
+		"$SERVER_DIR/oidf-config/$variant-plan.json" \
+		"$SERVER_DIR/expected-warnings-baseline.json" "$SERVER_DIR/expected-skips-baseline.json"
+done
+run_as_plan "client-auth-pki" \
+	'fapi2-security-profile-final-test-plan[client_auth_type=mtls][sender_constrain=dpop][fapi_profile=plain_fapi][openid=openid_connect]' \
+	"$SERVER_DIR/oidf-config/client-auth-pki-plan.json" \
+	"$SERVER_DIR/expected-warnings-client-auth-mtls.json" "$SERVER_DIR/expected-skips-client-auth-mtls.json"
 
 # AS pairwise: the same plan and variant as AS baseline, against
 # conformance-as-pairwise (cmd/conformance-as -pairwise-subjects), which

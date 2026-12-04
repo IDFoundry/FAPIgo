@@ -37,8 +37,9 @@ What the certified 0.25.0 configuration was, and wasn't:
 in-memory stores don't pass production's checks), and every mTLS
 client-authentication profile used `self_signed_tls_client_auth`: the
 PKI-based `tls_client_auth` method (`server.TrustedClientCAs`, CRLs,
-subject DN and SAN matching) has never been certified or run against
-the suite. The Message Signing runs used a `MaxRequestObjectLifetime` of
+subject DN and SAN matching) was outside that certification. The local
+`client-auth-pki` plan now exercises CA validation and subject DN matching.
+The Message Signing runs used a `MaxRequestObjectLifetime` of
 600 seconds, set by a message-signing-only override in
 `cmd/conformance-as`, since the suite signs request objects valid for
 300 seconds and the recommendation was then 60 seconds;
@@ -69,8 +70,8 @@ behaviour and negative-test expectations differ. See
   run scripts.
 - `server/` — OpenID Foundation FAPI 2.0 AS conformance configuration and
   run scripts.
-- `scripts/run-all.sh` — runs all twenty-four test configurations this repo
-  has driver support for (AS baseline, AS pairwise, AS message-signing, AS
+- `scripts/run-all.sh` — runs all twenty-seven test configurations this repo
+  has driver support for (AS baseline, AS RAR, AS plain OAuth, AS client-auth-pki, AS pairwise, AS message-signing, AS
   ciba-mtls, AS ciba-ping, AS mtls, AS message-signing-mtls, AS
   client-auth-mtls, AS client-auth-mtls-and-mtls, AS
   ciba-client-auth-mtls, AS ciba-ping-client-auth-mtls, AS
@@ -90,7 +91,7 @@ behaviour and negative-test expectations differ. See
   call a real protected-resource endpoint with the token it just
   issued — `cmd/conformance-as` points it at its own `/userinfo`
   endpoint (`resource.go`, backed by the `resource` package) for every
-  profile except client_credentials, which points at a second, non-OIDC
+  OIDC profile. Plain OAuth and client credentials point at a second
   `/accounts` endpoint instead (see [Client Credentials
   Grant](#client-credentials-grant) below) — both satisfy that AS-plan
   requirement as a side effect of already needing to exist for real,
@@ -196,9 +197,9 @@ unconfigured policy refuses any `authorization_details`, the same
 stance an unconfigured `Config.RAR` itself takes (see ARCHITECTURE.md's
 own RAR section for the full detail). The OIDF FAPI 2.0 Security
 Profile and Message Signing plans have an `authorization_request_type=rar`
-variant, but no leg in [`scripts/run-all.sh`](scripts/run-all.sh)
-selects it yet, so RAR is outside the automated live-suite loop,
-verified instead by `extension/rar_test.go`, `server/rar_test.go`
+variant. The local AS `rar` plan sends a transaction approval object and
+checks the token response. The library tests in `extension/rar_test.go`
+and `server/rar_test.go` cover the other grants and validation paths
 (narrowing-grant validation, full Authorization Code/CIBA/client_credentials
 end-to-end flows, rejection of ungranted/over-scoped
 `authorization_details`, every `RARPolicy` field's own rejection and
@@ -212,17 +213,17 @@ independently of each other), and `cmd/conformance-as`'s own real-HTTP smoke tes
 
 The OIDF register's "...OpenID Connect" AS/RP profiles aren't a
 separate plan this repo needs to add a leg for — they're earned as a
-byproduct of every leg above except the client_credentials ones. The
-AS side selects `openid=openid_connect` and the RP side selects
-`fapi_client_type=oidc` on every `run-all.sh` leg already (see
+byproduct of the OIDC legs above. The
+OIDC AS legs select `openid=openid_connect` and the OIDC RP legs select
+`fapi_client_type=oidc` in `run-all.sh` (see
 `main.go`'s `profiles` map for RP, the plan variant strings in
 `run-all.sh` for AS); confirmed live via `GET /api/plan/{id}`'s own
 `certificationProfileName` field against the baseline AS and RP plans:
 `["FAPI2SP OP OpenID Connect", "FAPI2SP OP private key + DPoP"]` and
 `["FAPI2SP RP OpenID Connect", "FAPI2SP RP private key + DPoP"]`
-respectively. The one deliberate exception is `openid=plain_oauth`,
-required by the client_credentials grant below — see its own section
-for why an ID token is never possible there.
+respectively. The AS `plain-oauth` leg also exercises the authorization-code grant
+with `accounts offline_access`, PKCE, DPoP and the accounts resource.
+Client credentials uses plain OAuth as described below.
 
 ## Client Credentials Grant
 
@@ -249,7 +250,7 @@ Authorization Code and CIBA grants' own
 `Dependencies.AuthorizationCodeRARPolicy`/`CIBARARPolicy`) grants
 everything requested, the same stand-in-for-a-real-consent-UI role
 `approvedAuthorizationDetails` already plays for those two grants.
-Since no leg selects the suite's `authorization_request_type=rar`
+Since no client-credentials leg selects the suite's `authorization_request_type=rar`
 variant, this is verified by
 `server/client_credentials_test.go` and
 `TestSmokeClientCredentialsGrantFlowWithAuthorizationDetails`, not the

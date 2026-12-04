@@ -136,6 +136,24 @@ services:
       - -mtls
       - -client-credentials-grant
 
+  conformance-as-client-auth-pki:
+    build:
+      context: ../..
+      dockerfile: conformance/server/Dockerfile
+    hostname: conformance-as-client-auth-pki
+    networks: [suite]
+    ports:
+      - "127.0.0.1:18459:8443" # local readiness probe
+    volumes:
+      - ./oidf-config/client-auth-pki.generated.json:/config.json:ro
+      - ./certs:/certs:ro
+    command:
+      - -config=/config.json
+      - -cert=/certs/server.crt
+      - -key=/certs/server.key
+      - -access-token-format=${ACCESS_TOKEN_FORMAT:-jwt}
+      - -mtls
+
   # sender_constrain=mtls (RFC 8705 §3) under the ordinary
   # PAR/authorize/token flow — orthogonal to both conformance-as-ciba-mtls
   # (mTLS-bound tokens, but CIBA has no PAR/authorize hop at all) and

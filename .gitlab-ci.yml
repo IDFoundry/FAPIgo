@@ -663,6 +663,29 @@ conformance:
     SUITE_DIR: /tmp/conformance-suite
     RESULTS: $CI_PROJECT_DIR/conformance-results
   script:
+    # Which suite this run tested (release, commit, image digests), when
+    # the script ends, however it ends, even when bringing the suite up
+    # failed. An EXIT trap, as after_script runs in a new container
+    # without this job's Docker daemon (which, with everything it ran,
+    # goes when the job ends).
+    - |
+      suite_version() {
+        mkdir -p "$CI_PROJECT_DIR/conformance-results"
+        {
+          . "$CI_PROJECT_DIR/conformance/scripts/suite-version.env"
+          echo "### OIDF conformance suite under test"
+          echo
+          echo "- Release: \`$SUITE_TAG\`"
+          echo "- Commit: \`$(git -C /tmp/conformance-suite rev-parse HEAD 2>/dev/null || echo 'not cloned')\`"
+          images=$(cd /tmp/conformance-suite 2>/dev/null && timeout 30 docker compose -f docker-compose-prebuilt.yml -f "$CI_PROJECT_DIR/conformance/scripts/suite-pinned.override.yml" config --images 2>/dev/null || true)
+          [ -n "$images" ] || echo "- Images: couldn't be listed"
+          for image in $images; do
+            digest=$(timeout 30 docker image inspect --format '{{index .RepoDigests 0}}' "$image" 2>/dev/null || echo "not pulled")
+            echo "- Image \`$image\`: \`$digest\`"
+          done
+        } | tee "$CI_PROJECT_DIR/conformance-results/suite-version.md"
+      }
+      trap suite_version EXIT
     # The pinned release, checked to still be at its pinned commit, and
     # the image override checked to name the same release.
     - |
@@ -702,26 +725,7 @@ conformance:
     # retries the known suite-internal flake, and writes report.md.
     - CONFORMANCE_SUITE_CHECKOUT="$SUITE_DIR" WORKDIR="$RESULTS" ./conformance/scripts/run-all.sh
   after_script:
-    # Which suite this run tested (release, commit, image digests), even
-    # when bringing it up failed, then the report, then the teardown.
-    - |
-      mkdir -p conformance-results
-      {
-        . conformance/scripts/suite-version.env
-        echo "### OIDF conformance suite under test"
-        echo
-        echo "- Release: \`$SUITE_TAG\`"
-        echo "- Commit: \`$(git -C /tmp/conformance-suite rev-parse HEAD 2>/dev/null || echo 'not cloned')\`"
-        images=$(cd /tmp/conformance-suite 2>/dev/null && timeout 30 docker compose -f docker-compose-prebuilt.yml -f "$CI_PROJECT_DIR/conformance/scripts/suite-pinned.override.yml" config --images 2>/dev/null || true)
-        [ -n "$images" ] || echo "- Images: couldn't be listed"
-        for image in $images; do
-          digest=$(timeout 30 docker image inspect --format '{{index .RepoDigests 0}}' "$image" 2>/dev/null || echo "not pulled")
-          echo "- Image \`$image\`: \`$digest\`"
-        done
-      } | tee conformance-results/suite-version.md
     - cat conformance-results/report.md 2>/dev/null || echo "no report.md"
-    - (cd /tmp/conformance-suite && docker compose -f docker-compose-prebuilt.yml -f "$CI_PROJECT_DIR/conformance/scripts/suite-host-gateway.override.yml" -f "$CI_PROJECT_DIR/conformance/scripts/suite-pinned.override.yml" down -v) || true
-    - (cd conformance/server && docker compose --profile ciba-approval down) || true
   artifacts:
     when: always
     expire_in: 14 days

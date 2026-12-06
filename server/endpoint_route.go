@@ -7,8 +7,8 @@ import (
 	"net/http"
 	"net/url"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/internal/dpop"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/internal/dpop"
 )
 
 // EndpointRoute is the public route a request to one of this server's

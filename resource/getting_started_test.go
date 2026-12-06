@@ -8,11 +8,11 @@ import (
 	"testing"
 	"time"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/internal/token"
-	"github.com/idfoundry/fapigo/keys"
-	"github.com/idfoundry/fapigo/resource"
-	"github.com/idfoundry/fapigo/server"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/internal/token"
+	"go.idfoundry.dev/fapigo/keys"
+	"go.idfoundry.dev/fapigo/resource"
+	"go.idfoundry.dev/fapigo/server"
 )
 
 // gettingStartedMaxTokenLifetime is the MaxTokenLifetime

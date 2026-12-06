@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/idfoundry/fapigo/sqlstore"
-	"github.com/idfoundry/fapigo/storage"
+	"go.idfoundry.dev/fapigo/sqlstore"
+	"go.idfoundry.dev/fapigo/storage"
 )
 
 // TestDecideBackchannelReportsAnOutageWhileExplainingARefusal: when a

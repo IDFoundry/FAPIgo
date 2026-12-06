@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/idfoundry/fapigo/server"
-	"github.com/idfoundry/fapigo/storage"
+	"go.idfoundry.dev/fapigo/server"
+	"go.idfoundry.dev/fapigo/storage"
 )
 
 // withoutEncoding is cert as a caller that built it field by field

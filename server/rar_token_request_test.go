@@ -6,9 +6,9 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/idfoundry/fapigo/extension"
-	"github.com/idfoundry/fapigo/internal/clientassertion"
-	"github.com/idfoundry/fapigo/server"
+	"go.idfoundry.dev/fapigo/extension"
+	"go.idfoundry.dev/fapigo/internal/clientassertion"
+	"go.idfoundry.dev/fapigo/server"
 )
 
 // Two payments granted in full, for the token request tests below to

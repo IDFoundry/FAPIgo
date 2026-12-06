@@ -5,9 +5,9 @@ import (
 	"strings"
 	"testing"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/server"
-	"github.com/idfoundry/fapigo/storage"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/server"
+	"go.idfoundry.dev/fapigo/storage"
 )
 
 // RFC 6749 §3.1.2: a redirect URI's query component "MUST be retained

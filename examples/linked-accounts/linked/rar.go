@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/idfoundry/fapigo/extension"
+	"go.idfoundry.dev/fapigo/extension"
 )
 
 // The account_access Rich Authorization Requests (RFC 9396) detail type:

@@ -6,7 +6,7 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/idfoundry/fapigo/internal/redact"
+	"go.idfoundry.dev/fapigo/internal/redact"
 )
 
 // scopeKey is the slog key of a scope, in the renderings below that log

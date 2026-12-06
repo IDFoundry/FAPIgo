@@ -1,6 +1,6 @@
 package server
 
-import "github.com/idfoundry/fapigo/internal/redact"
+import "go.idfoundry.dev/fapigo/internal/redact"
 
 // RequestURI is an opaque request_uri value returned by
 // PushAuthorizationRequest. It has no public constructor — only this

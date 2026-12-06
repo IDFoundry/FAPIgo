@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/idfoundry/fapigo/client"
+	"go.idfoundry.dev/fapigo/client"
 )
 
 // TestCompleteAuthorizationRequiresIDTokenForOpenID covers OIDC Core

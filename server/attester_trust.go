@@ -14,12 +14,12 @@ import (
 	"slices"
 	"time"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/internal/clientattestation"
-	"github.com/idfoundry/fapigo/internal/depcheck"
-	"github.com/idfoundry/fapigo/internal/jose"
-	"github.com/idfoundry/fapigo/keys"
-	"github.com/idfoundry/fapigo/storage"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/internal/clientattestation"
+	"go.idfoundry.dev/fapigo/internal/depcheck"
+	"go.idfoundry.dev/fapigo/internal/jose"
+	"go.idfoundry.dev/fapigo/keys"
+	"go.idfoundry.dev/fapigo/storage"
 )
 
 // AttesterTrust decides how this server establishes the key that

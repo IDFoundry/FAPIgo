@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/idfoundry/fapigo/server"
-	"github.com/idfoundry/fapigo/sqlstore"
-	"github.com/idfoundry/fapigo/storage"
+	"go.idfoundry.dev/fapigo/server"
+	"go.idfoundry.dev/fapigo/sqlstore"
+	"go.idfoundry.dev/fapigo/storage"
 )
 
 // A grant registry revocation racing a refresh token's issuance: the

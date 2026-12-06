@@ -9,8 +9,8 @@ import (
 	"testing"
 	"unsafe"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/server"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/server"
 )
 
 // discardingAuditSink records nothing, so a test measuring what a

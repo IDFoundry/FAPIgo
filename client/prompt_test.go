@@ -5,8 +5,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/idfoundry/fapigo/client"
-	"github.com/idfoundry/fapigo/extension"
+	"go.idfoundry.dev/fapigo/client"
+	"go.idfoundry.dev/fapigo/extension"
 )
 
 // TestBeginAuthorizationSendsPrompt checks Prompt's encoding: one

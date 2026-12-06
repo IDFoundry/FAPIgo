@@ -3,7 +3,7 @@ package client
 import (
 	"testing"
 
-	fapi "github.com/idfoundry/fapigo"
+	fapi "go.idfoundry.dev/fapigo"
 )
 
 // TestDPoPNonceScopeNamesTheIssuer: one DPoPNonceCache shared by clients

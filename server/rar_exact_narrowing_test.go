@@ -6,8 +6,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/idfoundry/fapigo/extension"
-	"github.com/idfoundry/fapigo/server"
+	"go.idfoundry.dev/fapigo/extension"
+	"go.idfoundry.dev/fapigo/server"
 )
 
 // limitDetail is a payment detail whose "limit" is a plain int: consent

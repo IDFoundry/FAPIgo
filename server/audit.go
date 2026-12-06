@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	fapi "github.com/idfoundry/fapigo"
+	fapi "go.idfoundry.dev/fapigo"
 )
 
 // AuditEventType is a closed set of security-significant events the

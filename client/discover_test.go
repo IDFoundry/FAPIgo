@@ -10,10 +10,10 @@ import (
 	"testing"
 	"time"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/client"
-	"github.com/idfoundry/fapigo/fapihttp"
-	"github.com/idfoundry/fapigo/internal/metadata"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/client"
+	"go.idfoundry.dev/fapigo/fapihttp"
+	"go.idfoundry.dev/fapigo/internal/metadata"
 )
 
 func newDiscoveryFetcher(t *testing.T, ts *httptest.Server) *fapihttp.Client {

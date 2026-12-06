@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"time"
 
-	fapi "github.com/idfoundry/fapigo"
-	intfed "github.com/idfoundry/fapigo/internal/federation"
+	fapi "go.idfoundry.dev/fapigo"
+	intfed "go.idfoundry.dev/fapigo/internal/federation"
 )
 
 // TrustMarkIssueConfig configures a TrustMarkIssuer's own Entity

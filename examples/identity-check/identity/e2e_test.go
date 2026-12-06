@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/idfoundry/fapigo/examples/identity-check/identity"
-	"github.com/idfoundry/fapigo/examples/internal/demokit"
+	"go.idfoundry.dev/fapigo/examples/identity-check/identity"
+	"go.idfoundry.dev/fapigo/examples/internal/demokit"
 )
 
 // demo is the whole demo running on a free local port, and a browser.

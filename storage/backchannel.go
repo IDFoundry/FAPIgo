@@ -6,7 +6,7 @@ import (
 	"errors"
 	"time"
 
-	fapi "github.com/idfoundry/fapigo"
+	fapi "go.idfoundry.dev/fapigo"
 )
 
 // BackchannelAuthenticationStatus is the closed set of states a pending

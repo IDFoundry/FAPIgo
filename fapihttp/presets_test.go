@@ -3,7 +3,7 @@ package fapihttp_test
 import (
 	"testing"
 
-	"github.com/idfoundry/fapigo/fapihttp"
+	"go.idfoundry.dev/fapigo/fapihttp"
 )
 
 // TestRecommendedPresetsAreAccepted: the presets set every limit New

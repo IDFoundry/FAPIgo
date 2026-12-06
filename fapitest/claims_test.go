@@ -5,9 +5,9 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/idfoundry/fapigo/client"
-	"github.com/idfoundry/fapigo/fapitest"
-	"github.com/idfoundry/fapigo/server"
+	"go.idfoundry.dev/fapigo/client"
+	"go.idfoundry.dev/fapigo/fapitest"
+	"go.idfoundry.dev/fapigo/server"
 )
 
 type staticClaims map[string]json.RawMessage

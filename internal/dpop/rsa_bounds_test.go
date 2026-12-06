@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/idfoundry/fapigo/internal/canonical"
-	"github.com/idfoundry/fapigo/internal/jose"
+	"go.idfoundry.dev/fapigo/internal/canonical"
+	"go.idfoundry.dev/fapigo/internal/jose"
 )
 
 // expensiveRSAProof is a DPoP proof anyone can build without holding a

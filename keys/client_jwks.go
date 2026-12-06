@@ -10,8 +10,8 @@ import (
 	"sync"
 	"time"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/fapihttp"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/fapihttp"
 )
 
 // defaultClientJWKSCacheTTL is how long ClientJWKSSource trusts a

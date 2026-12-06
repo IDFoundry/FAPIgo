@@ -4,10 +4,10 @@ import (
 	"net/http"
 	"net/url"
 
-	fapi "github.com/idfoundry/fapigo"
-	fapires "github.com/idfoundry/fapigo/resource"
-	"github.com/idfoundry/fapigo/server"
-	"github.com/idfoundry/fapigo/storage"
+	fapi "go.idfoundry.dev/fapigo"
+	fapires "go.idfoundry.dev/fapigo/resource"
+	"go.idfoundry.dev/fapigo/server"
+	"go.idfoundry.dev/fapigo/storage"
 )
 
 // newRouter wires every endpoint server.Server exposes onto a plain

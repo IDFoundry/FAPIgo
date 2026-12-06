@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	fapi "github.com/idfoundry/fapigo"
+	fapi "go.idfoundry.dev/fapigo"
 )
 
 func generateKey(t *testing.T) *ecdsa.PrivateKey {

@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"log/slog"
 
-	"github.com/idfoundry/fapigo/internal/jose"
-	"github.com/idfoundry/fapigo/internal/redact"
+	"go.idfoundry.dev/fapigo/internal/jose"
+	"go.idfoundry.dev/fapigo/internal/redact"
 )
 
 // Each issuer holds its dependencies, Signer included, so it prints a

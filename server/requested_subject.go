@@ -5,10 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/internal/token"
-	"github.com/idfoundry/fapigo/keys"
-	"github.com/idfoundry/fapigo/storage"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/internal/token"
+	"go.idfoundry.dev/fapigo/keys"
+	"go.idfoundry.dev/fapigo/storage"
 )
 
 // requiredSubject returns the end user a request names as the one it

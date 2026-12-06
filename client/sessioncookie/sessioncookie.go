@@ -30,8 +30,8 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/idfoundry/fapigo/client"
-	"github.com/idfoundry/fapigo/internal/sealedcookie"
+	"go.idfoundry.dev/fapigo/client"
+	"go.idfoundry.dev/fapigo/internal/sealedcookie"
 )
 
 // DefaultName is the cookie's name unless Options.Name sets another.

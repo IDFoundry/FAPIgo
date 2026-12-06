@@ -220,7 +220,7 @@ sqlstore:
   script:
     - go vet ./...
     - |
-      internal=$(go list -f '{{range .Imports}}{{.}} {{end}}{{range .TestImports}}{{.}} {{end}}{{range .XTestImports}}{{.}} {{end}}' ./... | tr ' ' '\n' | grep '^github.com/idfoundry/fapigo/internal' || true)
+      internal=$(go list -f '{{range .Imports}}{{.}} {{end}}{{range .TestImports}}{{.}} {{end}}{{range .XTestImports}}{{.}} {{end}}' ./... | tr ' ' '\n' | grep '^go.idfoundry.dev/fapigo/internal' || true)
       if [ -n "$internal" ]; then
         echo "sqlstore must use FAPIgo's public API only; found: $internal"
         exit 1
@@ -233,8 +233,21 @@ sqlstore:
     # Last: it edits go.mod. A consumer of a released sqlstore gets the
     # FAPIgo version go.mod requires (a dependency's replace is
     # ignored), so test against exactly that.
-    - go mod edit -dropreplace github.com/idfoundry/fapigo
-    - GOFLAGS=-mod=mod go test ./...
+    #
+    # Skipped while that version predates the module's move to
+    # go.idfoundry.dev/fapigo (first release there: v0.91.0): an older
+    # tag's go.mod names github.com/idfoundry/fapigo, so it can't be
+    # fetched at the new path. It runs again once sqlstore requires a
+    # release at the new path; this guard can then go.
+    - |
+      required=$(go list -m -f '{{.Version}}' go.idfoundry.dev/fapigo)
+      first=v0.91.0
+      if [ "$(printf '%s\n%s\n' "$first" "$required" | sort -V | head -1)" != "$first" ]; then
+        echo "Skipping the released-FAPIgo test: sqlstore requires FAPIgo $required, from before the module moved to go.idfoundry.dev/fapigo (first release there: $first)."
+      else
+        go mod edit -dropreplace go.idfoundry.dev/fapigo
+        GOFLAGS=-mod=mod go test ./...
+      fi
   after_script:
     - !reference [.postgres, after_script]
   artifacts:
@@ -260,7 +273,7 @@ examples:
   script:
     - go vet ./...
     - |
-      internal=$(go list -f '{{range .Imports}}{{.}} {{end}}{{range .TestImports}}{{.}} {{end}}{{range .XTestImports}}{{.}} {{end}}' ./... | tr ' ' '\n' | grep '^github.com/idfoundry/fapigo/internal' || true)
+      internal=$(go list -f '{{range .Imports}}{{.}} {{end}}{{range .TestImports}}{{.}} {{end}}{{range .XTestImports}}{{.}} {{end}}' ./... | tr ' ' '\n' | grep '^go.idfoundry.dev/fapigo/internal' || true)
       if [ -n "$internal" ]; then
         echo "examples must use FAPIgo's public API only; found: $internal"
         exit 1
@@ -583,7 +596,7 @@ interop-oidc-provider:
         - storage/**/*
   script:
     - |
-      internal=$(cd interop/fapigo-client && go list -f '{{range .Imports}}{{.}} {{end}}' ./... | tr ' ' '\n' | grep '^github.com/idfoundry/fapigo/internal' || true)
+      internal=$(cd interop/fapigo-client && go list -f '{{range .Imports}}{{.}} {{end}}' ./... | tr ' ' '\n' | grep '^go.idfoundry.dev/fapigo/internal' || true)
       if [ -n "$internal" ]; then
         echo "interop/fapigo-client must use FAPIgo's public API only; found: $internal"
         exit 1

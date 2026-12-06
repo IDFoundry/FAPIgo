@@ -7,7 +7,7 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/idfoundry/fapigo/internal/strictjson"
+	"go.idfoundry.dev/fapigo/internal/strictjson"
 )
 
 // explicitRegistrationClaims are the claims OpenID Federation 1.0 §3.2

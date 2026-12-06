@@ -8,7 +8,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/idfoundry/fapigo/federation"
+	"go.idfoundry.dev/fapigo/federation"
 )
 
 func TestErrorWriteJSON(t *testing.T) {

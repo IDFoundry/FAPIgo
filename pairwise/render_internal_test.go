@@ -5,8 +5,8 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/idfoundry/fapigo/internal/rendertest"
-	"github.com/idfoundry/fapigo/keys"
+	"go.idfoundry.dev/fapigo/internal/rendertest"
+	"go.idfoundry.dev/fapigo/keys"
 )
 
 // renderKey returns a key of n bytes for the rendering tests: distinct

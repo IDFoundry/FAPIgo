@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	fapi "github.com/idfoundry/fapigo"
+	fapi "go.idfoundry.dev/fapigo"
 )
 
 type memoryReplayChecker struct {

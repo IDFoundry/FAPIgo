@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/fapihttp"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/fapihttp"
 )
 
 // jwksRefreshPanicModeEnv names the scenario TestJWKSRefreshPanicChild

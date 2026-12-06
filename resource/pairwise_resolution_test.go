@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/idfoundry/fapigo/internal/mtls"
-	"github.com/idfoundry/fapigo/resource"
+	"go.idfoundry.dev/fapigo/internal/mtls"
+	"go.idfoundry.dev/fapigo/resource"
 )
 
 // TestVerifyPairwiseClientSubjectsOnly: a resource server outside the

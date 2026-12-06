@@ -19,7 +19,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/idfoundry/fapigo/fapihttp"
+	"go.idfoundry.dev/fapigo/fapihttp"
 )
 
 // proxy trusts the reverse proxy's address in these tests.

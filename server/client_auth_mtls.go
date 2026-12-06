@@ -9,10 +9,10 @@ import (
 	"net"
 	"slices"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/internal/clientassertion"
-	"github.com/idfoundry/fapigo/internal/mtls"
-	"github.com/idfoundry/fapigo/storage"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/internal/clientassertion"
+	"go.idfoundry.dev/fapigo/internal/mtls"
+	"go.idfoundry.dev/fapigo/storage"
 )
 
 // matchesRegisteredThumbprint reports whether cert's RFC 8705 §3.1

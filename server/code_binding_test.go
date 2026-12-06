@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/idfoundry/fapigo/internal/clientassertion"
-	"github.com/idfoundry/fapigo/server"
-	"github.com/idfoundry/fapigo/storage"
+	"go.idfoundry.dev/fapigo/internal/clientassertion"
+	"go.idfoundry.dev/fapigo/server"
+	"go.idfoundry.dev/fapigo/storage"
 )
 
 // These tests cover what an authorization code is bound to besides its

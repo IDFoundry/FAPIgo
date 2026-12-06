@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/idfoundry/fapigo/storage"
+	"go.idfoundry.dev/fapigo/storage"
 )
 
 // errPairwiseSubjectNotFound is Lookup's answer for a body it holds no

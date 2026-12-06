@@ -5,8 +5,8 @@ import (
 	"errors"
 	"testing"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/internal/strictjson"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/internal/strictjson"
 )
 
 // TestParseHeaderRefusesDuplicateMembers covers RFC 7515 §4: Header

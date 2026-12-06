@@ -18,6 +18,37 @@ Most production-assurance changes only affect `Config.Assurance =
 AssuranceProduction`. A development-assurance setup built on `memstore`
 and `keys/ephemeral` needs only the steps not marked *production only*.
 
+## v0.91.0
+
+### The module path is now go.idfoundry.dev/fapigo (every package, and sqlstore)
+
+**Affects:** every project importing this module or `sqlstore`.
+
+**Why:** the repository moved from GitHub to GitLab. Rather than tie
+the import path to a host again, the module now lives at the custom
+path `go.idfoundry.dev/fapigo`, which points at the repository (at
+[gitlab.com/idfoundry/fapigo](https://gitlab.com/idfoundry/fapigo)
+today), so a future move won't change it. Releases up to v0.90.0 (and
+`sqlstore` up to v0.14.1) stay available at `github.com/idfoundry/fapigo`
+from the Go module proxy, but no new release is published there.
+
+**What to change:** rewrite the import paths and `go.mod`
+requirements, then require the new releases:
+
+```sh
+grep -rlE --include='*.go' --include=go.mod 'github\.com/idfoundry/fapigo' . |
+  xargs perl -pi -e 's#github\.com/idfoundry/fapigo#go.idfoundry.dev/fapigo#g'
+go get go.idfoundry.dev/fapigo@v0.91.0        # and go.idfoundry.dev/fapigo/sqlstore@latest if you use it
+go mod tidy
+gofmt -w .                                    # the new path sorts differently among your imports
+```
+
+The old and new paths are different modules to Go, so their types don't
+mix: a value from `github.com/idfoundry/fapigo/server` isn't a
+`go.idfoundry.dev/fapigo/server` one. Move everything that imports
+FAPIgo in one build together, including `sqlstore`, whose first
+release at the new path requires FAPIgo at the new path.
+
 ## Supplying a signer to keys.SignerSpec
 
 Wrap each software or hardware signer with `keys.HoldSigner` when setting

@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/internal/dpop"
-	"github.com/idfoundry/fapigo/server"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/internal/dpop"
+	"go.idfoundry.dev/fapigo/server"
 )
 
 // clientlessTokenRequest is a pre-authorized code token request without

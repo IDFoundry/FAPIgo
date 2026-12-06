@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	fapi "github.com/idfoundry/fapigo"
+	fapi "go.idfoundry.dev/fapigo"
 )
 
 var cacheTestNow = time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)

@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/idfoundry/fapigo/internal/strictjson"
+	"go.idfoundry.dev/fapigo/internal/strictjson"
 )
 
 // TestParseRefusesStatementsSection32Rejects covers OpenID Federation

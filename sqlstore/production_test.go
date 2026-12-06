@@ -8,16 +8,16 @@ import (
 	"testing"
 	"time"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/client"
-	"github.com/idfoundry/fapigo/fapihttp"
-	"github.com/idfoundry/fapigo/keys"
-	"github.com/idfoundry/fapigo/keys/ephemeral"
-	"github.com/idfoundry/fapigo/pairwise"
-	"github.com/idfoundry/fapigo/server"
-	"github.com/idfoundry/fapigo/serverresource"
-	"github.com/idfoundry/fapigo/sqlstore"
-	"github.com/idfoundry/fapigo/storage/memstore"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/client"
+	"go.idfoundry.dev/fapigo/fapihttp"
+	"go.idfoundry.dev/fapigo/keys"
+	"go.idfoundry.dev/fapigo/keys/ephemeral"
+	"go.idfoundry.dev/fapigo/pairwise"
+	"go.idfoundry.dev/fapigo/server"
+	"go.idfoundry.dev/fapigo/serverresource"
+	"go.idfoundry.dev/fapigo/sqlstore"
+	"go.idfoundry.dev/fapigo/storage/memstore"
 )
 
 // discardAudit is an AuditSink that records nothing: production

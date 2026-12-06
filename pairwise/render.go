@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"log/slog"
 
-	"github.com/idfoundry/fapigo/internal/redact"
-	"github.com/idfoundry/fapigo/keys"
+	"go.idfoundry.dev/fapigo/internal/redact"
+	"go.idfoundry.dev/fapigo/keys"
 )
 
 // A Deriver built on a key held in memory keeps that key in its ops, so

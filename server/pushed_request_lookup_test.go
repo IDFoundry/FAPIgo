@@ -10,11 +10,11 @@ import (
 	"testing/iotest"
 	"time"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/internal/par"
-	"github.com/idfoundry/fapigo/server"
-	"github.com/idfoundry/fapigo/storage"
-	"github.com/idfoundry/fapigo/storage/memstore"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/internal/par"
+	"go.idfoundry.dev/fapigo/server"
+	"go.idfoundry.dev/fapigo/storage"
+	"go.idfoundry.dev/fapigo/storage/memstore"
 )
 
 // unusableRequestURIDescription is BeginAuthorization's description of a

@@ -9,12 +9,12 @@ import (
 	"testing"
 	"time"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/resource"
-	"github.com/idfoundry/fapigo/server"
-	"github.com/idfoundry/fapigo/serverresource"
-	"github.com/idfoundry/fapigo/storage"
-	"github.com/idfoundry/fapigo/storage/memstore"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/resource"
+	"go.idfoundry.dev/fapigo/server"
+	"go.idfoundry.dev/fapigo/serverresource"
+	"go.idfoundry.dev/fapigo/storage"
+	"go.idfoundry.dev/fapigo/storage/memstore"
 )
 
 // TestVerifierRefusesAnotherTenantsAccessToken covers two tenants

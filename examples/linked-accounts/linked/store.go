@@ -8,7 +8,7 @@ import (
 
 	_ "modernc.org/sqlite" // database/sql's "sqlite" driver: pure Go, no cgo
 
-	"github.com/idfoundry/fapigo/sqlstore"
+	"go.idfoundry.dev/fapigo/sqlstore"
 )
 
 // OpenDatabase opens the demo's SQLite database file at path, creating

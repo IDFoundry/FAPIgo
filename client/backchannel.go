@@ -11,14 +11,14 @@ import (
 	"strings"
 	"time"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/internal/dpop"
-	"github.com/idfoundry/fapigo/internal/par"
-	"github.com/idfoundry/fapigo/internal/requestobject"
-	"github.com/idfoundry/fapigo/internal/strictjson"
-	"github.com/idfoundry/fapigo/internal/timeutil"
-	"github.com/idfoundry/fapigo/keys"
-	"github.com/idfoundry/fapigo/storage"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/internal/dpop"
+	"go.idfoundry.dev/fapigo/internal/par"
+	"go.idfoundry.dev/fapigo/internal/requestobject"
+	"go.idfoundry.dev/fapigo/internal/strictjson"
+	"go.idfoundry.dev/fapigo/internal/timeutil"
+	"go.idfoundry.dev/fapigo/keys"
+	"go.idfoundry.dev/fapigo/storage"
 )
 
 // cibaGrantType is the grant_type value CIBA's token-endpoint polling

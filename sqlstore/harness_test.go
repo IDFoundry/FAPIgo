@@ -15,7 +15,7 @@ import (
 	_ "github.com/jackc/pgx/v5/stdlib"
 	_ "modernc.org/sqlite"
 
-	"github.com/idfoundry/fapigo/sqlstore"
+	"go.idfoundry.dev/fapigo/sqlstore"
 )
 
 // postgresDSNEnv names the environment variable holding a PostgreSQL

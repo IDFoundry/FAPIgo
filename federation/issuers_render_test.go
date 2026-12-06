@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/federation"
-	"github.com/idfoundry/fapigo/internal/rendertest"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/federation"
+	"go.idfoundry.dev/fapigo/internal/rendertest"
 )
 
 // ed25519Issuers is one of each issuer, signing with a fresh

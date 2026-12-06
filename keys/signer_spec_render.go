@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"log/slog"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/internal/redact"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/internal/redact"
 )
 
 // signerSpecShadow is what a SignerSpec prints (see package redact):

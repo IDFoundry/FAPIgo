@@ -3,7 +3,7 @@ package federation
 import (
 	"encoding/json"
 
-	"github.com/idfoundry/fapigo/internal/strictjson"
+	"go.idfoundry.dev/fapigo/internal/strictjson"
 )
 
 // federationEntityType is the Entity Type Identifier every federation

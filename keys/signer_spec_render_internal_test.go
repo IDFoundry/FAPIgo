@@ -12,8 +12,8 @@ import (
 	"strings"
 	"testing"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/internal/rendertest"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/internal/rendertest"
 )
 
 // TestSignerSpecPrintsNoKey covers formatting, including reflective fallback.

@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	fapi "github.com/idfoundry/fapigo"
+	fapi "go.idfoundry.dev/fapigo"
 )
 
 // LocalIssuerKeys is an IssuerKeySource for a verifier running in the

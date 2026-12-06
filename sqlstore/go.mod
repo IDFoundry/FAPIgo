@@ -1,10 +1,10 @@
-module github.com/idfoundry/fapigo/sqlstore
+module go.idfoundry.dev/fapigo/sqlstore
 
 go 1.26.11
 
 require (
-	github.com/idfoundry/fapigo v0.90.0
 	github.com/jackc/pgx/v5 v5.13.0
+	go.idfoundry.dev/fapigo v0.90.0
 	modernc.org/sqlite v1.63.0
 )
 
@@ -29,4 +29,4 @@ require (
 // is built against the version required above (a replace in a
 // dependency's go.mod is ignored), which ci.yml's sqlstore job checks by
 // testing with this replace dropped.
-replace github.com/idfoundry/fapigo => ../
+replace go.idfoundry.dev/fapigo => ../

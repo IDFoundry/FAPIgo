@@ -7,8 +7,8 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/idfoundry/fapigo/client"
-	"github.com/idfoundry/fapigo/internal/requestobject"
+	"go.idfoundry.dev/fapigo/client"
+	"go.idfoundry.dev/fapigo/internal/requestobject"
 )
 
 const (

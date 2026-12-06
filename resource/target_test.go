@@ -11,9 +11,9 @@ import (
 	"strings"
 	"testing"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/internal/dpop"
-	"github.com/idfoundry/fapigo/resource"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/internal/dpop"
+	"go.idfoundry.dev/fapigo/resource"
 )
 
 // proofFor signs a DPoP proof with f's key for method at htu, which

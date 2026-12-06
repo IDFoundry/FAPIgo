@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/internal/canonical"
-	"github.com/idfoundry/fapigo/internal/jose"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/internal/canonical"
+	"go.idfoundry.dev/fapigo/internal/jose"
 )
 
 // memoryReplayChecker is a minimal in-memory ReplayChecker for tests,

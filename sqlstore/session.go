@@ -6,7 +6,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/idfoundry/fapigo/storage"
+	"go.idfoundry.dev/fapigo/storage"
 )
 
 // SessionStore is a storage.SessionStore: a relying party's

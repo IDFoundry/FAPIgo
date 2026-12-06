@@ -3,8 +3,8 @@ package client
 import (
 	"context"
 
-	"github.com/idfoundry/fapigo/keys"
-	"github.com/idfoundry/fapigo/storage"
+	"go.idfoundry.dev/fapigo/keys"
+	"go.idfoundry.dev/fapigo/storage"
 )
 
 // PublicJWK is one of this client's public keys, in JWK format (RFC

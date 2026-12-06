@@ -5,8 +5,8 @@ import (
 	"crypto/ecdh"
 	"fmt"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/internal/jwe"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/internal/jwe"
 )
 
 // RecipientKey exposes the registered public key one decryption backend

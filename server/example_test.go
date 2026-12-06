@@ -7,8 +7,8 @@ import (
 	"net/http/httptest"
 	"strings"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/server"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/server"
 )
 
 // WriteError writes any error a Server method returns as the OAuth

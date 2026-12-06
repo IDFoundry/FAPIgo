@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/idfoundry/fapigo/resource"
-	"github.com/idfoundry/fapigo/storage"
-	"github.com/idfoundry/fapigo/storage/memstore"
+	"go.idfoundry.dev/fapigo/resource"
+	"go.idfoundry.dev/fapigo/storage"
+	"go.idfoundry.dev/fapigo/storage/memstore"
 )
 
 // opaqueTokenRecordedFor stores an opaque access token whose record

@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/idfoundry/fapigo/internal/numericdate"
-	"github.com/idfoundry/fapigo/internal/strictjson"
+	"go.idfoundry.dev/fapigo/internal/numericdate"
+	"go.idfoundry.dev/fapigo/internal/strictjson"
 )
 
 // atJWTType is the required JWS "typ" header value for a JWT access

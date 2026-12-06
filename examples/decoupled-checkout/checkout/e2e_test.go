@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/idfoundry/fapigo/examples/decoupled-checkout/checkout"
-	"github.com/idfoundry/fapigo/examples/internal/demokit"
+	"go.idfoundry.dev/fapigo/examples/decoupled-checkout/checkout"
+	"go.idfoundry.dev/fapigo/examples/internal/demokit"
 )
 
 // demo is the whole demo running on a free local port, and a browser.

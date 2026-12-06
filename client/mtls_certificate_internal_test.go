@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/idfoundry/fapigo/storage"
+	"go.idfoundry.dev/fapigo/storage"
 )
 
 // otherHTTPClient is an HTTPClient that isn't an *http.Client.

@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/idfoundry/fapigo/resource"
+	"go.idfoundry.dev/fapigo/resource"
 )
 
 func TestAuthorizationContextGrantAccessors(t *testing.T) {

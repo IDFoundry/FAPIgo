@@ -8,9 +8,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/idfoundry/fapigo/client"
-	"github.com/idfoundry/fapigo/extension"
-	"github.com/idfoundry/fapigo/storage"
+	"go.idfoundry.dev/fapigo/client"
+	"go.idfoundry.dev/fapigo/extension"
+	"go.idfoundry.dev/fapigo/storage"
 )
 
 // pocketwise is a budgeting app linking a customer's Alder Bank accounts.

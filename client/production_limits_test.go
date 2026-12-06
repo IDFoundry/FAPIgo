@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/idfoundry/fapigo/client"
+	"go.idfoundry.dev/fapigo/client"
 )
 
 // productionClientSetup is validConfig and productionDeps with every

@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/idfoundry/fapigo/internal/clientassertion"
-	"github.com/idfoundry/fapigo/server"
+	"go.idfoundry.dev/fapigo/internal/clientassertion"
+	"go.idfoundry.dev/fapigo/server"
 )
 
 func basicAuthTokenRequest(body string, configure func(*http.Request)) *http.Request {

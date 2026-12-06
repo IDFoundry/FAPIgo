@@ -7,10 +7,10 @@ import (
 	"net/http"
 	"sync"
 
-	"github.com/idfoundry/fapigo/internal/clientattestation"
-	"github.com/idfoundry/fapigo/internal/par"
-	"github.com/idfoundry/fapigo/keys"
-	"github.com/idfoundry/fapigo/storage"
+	"go.idfoundry.dev/fapigo/internal/clientattestation"
+	"go.idfoundry.dev/fapigo/internal/par"
+	"go.idfoundry.dev/fapigo/keys"
+	"go.idfoundry.dev/fapigo/storage"
 )
 
 // AttestationSource supplies the pre-issued Client Attestation JWT this

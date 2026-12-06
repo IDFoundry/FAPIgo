@@ -8,8 +8,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/client"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/client"
 )
 
 // TestRevokeTokenAttestationRequest covers the request an attested

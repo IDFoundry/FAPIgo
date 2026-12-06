@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/internal/jose"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/internal/jose"
 )
 
 // TestAccessTokenRefusesInvalidUTF8Claims covers RFC 8725 §3.7 and RFC

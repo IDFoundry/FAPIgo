@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/idfoundry/fapigo/internal/jose"
-	"github.com/idfoundry/fapigo/server"
+	"go.idfoundry.dev/fapigo/internal/jose"
+	"go.idfoundry.dev/fapigo/server"
 )
 
 // expensiveRSADPoPProof is a DPoP proof for htm POST at htu, embedding

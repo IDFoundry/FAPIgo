@@ -4,7 +4,7 @@ import (
 	"slices"
 	"testing"
 
-	fapi "github.com/idfoundry/fapigo"
+	fapi "go.idfoundry.dev/fapigo"
 )
 
 // TestRegisteredClientCertificateThumbprintsAndKeys checks the

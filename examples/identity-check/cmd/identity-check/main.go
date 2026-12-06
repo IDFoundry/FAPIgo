@@ -31,8 +31,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/idfoundry/fapigo/examples/identity-check/identity"
-	"github.com/idfoundry/fapigo/examples/internal/demokit"
+	"go.idfoundry.dev/fapigo/examples/identity-check/identity"
+	"go.idfoundry.dev/fapigo/examples/internal/demokit"
 )
 
 // caName is the demo CA's name, as a browser's trust store shows it.

@@ -4,10 +4,10 @@ import (
 	"encoding/json"
 	"net/http"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/extension"
-	"github.com/idfoundry/fapigo/resource"
-	"github.com/idfoundry/fapigo/serverresource"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/extension"
+	"go.idfoundry.dev/fapigo/resource"
+	"go.idfoundry.dev/fapigo/serverresource"
 )
 
 const accountsPath = "/accounts"

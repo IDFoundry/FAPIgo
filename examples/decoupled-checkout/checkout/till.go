@@ -8,9 +8,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/idfoundry/fapigo/client"
-	"github.com/idfoundry/fapigo/extension"
-	"github.com/idfoundry/fapigo/storage"
+	"go.idfoundry.dev/fapigo/client"
+	"go.idfoundry.dev/fapigo/extension"
+	"go.idfoundry.dev/fapigo/storage"
 )
 
 // till is Harbour Coffee's checkout: it asks Alder Bank to have the

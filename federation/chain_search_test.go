@@ -15,9 +15,9 @@ import (
 	"testing"
 	"time"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/federation"
-	intfed "github.com/idfoundry/fapigo/internal/federation"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/federation"
+	intfed "go.idfoundry.dev/fapigo/internal/federation"
 )
 
 // graphEntity is one entity of a test federation graph.

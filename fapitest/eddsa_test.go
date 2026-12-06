@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/fapitest"
-	"github.com/idfoundry/fapigo/server"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/fapitest"
+	"go.idfoundry.dev/fapigo/server"
 )
 
 // jwsAlgorithm decodes the "alg" field from a compact JWS's protected

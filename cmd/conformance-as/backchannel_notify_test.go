@@ -8,8 +8,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/server"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/server"
 )
 
 func TestHTTPBackchannelNotifierSendsRequiredRequestShape(t *testing.T) {

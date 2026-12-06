@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/idfoundry/fapigo/server"
+	"go.idfoundry.dev/fapigo/server"
 )
 
 // rawTBSCRL is RFC 5280 §5.1's TBSCertList, marshaled by hand so a test

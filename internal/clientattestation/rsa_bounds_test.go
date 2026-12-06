@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/idfoundry/fapigo/internal/jose"
+	"go.idfoundry.dev/fapigo/internal/jose"
 )
 
 // TestPoP_Verify_RefusesExpensiveRSAConfirmationKey checks that an

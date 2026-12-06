@@ -6,7 +6,7 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/idfoundry/fapigo/internal/canonical"
+	"go.idfoundry.dev/fapigo/internal/canonical"
 )
 
 // resourceURL is one of Config.ResourceURLs, prepared for matching: its

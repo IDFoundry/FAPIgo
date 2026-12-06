@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/idfoundry/fapigo/client"
+	"go.idfoundry.dev/fapigo/client"
 )
 
 func TestBeginAuthorizationSendsMaxAge(t *testing.T) {

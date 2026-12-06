@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/idfoundry/fapigo/internal/token"
-	"github.com/idfoundry/fapigo/pairwise"
+	"go.idfoundry.dev/fapigo/internal/token"
+	"go.idfoundry.dev/fapigo/pairwise"
 )
 
 // deadlineLookup records the deadline of the context it was called with,

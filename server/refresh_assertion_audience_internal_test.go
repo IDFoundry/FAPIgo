@@ -3,7 +3,7 @@ package server
 import (
 	"testing"
 
-	fapi "github.com/idfoundry/fapigo"
+	fapi "go.idfoundry.dev/fapigo"
 )
 
 // TestCheckRefreshAssertionAudience covers which grants a refresh's

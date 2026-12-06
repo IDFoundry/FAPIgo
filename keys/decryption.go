@@ -4,7 +4,7 @@ import (
 	"context"
 	"crypto/ecdh"
 
-	fapi "github.com/idfoundry/fapigo"
+	fapi "go.idfoundry.dev/fapigo"
 )
 
 // DecryptionPurpose is a closed set of reasons a party might need to

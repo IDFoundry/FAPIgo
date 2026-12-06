@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/idfoundry/fapigo/server"
+	"go.idfoundry.dev/fapigo/server"
 )
 
 // TestNewAuthenticationContextRefusesPreEpochAuthTime: an ID token's

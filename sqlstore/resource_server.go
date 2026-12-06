@@ -3,7 +3,7 @@ package sqlstore
 import (
 	"errors"
 
-	"github.com/idfoundry/fapigo/storage"
+	"go.idfoundry.dev/fapigo/storage"
 )
 
 // ResourceServerStores are a resource server's stores, for a resource

@@ -3,9 +3,9 @@ package resource
 import (
 	"fmt"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/internal/depcheck"
-	"github.com/idfoundry/fapigo/internal/dpopnonce"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/internal/depcheck"
+	"go.idfoundry.dev/fapigo/internal/dpopnonce"
 )
 
 // Verifier is a FAPI 2.0 resource-server engine: it verifies incoming

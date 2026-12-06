@@ -8,11 +8,11 @@ import (
 	"net/http"
 	"time"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/extension"
-	"github.com/idfoundry/fapigo/resource"
-	"github.com/idfoundry/fapigo/serverresource"
-	"github.com/idfoundry/fapigo/storage"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/extension"
+	"go.idfoundry.dev/fapigo/resource"
+	"go.idfoundry.dev/fapigo/serverresource"
+	"go.idfoundry.dev/fapigo/storage"
 )
 
 // api is Alder Bank's payroll API. It accepts only access tokens the

@@ -7,8 +7,8 @@ import (
 	"net/url"
 	"slices"
 
-	"github.com/idfoundry/fapigo/fapihttp"
-	intfed "github.com/idfoundry/fapigo/internal/federation"
+	"go.idfoundry.dev/fapigo/fapihttp"
+	intfed "go.idfoundry.dev/fapigo/internal/federation"
 )
 
 // ResolveResponseContentType is the content type every successful

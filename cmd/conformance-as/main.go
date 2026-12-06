@@ -10,8 +10,8 @@ import (
 	"net/url"
 	"time"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/server"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/server"
 )
 
 // httpFetchTimeout bounds a single outbound client-JWKS fetch.

@@ -13,8 +13,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/idfoundry/fapigo/internal/canonical"
-	"github.com/idfoundry/fapigo/internal/nofollow"
+	"go.idfoundry.dev/fapigo/internal/canonical"
+	"go.idfoundry.dev/fapigo/internal/nofollow"
 )
 
 // contentTypeHeader is the one HTTP header name this package ever sets

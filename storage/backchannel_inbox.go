@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"time"
 
-	fapi "github.com/idfoundry/fapigo"
+	fapi "go.idfoundry.dev/fapigo"
 )
 
 // NewBackchannelInboxEntry is what BackchannelInbox.AddBackchannelRequest

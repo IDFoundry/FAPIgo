@@ -7,10 +7,10 @@ import (
 	"fmt"
 	"slices"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/extension"
-	"github.com/idfoundry/fapigo/internal/strictjson"
-	"github.com/idfoundry/fapigo/storage"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/extension"
+	"go.idfoundry.dev/fapigo/internal/strictjson"
+	"go.idfoundry.dev/fapigo/storage"
 )
 
 // authorizationDetailsParameter is the RFC 9396 §2 wire name shared by PAR,

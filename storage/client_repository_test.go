@@ -6,7 +6,7 @@ import (
 	"testing"
 	"unsafe"
 
-	fapi "github.com/idfoundry/fapigo"
+	fapi "go.idfoundry.dev/fapigo"
 )
 
 func TestNewRegisteredClient(t *testing.T) {

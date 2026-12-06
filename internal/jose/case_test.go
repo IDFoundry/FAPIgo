@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	fapi "github.com/idfoundry/fapigo"
+	fapi "go.idfoundry.dev/fapigo"
 )
 
 // JOSE member names are case-sensitive (RFC 7515 §4); a member that only

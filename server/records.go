@@ -9,12 +9,12 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/idfoundry/fapigo/extension"
-	"github.com/idfoundry/fapigo/internal/claimnames"
-	"github.com/idfoundry/fapigo/internal/claimvalues"
-	"github.com/idfoundry/fapigo/internal/grantrevocation"
-	"github.com/idfoundry/fapigo/internal/strictjson"
-	"github.com/idfoundry/fapigo/internal/token"
+	"go.idfoundry.dev/fapigo/extension"
+	"go.idfoundry.dev/fapigo/internal/claimnames"
+	"go.idfoundry.dev/fapigo/internal/claimvalues"
+	"go.idfoundry.dev/fapigo/internal/grantrevocation"
+	"go.idfoundry.dev/fapigo/internal/strictjson"
+	"go.idfoundry.dev/fapigo/internal/token"
 )
 
 // recordVersion versions the JSON payloads this package hands storage

@@ -11,10 +11,10 @@ import (
 	"testing"
 	"time"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/extension"
-	"github.com/idfoundry/fapigo/internal/redact"
-	"github.com/idfoundry/fapigo/internal/rendertest"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/extension"
+	"go.idfoundry.dev/fapigo/internal/redact"
+	"go.idfoundry.dev/fapigo/internal/rendertest"
 )
 
 // Sentinel values no rendering of the type holding them may print.

@@ -3,8 +3,8 @@ package resource
 import (
 	"io"
 
-	"github.com/idfoundry/fapigo/pairwise"
-	"github.com/idfoundry/fapigo/storage"
+	"go.idfoundry.dev/fapigo/pairwise"
+	"go.idfoundry.dev/fapigo/storage"
 )
 
 // Dependencies are this verifier's injected collaborators. NewVerifier

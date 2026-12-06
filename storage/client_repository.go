@@ -11,9 +11,9 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/internal/querystring"
-	"github.com/idfoundry/fapigo/internal/resourceindicator"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/internal/querystring"
+	"go.idfoundry.dev/fapigo/internal/resourceindicator"
 )
 
 // SenderConstrain is the closed set of mechanisms a registered

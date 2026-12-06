@@ -7,7 +7,7 @@ import (
 	"net/url"
 	"strings"
 
-	fapi "github.com/idfoundry/fapigo"
+	fapi "go.idfoundry.dev/fapigo"
 )
 
 // httpRequestParts is what every client-authenticated endpoint request

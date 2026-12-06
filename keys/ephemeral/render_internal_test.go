@@ -9,9 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/internal/rendertest"
-	"github.com/idfoundry/fapigo/keys"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/internal/rendertest"
+	"go.idfoundry.dev/fapigo/keys"
 )
 
 // TestKeyManagerPrintsNoKey: a KeyManager prints each purpose's kid,

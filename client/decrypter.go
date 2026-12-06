@@ -3,8 +3,8 @@ package client
 import (
 	"context"
 
-	"github.com/idfoundry/fapigo/internal/jwe"
-	"github.com/idfoundry/fapigo/keys"
+	"go.idfoundry.dev/fapigo/internal/jwe"
+	"go.idfoundry.dev/fapigo/keys"
 )
 
 // decrypterUnwrapper adapts a keys.Decrypter to internal/jwe.Unwrapper,

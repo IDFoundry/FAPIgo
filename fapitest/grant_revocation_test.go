@@ -9,10 +9,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/idfoundry/fapigo/client"
-	"github.com/idfoundry/fapigo/fapitest"
-	"github.com/idfoundry/fapigo/resource"
-	"github.com/idfoundry/fapigo/server"
+	"go.idfoundry.dev/fapigo/client"
+	"go.idfoundry.dev/fapigo/fapitest"
+	"go.idfoundry.dev/fapigo/resource"
+	"go.idfoundry.dev/fapigo/server"
 )
 
 // accessTokenClaim is a JWT access token's claim name, unverified.

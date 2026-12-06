@@ -10,9 +10,9 @@ import (
 	"time"
 	"unicode/utf8"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/internal/redact"
-	"github.com/idfoundry/fapigo/storage/memstore"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/internal/redact"
+	"go.idfoundry.dev/fapigo/storage/memstore"
 )
 
 // callbackFuzzHandle is the SessionHandle of the session the plain-mode

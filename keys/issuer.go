@@ -4,7 +4,7 @@ import (
 	"context"
 	"crypto"
 
-	fapi "github.com/idfoundry/fapigo"
+	fapi "go.idfoundry.dev/fapigo"
 )
 
 // IssuerVerificationPurpose is a closed set of reasons an authorization

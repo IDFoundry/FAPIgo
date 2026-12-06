@@ -4,8 +4,8 @@ import (
 	"context"
 	"encoding/json"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/extension"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/extension"
 )
 
 // sampleTransactionApprovalDetail is a generic Rich Authorization

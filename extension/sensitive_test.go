@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/idfoundry/fapigo/extension"
-	"github.com/idfoundry/fapigo/internal/rendertest"
+	"go.idfoundry.dev/fapigo/extension"
+	"go.idfoundry.dev/fapigo/internal/rendertest"
 )
 
 const (

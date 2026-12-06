@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/idfoundry/fapigo/fapihttp"
-	"github.com/idfoundry/fapigo/keys/ephemeral"
+	"go.idfoundry.dev/fapigo/fapihttp"
+	"go.idfoundry.dev/fapigo/keys/ephemeral"
 )
 
 // TestShippedConfigsBuildClientKeySources loads every conformance

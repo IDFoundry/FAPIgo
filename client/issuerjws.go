@@ -5,8 +5,8 @@ import (
 	"crypto"
 	"errors"
 
-	"github.com/idfoundry/fapigo/internal/jose"
-	"github.com/idfoundry/fapigo/keys"
+	"go.idfoundry.dev/fapigo/internal/jose"
+	"go.idfoundry.dev/fapigo/keys"
 )
 
 // VerifyIssuerJWS verifies compactJWS as a compact JWS produced by this

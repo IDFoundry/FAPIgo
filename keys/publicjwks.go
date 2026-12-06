@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"net/http"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/internal/jose"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/internal/jose"
 )
 
 // PublicJWK is one published public key, in JWK format (RFC 7517). Its

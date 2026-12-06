@@ -7,7 +7,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/idfoundry/fapigo/resource"
+	"go.idfoundry.dev/fapigo/resource"
 )
 
 func TestPeerCertificateFromHTTPReturnsPresentedCertificate(t *testing.T) {

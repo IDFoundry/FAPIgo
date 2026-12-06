@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/internal/canonical"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/internal/canonical"
 )
 
 // FuzzVerifyDPoPProofClaimMismatch checks a property FuzzVerifyDPoPProof

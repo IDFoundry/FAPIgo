@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/idfoundry/fapigo/internal/claimnames"
+	"go.idfoundry.dev/fapigo/internal/claimnames"
 )
 
 // Registry is an immutable set of registered Definitions, built once via

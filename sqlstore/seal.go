@@ -14,7 +14,7 @@ import (
 	"slices"
 	"strconv"
 
-	"github.com/idfoundry/fapigo/storage"
+	"go.idfoundry.dev/fapigo/storage"
 )
 
 // Sealer seals and opens the record blobs a DB writes (Options.Sealer):

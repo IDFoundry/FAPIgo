@@ -3,8 +3,8 @@ package dpopnonce
 import (
 	"testing"
 
-	"github.com/idfoundry/fapigo/storage"
-	"github.com/idfoundry/fapigo/storage/memstore"
+	"go.idfoundry.dev/fapigo/storage"
+	"go.idfoundry.dev/fapigo/storage/memstore"
 )
 
 type decline struct{ storage.NonceStore }

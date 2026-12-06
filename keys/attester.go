@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"slices"
 
-	fapi "github.com/idfoundry/fapigo"
+	fapi "go.idfoundry.dev/fapigo"
 )
 
 // AttesterKeyRequest describes which of an Attester's verification keys

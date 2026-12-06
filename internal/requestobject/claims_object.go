@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/idfoundry/fapigo/internal/strictjson"
+	"go.idfoundry.dev/fapigo/internal/strictjson"
 )
 
 // decodeClaimsObject decodes payload, a JWT's claims set, as a JSON

@@ -5,7 +5,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/idfoundry/fapigo/extension"
+	"go.idfoundry.dev/fapigo/extension"
 )
 
 func TestRARValuesJSONRoundTrip(t *testing.T) {

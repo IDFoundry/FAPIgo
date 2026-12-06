@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/idfoundry/fapigo/storage"
+	"go.idfoundry.dev/fapigo/storage"
 )
 
 // testPayload is a stand-in for server's opaque Request/Grant values.

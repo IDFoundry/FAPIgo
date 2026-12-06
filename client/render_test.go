@@ -4,9 +4,9 @@ import (
 	"context"
 	"testing"
 
-	"github.com/idfoundry/fapigo/client"
-	"github.com/idfoundry/fapigo/internal/pkce"
-	"github.com/idfoundry/fapigo/internal/rendertest"
+	"go.idfoundry.dev/fapigo/client"
+	"go.idfoundry.dev/fapigo/internal/pkce"
+	"go.idfoundry.dev/fapigo/internal/rendertest"
 )
 
 // flowCode is the authorization code the fake AS answers the flow with.

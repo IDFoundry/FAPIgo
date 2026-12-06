@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/client"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/client"
 )
 
 // TestNewCapsRequestObjectLifetime: FAPI 2.0 Message Signing §5.3.2

@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/idfoundry/fapigo/internal/mtls"
+	"go.idfoundry.dev/fapigo/internal/mtls"
 )
 
 func localApprovalURL(issuerHost string) string {

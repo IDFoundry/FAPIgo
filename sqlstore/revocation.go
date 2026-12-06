@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/idfoundry/fapigo/storage"
+	"go.idfoundry.dev/fapigo/storage"
 )
 
 // RevocationStore is a storage.RevocationStore: both

@@ -10,12 +10,12 @@ import (
 	"testing"
 	"time"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/resource"
-	"github.com/idfoundry/fapigo/server"
-	"github.com/idfoundry/fapigo/serverresource"
-	"github.com/idfoundry/fapigo/sqlstore"
-	"github.com/idfoundry/fapigo/storage"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/resource"
+	"go.idfoundry.dev/fapigo/server"
+	"go.idfoundry.dev/fapigo/serverresource"
+	"go.idfoundry.dev/fapigo/sqlstore"
+	"go.idfoundry.dev/fapigo/storage"
 )
 
 // Races between calls of server.Server's own API, on a server whose
@@ -178,7 +178,7 @@ var fapigoFromTree = func() bool {
 		return false
 	}
 	for line := range strings.Lines(string(mod)) {
-		if strings.HasPrefix(strings.TrimSpace(line), "replace github.com/idfoundry/fapigo =>") {
+		if strings.HasPrefix(strings.TrimSpace(line), "replace go.idfoundry.dev/fapigo =>") {
 			return true
 		}
 	}

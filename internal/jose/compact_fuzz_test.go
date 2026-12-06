@@ -6,7 +6,7 @@ import (
 	"crypto/rand"
 	"testing"
 
-	fapi "github.com/idfoundry/fapigo"
+	fapi "go.idfoundry.dev/fapigo"
 )
 
 // FuzzParseCompact exercises ParseCompact/ParseCompactMax against

@@ -13,7 +13,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/idfoundry/fapigo/internal/rendertest"
+	"go.idfoundry.dev/fapigo/internal/rendertest"
 )
 
 // secretTestValue is a raw value no rendering of its Secret may carry.

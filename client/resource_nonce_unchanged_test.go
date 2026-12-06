@@ -8,8 +8,8 @@ import (
 	"sync"
 	"testing"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/client"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/client"
 )
 
 // nonceOnlyOnChallengeServer is a resource server that requires a DPoP

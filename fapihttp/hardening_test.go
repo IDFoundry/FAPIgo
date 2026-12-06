@@ -9,7 +9,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/idfoundry/fapigo/fapihttp"
+	"go.idfoundry.dev/fapigo/fapihttp"
 )
 
 func hardenedClient(t *testing.T, cfg fapihttp.TransportConfig) *http.Client {

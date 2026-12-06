@@ -6,7 +6,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/idfoundry/fapigo/pairwise"
+	"go.idfoundry.dev/fapigo/pairwise"
 )
 
 // fuzzReversible is a Deriver and its Lookup, built once per target.

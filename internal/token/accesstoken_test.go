@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/internal/jose"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/internal/jose"
 )
 
 func baseAccessTokenParams(key crypto.Signer, now time.Time, lifetime time.Duration) AccessTokenParams {

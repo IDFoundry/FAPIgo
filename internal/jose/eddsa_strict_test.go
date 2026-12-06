@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	fapi "github.com/idfoundry/fapigo"
+	fapi "go.idfoundry.dev/fapigo"
 )
 
 // ed25519Encoding encodes y (below 2^255) little-endian with x's sign

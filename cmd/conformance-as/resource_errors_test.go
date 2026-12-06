@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	fapires "github.com/idfoundry/fapigo/resource"
+	fapires "go.idfoundry.dev/fapigo/resource"
 )
 
 // TestWriteResourceErrors: a 500 that isn't about the request's

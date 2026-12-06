@@ -3,7 +3,7 @@ package extension_test
 import (
 	"testing"
 
-	"github.com/idfoundry/fapigo/extension"
+	"go.idfoundry.dev/fapigo/extension"
 )
 
 type fuzzAccountDetail struct {

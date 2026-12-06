@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/idfoundry/fapigo/internal/numericdate"
+	"go.idfoundry.dev/fapigo/internal/numericdate"
 )
 
 // popString extracts and deletes key from m, decoding it as a JSON

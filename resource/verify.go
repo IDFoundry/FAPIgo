@@ -11,13 +11,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/idfoundry/fapigo/internal/dpop"
-	"github.com/idfoundry/fapigo/internal/grantrevocation"
-	"github.com/idfoundry/fapigo/internal/mtls"
-	"github.com/idfoundry/fapigo/internal/timeutil"
-	"github.com/idfoundry/fapigo/internal/token"
-	"github.com/idfoundry/fapigo/pairwise"
-	"github.com/idfoundry/fapigo/storage"
+	"go.idfoundry.dev/fapigo/internal/dpop"
+	"go.idfoundry.dev/fapigo/internal/grantrevocation"
+	"go.idfoundry.dev/fapigo/internal/mtls"
+	"go.idfoundry.dev/fapigo/internal/timeutil"
+	"go.idfoundry.dev/fapigo/internal/token"
+	"go.idfoundry.dev/fapigo/pairwise"
+	"go.idfoundry.dev/fapigo/storage"
 )
 
 // VerifyRequest describes one incoming request to verify: the HTTP

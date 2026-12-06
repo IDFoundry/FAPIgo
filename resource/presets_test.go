@@ -3,8 +3,8 @@ package resource_test
 import (
 	"testing"
 
-	"github.com/idfoundry/fapigo/resource"
-	"github.com/idfoundry/fapigo/server"
+	"go.idfoundry.dev/fapigo/resource"
+	"go.idfoundry.dev/fapigo/server"
 )
 
 // TestRecommendedLimitsMatchServer: a resource server built from

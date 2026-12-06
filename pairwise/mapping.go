@@ -8,8 +8,8 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/idfoundry/fapigo/keys"
-	"github.com/idfoundry/fapigo/storage"
+	"go.idfoundry.dev/fapigo/keys"
+	"go.idfoundry.dev/fapigo/storage"
 )
 
 // mappingAttempts bounds how many random bodies NewMapping's Deriver

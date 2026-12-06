@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/idfoundry/fapigo/internal/httperror"
+	"go.idfoundry.dev/fapigo/internal/httperror"
 )
 
 // reviewedDescriptions are the newError descriptions in this package

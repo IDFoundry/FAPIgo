@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/idfoundry/fapigo/fapitest"
-	"github.com/idfoundry/fapigo/server"
+	"go.idfoundry.dev/fapigo/fapitest"
+	"go.idfoundry.dev/fapigo/server"
 )
 
 // TestFetchUserInfoOverRealHTTP proves client.FetchUserInfo's produced

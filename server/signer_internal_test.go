@@ -6,8 +6,8 @@ import (
 	"crypto"
 	"testing"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/keys"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/keys"
 )
 
 // recordingKeyManager is a keys.KeyManager that records the last

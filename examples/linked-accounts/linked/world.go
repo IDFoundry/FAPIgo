@@ -20,8 +20,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/idfoundry/fapigo/examples/internal/demokit"
-	"github.com/idfoundry/fapigo/fapihttp"
+	"go.idfoundry.dev/fapigo/examples/internal/demokit"
+	"go.idfoundry.dev/fapigo/fapihttp"
 )
 
 // Hosts, one per party.

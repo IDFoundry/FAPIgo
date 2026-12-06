@@ -10,7 +10,7 @@ import (
 	"os"
 	"testing"
 
-	fapi "github.com/idfoundry/fapigo"
+	fapi "go.idfoundry.dev/fapigo"
 )
 
 // gojoseVectors is testdata/gojose_ecdh_es_a256kw.json: ECDH-ES+A256KW

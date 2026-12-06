@@ -8,7 +8,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/idfoundry/fapigo/internal/depcheck"
+	"go.idfoundry.dev/fapigo/internal/depcheck"
 )
 
 // ClientCertificateTrust decides how chain-of-trust for a client

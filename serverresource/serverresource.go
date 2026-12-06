@@ -38,13 +38,13 @@ import (
 	"reflect"
 	"time"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/internal/resourceindicator"
-	"github.com/idfoundry/fapigo/keys"
-	"github.com/idfoundry/fapigo/pairwise"
-	"github.com/idfoundry/fapigo/resource"
-	"github.com/idfoundry/fapigo/server"
-	"github.com/idfoundry/fapigo/storage"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/internal/resourceindicator"
+	"go.idfoundry.dev/fapigo/keys"
+	"go.idfoundry.dev/fapigo/pairwise"
+	"go.idfoundry.dev/fapigo/resource"
+	"go.idfoundry.dev/fapigo/server"
+	"go.idfoundry.dev/fapigo/storage"
 )
 
 // maxKeyCandidates bounds the signing keys a JWT access token is checked

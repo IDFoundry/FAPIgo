@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/idfoundry/fapigo/internal/resourceindicator"
-	"github.com/idfoundry/fapigo/server"
+	"go.idfoundry.dev/fapigo/internal/resourceindicator"
+	"go.idfoundry.dev/fapigo/server"
 )
 
 // sentResources returns the resources a server reads from what the

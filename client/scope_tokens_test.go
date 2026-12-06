@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/idfoundry/fapigo/client"
+	"go.idfoundry.dev/fapigo/client"
 )
 
 // TestScopeElementsMustBeScopeTokens: Scope elements are joined with

@@ -13,7 +13,7 @@ import (
 	"math/big"
 	"testing"
 
-	fapi "github.com/idfoundry/fapigo"
+	fapi "go.idfoundry.dev/fapigo"
 )
 
 func generateEC(t *testing.T) *ecdsa.PrivateKey {

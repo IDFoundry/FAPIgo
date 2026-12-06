@@ -5,7 +5,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/idfoundry/fapigo/internal/canonical"
+	"go.idfoundry.dev/fapigo/internal/canonical"
 )
 
 // ErrOtherExplicitType reports a JWT whose "typ" names a different,

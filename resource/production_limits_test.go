@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/idfoundry/fapigo/resource"
-	"github.com/idfoundry/fapigo/storage/memstore"
+	"go.idfoundry.dev/fapigo/resource"
+	"go.idfoundry.dev/fapigo/storage/memstore"
 )
 
 // TestVerifyBoundsTokenLifetimeWithoutRevocation covers

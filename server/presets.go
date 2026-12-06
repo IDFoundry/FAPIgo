@@ -3,7 +3,7 @@ package server
 import (
 	"time"
 
-	fapi "github.com/idfoundry/fapigo"
+	fapi "go.idfoundry.dev/fapigo"
 )
 
 // RecommendedLimits returns a Limits value grounded in the FAPI 2.0

@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"strings"
 
-	fapi "github.com/idfoundry/fapigo"
+	fapi "go.idfoundry.dev/fapigo"
 )
 
 // IssueAccessTokenRequest is a grant the embedder served itself, for

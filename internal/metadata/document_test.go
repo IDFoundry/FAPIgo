@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/idfoundry/fapigo/internal/metadata"
+	"go.idfoundry.dev/fapigo/internal/metadata"
 )
 
 func validDocumentJSON(t *testing.T, issuer string) []byte {

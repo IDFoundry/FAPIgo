@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/idfoundry/fapigo/internal/jose"
+	"go.idfoundry.dev/fapigo/internal/jose"
 )
 
 // unsignedCompact builds a compact JWS with the given header and

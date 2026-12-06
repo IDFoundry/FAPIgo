@@ -4,8 +4,8 @@ import (
 	"context"
 	"crypto"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/keys"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/keys"
 )
 
 // maxIssuerKeyCandidates bounds how many of the authorization server's

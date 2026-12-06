@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/idfoundry/fapigo/internal/jose"
-	"github.com/idfoundry/fapigo/internal/numericdate"
+	"go.idfoundry.dev/fapigo/internal/jose"
+	"go.idfoundry.dev/fapigo/internal/numericdate"
 )
 
 // jwtType is the JWS "typ" header value Create always sets on a request

@@ -6,8 +6,8 @@ import (
 	"net/http"
 	"net/url"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/server"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/server"
 )
 
 // wireMetadata is server.Metadata (itself directly JSON-marshalable,

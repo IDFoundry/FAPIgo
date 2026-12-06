@@ -16,18 +16,18 @@ import (
 	"testing"
 	"unsafe"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/client"
-	"github.com/idfoundry/fapigo/extension"
-	"github.com/idfoundry/fapigo/fapihttp"
-	"github.com/idfoundry/fapigo/federation"
-	"github.com/idfoundry/fapigo/internal/redact"
-	"github.com/idfoundry/fapigo/internal/rendertest"
-	"github.com/idfoundry/fapigo/keys"
-	"github.com/idfoundry/fapigo/pairwise"
-	"github.com/idfoundry/fapigo/resource"
-	"github.com/idfoundry/fapigo/server"
-	"github.com/idfoundry/fapigo/storage"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/client"
+	"go.idfoundry.dev/fapigo/extension"
+	"go.idfoundry.dev/fapigo/fapihttp"
+	"go.idfoundry.dev/fapigo/federation"
+	"go.idfoundry.dev/fapigo/internal/redact"
+	"go.idfoundry.dev/fapigo/internal/rendertest"
+	"go.idfoundry.dev/fapigo/keys"
+	"go.idfoundry.dev/fapigo/pairwise"
+	"go.idfoundry.dev/fapigo/resource"
+	"go.idfoundry.dev/fapigo/server"
+	"go.idfoundry.dev/fapigo/storage"
 )
 
 // This file is the reflection guard over the exported API: every
@@ -625,5 +625,5 @@ func (f *filler) fillMap(v reflect.Value, path string, depth int) {
 // inModule reports whether t is declared in this module, whose types the
 // filler fills field by field; another package's struct is left zero.
 func inModule(t reflect.Type) bool {
-	return strings.HasPrefix(t.PkgPath(), "github.com/idfoundry/fapigo")
+	return strings.HasPrefix(t.PkgPath(), "go.idfoundry.dev/fapigo")
 }

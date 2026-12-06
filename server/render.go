@@ -6,8 +6,8 @@ import (
 	"net/url"
 	"time"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/internal/redact"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/internal/redact"
 )
 
 // This file holds the renderings of this package's results that carry

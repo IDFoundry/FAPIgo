@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/client"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/client"
 )
 
 // TestNewCapsCIBARequestLifetime: FAPI-CIBA §5.2.3 (via FAPI 1.0

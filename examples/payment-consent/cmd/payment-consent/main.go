@@ -29,8 +29,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/idfoundry/fapigo/examples/internal/demokit"
-	"github.com/idfoundry/fapigo/examples/payment-consent/payment"
+	"go.idfoundry.dev/fapigo/examples/internal/demokit"
+	"go.idfoundry.dev/fapigo/examples/payment-consent/payment"
 )
 
 // caName is the demo CA's name, as a browser's trust store shows it.

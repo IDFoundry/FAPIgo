@@ -5,7 +5,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/idfoundry/fapigo/client"
+	"go.idfoundry.dev/fapigo/client"
 )
 
 func TestInMemoryDPoPNonceCacheRoundTrips(t *testing.T) {

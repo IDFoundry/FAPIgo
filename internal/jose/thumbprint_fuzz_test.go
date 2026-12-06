@@ -11,7 +11,7 @@ import (
 	"fmt"
 	"testing"
 
-	fapi "github.com/idfoundry/fapigo"
+	fapi "go.idfoundry.dev/fapigo"
 )
 
 // FuzzThumbprintSurvivesReencoding is the oracle for the package doc's

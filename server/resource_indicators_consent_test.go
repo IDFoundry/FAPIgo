@@ -5,8 +5,8 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/idfoundry/fapigo/server"
-	"github.com/idfoundry/fapigo/storage/memstore"
+	"go.idfoundry.dev/fapigo/server"
+	"go.idfoundry.dev/fapigo/storage/memstore"
 )
 
 // beginForResources pushes a request naming resources and begins its

@@ -9,7 +9,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/idfoundry/fapigo/internal/redact"
+	"go.idfoundry.dev/fapigo/internal/redact"
 )
 
 // maxBackchannelNotificationBytes bounds a ping callback's body, which

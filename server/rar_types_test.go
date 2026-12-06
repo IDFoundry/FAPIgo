@@ -7,8 +7,8 @@ import (
 	"sync/atomic"
 	"testing"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/server"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/server"
 )
 
 // countingRARPolicy is fakeRARPolicy, counting the times it's asked.

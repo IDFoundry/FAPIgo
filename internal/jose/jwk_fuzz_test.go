@@ -8,7 +8,7 @@ import (
 	"crypto/rsa"
 	"testing"
 
-	fapi "github.com/idfoundry/fapigo"
+	fapi "go.idfoundry.dev/fapigo"
 )
 
 // FuzzParseJWK exercises ParseJWK against arbitrary bytes, under every

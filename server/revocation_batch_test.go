@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/idfoundry/fapigo/internal/grantrevocation"
-	"github.com/idfoundry/fapigo/server"
-	"github.com/idfoundry/fapigo/storage"
+	"go.idfoundry.dev/fapigo/internal/grantrevocation"
+	"go.idfoundry.dev/fapigo/server"
+	"go.idfoundry.dev/fapigo/storage"
 )
 
 // batchRevocationSink is a fakeRevocationSink that is also a

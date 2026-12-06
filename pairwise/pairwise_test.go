@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/idfoundry/fapigo/keys"
-	"github.com/idfoundry/fapigo/pairwise"
+	"go.idfoundry.dev/fapigo/keys"
+	"go.idfoundry.dev/fapigo/pairwise"
 )
 
 var testKey = bytes.Repeat([]byte{0x01, 0x02}, 16)

@@ -4,9 +4,9 @@ import (
 	"context"
 	"time"
 
-	"github.com/idfoundry/fapigo/internal/jose"
-	"github.com/idfoundry/fapigo/internal/replaykey"
-	"github.com/idfoundry/fapigo/storage"
+	"go.idfoundry.dev/fapigo/internal/jose"
+	"go.idfoundry.dev/fapigo/internal/replaykey"
+	"go.idfoundry.dev/fapigo/storage"
 )
 
 // dpopReplayNamespace keeps this verifier's replayed DPoP proof jtis

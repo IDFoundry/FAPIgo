@@ -13,8 +13,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/idfoundry/fapigo/examples/federated-union/union"
-	"github.com/idfoundry/fapigo/examples/internal/demokit"
+	"go.idfoundry.dev/fapigo/examples/federated-union/union"
+	"go.idfoundry.dev/fapigo/examples/internal/demokit"
 )
 
 // startUnion runs the whole federation on a free local port.

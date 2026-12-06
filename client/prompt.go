@@ -5,7 +5,7 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/idfoundry/fapigo/extension"
+	"go.idfoundry.dev/fapigo/extension"
 )
 
 // promptParameter is the authorization request's "prompt" (OIDC Core

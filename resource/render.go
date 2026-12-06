@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/idfoundry/fapigo/internal/redact"
+	"go.idfoundry.dev/fapigo/internal/redact"
 )
 
 // This file holds the renderings of the requests that carry an access

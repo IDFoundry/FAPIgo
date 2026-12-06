@@ -7,14 +7,14 @@ import (
 	"net/url"
 	"time"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/federation"
-	"github.com/idfoundry/fapigo/internal/depcheck"
-	"github.com/idfoundry/fapigo/internal/nofollow"
-	"github.com/idfoundry/fapigo/internal/querystring"
-	"github.com/idfoundry/fapigo/internal/validation"
-	"github.com/idfoundry/fapigo/keys"
-	"github.com/idfoundry/fapigo/storage"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/federation"
+	"go.idfoundry.dev/fapigo/internal/depcheck"
+	"go.idfoundry.dev/fapigo/internal/nofollow"
+	"go.idfoundry.dev/fapigo/internal/querystring"
+	"go.idfoundry.dev/fapigo/internal/validation"
+	"go.idfoundry.dev/fapigo/keys"
+	"go.idfoundry.dev/fapigo/storage"
 )
 
 // Client is a FAPI 2.0 relying-party engine. It is entirely unexported —

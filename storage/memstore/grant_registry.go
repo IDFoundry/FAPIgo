@@ -4,7 +4,7 @@ import (
 	"context"
 	"sync"
 
-	"github.com/idfoundry/fapigo/storage"
+	"go.idfoundry.dev/fapigo/storage"
 )
 
 // GrantRegistry is an in-memory storage.GrantRegistry. See the package

@@ -8,9 +8,9 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/idfoundry/fapigo/internal/grantrevocation"
-	"github.com/idfoundry/fapigo/internal/timeutil"
-	"github.com/idfoundry/fapigo/storage"
+	"go.idfoundry.dev/fapigo/internal/grantrevocation"
+	"go.idfoundry.dev/fapigo/internal/timeutil"
+	"go.idfoundry.dev/fapigo/storage"
 )
 
 // maxGrantIDLength bounds GrantedAuthorization.GrantID.

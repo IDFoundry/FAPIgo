@@ -4,7 +4,7 @@ import (
 	"context"
 	"net/http"
 
-	"github.com/idfoundry/fapigo/internal/par"
+	"go.idfoundry.dev/fapigo/internal/par"
 )
 
 // RevokeToken asks the authorization server to revoke tokens' refresh

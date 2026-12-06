@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	fapi "github.com/idfoundry/fapigo"
+	fapi "go.idfoundry.dev/fapigo"
 )
 
 // FuzzParseJARMResponse exercises Parse against arbitrary strings. A

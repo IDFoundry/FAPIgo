@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/internal/strictjson"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/internal/strictjson"
 )
 
 // ecdhHeaderPrefix opens an ECDH-ES+A256KW, A256GCM protected header.

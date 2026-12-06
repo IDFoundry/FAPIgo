@@ -4,7 +4,7 @@ import (
 	"errors"
 	"regexp"
 
-	"github.com/idfoundry/fapigo/extension"
+	"go.idfoundry.dev/fapigo/extension"
 )
 
 // The payment_initiation Rich Authorization Requests (RFC 9396) detail

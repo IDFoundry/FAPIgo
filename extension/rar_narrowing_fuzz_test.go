@@ -8,7 +8,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/idfoundry/fapigo/extension"
+	"go.idfoundry.dev/fapigo/extension"
 )
 
 // plainCredentialDef is fuzzCredentialDef without any hook, so granting

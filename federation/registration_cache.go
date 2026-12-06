@@ -5,7 +5,7 @@ import (
 	"strings"
 	"time"
 
-	fapi "github.com/idfoundry/fapigo"
+	fapi "go.idfoundry.dev/fapigo"
 )
 
 // maxCachedRegistrations bounds how many successful registrations

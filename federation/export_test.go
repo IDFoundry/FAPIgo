@@ -1,6 +1,6 @@
 package federation
 
-import fapi "github.com/idfoundry/fapigo"
+import fapi "go.idfoundry.dev/fapigo"
 
 // CachedChainPosition reports where id's cached registration sits in its
 // Trust Chain (see chainPosition), for tests in package federation_test.

@@ -9,8 +9,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/idfoundry/fapigo/server"
-	"github.com/idfoundry/fapigo/server/interactioncookie"
+	"go.idfoundry.dev/fapigo/server"
+	"go.idfoundry.dev/fapigo/server/interactioncookie"
 )
 
 // The paths EmbedderUI serves.

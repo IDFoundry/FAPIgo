@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"log/slog"
 
-	"github.com/idfoundry/fapigo/internal/redact"
-	"github.com/idfoundry/fapigo/keys"
+	"go.idfoundry.dev/fapigo/internal/redact"
+	"go.idfoundry.dev/fapigo/keys"
 )
 
 // A KeyManager holds the private keys it generated, so it prints a

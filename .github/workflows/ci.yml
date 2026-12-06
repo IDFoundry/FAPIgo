@@ -213,7 +213,7 @@ jobs:
       # built against a FAPIgo release mustn't depend on.
       - name: public API only
         run: |
-          internal=$(go list -f '{{range .Imports}}{{.}} {{end}}{{range .TestImports}}{{.}} {{end}}{{range .XTestImports}}{{.}} {{end}}' ./... | tr ' ' '\n' | grep '^github.com/idfoundry/fapigo/internal' || true)
+          internal=$(go list -f '{{range .Imports}}{{.}} {{end}}{{range .TestImports}}{{.}} {{end}}{{range .XTestImports}}{{.}} {{end}}' ./... | tr ' ' '\n' | grep '^go.idfoundry.dev/fapigo/internal' || true)
           if [ -n "$internal" ]; then
             echo "sqlstore must use FAPIgo's public API only; found: $internal"
             exit 1
@@ -255,7 +255,7 @@ jobs:
       # then raises the requirement.
       - name: go test against the required FAPIgo release
         run: |
-          go mod edit -dropreplace github.com/idfoundry/fapigo
+          go mod edit -dropreplace go.idfoundry.dev/fapigo
           GOFLAGS=-mod=mod go test ./...
 
   # Every other job runs go.mod's own minimum Go version (exactly, via
@@ -384,7 +384,7 @@ jobs:
       # integrator can't. Keep examples to the public API.
       - name: public API only
         run: |
-          internal=$(go list -f '{{range .Imports}}{{.}} {{end}}{{range .TestImports}}{{.}} {{end}}{{range .XTestImports}}{{.}} {{end}}' ./... | tr ' ' '\n' | grep '^github.com/idfoundry/fapigo/internal' || true)
+          internal=$(go list -f '{{range .Imports}}{{.}} {{end}}{{range .TestImports}}{{.}} {{end}}{{range .XTestImports}}{{.}} {{end}}' ./... | tr ' ' '\n' | grep '^go.idfoundry.dev/fapigo/internal' || true)
           if [ -n "$internal" ]; then
             echo "examples must use FAPIgo's public API only; found: $internal"
             exit 1

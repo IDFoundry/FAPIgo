@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/idfoundry/fapigo/internal/strictjson"
+	"go.idfoundry.dev/fapigo/internal/strictjson"
 )
 
 // TestDecodeUserInfoJSONRefusesDuplicateMembers: a UserInfo response,

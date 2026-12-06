@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	fapi "github.com/idfoundry/fapigo"
+	fapi "go.idfoundry.dev/fapigo"
 )
 
 // BackchannelHintChecker decides whether a CIBA backchannel

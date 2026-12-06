@@ -51,7 +51,7 @@ and friends, `keys.KeyManager`, `keys.ClientKeySource`) against real
 persistence and a real key store (KMS/HSM), and swap them in — nothing
 else in this guide changes. For the stores, you may not need to
 implement them either: the separate
-[`github.com/idfoundry/fapigo/sqlstore`](sqlstore) module implements
+[`go.idfoundry.dev/fapigo/sqlstore`](sqlstore) module implements
 the client repository and the transaction, grant, replay, nonce,
 revocation, opaque access token, CIBA and pairwise subject stores, and
 the client's session store, on PostgreSQL or SQLite through
@@ -605,7 +605,7 @@ of logs, and serve the redirect URI with `Referrer-Policy: no-referrer`.
 ### Durable storage: the `sqlstore` module
 
 The `memstore` stores above are for development. For production, the
-separate [`github.com/idfoundry/fapigo/sqlstore`](sqlstore) module
+separate [`go.idfoundry.dev/fapigo/sqlstore`](sqlstore) module
 (its own Go module, so FAPIgo itself takes no database driver) keeps
 every store `server.Dependencies` takes, and the client's session
 store (step 10), in PostgreSQL or SQLite through `database/sql`. Its
@@ -618,9 +618,9 @@ import (
 
 	_ "github.com/jackc/pgx/v5/stdlib"
 
-	"github.com/idfoundry/fapigo/pairwise"
-	"github.com/idfoundry/fapigo/server"
-	"github.com/idfoundry/fapigo/sqlstore"
+	"go.idfoundry.dev/fapigo/pairwise"
+	"go.idfoundry.dev/fapigo/server"
+	"go.idfoundry.dev/fapigo/sqlstore"
 )
 
 sqlDB, err := sql.Open("pgx", os.Getenv("DATABASE_URL"))

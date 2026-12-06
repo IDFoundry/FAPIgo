@@ -7,9 +7,9 @@ import (
 	"net/url"
 	"strconv"
 
-	"github.com/idfoundry/fapigo/internal/authchallenge"
-	"github.com/idfoundry/fapigo/internal/par"
-	"github.com/idfoundry/fapigo/storage"
+	"go.idfoundry.dev/fapigo/internal/authchallenge"
+	"go.idfoundry.dev/fapigo/internal/par"
+	"go.idfoundry.dev/fapigo/storage"
 )
 
 // ServerErrorResponse is an error response received from the

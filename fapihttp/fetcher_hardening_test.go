@@ -5,7 +5,7 @@ import (
 	"net/url"
 	"testing"
 
-	"github.com/idfoundry/fapigo/fapihttp"
+	"go.idfoundry.dev/fapigo/fapihttp"
 )
 
 func fetcher(t *testing.T, transport fapihttp.HTTPClient, cfg fapihttp.Config) *fapihttp.Client {

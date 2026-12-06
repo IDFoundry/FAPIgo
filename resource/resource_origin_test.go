@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/resource"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/resource"
 )
 
 // overlappingFixture is newFixture with both of testResourceURLs'

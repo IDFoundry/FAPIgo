@@ -8,8 +8,8 @@ import (
 	"maps"
 	"slices"
 
-	"github.com/idfoundry/fapigo/federation"
-	"github.com/idfoundry/fapigo/keys"
+	"go.idfoundry.dev/fapigo/federation"
+	"go.idfoundry.dev/fapigo/keys"
 )
 
 // EntityConfiguration signs and returns this server's own OpenID

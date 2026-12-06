@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"testing"
 
-	intfed "github.com/idfoundry/fapigo/internal/federation"
+	intfed "go.idfoundry.dev/fapigo/internal/federation"
 )
 
 func TestDomainNameConstraintMatchesExactHost(t *testing.T) {

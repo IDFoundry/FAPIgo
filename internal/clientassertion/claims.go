@@ -4,8 +4,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
-	"github.com/idfoundry/fapigo/internal/numericdate"
-	"github.com/idfoundry/fapigo/internal/strictjson"
+	"go.idfoundry.dev/fapigo/internal/numericdate"
+	"go.idfoundry.dev/fapigo/internal/strictjson"
 )
 
 // AssertionType is the required client_assertion_type value (RFC 7523

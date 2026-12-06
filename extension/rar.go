@@ -11,7 +11,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/idfoundry/fapigo/internal/strictjson"
+	"go.idfoundry.dev/fapigo/internal/strictjson"
 )
 
 // RARDefinition captures the wire contract for one Rich Authorization

@@ -1,7 +1,7 @@
 package client_test
 
 import (
-	"github.com/idfoundry/fapigo/client"
+	"go.idfoundry.dev/fapigo/client"
 	"reflect"
 	"testing"
 )

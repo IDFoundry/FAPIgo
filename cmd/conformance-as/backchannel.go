@@ -6,9 +6,9 @@ import (
 	"net/http"
 	"slices"
 
-	"github.com/idfoundry/fapigo/internal/mtls"
+	"go.idfoundry.dev/fapigo/internal/mtls"
 
-	"github.com/idfoundry/fapigo/server"
+	"go.idfoundry.dev/fapigo/server"
 )
 
 // pendingBackchannelAuthentication is what handleAuthenticate stashes

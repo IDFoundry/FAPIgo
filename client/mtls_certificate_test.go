@@ -5,9 +5,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/idfoundry/fapigo/client"
-	"github.com/idfoundry/fapigo/fapihttp"
-	"github.com/idfoundry/fapigo/storage"
+	"go.idfoundry.dev/fapigo/client"
+	"go.idfoundry.dev/fapigo/fapihttp"
+	"go.idfoundry.dev/fapigo/storage"
 )
 
 // TestNewProductionRequiresAClientCertificateForMutualTLS: under

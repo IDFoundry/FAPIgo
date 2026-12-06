@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/idfoundry/fapigo/internal/canonical"
+	"go.idfoundry.dev/fapigo/internal/canonical"
 )
 
 // rsaProof is a PS256 DPoP proof signed by key whose header "jwk"

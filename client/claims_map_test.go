@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/idfoundry/fapigo/client"
+	"go.idfoundry.dev/fapigo/client"
 )
 
 func TestIDTokenClaimsAsMapIncludesOptionalFieldsWhenPresent(t *testing.T) {

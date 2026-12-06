@@ -14,7 +14,7 @@ import (
 	"reflect"
 	"testing"
 
-	fapi "github.com/idfoundry/fapigo"
+	fapi "go.idfoundry.dev/fapigo"
 )
 
 // FuzzJWKSetRoles checks ParseJWKSet, ParseTrustedJWKSet and

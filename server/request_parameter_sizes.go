@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/idfoundry/fapigo/internal/jose"
-	"github.com/idfoundry/fapigo/storage"
+	"go.idfoundry.dev/fapigo/internal/jose"
+	"go.idfoundry.dev/fapigo/storage"
 )
 
 // Bounds on the core authorization request parameters a pushed request

@@ -5,8 +5,8 @@ import (
 	"encoding/json"
 	"slices"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/internal/strictjson"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/internal/strictjson"
 )
 
 // IssueRefreshTokenRequest is a grant the embedder served itself, for

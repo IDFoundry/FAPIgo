@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.15.1](https://gitlab.com/idfoundry/fapigo/-/compare/sqlstore/v0.15.0...sqlstore/v0.15.1) (2026-12-06)
+
+
+### Bug Fixes
+
+* **sqlstore:** require FAPIgo v0.91.0, its first release at go.idfoundry.dev/fapigo ([8d8bd99](https://gitlab.com/idfoundry/fapigo/-/commit/8d8bd99a565ab249b5bea96b520893306852b65d))
+
 ## [0.15.0](https://gitlab.com/idfoundry/fapigo/-/compare/sqlstore/v0.14.1...sqlstore/v0.15.0) (2026-12-06)
 
 

@@ -17,11 +17,11 @@ already on disk:
     -auth-mtls-and-mtls, both ciba-client-auth-mtls legs, all four
     client-credentials legs) have no RP-side counterpart (see
     run-all.sh's own comment on those legs)
-  - federation-deployed-entity.log (run-federation-plan.py's own
+  - federation-{deployed-entity,trust-anchor}.log (run-federation-plan.py's own
     stdout — see that script's and run-all.sh's own comments for why
     it's a bespoke script, not run-test-plan.py)
   - conformance/server/expected-{warnings,skips}-{...same AS set...}.json
-    — the same files run-test-plan.py itself reads, so every
+    (or another configuration's, per EXPECTED_FILES_FOR) — the same files run-test-plan.py itself reads, so every
     WARNING/SKIPPED module's "why this is expected, not a defect"
     reasoning in the report is pulled from the one place that reasoning
     is already authoritatively written down, not re-explained/duplicated
@@ -53,14 +53,28 @@ ANSI_RE = re.compile(r"\x1b\[[0-9;]*m")
 # for the same reason.
 TEST_LINE_RE = re.compile(r"^(?:\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} )?Test \[(\d+):(\d+)\] (\S+) (\S+) (\S+) - result (\S+)\.")
 
+# In run-all.sh's own order. A configuration missing here still gets a
+# summary row and a section (see unlisted_labels), after the listed ones,
+# but list each new one here so it keeps its place in the report.
 AS_SUITES = [
-    "baseline", "message-signing", "ciba-mtls", "ciba-ping", "mtls", "message-signing-mtls",
+    "baseline", "rar", "plain-oauth", "client-auth-pki", "pairwise",
+    "message-signing", "ciba-mtls", "ciba-ping", "mtls", "message-signing-mtls",
     "client-auth-mtls", "client-auth-mtls-and-mtls", "ciba-client-auth-mtls", "ciba-ping-client-auth-mtls",
     "baseline-client-credentials", "mtls-client-credentials",
     "client-auth-mtls-client-credentials", "client-auth-mtls-and-mtls-client-credentials",
 ]
 RP_SUITES = ["baseline", "message-signing", "ciba-mtls", "client-auth-mtls", "mtls", "client-auth-mtls-and-mtls", "federation-rp"]
-FEDERATION_SUITES = ["federation-deployed-entity"]
+FEDERATION_SUITES = ["federation-deployed-entity", "federation-trust-anchor"]
+
+# AS configurations run-all.sh checks against another configuration's
+# expected-{warnings,skips}-<name>.json (the same files it passes to
+# run-test-plan.py), so a WARNING or SKIPPED module's reasoning is
+# looked up where it's written down.
+EXPECTED_FILES_FOR = {
+    "rar": "baseline",
+    "plain-oauth": "baseline",
+    "client-auth-pki": "client-auth-mtls",
+}
 
 # scripts/run-federation-plan.py's own per-module output line — see its
 # own doc comment for why this is a bespoke script, not run-test-plan.py.
@@ -149,7 +163,9 @@ def load_expected(repo_root, kind, name):
 def find_comment(expected_list, test_name):
     for entry in expected_list:
         if fnmatch.fnmatch(test_name, entry.get("test-name", "")):
-            return entry.get("comment", "").strip()
+            # The files' entries carry their reasoning as "note";
+            # "comment" is what they used to call it.
+            return (entry.get("note") or entry.get("comment") or "").strip()
     return None
 
 
@@ -219,8 +235,9 @@ def render_as_suite(md, name, workdir, repo_root, results):
         return
 
     retry_outcomes = parse_retry_log(retry_log_path)
-    expected_warnings = load_expected(repo_root, "warnings", name)
-    expected_skips = load_expected(repo_root, "skips", name)
+    expected_name = EXPECTED_FILES_FOR.get(name, name)
+    expected_warnings = load_expected(repo_root, "warnings", expected_name)
+    expected_skips = load_expected(repo_root, "skips", expected_name)
 
     def why_for(m):
         if m["module_id"] in retry_outcomes:
@@ -322,6 +339,33 @@ def render_rp_suite(md, name, workdir, results):
     render_two_column_suite(md, f"RP {name}", workdir / f"rp-{name}.log", f"RP {name}", results, parse_rp_log)
 
 
+def unlisted_labels(results):
+    """results.txt labels ("AS x", "RP x", "Federation x") that
+    AS_SUITES/RP_SUITES/FEDERATION_SUITES don't name, in the order
+    run-all.sh recorded them. A configuration added to run-all.sh but
+    not to those lists still reaches the report this way, rather than
+    silently missing from it while its result sits in results.txt."""
+    listed = (
+        {f"AS {n}" for n in AS_SUITES}
+        | {f"RP {n}" for n in RP_SUITES}
+        | {f"Federation {n}" for n in FEDERATION_SUITES}
+    )
+    return [label for label in results if label not in listed]
+
+
+def render_unlisted(md, label, workdir, repo_root, results):
+    kind, _, name = label.partition(" ")
+    if kind == "AS":
+        render_as_suite(md, name, workdir, repo_root, results)
+    elif kind == "RP":
+        render_rp_suite(md, name, workdir, results)
+    elif kind == "Federation":
+        render_federation_suite(md, name, workdir, results)
+    else:
+        md.append(f"## {label}\n")
+        md.append(f"**{results[label]}**\n")
+
+
 def main():
     if len(sys.argv) != 3:
         print("usage: generate-report.py <workdir> <repo_root>", file=sys.stderr)
@@ -372,6 +416,9 @@ def main():
     for name in FEDERATION_SUITES:
         label = f"Federation {name}"
         md.append(f"| {label} | {results.get(label, DEFAULT_RESULT)} |")
+    unlisted = unlisted_labels(results)
+    for label in unlisted:
+        md.append(f"| {label} | {results[label]} |")
     md.append("")
 
     for name in AS_SUITES:
@@ -380,6 +427,8 @@ def main():
         render_rp_suite(md, name, workdir, results)
     for name in FEDERATION_SUITES:
         render_federation_suite(md, name, workdir, results)
+    for label in unlisted:
+        render_unlisted(md, label, workdir, repo_root, results)
 
     report_path = workdir / "report.md"
     report_path.write_text("\n".join(md) + "\n")

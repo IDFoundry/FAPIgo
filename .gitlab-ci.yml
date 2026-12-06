@@ -16,12 +16,22 @@
 # (Build > Pipelines > Run pipeline), select their jobs with a SCHEDULE
 # variable:
 #
-#   SCHEDULE=nightly  the govulncheck jobs
-#   SCHEDULE=fuzz     the fuzz shards
-#   SCHEDULE=weekly   the mutation check
+#   SCHEDULE=nightly      the govulncheck jobs
+#   SCHEDULE=fuzz         the fuzz shards
+#   SCHEDULE=weekly       the mutation check
+#   SCHEDULE=interop      the four interop suites
+#   SCHEDULE=conformance  the OIDF conformance matrix
 #
 # Every other job runs on merge requests and branch pushes (and a manual
-# pipeline without SCHEDULE), never in a SCHEDULE pipeline.
+# pipeline without SCHEDULE), never in a SCHEDULE pipeline. The interop
+# suites also run on a merge request that changes what they exercise.
+#
+# The interop and conformance jobs run on a second runner in the same VM
+# (tag idfoundry-linux-host), a shell executor running jobs on the VM
+# itself, like GitHub's ubuntu-latest: their Docker Compose files and
+# `docker run -v` mount checkout directories, which a job container's
+# paths can't provide. That runner takes one job at a time, since the
+# suites listen on fixed ports.
 
 workflow:
   rules:
@@ -454,3 +464,258 @@ fuzz:
     when: on_failure
     expire_in: 30 days
     paths: [fuzz-failures/]
+
+# Jobs on the VM itself (the idfoundry-linux-host shell runner; see the
+# top of this file). Its tools are installed on the VM: Go, Node.js 22,
+# Rust (rustup, for the gitlab-runner user), Python 3 with venv, Docker
+# with the Compose plugin. The image: default doesn't apply to a shell
+# executor, and neither does the Docker runner's /cache volume, so Go's
+# caches go back to their defaults under the runner user's home.
+# resource_group keeps these to one at a time across pipelines too.
+.host:
+  tags: [idfoundry-linux-host]
+  resource_group: vm-host-ports
+  before_script:
+    - unset GOMODCACHE GOCACHE
+    - go version
+    - node --version
+
+# The interop suites (interop/README.md): independent client and server
+# implementations driven through complete FAPI flows against FAPIgo.
+# Nightly (SCHEDULE=interop), and on a merge request changing the suite
+# or the FAPIgo packages it exercises. Informational, as on GitHub:
+# allow_failure, so a failure shows as a warning and doesn't block a
+# merge.
+.interop:
+  extends: .host
+  stage: test
+  timeout: 30m
+  allow_failure: true
+
+# openid-client (Node.js) against cmd/conformance-as.
+interop-openid-client:
+  extends: .interop
+  rules:
+    - if: $SCHEDULE == "interop"
+    - if: $CI_PIPELINE_SOURCE == "schedule" || $SCHEDULE
+      when: never
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      changes:
+        - interop/openid-client/**/*
+        - interop/run-openid-client.sh
+        - "*.go"
+        - go.mod
+        - client/**/*
+        - cmd/conformance-as/**/*
+        - extension/**/*
+        - fapihttp/**/*
+        - fapitest/**/*
+        - federation/**/*
+        - internal/**/*
+        - keys/**/*
+        - pairwise/**/*
+        - resource/**/*
+        - server/**/*
+        - serverresource/**/*
+        - storage/**/*
+  script:
+    - ./interop/run-openid-client.sh
+
+# huskarl (Rust) against cmd/conformance-as. Rust is pinned here and the
+# crates by interop/huskarl's Cargo.lock (cargo build --locked). The
+# build directory sits outside the checkout, which is cleaned before
+# every job, so builds stay incremental.
+interop-huskarl:
+  extends: .interop
+  variables:
+    RUSTUP_TOOLCHAIN: "1.99.1"
+  rules:
+    - if: $SCHEDULE == "interop"
+    - if: $CI_PIPELINE_SOURCE == "schedule" || $SCHEDULE
+      when: never
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      changes:
+        - interop/huskarl/**/*
+        - interop/run-huskarl.sh
+        - interop/openid-client/setup.mjs
+        - "*.go"
+        - go.mod
+        - client/**/*
+        - cmd/conformance-as/**/*
+        - extension/**/*
+        - fapihttp/**/*
+        - fapitest/**/*
+        - federation/**/*
+        - internal/**/*
+        - keys/**/*
+        - pairwise/**/*
+        - resource/**/*
+        - server/**/*
+        - serverresource/**/*
+        - storage/**/*
+  script:
+    - export CARGO_TARGET_DIR="$HOME/.cache/fapigo-huskarl-target"
+    - rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+    - cargo --version
+    - ./interop/run-huskarl.sh
+
+# FAPIgo's client package (through interop/fapigo-client) against
+# oidc-provider (Node.js).
+interop-oidc-provider:
+  extends: .interop
+  rules:
+    - if: $SCHEDULE == "interop"
+    - if: $CI_PIPELINE_SOURCE == "schedule" || $SCHEDULE
+      when: never
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      changes:
+        - interop/oidc-provider/**/*
+        - interop/fapigo-client/**/*
+        - interop/run-oidc-provider.sh
+        - "*.go"
+        - go.mod
+        - client/**/*
+        - extension/**/*
+        - fapihttp/**/*
+        - federation/**/*
+        - internal/**/*
+        - keys/**/*
+        - storage/**/*
+  script:
+    - |
+      internal=$(cd interop/fapigo-client && go list -f '{{range .Imports}}{{.}} {{end}}' ./... | tr ' ' '\n' | grep '^github.com/idfoundry/fapigo/internal' || true)
+      if [ -n "$internal" ]; then
+        echo "interop/fapigo-client must use FAPIgo's public API only; found: $internal"
+        exit 1
+      fi
+    - ./interop/run-oidc-provider.sh
+
+# FAPIgo's client package (through interop/fapigo-client) against
+# Keycloak (Java), run with Docker from interop/keycloak/Dockerfile's
+# pinned image.
+interop-keycloak:
+  extends: .interop
+  rules:
+    - if: $SCHEDULE == "interop"
+    - if: $CI_PIPELINE_SOURCE == "schedule" || $SCHEDULE
+      when: never
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      changes:
+        - interop/keycloak/**/*
+        - interop/fapigo-client/**/*
+        - interop/run-keycloak.sh
+        - "*.go"
+        - go.mod
+        - client/**/*
+        - extension/**/*
+        - fapihttp/**/*
+        - federation/**/*
+        - internal/**/*
+        - keys/**/*
+        - storage/**/*
+  script:
+    - ./interop/run-keycloak.sh
+
+# The OIDF conformance suite: every FAPI2 / FAPI-CIBA / OpenID Federation
+# configuration conformance/scripts/run-all.sh drives, against a
+# freshly started suite. SCHEDULE=conformance only: it takes most of an
+# hour.
+#
+# Runs the pinned suite release only (conformance/scripts/
+# suite-version.env names the tag and commit, suite-pinned.override.yml
+# its images by digest; move all three together), so that only
+# reviewed suite code runs on this runner: the suite's scripts run on
+# the VM, whose Docker also holds the caches every merge request's jobs
+# use. conformance-newer-suite fails while a newer release is out,
+# without holding back the matrix's own result.
+conformance-newer-suite:
+  stage: test
+  rules:
+    - if: $SCHEDULE == "conformance"
+  script:
+    - . conformance/scripts/suite-version.env
+    - newest=$(git ls-remote --tags --refs https://gitlab.com/openid/conformance-suite.git 'release-v*' | sed 's#.*refs/tags/##' | sort -V | tail -1)
+    - test -n "$newest" || { echo "no suite release found"; exit 1; }
+    - 'echo "OIDF conformance suite: pinned $SUITE_TAG, newest $newest"'
+    - |
+      if [ "$newest" != "$SUITE_TAG" ]; then
+        echo "The OIDF conformance suite released $newest; the matrix runs $SUITE_TAG. Review the release, then move the pin in conformance/scripts/suite-version.env and suite-pinned.override.yml."
+        exit 1
+      fi
+
+conformance:
+  extends: .host
+  stage: test
+  timeout: 2h
+  rules:
+    - if: $SCHEDULE == "conformance"
+  variables:
+    # Named conformance-suite, so Docker Compose's project (and network)
+    # name is conformance-suite_default, conformance/server's default
+    # SUITE_NETWORK.
+    SUITE_DIR: /tmp/conformance-suite
+    RESULTS: $CI_PROJECT_DIR/conformance-results
+  script:
+    # The pinned release, checked to still be at its pinned commit, and
+    # the image override checked to name the same release.
+    - |
+      . conformance/scripts/suite-version.env
+      : "${SUITE_TAG:?not set in suite-version.env}" "${SUITE_COMMIT:?not set in suite-version.env}"
+      rm -rf "$SUITE_DIR"
+      git clone -q --depth 1 --branch "$SUITE_TAG" https://gitlab.com/openid/conformance-suite.git "$SUITE_DIR"
+      got=$(git -C "$SUITE_DIR" rev-parse HEAD)
+      if [ "$got" != "$SUITE_COMMIT" ]; then
+        echo "suite tag $SUITE_TAG is at $got, not the pinned $SUITE_COMMIT"
+        exit 1
+      fi
+      for image in conformance-suite/nginx conformance-suite; do
+        if ! grep -q "registry.gitlab.com/openid/$image:$SUITE_TAG@sha256:" conformance/scripts/suite-pinned.override.yml; then
+          echo "conformance/scripts/suite-pinned.override.yml doesn't pin $image to $SUITE_TAG by digest"
+          exit 1
+        fi
+      done
+    # The suite's scripts' dependencies, exact versions and hashes, and
+    # wheels only (a source distribution could run code while
+    # installing), in a virtualenv the rest of the script uses.
+    - python3 -m venv .venv
+    - . .venv/bin/activate
+    - 'pip install --quiet --require-hashes --only-binary :all: -r conformance/requirements-suite.txt'
+    # Prebuilt images. suite-host-gateway.override.yml maps
+    # host.docker.internal for the suite's server, which Linux Docker
+    # doesn't define on its own.
+    - >-
+      (cd "$SUITE_DIR" && docker compose -f docker-compose-prebuilt.yml
+      -f "$CI_PROJECT_DIR/conformance/scripts/suite-host-gateway.override.yml"
+      -f "$CI_PROJECT_DIR/conformance/scripts/suite-pinned.override.yml"
+      up -d)
+    # Throwaway plan configs, client keys and TLS certificate.
+    - go run ./conformance/server/scripts/setup-config
+    - ./conformance/server/scripts/generate-server-cert.sh
+    # Waits for the suite and the servers, runs every configuration,
+    # retries the known suite-internal flake, and writes report.md.
+    - CONFORMANCE_SUITE_CHECKOUT="$SUITE_DIR" WORKDIR="$RESULTS" ./conformance/scripts/run-all.sh
+  after_script:
+    # Which suite this run tested (release, commit, image digests), even
+    # when bringing it up failed, then the report, then the teardown.
+    - |
+      mkdir -p conformance-results
+      {
+        . conformance/scripts/suite-version.env
+        echo "### OIDF conformance suite under test"
+        echo
+        echo "- Release: \`$SUITE_TAG\`"
+        echo "- Commit: \`$(git -C /tmp/conformance-suite rev-parse HEAD 2>/dev/null || echo 'not cloned')\`"
+        images=$(cd /tmp/conformance-suite 2>/dev/null && timeout 30 docker compose -f docker-compose-prebuilt.yml -f "$CI_PROJECT_DIR/conformance/scripts/suite-pinned.override.yml" config --images 2>/dev/null || true)
+        [ -n "$images" ] || echo "- Images: couldn't be listed"
+        for image in $images; do
+          digest=$(timeout 30 docker image inspect --format '{{index .RepoDigests 0}}' "$image" 2>/dev/null || echo "not pulled")
+          echo "- Image \`$image\`: \`$digest\`"
+        done
+      } | tee conformance-results/suite-version.md
+    - cat conformance-results/report.md 2>/dev/null || echo "no report.md"
+    - (cd /tmp/conformance-suite && docker compose -f docker-compose-prebuilt.yml -f "$CI_PROJECT_DIR/conformance/scripts/suite-host-gateway.override.yml" -f "$CI_PROJECT_DIR/conformance/scripts/suite-pinned.override.yml" down -v) || true
+    - (cd conformance/server && docker compose --profile ciba-approval down) || true
+  artifacts:
+    when: always
+    expire_in: 14 days
+    paths: [conformance-results/]

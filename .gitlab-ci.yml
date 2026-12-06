@@ -355,7 +355,10 @@ codecov:
     - /tmp/codecov upload-process --git-service gitlab --disable-search --fail-on-error -f coverage.out -f sqlstore/coverage.out
 
 # Configuration lives in sonar-project.properties. Full history, for
-# accurate blame and new-code data. The scanner image is amd64 only.
+# accurate blame and new-code data, from a fresh clone: a checkout the
+# runner reuses from other jobs' shallow fetches can leave objects out
+# that GIT_DEPTH=0 doesn't fetch back, and blame then fails ("Missing
+# blob"). The scanner image is amd64 only.
 #
 # Default branch only, for now: the SonarCloud project is still bound to
 # the GitHub repository, so a merge request's analysis (which the
@@ -374,6 +377,7 @@ sonar:
     docker:
       platform: linux/amd64
   variables:
+    GIT_STRATEGY: clone
     GIT_DEPTH: "0"
     SONAR_HOST_URL: https://sonarcloud.io
   script:

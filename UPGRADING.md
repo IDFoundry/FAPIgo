@@ -46,8 +46,10 @@ gofmt -w .                                    # the new path sorts differently a
 The old and new paths are different modules to Go, so their types don't
 mix: a value from `github.com/idfoundry/fapigo/server` isn't a
 `go.idfoundry.dev/fapigo/server` one. Move everything that imports
-FAPIgo in one build together, including `sqlstore`, whose first
-release at the new path requires FAPIgo at the new path.
+FAPIgo in one build together, including `sqlstore`: use v0.15.1 or
+later at the new path. (v0.15.0 still requires FAPIgo v0.90.0, which
+doesn't exist at the new path, so it only builds alongside a FAPIgo
+v0.91.0 requirement of your own.)
 
 ## Supplying a signer to keys.SignerSpec
 

@@ -3,7 +3,7 @@ module go.idfoundry.dev/fapigo/examples/linked-accounts
 go 1.26.11
 
 require (
-	go.idfoundry.dev/fapigo v0.90.0
+	go.idfoundry.dev/fapigo v0.91.0
 	go.idfoundry.dev/fapigo/examples/internal/demokit v0.0.0-00010101000000-000000000000
 	go.idfoundry.dev/fapigo/sqlstore v0.0.0-00010101000000-000000000000
 	modernc.org/sqlite v1.63.0

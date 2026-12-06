@@ -233,21 +233,8 @@ sqlstore:
     # Last: it edits go.mod. A consumer of a released sqlstore gets the
     # FAPIgo version go.mod requires (a dependency's replace is
     # ignored), so test against exactly that.
-    #
-    # Skipped while that version predates the module's move to
-    # go.idfoundry.dev/fapigo (first release there: v0.91.0): an older
-    # tag's go.mod names github.com/idfoundry/fapigo, so it can't be
-    # fetched at the new path. It runs again once sqlstore requires a
-    # release at the new path; this guard can then go.
-    - |
-      required=$(go list -m -f '{{.Version}}' go.idfoundry.dev/fapigo)
-      first=v0.91.0
-      if [ "$(printf '%s\n%s\n' "$first" "$required" | sort -V | head -1)" != "$first" ]; then
-        echo "Skipping the released-FAPIgo test: sqlstore requires FAPIgo $required, from before the module moved to go.idfoundry.dev/fapigo (first release there: $first)."
-      else
-        go mod edit -dropreplace go.idfoundry.dev/fapigo
-        GOFLAGS=-mod=mod go test ./...
-      fi
+    - go mod edit -dropreplace go.idfoundry.dev/fapigo
+    - GOFLAGS=-mod=mod go test ./...
   after_script:
     - !reference [.postgres, after_script]
   artifacts:

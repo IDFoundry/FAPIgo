@@ -12,10 +12,16 @@
 # - Coverage goes to GitLab itself (the `coverage:` regex on the test
 #   job) as well as Codecov and SonarCloud (the report stage).
 #
-# Scheduled pipelines (Build > Pipeline schedules) select their jobs
-# with a SCHEDULE variable: SCHEDULE=nightly runs the govulncheck jobs
-# only. Every other job runs on merge requests and branch pushes, never
-# on a schedule.
+# Scheduled pipelines (Build > Pipeline schedules), and manual ones
+# (Build > Pipelines > Run pipeline), select their jobs with a SCHEDULE
+# variable:
+#
+#   SCHEDULE=nightly  the govulncheck jobs
+#   SCHEDULE=fuzz     the fuzz shards
+#   SCHEDULE=weekly   the mutation check
+#
+# Every other job runs on merge requests and branch pushes (and a manual
+# pipeline without SCHEDULE), never in a SCHEDULE pipeline.
 
 workflow:
   rules:
@@ -23,6 +29,9 @@ workflow:
     # doesn't also run a branch pipeline for the same commit.
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
     - if: $CI_PIPELINE_SOURCE == "schedule"
+    # Run pipeline in the UI, and any pipeline picking a SCHEDULE suite
+    # (from the UI or the API).
+    - if: $CI_PIPELINE_SOURCE == "web" || $SCHEDULE
     - if: $CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS
       when: never
     - if: $CI_COMMIT_BRANCH
@@ -51,12 +60,52 @@ variables:
 
 stages: [check, test, report]
 
-# Merge request and branch pipelines only, never a schedule.
+# Merge request and branch pipelines (and a manual one without
+# SCHEDULE), never a schedule or a SCHEDULE pipeline.
 .mr:
   rules:
-    - if: $CI_PIPELINE_SOURCE == "schedule"
+    - if: $CI_PIPELINE_SOURCE == "schedule" || $SCHEDULE
       when: never
     - when: on_success
+
+# The golang image has no docker CLI: fetch Docker's static build and
+# check it against the checksums recorded here. The CLI talks to the
+# VM's Docker through the socket the runner mounts.
+.docker-cli:
+  variables:
+    DOCKER_CLI_VERSION: "29.10.1"
+  before_script:
+    - |
+      case "$(uname -m)" in
+        aarch64) arch=aarch64 sum=a38c8a9ef6d17bce07499bfd3a3688542274769dc3b4f75c06ea2705fe65053e ;;
+        x86_64)  arch=x86_64  sum=061642059fa7f2ed9b2f04a327a951cff4249585cf04b2661c2a6539197c9962 ;;
+        *) echo "no docker CLI pinned for $(uname -m)"; exit 1 ;;
+      esac
+      curl -fsSLo /tmp/docker.tgz "https://download.docker.com/linux/static/stable/$arch/docker-$DOCKER_CLI_VERSION.tgz"
+      echo "$sum  /tmp/docker.tgz" | sha256sum -c -
+      tar -xzf /tmp/docker.tgz -C /usr/local/bin --strip-components=1 docker/docker
+      docker version --format 'docker client {{.Client.Version}}, server {{.Server.Version}}'
+
+# A throwaway PostgreSQL (the image .github/postgres/Dockerfile pins) on
+# a free loopback port of the VM, reachable through host networking, and
+# FAPIGO_SQLSTORE_POSTGRES_DSN pointing at it for the rest of the script.
+# Needs .docker-cli. CI is set, so the sqlstore tests and the postgres
+# mutants fail rather than skip without it.
+.postgres:
+  script:
+    - |
+      image=$(sed -nE 's/^FROM[[:space:]]+([^[:space:]]+).*/\1/p' "$CI_PROJECT_DIR/.github/postgres/Dockerfile")
+      docker run -d --name "fapigo-ci-pg-$CI_JOB_ID" -p 127.0.0.1::5432 \
+        -e POSTGRES_HOST_AUTH_METHOD=trust "$image" >/dev/null
+      for _ in $(seq 60); do
+        docker exec "fapigo-ci-pg-$CI_JOB_ID" pg_isready -U postgres >/dev/null 2>&1 && break
+        sleep 1
+      done
+      docker exec "fapigo-ci-pg-$CI_JOB_ID" pg_isready -U postgres
+      port=$(docker port "fapigo-ci-pg-$CI_JOB_ID" 5432/tcp | head -1 | sed 's/.*://')
+      export FAPIGO_SQLSTORE_POSTGRES_DSN="postgres://postgres@127.0.0.1:$port/postgres?sslmode=disable"
+  after_script:
+    - docker rm -fv "fapigo-ci-pg-$CI_JOB_ID" >/dev/null 2>&1 || true
 
 # Pin GOTOOLCHAIN to the go directive of the go.mod in the job's
 # working directory (MODULE_DIR, default the repo root).
@@ -149,28 +198,14 @@ test-32-bit:
     - GOOS=linux GOARCH=386 go vet ./...
 
 # sqlstore/ is its own module: every store contract against SQLite and
-# PostgreSQL (the pinned image in .github/postgres/Dockerfile, started
-# with the VM's Docker). CI is set, so the tests fail rather than skip
-# when FAPIGO_SQLSTORE_POSTGRES_DSN is missing.
+# PostgreSQL (.postgres).
 sqlstore:
   stage: test
-  extends: .mr
+  extends: [.mr, .docker-cli]
   variables:
     MODULE_DIR: sqlstore
-    DOCKER_CLI_VERSION: "29.10.1"
   before_script:
-    # The golang image has no docker CLI: fetch Docker's static build
-    # and check it against the checksums recorded here.
-    - |
-      case "$(uname -m)" in
-        aarch64) arch=aarch64 sum=a38c8a9ef6d17bce07499bfd3a3688542274769dc3b4f75c06ea2705fe65053e ;;
-        x86_64)  arch=x86_64  sum=061642059fa7f2ed9b2f04a327a951cff4249585cf04b2661c2a6539197c9962 ;;
-        *) echo "no docker CLI pinned for $(uname -m)"; exit 1 ;;
-      esac
-      curl -fsSLo /tmp/docker.tgz "https://download.docker.com/linux/static/stable/$arch/docker-$DOCKER_CLI_VERSION.tgz"
-      echo "$sum  /tmp/docker.tgz" | sha256sum -c -
-      tar -xzf /tmp/docker.tgz -C /usr/local/bin --strip-components=1 docker/docker
-      docker version --format 'docker client {{.Client.Version}}, server {{.Server.Version}}'
+    - !reference [.docker-cli, before_script]
     - !reference [.min-go, before_script]
   script:
     - go vet ./...
@@ -180,17 +215,7 @@ sqlstore:
         echo "sqlstore must use FAPIgo's public API only; found: $internal"
         exit 1
       fi
-    - |
-      image=$(sed -nE 's/^FROM[[:space:]]+([^[:space:]]+).*/\1/p' ../.github/postgres/Dockerfile)
-      docker run -d --name "fapigo-ci-pg-$CI_JOB_ID" -p 127.0.0.1::5432 \
-        -e POSTGRES_HOST_AUTH_METHOD=trust "$image" >/dev/null
-      for _ in $(seq 60); do
-        docker exec "fapigo-ci-pg-$CI_JOB_ID" pg_isready -U postgres >/dev/null 2>&1 && break
-        sleep 1
-      done
-      docker exec "fapigo-ci-pg-$CI_JOB_ID" pg_isready -U postgres
-      port=$(docker port "fapigo-ci-pg-$CI_JOB_ID" 5432/tcp | head -1 | sed 's/.*://')
-      export FAPIGO_SQLSTORE_POSTGRES_DSN="postgres://postgres@127.0.0.1:$port/postgres?sslmode=disable"
+    - !reference [.postgres, script]
     - ../.github/scripts/test-sqlstore-tenant-pools.sh
     - go test -race -coverprofile=coverage.out ./...
     - GOFIPS140=v1.0.0 GODEBUG=fips140=only go test -run '^Test(AESGCMSealer|AESGCMSealerOpensLegacyRecord|RotatingSealer|StorePropagatesSealerContext)$' ./...
@@ -201,7 +226,7 @@ sqlstore:
     - go mod edit -dropreplace github.com/idfoundry/fapigo
     - GOFLAGS=-mod=mod go test ./...
   after_script:
-    - docker rm -fv "fapigo-ci-pg-$CI_JOB_ID" >/dev/null 2>&1 || true
+    - !reference [.postgres, after_script]
   artifacts:
     when: always
     expire_in: 1 week
@@ -242,7 +267,8 @@ examples:
   stage: test
   extends: .min-go
   rules:
-    - if: $CI_PIPELINE_SOURCE == "schedule" && $SCHEDULE != "nightly"
+    - if: $SCHEDULE == "nightly"
+    - if: $CI_PIPELINE_SOURCE == "schedule" || $SCHEDULE
       when: never
     - when: on_success
 
@@ -329,7 +355,7 @@ codecov:
 sonar:
   extends: .report
   rules:
-    - if: $CI_PIPELINE_SOURCE == "schedule"
+    - if: $CI_PIPELINE_SOURCE == "schedule" || $SCHEDULE
       when: never
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
   image:
@@ -343,3 +369,88 @@ sonar:
   script:
     - if [ -z "${SONAR_TOKEN:-}" ]; then echo "SONAR_TOKEN is unset, skipping the scan"; exit 0; fi
     - sonar-scanner
+
+# Re-applies each mutation in .github/mutation/mutants.json (a security
+# check deleted, inverted or moved by one) and runs the tests that should
+# catch it; see .github/scripts/mutation-check.go. A surviving mutant
+# means a refactor quietly removed a check's test protection while go
+# test ./... stays green. Weekly (SCHEDULE=weekly), and on a merge
+# request changing the list or the runner. The results table is at the
+# end of the job log, and kept in mutation.log.
+mutation:
+  stage: test
+  extends: [.min-go, .docker-cli]
+  timeout: 60m
+  rules:
+    - if: $SCHEDULE == "weekly"
+    - if: $CI_PIPELINE_SOURCE == "schedule" || $SCHEDULE
+      when: never
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      changes:
+        - .github/mutation/**/*
+        - .github/scripts/mutation-check.go
+  before_script:
+    - !reference [.docker-cli, before_script]
+    - !reference [.min-go, before_script]
+  script:
+    - !reference [.postgres, script]
+    - go run .github/scripts/mutation-check.go 2>&1 | tee mutation.log
+  after_script:
+    - !reference [.postgres, after_script]
+  artifacts:
+    when: always
+    expire_in: 4 weeks
+    paths: [mutation.log]
+
+# Native Go fuzzing (go test -fuzz) of every FuzzXxx target outside
+# examples/, found at run time so there is no list to keep in step, for
+# FUZZTIME each, split across the shards (target n goes to shard
+# n mod shards). SCHEDULE=fuzz, nightly.
+#
+# The corpus each target builds up (under $GOCACHE/fuzz) stays in the
+# runner's /cache volume, so each run resumes where the last one left
+# off. fuzz-target.sh passes the known "context deadline exceeded" quirk
+# of go test -fuzz with a warning. A real finding fails the shard and
+# keeps the failing input (written under <pkg>/testdata/fuzz/<Target>/)
+# as an artifact under fuzz-failures/: replay it with
+# go test <pkg> -run '<Target>/<file>' and commit it with the fix, as a
+# regression seed plain go test then replays.
+#
+# GOMAXPROCS=4 gives each shard four fuzz workers, as the GitHub runners
+# had, so the shards share the VM's CPUs.
+fuzz:
+  stage: test
+  extends: .min-go
+  parallel: 5
+  timeout: 2h
+  rules:
+    - if: $SCHEDULE == "fuzz"
+  variables:
+    FUZZTIME: 5m
+    GOMAXPROCS: "4"
+  script:
+    - |
+      grep -rE --include='*_test.go' -o '^func Fuzz[A-Za-z0-9_]*\(f \*testing\.F\)' . |
+        sed -E 's#^(\./)?#./#' |
+        grep -v '^\./examples/' |
+        sed -E 's#^(.*)/[^/]+_test\.go:func (Fuzz[A-Za-z0-9_]*)\(.*#\1 \2#' |
+        sort -u > /tmp/fuzz-targets
+      echo "$(wc -l < /tmp/fuzz-targets) fuzz targets; this is shard $CI_NODE_INDEX of $CI_NODE_TOTAL"
+      failed=""
+      n=0
+      while read -r pkg name <&3; do
+        n=$((n + 1))
+        [ $(( (n - 1) % CI_NODE_TOTAL + 1 )) -eq "$CI_NODE_INDEX" ] || continue
+        echo "=== $pkg $name"
+        .github/scripts/fuzz-target.sh "$pkg" "$name" "$FUZZTIME" || failed="$failed $pkg:$name"
+      done 3< /tmp/fuzz-targets
+      if [ -n "$failed" ]; then
+        git ls-files --others --exclude-standard -- 'testdata/fuzz/*' '*/testdata/fuzz/*' |
+          while read -r f; do mkdir -p "fuzz-failures/$(dirname "$f")"; cp "$f" "fuzz-failures/$f"; done
+        echo "Failed:$failed"
+        exit 1
+      fi
+  artifacts:
+    when: on_failure
+    expire_in: 30 days
+    paths: [fuzz-failures/]

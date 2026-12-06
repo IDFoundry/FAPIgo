@@ -89,10 +89,12 @@ func run(dryRun bool) error {
 			fmt.Printf("%s: already released\n", tag)
 			continue
 		}
-		if err := api.createRelease(tag, ref, notes); err != nil {
+		commit, err := api.createRelease(tag, ref, notes)
+		if err != nil {
 			return fmt.Errorf("%s: %w", tag, err)
 		}
-		fmt.Printf("%s: released at %s\n", tag, ref)
+		// An existing tag is released where it is, not at ref.
+		fmt.Printf("%s: released, tag at %s\n", tag, commit)
 	}
 	return nil
 }
@@ -196,8 +198,9 @@ func (a gitlabAPI) releaseExists(tag string) (bool, error) {
 }
 
 // createRelease creates the release, and the tag at ref if it doesn't
-// exist yet (an existing tag is released where it is).
-func (a gitlabAPI) createRelease(tag, ref, notes string) error {
+// exist yet (an existing tag is released where it is), and returns the
+// commit the tag points at.
+func (a gitlabAPI) createRelease(tag, ref, notes string) (string, error) {
 	status, body, err := a.do(http.MethodPost, a.releaseURL(""), map[string]string{
 		"name":        tag,
 		"tag_name":    tag,
@@ -205,10 +208,18 @@ func (a gitlabAPI) createRelease(tag, ref, notes string) error {
 		"description": notes,
 	})
 	if err != nil {
-		return err
+		return "", err
 	}
 	if status != http.StatusCreated {
-		return fmt.Errorf("creating the release: HTTP %d: %s", status, body)
+		return "", fmt.Errorf("creating the release: HTTP %d: %s", status, body)
 	}
-	return nil
+	var created struct {
+		Commit struct {
+			ID string `json:"id"`
+		} `json:"commit"`
+	}
+	if err := json.Unmarshal(body, &created); err != nil || created.Commit.ID == "" {
+		return "(unknown commit)", nil
+	}
+	return created.Commit.ID, nil
 }

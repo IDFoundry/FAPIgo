@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/idfoundry/fapigo/server"
+	"go.idfoundry.dev/fapigo/server"
 )
 
 // fullHTTPRequest is a request carrying everything a client-authenticated

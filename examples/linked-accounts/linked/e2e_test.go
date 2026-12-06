@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/idfoundry/fapigo/examples/internal/demokit"
-	"github.com/idfoundry/fapigo/examples/linked-accounts/linked"
+	"go.idfoundry.dev/fapigo/examples/internal/demokit"
+	"go.idfoundry.dev/fapigo/examples/linked-accounts/linked"
 )
 
 // demo is the whole demo running on a free local port, and a browser.

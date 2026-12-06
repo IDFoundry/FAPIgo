@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/idfoundry/fapigo/server"
-	"github.com/idfoundry/fapigo/storage"
-	"github.com/idfoundry/fapigo/storage/memstore"
+	"go.idfoundry.dev/fapigo/server"
+	"go.idfoundry.dev/fapigo/storage"
+	"go.idfoundry.dev/fapigo/storage/memstore"
 )
 
 // cancellingBackchannelStore counts lookups, and calls cancel, when set,

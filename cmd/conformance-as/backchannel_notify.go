@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/idfoundry/fapigo/server"
+	"go.idfoundry.dev/fapigo/server"
 )
 
 // backchannelNotificationTimeout bounds a single outbound CIBA §10.2

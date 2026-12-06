@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/idfoundry/fapigo/pairwise"
+	"go.idfoundry.dev/fapigo/pairwise"
 )
 
 // FuzzReversibleWithRoundTrip: over ops holding the keys,

@@ -10,9 +10,9 @@ import (
 	"crypto/rsa"
 	"fmt"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/internal/depcheck"
-	"github.com/idfoundry/fapigo/internal/jose"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/internal/depcheck"
+	"go.idfoundry.dev/fapigo/internal/jose"
 )
 
 // SignerSpec is one signing purpose's key for NewKeyManagerFromSigners:

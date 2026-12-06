@@ -5,8 +5,8 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/idfoundry/fapigo/client"
-	"github.com/idfoundry/fapigo/internal/requestobject"
+	"go.idfoundry.dev/fapigo/client"
+	"go.idfoundry.dev/fapigo/internal/requestobject"
 )
 
 // detailWithHTMLCharacters is an authorization_details entry holding <,

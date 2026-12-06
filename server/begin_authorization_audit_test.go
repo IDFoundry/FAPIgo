@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/server"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/server"
 )
 
 // TestBeginAuthorizationAuditsUnverifiedClientIDAsNone: until the

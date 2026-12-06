@@ -4,10 +4,10 @@ import (
 	"context"
 	"time"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/internal/jose"
-	"github.com/idfoundry/fapigo/internal/replaykey"
-	"github.com/idfoundry/fapigo/storage"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/internal/jose"
+	"go.idfoundry.dev/fapigo/internal/replaykey"
+	"go.idfoundry.dev/fapigo/storage"
 )
 
 // The replay namespaces keep replayed jtis from different subsystems

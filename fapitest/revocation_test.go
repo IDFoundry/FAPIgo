@@ -5,10 +5,10 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/idfoundry/fapigo/client"
-	"github.com/idfoundry/fapigo/fapitest"
-	"github.com/idfoundry/fapigo/server"
-	"github.com/idfoundry/fapigo/storage"
+	"go.idfoundry.dev/fapigo/client"
+	"go.idfoundry.dev/fapigo/fapitest"
+	"go.idfoundry.dev/fapigo/server"
+	"go.idfoundry.dev/fapigo/storage"
 )
 
 // TestRevokeTokenEndToEnd covers RFC 7009 over real HTTP: the client

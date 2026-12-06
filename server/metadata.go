@@ -6,8 +6,8 @@ import (
 	"net/http"
 	"slices"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/storage"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/storage"
 )
 
 // Metadata is this server's OAuth 2.0 Authorization Server Metadata

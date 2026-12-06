@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/server"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/server"
 )
 
 // TestTokenResultWriteJSONMinimal covers WriteJSON's own RFC 6749 §5.1

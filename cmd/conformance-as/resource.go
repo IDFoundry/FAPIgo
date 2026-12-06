@@ -4,10 +4,10 @@ import (
 	"encoding/json"
 	"net/http"
 
-	fapires "github.com/idfoundry/fapigo/resource"
-	"github.com/idfoundry/fapigo/server"
-	"github.com/idfoundry/fapigo/serverresource"
-	"github.com/idfoundry/fapigo/storage"
+	fapires "go.idfoundry.dev/fapigo/resource"
+	"go.idfoundry.dev/fapigo/server"
+	"go.idfoundry.dev/fapigo/serverresource"
+	"go.idfoundry.dev/fapigo/storage"
 )
 
 // contentTypeHeader is the HTTP header name every JSON/JWT response

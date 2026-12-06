@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 
-	"github.com/idfoundry/fapigo/server"
+	"go.idfoundry.dev/fapigo/server"
 )
 
 // staticIdentityClaims resolves a fixed set of identity claim values for

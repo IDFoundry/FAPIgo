@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/idfoundry/fapigo/resource"
+	"go.idfoundry.dev/fapigo/resource"
 )
 
 // TestFromHTTPAdaptersAllocationBudgets bounds the allocations each of

@@ -15,9 +15,9 @@ import (
 	"testing"
 	"time"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/fapihttp"
-	"github.com/idfoundry/fapigo/keys"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/fapihttp"
+	"go.idfoundry.dev/fapigo/keys"
 )
 
 func TestKeyManagerSignAndVerifyRoundTrip(t *testing.T) {

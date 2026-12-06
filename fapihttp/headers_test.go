@@ -8,7 +8,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/idfoundry/fapigo/fapihttp"
+	"go.idfoundry.dev/fapigo/fapihttp"
 )
 
 // TestFetchAndPostSendAcceptLanguageAndReturnHeaders: AcceptLanguage is

@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"time"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/internal/jose"
-	"github.com/idfoundry/fapigo/internal/timeutil"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/internal/jose"
+	"go.idfoundry.dev/fapigo/internal/timeutil"
 )
 
 // PoPTypHeader is the required JOSE "typ" header of a Client

@@ -11,9 +11,9 @@ import (
 	"fmt"
 	"io"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/internal/sealkeys"
-	"github.com/idfoundry/fapigo/keys"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/internal/sealkeys"
+	"go.idfoundry.dev/fapigo/keys"
 )
 
 // hmacDomain separates this construction's inputs from any other use of

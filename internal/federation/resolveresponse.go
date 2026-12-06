@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"time"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/internal/jose"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/internal/jose"
 )
 
 // resolveResponseJWTType is the JWS "typ" header value every Resolve

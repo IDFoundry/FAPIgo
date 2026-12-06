@@ -4,8 +4,8 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/idfoundry/fapigo/internal/httperror"
-	"github.com/idfoundry/fapigo/internal/resourceerr"
+	"go.idfoundry.dev/fapigo/internal/httperror"
+	"go.idfoundry.dev/fapigo/internal/resourceerr"
 )
 
 // ErrorCode is a closed set of error codes, matching the "error" values

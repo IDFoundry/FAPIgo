@@ -16,8 +16,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/storage"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/storage"
 )
 
 // Dialect is the SQL database a DB talks to.

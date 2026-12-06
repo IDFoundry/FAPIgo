@@ -9,8 +9,8 @@ import (
 	"slices"
 	"time"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/storage"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/storage"
 )
 
 // GrantStore is a storage.GrantStore: server.Dependencies.Grants. It

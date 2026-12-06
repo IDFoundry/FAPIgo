@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	fapi "github.com/idfoundry/fapigo"
+	fapi "go.idfoundry.dev/fapigo"
 )
 
 // rsaJWKJSON is a public RSA JWK whose modulus is an odd number of

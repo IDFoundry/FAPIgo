@@ -4,7 +4,7 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/idfoundry/fapigo/internal/httperror"
+	"go.idfoundry.dev/fapigo/internal/httperror"
 )
 
 // ErrorCode is a closed set of OAuth error codes (RFC 6749 §5.2, RFC

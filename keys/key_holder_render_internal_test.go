@@ -11,8 +11,8 @@ import (
 	"strings"
 	"testing"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/internal/rendertest"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/internal/rendertest"
 )
 
 func ed25519TestKey(t *testing.T) ed25519.PrivateKey {

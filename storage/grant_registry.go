@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"time"
 
-	fapi "github.com/idfoundry/fapigo"
+	fapi "go.idfoundry.dev/fapigo"
 )
 
 // NewGrantEntry is what GrantRegistry.RecordGrant keeps for one grant

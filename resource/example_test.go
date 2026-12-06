@@ -6,7 +6,7 @@ import (
 	"net/http/httptest"
 	"strings"
 
-	"github.com/idfoundry/fapigo/resource"
+	"go.idfoundry.dev/fapigo/resource"
 )
 
 // A resource server answers a request it refuses with the error's

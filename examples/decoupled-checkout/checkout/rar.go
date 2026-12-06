@@ -6,7 +6,7 @@ import (
 	"regexp"
 	"slices"
 
-	"github.com/idfoundry/fapigo/extension"
+	"go.idfoundry.dev/fapigo/extension"
 )
 
 // The two Rich Authorization Requests (RFC 9396) detail types Alder

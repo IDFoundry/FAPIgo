@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/idfoundry/fapigo/client"
+	"go.idfoundry.dev/fapigo/client"
 )
 
 // TestOmittedScopeIsTheRequestedOne: RFC 6749 §5.1 has a token response

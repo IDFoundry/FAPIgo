@@ -8,8 +8,8 @@ import (
 	"slices"
 	"time"
 
-	fapi "github.com/idfoundry/fapigo"
-	intfed "github.com/idfoundry/fapigo/internal/federation"
+	fapi "go.idfoundry.dev/fapigo"
+	intfed "go.idfoundry.dev/fapigo/internal/federation"
 )
 
 // SelfIssueConfig configures a SelfIssuer's own Entity Identifier and

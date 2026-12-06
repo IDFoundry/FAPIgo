@@ -10,7 +10,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/idfoundry/fapigo/fapihttp"
+	"go.idfoundry.dev/fapigo/fapihttp"
 )
 
 // redirectServer answers "/" with a same-origin redirect of status to

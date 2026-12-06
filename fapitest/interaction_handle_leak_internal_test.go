@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/idfoundry/fapigo/client"
-	"github.com/idfoundry/fapigo/server"
-	"github.com/idfoundry/fapigo/server/interactioncookie"
+	"go.idfoundry.dev/fapigo/client"
+	"go.idfoundry.dev/fapigo/server"
+	"go.idfoundry.dev/fapigo/server/interactioncookie"
 )
 
 // These tests cover an interaction handle leaking to an attacker (a

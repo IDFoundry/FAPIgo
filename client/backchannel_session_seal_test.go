@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	fapi "github.com/idfoundry/fapigo"
+	fapi "go.idfoundry.dev/fapigo"
 )
 
 func sessionSealKey(b byte) []byte {

@@ -10,7 +10,7 @@ import (
 	"math/big"
 	"testing"
 
-	fapi "github.com/idfoundry/fapigo"
+	fapi "go.idfoundry.dev/fapigo"
 )
 
 // p256Point is the P-256 public key of the private scalar d, as its

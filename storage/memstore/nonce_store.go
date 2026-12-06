@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"sync"
 
-	"github.com/idfoundry/fapigo/storage"
+	"go.idfoundry.dev/fapigo/storage"
 )
 
 // NonceStore is an in-memory storage.NonceStore. See the package doc

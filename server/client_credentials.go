@@ -6,9 +6,9 @@ import (
 	"encoding/json"
 	"strings"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/internal/token"
-	"github.com/idfoundry/fapigo/storage"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/internal/token"
+	"go.idfoundry.dev/fapigo/storage"
 )
 
 // ClientCredentialsTokenRequest is the input to

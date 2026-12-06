@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/idfoundry/fapigo/federation"
+	"go.idfoundry.dev/fapigo/federation"
 )
 
 // console is the Union operator's view: every entity, the scene

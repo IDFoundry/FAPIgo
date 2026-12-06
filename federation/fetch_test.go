@@ -4,7 +4,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/idfoundry/fapigo/federation"
+	"go.idfoundry.dev/fapigo/federation"
 )
 
 func TestWriteEntityStatement(t *testing.T) {

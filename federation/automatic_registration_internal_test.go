@@ -21,10 +21,10 @@ import (
 	"unicode/utf8"
 	"unsafe"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/fapihttp"
-	"github.com/idfoundry/fapigo/internal/mtls"
-	"github.com/idfoundry/fapigo/storage"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/fapihttp"
+	"go.idfoundry.dev/fapigo/internal/mtls"
+	"go.idfoundry.dev/fapigo/storage"
 )
 
 const testRPJWKS = `{"keys":[{"kty":"EC","crv":"P-256","kid":"rp-1","alg":"ES256","x":"MKBCTNIcKUSDii11ySs3526iDZ8AiTo7Tu6KPAqv7D4","y":"4Etl4P0Sr2SFmvDMTFwbjKz8XkNhP4EQhQGE-tfWFdI"}]}`

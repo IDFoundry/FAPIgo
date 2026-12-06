@@ -17,15 +17,15 @@ import (
 	"testing"
 	"time"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/client"
-	"github.com/idfoundry/fapigo/internal/jarm"
-	"github.com/idfoundry/fapigo/internal/jose"
-	"github.com/idfoundry/fapigo/internal/jwe"
-	"github.com/idfoundry/fapigo/internal/requestobject"
-	"github.com/idfoundry/fapigo/internal/token"
-	"github.com/idfoundry/fapigo/keys"
-	"github.com/idfoundry/fapigo/keys/ephemeral"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/client"
+	"go.idfoundry.dev/fapigo/internal/jarm"
+	"go.idfoundry.dev/fapigo/internal/jose"
+	"go.idfoundry.dev/fapigo/internal/jwe"
+	"go.idfoundry.dev/fapigo/internal/requestobject"
+	"go.idfoundry.dev/fapigo/internal/token"
+	"go.idfoundry.dev/fapigo/keys"
+	"go.idfoundry.dev/fapigo/keys/ephemeral"
 )
 
 // fakeAS simulates just enough of an authorization server's PAR and

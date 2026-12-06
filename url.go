@@ -8,8 +8,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/idfoundry/fapigo/internal/canonical"
-	"github.com/idfoundry/fapigo/internal/querystring"
+	"go.idfoundry.dev/fapigo/internal/canonical"
+	"go.idfoundry.dev/fapigo/internal/querystring"
 )
 
 // URL is a validated, security-sensitive URL — an issuer identifier, an

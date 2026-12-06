@@ -8,11 +8,11 @@ import (
 	"strings"
 	"time"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/fapihttp"
-	"github.com/idfoundry/fapigo/federation"
-	"github.com/idfoundry/fapigo/internal/metadata"
-	"github.com/idfoundry/fapigo/keys"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/fapihttp"
+	"go.idfoundry.dev/fapigo/federation"
+	"go.idfoundry.dev/fapigo/internal/metadata"
+	"go.idfoundry.dev/fapigo/keys"
 )
 
 // discoveryContentType is the content type RFC 8414 §3.2 requires an

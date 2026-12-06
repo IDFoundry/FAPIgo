@@ -12,16 +12,16 @@ import (
 	"sync"
 	"time"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/keys"
-	"github.com/idfoundry/fapigo/keys/ephemeral"
-	"github.com/idfoundry/fapigo/pairwise"
-	"github.com/idfoundry/fapigo/resource"
-	"github.com/idfoundry/fapigo/server"
-	"github.com/idfoundry/fapigo/server/interactioncookie"
-	"github.com/idfoundry/fapigo/serverresource"
-	"github.com/idfoundry/fapigo/storage"
-	"github.com/idfoundry/fapigo/storage/memstore"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/keys"
+	"go.idfoundry.dev/fapigo/keys/ephemeral"
+	"go.idfoundry.dev/fapigo/pairwise"
+	"go.idfoundry.dev/fapigo/resource"
+	"go.idfoundry.dev/fapigo/server"
+	"go.idfoundry.dev/fapigo/server/interactioncookie"
+	"go.idfoundry.dev/fapigo/serverresource"
+	"go.idfoundry.dev/fapigo/storage"
+	"go.idfoundry.dev/fapigo/storage/memstore"
 )
 
 const (

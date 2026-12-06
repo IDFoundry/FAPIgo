@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/idfoundry/fapigo/storage"
+	"go.idfoundry.dev/fapigo/storage"
 )
 
 // valueNonceStore is a comparable type that can hold an uncomparable

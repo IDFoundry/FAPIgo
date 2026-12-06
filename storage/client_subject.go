@@ -6,8 +6,8 @@ import (
 	"slices"
 	"strings"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/internal/canonical"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/internal/canonical"
 )
 
 // maxSectorLength bounds RegisteredClientConfig.Sector.

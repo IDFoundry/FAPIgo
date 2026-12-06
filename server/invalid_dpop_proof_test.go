@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/idfoundry/fapigo/server"
+	"go.idfoundry.dev/fapigo/server"
 )
 
 // TestInvalidDPoPProofAtPARAndCIBA covers RFC 9449 §5's

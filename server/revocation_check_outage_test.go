@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/idfoundry/fapigo/server"
-	"github.com/idfoundry/fapigo/storage/memstore"
+	"go.idfoundry.dev/fapigo/server"
+	"go.idfoundry.dev/fapigo/storage/memstore"
 )
 
 // revocationCheckOutage is an expiringRevocationStore whose IsRevoked

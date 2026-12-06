@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/idfoundry/fapigo/federation"
+	"go.idfoundry.dev/fapigo/federation"
 )
 
 func TestSubjectFromFetchRequest(t *testing.T) {

@@ -24,7 +24,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/idfoundry/fapigo/client"
+	"go.idfoundry.dev/fapigo/client"
 )
 
 // legTimeout bounds one leg, CIBA polling included.

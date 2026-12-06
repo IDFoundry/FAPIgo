@@ -7,10 +7,10 @@ import (
 	"testing"
 	"time"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/internal/clientassertion"
-	"github.com/idfoundry/fapigo/internal/jarm"
-	"github.com/idfoundry/fapigo/server"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/internal/clientassertion"
+	"go.idfoundry.dev/fapigo/internal/jarm"
+	"go.idfoundry.dev/fapigo/server"
 )
 
 func beginInteraction(t *testing.T, h harness) server.InteractionHandle {

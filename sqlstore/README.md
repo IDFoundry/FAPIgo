@@ -3,7 +3,7 @@
 Durable stores for a FAPIgo Authorization Server's `server.Dependencies`,
 and for a relying party's `client.Dependencies.Sessions`, in PostgreSQL
 or SQLite through `database/sql`. It's a Go module of its
-own, `github.com/idfoundry/fapigo/sqlstore`, so FAPIgo itself takes no
+own, `go.idfoundry.dev/fapigo/sqlstore`, so FAPIgo itself takes no
 database driver: bring the one you use.
 
 The package documentation ([doc.go](doc.go)) is the reference: setup,
@@ -21,9 +21,9 @@ import (
 
 	_ "github.com/jackc/pgx/v5/stdlib" // or _ "modernc.org/sqlite"
 
-	"github.com/idfoundry/fapigo/pairwise"
-	"github.com/idfoundry/fapigo/server"
-	"github.com/idfoundry/fapigo/sqlstore"
+	"go.idfoundry.dev/fapigo/pairwise"
+	"go.idfoundry.dev/fapigo/server"
+	"go.idfoundry.dev/fapigo/sqlstore"
 )
 
 sqlDB, err := sql.Open("pgx", os.Getenv("DATABASE_URL"))

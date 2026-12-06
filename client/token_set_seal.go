@@ -5,7 +5,7 @@ import (
 	"errors"
 	"time"
 
-	fapi "github.com/idfoundry/fapigo"
+	fapi "go.idfoundry.dev/fapigo"
 )
 
 // tokenSetSealVersion prefixes every sealed TokenSet, so a later format

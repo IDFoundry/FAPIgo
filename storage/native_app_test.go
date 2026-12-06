@@ -3,7 +3,7 @@ package storage
 import (
 	"testing"
 
-	fapi "github.com/idfoundry/fapigo"
+	fapi "go.idfoundry.dev/fapigo"
 )
 
 func nativeClient(t *testing.T, uris ...fapi.RegisteredRedirectURI) (RegisteredClient, error) {

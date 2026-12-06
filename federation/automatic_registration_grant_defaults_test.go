@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/idfoundry/fapigo/federation"
-	"github.com/idfoundry/fapigo/storage"
+	"go.idfoundry.dev/fapigo/federation"
+	"go.idfoundry.dev/fapigo/storage"
 )
 
 // grantsConfig is validAutomaticRegistrationConfig with the operator

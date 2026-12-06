@@ -3,8 +3,8 @@ package server_test
 import (
 	"testing"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/server"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/server"
 )
 
 func TestKeyManagementAlgorithmSetContains(t *testing.T) {

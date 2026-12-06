@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	fapi "github.com/idfoundry/fapigo"
+	fapi "go.idfoundry.dev/fapigo"
 )
 
 // contractSourceFunc adapts a function to ClientKeySource.

@@ -6,10 +6,10 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/idfoundry/fapigo/keys"
-	"github.com/idfoundry/fapigo/pairwise"
-	"github.com/idfoundry/fapigo/storage"
-	"github.com/idfoundry/fapigo/storage/memstore"
+	"go.idfoundry.dev/fapigo/keys"
+	"go.idfoundry.dev/fapigo/pairwise"
+	"go.idfoundry.dev/fapigo/storage"
+	"go.idfoundry.dev/fapigo/storage/memstore"
 )
 
 func TestMappingDeriverContract(t *testing.T) {

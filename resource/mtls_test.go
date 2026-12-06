@@ -14,13 +14,13 @@ import (
 	"testing"
 	"time"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/internal/dpop"
-	"github.com/idfoundry/fapigo/internal/mtls"
-	"github.com/idfoundry/fapigo/internal/token"
-	"github.com/idfoundry/fapigo/keys"
-	"github.com/idfoundry/fapigo/resource"
-	"github.com/idfoundry/fapigo/storage"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/internal/dpop"
+	"go.idfoundry.dev/fapigo/internal/mtls"
+	"go.idfoundry.dev/fapigo/internal/token"
+	"go.idfoundry.dev/fapigo/keys"
+	"go.idfoundry.dev/fapigo/resource"
+	"go.idfoundry.dev/fapigo/storage"
 )
 
 // selfSignedTestClientCert generates a throwaway self-signed

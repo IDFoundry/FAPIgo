@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/idfoundry/fapigo/sqlstore"
-	"github.com/idfoundry/fapigo/storage"
+	"go.idfoundry.dev/fapigo/sqlstore"
+	"go.idfoundry.dev/fapigo/storage"
 )
 
 // raceEnv is where one forced order of a refresh token's creation and

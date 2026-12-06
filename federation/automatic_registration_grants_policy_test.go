@@ -12,10 +12,10 @@ import (
 	"testing"
 	"time"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/federation"
-	intfed "github.com/idfoundry/fapigo/internal/federation"
-	"github.com/idfoundry/fapigo/storage"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/federation"
+	intfed "go.idfoundry.dev/fapigo/internal/federation"
+	"go.idfoundry.dev/fapigo/storage"
 )
 
 // grantsPolicyCase is one TestAutomaticRegistrationNarrowsGrantsByResolvedMetadata

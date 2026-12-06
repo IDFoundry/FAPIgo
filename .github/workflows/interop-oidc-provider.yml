@@ -62,7 +62,7 @@ jobs:
       - name: public API only
         working-directory: interop/fapigo-client
         run: |
-          internal=$(go list -f '{{range .Imports}}{{.}} {{end}}' ./... | tr ' ' '\n' | grep '^github.com/idfoundry/fapigo/internal' || true)
+          internal=$(go list -f '{{range .Imports}}{{.}} {{end}}' ./... | tr ' ' '\n' | grep '^go.idfoundry.dev/fapigo/internal' || true)
           if [ -n "$internal" ]; then
             echo "interop/fapigo-client must use FAPIgo's public API only; found: $internal"
             exit 1

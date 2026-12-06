@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	fapi "github.com/idfoundry/fapigo"
+	fapi "go.idfoundry.dev/fapigo"
 )
 
 func TestGrantRecordRoundTrips(t *testing.T) {

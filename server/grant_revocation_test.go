@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/idfoundry/fapigo/internal/clientassertion"
-	"github.com/idfoundry/fapigo/server"
-	"github.com/idfoundry/fapigo/storage/memstore"
+	"go.idfoundry.dev/fapigo/internal/clientassertion"
+	"go.idfoundry.dev/fapigo/server"
+	"go.idfoundry.dev/fapigo/storage/memstore"
 )
 
 // writeOnlyRevocationSink records revocations but can't be asked about

@@ -8,7 +8,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/idfoundry/fapigo/fapihttp"
+	"go.idfoundry.dev/fapigo/fapihttp"
 )
 
 // acceptRecorder is a TLS server that records the Accept header of

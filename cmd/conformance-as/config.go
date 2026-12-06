@@ -24,11 +24,11 @@ import (
 	"fmt"
 	"os"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/federation"
-	"github.com/idfoundry/fapigo/keys/ephemeral"
-	"github.com/idfoundry/fapigo/server"
-	"github.com/idfoundry/fapigo/storage"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/federation"
+	"go.idfoundry.dev/fapigo/keys/ephemeral"
+	"go.idfoundry.dev/fapigo/server"
+	"go.idfoundry.dev/fapigo/storage"
 )
 
 // Config is this binary's on-disk configuration.

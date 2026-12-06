@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/client"
-	"github.com/idfoundry/fapigo/internal/jose"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/client"
+	"go.idfoundry.dev/fapigo/internal/jose"
 )
 
 // oauthOnly makes a test client OAuthOnly with no issuer keys and no

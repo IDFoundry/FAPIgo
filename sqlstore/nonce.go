@@ -6,7 +6,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/idfoundry/fapigo/storage"
+	"go.idfoundry.dev/fapigo/storage"
 )
 
 // NonceStore is a storage.NonceStore: server.Dependencies.Nonces, or a

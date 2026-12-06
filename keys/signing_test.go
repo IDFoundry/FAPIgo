@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"testing"
 
-	fapi "github.com/idfoundry/fapigo"
+	fapi "go.idfoundry.dev/fapigo"
 )
 
 // TestNewSigningRequestRoutesByAlgorithm is the primary test for the

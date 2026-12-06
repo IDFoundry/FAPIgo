@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/idfoundry/fapigo/server"
+	"go.idfoundry.dev/fapigo/server"
 )
 
 // TestNewErrorWriteJSON covers the public encoding path an HTTP

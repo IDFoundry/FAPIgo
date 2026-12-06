@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/internal/redact"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/internal/redact"
 )
 
 // pingRequest builds a ping callback the way server.NewBackchannelNotificationRequest

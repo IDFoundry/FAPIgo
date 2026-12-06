@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/idfoundry/fapigo/storage"
+	"go.idfoundry.dev/fapigo/storage"
 )
 
 func TestResolveClientCARoots(t *testing.T) {

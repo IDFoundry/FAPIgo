@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/idfoundry/fapigo/internal/numericdate"
-	"github.com/idfoundry/fapigo/internal/strictjson"
+	"go.idfoundry.dev/fapigo/internal/numericdate"
+	"go.idfoundry.dev/fapigo/internal/strictjson"
 )
 
 // jwtType is the JWS "typ" header value every Entity Statement carries

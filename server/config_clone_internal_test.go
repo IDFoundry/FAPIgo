@@ -6,7 +6,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/idfoundry/fapigo/extension"
+	"go.idfoundry.dev/fapigo/extension"
 )
 
 // TestConfigCloneCopiesEverySlice walks Config by reflection, so a field

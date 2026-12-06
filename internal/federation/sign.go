@@ -5,8 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/internal/jose"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/internal/jose"
 )
 
 // signClaims marshals claims and signs them as a compact JWT with the

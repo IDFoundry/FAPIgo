@@ -13,17 +13,17 @@ import (
 	"strings"
 	"time"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/extension"
-	"github.com/idfoundry/fapigo/internal/dpop"
-	"github.com/idfoundry/fapigo/internal/jose"
-	"github.com/idfoundry/fapigo/internal/par"
-	"github.com/idfoundry/fapigo/internal/pkce"
-	"github.com/idfoundry/fapigo/internal/redact"
-	"github.com/idfoundry/fapigo/internal/requestobject"
-	"github.com/idfoundry/fapigo/internal/strictjson"
-	"github.com/idfoundry/fapigo/keys"
-	"github.com/idfoundry/fapigo/storage"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/extension"
+	"go.idfoundry.dev/fapigo/internal/dpop"
+	"go.idfoundry.dev/fapigo/internal/jose"
+	"go.idfoundry.dev/fapigo/internal/par"
+	"go.idfoundry.dev/fapigo/internal/pkce"
+	"go.idfoundry.dev/fapigo/internal/redact"
+	"go.idfoundry.dev/fapigo/internal/requestobject"
+	"go.idfoundry.dev/fapigo/internal/strictjson"
+	"go.idfoundry.dev/fapigo/keys"
+	"go.idfoundry.dev/fapigo/storage"
 )
 
 // BeginAuthorizationRequest is the input to Client.BeginAuthorization.

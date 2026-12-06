@@ -4,9 +4,9 @@ import (
 	"context"
 	"fmt"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/internal/jwe"
-	"github.com/idfoundry/fapigo/keys"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/internal/jwe"
+	"go.idfoundry.dev/fapigo/keys"
 )
 
 // encryptIDToken wraps signedJWT in a JWE (sign-then-encrypt, OIDC Core

@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/idfoundry/fapigo/client"
+	"go.idfoundry.dev/fapigo/client"
 )
 
 // TestBeginBackchannelAuthenticationRequiresOpenID: CIBA is an OpenID

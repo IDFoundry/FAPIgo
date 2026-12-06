@@ -9,7 +9,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/idfoundry/fapigo/server"
+	"go.idfoundry.dev/fapigo/server"
 )
 
 var (

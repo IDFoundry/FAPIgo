@@ -14,9 +14,9 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/idfoundry/fapigo/client"
-	"github.com/idfoundry/fapigo/extension"
-	"github.com/idfoundry/fapigo/server/interactioncookie"
+	"go.idfoundry.dev/fapigo/client"
+	"go.idfoundry.dev/fapigo/extension"
+	"go.idfoundry.dev/fapigo/server/interactioncookie"
 )
 
 // captures is what the attack lab captured from other sign-ins, as it

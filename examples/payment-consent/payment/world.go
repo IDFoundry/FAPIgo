@@ -17,11 +17,11 @@ import (
 	"net/http"
 	"time"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/examples/internal/demokit"
-	"github.com/idfoundry/fapigo/fapihttp"
-	"github.com/idfoundry/fapigo/keys"
-	"github.com/idfoundry/fapigo/keys/ephemeral"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/examples/internal/demokit"
+	"go.idfoundry.dev/fapigo/fapihttp"
+	"go.idfoundry.dev/fapigo/keys"
+	"go.idfoundry.dev/fapigo/keys/ephemeral"
 )
 
 // Hosts, one per party.

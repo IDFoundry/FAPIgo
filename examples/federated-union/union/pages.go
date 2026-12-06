@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/idfoundry/fapigo/examples/internal/demokit"
+	"go.idfoundry.dev/fapigo/examples/internal/demokit"
 )
 
 // Page is what every page's layout needs.

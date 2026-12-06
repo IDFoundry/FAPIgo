@@ -5,7 +5,7 @@ import (
 	"log"
 	"net/http"
 
-	"github.com/idfoundry/fapigo/server"
+	"go.idfoundry.dev/fapigo/server"
 )
 
 // What the bank and its APIs send back when something fails. A FAPIgo

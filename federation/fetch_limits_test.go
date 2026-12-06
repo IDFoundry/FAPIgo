@@ -11,10 +11,10 @@ import (
 	"testing"
 	"time"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/federation"
-	intfed "github.com/idfoundry/fapigo/internal/federation"
-	"github.com/idfoundry/fapigo/storage/memstore"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/federation"
+	intfed "go.idfoundry.dev/fapigo/internal/federation"
+	"go.idfoundry.dev/fapigo/storage/memstore"
 )
 
 // hintTarget is a TLS server counting every request it receives, for

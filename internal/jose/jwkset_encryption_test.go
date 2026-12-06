@@ -9,7 +9,7 @@ import (
 	"encoding/json"
 	"testing"
 
-	fapi "github.com/idfoundry/fapigo"
+	fapi "go.idfoundry.dev/fapigo"
 )
 
 func encryptionJWK(t *testing.T, pub any, alg fapi.KeyManagementAlgorithm, kid string) JWK {

@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"sync"
 
-	"github.com/idfoundry/fapigo/storage"
+	"go.idfoundry.dev/fapigo/storage"
 )
 
 // SessionStore is an in-memory storage.SessionStore. See the package

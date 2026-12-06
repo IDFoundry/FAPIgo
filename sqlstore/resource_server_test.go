@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/idfoundry/fapigo/resource"
-	"github.com/idfoundry/fapigo/sqlstore"
-	"github.com/idfoundry/fapigo/storage"
+	"go.idfoundry.dev/fapigo/resource"
+	"go.idfoundry.dev/fapigo/sqlstore"
+	"go.idfoundry.dev/fapigo/storage"
 )
 
 // ResourceServer gives a standalone resource server the server's

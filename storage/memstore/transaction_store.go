@@ -6,7 +6,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/idfoundry/fapigo/storage"
+	"go.idfoundry.dev/fapigo/storage"
 )
 
 // TransactionStore is an in-memory storage.TransactionStore. See the

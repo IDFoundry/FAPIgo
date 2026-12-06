@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/internal/jose"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/internal/jose"
 )
 
 func createResolveResponseToken(t *testing.T, key *ecdsa.PrivateKey, kid, typ string, claims map[string]any) string {

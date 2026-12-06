@@ -45,8 +45,8 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/idfoundry/fapigo/internal/sealedcookie"
-	"github.com/idfoundry/fapigo/server"
+	"go.idfoundry.dev/fapigo/internal/sealedcookie"
+	"go.idfoundry.dev/fapigo/server"
 )
 
 // MaxValueBytes bounds a sealed cookie value. A browser stores about

@@ -6,19 +6,19 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/idfoundry/fapigo/server/interactioncookie"
+	"go.idfoundry.dev/fapigo/server/interactioncookie"
 	"log"
 	"net/http"
 	"slices"
 	"time"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/federation"
-	"github.com/idfoundry/fapigo/keys"
-	"github.com/idfoundry/fapigo/keys/ephemeral"
-	"github.com/idfoundry/fapigo/pairwise"
-	"github.com/idfoundry/fapigo/server"
-	"github.com/idfoundry/fapigo/storage/memstore"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/federation"
+	"go.idfoundry.dev/fapigo/keys"
+	"go.idfoundry.dev/fapigo/keys/ephemeral"
+	"go.idfoundry.dev/fapigo/pairwise"
+	"go.idfoundry.dev/fapigo/server"
+	"go.idfoundry.dev/fapigo/storage/memstore"
 )
 
 // citizen is one person an identity provider can sign in.

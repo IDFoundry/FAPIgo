@@ -6,11 +6,11 @@ import (
 	"fmt"
 	"time"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/internal/jose"
-	"github.com/idfoundry/fapigo/internal/strictb64"
-	"github.com/idfoundry/fapigo/internal/strictjson"
-	"github.com/idfoundry/fapigo/internal/timeutil"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/internal/jose"
+	"go.idfoundry.dev/fapigo/internal/strictb64"
+	"go.idfoundry.dev/fapigo/internal/strictjson"
+	"go.idfoundry.dev/fapigo/internal/timeutil"
 )
 
 // TypHeader is the required JOSE "typ" header of a Client Attestation

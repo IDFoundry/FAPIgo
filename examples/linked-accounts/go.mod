@@ -1,11 +1,11 @@
-module github.com/idfoundry/fapigo/examples/linked-accounts
+module go.idfoundry.dev/fapigo/examples/linked-accounts
 
 go 1.26.11
 
 require (
-	github.com/idfoundry/fapigo v0.90.0
-	github.com/idfoundry/fapigo/examples/internal/demokit v0.0.0-00010101000000-000000000000
-	github.com/idfoundry/fapigo/sqlstore v0.0.0-00010101000000-000000000000
+	go.idfoundry.dev/fapigo v0.90.0
+	go.idfoundry.dev/fapigo/examples/internal/demokit v0.0.0-00010101000000-000000000000
+	go.idfoundry.dev/fapigo/sqlstore v0.0.0-00010101000000-000000000000
 	modernc.org/sqlite v1.63.0
 )
 
@@ -25,7 +25,7 @@ require (
 // sqlstore module, not a published release, so a library change and the
 // demo using it land together.
 replace (
-	github.com/idfoundry/fapigo => ../..
-	github.com/idfoundry/fapigo/examples/internal/demokit => ../internal/demokit
-	github.com/idfoundry/fapigo/sqlstore => ../../sqlstore
+	go.idfoundry.dev/fapigo => ../..
+	go.idfoundry.dev/fapigo/examples/internal/demokit => ../internal/demokit
+	go.idfoundry.dev/fapigo/sqlstore => ../../sqlstore
 )

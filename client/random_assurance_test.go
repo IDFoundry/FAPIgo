@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/idfoundry/fapigo/client"
+	"go.idfoundry.dev/fapigo/client"
 )
 
 func TestNewProductionRequiresCryptoRandReader(t *testing.T) {

@@ -6,8 +6,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/idfoundry/fapigo/internal/clientassertion"
-	"github.com/idfoundry/fapigo/server"
+	"go.idfoundry.dev/fapigo/internal/clientassertion"
+	"go.idfoundry.dev/fapigo/server"
 )
 
 // acrClaims is a "claims" parameter requesting acr for the ID token with

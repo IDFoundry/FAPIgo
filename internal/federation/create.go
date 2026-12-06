@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"time"
 
-	fapi "github.com/idfoundry/fapigo"
+	fapi "go.idfoundry.dev/fapigo"
 )
 
 // CreateParams describes one Entity Statement to create — either an

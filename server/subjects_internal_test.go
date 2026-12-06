@@ -5,8 +5,8 @@ import (
 	"slices"
 	"testing"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/pairwise"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/pairwise"
 )
 
 // TestSubjectTypesSupported covers discovery for configurations New

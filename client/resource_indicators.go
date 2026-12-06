@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/idfoundry/fapigo/internal/resourceindicator"
+	"go.idfoundry.dev/fapigo/internal/resourceindicator"
 )
 
 // resourceParameter is RFC 8707's "resource" parameter: the resource

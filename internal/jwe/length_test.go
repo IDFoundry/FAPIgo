@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	fapi "github.com/idfoundry/fapigo"
+	fapi "go.idfoundry.dev/fapigo"
 )
 
 // encryptForLengthTest returns a valid compact JWE for enc, encrypted

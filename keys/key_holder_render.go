@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"log/slog"
 
-	"github.com/idfoundry/fapigo/internal/redact"
+	"go.idfoundry.dev/fapigo/internal/redact"
 )
 
 // The KeyManager NewKeyManagerFromSigners builds, and the in-memory

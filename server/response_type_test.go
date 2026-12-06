@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/idfoundry/fapigo/server"
+	"go.idfoundry.dev/fapigo/server"
 )
 
 // TestPushAuthorizationRequestRefusesResponseTypesOtherThanCode: FAPI 2.0

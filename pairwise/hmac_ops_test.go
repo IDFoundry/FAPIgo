@@ -10,7 +10,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/idfoundry/fapigo/pairwise"
+	"go.idfoundry.dev/fapigo/pairwise"
 )
 
 // hsmHMAC stands in for an HSM or KMS MAC key: HMAC-SHA-256 under a key

@@ -21,7 +21,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/idfoundry/fapigo/storage"
+	"go.idfoundry.dev/fapigo/storage"
 )
 
 // size is the byte length of a generated DPoP nonce — 256 bits,

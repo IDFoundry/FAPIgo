@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/idfoundry/fapigo/extension"
+	"go.idfoundry.dev/fapigo/extension"
 )
 
 // scopedDetail authorizes, more narrowly, what the scope it names would

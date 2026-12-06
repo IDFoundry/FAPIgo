@@ -22,8 +22,8 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/idfoundry/fapigo/fapitest"
-	"github.com/idfoundry/fapigo/federation"
+	"go.idfoundry.dev/fapigo/fapitest"
+	"go.idfoundry.dev/fapigo/federation"
 )
 
 // federationRPListenHost is the hostname this driver's own live

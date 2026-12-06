@@ -11,8 +11,8 @@ import (
 	"fmt"
 	"sync"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/keys"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/keys"
 )
 
 // KeyManager is a keys.KeyManager backed by fresh in-memory keys

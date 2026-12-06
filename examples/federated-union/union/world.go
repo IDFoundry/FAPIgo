@@ -17,10 +17,10 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/idfoundry/fapigo/examples/internal/demokit"
-	"github.com/idfoundry/fapigo/fapihttp"
-	"github.com/idfoundry/fapigo/federation"
-	"github.com/idfoundry/fapigo/keys"
+	"go.idfoundry.dev/fapigo/examples/internal/demokit"
+	"go.idfoundry.dev/fapigo/fapihttp"
+	"go.idfoundry.dev/fapigo/federation"
+	"go.idfoundry.dev/fapigo/keys"
 )
 
 // country is one Union member.

@@ -3,7 +3,7 @@ package federation_test
 import (
 	"testing"
 
-	"github.com/idfoundry/fapigo/federation"
+	"go.idfoundry.dev/fapigo/federation"
 )
 
 // TestValidEntityID covers OpenID Federation 1.0 §1.2: an Entity

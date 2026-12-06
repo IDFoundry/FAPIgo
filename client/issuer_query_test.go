@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/client"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/client"
 )
 
 // TestNewRefusesIssuerWithQuery: an issuer has no query component (RFC

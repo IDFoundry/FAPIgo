@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/idfoundry/fapigo/federation"
-	intfed "github.com/idfoundry/fapigo/internal/federation"
+	"go.idfoundry.dev/fapigo/federation"
+	intfed "go.idfoundry.dev/fapigo/internal/federation"
 )
 
 // rpPolicyCreatingClient is a metadata policy that, if it were applied to

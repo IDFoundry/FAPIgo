@@ -4,7 +4,7 @@ import (
 	"crypto"
 	"testing"
 
-	"github.com/idfoundry/fapigo/internal/jose"
+	"go.idfoundry.dev/fapigo/internal/jose"
 )
 
 // FuzzParseJWKSDocument checks parseJWKSDocument, which reads the JWK

@@ -5,8 +5,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/idfoundry/fapigo/client"
-	"github.com/idfoundry/fapigo/storage"
+	"go.idfoundry.dev/fapigo/client"
+	"go.idfoundry.dev/fapigo/storage"
 )
 
 // failingCreateSessionStore can't persist a session.

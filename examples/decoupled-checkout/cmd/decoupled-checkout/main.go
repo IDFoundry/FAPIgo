@@ -29,8 +29,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/idfoundry/fapigo/examples/decoupled-checkout/checkout"
-	"github.com/idfoundry/fapigo/examples/internal/demokit"
+	"go.idfoundry.dev/fapigo/examples/decoupled-checkout/checkout"
+	"go.idfoundry.dev/fapigo/examples/internal/demokit"
 )
 
 // caName is the demo CA's name, as a browser's trust store shows it.

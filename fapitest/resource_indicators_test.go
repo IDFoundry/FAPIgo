@@ -12,12 +12,12 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/idfoundry/fapigo/client"
-	"github.com/idfoundry/fapigo/fapitest"
-	"github.com/idfoundry/fapigo/resource"
-	"github.com/idfoundry/fapigo/server"
-	"github.com/idfoundry/fapigo/serverresource"
-	"github.com/idfoundry/fapigo/storage"
+	"go.idfoundry.dev/fapigo/client"
+	"go.idfoundry.dev/fapigo/fapitest"
+	"go.idfoundry.dev/fapigo/resource"
+	"go.idfoundry.dev/fapigo/server"
+	"go.idfoundry.dev/fapigo/serverresource"
+	"go.idfoundry.dev/fapigo/storage"
 )
 
 // The resource servers the RFC 8707 tests' authorization server serves.

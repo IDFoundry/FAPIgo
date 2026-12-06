@@ -5,8 +5,8 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/idfoundry/fapigo/server"
-	"github.com/idfoundry/fapigo/storage"
+	"go.idfoundry.dev/fapigo/server"
+	"go.idfoundry.dev/fapigo/storage"
 )
 
 // consentPendingTTL bounds how long a stashed pendingAuthorization

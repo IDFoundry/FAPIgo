@@ -12,10 +12,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/idfoundry/fapigo/client"
-	"github.com/idfoundry/fapigo/client/sessioncookie"
-	"github.com/idfoundry/fapigo/fapitest"
-	"github.com/idfoundry/fapigo/server"
+	"go.idfoundry.dev/fapigo/client"
+	"go.idfoundry.dev/fapigo/client/sessioncookie"
+	"go.idfoundry.dev/fapigo/fapitest"
+	"go.idfoundry.dev/fapigo/server"
 )
 
 func newKey(t *testing.T) []byte {

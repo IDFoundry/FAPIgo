@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	fapi "github.com/idfoundry/fapigo"
+	fapi "go.idfoundry.dev/fapigo"
 )
 
 // TestJWKSCacheBoundsNegativeKeyIDs: the negative cache of unknown kids

@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/idfoundry/fapigo/internal/canonical"
+	"go.idfoundry.dev/fapigo/internal/canonical"
 )
 
 // subordinateConstraint is one Subordinate Statement's own

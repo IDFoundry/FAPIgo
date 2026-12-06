@@ -7,8 +7,8 @@ import (
 	"strings"
 	"sync"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/storage"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/storage"
 )
 
 // invalidBackchannelHandleMessage is the one description given for a

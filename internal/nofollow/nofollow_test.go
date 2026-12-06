@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/idfoundry/fapigo/internal/nofollow"
+	"go.idfoundry.dev/fapigo/internal/nofollow"
 )
 
 func redirectingServer(t *testing.T) *httptest.Server {

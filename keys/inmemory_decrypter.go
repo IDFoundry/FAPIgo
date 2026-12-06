@@ -8,7 +8,7 @@ import (
 	"crypto/sha256"
 	"fmt"
 
-	fapi "github.com/idfoundry/fapigo"
+	fapi "go.idfoundry.dev/fapigo"
 )
 
 // minRSAModulusBits mirrors the same RSAOAEP256 floor internal/jwe

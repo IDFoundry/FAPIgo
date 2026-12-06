@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/idfoundry/fapigo/storage"
+	"go.idfoundry.dev/fapigo/storage"
 )
 
 // storeUnavailable reports whether a ClientRepository.ResolveClient, or

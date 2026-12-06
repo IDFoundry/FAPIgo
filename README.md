@@ -8,7 +8,7 @@
 [![oidc-provider interop](https://github.com/IDFoundry/FAPIgo/actions/workflows/interop-oidc-provider.yml/badge.svg?branch=main)](https://github.com/IDFoundry/FAPIgo/actions/workflows/interop-oidc-provider.yml)
 [![Keycloak interop](https://github.com/IDFoundry/FAPIgo/actions/workflows/interop-keycloak.yml/badge.svg?branch=main)](https://github.com/IDFoundry/FAPIgo/actions/workflows/interop-keycloak.yml)
 [![codecov](https://codecov.io/gh/IDFoundry/FAPIgo/graph/badge.svg)](https://codecov.io/gh/IDFoundry/FAPIgo)
-[![Go Reference](https://pkg.go.dev/badge/github.com/idfoundry/fapigo.svg)](https://pkg.go.dev/github.com/idfoundry/fapigo)
+[![Go Reference](https://pkg.go.dev/badge/go.idfoundry.dev/fapigo.svg)](https://pkg.go.dev/go.idfoundry.dev/fapigo)
 [![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/IDFoundry/FAPIgo/badge)](https://securityscorecards.dev/viewer/?uri=github.com/IDFoundry/FAPIgo)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
@@ -75,19 +75,21 @@ variants and OAuth 2.0 attestation-based client authentication.
 Requires Go 1.26.11+ (per `go.mod`'s `go` directive).
 
 ```
-go get github.com/idfoundry/fapigo
+go get go.idfoundry.dev/fapigo
 ```
 
 ```go
 import (
-    "github.com/idfoundry/fapigo/client"
-    "github.com/idfoundry/fapigo/server"
-    "github.com/idfoundry/fapigo/resource"
+    "go.idfoundry.dev/fapigo/client"
+    "go.idfoundry.dev/fapigo/server"
+    "go.idfoundry.dev/fapigo/resource"
 )
 ```
 
-*(Go module paths are lowercased; the GitHub repository itself is
-[IDFoundry/FAPIgo](https://github.com/IDFoundry/FAPIgo).)*
+*(From v0.91.0 the module path is `go.idfoundry.dev/fapigo`, served
+from [gitlab.com/idfoundry/fapigo](https://gitlab.com/idfoundry/fapigo).
+Releases up to v0.90.0 were published as `github.com/idfoundry/fapigo`;
+[UPGRADING.md](UPGRADING.md#v0910) shows how to move a project over.)*
 
 `client` (relying party), `server` (authorization server) and `resource`
 (resource server / token verification) are independent public packages

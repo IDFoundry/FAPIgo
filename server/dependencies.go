@@ -3,10 +3,10 @@ package server
 import (
 	"io"
 
-	"github.com/idfoundry/fapigo/fapihttp"
-	"github.com/idfoundry/fapigo/keys"
-	"github.com/idfoundry/fapigo/pairwise"
-	"github.com/idfoundry/fapigo/storage"
+	"go.idfoundry.dev/fapigo/fapihttp"
+	"go.idfoundry.dev/fapigo/keys"
+	"go.idfoundry.dev/fapigo/pairwise"
+	"go.idfoundry.dev/fapigo/storage"
 )
 
 // Dependencies are this server's injected collaborators. New rejects a

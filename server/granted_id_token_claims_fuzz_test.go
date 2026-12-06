@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/internal/token"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/internal/token"
 )
 
 // FuzzGrantedIDTokenClaims checks that validateGrantedIDTokenClaims —

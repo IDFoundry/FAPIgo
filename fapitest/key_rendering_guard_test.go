@@ -22,17 +22,17 @@ import (
 	"time"
 	"unsafe"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/client"
-	"github.com/idfoundry/fapigo/client/sessioncookie"
-	"github.com/idfoundry/fapigo/fapitest"
-	"github.com/idfoundry/fapigo/federation"
-	"github.com/idfoundry/fapigo/internal/rendertest"
-	"github.com/idfoundry/fapigo/keys"
-	"github.com/idfoundry/fapigo/keys/ephemeral"
-	"github.com/idfoundry/fapigo/pairwise"
-	"github.com/idfoundry/fapigo/server"
-	"github.com/idfoundry/fapigo/server/interactioncookie"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/client"
+	"go.idfoundry.dev/fapigo/client/sessioncookie"
+	"go.idfoundry.dev/fapigo/fapitest"
+	"go.idfoundry.dev/fapigo/federation"
+	"go.idfoundry.dev/fapigo/internal/rendertest"
+	"go.idfoundry.dev/fapigo/keys"
+	"go.idfoundry.dev/fapigo/keys/ephemeral"
+	"go.idfoundry.dev/fapigo/pairwise"
+	"go.idfoundry.dev/fapigo/server"
+	"go.idfoundry.dev/fapigo/server/interactioncookie"
 )
 
 // This file is the rendering matrix for key material, beside the
@@ -263,7 +263,7 @@ func TestKeyMaterialIndexFollowsNestedTypes(t *testing.T) {
 import (
 	"crypto"
 	"sync/atomic"
-	o "github.com/idfoundry/fapigo/internal/other"
+	o "go.idfoundry.dev/fapigo/internal/other"
 )
 type W struct{ x *X }
 type X struct {
@@ -310,7 +310,7 @@ func parseSource(t *testing.T, src string) *ast.File {
 }
 
 // modulePath is the import path of the module the guarded packages are in.
-const modulePath = "github.com/idfoundry/fapigo"
+const modulePath = "go.idfoundry.dev/fapigo"
 
 // typeDecl is a named type declared in this module.
 type typeDecl struct {

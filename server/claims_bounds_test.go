@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/idfoundry/fapigo/server"
+	"go.idfoundry.dev/fapigo/server"
 )
 
 // claimsWithNames is a "claims" parameter requesting n distinct claims,

@@ -6,7 +6,7 @@
 // pkg.go.dev) never resolves methods through a type alias — or an
 // embedded field — to a type in another package once that type is
 // generic, so every method's own doc comment became invisible to an
-// integrator running `go doc github.com/idfoundry/fapigo/server Error`.
+// integrator running `go doc go.idfoundry.dev/fapigo/server Error`.
 // Each role keeps its own concrete Error struct, its own fields, and
 // its own fully-documented methods; only the multi-line logic inside a
 // method body (JSON encoding, header-writing, message formatting) is

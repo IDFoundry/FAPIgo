@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	fapi "github.com/idfoundry/fapigo"
+	fapi "go.idfoundry.dev/fapigo"
 )
 
 // This file is a reusable contract test suite, not a _test.go file,

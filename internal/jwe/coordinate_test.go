@@ -10,7 +10,7 @@ import (
 	"slices"
 	"testing"
 
-	fapi "github.com/idfoundry/fapigo"
+	fapi "go.idfoundry.dev/fapigo"
 )
 
 // p256Key is the P-256 private key with scalar d. The scalars these

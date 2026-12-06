@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	fapi "github.com/idfoundry/fapigo"
+	fapi "go.idfoundry.dev/fapigo"
 )
 
 func TestSignVerifyRoundTripES256(t *testing.T) {

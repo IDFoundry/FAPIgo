@@ -4,7 +4,7 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
-	"github.com/idfoundry/fapigo/internal/mtls"
+	"go.idfoundry.dev/fapigo/internal/mtls"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/idfoundry/fapigo/client"
+	"go.idfoundry.dev/fapigo/client"
 )
 
 func TestValidCIBAApprovalUIToken(t *testing.T) {

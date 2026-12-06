@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/idfoundry/fapigo/sqlstore"
-	"github.com/idfoundry/fapigo/storage"
+	"go.idfoundry.dev/fapigo/sqlstore"
+	"go.idfoundry.dev/fapigo/storage"
 )
 
 // serializablePlace is a PostgreSQL place, migrated, and a handle on it

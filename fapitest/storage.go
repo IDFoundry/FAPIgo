@@ -4,8 +4,8 @@ import (
 	"context"
 	"fmt"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/storage"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/storage"
 )
 
 // memClientRepository is an in-memory storage.ClientRepository holding

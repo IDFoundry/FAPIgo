@@ -11,8 +11,8 @@ import (
 	"slices"
 	"time"
 
-	"github.com/idfoundry/fapigo/internal/clientattestation"
-	"github.com/idfoundry/fapigo/storage"
+	"go.idfoundry.dev/fapigo/internal/clientattestation"
+	"go.idfoundry.dev/fapigo/storage"
 )
 
 // ClientAttestationStatusChecker decides whether a verified Client

@@ -6,8 +6,8 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/idfoundry/fapigo/internal/numericdate"
-	"github.com/idfoundry/fapigo/internal/strictjson"
+	"go.idfoundry.dev/fapigo/internal/numericdate"
+	"go.idfoundry.dev/fapigo/internal/strictjson"
 )
 
 // attestationClaims is the Client Attestation JWT's claims set (draft-12

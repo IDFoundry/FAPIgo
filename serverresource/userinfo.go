@@ -8,14 +8,14 @@ import (
 	"net/http"
 	"slices"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/internal/claimnames"
-	"github.com/idfoundry/fapigo/internal/claimvalues"
-	"github.com/idfoundry/fapigo/internal/resourceerr"
-	"github.com/idfoundry/fapigo/internal/strictjson"
-	"github.com/idfoundry/fapigo/resource"
-	"github.com/idfoundry/fapigo/server"
-	"github.com/idfoundry/fapigo/storage"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/internal/claimnames"
+	"go.idfoundry.dev/fapigo/internal/claimvalues"
+	"go.idfoundry.dev/fapigo/internal/resourceerr"
+	"go.idfoundry.dev/fapigo/internal/strictjson"
+	"go.idfoundry.dev/fapigo/resource"
+	"go.idfoundry.dev/fapigo/server"
+	"go.idfoundry.dev/fapigo/storage"
 )
 
 // UserInfoClaims builds a UserInfo response's claims (OIDC Core §5.3.2)

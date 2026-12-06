@@ -7,9 +7,9 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/idfoundry/fapigo/resource"
-	"github.com/idfoundry/fapigo/server"
-	"github.com/idfoundry/fapigo/serverresource"
+	"go.idfoundry.dev/fapigo/resource"
+	"go.idfoundry.dev/fapigo/server"
+	"go.idfoundry.dev/fapigo/serverresource"
 )
 
 // claimsSource returns everything it has, whatever it's asked for, so

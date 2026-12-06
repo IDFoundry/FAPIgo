@@ -7,8 +7,8 @@ import (
 	"encoding/json"
 	"fmt"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/internal/strictjson"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/internal/strictjson"
 )
 
 // ParsedEncryptionJWK is one encryption key from a parsed JWK Set: what

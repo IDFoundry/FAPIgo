@@ -7,8 +7,8 @@ import (
 	"net/http"
 	"time"
 
-	fapi "github.com/idfoundry/fapigo"
-	intfed "github.com/idfoundry/fapigo/internal/federation"
+	fapi "go.idfoundry.dev/fapigo"
+	intfed "go.idfoundry.dev/fapigo/internal/federation"
 )
 
 // SubordinateIssueConfig configures a SubordinateIssuer's own Entity

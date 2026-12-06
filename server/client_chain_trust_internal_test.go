@@ -5,7 +5,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/idfoundry/fapigo/storage"
+	"go.idfoundry.dev/fapigo/storage"
 )
 
 // Wrappers embedding ClientCertificateTrust implementations.

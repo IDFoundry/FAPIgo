@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/idfoundry/fapigo/resource"
-	"github.com/idfoundry/fapigo/storage"
+	"go.idfoundry.dev/fapigo/resource"
+	"go.idfoundry.dev/fapigo/storage"
 )
 
 // TestInsufficientScopeChallengeFollowsTokenScheme covers RFC 9449 §7.1:

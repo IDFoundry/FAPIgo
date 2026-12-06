@@ -3,19 +3,19 @@ package client_test
 import (
 	"crypto/ecdh"
 	"crypto/rand"
-	"github.com/idfoundry/fapigo/keys/ephemeral"
+	"go.idfoundry.dev/fapigo/keys/ephemeral"
 	"io"
 	"net/http"
 	"strings"
 	"testing"
 	"time"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/client"
-	"github.com/idfoundry/fapigo/fapihttp"
-	"github.com/idfoundry/fapigo/keys"
-	"github.com/idfoundry/fapigo/storage"
-	"github.com/idfoundry/fapigo/storage/memstore"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/client"
+	"go.idfoundry.dev/fapigo/fapihttp"
+	"go.idfoundry.dev/fapigo/keys"
+	"go.idfoundry.dev/fapigo/storage"
+	"go.idfoundry.dev/fapigo/storage/memstore"
 )
 
 // assuringSessionStore wraps fakeSessionStore with a self-asserted

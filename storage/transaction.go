@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"time"
 
-	fapi "github.com/idfoundry/fapigo"
+	fapi "go.idfoundry.dev/fapigo"
 )
 
 // NewPARRecord is what CreatePAR persists for one pushed authorization

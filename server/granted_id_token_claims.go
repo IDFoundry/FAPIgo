@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"unicode/utf8"
 
-	"github.com/idfoundry/fapigo/internal/claimnames"
-	"github.com/idfoundry/fapigo/internal/strictjson"
+	"go.idfoundry.dev/fapigo/internal/claimnames"
+	"go.idfoundry.dev/fapigo/internal/strictjson"
 )
 
 // isServerManagedIDTokenClaim reports whether name is a claim the server

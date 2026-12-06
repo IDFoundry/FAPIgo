@@ -18,8 +18,8 @@ import (
 	"time"
 	"unsafe"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/internal/jose"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/internal/jose"
 )
 
 // jwksServer serves each client's JWK Set at /<client ID>, counting

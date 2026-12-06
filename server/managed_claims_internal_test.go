@@ -4,8 +4,8 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/idfoundry/fapigo/internal/grantrevocation"
-	"github.com/idfoundry/fapigo/internal/token"
+	"go.idfoundry.dev/fapigo/internal/grantrevocation"
+	"go.idfoundry.dev/fapigo/internal/token"
 )
 
 // storedClaimsUnderManagedNames are extension claims stored under the

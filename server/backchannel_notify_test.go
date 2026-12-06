@@ -7,8 +7,8 @@ import (
 	"net/http"
 	"testing"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/server"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/server"
 )
 
 // TestNewBackchannelNotificationRequest covers the exact CIBA §10.2

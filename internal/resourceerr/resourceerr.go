@@ -8,7 +8,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/idfoundry/fapigo/storage"
+	"go.idfoundry.dev/fapigo/storage"
 )
 
 // StoreUnavailable reports whether err is a store failing to answer

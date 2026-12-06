@@ -10,7 +10,7 @@ import (
 	"math/big"
 	"testing"
 
-	fapi "github.com/idfoundry/fapigo"
+	fapi "go.idfoundry.dev/fapigo"
 )
 
 // TestThumbprintKeyID: a key's thumbprint kid is its RFC 7638 JWK

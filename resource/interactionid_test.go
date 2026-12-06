@@ -6,7 +6,7 @@ import (
 	"regexp"
 	"testing"
 
-	"github.com/idfoundry/fapigo/resource"
+	"go.idfoundry.dev/fapigo/resource"
 )
 
 // failingReader always errors, standing in for a broken random source.

@@ -7,10 +7,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/idfoundry/fapigo/extension"
-	"github.com/idfoundry/fapigo/internal/token"
-	"github.com/idfoundry/fapigo/resource"
-	"github.com/idfoundry/fapigo/server"
+	"go.idfoundry.dev/fapigo/extension"
+	"go.idfoundry.dev/fapigo/internal/token"
+	"go.idfoundry.dev/fapigo/resource"
+	"go.idfoundry.dev/fapigo/server"
 )
 
 // exchangeWithPaymentAmount issues an access token for a payment

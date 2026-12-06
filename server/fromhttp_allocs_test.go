@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/idfoundry/fapigo/server"
+	"go.idfoundry.dev/fapigo/server"
 )
 
 // fromHTTPAllocsCase is one TestFromHTTPAdaptersAllocationBudgets case:

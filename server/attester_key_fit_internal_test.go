@@ -9,7 +9,7 @@ import (
 	"crypto/rsa"
 	"testing"
 
-	fapi "github.com/idfoundry/fapigo"
+	fapi "go.idfoundry.dev/fapigo"
 )
 
 // TestKeyFitsAlgorithm: an attester certificate's key must be the kind

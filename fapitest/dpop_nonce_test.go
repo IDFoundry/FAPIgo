@@ -7,9 +7,9 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/idfoundry/fapigo/client"
-	"github.com/idfoundry/fapigo/fapitest"
-	"github.com/idfoundry/fapigo/server"
+	"go.idfoundry.dev/fapigo/client"
+	"go.idfoundry.dev/fapigo/fapitest"
+	"go.idfoundry.dev/fapigo/server"
 )
 
 // concurrentNonceFlows is how many authorization code flows

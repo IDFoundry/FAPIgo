@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/idfoundry/fapigo/storage"
-	"github.com/idfoundry/fapigo/storage/memstore"
+	"go.idfoundry.dev/fapigo/storage"
+	"go.idfoundry.dev/fapigo/storage/memstore"
 )
 
 // lookupFailingNonceStore issues nonces into a working store, and

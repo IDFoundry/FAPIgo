@@ -78,7 +78,7 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/idfoundry/fapigo/internal/mtls"
+	"go.idfoundry.dev/fapigo/internal/mtls"
 )
 
 // profile is everything that differs between the baseline,

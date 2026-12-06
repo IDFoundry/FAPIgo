@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/idfoundry/fapigo/server"
+	"go.idfoundry.dev/fapigo/server"
 )
 
 // TestPushAuthorizationRequestBoundsHandBuiltForm checks that a

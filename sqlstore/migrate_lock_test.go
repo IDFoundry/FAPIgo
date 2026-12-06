@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/idfoundry/fapigo/sqlstore"
+	"go.idfoundry.dev/fapigo/sqlstore"
 )
 
 // The migration lock is a function of the schema and the TablePrefix

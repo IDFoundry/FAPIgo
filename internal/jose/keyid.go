@@ -3,7 +3,7 @@ package jose
 import (
 	"crypto"
 
-	fapi "github.com/idfoundry/fapigo"
+	fapi "go.idfoundry.dev/fapigo"
 )
 
 // ThumbprintKeyID is the "kid" a key given without one answers to: the

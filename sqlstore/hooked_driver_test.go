@@ -10,7 +10,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/idfoundry/fapigo/sqlstore"
+	"go.idfoundry.dev/fapigo/sqlstore"
 )
 
 // statementHook is called by a hooked connection (hookedDB) around each

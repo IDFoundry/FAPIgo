@@ -35,8 +35,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/idfoundry/fapigo/examples/internal/demokit"
-	"github.com/idfoundry/fapigo/examples/linked-accounts/linked"
+	"go.idfoundry.dev/fapigo/examples/internal/demokit"
+	"go.idfoundry.dev/fapigo/examples/linked-accounts/linked"
 )
 
 // caName is the demo CA's name, as a browser's trust store shows it.

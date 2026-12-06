@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/idfoundry/fapigo/internal/mtls"
+	"go.idfoundry.dev/fapigo/internal/mtls"
 )
 
 func selfSignedTestCert(t *testing.T, commonName string) *x509.Certificate {

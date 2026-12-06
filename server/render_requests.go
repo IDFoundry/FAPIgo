@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 
-	"github.com/idfoundry/fapigo/internal/redact"
+	"go.idfoundry.dev/fapigo/internal/redact"
 )
 
 // This file holds the renderings of the requests an HTTP adapter builds

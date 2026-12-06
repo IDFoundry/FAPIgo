@@ -6,8 +6,8 @@ import (
 	"crypto/rand"
 	"testing"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/internal/jose"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/internal/jose"
 )
 
 // FuzzParseRequestObject exercises Parse against arbitrary strings. A

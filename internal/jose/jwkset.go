@@ -8,9 +8,9 @@ import (
 	"strconv"
 	"strings"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/internal/strictb64"
-	"github.com/idfoundry/fapigo/internal/strictjson"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/internal/strictb64"
+	"go.idfoundry.dev/fapigo/internal/strictjson"
 )
 
 // ParsedJWK is one key from a parsed JWK Set — algorithm and key ID

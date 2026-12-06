@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	"github.com/idfoundry/fapigo/server"
-	"github.com/idfoundry/fapigo/storage/memstore"
+	"go.idfoundry.dev/fapigo/server"
+	"go.idfoundry.dev/fapigo/storage/memstore"
 )
 
 // TestMalformedClaimsParameterIsRefused: a claims parameter that isn't a

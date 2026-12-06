@@ -25,7 +25,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/idfoundry/fapigo/internal/sealkeys"
+	"go.idfoundry.dev/fapigo/internal/sealkeys"
 )
 
 // version prefixes every sealed value, so a later format can be told

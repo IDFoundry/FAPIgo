@@ -7,8 +7,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/idfoundry/fapigo/extension"
-	"github.com/idfoundry/fapigo/server"
+	"go.idfoundry.dev/fapigo/extension"
+	"go.idfoundry.dev/fapigo/server"
 )
 
 // scopedDetail authorizes, more narrowly, what the scope it names would

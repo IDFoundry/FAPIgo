@@ -7,7 +7,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/idfoundry/fapigo/resource"
+	"go.idfoundry.dev/fapigo/resource"
 )
 
 func TestVerifyRequestFromHTTP(t *testing.T) {

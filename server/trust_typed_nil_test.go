@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/idfoundry/fapigo/keys"
-	"github.com/idfoundry/fapigo/server"
+	"go.idfoundry.dev/fapigo/keys"
+	"go.idfoundry.dev/fapigo/server"
 )
 
 // TestNewRefusesTypedNilTrustFields covers interface fields nested in

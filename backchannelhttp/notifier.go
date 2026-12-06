@@ -6,8 +6,8 @@ import (
 	"io"
 	"time"
 
-	"github.com/idfoundry/fapigo/fapihttp"
-	"github.com/idfoundry/fapigo/server"
+	"go.idfoundry.dev/fapigo/fapihttp"
+	"go.idfoundry.dev/fapigo/server"
 )
 
 // maxDrainBytes bounds how much of a notification endpoint's response

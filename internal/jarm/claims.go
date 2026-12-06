@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/idfoundry/fapigo/internal/numericdate"
+	"go.idfoundry.dev/fapigo/internal/numericdate"
 )
 
 // Claims is a parsed JARM response payload. iss, aud and exp are the

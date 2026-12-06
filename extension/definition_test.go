@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/idfoundry/fapigo/extension"
+	"go.idfoundry.dev/fapigo/extension"
 )
 
 type accountHint struct {

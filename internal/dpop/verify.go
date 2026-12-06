@@ -7,9 +7,9 @@ import (
 	"net/url"
 	"time"
 
-	"github.com/idfoundry/fapigo/internal/canonical"
-	"github.com/idfoundry/fapigo/internal/jose"
-	"github.com/idfoundry/fapigo/internal/timeutil"
+	"go.idfoundry.dev/fapigo/internal/canonical"
+	"go.idfoundry.dev/fapigo/internal/jose"
+	"go.idfoundry.dev/fapigo/internal/timeutil"
 )
 
 // ReplayChecker records that a DPoP proof's "jti" has been used by the

@@ -8,9 +8,9 @@ import (
 	"net/http/httptest"
 	"net/url"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/client"
-	"github.com/idfoundry/fapigo/fapihttp"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/client"
+	"go.idfoundry.dev/fapigo/fapihttp"
 )
 
 // Discover reads an authorization server's OpenID Connect Discovery

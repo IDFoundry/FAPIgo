@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/idfoundry/fapigo/server"
+	"go.idfoundry.dev/fapigo/server"
 )
 
 // TestClientIDAloneAsksForTheRightCredential covers a request carrying

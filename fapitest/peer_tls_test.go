@@ -5,7 +5,7 @@ import (
 	"crypto/x509"
 	"testing"
 
-	"github.com/idfoundry/fapigo/fapitest"
+	"go.idfoundry.dev/fapigo/fapitest"
 )
 
 // selfSignedLeafAndPool generates a throwaway self-signed cert

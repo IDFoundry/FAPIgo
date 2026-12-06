@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/idfoundry/fapigo/internal/clientassertion"
-	"github.com/idfoundry/fapigo/server"
+	"go.idfoundry.dev/fapigo/internal/clientassertion"
+	"go.idfoundry.dev/fapigo/server"
 )
 
 // interactionFor pushes and begins an authorization with extra plain

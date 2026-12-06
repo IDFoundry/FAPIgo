@@ -11,9 +11,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/idfoundry/fapigo/client"
-	"github.com/idfoundry/fapigo/server"
-	"github.com/idfoundry/fapigo/server/interactioncookie"
+	"go.idfoundry.dev/fapigo/client"
+	"go.idfoundry.dev/fapigo/server"
+	"go.idfoundry.dev/fapigo/server/interactioncookie"
 )
 
 // consentTagField finds the consent page's tag.

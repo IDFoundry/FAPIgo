@@ -9,10 +9,10 @@ import (
 	"fmt"
 	"slices"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/internal/critical"
-	"github.com/idfoundry/fapigo/internal/strictb64"
-	"github.com/idfoundry/fapigo/internal/strictjson"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/internal/critical"
+	"go.idfoundry.dev/fapigo/internal/strictb64"
+	"go.idfoundry.dev/fapigo/internal/strictjson"
 )
 
 // p256CoordinateSize is the fixed byte width of an EC public key

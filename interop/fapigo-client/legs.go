@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/idfoundry/fapigo/client"
+	"go.idfoundry.dev/fapigo/client"
 )
 
 // run is what every leg gets: the run's configuration, its own client

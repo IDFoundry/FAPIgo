@@ -9,8 +9,8 @@ import (
 	"strconv"
 	"strings"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/extension"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/extension"
 )
 
 // The payroll_batch Rich Authorization Requests (RFC 9396) detail type:

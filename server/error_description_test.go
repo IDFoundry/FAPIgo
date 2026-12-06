@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/idfoundry/fapigo/internal/httperror"
-	"github.com/idfoundry/fapigo/server"
+	"go.idfoundry.dev/fapigo/internal/httperror"
+	"go.idfoundry.dev/fapigo/server"
 )
 
 // TestCompleteAuthorizationDropsReasonOutsideErrorText: an application's

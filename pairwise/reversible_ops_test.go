@@ -12,8 +12,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/idfoundry/fapigo/keys"
-	"github.com/idfoundry/fapigo/pairwise"
+	"go.idfoundry.dev/fapigo/keys"
+	"go.idfoundry.dev/fapigo/pairwise"
 )
 
 // hsmOps is a ReversibleOps over the standard library, standing in for

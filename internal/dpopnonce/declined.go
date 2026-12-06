@@ -3,7 +3,7 @@ package dpopnonce
 import (
 	"errors"
 
-	"github.com/idfoundry/fapigo/storage"
+	"go.idfoundry.dev/fapigo/storage"
 )
 
 // ErrDeclined is what a NoDPoPNonces decline (server's or resource's)

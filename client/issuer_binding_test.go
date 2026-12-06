@@ -10,8 +10,8 @@ import (
 	"sync"
 	"testing"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/client"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/client"
 )
 
 // otherIssuer is a second authorization server in a multi-issuer

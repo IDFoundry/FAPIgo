@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"io"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/keys"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/keys"
 )
 
 // keyManagerSigner adapts a keys.KeyManager to crypto.Signer, so this

@@ -6,8 +6,8 @@ import (
 	"net/http/httptest"
 	"net/netip"
 
-	"github.com/idfoundry/fapigo/fapihttp"
-	"github.com/idfoundry/fapigo/resource"
+	"go.idfoundry.dev/fapigo/fapihttp"
+	"go.idfoundry.dev/fapigo/resource"
 )
 
 // NewClient builds the transport, an *http.Client that refuses private,

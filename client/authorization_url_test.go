@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/idfoundry/fapigo/client"
+	"go.idfoundry.dev/fapigo/client"
 )
 
 // TestBeginAuthorizationURLCarriesOnlyClientIDAndRequestURI: FAPI 2.0

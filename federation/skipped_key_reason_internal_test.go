@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	fapi "github.com/idfoundry/fapigo"
+	fapi "go.idfoundry.dev/fapigo"
 )
 
 // shortCoordinateJWKS is a JWK Set whose only entry, kid "k", writes x

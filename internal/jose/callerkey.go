@@ -6,7 +6,7 @@ import (
 	"crypto/rsa"
 	"fmt"
 
-	fapi "github.com/idfoundry/fapigo"
+	fapi "go.idfoundry.dev/fapigo"
 )
 
 // ValidateCallerVerificationKey checks pub, a key a caller (a client)

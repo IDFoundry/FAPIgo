@@ -7,11 +7,11 @@ import (
 	"strings"
 	"time"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/internal/httperror"
-	"github.com/idfoundry/fapigo/internal/par"
-	"github.com/idfoundry/fapigo/internal/redact"
-	"github.com/idfoundry/fapigo/storage"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/internal/httperror"
+	"go.idfoundry.dev/fapigo/internal/par"
+	"go.idfoundry.dev/fapigo/internal/redact"
+	"go.idfoundry.dev/fapigo/storage"
 )
 
 // AuthorizationAction is a closed sum type returned by BeginAuthorization,

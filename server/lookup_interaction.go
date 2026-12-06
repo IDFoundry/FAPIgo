@@ -3,7 +3,7 @@ package server
 import (
 	"context"
 
-	"github.com/idfoundry/fapigo/storage"
+	"go.idfoundry.dev/fapigo/storage"
 )
 
 // LookupInteraction returns the InteractionRequest of the in-progress

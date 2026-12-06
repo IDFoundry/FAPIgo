@@ -6,7 +6,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/idfoundry/fapigo/internal/httperror"
+	"go.idfoundry.dev/fapigo/internal/httperror"
 )
 
 func TestMessageWithoutCause(t *testing.T) {

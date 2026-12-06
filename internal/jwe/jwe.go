@@ -15,8 +15,8 @@ import (
 	"slices"
 	"strings"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/internal/strictb64"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/internal/strictb64"
 )
 
 // cekSizeA256GCM is the content-encryption key size in bytes for

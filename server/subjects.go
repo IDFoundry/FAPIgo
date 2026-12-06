@@ -6,8 +6,8 @@ import (
 	"slices"
 	"strings"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/pairwise"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/pairwise"
 )
 
 // SubjectTypeEnforcement is whether a client's own subject type

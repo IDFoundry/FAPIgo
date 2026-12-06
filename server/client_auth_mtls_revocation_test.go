@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/idfoundry/fapigo/server"
+	"go.idfoundry.dev/fapigo/server"
 )
 
 // revocationCA is a throwaway CA that can sign client certificates and

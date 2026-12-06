@@ -6,7 +6,7 @@ import (
 	"slices"
 	"testing"
 
-	fapi "github.com/idfoundry/fapigo"
+	fapi "go.idfoundry.dev/fapigo"
 )
 
 func TestMask(t *testing.T) {

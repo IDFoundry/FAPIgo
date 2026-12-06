@@ -5,7 +5,7 @@ import (
 	"crypto/x509"
 	"fmt"
 
-	"github.com/idfoundry/fapigo/internal/canonical"
+	"go.idfoundry.dev/fapigo/internal/canonical"
 )
 
 // PeerTLSConfig builds a *tls.Config for a test harness's own outbound

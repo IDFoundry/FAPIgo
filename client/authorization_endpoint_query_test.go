@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/client"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/client"
 )
 
 // TestBeginAuthorizationRetainsTheEndpointsQuery: RFC 6749 §3.1 has the

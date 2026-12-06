@@ -10,7 +10,7 @@ import (
 	"io"
 	"testing"
 
-	fapi "github.com/idfoundry/fapigo"
+	fapi "go.idfoundry.dev/fapigo"
 )
 
 // fakeOversizedRSASigner satisfies crypto.Signer with a fabricated

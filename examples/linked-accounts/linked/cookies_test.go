@@ -4,7 +4,7 @@ import (
 	"net/url"
 	"testing"
 
-	"github.com/idfoundry/fapigo/client/sessioncookie"
+	"go.idfoundry.dev/fapigo/client/sessioncookie"
 )
 
 // TestCallbackClearsTheSessionCookie covers the client session cookie

@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	fapi "github.com/idfoundry/fapigo"
+	fapi "go.idfoundry.dev/fapigo"
 )
 
 // defaultClientCacheSize is how many clients a DB's clientCache holds

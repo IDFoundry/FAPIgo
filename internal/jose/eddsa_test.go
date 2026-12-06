@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	fapi "github.com/idfoundry/fapigo"
+	fapi "go.idfoundry.dev/fapigo"
 )
 
 func generateEd25519Key(t *testing.T) (ed25519.PublicKey, ed25519.PrivateKey) {

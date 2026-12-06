@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	fapi "github.com/idfoundry/fapigo"
+	fapi "go.idfoundry.dev/fapigo"
 )
 
 // A statement's exp may sit up to MaxLifetime plus MaxClockSkew away, so

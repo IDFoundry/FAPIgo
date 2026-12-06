@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/idfoundry/fapigo/internal/mtls"
-	"github.com/idfoundry/fapigo/resource"
-	"github.com/idfoundry/fapigo/storage"
+	"go.idfoundry.dev/fapigo/internal/mtls"
+	"go.idfoundry.dev/fapigo/resource"
+	"go.idfoundry.dev/fapigo/storage"
 )
 
 // batchRevocationChecker is a storage.RevocationBatchChecker counting

@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/idfoundry/fapigo/internal/dpopnonce"
-	"github.com/idfoundry/fapigo/storage"
+	"go.idfoundry.dev/fapigo/internal/dpopnonce"
+	"go.idfoundry.dev/fapigo/storage"
 )
 
 // NoDPoPNonces explicitly declines DPoP nonces (RFC 9449 §9) as

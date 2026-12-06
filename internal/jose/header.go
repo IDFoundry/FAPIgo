@@ -6,9 +6,9 @@ import (
 	"errors"
 	"fmt"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/internal/critical"
-	"github.com/idfoundry/fapigo/internal/strictjson"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/internal/critical"
+	"go.idfoundry.dev/fapigo/internal/strictjson"
 )
 
 // Header is a JWS protected header. Only the members this module's

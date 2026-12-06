@@ -5,7 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/binary"
 
-	"github.com/idfoundry/fapigo/internal/sealkeys"
+	"go.idfoundry.dev/fapigo/internal/sealkeys"
 )
 
 // sealKeyring is the AES-256-GCM key list TokenSetSealer and

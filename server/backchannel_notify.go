@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"net/http"
 
-	fapi "github.com/idfoundry/fapigo"
+	fapi "go.idfoundry.dev/fapigo"
 )
 
 // BackchannelNotification is the input to BackchannelNotifier.Notify —

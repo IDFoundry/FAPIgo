@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/idfoundry/fapigo/internal/jose"
+	"go.idfoundry.dev/fapigo/internal/jose"
 )
 
 // TestParseAcceptsOnlyGenericTypes: JARM registers no media type, so a

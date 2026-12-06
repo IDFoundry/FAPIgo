@@ -16,10 +16,10 @@ import (
 	"testing"
 	"time"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/client"
-	"github.com/idfoundry/fapigo/client/sessioncookie"
-	"github.com/idfoundry/fapigo/storage"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/client"
+	"go.idfoundry.dev/fapigo/client/sessioncookie"
+	"go.idfoundry.dev/fapigo/storage"
 )
 
 // noCodeFlowDescription is the description of the error a client

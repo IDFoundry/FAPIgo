@@ -1,6 +1,6 @@
 package federation
 
-import intfed "github.com/idfoundry/fapigo/internal/federation"
+import intfed "go.idfoundry.dev/fapigo/internal/federation"
 
 // These name the internal/federation types this package's own API takes
 // and returns, so code outside this module — which can't import an

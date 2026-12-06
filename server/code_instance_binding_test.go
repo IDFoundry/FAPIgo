@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/idfoundry/fapigo/server"
+	"go.idfoundry.dev/fapigo/server"
 )
 
 // attestedCode runs PAR and authorization authenticated by i's

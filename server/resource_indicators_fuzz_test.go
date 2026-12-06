@@ -11,8 +11,8 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	"github.com/idfoundry/fapigo/internal/resourceindicator"
-	"github.com/idfoundry/fapigo/storage"
+	"go.idfoundry.dev/fapigo/internal/resourceindicator"
+	"go.idfoundry.dev/fapigo/storage"
 )
 
 // replacementCharacterEscape matches a \ufffd escape in any letter case.

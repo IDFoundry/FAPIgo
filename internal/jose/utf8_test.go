@@ -8,7 +8,7 @@ import (
 	"errors"
 	"testing"
 
-	fapi "github.com/idfoundry/fapigo"
+	fapi "go.idfoundry.dev/fapigo"
 )
 
 // lossyJSON are JSON texts encoding/json would decode with U+FFFD in

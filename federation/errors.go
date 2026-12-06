@@ -5,7 +5,7 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/idfoundry/fapigo/internal/httperror"
+	"go.idfoundry.dev/fapigo/internal/httperror"
 )
 
 // ErrorCode is a closed set of OpenID Federation 1.0 §8.9 error codes

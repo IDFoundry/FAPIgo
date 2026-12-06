@@ -7,8 +7,8 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/idfoundry/fapigo/fapihttp"
-	"github.com/idfoundry/fapigo/internal/nofollow"
+	"go.idfoundry.dev/fapigo/fapihttp"
+	"go.idfoundry.dev/fapigo/internal/nofollow"
 )
 
 // errTokenRequestFailed is the shared newError description both

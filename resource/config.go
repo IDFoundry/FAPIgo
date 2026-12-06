@@ -3,8 +3,8 @@ package resource
 import (
 	"time"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/pairwise"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/pairwise"
 )
 
 // Limits bounds the clock tolerances this verifier enforces for DPoP

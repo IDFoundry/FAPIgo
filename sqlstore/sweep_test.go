@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/idfoundry/fapigo/sqlstore"
-	"github.com/idfoundry/fapigo/storage"
+	"go.idfoundry.dev/fapigo/sqlstore"
+	"go.idfoundry.dev/fapigo/storage"
 )
 
 // sweepFixture is one of each kind of row, all expiring a minute after

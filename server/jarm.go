@@ -5,9 +5,9 @@ import (
 	"encoding/json"
 	"fmt"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/internal/jarm"
-	"github.com/idfoundry/fapigo/keys"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/internal/jarm"
+	"go.idfoundry.dev/fapigo/keys"
 )
 
 // signJARMResponse signs an authorization response for clientID carrying

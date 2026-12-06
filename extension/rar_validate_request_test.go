@@ -6,7 +6,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/idfoundry/fapigo/extension"
+	"go.idfoundry.dev/fapigo/extension"
 )
 
 // mintedDetail has a member, "minted", that only the authorization server

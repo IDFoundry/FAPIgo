@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/idfoundry/fapigo/server/interactioncookie"
+	"go.idfoundry.dev/fapigo/server/interactioncookie"
 )
 
 // FuzzRead covers Read on an arbitrary cookie value, which comes from

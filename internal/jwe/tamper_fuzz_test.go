@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	fapi "github.com/idfoundry/fapigo"
+	fapi "go.idfoundry.dev/fapigo"
 )
 
 // FuzzEncryptDecryptTamper checks the property FuzzDecrypt deliberately

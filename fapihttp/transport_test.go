@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/idfoundry/fapigo/fapihttp"
+	"go.idfoundry.dev/fapigo/fapihttp"
 )
 
 func validTransportConfig() fapihttp.TransportConfig {

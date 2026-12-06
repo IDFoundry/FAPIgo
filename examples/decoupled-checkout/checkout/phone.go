@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/idfoundry/fapigo/extension"
-	"github.com/idfoundry/fapigo/server"
+	"go.idfoundry.dev/fapigo/extension"
+	"go.idfoundry.dev/fapigo/server"
 )
 
 // phone is Alder Bank's app on Sam's phone: where a request started on

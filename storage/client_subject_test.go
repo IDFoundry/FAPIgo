@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	fapi "github.com/idfoundry/fapigo"
+	fapi "go.idfoundry.dev/fapigo"
 )
 
 func subjectClient(t *testing.T, mutate func(*RegisteredClientConfig)) (RegisteredClient, error) {

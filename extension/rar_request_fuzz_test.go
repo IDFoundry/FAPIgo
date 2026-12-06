@@ -7,8 +7,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/idfoundry/fapigo/extension"
-	"github.com/idfoundry/fapigo/internal/strictjson"
+	"go.idfoundry.dev/fapigo/extension"
+	"go.idfoundry.dev/fapigo/internal/strictjson"
 )
 
 // fuzzCredentialDetail declares no "type" field, so its objects take

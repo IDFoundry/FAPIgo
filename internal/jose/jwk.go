@@ -14,9 +14,9 @@ import (
 	"fmt"
 	"math/big"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/internal/strictb64"
-	"github.com/idfoundry/fapigo/internal/strictjson"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/internal/strictb64"
+	"go.idfoundry.dev/fapigo/internal/strictjson"
 )
 
 // JWK is a parsed, validated public key together with the algorithm it

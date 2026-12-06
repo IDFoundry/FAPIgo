@@ -4,7 +4,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/idfoundry/fapigo/server"
+	"go.idfoundry.dev/fapigo/server"
 )
 
 // pendingSet is a thread-safe, TTL-evicting, single-use map bridging

@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/idfoundry/fapigo/extension"
+	"go.idfoundry.dev/fapigo/extension"
 )
 
 // reservedTokenClaimNames is every claim name a client-supplied

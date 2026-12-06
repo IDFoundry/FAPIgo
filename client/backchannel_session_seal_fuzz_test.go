@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	fapi "github.com/idfoundry/fapigo"
+	fapi "go.idfoundry.dev/fapigo"
 )
 
 // FuzzOpenBackchannelSession: Open never panics on arbitrary stored

@@ -8,9 +8,9 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/client"
-	"github.com/idfoundry/fapigo/keys"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/client"
+	"go.idfoundry.dev/fapigo/keys"
 )
 
 // refreshClient is an OAuthOnly test client whose token endpoint answers

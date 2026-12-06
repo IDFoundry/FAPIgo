@@ -2,7 +2,7 @@
 // interfaces a FAPIgo Authorization Server (server.Dependencies) needs,
 // and of a relying party's session store (client.Dependencies.Sessions),
 // in a PostgreSQL or SQLite database reached through database/sql. It
-// is a Go module of its own, github.com/idfoundry/fapigo/sqlstore, so
+// is a Go module of its own, go.idfoundry.dev/fapigo/sqlstore, so
 // FAPIgo itself takes no database driver: bring the driver you use.
 // Every store passes its storage.Test*Contract suite on both databases.
 //

@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/idfoundry/fapigo/server"
+	"go.idfoundry.dev/fapigo/server"
 )
 
 func emptyScopeSubject(t *testing.T) (server.AuthenticatedSubject, server.AuthenticationContext) {

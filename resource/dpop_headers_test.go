@@ -4,7 +4,7 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/idfoundry/fapigo/resource"
+	"go.idfoundry.dev/fapigo/resource"
 )
 
 func TestDPoPProofsFromHTTPPreservesDuplicates(t *testing.T) {

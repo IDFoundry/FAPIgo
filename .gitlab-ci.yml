@@ -9,27 +9,20 @@
 #
 # - The runner is arm64, which can't execute 386 or 32-bit arm code, so
 #   test-32-bit vets both rather than running the 386 tests.
-# - Codecov and SonarQube uploads are not ported yet; coverage is
-#   reported to GitLab itself (the `coverage:` regex on the test job).
-
-workflow:
+# - Coverage goes to GitLab itself (the `coverage:` regex on the test
+#   job) as well as Codecov and SonarCloud (the report stage).
 #
-# - No image:/services: on the macOS jobs — a shell executor ignores
-#   both. Go comes from the runner host.
-# - Every job except test-latest-go runs the exact minimum Go in its
-#   go.mod by setting GOTOOLCHAIN (the go command downloads that
-#   toolchain through the module proxy on first use). The host's own Go
-#   only has to be at least that version's go command.
-# - darwin has no 32-bit port, so test-32-bit vets GOARCH=arm and
-#   linux/386 rather than running the 386 tests.
-# - Codecov and SonarQube uploads are not ported yet; coverage is
-#   reported to GitLab itself (the `coverage:` regex on the test job).
+# Scheduled pipelines (Build > Pipeline schedules) select their jobs
+# with a SCHEDULE variable: SCHEDULE=nightly runs the govulncheck jobs
+# only. Every other job runs on merge requests and branch pushes, never
+# on a schedule.
 
 workflow:
   rules:
     # A merge request runs a merge request pipeline; its source branch
     # doesn't also run a branch pipeline for the same commit.
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_PIPELINE_SOURCE == "schedule"
     - if: $CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS
       when: never
     - if: $CI_COMMIT_BRANCH
@@ -52,8 +45,18 @@ variables:
   GOMODCACHE: /cache/go/mod
   GOCACHE: /cache/go/build
   GOLANGCI_LINT_VERSION: v2.12.2
+  # The scanner only (go run verifies it against the checksum database);
+  # the vulnerability database it reads is always current. Raise by hand.
+  GOVULNCHECK_VERSION: v1.9.0
 
-stages: [check, test]
+stages: [check, test, report]
+
+# Merge request and branch pipelines only, never a schedule.
+.mr:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "schedule"
+      when: never
+    - when: on_success
 
 # Pin GOTOOLCHAIN to the go directive of the go.mod in the job's
 # working directory (MODULE_DIR, default the repo root).
@@ -72,7 +75,7 @@ stages: [check, test]
 
 lint:
   stage: check
-  extends: .min-go
+  extends: [.min-go, .mr]
   script:
     - |
       fmt_out="$(gofmt -l .)"
@@ -87,24 +90,39 @@ lint:
 
 test:
   stage: test
-  extends: .min-go
+  extends: [.min-go, .mr]
   script:
     - go vet ./...
     - go build ./...
     - go test -race -coverpkg=./... -coverprofile=coverage.out ./...
     - go tool cover -func=coverage.out | tail -1
-    # Sealing and certificate checks in FIPS-only mode.
+    # Sealing and certificate checks in FIPS-only mode. A subshell, so
+    # the FIPS settings don't leak into the script lines after it.
     - |
-      export GOFIPS140=v1.0.0 GODEBUG=fips140=only
-      go test ./client/sessioncookie ./server/interactioncookie
-      go test ./client -run '^Test(TokenSetSealerRoundTrips|TokenSetSealedByAnEarlierVersionOpens|BackchannelSessionSealRoundTrip|BackchannelSessionSealedByAnEarlierVersionOpens)$'
-      go test ./internal/jwe -run '^TestEncryptDecryptRoundTripRSAOAEP256$'
-      go test ./server -run '^Test(CertificateSignaturePolicy|ClientCertificateCRLs)$'
+      (
+        set -e
+        export GOFIPS140=v1.0.0 GODEBUG=fips140=only
+        go test ./client/sessioncookie ./server/interactioncookie
+        go test ./client -run '^Test(TokenSetSealerRoundTrips|TokenSetSealedByAnEarlierVersionOpens|BackchannelSessionSealRoundTrip|BackchannelSessionSealedByAnEarlierVersionOpens)$'
+        go test ./internal/jwe -run '^TestEncryptDecryptRoundTripRSAOAEP256$'
+        go test ./server -run '^Test(CertificateSignaturePolicy|ClientCertificateCRLs)$'
+      )
+    # A second run in go test's -json event format, for SonarCloud's
+    # test-execution reporting (sonar.go.tests.reportPaths). Its output
+    # goes only to report.json, so on failure name what failed.
+    - |
+      status=0
+      go test -race -json ./... > report.json || status=$?
+      if [ "$status" -ne 0 ]; then
+        echo "Failed in the -json run:"
+        grep '"Action":"fail"' report.json | grep -oE '"Package":"[^"]*"(,"Test":"[^"]*")?' | sort -u
+        exit "$status"
+      fi
   coverage: '/total:\s+\(statements\)\s+(\d+\.\d+)%/'
   artifacts:
     when: always
     expire_in: 1 week
-    paths: [coverage.out]
+    paths: [coverage.out, report.json]
 
 # The newest stable Go (the floating golang:bookworm tag, deliberately
 # unpinned), so a newer compiler or standard library breaking the module
@@ -112,6 +130,7 @@ test:
 # command from switching to go.mod's toolchain.
 test-latest-go:
   stage: test
+  extends: .mr
   image: golang:bookworm
   variables:
     GOTOOLCHAIN: local
@@ -124,7 +143,7 @@ test-latest-go:
 # go vet builds every package, tests included.
 test-32-bit:
   stage: test
-  extends: .min-go
+  extends: [.min-go, .mr]
   script:
     - GOOS=linux GOARCH=arm go vet ./...
     - GOOS=linux GOARCH=386 go vet ./...
@@ -135,6 +154,7 @@ test-32-bit:
 # when FAPIGO_SQLSTORE_POSTGRES_DSN is missing.
 sqlstore:
   stage: test
+  extends: .mr
   variables:
     MODULE_DIR: sqlstore
     DOCKER_CLI_VERSION: "29.10.1"
@@ -191,7 +211,7 @@ sqlstore:
 # building against this checkout through replace directives.
 examples:
   stage: test
-  extends: .min-go
+  extends: [.min-go, .mr]
   parallel:
     matrix:
       - MODULE_DIR:
@@ -212,3 +232,114 @@ examples:
       fi
     - go test -race ./...
     - !reference [.golangci-lint, script]
+
+# govulncheck, under each module's own go.mod Go version (.min-go): the
+# oldest Go anyone may build it with, so the version every finding
+# matters for. Runs on merge requests and branch pushes, and nightly
+# (SCHEDULE=nightly), since an advisory is often published while nothing
+# changes here.
+.govulncheck:
+  stage: test
+  extends: .min-go
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "schedule" && $SCHEDULE != "nightly"
+      when: never
+    - when: on_success
+
+# The root module has no third-party dependencies, so a finding here is
+# a standard-library CVE: the fix is raising the go directive in every
+# go.mod (and the default image).
+govulncheck:
+  extends: .govulncheck
+  script:
+    - go run "golang.org/x/vuln/cmd/govulncheck@${GOVULNCHECK_VERSION}" ./...
+
+# sqlstore's third-party dependencies are its tests' database drivers,
+# imported only from _test.go files, so only -test reaches them.
+govulncheck-sqlstore:
+  extends: .govulncheck
+  variables:
+    MODULE_DIR: sqlstore
+  script:
+    - go run "golang.org/x/vuln/cmd/govulncheck@${GOVULNCHECK_VERSION}" -test ./...
+
+govulncheck-examples:
+  extends: .govulncheck
+  parallel:
+    matrix:
+      - MODULE_DIR:
+          - examples/internal/demokit
+          - examples/federated-union
+          - examples/decoupled-checkout
+          - examples/payment-consent
+          - examples/payroll-run
+          - examples/identity-check
+          - examples/linked-accounts
+  script:
+    - go run "golang.org/x/vuln/cmd/govulncheck@${GOVULNCHECK_VERSION}" -test ./...
+
+# Coverage uploads. They hold the CODECOV_TOKEN / SONAR_TOKEN CI/CD
+# variables and only read the coverage files the test and sqlstore jobs
+# hand over, so no test (and none of sqlstore's database drivers) runs
+# where a token is. Scope both variables to the coverage-upload
+# environment (Settings > CI/CD > Variables) so no other job gets them.
+# Each job skips, passing, while its token is unset (on a fork's merge
+# request, say). allow_failure: a Codecov or SonarCloud outage never
+# blocks a merge; the job shows as a warning instead.
+.report:
+  stage: report
+  extends: .mr
+  needs:
+    - job: test
+      artifacts: true
+    - job: sqlstore
+      artifacts: true
+  environment:
+    name: coverage-upload
+    action: verify
+  allow_failure: true
+
+# The Codecov CLI ships for amd64 Linux only, so this runs under the
+# VM's Rosetta. The binary is checked against the checksum recorded here.
+codecov:
+  extends: .report
+  image:
+    name: buildpack-deps:bookworm-scm@sha256:c1074fbc2283024832adb97a9dab3f7717bbbb49e606cd00ccbfcdcb4ca92c8d
+    docker:
+      platform: linux/amd64
+  variables:
+    CODECOV_CLI_VERSION: v11.3.2
+    CODECOV_CLI_SHA256: 8e1bfb71661378530f6ea21e82b414095899e565cbb4cf555c613064be17b973
+  script:
+    - if [ -z "${CODECOV_TOKEN:-}" ]; then echo "CODECOV_TOKEN is unset, skipping the upload"; exit 0; fi
+    - curl -fsSLo /tmp/codecov "https://cli.codecov.io/${CODECOV_CLI_VERSION}/linux/codecov"
+    - echo "${CODECOV_CLI_SHA256}  /tmp/codecov" | sha256sum -c -
+    - chmod +x /tmp/codecov
+    # The CLI reads CODECOV_TOKEN from the environment.
+    - /tmp/codecov upload-process --git-service gitlab --disable-search --fail-on-error -f coverage.out -f sqlstore/coverage.out
+
+# Configuration lives in sonar-project.properties. Full history, for
+# accurate blame and new-code data. The scanner image is amd64 only.
+#
+# Default branch only, for now: the SonarCloud project is still bound to
+# the GitHub repository, so a merge request's analysis (which the
+# scanner configures as pull request <iid>) fails looking for a GitHub
+# pull request with that number. Once the project is bound to GitLab,
+# drop these rules to analyse merge requests too.
+sonar:
+  extends: .report
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "schedule"
+      when: never
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  image:
+    name: sonarsource/sonar-scanner-cli:12.5.0.4351_8.5.0@sha256:8bb84373f00346f9a579adb7ccb2999f8cd050ab7167fa9ae08a16069de03c84
+    entrypoint: [""]
+    docker:
+      platform: linux/amd64
+  variables:
+    GIT_DEPTH: "0"
+    SONAR_HOST_URL: https://sonarcloud.io
+  script:
+    - if [ -z "${SONAR_TOKEN:-}" ]; then echo "SONAR_TOKEN is unset, skipping the scan"; exit 0; fi
+    - sonar-scanner

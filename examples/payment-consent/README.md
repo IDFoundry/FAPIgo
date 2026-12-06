@@ -21,7 +21,7 @@ Everything runs in one process, on your machine, each party at its own
 > startup, and the bank, shop, people and account numbers are made up.
 
 This is a separate Go module. It builds against this checkout of the
-library (`replace` in `go.mod`), and release-please ignores it.
+library (`replace` in `go.mod`), and the release tooling ignores it.
 
 ## Running it
 

@@ -15,7 +15,7 @@ where deeper, hard-won knowledge already lives.
   actually merged (e.g. via `gh pr view <n> --json state,mergedAt`) —
   don't assume, and don't merge a PR yourself unless explicitly told
   to.
-- This repo uses [release-please](https://github.com/googleapis/release-please):
+- Releases are computed from commit messages (git-cliff, `cliff.toml`):
   every commit message must be a real [Conventional Commits](https://www.conventionalcommits.org/)
   type (`fix:`, `feat:`, `feat!:`/`fix!:` for breaking, or `docs:`/
   `chore:`/`test:`/`refactor:`/`ci:` for anything that shouldn't bump
@@ -23,10 +23,10 @@ where deeper, hard-won knowledge already lives.
   the full rationale. Don't invent non-standard types.
 - A breaking PR (`feat!:`/`fix!:`) also adds its section to
   [UPGRADING.md](UPGRADING.md) in the same PR — see CONTRIBUTING.md.
-- Merging a PR here triggers an automatic release-please PR bumping
-  the version and `CHANGELOG.md` — that PR needs its own merge (by a
-  human or on explicit instruction) before the new version is actually
-  cut/tagged.
+- Nothing is released until someone prepares a release merge request
+  with `.gitlab/scripts/release-prep.sh` and it's merged (by a human,
+  or on explicit instruction); the `release` job then tags it. See
+  CONTRIBUTING.md's "Releasing" section.
 - Write PR descriptions (and commit messages) as a focused summary of
   what changed and why — never narrate the conversation that produced
   it (no "the user asked...", "I was told to...", etc.). A reviewer

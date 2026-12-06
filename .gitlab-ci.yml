@@ -26,12 +26,14 @@
 # pipeline without SCHEDULE), never in a SCHEDULE pipeline. The interop
 # suites also run on a merge request that changes what they exercise.
 #
-# The interop and conformance jobs run on a second runner in the same VM
-# (tag idfoundry-linux-host), a shell executor running jobs on the VM
-# itself, like GitHub's ubuntu-latest: their Docker Compose files and
-# `docker run -v` mount checkout directories, which a job container's
-# paths can't provide. That runner takes one job at a time, since the
-# suites listen on fixed ports.
+# The interop and conformance jobs run on a third runner in the same VM
+# (tag idfoundry-linux-dind): a privileged Docker executor whose jobs each
+# start their own Docker daemon inside their own container (.dind, with
+# the registry.gitlab.com/idfoundry/ci-images/dind image). Their Compose
+# files and `docker run -v` mounts then see the job's own paths, their
+# containers publish ports on the job's own 127.0.0.1 and reach it as
+# host.docker.internal, as on GitHub's ubuntu-latest, and concurrent jobs
+# can't clash over the suites' fixed ports or container names.
 
 workflow:
   rules:
@@ -469,18 +471,19 @@ fuzz:
     expire_in: 30 days
     paths: [fuzz-failures/]
 
-# Jobs on the VM itself (the idfoundry-linux-host shell runner; see the
-# top of this file). Its tools are installed on the VM: Go, Node.js 22,
-# Rust (rustup, for the gitlab-runner user), Python 3 with venv, Docker
-# with the Compose plugin. The image: default doesn't apply to a shell
-# executor, and neither does the Docker runner's /cache volume, so Go's
-# caches go back to their defaults under the runner user's home.
-# resource_group keeps these to one at a time across pipelines too.
-.host:
-  tags: [idfoundry-linux-host]
-  resource_group: vm-host-ports
+# Jobs that start their own containers (see the top of this file), each
+# with its own Docker daemon (ci-dockerd-start) on the idfoundry-linux-dind
+# runner. Its /var/lib/docker is a volume per project and job slot, so
+# images pulled by an earlier job in the slot are reused. The image has
+# Go, Node.js 22, Rust (rustup), Python 3 with venv and Docker Compose;
+# see idfoundry/ci-images for how it's built and pinned.
+.dind:
+  tags: [idfoundry-linux-dind]
+  image: registry.gitlab.com/idfoundry/ci-images/dind@sha256:aadc6fb28f41ec0077c2902da3635f7507d4ba0be60cf208ca45f463cba71736
+  variables:
+    npm_config_cache: /cache/npm
   before_script:
-    - unset GOMODCACHE GOCACHE
+    - ci-dockerd-start
     - go version
     - node --version
 
@@ -491,7 +494,7 @@ fuzz:
 # allow_failure, so a failure shows as a warning and doesn't block a
 # merge.
 .interop:
-  extends: .host
+  extends: .dind
   stage: test
   timeout: 30m
   allow_failure: true
@@ -558,7 +561,7 @@ interop-huskarl:
         - serverresource/**/*
         - storage/**/*
   script:
-    - export CARGO_TARGET_DIR="$HOME/.cache/fapigo-huskarl-target"
+    - export CARGO_TARGET_DIR=/cache/huskarl-target
     - rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
     - cargo --version
     - ./interop/run-huskarl.sh
@@ -648,7 +651,7 @@ conformance-newer-suite:
       fi
 
 conformance:
-  extends: .host
+  extends: .dind
   stage: test
   timeout: 2h
   rules:

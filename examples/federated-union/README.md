@@ -17,7 +17,7 @@ Everything runs in one process, on your machine, each entity at its own
 > since changing them changes every sub.
 
 This is a separate Go module. It builds against this checkout of the
-library (`replace` in `go.mod`), and release-please ignores it.
+library (`replace` in `go.mod`), and the release tooling ignores it.
 
 ## Running it
 

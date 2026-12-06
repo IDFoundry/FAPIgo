@@ -62,16 +62,16 @@ not just the PR title,** must follow
 `fix: …`, `feat: …`, `feat!: …`/`fix!: …` for a breaking change, or
 another standard type (`docs:`, `chore:`, `test:`, `refactor:`, `ci:`)
 for anything that shouldn't bump the version at all.
-[release-please](https://github.com/googleapis/release-please) reads
-these to compute the next version and `CHANGELOG.md` entry
-automatically — see `release-please-config.json` and
-`.github/workflows/release-please.yml`. FAPIgo is pre-1.0
-(`bump-minor-pre-major`), so a breaking `feat!:`/`fix!:` bumps
-`0.x.0`, not straight to `1.0.0` — that jump is a deliberate, manual
-decision, not something a commit message alone should trigger.
+The release tooling reads these to compute the next version and
+`CHANGELOG.md` entry (see "Releasing" below). Only `feat`, `fix`,
+`perf` and `revert` commits, and any breaking change, release anything
+or appear in the changelog. FAPIgo is pre-1.0, so a breaking
+`feat!:`/`fix!:` bumps `0.x.0`, not straight to `1.0.0` — that jump is
+a deliberate, manual decision, not something a commit message alone
+should trigger.
 
 `sqlstore/` is a Go module of its own, released and tagged separately
-(`sqlstore/vX.Y.Z`, its own release PR and `sqlstore/CHANGELOG.md`):
+(`sqlstore/vX.Y.Z`, its own `sqlstore/CHANGELOG.md`):
 a commit touching only `sqlstore/` releases it and not the library,
 so keep a change to `sqlstore/` in its own commit (`feat(sqlstore): …`),
 apart from changes elsewhere. It builds against the FAPIgo release its
@@ -132,12 +132,29 @@ PostgreSQL as well as SQLite: see [sqlstore/README.md](sqlstore/README.md).
 Don't open a public issue or PR for a vulnerability — see
 [SECURITY.md](SECURITY.md) for private disclosure.
 
-## Maintainers: the release-please token
+## Releasing
 
-`.github/workflows/release-please.yml` needs a `RELEASE_PLEASE_TOKEN`
-repo secret — a personal access token, not the default `GITHUB_TOKEN`,
-so the release PR it opens actually triggers `ci.yml` on itself (see
-that workflow's own comment for why). A fine-grained PAT scoped to
-this repo only, with **Contents: Read and write** and **Pull requests:
-Read and write**, is enough. Regenerate and update the secret if it
-expires or is revoked; nothing else in this repo depends on it.
+Releases go through a merge request like any other change:
+
+1. From a clean, up-to-date `main`, run
+   `.gitlab/scripts/release-prep.sh` (add `--push` to push the branch
+   and open the merge request with `glab`). For each component with
+   releasable commits since its last tag — the library (`vX.Y.Z`, all
+   but `examples/`, `sqlstore/` and `interop/fapigo-client/`) and
+   `sqlstore` (`sqlstore/vX.Y.Z`, `sqlstore/` only) — it works out the
+   next version and changelog section with
+   [git-cliff](https://git-cliff.org) (`cliff.toml`), adds the section
+   to the top of the component's `CHANGELOG.md`, records the version
+   in `.release-manifest.json`, and commits that on a `release/`
+   branch. The script fetches a pinned git-cliff itself.
+2. Review the changelog sections (edit them in the merge request if
+   needed) and merge it.
+3. The `release` job in that `main` pipeline, once everything else has
+   passed, tags the merge commit with each new version and creates its
+   GitLab release from the `CHANGELOG.md` section
+   (`.gitlab/scripts/release.go`). It authenticates with the job's own
+   token, so there's no secret to keep.
+
+When `sqlstore` needs a library change that's just been released,
+raise its `go.mod` requirement in a follow-up commit, then release
+`sqlstore`.

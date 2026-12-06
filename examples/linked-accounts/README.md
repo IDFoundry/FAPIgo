@@ -27,7 +27,7 @@ apps' sign-in sessions — in a SQLite database, through FAPIgo's
 > afresh each run, and the bank, apps, people and accounts are made up.
 
 This is a separate Go module. It builds against this checkout of the
-library (`replace` in `go.mod`), and release-please ignores it.
+library (`replace` in `go.mod`), and the release tooling ignores it.
 
 ## Running it
 

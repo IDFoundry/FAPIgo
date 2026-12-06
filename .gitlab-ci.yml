@@ -68,7 +68,7 @@ variables:
   # the vulnerability database it reads is always current. Raise by hand.
   GOVULNCHECK_VERSION: v1.9.0
 
-stages: [check, test, report]
+stages: [check, test, report, release]
 
 # Merge request and branch pipelines (and a manual one without
 # SCHEDULE), never a schedule or a SCHEDULE pipeline.
@@ -719,3 +719,21 @@ conformance:
     when: always
     expire_in: 14 days
     paths: [conformance-results/]
+
+# Releases each version .release-manifest.json names that isn't released
+# yet (.gitlab/scripts/release.go): tags this commit and creates the
+# GitLab release from the version's CHANGELOG.md section. So merging a
+# release merge request (from .gitlab/scripts/release-prep.sh) releases
+# it, once everything else in that main pipeline has passed. Runs on
+# every push to main and does nothing when there's nothing new.
+# Authenticates with CI_JOB_TOKEN only.
+release:
+  stage: release
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "schedule" || $SCHEDULE
+      when: never
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE == "push"
+  interruptible: false
+  resource_group: release
+  script:
+    - go run .gitlab/scripts/release.go

@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.15.0](https://gitlab.com/idfoundry/fapigo/-/compare/sqlstore/v0.14.1...sqlstore/v0.15.0) (2026-12-06)
+
+
+### ⚠ BREAKING CHANGES
+
+* the module path is now `go.idfoundry.dev/fapigo`, and `sqlstore`'s is `go.idfoundry.dev/fapigo/sqlstore`: rewrite import paths and `go.mod` requirements as [UPGRADING.md](https://gitlab.com/idfoundry/fapigo/-/blob/main/UPGRADING.md#v0910) describes
+
+
+### Features
+
+* move the module path to go.idfoundry.dev/fapigo ([24f045f](https://gitlab.com/idfoundry/fapigo/-/commit/24f045f8121ef66ef184843a97ca4c724cfbd95f))
+
 ## [0.14.1](https://github.com/IDFoundry/FAPIgo/compare/sqlstore/v0.14.0...sqlstore/v0.14.1) (2026-12-04)
 
 

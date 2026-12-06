@@ -1,0 +1,214 @@
+# GitLab CI for FAPIgo: the core of .github/workflows/ci.yml, ported to
+# the self-hosted Linux runner (tag idfoundry-linux): a Docker executor
+# in an arm64 Linux VM, with host networking and the VM's Docker socket
+# mounted. Host networking means no services:; a job that needs a
+# container (sqlstore's PostgreSQL) starts it with `docker run` and
+# reaches it on 127.0.0.1.
+#
+# Differences from the GitHub workflow:
+#
+# - The runner is arm64, which can't execute 386 or 32-bit arm code, so
+#   test-32-bit vets both rather than running the 386 tests.
+# - Codecov and SonarQube uploads are not ported yet; coverage is
+#   reported to GitLab itself (the `coverage:` regex on the test job).
+
+workflow:
+#
+# - No image:/services: on the macOS jobs — a shell executor ignores
+#   both. Go comes from the runner host.
+# - Every job except test-latest-go runs the exact minimum Go in its
+#   go.mod by setting GOTOOLCHAIN (the go command downloads that
+#   toolchain through the module proxy on first use). The host's own Go
+#   only has to be at least that version's go command.
+# - darwin has no 32-bit port, so test-32-bit vets GOARCH=arm and
+#   linux/386 rather than running the 386 tests.
+# - Codecov and SonarQube uploads are not ported yet; coverage is
+#   reported to GitLab itself (the `coverage:` regex on the test job).
+
+workflow:
+  rules:
+    # A merge request runs a merge request pipeline; its source branch
+    # doesn't also run a branch pipeline for the same commit.
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS
+      when: never
+    - if: $CI_COMMIT_BRANCH
+
+default:
+  tags: [idfoundry-linux]
+  # go.mod's minimum Go, pinned by digest. A go.mod raising its go
+  # directive needs this raised with it (.min-go would otherwise
+  # download the newer toolchain in every job).
+  image: golang:1.26.11-bookworm@sha256:ea47ee45f1284d60f9cc09cb2c3bb4f508c256b640bd8bb30342ff13d1adcb52
+  interruptible: true
+  timeout: 30m
+
+variables:
+  # Remove anything an earlier job left in a reused checkout (coverage
+  # files, a go.mod edited by the sqlstore job).
+  GIT_CLEAN_FLAGS: -ffdx
+  # The runner's /cache volume outlives each job's container; Go's
+  # caches are safe to share between concurrent jobs.
+  GOMODCACHE: /cache/go/mod
+  GOCACHE: /cache/go/build
+  GOLANGCI_LINT_VERSION: v2.12.2
+
+stages: [check, test]
+
+# Pin GOTOOLCHAIN to the go directive of the go.mod in the job's
+# working directory (MODULE_DIR, default the repo root).
+.min-go:
+  before_script:
+    - cd "${MODULE_DIR:-.}"
+    - export GOTOOLCHAIN="go$(awk '/^go /{print $2; exit}' go.mod)"
+    - go version
+
+# Builds golangci-lint through the module proxy with the job's own Go
+# (the GitHub workflow's install-mode: goinstall), so its export-data
+# reader always matches the toolchain.
+.golangci-lint:
+  script:
+    - go run "github.com/golangci/golangci-lint/v2/cmd/golangci-lint@${GOLANGCI_LINT_VERSION}" run ./...
+
+lint:
+  stage: check
+  extends: .min-go
+  script:
+    - |
+      fmt_out="$(gofmt -l .)"
+      if [ -n "$fmt_out" ]; then
+        echo "The following files are not gofmt-formatted:"
+        echo "$fmt_out"
+        exit 1
+      fi
+    - .github/scripts/check-fuzz-matrix.sh
+    - .github/scripts/check-postgres-pin.sh
+    - !reference [.golangci-lint, script]
+
+test:
+  stage: test
+  extends: .min-go
+  script:
+    - go vet ./...
+    - go build ./...
+    - go test -race -coverpkg=./... -coverprofile=coverage.out ./...
+    - go tool cover -func=coverage.out | tail -1
+    # Sealing and certificate checks in FIPS-only mode.
+    - |
+      export GOFIPS140=v1.0.0 GODEBUG=fips140=only
+      go test ./client/sessioncookie ./server/interactioncookie
+      go test ./client -run '^Test(TokenSetSealerRoundTrips|TokenSetSealedByAnEarlierVersionOpens|BackchannelSessionSealRoundTrip|BackchannelSessionSealedByAnEarlierVersionOpens)$'
+      go test ./internal/jwe -run '^TestEncryptDecryptRoundTripRSAOAEP256$'
+      go test ./server -run '^Test(CertificateSignaturePolicy|ClientCertificateCRLs)$'
+  coverage: '/total:\s+\(statements\)\s+(\d+\.\d+)%/'
+  artifacts:
+    when: always
+    expire_in: 1 week
+    paths: [coverage.out]
+
+# The newest stable Go (the floating golang:bookworm tag, deliberately
+# unpinned), so a newer compiler or standard library breaking the module
+# shows up before a consumer reports it. GOTOOLCHAIN=local keeps the go
+# command from switching to go.mod's toolchain.
+test-latest-go:
+  stage: test
+  image: golang:bookworm
+  variables:
+    GOTOOLCHAIN: local
+  script:
+    - go version
+    - go vet ./...
+    - go test -race ./...
+
+# Catches 64-bit int assumptions that don't compile where int is 32 bits.
+# go vet builds every package, tests included.
+test-32-bit:
+  stage: test
+  extends: .min-go
+  script:
+    - GOOS=linux GOARCH=arm go vet ./...
+    - GOOS=linux GOARCH=386 go vet ./...
+
+# sqlstore/ is its own module: every store contract against SQLite and
+# PostgreSQL (the pinned image in .github/postgres/Dockerfile, started
+# with the VM's Docker). CI is set, so the tests fail rather than skip
+# when FAPIGO_SQLSTORE_POSTGRES_DSN is missing.
+sqlstore:
+  stage: test
+  variables:
+    MODULE_DIR: sqlstore
+    DOCKER_CLI_VERSION: "29.10.1"
+  before_script:
+    # The golang image has no docker CLI: fetch Docker's static build
+    # and check it against the checksums recorded here.
+    - |
+      case "$(uname -m)" in
+        aarch64) arch=aarch64 sum=a38c8a9ef6d17bce07499bfd3a3688542274769dc3b4f75c06ea2705fe65053e ;;
+        x86_64)  arch=x86_64  sum=061642059fa7f2ed9b2f04a327a951cff4249585cf04b2661c2a6539197c9962 ;;
+        *) echo "no docker CLI pinned for $(uname -m)"; exit 1 ;;
+      esac
+      curl -fsSLo /tmp/docker.tgz "https://download.docker.com/linux/static/stable/$arch/docker-$DOCKER_CLI_VERSION.tgz"
+      echo "$sum  /tmp/docker.tgz" | sha256sum -c -
+      tar -xzf /tmp/docker.tgz -C /usr/local/bin --strip-components=1 docker/docker
+      docker version --format 'docker client {{.Client.Version}}, server {{.Server.Version}}'
+    - !reference [.min-go, before_script]
+  script:
+    - go vet ./...
+    - |
+      internal=$(go list -f '{{range .Imports}}{{.}} {{end}}{{range .TestImports}}{{.}} {{end}}{{range .XTestImports}}{{.}} {{end}}' ./... | tr ' ' '\n' | grep '^github.com/idfoundry/fapigo/internal' || true)
+      if [ -n "$internal" ]; then
+        echo "sqlstore must use FAPIgo's public API only; found: $internal"
+        exit 1
+      fi
+    - |
+      image=$(sed -nE 's/^FROM[[:space:]]+([^[:space:]]+).*/\1/p' ../.github/postgres/Dockerfile)
+      docker run -d --name "fapigo-ci-pg-$CI_JOB_ID" -p 127.0.0.1::5432 \
+        -e POSTGRES_HOST_AUTH_METHOD=trust "$image" >/dev/null
+      for _ in $(seq 60); do
+        docker exec "fapigo-ci-pg-$CI_JOB_ID" pg_isready -U postgres >/dev/null 2>&1 && break
+        sleep 1
+      done
+      docker exec "fapigo-ci-pg-$CI_JOB_ID" pg_isready -U postgres
+      port=$(docker port "fapigo-ci-pg-$CI_JOB_ID" 5432/tcp | head -1 | sed 's/.*://')
+      export FAPIGO_SQLSTORE_POSTGRES_DSN="postgres://postgres@127.0.0.1:$port/postgres?sslmode=disable"
+    - ../.github/scripts/test-sqlstore-tenant-pools.sh
+    - go test -race -coverprofile=coverage.out ./...
+    - GOFIPS140=v1.0.0 GODEBUG=fips140=only go test -run '^Test(AESGCMSealer|AESGCMSealerOpensLegacyRecord|RotatingSealer|StorePropagatesSealerContext)$' ./...
+    - !reference [.golangci-lint, script]
+    # Last: it edits go.mod. A consumer of a released sqlstore gets the
+    # FAPIgo version go.mod requires (a dependency's replace is
+    # ignored), so test against exactly that.
+    - go mod edit -dropreplace github.com/idfoundry/fapigo
+    - GOFLAGS=-mod=mod go test ./...
+  after_script:
+    - docker rm -fv "fapigo-ci-pg-$CI_JOB_ID" >/dev/null 2>&1 || true
+  artifacts:
+    when: always
+    expire_in: 1 week
+    paths: [sqlstore/coverage.out]
+
+# Each example, and the demokit package they share, is its own Go module
+# building against this checkout through replace directives.
+examples:
+  stage: test
+  extends: .min-go
+  parallel:
+    matrix:
+      - MODULE_DIR:
+          - examples/internal/demokit
+          - examples/federated-union
+          - examples/decoupled-checkout
+          - examples/payment-consent
+          - examples/payroll-run
+          - examples/identity-check
+          - examples/linked-accounts
+  script:
+    - go vet ./...
+    - |
+      internal=$(go list -f '{{range .Imports}}{{.}} {{end}}{{range .TestImports}}{{.}} {{end}}{{range .XTestImports}}{{.}} {{end}}' ./... | tr ' ' '\n' | grep '^github.com/idfoundry/fapigo/internal' || true)
+      if [ -n "$internal" ]; then
+        echo "examples must use FAPIgo's public API only; found: $internal"
+        exit 1
+      fi
+    - go test -race ./...
+    - !reference [.golangci-lint, script]

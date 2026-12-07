@@ -479,7 +479,7 @@ fuzz:
 # see idfoundry/ci-images for how it's built and pinned.
 .dind:
   tags: [idfoundry-linux-dind]
-  image: registry.gitlab.com/idfoundry/ci-images/dind@sha256:aadc6fb28f41ec0077c2902da3635f7507d4ba0be60cf208ca45f463cba71736
+  image: registry.gitlab.com/idfoundry/ci-images/dind@sha256:8b19a84bbf9a1514d10b5673cb053aad8957896fa88c85bb2d6bc0e2b352bad9
   variables:
     npm_config_cache: /cache/npm
   before_script:

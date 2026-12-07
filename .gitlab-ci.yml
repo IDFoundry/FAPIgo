@@ -40,12 +40,24 @@ workflow:
     # A merge request runs a merge request pipeline; its source branch
     # doesn't also run a branch pipeline for the same commit.
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    # Scheduled and manually started suites (conformance before a
+    # release, say) run to the end even when main moves on.
     - if: $CI_PIPELINE_SOURCE == "schedule"
+      auto_cancel:
+        on_new_commit: none
     # Run pipeline in the UI, and any pipeline picking a SCHEDULE suite
     # (from the UI or the API).
     - if: $CI_PIPELINE_SOURCE == "web" || $SCHEDULE
+      auto_cancel:
+        on_new_commit: none
     - if: $CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS
       when: never
+    # A newer commit on main doesn't cancel main's pipeline: its release
+    # job runs last, and until it starts the pipeline would otherwise be
+    # cancellable, skipping the release.
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      auto_cancel:
+        on_new_commit: none
     - if: $CI_COMMIT_BRANCH
 
 default:

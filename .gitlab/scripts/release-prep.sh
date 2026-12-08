@@ -57,7 +57,8 @@ git_cliff() {
 	if [[ ! -x "$dir/git-cliff" ]]; then
 		local tmp
 		tmp=$(mktemp -d)
-		curl -fsSLo "$tmp/cliff.tar.gz" "https://github.com/orhun/git-cliff/releases/download/v$cliff_version/git-cliff-$cliff_version-$target.tar.gz"
+		curl --proto '=https' --proto-redir '=https' -fsSLo "$tmp/cliff.tar.gz" \
+			"https://github.com/orhun/git-cliff/releases/download/v$cliff_version/git-cliff-$cliff_version-$target.tar.gz"
 		if [[ "$(shasum -a 256 "$tmp/cliff.tar.gz" | cut -d' ' -f1)" != "$sum" ]]; then
 			echo "release-prep: the downloaded git-cliff doesn't match its pinned SHA-256" >&2
 			rm -rf "$tmp"

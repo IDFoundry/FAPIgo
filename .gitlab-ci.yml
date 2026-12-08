@@ -82,7 +82,7 @@ variables:
   # the vulnerability database it reads is always current. Raise by hand.
   GOVULNCHECK_VERSION: v1.9.0
 
-stages: [check, test, report, release]
+stages: [check, test, report, release, badges]
 
 # Merge request and branch pipelines (and a manual one without
 # SCHEDULE), never a schedule or a SCHEDULE pipeline.
@@ -760,3 +760,25 @@ release:
   resource_group: release
   script:
     - go run .gitlab/scripts/release.go
+
+# Publishes the README's status badges (CI, and the BADGES_JOBS jobs')
+# for this pipeline: see .gitlab/scripts/badges. Last, however the pipeline
+# went (when: always), on main only; a merge request changing the script
+# runs it as a dry run. Reads the job list from the public API and
+# uploads with CI_JOB_TOKEN only.
+badges:
+  stage: badges
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      when: always
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      changes:
+        - .gitlab/scripts/badges/**/*
+      when: always
+  interruptible: false
+  dependencies: []
+  timeout: 10m
+  variables:
+    BADGES_JOBS: conformance interop-*
+  script:
+    - go run ./.gitlab/scripts/badges

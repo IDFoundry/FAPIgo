@@ -761,8 +761,8 @@ release:
   script:
     - go run .gitlab/scripts/release.go
 
-# Publishes the README's status badges (CI, and one per nightly job) for
-# this pipeline: see .gitlab/scripts/badges. Last, however the pipeline
+# Publishes the README's status badges (CI, and the BADGES_JOBS jobs')
+# for this pipeline: see .gitlab/scripts/badges. Last, however the pipeline
 # went (when: always), on main only; a merge request changing the script
 # runs it as a dry run. Reads the job list from the public API and
 # uploads with CI_JOB_TOKEN only.
@@ -778,5 +778,7 @@ badges:
   interruptible: false
   dependencies: []
   timeout: 10m
+  variables:
+    BADGES_JOBS: conformance interop-*
   script:
     - go run ./.gitlab/scripts/badges

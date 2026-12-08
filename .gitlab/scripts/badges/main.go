@@ -3,16 +3,22 @@
 // (https://shields.io/badges/endpoint-badge) in the project's generic
 // package registry, package "badges", version "main":
 //
-//   - a merge, push or manual pipeline without SCHEDULE publishes ci.json:
-//     failing when any job that can't fail did, passing otherwise.
-//   - a SCHEDULE pipeline (the nightly suites) publishes one file per job,
-//     named after the job (a parallel job's instances share one file):
-//     failing when the job failed, even one allowed to fail (an interop
-//     suite, say), as that is the suite's result.
+//   - ci.json, from a merge, push or manual pipeline without SCHEDULE:
+//     failing when a job that can't fail did, passing otherwise.
+//   - <job>.json for each job BADGES_JOBS names (space-separated path.Match
+//     patterns, such as "conformance interop-*"), from whichever pipeline
+//     ran it: failing when the job failed, even one allowed to fail (an
+//     interop suite, say), as that is the job's result. A parallel or
+//     matrix job's instances share one badge.
+//   - <name>.json for each name=pattern in BADGES_GROUPS: one badge for
+//     every job the pattern matches (a suite split into several jobs),
+//     failing when any of them failed. It replaces a job's own badge of
+//     the same name.
 //
-// A badge whose jobs were cancelled is left as it was. The badges job runs
-// last, whatever happened before it (when: always); a job retried after the
-// pipeline finished doesn't update its badge.
+// A badge none of whose jobs ran, or one of whose jobs was cancelled, is
+// left as it was. The badges job runs last, whatever happened before it
+// (when: always); a job retried after the pipeline finished doesn't update
+// its badge.
 //
 // The job list comes from the public API without a token (the project and
 // its pipelines are public); the upload uses the job's own CI_JOB_TOKEN.
@@ -35,9 +41,11 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path"
 	"regexp"
 	"sort"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -110,16 +118,38 @@ func run(dryRun bool) error {
 		if b, ok := pipelineBadge(others); ok {
 			badges["ci"] = b
 		}
-	} else {
-		byName := map[string][]job{}
-		for _, j := range others {
-			name := instanceSuffix.ReplaceAllString(j.Name, "")
-			byName[name] = append(byName[name], j)
-		}
+	}
+	byName := map[string][]job{}
+	for _, j := range others {
+		name := instanceSuffix.ReplaceAllString(j.Name, "")
+		byName[name] = append(byName[name], j)
+	}
+	for _, pattern := range strings.Fields(os.Getenv("BADGES_JOBS")) {
 		for name, js := range byName {
-			if b, ok := jobBadge(name, js); ok {
-				badges[name] = b
+			if matched, err := path.Match(pattern, name); err != nil {
+				return fmt.Errorf("BADGES_JOBS: %w", err)
+			} else if matched {
+				if b, ok := jobBadge(name, js); ok {
+					badges[name] = b
+				}
 			}
+		}
+	}
+	for _, group := range strings.Fields(os.Getenv("BADGES_GROUPS")) {
+		name, pattern, ok := strings.Cut(group, "=")
+		if !ok || name == "" || pattern == "" {
+			return fmt.Errorf("BADGES_GROUPS: %q isn't name=pattern", group)
+		}
+		var js []job
+		for jobName, jobs := range byName {
+			if matched, err := path.Match(pattern, jobName); err != nil {
+				return fmt.Errorf("BADGES_GROUPS: %w", err)
+			} else if matched {
+				js = append(js, jobs...)
+			}
+		}
+		if b, ok := jobBadge(name, js); ok {
+			badges[name] = b
 		}
 	}
 	if len(badges) == 0 {
@@ -174,8 +204,8 @@ func pipelineBadge(jobs []job) (badge, bool) {
 	return newBadge("CI", true), true
 }
 
-// jobBadge is one job's badge: failing when any of its instances failed,
-// none when one was cancelled or none ran.
+// jobBadge is the badge of one job's instances, or a group's jobs: failing
+// when any of them failed, none when one was cancelled or none ran.
 func jobBadge(name string, jobs []job) (badge, bool) {
 	ran := false
 	for _, j := range jobs {

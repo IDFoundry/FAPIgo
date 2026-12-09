@@ -270,12 +270,13 @@ func (s *Server) ExchangeAuthorizationCode(ctx context.Context, req Authorizatio
 		Scope:                strings.Join(grant.Scope, " "),
 		AuthorizationDetails: accessGrant.AuthorizationDetails,
 	}
-	if issueErr := s.issueCodeExchangeTokens(ctx, client, grant, AccessTokenParams{
+	idTokenKey, issueErr := s.issueCodeExchangeTokens(ctx, client, grant, AccessTokenParams{
 		ClientID: client.ID(), Subject: sub, InternalSubject: internal, Scope: grant.Scope,
 		Thumbprint: thumbprint, SenderConstrain: client.SenderConstrain(), Claims: accessTokenClaims,
 		Issuer: s.cfg.Issuer.String(), Audience: audience, Audiences: audiences,
 		Now: now, Lifetime: s.cfg.Limits.AccessTokenLifetime, Random: s.deps.Random,
-	}, refreshBinding{Thumbprint: thumbprint, InstanceKey: authn.InstanceKey}, codeHash, &result); issueErr != nil {
+	}, refreshBinding{Thumbprint: thumbprint, InstanceKey: authn.InstanceKey}, codeHash, &result)
+	if issueErr != nil {
 		return s.tokenFail(ctx, AuditEventExchangeAuthorizationCode, client.ID(), issueErr)
 	}
 
@@ -283,7 +284,7 @@ func (s *Server) ExchangeAuthorizationCode(ctx context.Context, req Authorizatio
 		return s.tokenFail(ctx, AuditEventExchangeAuthorizationCode, client.ID(), nonceErr)
 	}
 
-	if auditErr := s.auditRequired(ctx, AuditEventExchangeAuthorizationCode, client.ID(), AuditOutcomeSuccess, ""); auditErr != nil {
+	if auditErr := s.auditRequiredKeyed(ctx, AuditEventExchangeAuthorizationCode, client.ID(), AuditOutcomeSuccess, "", auditKeys{issued: idTokenKey, client: clientKey(authn)}); auditErr != nil {
 		return s.tokenFail(ctx, AuditEventExchangeAuthorizationCode, client.ID(), auditErr)
 	}
 	return result, nil
@@ -737,27 +738,30 @@ func (s *Server) revokeReusedCodeTokens(ctx context.Context, reused *storage.Aut
 // store write: a reuse landing during CreateRefreshToken still revokes
 // the access token, and only the refresh token, recorded after the ID
 // token is signed, can escape a reuse that comes before its record.
-func (s *Server) issueCodeExchangeTokens(ctx context.Context, client storage.RegisteredClient, grant grantRecord, params AccessTokenParams, binding refreshBinding, codeHash [32]byte, result *TokenResult) *Error {
+//
+// It returns the key the ID token was signed with, zero without one.
+func (s *Server) issueCodeExchangeTokens(ctx context.Context, client storage.RegisteredClient, grant grantRecord, params AccessTokenParams, binding refreshBinding, codeHash [32]byte, result *TokenResult) (signedKey, *Error) {
 	recorder, ok := s.deps.Grants.(storage.IssuedTokensRecorder)
 	if !ok || grant.CodeGrantID == "" || !containsScope(grant.Scope, "offline_access") {
 		accessToken, accessKey, issueErr := s.issueAccessToken(ctx, params)
 		if issueErr != nil {
-			return issueErr
+			return signedKey{}, issueErr
 		}
 		_ = s.deps.Grants.RecordIssuedAccessToken(ctx, codeHash, accessKey, params.Now.Add(s.cfg.Limits.AccessTokenLifetime))
 		result.AccessToken = fapi.NewSecret(accessToken)
-		if idErr := s.issueOptionalIDToken(ctx, client, grant, accessToken, result); idErr != nil {
-			return idErr
+		signed, idErr := s.issueOptionalIDToken(ctx, client, grant, accessToken, result)
+		if idErr != nil {
+			return signedKey{}, idErr
 		}
-		return s.issueOptionalRefreshToken(ctx, client, grant, binding, codeHash, params.Now, result)
+		return signed, s.issueOptionalRefreshToken(ctx, client, grant, binding, codeHash, params.Now, result)
 	}
 	refreshToken, err := s.issueRefreshToken(ctx, client.ID(), grant, binding)
 	if err != nil {
-		return refreshTokenIssueFailure(err)
+		return signedKey{}, refreshTokenIssueFailure(err)
 	}
 	accessToken, accessKey, issueErr := s.issueAccessToken(ctx, params)
 	if issueErr != nil {
-		return issueErr
+		return signedKey{}, issueErr
 	}
 	_ = recorder.RecordIssuedTokens(ctx, codeHash, accessKey, params.Now.Add(s.cfg.Limits.AccessTokenLifetime),
 		refreshTokenHash(s.cfg.Issuer.String(), refreshToken), params.Now.Add(s.cfg.Limits.RefreshTokenLifetime))
@@ -768,20 +772,21 @@ func (s *Server) issueCodeExchangeTokens(ctx context.Context, client storage.Reg
 }
 
 // issueOptionalIDToken issues an ID token and records it onto result
-// when redeemed's granted scope includes "openid" — a no-op otherwise.
-// Split out of ExchangeAuthorizationCode purely to keep that method's
-// own cognitive complexity manageable.
-func (s *Server) issueOptionalIDToken(ctx context.Context, client storage.RegisteredClient, grant grantRecord, accessToken string, result *TokenResult) *Error {
+// when redeemed's granted scope includes "openid" — a no-op otherwise —
+// returning the key it was signed with (zero without one). Split out of
+// ExchangeAuthorizationCode purely to keep that method's own cognitive
+// complexity manageable.
+func (s *Server) issueOptionalIDToken(ctx context.Context, client storage.RegisteredClient, grant grantRecord, accessToken string, result *TokenResult) (signedKey, *Error) {
 	if !containsScope(grant.Scope, "openid") {
-		return nil
+		return signedKey{}, nil
 	}
-	idToken, err := s.issueIDTokenForGrant(ctx, client, grant, grant.Nonce, accessToken)
+	idToken, signed, err := s.issueIDTokenForGrant(ctx, client, grant, grant.Nonce, accessToken)
 	if err != nil {
-		return err
+		return signedKey{}, err
 	}
 	result.IDToken = fapi.NewSecret(idToken)
 	result.HasIDToken = true
-	return nil
+	return signed, nil
 }
 
 // issueOptionalRefreshToken issues a refresh token and records it onto
@@ -1014,14 +1019,14 @@ func withRequestedUserinfoClaims(names []string, values claimvalues.Acceptable, 
 // whatever was chosen when the grant was requested, as the client's
 // registration may have changed since; none to choose is server_error,
 // before anything else is resolved.
-func (s *Server) issueIDTokenForGrant(ctx context.Context, client storage.RegisteredClient, grant grantRecord, nonce, accessToken string) (string, *Error) {
+func (s *Server) issueIDTokenForGrant(ctx context.Context, client storage.RegisteredClient, grant grantRecord, nonce, accessToken string) (string, signedKey, *Error) {
 	alg, algErr := s.signingAlgorithm(idTokenSigning, client)
 	if algErr != nil {
-		return "", algErr
+		return "", signedKey{}, algErr
 	}
 	claims, err := s.withIdentityClaims(ctx, grant.Subject, grant.RequestedIDTokenClaims, grant.RequestedIDTokenClaimValues, grant.TokenClaims)
 	if err != nil {
-		return "", newError(ErrorServerError, 500, "failed to resolve identity claims", err)
+		return "", signedKey{}, newError(ErrorServerError, 500, "failed to resolve identity claims", err)
 	}
 	if len(grant.IDTokenClaims) > 0 {
 		merged := make(map[string]json.RawMessage, len(claims))
@@ -1034,24 +1039,25 @@ func (s *Server) issueIDTokenForGrant(ctx context.Context, client storage.Regist
 		claims = merged
 	}
 	if size := claimsSize(claims); size > s.cfg.Limits.MaxIDTokenClaimsBytes {
-		return "", newError(ErrorServerError, 500, fmt.Sprintf("ID token claims total %d bytes, over limits.max_id_token_claims_bytes (%d)", size, s.cfg.Limits.MaxIDTokenClaimsBytes), nil)
+		return "", signedKey{}, newError(ErrorServerError, 500, fmt.Sprintf("ID token claims total %d bytes, over limits.max_id_token_claims_bytes (%d)", size, s.cfg.Limits.MaxIDTokenClaimsBytes), nil)
 	}
-	idToken, err := s.issueIDToken(ctx, client, alg, grant, claims, nonce, accessToken)
+	idToken, signed, err := s.issueIDToken(ctx, client, alg, grant, claims, nonce, accessToken)
 	if err != nil {
-		return "", newError(ErrorServerError, 500, "failed to issue ID token", err)
+		return "", signedKey{}, newError(ErrorServerError, 500, "failed to issue ID token", err)
 	}
-	return idToken, nil
+	return idToken, signed, nil
 }
 
 // issueIDToken signs an ID token for client under alg, the algorithm
 // chosen for it, and encrypts it when the client registered for that.
 // A key or signer failure is an error, never a retry under another
 // algorithm.
-func (s *Server) issueIDToken(ctx context.Context, client storage.RegisteredClient, alg fapi.SignatureAlgorithm, grant grantRecord, claims map[string]json.RawMessage, nonce, accessToken string) (string, error) {
+func (s *Server) issueIDToken(ctx context.Context, client storage.RegisteredClient, alg fapi.SignatureAlgorithm, grant grantRecord, claims map[string]json.RawMessage, nonce, accessToken string) (string, signedKey, error) {
 	signer, kid, err := s.newSigner(ctx, idTokenSigning.purpose, alg)
 	if err != nil {
-		return "", err
+		return "", signedKey{}, err
 	}
+	signed := signedKey{algorithm: alg, keyID: kid}
 	signedJWT, err := token.IssueIDToken(token.IDTokenParams{
 		Signer: signer, Algorithm: alg, KeyID: kid,
 		Issuer: s.cfg.Issuer.String(), Subject: grant.clientSubject(), Audience: client.ID().String(),
@@ -1061,14 +1067,18 @@ func (s *Server) issueIDToken(ctx context.Context, client storage.RegisteredClie
 		Parameters: claims,
 	})
 	if err != nil {
-		return "", err
+		return "", signedKey{}, err
 	}
 
 	keyManagement, contentEncryption, encrypted := client.IDTokenEncryption()
 	if !encrypted {
-		return signedJWT, nil
+		return signedJWT, signed, nil
 	}
-	return s.encryptIDToken(ctx, client.ID(), keyManagement, contentEncryption, signedJWT)
+	encryptedJWT, err := s.encryptIDToken(ctx, client.ID(), keyManagement, contentEncryption, signedJWT)
+	if err != nil {
+		return "", signedKey{}, err
+	}
+	return encryptedJWT, signed, nil
 }
 
 // issueRefreshToken generates and persists a new refresh token carrying

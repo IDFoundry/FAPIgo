@@ -355,11 +355,11 @@ func (s *Server) BuildAuthorizationErrorRedirect(ctx context.Context, client sto
 	if httperror.IsErrorText(description) {
 		params["error_description"] = description
 	}
-	dest, buildErr := s.buildAuthorizationResponse(ctx, client, redirectURI, params)
+	dest, jarmKey, buildErr := s.buildAuthorizationResponse(ctx, client, redirectURI, params)
 	if buildErr != nil {
 		return fapi.URL{}, buildErr
 	}
-	s.audit(ctx, AuditEventBeginAuthorization, client.ID(), AuditOutcomeFailure, errorCode)
+	s.auditKeyed(ctx, AuditEventBeginAuthorization, client.ID(), AuditOutcomeFailure, errorCode, auditKeys{issued: jarmKey})
 	return dest, nil
 }
 

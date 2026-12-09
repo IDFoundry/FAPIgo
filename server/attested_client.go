@@ -126,6 +126,6 @@ func (s *Server) AuthenticateAttestedClient(ctx context.Context, req AttestedCli
 		s.audit(ctx, AuditEventAuthenticateAttestedClient, "", AuditOutcomeFailure, string(err.Code()))
 		return AttestedClient{}, err
 	}
-	s.audit(ctx, AuditEventAuthenticateAttestedClient, client.ID(), AuditOutcomeSuccess, "")
+	s.auditKeyed(ctx, AuditEventAuthenticateAttestedClient, client.ID(), AuditOutcomeSuccess, "", auditKeys{client: clientKey(verified)})
 	return AttestedClient{Client: client, AttestationExpiresAt: verified.ExpiresAt, instanceKey: verified.InstanceKey, authenticatedID: client.ID(), verifiedExpiresAt: verified.ExpiresAt}, nil
 }

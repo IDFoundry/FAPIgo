@@ -176,16 +176,18 @@ func (s *Server) RefreshAccessToken(ctx context.Context, req RefreshTokenRequest
 		AuthorizationDetails: accessGrant.AuthorizationDetails,
 	}
 
+	var idTokenKey signedKey
 	if containsScope(scope, "openid") {
 		// A refreshed ID token omits nonce — it was only ever meant to
 		// bind the *original* ID token to the authorization request that
 		// requested it, not to every subsequent refresh.
-		idToken, idErr := s.issueIDTokenForGrant(ctx, client, grant, "", accessToken)
+		idToken, signed, idErr := s.issueIDTokenForGrant(ctx, client, grant, "", accessToken)
 		if idErr != nil {
 			return s.tokenFail(ctx, AuditEventRefreshAccessToken, client.ID(), idErr)
 		}
 		result.IDToken = fapi.NewSecret(idToken)
 		result.HasIDToken = true
+		idTokenKey = signed
 	}
 
 	// The refresh token is not rotated — see this function's doc
@@ -198,7 +200,7 @@ func (s *Server) RefreshAccessToken(ctx context.Context, req RefreshTokenRequest
 		return s.tokenFail(ctx, AuditEventRefreshAccessToken, client.ID(), nonceErr)
 	}
 
-	if auditErr := s.auditRequired(ctx, AuditEventRefreshAccessToken, client.ID(), AuditOutcomeSuccess, ""); auditErr != nil {
+	if auditErr := s.auditRequiredKeyed(ctx, AuditEventRefreshAccessToken, client.ID(), AuditOutcomeSuccess, "", auditKeys{issued: idTokenKey, client: clientKey(authn)}); auditErr != nil {
 		return s.tokenFail(ctx, AuditEventRefreshAccessToken, client.ID(), auditErr)
 	}
 	return result, nil

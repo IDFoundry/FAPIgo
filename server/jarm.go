@@ -15,15 +15,15 @@ import (
 // request was pushed, as the client's registration may have changed
 // since. None to choose is the server_error signingAlgorithm returns. A
 // key or signer failure is an error too, never a retry under another
-// algorithm.
-func (s *Server) signJARMResponse(ctx context.Context, client storage.RegisteredClient, params map[string]string) (string, *Error) {
+// algorithm. It returns the key the response was signed with.
+func (s *Server) signJARMResponse(ctx context.Context, client storage.RegisteredClient, params map[string]string) (string, signedKey, *Error) {
 	alg, algErr := s.signingAlgorithm(jarmSigning, client)
 	if algErr != nil {
-		return "", algErr
+		return "", signedKey{}, algErr
 	}
 	signer, kid, err := s.newSigner(ctx, jarmSigning.purpose, alg)
 	if err != nil {
-		return "", newError(ErrorServerError, 500, "failed to sign authorization response", err)
+		return "", signedKey{}, newError(ErrorServerError, 500, "failed to sign authorization response", err)
 	}
 
 	jsonParams := make(map[string]json.RawMessage, len(params))
@@ -33,7 +33,7 @@ func (s *Server) signJARMResponse(ctx context.Context, client storage.Registered
 		}
 		encoded, err := json.Marshal(v)
 		if err != nil {
-			return "", newError(ErrorServerError, 500, "failed to sign authorization response", fmt.Errorf("marshal %q: %w", k, err))
+			return "", signedKey{}, newError(ErrorServerError, 500, "failed to sign authorization response", fmt.Errorf("marshal %q: %w", k, err))
 		}
 		jsonParams[k] = encoded
 	}
@@ -49,7 +49,7 @@ func (s *Server) signJARMResponse(ctx context.Context, client storage.Registered
 		Parameters: jsonParams,
 	})
 	if err != nil {
-		return "", newError(ErrorServerError, 500, "failed to sign authorization response", err)
+		return "", signedKey{}, newError(ErrorServerError, 500, "failed to sign authorization response", err)
 	}
-	return signed, nil
+	return signed, signedKey{algorithm: alg, keyID: kid}, nil
 }

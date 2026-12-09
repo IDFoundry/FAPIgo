@@ -580,6 +580,15 @@ spent and the client starts over, and the tokens minted for the failed
 response may already be in your stores but are never returned. Other
 events stay best-effort. See `FailClosedAuditSink`'s doc comment.
 
+An event also records the signatures behind it, so you can see which
+algorithm each client actually uses before you change its
+registration. `Algorithm` and `KeyID` are what the server signed for the
+client: the ID token of a token response, or the JARM response of a
+redirect. `ClientAlgorithm` and `ClientKeyID` are what the client
+authenticated with: its client assertion's `alg` and `kid` (or an
+attestation PoP's `alg`), on a successful request. Each is zero when
+the event has no such signature.
+
 (`fetcher` is a `*fapihttp.Client` — only needed if any client's keys
 are fetched live from a `jwks_uri` rather than supplied inline; pass
 `nil` if every client uses an inline `jwks`. Build one with

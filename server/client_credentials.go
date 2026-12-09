@@ -75,7 +75,7 @@ func (s *Server) RequestClientCredentialsToken(ctx context.Context, req ClientCr
 	// A FAPI 2.0 grant: the issuer is the only client assertion
 	// audience, even for a client also registered for CIBA (nil
 	// endpoints — see acceptableClientAssertionAudiences).
-	client, dpopProof, _, authErr := s.authenticateRequest(ctx, params, requestCredentials{
+	client, dpopProof, authn, authErr := s.authenticateRequest(ctx, params, requestCredentials{
 		PeerCertificate: req.PeerCertificate, DPoPProofs: req.DPoPProofs, ClientAttestations: req.ClientAttestations, ClientAttestationPoPs: req.ClientAttestationPoPs,
 	}, nil, nil)
 	if authErr != nil {
@@ -146,7 +146,7 @@ func (s *Server) RequestClientCredentialsToken(ctx context.Context, req ClientCr
 		return s.tokenFail(ctx, AuditEventRequestClientCredentialsToken, client.ID(), nonceErr)
 	}
 
-	if auditErr := s.auditRequired(ctx, AuditEventRequestClientCredentialsToken, client.ID(), AuditOutcomeSuccess, ""); auditErr != nil {
+	if auditErr := s.auditRequiredKeyed(ctx, AuditEventRequestClientCredentialsToken, client.ID(), AuditOutcomeSuccess, "", auditKeys{client: clientKey(authn)}); auditErr != nil {
 		return s.tokenFail(ctx, AuditEventRequestClientCredentialsToken, client.ID(), auditErr)
 	}
 	return result, nil

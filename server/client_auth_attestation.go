@@ -105,6 +105,7 @@ func (s *Server) authenticateClientViaAttestation(ctx context.Context, formClien
 		ClientID:    verifiedPoP.ClientID,
 		ExpiresAt:   verifiedAttestation.ExpiresAt,
 		InstanceKey: instanceKey,
+		Algorithm:   parsedPoP.Algorithm(),
 	}, nil
 }
 

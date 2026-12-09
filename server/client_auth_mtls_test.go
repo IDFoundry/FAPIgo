@@ -60,8 +60,8 @@ func newHarnessWithClientAuthSelfSignedTLS(t *testing.T) (harness, *x509.Certifi
 		Algorithms: server.AlgorithmPolicy{
 			ClientAssertion: server.AlgorithmSet{fapi.ES256},
 			RequestObject:   server.AlgorithmSet{fapi.ES256},
-			JARM:            fapi.ES256,
-			IDToken:         fapi.ES256,
+			JARM:            server.AlgorithmSet{fapi.ES256},
+			IDToken:         server.AlgorithmSet{fapi.ES256},
 		},
 		Limits: server.Limits{
 			PushedRequestLifetime:      90 * time.Second,
@@ -148,8 +148,8 @@ func newHarnessWithClientAuthTLSSubjectDNValue(t *testing.T, cert *x509.Certific
 		Algorithms: server.AlgorithmPolicy{
 			ClientAssertion: server.AlgorithmSet{fapi.ES256},
 			RequestObject:   server.AlgorithmSet{fapi.ES256},
-			JARM:            fapi.ES256,
-			IDToken:         fapi.ES256,
+			JARM:            server.AlgorithmSet{fapi.ES256},
+			IDToken:         server.AlgorithmSet{fapi.ES256},
 		},
 		Limits: server.Limits{
 			PushedRequestLifetime:      90 * time.Second,
@@ -237,8 +237,8 @@ func newHarnessWithClientAuthTLSSAN(t *testing.T, method storage.ClientAuthMetho
 		Algorithms: server.AlgorithmPolicy{
 			ClientAssertion: server.AlgorithmSet{fapi.ES256},
 			RequestObject:   server.AlgorithmSet{fapi.ES256},
-			JARM:            fapi.ES256,
-			IDToken:         fapi.ES256,
+			JARM:            server.AlgorithmSet{fapi.ES256},
+			IDToken:         server.AlgorithmSet{fapi.ES256},
 		},
 		Limits: server.Limits{
 			PushedRequestLifetime:      90 * time.Second,
@@ -631,8 +631,8 @@ func TestBeginBackchannelAuthenticationCertClientAuthReachesPeerCertificate(t *t
 		Algorithms: server.AlgorithmPolicy{
 			ClientAssertion:                  server.AlgorithmSet{fapi.ES256},
 			RequestObject:                    server.AlgorithmSet{fapi.ES256},
-			JARM:                             fapi.ES256,
-			IDToken:                          fapi.ES256,
+			JARM:                             server.AlgorithmSet{fapi.ES256},
+			IDToken:                          server.AlgorithmSet{fapi.ES256},
 			BackchannelAuthenticationRequest: server.AlgorithmSet{fapi.ES256},
 		},
 		Limits: server.Limits{
@@ -749,8 +749,8 @@ func newHarnessWithClientAuthMTLSAndDPoP(t *testing.T) (harness, *x509.Certifica
 		Algorithms: server.AlgorithmPolicy{
 			ClientAssertion: server.AlgorithmSet{fapi.ES256},
 			RequestObject:   server.AlgorithmSet{fapi.ES256},
-			JARM:            fapi.ES256,
-			IDToken:         fapi.ES256,
+			JARM:            server.AlgorithmSet{fapi.ES256},
+			IDToken:         server.AlgorithmSet{fapi.ES256},
 		},
 		Limits: server.Limits{
 			PushedRequestLifetime:      90 * time.Second,

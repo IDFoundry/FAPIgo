@@ -144,7 +144,9 @@ type BeginBackchannelAuthenticationRequest struct {
 // one — there is no plain-parameter path, unlike PAR), validates it
 // against the client's registration, and persists it for the
 // embedder's own out-of-band authentication component to later decide
-// via CompleteBackchannelAuthentication. With
+// via CompleteBackchannelAuthentication. A client that no algorithm can
+// be chosen for to sign its ID token (see AlgorithmPolicy.IDToken) is
+// refused with server_error, before its end user is asked anything. With
 // Dependencies.BackchannelInbox set, it refuses a request that would
 // leave its end user more pending requests than
 // Limits.MaxPendingBackchannelAuthenticationRequests allows, or more
@@ -195,6 +197,14 @@ func (s *Server) BeginBackchannelAuthentication(ctx context.Context, req BeginBa
 	validated, validateErr := s.validateBackchannelAuthenticationRequest(ctx, verified, client)
 	if validateErr != nil {
 		return s.backchannelBeginFail(ctx, client.ID(), validateErr), nil
+	}
+	// validateBackchannelAuthenticationParameters requires the openid
+	// scope, so the request leads to an ID token: a client that no
+	// algorithm can be chosen for is refused before its end user is asked
+	// anything. It's chosen again when the ID token is signed, as the
+	// client's registration may change in between.
+	if _, signingErr := s.signingAlgorithm(idTokenSigning, client); signingErr != nil {
+		return s.backchannelBeginFail(ctx, client.ID(), signingErr), nil
 	}
 
 	subjects, subjectErr := s.backchannelSubjects(ctx, client, validated.params)

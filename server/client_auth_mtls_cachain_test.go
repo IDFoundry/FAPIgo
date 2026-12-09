@@ -134,8 +134,8 @@ func newHarnessWithClientAuthTLSSubjectDNAndTrust(t *testing.T, expectedSubjectD
 		Algorithms: server.AlgorithmPolicy{
 			ClientAssertion: server.AlgorithmSet{fapi.ES256},
 			RequestObject:   server.AlgorithmSet{fapi.ES256},
-			JARM:            fapi.ES256,
-			IDToken:         fapi.ES256,
+			JARM:            server.AlgorithmSet{fapi.ES256},
+			IDToken:         server.AlgorithmSet{fapi.ES256},
 		},
 		Limits: server.Limits{
 			PushedRequestLifetime:      90 * time.Second,
@@ -220,8 +220,8 @@ func newHarnessWithClientAuthTLSSANAndCAs(t *testing.T, method storage.ClientAut
 		Algorithms: server.AlgorithmPolicy{
 			ClientAssertion: server.AlgorithmSet{fapi.ES256},
 			RequestObject:   server.AlgorithmSet{fapi.ES256},
-			JARM:            fapi.ES256,
-			IDToken:         fapi.ES256,
+			JARM:            server.AlgorithmSet{fapi.ES256},
+			IDToken:         server.AlgorithmSet{fapi.ES256},
 		},
 		Limits: server.Limits{
 			PushedRequestLifetime:      90 * time.Second,
@@ -385,8 +385,8 @@ func TestPushAuthorizationRequestSelfSignedTLSClientAuthUnaffectedByTrustedClien
 		Algorithms: server.AlgorithmPolicy{
 			ClientAssertion: server.AlgorithmSet{fapi.ES256},
 			RequestObject:   server.AlgorithmSet{fapi.ES256},
-			JARM:            fapi.ES256,
-			IDToken:         fapi.ES256,
+			JARM:            server.AlgorithmSet{fapi.ES256},
+			IDToken:         server.AlgorithmSet{fapi.ES256},
 		},
 		Limits: server.Limits{
 			PushedRequestLifetime:      90 * time.Second,

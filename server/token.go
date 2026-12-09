@@ -21,7 +21,6 @@ import (
 	"go.idfoundry.dev/fapigo/internal/pkce"
 	"go.idfoundry.dev/fapigo/internal/timeutil"
 	"go.idfoundry.dev/fapigo/internal/token"
-	"go.idfoundry.dev/fapigo/keys"
 	"go.idfoundry.dev/fapigo/storage"
 )
 
@@ -1010,8 +1009,16 @@ func withRequestedUserinfoClaims(names []string, values claimvalues.Acceptable, 
 // whose value repeats a member with differing copies, or as a case
 // variant, or whose name differs only in case from another claim's.
 // nonce is grant.Nonce for the first ID token issued
-// from an authorization code, "" otherwise.
+// from an authorization code, "" otherwise. The token is signed with the
+// algorithm chosen for client (signingAlgorithm), chosen afresh here
+// whatever was chosen when the grant was requested, as the client's
+// registration may have changed since; none to choose is server_error,
+// before anything else is resolved.
 func (s *Server) issueIDTokenForGrant(ctx context.Context, client storage.RegisteredClient, grant grantRecord, nonce, accessToken string) (string, *Error) {
+	alg, algErr := s.signingAlgorithm(idTokenSigning, client)
+	if algErr != nil {
+		return "", algErr
+	}
 	claims, err := s.withIdentityClaims(ctx, grant.Subject, grant.RequestedIDTokenClaims, grant.RequestedIDTokenClaimValues, grant.TokenClaims)
 	if err != nil {
 		return "", newError(ErrorServerError, 500, "failed to resolve identity claims", err)
@@ -1029,20 +1036,24 @@ func (s *Server) issueIDTokenForGrant(ctx context.Context, client storage.Regist
 	if size := claimsSize(claims); size > s.cfg.Limits.MaxIDTokenClaimsBytes {
 		return "", newError(ErrorServerError, 500, fmt.Sprintf("ID token claims total %d bytes, over limits.max_id_token_claims_bytes (%d)", size, s.cfg.Limits.MaxIDTokenClaimsBytes), nil)
 	}
-	idToken, err := s.issueIDToken(ctx, client, grant, claims, nonce, accessToken)
+	idToken, err := s.issueIDToken(ctx, client, alg, grant, claims, nonce, accessToken)
 	if err != nil {
 		return "", newError(ErrorServerError, 500, "failed to issue ID token", err)
 	}
 	return idToken, nil
 }
 
-func (s *Server) issueIDToken(ctx context.Context, client storage.RegisteredClient, grant grantRecord, claims map[string]json.RawMessage, nonce, accessToken string) (string, error) {
-	signer, kid, err := s.newSigner(ctx, keys.IDTokenSigning, s.cfg.Algorithms.IDToken)
+// issueIDToken signs an ID token for client under alg, the algorithm
+// chosen for it, and encrypts it when the client registered for that.
+// A key or signer failure is an error, never a retry under another
+// algorithm.
+func (s *Server) issueIDToken(ctx context.Context, client storage.RegisteredClient, alg fapi.SignatureAlgorithm, grant grantRecord, claims map[string]json.RawMessage, nonce, accessToken string) (string, error) {
+	signer, kid, err := s.newSigner(ctx, idTokenSigning.purpose, alg)
 	if err != nil {
 		return "", err
 	}
 	signedJWT, err := token.IssueIDToken(token.IDTokenParams{
-		Signer: signer, Algorithm: s.cfg.Algorithms.IDToken, KeyID: kid,
+		Signer: signer, Algorithm: alg, KeyID: kid,
 		Issuer: s.cfg.Issuer.String(), Subject: grant.clientSubject(), Audience: client.ID().String(),
 		Nonce: nonce, AuthTime: grant.AuthTime, ACR: grant.ACR, AMR: grant.AMR,
 		AccessToken: accessToken,

@@ -393,6 +393,25 @@ by `hmac_vectors.py` beside it). Sources: as above.
 Under `ProfileFAPISecurityWithMessageSigning`, `Algorithms.JARM` is
 required too.
 
+`Algorithms.IDToken`, `JARM` and `UserInfo` are sets: the algorithms the
+server may sign ID tokens, authorization responses and UserInfo
+responses with. Each client's are chosen from them by its own
+registration — `storage.RegisteredClientConfig.IDTokenSigningAlgorithm`,
+`AuthorizationResponseSigningAlgorithm` and `UserInfoSigningAlgorithm`
+(OpenID Connect's `id_token_signed_response_alg`, JARM's
+`authorization_signed_response_alg`, `userinfo_signed_response_alg`),
+which must be in the set. A client that names none gets the set's only
+entry, so with one algorithm each, as `RecommendedAlgorithms()` sets,
+nothing about a client needs saying. A server offering several refuses,
+with `server_error`, a client that named none, as it can't tell which
+the client accepts: register each client's choice before adding a second
+algorithm (`Server.CheckClientRegistration` reports a client that
+hasn't). There's never a fallback to another algorithm.
+`Dependencies.Keys` needs a key for every algorithm listed, which `New`
+checks, and `PublicJWKS` publishes them all:
+`keys.NewKeyManagerFromSigners` takes a `SignerSpec` per purpose and
+algorithm, while `keys/ephemeral` holds one algorithm's key per purpose.
+
 Most `Limits` fields are lifetimes and clock tolerances. Two are sizes:
 `Limits.MaxIDTokenClaimsBytes` (4096 in `RecommendedLimits()`) caps the
 total size of the non-standard claims in an ID token, so the server
@@ -2089,10 +2108,11 @@ if err != nil {
 metadata and checks them against your `Config`; `New` takes them
 explicitly instead. It also fills in `Algorithms.IDToken` when the
 authorization server advertises exactly one ID token signing algorithm
-(a FAPIgo server does); for one advertising several, set the one your
-client is registered for. `client.RecommendedLimits()` accepts ID tokens
-valid for up to an hour (`MaxIDTokenLifetime`): lower it to your
-provider's own lifetime if you know it.
+(a FAPIgo server does, unless its `Algorithms.IDToken` lists several);
+for one advertising several, set the one your client is registered for.
+`client.RecommendedLimits()` accepts ID tokens valid for up to an hour
+(`MaxIDTokenLifetime`): lower it to your provider's own lifetime if you
+know it.
 
 Under `AssuranceProduction`, `New` holds `Limits` to bounds
 `RecommendedLimits` meets — `MaxClockSkew` from 10 to 60 seconds,

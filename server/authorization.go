@@ -355,7 +355,7 @@ func (s *Server) BuildAuthorizationErrorRedirect(ctx context.Context, client sto
 	if httperror.IsErrorText(description) {
 		params["error_description"] = description
 	}
-	dest, buildErr := s.buildAuthorizationResponse(ctx, client.ID(), redirectURI, params)
+	dest, buildErr := s.buildAuthorizationResponse(ctx, client, redirectURI, params)
 	if buildErr != nil {
 		return fapi.URL{}, buildErr
 	}
@@ -368,19 +368,20 @@ func (s *Server) BuildAuthorizationErrorRedirect(ctx context.Context, client sto
 // the request was pushed — is still one of clientID's: a redirect URI
 // removed since, because its host changed hands say, must not receive
 // a code or an error. Either way the caller renders the failure
-// locally.
-func (s *Server) checkRedirectURIStillRegistered(ctx context.Context, clientID fapi.ClientID, redirectURI string) *Error {
+// locally. It returns the client's current registration, which the
+// response to that redirect URI is built for.
+func (s *Server) checkRedirectURIStillRegistered(ctx context.Context, clientID fapi.ClientID, redirectURI string) (storage.RegisteredClient, *Error) {
 	client, err := s.deps.Clients.ResolveClient(ctx, clientID)
 	if err != nil {
 		if storeUnavailable(ctx, err) {
-			return newError(ErrorServerError, 500, "failed to look up the client", err)
+			return storage.RegisteredClient{}, newError(ErrorServerError, 500, "failed to look up the client", err)
 		}
-		return newError(ErrorUnauthorizedClient, 400, "client is no longer registered", err)
+		return storage.RegisteredClient{}, newError(ErrorUnauthorizedClient, 400, "client is no longer registered", err)
 	}
 	if !client.HasRedirectURI(redirectURI) {
-		return newError(ErrorInvalidRequest, 400, "redirect_uri is no longer registered for this client", nil)
+		return storage.RegisteredClient{}, newError(ErrorInvalidRequest, 400, "redirect_uri is no longer registered for this client", nil)
 	}
-	return nil
+	return client, nil
 }
 
 // localDenial is DenyLocally's outcome: access_denied, rendered by the

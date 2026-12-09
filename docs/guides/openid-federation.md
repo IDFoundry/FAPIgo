@@ -58,7 +58,13 @@ requires once trust anchors are set: build it with `fapihttp.New` over
 `fapihttp.NewClient`'s client, since the Entity Identifiers it fetches
 come from Relying Parties. Under `AssuranceProduction` `New` refuses one
 that isn't `HardenedForProduction`. Statically registered clients
-always take priority.
+always take priority. An automatically registered Relying Party's ID
+tokens, JARM responses and UserInfo responses are signed with the
+server's one algorithm for each: with trust anchors set, `New` refuses
+an `Algorithms.IDToken`, `JARM` or `UserInfo` listing more than one,
+and a Relying Party whose metadata names another
+`id_token_signed_response_alg` or `userinfo_signed_response_alg`
+fails to register.
 
 What a client may do beyond the authorization code flow is your grant,
 never its own metadata's: `AllowedScopes`, `AuthorizationDetailsTypes`,

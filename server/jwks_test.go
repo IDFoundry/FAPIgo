@@ -45,8 +45,8 @@ func newServerWithKeyManager(t *testing.T, profile server.Profile, km keys.KeyMa
 		Algorithms: server.AlgorithmPolicy{
 			ClientAssertion: server.AlgorithmSet{fapi.ES256},
 			RequestObject:   server.AlgorithmSet{fapi.ES256},
-			JARM:            fapi.ES256,
-			IDToken:         fapi.ES256,
+			JARM:            server.AlgorithmSet{fapi.ES256},
+			IDToken:         server.AlgorithmSet{fapi.ES256},
 		},
 		Limits: server.Limits{
 			PushedRequestLifetime:      90 * time.Second,
@@ -288,7 +288,7 @@ func TestPublicJWKSIncludesUserInfoSigningKeyWhenConfigured(t *testing.T) {
 		keys.IDTokenSigning:     {key: generateKey(t), keyID: "id-key"},
 		keys.UserInfoSigning:    {key: generateKey(t), keyID: "userinfo-key"},
 	}}
-	srv := newServerWithKeyManagerAndUserInfo(t, server.ProfileFAPISecurity, km, fapi.ES256)
+	srv := newServerWithKeyManagerAndUserInfo(t, server.ProfileFAPISecurity, km, server.AlgorithmSet{fapi.ES256})
 
 	set, err := srv.PublicJWKS(context.Background())
 	if err != nil {
@@ -308,14 +308,14 @@ func TestPublicJWKSIncludesUserInfoSigningKeyWhenConfigured(t *testing.T) {
 
 // TestPublicJWKSOmitsUserInfoSigningKeyWhenNotConfigured is the negative
 // counterpart of TestPublicJWKSIncludesUserInfoSigningKeyWhenConfigured:
-// with Algorithms.UserInfo left zero, PublicJWKS must never resolve (or
+// with Algorithms.UserInfo left empty, PublicJWKS must never resolve (or
 // publish) a UserInfoSigning key at all.
 func TestPublicJWKSOmitsUserInfoSigningKeyWhenNotConfigured(t *testing.T) {
 	km := &multiKeyManager{byPurpose: map[keys.SigningPurpose]*fakeKeyManager{
 		keys.AccessTokenSigning: {key: generateKey(t), keyID: "access-key"},
 		keys.IDTokenSigning:     {key: generateKey(t), keyID: "id-key"},
 	}}
-	srv := newServerWithKeyManagerAndUserInfo(t, server.ProfileFAPISecurity, km, 0)
+	srv := newServerWithKeyManagerAndUserInfo(t, server.ProfileFAPISecurity, km, nil)
 
 	set, err := srv.PublicJWKS(context.Background())
 	if err != nil {
@@ -331,7 +331,7 @@ func TestPublicJWKSOmitsUserInfoSigningKeyWhenNotConfigured(t *testing.T) {
 // newServerWithKeyManagerAndUserInfo mirrors newServerWithKeyManager but
 // additionally sets Algorithms.UserInfo, for tests that need
 // PublicJWKS's UserInfoSigning branch active.
-func newServerWithKeyManagerAndUserInfo(t *testing.T, profile server.Profile, km keys.KeyManager, userInfo fapi.SignatureAlgorithm) *server.Server {
+func newServerWithKeyManagerAndUserInfo(t *testing.T, profile server.Profile, km keys.KeyManager, userInfo server.AlgorithmSet) *server.Server {
 	t.Helper()
 	clientKey := generateKey(t)
 	client, err := storage.NewRegisteredClient(storage.RegisteredClientConfig{
@@ -357,8 +357,8 @@ func newServerWithKeyManagerAndUserInfo(t *testing.T, profile server.Profile, km
 		Algorithms: server.AlgorithmPolicy{
 			ClientAssertion: server.AlgorithmSet{fapi.ES256},
 			RequestObject:   server.AlgorithmSet{fapi.ES256},
-			JARM:            fapi.ES256,
-			IDToken:         fapi.ES256,
+			JARM:            server.AlgorithmSet{fapi.ES256},
+			IDToken:         server.AlgorithmSet{fapi.ES256},
 			UserInfo:        userInfo,
 		},
 		Limits: server.Limits{
@@ -590,13 +590,15 @@ func TestNewChecksSigningKeysAtStartup(t *testing.T) {
 		"jarm under message signing": {
 			func(c *server.Config, d *server.Dependencies) {
 				c.Profile = server.ProfileFAPISecurityWithMessageSigning
-				c.Algorithms.JARM = fapi.PS256
+				c.Algorithms.JARM = server.AlgorithmSet{fapi.PS256}
 				c.Limits.JARMResponseLifetime = time.Minute
 			},
 			"keys has no usable jarm_signing key for PS256",
 		},
 		"userinfo signing": {
-			func(c *server.Config, d *server.Dependencies) { c.Algorithms.UserInfo = fapi.EdDSA },
+			func(c *server.Config, d *server.Dependencies) {
+				c.Algorithms.UserInfo = server.AlgorithmSet{fapi.EdDSA}
+			},
 			"keys has no usable userinfo_signing key for EdDSA",
 		},
 	} {

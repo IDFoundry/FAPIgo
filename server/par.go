@@ -245,7 +245,11 @@ func (r PushAuthorizationResult) WriteJSON(w http.ResponseWriter) {
 // PushAuthorizationRequest authenticates the client, verifies either its
 // signed request object or its plain authorization parameters (per
 // Config.Profile), validates them against the client's registration, and
-// stores them for later retrieval at the authorization endpoint.
+// stores them for later retrieval at the authorization endpoint. A
+// client that no algorithm can be chosen for to sign the authorization
+// response or the ID token the request leads to (see
+// AlgorithmPolicy.IDToken) is refused with server_error, before its end
+// user is asked anything.
 func (s *Server) PushAuthorizationRequest(ctx context.Context, req PushAuthorizationRequest) (PushAuthorizationResult, error) {
 	formParams, formResources := s.takeResourceParameters(req.HTTP.Parameters)
 	params, err := formParametersToMap(formParams)
@@ -280,6 +284,9 @@ func (s *Server) PushAuthorizationRequest(ctx context.Context, req PushAuthoriza
 	validated, resources, validateErr := s.validateAuthorizationRequest(ctx, authParams, requestedResources, client)
 	if validateErr != nil {
 		return s.parFail(ctx, client.ID(), validateErr)
+	}
+	if signingErr := s.checkPARSigningAlgorithms(client, validated); signingErr != nil {
+		return s.parFail(ctx, client.ID(), signingErr)
 	}
 
 	requiredSubject, subjectErr := s.requiredSubject(ctx, validated, client.ID())

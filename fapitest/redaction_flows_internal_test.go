@@ -750,7 +750,7 @@ func newCIBAServer(t *testing.T, f *cibaFlow, issuer fapi.URL, endpoints server.
 		Subjects: server.PublicSubjects(), Issuer: issuer, Endpoints: endpoints, Profile: server.ProfileFAPISecurity,
 		Algorithms: server.AlgorithmPolicy{
 			ClientAssertion: server.AlgorithmSet{fapi.ES256}, RequestObject: server.AlgorithmSet{fapi.ES256},
-			JARM: fapi.ES256, IDToken: fapi.ES256, BackchannelAuthenticationRequest: server.AlgorithmSet{fapi.ES256},
+			JARM: server.AlgorithmSet{fapi.ES256}, IDToken: server.AlgorithmSet{fapi.ES256}, BackchannelAuthenticationRequest: server.AlgorithmSet{fapi.ES256},
 		},
 		Limits: limits, Assurance: server.AssuranceDevelopment,
 	}, server.Dependencies{

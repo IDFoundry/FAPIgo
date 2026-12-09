@@ -750,7 +750,7 @@ func TestSignUserInfoResponseRefusesInternalSubForPairwiseClient(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			h := newHarness(t, server.ProfileFAPISecurity, true)
-			h.cfg.Algorithms.UserInfo = fapi.ES256
+			h.cfg.Algorithms.UserInfo = server.AlgorithmSet{fapi.ES256}
 			h = withPairwise(t, h, pairwiseClient(false), tc.deriver)
 			client, err := h.clients.ResolveClient(context.Background(), testClientID)
 			if err != nil {
@@ -883,7 +883,7 @@ func TestResolveClientSubjectRefusesEmptyAndInvalidInput(t *testing.T) {
 // refused outright rather than signed for.
 func TestSignUserInfoResponseChecksPairwiseSubShape(t *testing.T) {
 	h := newHarness(t, server.ProfileFAPISecurity, true)
-	h.cfg.Algorithms.UserInfo = fapi.ES256
+	h.cfg.Algorithms.UserInfo = server.AlgorithmSet{fapi.ES256}
 	h = withPairwise(t, h, pairwiseClient(false), hmacDeriver(t))
 	client, err := h.clients.ResolveClient(context.Background(), testClientID)
 	if err != nil {
@@ -939,7 +939,7 @@ func TestPairwiseExplicitSectorMatchesDerived(t *testing.T) {
 // refused.
 func TestSignUserInfoResponseWithAnEmptyPrefix(t *testing.T) {
 	h := newHarness(t, server.ProfileFAPISecurity, true)
-	h.cfg.Algorithms.UserInfo = fapi.ES256
+	h.cfg.Algorithms.UserInfo = server.AlgorithmSet{fapi.ES256}
 	h = withPairwise(t, h, pairwiseClient(false), newMappingDeriver())
 	h.cfg.Subjects.Prefix = mustPrefix(t, "")
 	srv, err := server.New(h.cfg, h.deps)
@@ -968,7 +968,7 @@ func TestSignUserInfoResponseWithAnEmptyPrefix(t *testing.T) {
 // response for that grant still carries it.
 func TestSignUserInfoResponseAfterASectorChange(t *testing.T) {
 	h := newHarness(t, server.ProfileFAPISecurity, true)
-	h.cfg.Algorithms.UserInfo = fapi.ES256
+	h.cfg.Algorithms.UserInfo = server.AlgorithmSet{fapi.ES256}
 	h = withPairwise(t, h, pairwiseClient(false), reversiblePairwise(t))
 	before := clientSubjectOf(t, h, "user-1")
 	moved := pairwiseClient(false)

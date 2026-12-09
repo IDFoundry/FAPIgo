@@ -92,38 +92,79 @@ func (s ContentEncryptionAlgorithmSet) Strings() []string { return algorithmSetS
 // configured algorithm. A client registered with an algorithm outside
 // these sets is rejected even though its own registration is
 // internally consistent — this is the operator's override, not the
-// client's.
+// client's. That holds for what this server signs for a client too
+// (JARM, IDToken, UserInfo): each set is what it may sign with, and a
+// client's own choice must be in it.
 type AlgorithmPolicy struct {
 	ClientAssertion AlgorithmSet
 	RequestObject   AlgorithmSet
 
-	// JARM is the single algorithm this server signs authorization
-	// responses with. Required (and validated) only when Profile is
-	// ProfileFAPISecurityWithMessageSigning.
-	JARM fapi.SignatureAlgorithm
+	// JARM is the set of algorithms this server may sign authorization
+	// responses with, each client's chosen from it as IDToken describes,
+	// by its storage.RegisteredClientConfig.AuthorizationResponseSigningAlgorithm.
+	// Required (and validated) only when Profile is
+	// ProfileFAPISecurityWithMessageSigning, the only profile whose
+	// authorization responses are signed.
+	JARM AlgorithmSet
 
-	// IDToken is the single algorithm this server signs ID tokens with.
-	// Required unless Config.OAuthOnly is true, in which case this
-	// server never issues an ID token at all and this field is ignored.
-	IDToken fapi.SignatureAlgorithm
+	// IDToken is the set of algorithms this server may sign ID tokens
+	// with, in the order discovery lists them
+	// (id_token_signing_alg_values_supported).
+	// Required unless Config.OAuthOnly is true, in which case this server
+	// never issues an ID token at all and this field is ignored.
+	//
+	// Each client's ID tokens are signed with one algorithm from it,
+	// chosen by its storage.RegisteredClientConfig.IDTokenSigningAlgorithm
+	// (OpenID Connect Dynamic Client Registration 1.0 §2's
+	// id_token_signed_response_alg):
+	//
+	//  1. a client that chose an algorithm gets it, which must be in this
+	//     set;
+	//  2. a client that chose none gets the set's only entry, which is
+	//     how a server with one algorithm treats every client;
+	//  3. a client that chose none, while the set holds more than one,
+	//     gets none: it must choose, since the server can't tell which it
+	//     accepts.
+	//
+	// When no algorithm can be chosen, the request fails with
+	// server_error — at the pushed authorization request or CIBA
+	// backchannel authentication request, before the end user is asked
+	// anything, and again wherever an ID token is issued, since the
+	// client's registration may have changed in between. Never another
+	// algorithm in its place: a client gets its ID tokens signed the way
+	// it registered for, or not at all. Offering a second algorithm to a
+	// server with clients already registered therefore needs each of
+	// them to choose one first (Server.CheckClientRegistration reports
+	// one that hasn't). Dependencies.Keys needs a key for every
+	// algorithm here (New checks each), and PublicJWKS publishes them
+	// all: keys.NewKeyManagerFromSigners takes a SignerSpec per purpose
+	// and algorithm, while keys/ephemeral holds one algorithm's key per
+	// purpose. No algorithm may be listed twice.
+	IDToken AlgorithmSet
 
 	// IDTokenEncryptionKeyManagement/IDTokenEncryptionContentEncryption
 	// are the server-wide allow-lists for encrypted ID tokens (OIDC Core
 	// §2) — like ClientAssertion/RequestObject, a per-client choice
-	// checked against this operator-controlled set, not a single
-	// server-wide algorithm the way JARM/IDToken are. Both empty (the
-	// default) means this server never encrypts ID tokens, regardless
-	// of what any individual RegisteredClient's own fields say.
+	// checked against this operator-controlled set. Unlike JARM/IDToken/
+	// UserInfo, a client that chose no algorithm here isn't given the
+	// set's only entry: it gets its ID tokens unencrypted. Both empty
+	// (the default) means this server never encrypts ID tokens,
+	// regardless of what any individual RegisteredClient's own fields
+	// say.
 	IDTokenEncryptionKeyManagement     KeyManagementAlgorithmSet
 	IDTokenEncryptionContentEncryption ContentEncryptionAlgorithmSet
 
-	// UserInfo is the single algorithm this server signs UserInfo
+	// UserInfo is the set of algorithms this server may sign UserInfo
 	// responses with (OIDC Core §5.3.2), for an embedder's own UserInfo
-	// handler to request via SignUserInfoResponse. Zero (the default)
-	// means this server never signs UserInfo responses — most
-	// deployments return plain JSON instead, the same "opt-in, no
-	// implicit default" precedent already used for ID token encryption.
-	UserInfo fapi.SignatureAlgorithm
+	// handler to request via SignUserInfoResponse, each client's chosen
+	// from it as IDToken describes, by its
+	// storage.RegisteredClientConfig.UserInfoSigningAlgorithm — chosen
+	// only when SignUserInfoResponse is called, since no earlier request
+	// knows whether the handler will sign. Empty (the default) means this
+	// server never signs UserInfo responses — most deployments return
+	// plain JSON instead, the same "opt-in, no implicit default"
+	// precedent already used for ID token encryption.
+	UserInfo AlgorithmSet
 
 	// UserInfoEncryptionKeyManagement/UserInfoEncryptionContentEncryption
 	// are the server-wide allow-lists for encrypted UserInfo responses,

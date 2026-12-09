@@ -68,6 +68,75 @@ and return the purpose's one key.
 naming an algorithm the purpose has no signer for now fails, as `Sign`
 already did.
 
+### AlgorithmPolicy.IDToken, JARM and UserInfo are sets, chosen from per client (server, storage)
+
+**Affects:** a server configuration that sets `Config.Algorithms.IDToken`,
+`JARM` or `UserInfo` itself rather than taking them from
+`server.RecommendedAlgorithms()`, and code that reads one of them as a
+single algorithm.
+
+**Why:** the server signed every client's ID tokens, JARM responses and
+UserInfo responses with one algorithm each, so a client registered for
+another (OpenID Connect's `id_token_signed_response_alg`, JARM's
+`authorization_signed_response_alg`, `userinfo_signed_response_alg`)
+couldn't be served, and a deployment couldn't move its clients to a new
+algorithm one at a time. Each client's registration can now name its
+own (`storage.RegisteredClientConfig.IDTokenSigningAlgorithm`,
+`AuthorizationResponseSigningAlgorithm` and `UserInfoSigningAlgorithm`),
+and the three `AlgorithmPolicy` fields are the sets the server chooses
+from.
+
+**What to change:** make each a set:
+
+```go
+// Before
+cfg.Algorithms.IDToken = fapi.ES256
+cfg.Algorithms.JARM = fapi.ES256
+cfg.Algorithms.UserInfo = fapi.ES256 // or left zero: no signed UserInfo
+
+// After
+cfg.Algorithms.IDToken = server.AlgorithmSet{fapi.ES256}
+cfg.Algorithms.JARM = server.AlgorithmSet{fapi.ES256}
+cfg.Algorithms.UserInfo = server.AlgorithmSet{fapi.ES256} // or left empty
+```
+
+Where you passed one of them on as a single algorithm — to
+`server.NewJWTAccessTokens`, a key manager's configuration or
+`federation.AutomaticRegistrationConfig` — pass its one entry instead.
+`New` refuses a set listing an algorithm twice.
+
+A server with one algorithm in each set behaves as before: every client
+is signed for with it, whether its registration names that algorithm or
+none, and discovery lists it alone. Offering a second algorithm changes
+that, so first set every client's own choice, then add the algorithm:
+with several in a set, a client that chose none can't be served, since
+the server can't tell which it accepts. Its pushed authorization
+requests and CIBA requests are then refused with `server_error`, before
+any end user is asked, and so is each ID token, JARM response or UserInfo
+response signed for it; a client whose chosen algorithm isn't in the set
+fails the same way. Neither ever falls back to another algorithm.
+`Server.CheckClientRegistration` reports both cases: run it over your
+clients before changing a set.
+
+`Dependencies.Keys` needs a key for every algorithm in each set: `New`
+resolves and test-signs each, failing at startup for one it can't, and
+`PublicJWKS` publishes them all. `keys.NewKeyManagerFromSigners` takes
+a `SignerSpec` per purpose and algorithm; `keys/ephemeral`, for
+development, holds one algorithm's key per purpose. An
+`id_token_hint` is accepted signed with any algorithm in
+`Algorithms.IDToken`, whichever its client chose since.
+
+With automatic registration enabled (`AutomaticRegistration.TrustAnchors`
+set), `New` refuses, for now, an `IDToken` or `UserInfo` set holding
+more than one algorithm, and a `JARM` one under
+`ProfileFAPISecurityWithMessageSigning`: an automatically registered
+Relying Party is held to the server's one algorithm for each, as before.
+
+`sqlstore` doesn't store the three new client fields yet:
+`sqlstore.MarshalClientConfig` leaves them out, so a client its
+`ClientRepository` returns has chosen no algorithm. Keep one algorithm
+in each set while your clients are kept there.
+
 ## v0.91.0
 
 ### The module path is now go.idfoundry.dev/fapigo (every package, and sqlstore)

@@ -186,7 +186,7 @@ func (w *World) newBank(rps ...*relyingParty) (*bank, error) {
 	}
 
 	algs := server.RecommendedAlgorithms()
-	algs.UserInfo = fapi.ES256
+	algs.UserInfo = server.AlgorithmSet{fapi.ES256}
 	algs.IDTokenEncryptionKeyManagement = server.KeyManagementAlgorithmSet{fapi.RSAOAEP256}
 	algs.IDTokenEncryptionContentEncryption = server.ContentEncryptionAlgorithmSet{fapi.A256GCM}
 	algs.UserInfoEncryptionKeyManagement = server.KeyManagementAlgorithmSet{fapi.ECDHESA256KW}

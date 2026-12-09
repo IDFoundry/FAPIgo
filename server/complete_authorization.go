@@ -136,19 +136,20 @@ func (s *Server) CompleteAuthorization(ctx context.Context, req CompleteAuthoriz
 	if result, ok := req.Result.(denyLocallyResult); ok {
 		return s.completeLocalFail(ctx, completed.ClientID, localDenial(result.reason)), nil
 	}
-	if registrationErr := s.checkRedirectURIStillRegistered(ctx, completed.ClientID, redirectURI); registrationErr != nil {
+	client, registrationErr := s.checkRedirectURIStillRegistered(ctx, completed.ClientID, redirectURI)
+	if registrationErr != nil {
 		return s.completeLocalFail(ctx, completed.ClientID, registrationErr), nil
 	}
 
 	switch result := req.Result.(type) {
 	case authorizeResult:
-		return s.completeAuthorize(ctx, completed.ClientID, request, redirectURI, state, result)
+		return s.completeAuthorize(ctx, client, request, redirectURI, state, result)
 	case denyResult:
-		return s.completeErrorRedirect(ctx, completed.ClientID, redirectURI, state, "access_denied", result.reason, AuditOutcomeFailure)
+		return s.completeErrorRedirect(ctx, client, redirectURI, state, "access_denied", result.reason, AuditOutcomeFailure)
 	case authenticationFailedResult:
-		return s.completeErrorRedirect(ctx, completed.ClientID, redirectURI, state, "login_required", result.reason, AuditOutcomeFailure)
+		return s.completeErrorRedirect(ctx, client, redirectURI, state, "login_required", result.reason, AuditOutcomeFailure)
 	case interactionNeededResult:
-		return s.completeInteractionNeeded(ctx, completed.ClientID, request, redirectURI, state, result)
+		return s.completeInteractionNeeded(ctx, client, request, redirectURI, state, result)
 	default:
 		return s.completeLocalFail(ctx, completed.ClientID, newError(ErrorServerError, 500, "unrecognized interaction result", nil)), nil
 	}
@@ -161,7 +162,8 @@ func (s *Server) CompleteAuthorization(ctx context.Context, req CompleteAuthoriz
 // locally with server_error: nothing the end user did justifies sending
 // the browser to the client's redirect URI, which may be any page the
 // client chose.
-func (s *Server) completeInteractionNeeded(ctx context.Context, clientID fapi.ClientID, request requestRecord, redirectURI, state string, result interactionNeededResult) (AuthorizationResult, error) {
+func (s *Server) completeInteractionNeeded(ctx context.Context, client storage.RegisteredClient, request requestRecord, redirectURI, state string, result interactionNeededResult) (AuthorizationResult, error) {
+	clientID := client.ID()
 	code := result.need.errorCode()
 	if code == "" {
 		return s.completeLocalFail(ctx, clientID, newError(ErrorServerError, 500, "unrecognized interaction need", nil)), nil
@@ -169,17 +171,18 @@ func (s *Server) completeInteractionNeeded(ctx context.Context, clientID fapi.Cl
 	if prompt, err := requestedPrompt(request.Parameters); err != nil || !prompt.Has(PromptNone) {
 		return s.completeLocalFail(ctx, clientID, newError(ErrorServerError, 500, "InteractionNeeded answers only a request with prompt=none", err)), nil
 	}
-	return s.completeErrorRedirect(ctx, clientID, redirectURI, state, code, result.reason, AuditOutcomeFailure)
+	return s.completeErrorRedirect(ctx, client, redirectURI, state, code, result.reason, AuditOutcomeFailure)
 }
 
-func (s *Server) completeAuthorize(ctx context.Context, clientID fapi.ClientID, request requestRecord, redirectURI, state string, result authorizeResult) (AuthorizationResult, error) {
+func (s *Server) completeAuthorize(ctx context.Context, client storage.RegisteredClient, request requestRecord, redirectURI, state string, result authorizeResult) (AuthorizationResult, error) {
+	clientID := client.ID()
 	clientSub, sector, authorizeErr := s.checkAuthorizeResult(ctx, clientID, result)
 	if authorizeErr != nil {
 		return s.completeLocalFail(ctx, clientID, authorizeErr), nil
 	}
 
 	if problem := s.loginRequiredProblem(request, result.auth, clientSub); problem != "" {
-		return s.completeErrorRedirect(ctx, clientID, redirectURI, state, "login_required", problem, AuditOutcomeFailure)
+		return s.completeErrorRedirect(ctx, client, redirectURI, state, "login_required", problem, AuditOutcomeFailure)
 	}
 
 	approved, approvedErr := s.checkApprovedGrant(request, result.grant)
@@ -252,7 +255,7 @@ func (s *Server) completeAuthorize(ctx context.Context, clientID fapi.ClientID, 
 		return s.completeLocalFail(ctx, clientID, newError(ErrorServerError, 500, "failed to persist authorization code", err)), nil
 	}
 
-	destination, buildErr := s.buildAuthorizationResponse(ctx, clientID, redirectURI, map[string]string{
+	destination, buildErr := s.buildAuthorizationResponse(ctx, client, redirectURI, map[string]string{
 		"code": code, "state": state,
 	})
 	if buildErr != nil {
@@ -347,7 +350,8 @@ func (s *Server) checkApprovedGrant(request requestRecord, grant GrantedAuthoriz
 	}, nil
 }
 
-func (s *Server) completeErrorRedirect(ctx context.Context, clientID fapi.ClientID, redirectURI, state, errorCode, description string, outcome AuditOutcome) (AuthorizationResult, error) {
+func (s *Server) completeErrorRedirect(ctx context.Context, client storage.RegisteredClient, redirectURI, state, errorCode, description string, outcome AuditOutcome) (AuthorizationResult, error) {
+	clientID := client.ID()
 	params := map[string]string{"error": errorCode, "state": state}
 	// description may be the application's own reason (Deny,
 	// AuthenticationFailed, InteractionNeeded): one outside RFC 6749
@@ -356,7 +360,7 @@ func (s *Server) completeErrorRedirect(ctx context.Context, clientID fapi.Client
 	if httperror.IsErrorText(description) {
 		params["error_description"] = description
 	}
-	destination, buildErr := s.buildAuthorizationResponse(ctx, clientID, redirectURI, params)
+	destination, buildErr := s.buildAuthorizationResponse(ctx, client, redirectURI, params)
 	if buildErr != nil {
 		return s.completeLocalFail(ctx, clientID, buildErr), nil
 	}
@@ -364,13 +368,15 @@ func (s *Server) completeErrorRedirect(ctx context.Context, clientID fapi.Client
 	return AuthorizationRedirect{destination: fapi.NewSecret(destination.String())}, nil
 }
 
-// buildAuthorizationResponse assembles the final redirect target: a
-// signed JARM "response" parameter under
-// ProfileFAPISecurityWithMessageSigning, or plain query parameters
-// otherwise. The plain path adds an "iss" parameter identifying this
-// server (RFC 9207), so a client can detect a response mixed up between
-// two authorization servers; a JARM response doesn't need one, since its
-// own "iss" claim already serves that purpose.
+// buildAuthorizationResponse assembles the final redirect target for
+// client: a signed JARM "response" parameter under
+// ProfileFAPISecurityWithMessageSigning (signJARMResponse, which fails
+// with server_error when no algorithm can be chosen for the client), or
+// plain query parameters otherwise. The plain path adds an "iss"
+// parameter identifying this server (RFC 9207), so a client can detect
+// a response mixed up between two authorization servers; a JARM
+// response doesn't need one, since its own "iss" claim already serves
+// that purpose.
 //
 // The response parameters are added after the redirect URI's own query,
 // which is kept byte for byte: RFC 6749 §3.1.2 says it "MUST be retained
@@ -378,7 +384,7 @@ func (s *Server) completeErrorRedirect(ctx context.Context, clientID fapi.Client
 // it would reorder it and drop or rewrite what url.ParseQuery can't
 // represent. storage.NewRegisteredClient refuses a redirect URI whose
 // query already names a response parameter, so none is sent twice.
-func (s *Server) buildAuthorizationResponse(ctx context.Context, clientID fapi.ClientID, redirectURI string, params map[string]string) (fapi.URL, *Error) {
+func (s *Server) buildAuthorizationResponse(ctx context.Context, client storage.RegisteredClient, redirectURI string, params map[string]string) (fapi.URL, *Error) {
 	base, err := url.Parse(redirectURI)
 	if err != nil {
 		return fapi.URL{}, newError(ErrorServerError, 500, "stored redirect_uri is malformed", err)
@@ -386,9 +392,9 @@ func (s *Server) buildAuthorizationResponse(ctx context.Context, clientID fapi.C
 
 	response := url.Values{}
 	if s.cfg.Profile == ProfileFAPISecurityWithMessageSigning {
-		responseJWT, err := s.signJARMResponse(ctx, clientID, params)
-		if err != nil {
-			return fapi.URL{}, newError(ErrorServerError, 500, "failed to sign authorization response", err)
+		responseJWT, signErr := s.signJARMResponse(ctx, client, params)
+		if signErr != nil {
+			return fapi.URL{}, signErr
 		}
 		response.Set("response", responseJWT)
 	} else {

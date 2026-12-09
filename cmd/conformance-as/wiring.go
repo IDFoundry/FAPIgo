@@ -150,20 +150,33 @@ func newServerMux(resolved ResolvedConfig, allowLoopbackHTTP, dpopNonceChallenge
 		mtlsUserinfoURL = &u
 	}
 
+	// server.RecommendedAlgorithms() (config.go) gives ID tokens and
+	// JARM one algorithm each, ES256 — a single-entry set, which every
+	// client is signed for without choosing one
+	// (server.AlgorithmPolicy.IDToken) — and ephemeral.NewKeyManager
+	// holds one key per purpose, under one algorithm.
+	idTokenAlgorithm, err := onlyAlgorithm("id_token", resolved.Algorithms.IDToken)
+	if err != nil {
+		return nil, err
+	}
 	purposes := map[keys.SigningPurpose]fapi.SignatureAlgorithm{
 		// No Algorithms.AccessToken anymore — access-token signing is
 		// JWTAccessTokens' own concern (see below), not Config's.
 		// Reuses the same recommended value as IDToken (both ES256,
 		// per server.RecommendedAlgorithms()) to keep PR #47's "one
 		// official value, no override" intent intact.
-		keys.AccessTokenSigning: resolved.Algorithms.IDToken,
-		keys.IDTokenSigning:     resolved.Algorithms.IDToken,
+		keys.AccessTokenSigning: idTokenAlgorithm,
+		keys.IDTokenSigning:     idTokenAlgorithm,
 	}
 	if resolved.Profile == server.ProfileFAPISecurityWithMessageSigning {
-		purposes[keys.JARMSigning] = resolved.Algorithms.JARM
+		jarmAlgorithm, err := onlyAlgorithm("jarm", resolved.Algorithms.JARM)
+		if err != nil {
+			return nil, err
+		}
+		purposes[keys.JARMSigning] = jarmAlgorithm
 	}
 	if userinfoSigning {
-		purposes[keys.UserInfoSigning] = resolved.Algorithms.IDToken
+		purposes[keys.UserInfoSigning] = idTokenAlgorithm
 	}
 	if resolved.Federation != nil {
 		purposes[keys.FederationEntitySigning] = federationSigningAlgorithm
@@ -200,7 +213,7 @@ func newServerMux(resolved ResolvedConfig, allowLoopbackHTTP, dpopNonceChallenge
 	// the same "one official value, no override" precedent as
 	// AccessTokenSigning above.
 	if userinfoSigning {
-		algorithms.UserInfo = resolved.Algorithms.IDToken
+		algorithms.UserInfo = server.AlgorithmSet{idTokenAlgorithm}
 	}
 	limits := resolved.Limits
 	// Off by default (main.go's -ciba flag): CIBA isn't part of the
@@ -289,8 +302,8 @@ func newServerMux(resolved ResolvedConfig, allowLoopbackHTTP, dpopNonceChallenge
 			AllowedScopes:             resolved.Federation.AllowedScopes,
 			MaxCacheAge:               federationMaxCacheAge,
 			ClientAssertionAlgorithms: srvCfg.Algorithms.ClientAssertion,
-			IDTokenSigningAlgorithm:   srvCfg.Algorithms.IDToken,
-			UserInfoSigningAlgorithm:  srvCfg.Algorithms.UserInfo,
+			IDTokenSigningAlgorithm:   idTokenAlgorithm,
+			UserInfoSigningAlgorithm:  userInfoAlgorithm(srvCfg.Algorithms),
 		}
 		if !federationTrustAnchorAdmin {
 			srvCfg.AutomaticRegistration = server.AutomaticRegistrationConfig{
@@ -339,7 +352,7 @@ func newServerMux(resolved ResolvedConfig, allowLoopbackHTTP, dpopNonceChallenge
 	var srvAccessTokens server.AccessTokenIssuer
 	switch resolved.AccessTokenFormat {
 	case AccessTokenFormatJWT:
-		jwtIssuer, err := server.NewJWTAccessTokens(keyManager, resolved.Algorithms.IDToken)
+		jwtIssuer, err := server.NewJWTAccessTokens(keyManager, idTokenAlgorithm)
 		if err != nil {
 			return nil, err
 		}
@@ -520,4 +533,26 @@ func protectedResourceURLs(userinfoURL, accountsURL fapi.URL, mtlsUserinfoURL *f
 		return nil, err
 	}
 	return append(urls, *mtlsUserinfoURL, aliasAccounts), nil
+}
+
+// onlyAlgorithm is set's one algorithm, refusing a set with none or
+// several: this binary signs each purpose under one algorithm, which
+// ephemeral.NewKeyManager and federation.AutomaticRegistrationConfig
+// each take as a single value. name is the set's AlgorithmPolicy field,
+// for the error.
+func onlyAlgorithm(name string, set server.AlgorithmSet) (fapi.SignatureAlgorithm, error) {
+	if len(set) != 1 {
+		return 0, fmt.Errorf("algorithms.%s must hold exactly one algorithm, not %d", name, len(set))
+	}
+	return set[0], nil
+}
+
+// userInfoAlgorithm is the one algorithm algorithms.UserInfo holds when
+// -userinfo-signing is set, zero otherwise (this server then signs no
+// UserInfo responses).
+func userInfoAlgorithm(algorithms server.AlgorithmPolicy) fapi.SignatureAlgorithm {
+	if len(algorithms.UserInfo) == 0 {
+		return 0
+	}
+	return algorithms.UserInfo[0]
 }

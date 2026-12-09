@@ -760,3 +760,63 @@ func TestRegisteredClientAllowedScopesLength(t *testing.T) {
 		})
 	}
 }
+
+// TestNewRegisteredClientResponseSigningAlgorithms: each of the three
+// response signing algorithms a client may choose is kept as given, zero
+// (none chosen) included, and one that isn't a valid algorithm is
+// refused, naming which.
+func TestNewRegisteredClientResponseSigningAlgorithms(t *testing.T) {
+	base := func() RegisteredClientConfig {
+		return RegisteredClientConfig{
+			ID: "client-123", RedirectURIs: []fapi.RegisteredRedirectURI{"https://rp.example/callback"},
+			ClientAssertionAlgorithm: fapi.ES256,
+		}
+	}
+	fields := []struct {
+		name     string
+		set      func(*RegisteredClientConfig, fapi.SignatureAlgorithm)
+		accessor func(RegisteredClient) fapi.SignatureAlgorithm
+		refusal  string
+	}{
+		{
+			name:     "IDTokenSigningAlgorithm",
+			set:      func(c *RegisteredClientConfig, a fapi.SignatureAlgorithm) { c.IDTokenSigningAlgorithm = a },
+			accessor: RegisteredClient.IDTokenSigningAlgorithm,
+			refusal:  "ID token signing algorithm",
+		},
+		{
+			name: "AuthorizationResponseSigningAlgorithm",
+			set: func(c *RegisteredClientConfig, a fapi.SignatureAlgorithm) {
+				c.AuthorizationResponseSigningAlgorithm = a
+			},
+			accessor: RegisteredClient.AuthorizationResponseSigningAlgorithm,
+			refusal:  "authorization response signing algorithm",
+		},
+		{
+			name:     "UserInfoSigningAlgorithm",
+			set:      func(c *RegisteredClientConfig, a fapi.SignatureAlgorithm) { c.UserInfoSigningAlgorithm = a },
+			accessor: RegisteredClient.UserInfoSigningAlgorithm,
+			refusal:  "UserInfo signing algorithm",
+		},
+	}
+	for _, field := range fields {
+		t.Run(field.name, func(t *testing.T) {
+			for _, alg := range []fapi.SignatureAlgorithm{0, fapi.ES256, fapi.PS256, fapi.EdDSA} {
+				cfg := base()
+				field.set(&cfg, alg)
+				c, err := NewRegisteredClient(cfg)
+				if err != nil {
+					t.Fatalf("NewRegisteredClient(%v) = %v", alg, err)
+				}
+				if got := field.accessor(c); got != alg {
+					t.Errorf("%s() = %v, want %v", field.name, got, alg)
+				}
+			}
+			cfg := base()
+			field.set(&cfg, fapi.SignatureAlgorithm(99))
+			if _, err := NewRegisteredClient(cfg); err == nil || !strings.Contains(err.Error(), "invalid "+field.refusal) {
+				t.Fatalf("NewRegisteredClient(invalid %s) = %v, want an error naming the %s", field.name, err, field.refusal)
+			}
+		})
+	}
+}

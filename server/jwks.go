@@ -99,18 +99,20 @@ func checkEmbeddedJWTAccessTokens(issuer AccessTokenIssuer) error {
 }
 
 // PublicJWKS returns this server's current public keys: the union (one
-// key published for several purposes appears once, and a kid naming
-// two different keys is an error) of whatever key manager(s) are active for every
-// signing purpose Config/Dependencies declares in use — ID token
+// key published for several purposes appears once, and a kid naming two
+// different keys is an error) of whatever key manager(s) are active for
+// every signing purpose Config/Dependencies declares in use — ID token
 // (unless Config.OAuthOnly is set — this server never signs one),
 // (under ProfileFAPISecurityWithMessageSigning) JARM, and (when
 // Config.Algorithms.UserInfo is set) UserInfo signing, all from
-// Dependencies.Keys, plus an access-token signing key from
-// Dependencies.AccessTokens if it signs its tokens (JWTAccessTokens, or
-// an AccessTokenKeyPublisher). Publishing the result at
-// Config.Endpoints.JWKS is what lets clients verify a JARM response,
-// ID token or signed UserInfo response, and what lets a JWT-verifying
-// resource server verify an access token.
+// Dependencies.Keys, each under every algorithm in its
+// Config.Algorithms set (a client's responses may be signed with any of
+// them, so a client verifying one finds its key here), plus an
+// access-token signing key from Dependencies.AccessTokens if it signs
+// its tokens (JWTAccessTokens, or an AccessTokenKeyPublisher).
+// Publishing the result at Config.Endpoints.JWKS is what lets clients
+// verify a JARM response, ID token or signed UserInfo response, and
+// what lets a JWT-verifying resource server verify an access token.
 //
 // A manager implementing keys.RotatingKeyManager can publish more than
 // one key for a purpose — normally still one, but two during a
@@ -135,20 +137,30 @@ type namedSigningKeyUse struct {
 }
 
 // publishedSigningKeys lists the signing keys PublicJWKS publishes —
-// every purpose Config/Dependencies declares in use; see PublicJWKS.
+// every purpose Config/Dependencies declares in use, one entry for each
+// algorithm in its set; see PublicJWKS.
 func (s *Server) publishedSigningKeys() []namedSigningKeyUse {
 	var active []namedSigningKeyUse
 	if !s.cfg.OAuthOnly {
-		active = append(active, namedSigningKeyUse{keys.SigningKeyUse{Manager: s.deps.Keys, Purpose: keys.IDTokenSigning, Algorithm: s.cfg.Algorithms.IDToken}, "keys"})
+		active = s.appendResponseSigningKeys(active, idTokenSigning)
 	}
 	if s.cfg.Profile == ProfileFAPISecurityWithMessageSigning {
-		active = append(active, namedSigningKeyUse{keys.SigningKeyUse{Manager: s.deps.Keys, Purpose: keys.JARMSigning, Algorithm: s.cfg.Algorithms.JARM}, "keys"})
+		active = s.appendResponseSigningKeys(active, jarmSigning)
 	}
-	if s.cfg.Algorithms.UserInfo != 0 {
-		active = append(active, namedSigningKeyUse{keys.SigningKeyUse{Manager: s.deps.Keys, Purpose: keys.UserInfoSigning, Algorithm: s.cfg.Algorithms.UserInfo}, "keys"})
-	}
+	// Empty when this server signs no UserInfo responses.
+	active = s.appendResponseSigningKeys(active, userInfoSigning)
 	if use, ok := accessTokenSigningKeys(s.deps.AccessTokens); ok {
 		active = append(active, namedSigningKeyUse{use, "access_tokens keys"})
+	}
+	return active
+}
+
+// appendResponseSigningKeys appends to active a Dependencies.Keys key
+// use for kind's purpose under each algorithm in its Config.Algorithms
+// set, in order.
+func (s *Server) appendResponseSigningKeys(active []namedSigningKeyUse, kind responseSigning) []namedSigningKeyUse {
+	for _, alg := range kind.serverSet(s.cfg.Algorithms) {
+		active = append(active, namedSigningKeyUse{keys.SigningKeyUse{Manager: s.deps.Keys, Purpose: kind.purpose, Algorithm: alg}, "keys"})
 	}
 	return active
 }

@@ -100,8 +100,8 @@ func newHarnessWithBackchannelOptions(t *testing.T, backchannel storage.Backchan
 		Algorithms: server.AlgorithmPolicy{
 			ClientAssertion:                  server.AlgorithmSet{fapi.ES256},
 			RequestObject:                    server.AlgorithmSet{fapi.ES256},
-			JARM:                             fapi.ES256,
-			IDToken:                          fapi.ES256,
+			JARM:                             server.AlgorithmSet{fapi.ES256},
+			IDToken:                          server.AlgorithmSet{fapi.ES256},
 			BackchannelAuthenticationRequest: server.AlgorithmSet{fapi.ES256},
 		},
 		Limits: server.Limits{
@@ -301,8 +301,8 @@ func newHarnessWithBackchannelMTLSConfig(t *testing.T, mutate func(*server.Confi
 		Algorithms: server.AlgorithmPolicy{
 			ClientAssertion:                  server.AlgorithmSet{fapi.ES256},
 			RequestObject:                    server.AlgorithmSet{fapi.ES256},
-			JARM:                             fapi.ES256,
-			IDToken:                          fapi.ES256,
+			JARM:                             server.AlgorithmSet{fapi.ES256},
+			IDToken:                          server.AlgorithmSet{fapi.ES256},
 			BackchannelAuthenticationRequest: server.AlgorithmSet{fapi.ES256},
 		},
 		Limits: server.Limits{
@@ -467,8 +467,8 @@ func newHarnessWithBackchannelPing(t *testing.T) (harness, *memstore.Backchannel
 		Algorithms: server.AlgorithmPolicy{
 			ClientAssertion:                  server.AlgorithmSet{fapi.ES256},
 			RequestObject:                    server.AlgorithmSet{fapi.ES256},
-			JARM:                             fapi.ES256,
-			IDToken:                          fapi.ES256,
+			JARM:                             server.AlgorithmSet{fapi.ES256},
+			IDToken:                          server.AlgorithmSet{fapi.ES256},
 			BackchannelAuthenticationRequest: server.AlgorithmSet{fapi.ES256},
 		},
 		Limits: server.Limits{

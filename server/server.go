@@ -3,6 +3,7 @@ package server
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	fapi "go.idfoundry.dev/fapigo"
@@ -40,12 +41,13 @@ type Server struct {
 // serves requests, changes nothing it does.
 //
 // New also resolves every signing key the server will use from its
-// KeyManager(s) — ID token, JARM, UserInfo, access token and federation
-// signing, as configured — and builds its published JWK Set once, so a
-// missing purpose, a key that doesn't suit the configured algorithm, an
-// empty kid or a kid naming two keys fails here rather than at the first
-// request. A KeyManager backed by a remote KMS is asked over the
-// network: New allows that 10 seconds.
+// KeyManager(s) — ID token, JARM and UserInfo signing under every
+// algorithm in their sets, access token and federation signing, as
+// configured — and builds its published JWK Set once, so a missing
+// purpose or algorithm, a key that doesn't suit the configured
+// algorithm, an empty kid or a kid naming two keys fails here rather
+// than at the first request. A KeyManager backed by a remote KMS is
+// asked over the network: New allows that 10 seconds.
 func New(cfg Config, deps Dependencies) (*Server, error) {
 	// Copied before anything reads it, so what's validated is what's kept.
 	cfg = cfg.clone()
@@ -134,7 +136,7 @@ func withAutomaticRegistration(cfg Config, deps Dependencies) (Dependencies, err
 		OnResolutionFailure:          cfg.AutomaticRegistration.OnResolutionFailure,
 		ClientAssertionAlgorithms:    cfg.Algorithms.ClientAssertion,
 		IDTokenSigningAlgorithm:      automaticIDTokenAlgorithm(cfg),
-		UserInfoSigningAlgorithm:     cfg.Algorithms.UserInfo,
+		UserInfoSigningAlgorithm:     onlyAlgorithm(cfg.Algorithms.UserInfo),
 		SubjectTypes:                 automaticSubjectTypes,
 		DefaultSubjectType:           automaticDefaultSubjectType,
 	}, deps.Clock)
@@ -224,8 +226,13 @@ func validateAlgorithms(cfg Config) error {
 	if err := validateAlgorithmSet("request_object", cfg.Algorithms.RequestObject); err != nil {
 		return err
 	}
-	if !cfg.OAuthOnly && !cfg.Algorithms.IDToken.IsValid() {
-		return fmt.Errorf("server: config: algorithms.id_token is required unless oauth_only is set")
+	if !cfg.OAuthOnly {
+		if len(cfg.Algorithms.IDToken) == 0 {
+			return fmt.Errorf("server: config: algorithms.id_token is required unless oauth_only is set")
+		}
+		if err := validateSigningAlgorithmSet("id_token", cfg.Algorithms.IDToken); err != nil {
+			return err
+		}
 	}
 	if err := validateEncryptionAlgorithmPair(
 		"id_token_encryption_key_management", cfg.Algorithms.IDTokenEncryptionKeyManagement,
@@ -233,8 +240,11 @@ func validateAlgorithms(cfg Config) error {
 	); err != nil {
 		return err
 	}
-	if cfg.Algorithms.UserInfo != 0 && !cfg.Algorithms.UserInfo.IsValid() {
-		return fmt.Errorf("server: config: algorithms.user_info contains an invalid algorithm")
+	// Empty means this server never signs UserInfo responses.
+	if len(cfg.Algorithms.UserInfo) > 0 {
+		if err := validateSigningAlgorithmSet("user_info", cfg.Algorithms.UserInfo); err != nil {
+			return err
+		}
 	}
 	for _, a := range cfg.Algorithms.DPoPProof {
 		if !a.IsValid() {
@@ -253,7 +263,9 @@ func validateAlgorithms(cfg Config) error {
 // required, non-empty algorithm list (unlike
 // BackchannelAuthenticationRequest/ClientAttestation/
 // ClientAttestationPoP, whose own empty-set error additionally names
-// the condition that made them required, so those stay inline).
+// the condition that made them required, so those stay inline), and,
+// through validateSigningAlgorithmSet, by IDToken/JARM/UserInfo once
+// each is known to be required.
 func validateAlgorithmSet(fieldName string, algs AlgorithmSet) error {
 	if len(algs) == 0 {
 		return fmt.Errorf("server: config: algorithms.%s must not be empty", fieldName)
@@ -261,6 +273,26 @@ func validateAlgorithmSet(fieldName string, algs AlgorithmSet) error {
 	for _, a := range algs {
 		if !a.IsValid() {
 			return fmt.Errorf("server: config: algorithms.%s contains an invalid algorithm", fieldName)
+		}
+	}
+	return nil
+}
+
+// validateSigningAlgorithmSet checks one of the sets this server signs
+// a client's responses from (IDToken, JARM, UserInfo) — non-empty,
+// which each caller has already required in its own words, and every
+// element valid, as validateAlgorithmSet checks — and that no algorithm
+// is listed twice: a client that chose none is given the set's only
+// entry (see AlgorithmPolicy.IDToken), so how many entries the set has
+// decides how such a client is treated, and a repeated one would turn
+// one algorithm into two.
+func validateSigningAlgorithmSet(fieldName string, algs AlgorithmSet) error {
+	if err := validateAlgorithmSet(fieldName, algs); err != nil {
+		return err
+	}
+	for i, a := range algs {
+		if slices.Contains(algs[:i], a) {
+			return fmt.Errorf("server: config: algorithms.%s lists %v more than once", fieldName, a)
 		}
 	}
 	return nil
@@ -631,8 +663,11 @@ func validateMessageSigningProfile(cfg Config) error {
 	if cfg.Profile != ProfileFAPISecurityWithMessageSigning {
 		return nil
 	}
-	if !cfg.Algorithms.JARM.IsValid() {
+	if len(cfg.Algorithms.JARM) == 0 {
 		return fmt.Errorf("server: config: algorithms.jarm is required under ProfileFAPISecurityWithMessageSigning")
+	}
+	if err := validateSigningAlgorithmSet("jarm", cfg.Algorithms.JARM); err != nil {
+		return err
 	}
 	if cfg.Limits.JARMResponseLifetime <= 0 {
 		return fmt.Errorf("server: config: limits.jarm_response_lifetime must be positive under ProfileFAPISecurityWithMessageSigning")
@@ -680,6 +715,33 @@ func validateAutomaticRegistration(cfg Config) error {
 	}
 	if cfg.AutomaticRegistration.MaxCacheAge <= 0 {
 		return fmt.Errorf("server: config: automatic_registration.max_cache_age must be positive when automatic_registration.trust_anchors is set")
+	}
+	return validateAutomaticRegistrationAlgorithms(cfg)
+}
+
+// validateAutomaticRegistrationAlgorithms refuses, with automatic
+// registration enabled, more than one algorithm for any purpose this
+// server signs a client's responses for: federation.AutomaticRegistrationConfig
+// holds a Relying Party's id_token_signed_response_alg and
+// userinfo_signed_response_alg to one algorithm each, and an
+// automatically registered client chooses none, so with several in a
+// set it would be given no algorithm at all (see AlgorithmPolicy.IDToken)
+// and every such request refused. The JARM set is held to one too,
+// under ProfileFAPISecurityWithMessageSigning, for the same reason.
+func validateAutomaticRegistrationAlgorithms(cfg Config) error {
+	sets := []struct {
+		name string
+		set  AlgorithmSet
+		used bool
+	}{
+		{"id_token", cfg.Algorithms.IDToken, !cfg.OAuthOnly},
+		{"jarm", cfg.Algorithms.JARM, cfg.Profile == ProfileFAPISecurityWithMessageSigning},
+		{"user_info", cfg.Algorithms.UserInfo, true},
+	}
+	for _, s := range sets {
+		if s.used && len(s.set) > 1 {
+			return fmt.Errorf("server: config: algorithms.%s lists %d algorithms, but automatic registration takes one per purpose for now: list one when automatic_registration.trust_anchors is set", s.name, len(s.set))
+		}
 	}
 	return nil
 }
@@ -998,9 +1060,21 @@ func declinedRevocation(revocation RevocationSink) bool {
 // automaticIDTokenAlgorithm is the algorithm automatic registration
 // holds a Relying Party's id_token_signed_response_alg to: the one this
 // server signs ID tokens with, or zero (unchecked) when it issues none.
+// validateAutomaticRegistration has refused an Algorithms.IDToken with
+// more than one.
 func automaticIDTokenAlgorithm(cfg Config) fapi.SignatureAlgorithm {
 	if cfg.OAuthOnly {
 		return 0
 	}
-	return cfg.Algorithms.IDToken
+	return onlyAlgorithm(cfg.Algorithms.IDToken)
+}
+
+// onlyAlgorithm is set's one algorithm, or zero for an empty set — for
+// automatic registration, which takes one algorithm per purpose (see
+// validateAutomaticRegistration).
+func onlyAlgorithm(set AlgorithmSet) fapi.SignatureAlgorithm {
+	if len(set) == 0 {
+		return 0
+	}
+	return set[0]
 }

@@ -226,6 +226,10 @@ type RegisteredClient struct {
 	authorizationDetailsTypes        map[string]struct{}
 	allowedResources                 map[string]struct{}
 
+	idTokenSigningAlgorithm               fapi.SignatureAlgorithm
+	authorizationResponseSigningAlgorithm fapi.SignatureAlgorithm
+	userInfoSigningAlgorithm              fapi.SignatureAlgorithm
+
 	idTokenEncryptionKeyManagement     fapi.KeyManagementAlgorithm
 	idTokenEncryptionContentEncryption fapi.ContentEncryptionAlgorithm
 
@@ -408,6 +412,44 @@ type RegisteredClientConfig struct {
 	// SenderConstrainMTLS. Every existing client config that never sets
 	// this field keeps using DPoP, unchanged.
 	SenderConstrain SenderConstrain
+
+	// IDTokenSigningAlgorithm is the algorithm this client's ID tokens
+	// are signed with: its id_token_signed_response_alg (OpenID Connect
+	// Dynamic Client Registration 1.0 §2). Zero means the client chose
+	// none, and the server signs with the one algorithm in
+	// server.Config.Algorithms.IDToken — and issues this client no ID
+	// token while that set holds more than one, since it can't tell which
+	// the client accepts (that registration's own RS256 default doesn't
+	// apply: FAPI 2.0 doesn't permit RS256, and this module doesn't
+	// implement it). Like the encryption fields below, it's checked
+	// against the server's set where it's used, not here: an algorithm
+	// outside the set makes every request needing an ID token for this
+	// client fail with server_error, never fall back to another
+	// algorithm (server.Server.CheckClientRegistration reports it
+	// beforehand).
+	IDTokenSigningAlgorithm fapi.SignatureAlgorithm
+
+	// AuthorizationResponseSigningAlgorithm is the algorithm this
+	// client's JARM authorization responses are signed with: its
+	// authorization_signed_response_alg (JWT Secured Authorization
+	// Response Mode for OAuth 2.0 (JARM) §3), chosen from
+	// server.Config.Algorithms.JARM exactly as IDTokenSigningAlgorithm is
+	// from Algorithms.IDToken — zero takes the set's only entry, and
+	// JARM's own RS256 default doesn't apply either. Only a server under
+	// server.ProfileFAPISecurityWithMessageSigning signs authorization
+	// responses at all.
+	AuthorizationResponseSigningAlgorithm fapi.SignatureAlgorithm
+
+	// UserInfoSigningAlgorithm is the algorithm this client's signed
+	// UserInfo responses are signed with: its userinfo_signed_response_alg
+	// (OpenID Connect Dynamic Client Registration 1.0 §2), chosen from
+	// server.Config.Algorithms.UserInfo by
+	// server.Server.SignUserInfoResponse exactly as
+	// IDTokenSigningAlgorithm is from Algorithms.IDToken. Whether a
+	// UserInfo response is signed at all is the embedder's UserInfo
+	// handler's decision; that registration's own default, when the
+	// client names no algorithm, is a plain JSON response.
+	UserInfoSigningAlgorithm fapi.SignatureAlgorithm
 
 	// IDTokenEncryptionKeyManagement/IDTokenEncryptionContentEncryption,
 	// if set (together — both zero, or both set), mean every ID token
@@ -668,6 +710,9 @@ func NewRegisteredClient(cfg RegisteredClientConfig) (RegisteredClient, error) {
 	if err := validateRequestAndDeliveryFields(cfg); err != nil {
 		return RegisteredClient{}, err
 	}
+	if err := validateResponseSigningFields(cfg); err != nil {
+		return RegisteredClient{}, err
+	}
 	if err := validateIDTokenEncryptionFields(cfg); err != nil {
 		return RegisteredClient{}, err
 	}
@@ -716,6 +761,9 @@ func NewRegisteredClient(cfg RegisteredClientConfig) (RegisteredClient, error) {
 		allowedScopesLength:                       joinedLength(scopes),
 		authorizationDetailsTypes:                 rarTypes,
 		allowedResources:                          resources,
+		idTokenSigningAlgorithm:                   cfg.IDTokenSigningAlgorithm,
+		authorizationResponseSigningAlgorithm:     cfg.AuthorizationResponseSigningAlgorithm,
+		userInfoSigningAlgorithm:                  cfg.UserInfoSigningAlgorithm,
 		idTokenEncryptionKeyManagement:            cfg.IDTokenEncryptionKeyManagement,
 		idTokenEncryptionContentEncryption:        cfg.IDTokenEncryptionContentEncryption,
 		userInfoEncryptionKeyManagement:           cfg.UserInfoEncryptionKeyManagement,
@@ -892,6 +940,24 @@ func validateBackchannelTokenDeliveryMode(cfg RegisteredClientConfig) error {
 		}
 	default:
 		return fmt.Errorf("storage: client %q has an invalid backchannel token delivery mode", cfg.ID)
+	}
+	return nil
+}
+
+// validateResponseSigningFields checks that IDTokenSigningAlgorithm,
+// AuthorizationResponseSigningAlgorithm and UserInfoSigningAlgorithm are
+// each unset or valid — split out of NewRegisteredClient for the same
+// reason validateClientAuthMethodFields is. Whether the server signs
+// with one is the server's own check, where it's used.
+func validateResponseSigningFields(cfg RegisteredClientConfig) error {
+	if cfg.IDTokenSigningAlgorithm != 0 && !cfg.IDTokenSigningAlgorithm.IsValid() {
+		return fmt.Errorf("storage: client %q has an invalid ID token signing algorithm", cfg.ID)
+	}
+	if cfg.AuthorizationResponseSigningAlgorithm != 0 && !cfg.AuthorizationResponseSigningAlgorithm.IsValid() {
+		return fmt.Errorf("storage: client %q has an invalid authorization response signing algorithm", cfg.ID)
+	}
+	if cfg.UserInfoSigningAlgorithm != 0 && !cfg.UserInfoSigningAlgorithm.IsValid() {
+		return fmt.Errorf("storage: client %q has an invalid UserInfo signing algorithm", cfg.ID)
 	}
 	return nil
 }
@@ -1251,6 +1317,28 @@ func (c RegisteredClient) ExpectedAttesterIssuer() string {
 // Attestation JWTs must be signed with under ClientAuthMethodAttestation.
 func (c RegisteredClient) ClientAttestationAlgorithm() fapi.SignatureAlgorithm {
 	return c.clientAttestationAlgorithm
+}
+
+// IDTokenSigningAlgorithm returns the algorithm this client's ID tokens
+// are signed with, zero when it chose none — see
+// RegisteredClientConfig.IDTokenSigningAlgorithm.
+func (c RegisteredClient) IDTokenSigningAlgorithm() fapi.SignatureAlgorithm {
+	return c.idTokenSigningAlgorithm
+}
+
+// AuthorizationResponseSigningAlgorithm returns the algorithm this
+// client's JARM authorization responses are signed with, zero when it
+// chose none — see
+// RegisteredClientConfig.AuthorizationResponseSigningAlgorithm.
+func (c RegisteredClient) AuthorizationResponseSigningAlgorithm() fapi.SignatureAlgorithm {
+	return c.authorizationResponseSigningAlgorithm
+}
+
+// UserInfoSigningAlgorithm returns the algorithm this client's signed
+// UserInfo responses are signed with, zero when it chose none — see
+// RegisteredClientConfig.UserInfoSigningAlgorithm.
+func (c RegisteredClient) UserInfoSigningAlgorithm() fapi.SignatureAlgorithm {
+	return c.userInfoSigningAlgorithm
 }
 
 // IDTokenEncryption returns the algorithms this client's ID tokens must

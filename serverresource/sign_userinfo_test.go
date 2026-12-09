@@ -82,7 +82,7 @@ func userInfoServer(t *testing.T) (*server.Server, storage.ClientRepository) {
 	cfg.Profile = server.ProfileFAPISecurity
 	cfg.Algorithms = server.AlgorithmPolicy{
 		ClientAssertion: server.AlgorithmSet{fapi.ES256}, RequestObject: server.AlgorithmSet{fapi.ES256},
-		JARM: fapi.ES256, IDToken: fapi.ES256, UserInfo: fapi.ES256,
+		JARM: server.AlgorithmSet{fapi.ES256}, IDToken: server.AlgorithmSet{fapi.ES256}, UserInfo: server.AlgorithmSet{fapi.ES256},
 	}
 	cfg.Limits = server.Limits{
 		PushedRequestLifetime: 90 * time.Second, MaxClientAssertionLifetime: time.Minute,

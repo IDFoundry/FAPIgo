@@ -355,6 +355,12 @@ Where FAPIgo departs from a specification on purpose:
 - FAPI-CIBA §7.10 allows only PS256 and ES256. FAPIgo also allows EdDSA
   for CIBA, since FAPI 2.0 permits it and FAPI-CIBA (Implementer's Draft
   1) predates FAPI 2.0.
+- FAPI 2.0 Security Profile §5.4.1 lists PS256, ES256 and EdDSA. FAPIgo
+  also implements ES384 and ES512 (RFC 7518 §3.4), but a role accepts
+  them only with its config's `ExtensionAlgorithms` set, and then only
+  where an allow-list, or a client's registration, names them. The
+  switch is off by default, the presets never set it, and no default
+  allow-list includes either algorithm.
 - A client attestation's `iat` is optional, for compatibility with draft
   07 of OAuth 2.0 Attestation-Based Client Authentication.
 - A `claims` request parameter member spelled in another case than its

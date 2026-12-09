@@ -4,6 +4,8 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
+	"encoding/base64"
+	"strings"
 	"testing"
 
 	fapi "go.idfoundry.dev/fapigo"
@@ -29,6 +31,24 @@ func FuzzParseCompact(f *testing.F) {
 	}
 
 	f.Add(valid)
+	extensionKeys := map[fapi.SignatureAlgorithm]*ecdsa.PrivateKey{}
+	for _, alg := range []fapi.SignatureAlgorithm{fapi.ES384, fapi.ES512} {
+		p, _ := ecdsaParamsFor(alg)
+		key, err := ecdsa.GenerateKey(p.curve, rand.Reader)
+		if err != nil {
+			f.Fatalf("generate %v key: %v", alg, err)
+		}
+		extensionKeys[alg] = key
+		token, err := Sign(key, Header{Algorithm: alg, Type: "test+jwt"}, []byte(`{"hello":"world"}`))
+		if err != nil {
+			f.Fatalf("sign %v: %v", alg, err)
+		}
+		f.Add(token)
+		// The signature one octet short of its 96 or 132: refused.
+		dot := strings.LastIndex(token, ".")
+		sig, _ := base64.RawURLEncoding.DecodeString(token[dot+1:])
+		f.Add(token[:dot+1] + base64.RawURLEncoding.EncodeToString(sig[1:]))
+	}
 	f.Add("")
 	f.Add(".")
 	f.Add("..")
@@ -48,5 +68,8 @@ func FuzzParseCompact(f *testing.F) {
 			return
 		}
 		_ = compact.Verify(&priv.PublicKey, fapi.ES256)
+		for alg, key := range extensionKeys {
+			_ = compact.Verify(&key.PublicKey, alg)
+		}
 	})
 }

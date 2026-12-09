@@ -511,6 +511,14 @@ type Config struct {
 	Algorithms Algorithms
 	Limits     Limits
 
+	// ExtensionAlgorithms permits signature algorithms outside FAPI 2.0
+	// Security Profile §5.4.1 (ES384, ES512; see
+	// fapi.SignatureAlgorithm.InFAPIProfile) wherever this config names
+	// an algorithm: what this client signs with, and what it accepts
+	// from the authorization server. False (the default) keeps the
+	// standard profile: New refuses any such algorithm, in any field.
+	ExtensionAlgorithms bool
+
 	// Assurance selects how strictly New checks Dependencies and this
 	// Config — see AssuranceLevel. Required: New refuses the zero value.
 	Assurance AssuranceLevel

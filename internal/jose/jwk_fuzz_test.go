@@ -6,6 +6,9 @@ import (
 	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/rsa"
+	"encoding/base64"
+	"encoding/json"
+	"strings"
 	"testing"
 
 	fapi "go.idfoundry.dev/fapigo"
@@ -61,6 +64,12 @@ func FuzzParseJWK(f *testing.F) {
 	f.Add(ecData)
 	f.Add(rsaData)
 	f.Add(edData)
+	for _, alg := range []fapi.SignatureAlgorithm{fapi.ES384, fapi.ES512} {
+		f.Add(extensionJWKSeed(f, alg))
+	}
+	// A P-521 coordinate one octet short of the curve's 66: RFC 7518
+	// §6.2.1.2 requires the full width, so it must be refused.
+	f.Add([]byte(`{"kty":"EC","crv":"P-521","x":"` + strings.Repeat("A", 87) + `","y":"` + strings.Repeat("A", 88) + `"}`))
 	f.Add([]byte(`{}`))
 	f.Add([]byte(`not json`))
 	f.Add([]byte(`{"kty":"EC","crv":"P-256","x":"","y":""}`))
@@ -71,8 +80,32 @@ func FuzzParseJWK(f *testing.F) {
 	f.Add([]byte(`{"kty":"RSA","n":"AQAB","e":"AQAB","d":"AQAB"}`))
 
 	f.Fuzz(func(t *testing.T, data []byte) {
-		for _, alg := range []fapi.SignatureAlgorithm{fapi.ES256, fapi.PS256, fapi.EdDSA, fapi.Ed25519} {
+		for _, alg := range []fapi.SignatureAlgorithm{fapi.ES256, fapi.PS256, fapi.EdDSA, fapi.Ed25519, fapi.ES384, fapi.ES512} {
 			_, _ = ParseJWK(data, alg)
 		}
 	})
+}
+
+// extensionJWKSeed is a fresh key for alg (ES384 or ES512) as a JWK with
+// no "alg", so a JWK Set infers it from the curve.
+func extensionJWKSeed(f *testing.F, alg fapi.SignatureAlgorithm) []byte {
+	f.Helper()
+	p, _ := ecdsaParamsFor(alg)
+	key, err := ecdsa.GenerateKey(p.curve, rand.Reader)
+	if err != nil {
+		f.Fatalf("generate %v key: %v", alg, err)
+	}
+	jwk, err := NewJWK(&key.PublicKey, alg)
+	if err != nil {
+		f.Fatalf("NewJWK(%v): %v", alg, err)
+	}
+	data, err := json.Marshal(map[string]string{
+		"kty": "EC", "crv": p.curve.Params().Name,
+		"x": base64.RawURLEncoding.EncodeToString(key.X.FillBytes(make([]byte, p.coordSize))),
+		"y": base64.RawURLEncoding.EncodeToString(key.Y.FillBytes(make([]byte, p.coordSize))),
+	})
+	if err != nil || jwk.PublicKey() == nil {
+		f.Fatalf("marshal %v jwk: %v", alg, err)
+	}
+	return data
 }

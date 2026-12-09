@@ -10,8 +10,9 @@ each exchange used. It doesn't model migration stages, deadlines or exceptions. 
 changes to client records and configuration that you make, in an order this guide
 describes.
 
-Everything here stays within FAPI 2.0: PS256, ES256 and EdDSA (FAPI 2.0 Security Profile
-§5.4.1), and the RFC 9864 name Ed25519 for that same EdDSA variant.
+Recipes 1 to 5 stay within FAPI 2.0: PS256, ES256 and EdDSA (FAPI 2.0 Security Profile
+§5.4.1), and the RFC 9864 name Ed25519 for that same EdDSA variant. ES384 and ES512 go
+beyond it, behind a switch (see the last section).
 
 ## Where each algorithm is decided
 
@@ -182,6 +183,29 @@ tlsConfig := &tls.Config{
 Both lists are explicit, so `GODEBUG=tlsmlkem=0` and `tlssecpmlkem=0` don't remove the
 groups. Those settings only change Go's default list.
 
+## Beyond FAPI 2.0: ES384 and ES512
+
+FAPIgo also implements ES384 (P-384, SHA-384) and ES512 (P-521, SHA-512). FAPI 2.0 doesn't
+list them, so each role accepts them only with its config's `ExtensionAlgorithms` set:
+
+```go
+serverCfg.ExtensionAlgorithms = true     // serverresource.NewVerifier copies it
+clientCfg.ExtensionAlgorithms = true     // a relying party
+resourceCfg.ExtensionAlgorithms = true   // a resource server built without serverresource
+federationCfg.ExtensionAlgorithms = true // a federation.Resolver of your own
+```
+
+With the switch off, `New` refuses ES384 or ES512 in any field of that config, naming the
+field. With it on, nothing changes until an algorithm is listed: an ES384 client still needs
+ES384 in the server's set and in its own record, the way recipe 3 moves a client between
+PS256 and ES256. No default allow-list (DPoP proofs, federation statements) includes either
+algorithm, and the presets never set the switch.
+
+A P-384 or P-521 key in a JWK Set is only a candidate: no verifier tries it unless its
+allow-list names the algorithm. Verification is slower than ES256's: about 1 ms for ES384
+and 3 ms for ES512, against 0.1 ms. So list them where a client needs them, rather than in
+the DPoP or federation allow-lists, which are checked far more often.
+
 ## Watching a migration: audit events
 
 Every `server.AuditEvent` records the signatures behind it:
@@ -238,3 +262,6 @@ The recipes and the failure table run as tests:
   `hybrid_key_exchange_test.go` in `fapihttp`.
 - **The failure table:** the tests above, and `server/client_store_outage_test.go` for an
   unavailable client store.
+- **Beyond FAPI 2.0:** `fapitest/extension_algorithms_test.go` (a full flow under ES384 and
+  under ES512), and `extension_algorithms_test.go` in `server`, `client`, `resource`,
+  `federation`, `keys` and `internal/jose`.

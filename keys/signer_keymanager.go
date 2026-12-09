@@ -253,15 +253,26 @@ type custodyKeyManager struct {
 // KeyCustody implements KeyCustodyAssurance.
 func (m custodyKeyManager) KeyCustody() KeyCustody { return m.custody }
 
+// ecdsaAlgorithms are the ECDSA algorithms a SignerSpec may name: each
+// one's curve, and the hash its digest is made with.
+var ecdsaAlgorithms = map[fapi.SignatureAlgorithm]struct {
+	curve elliptic.Curve
+	hash  crypto.Hash
+}{
+	fapi.ES256: {elliptic.P256(), crypto.SHA256},
+	fapi.ES384: {elliptic.P384(), crypto.SHA384},
+	fapi.ES512: {elliptic.P521(), crypto.SHA512},
+}
+
 func validatePublicKeyForAlgorithm(public crypto.PublicKey, algorithm fapi.SignatureAlgorithm) error {
 	switch algorithm {
-	case fapi.ES256:
+	case fapi.ES256, fapi.ES384, fapi.ES512:
 		pub, ok := public.(*ecdsa.PublicKey)
 		if !ok {
-			return fmt.Errorf("ES256 requires an *ecdsa.PublicKey, got %T", public)
+			return fmt.Errorf("%v requires an *ecdsa.PublicKey, got %T", algorithm, public)
 		}
-		if pub.Curve != elliptic.P256() {
-			return fmt.Errorf("ES256 requires a P-256 key")
+		if curve := ecdsaAlgorithms[algorithm].curve; pub.Curve != curve {
+			return fmt.Errorf("%v requires a %s key", algorithm, curve.Params().Name)
 		}
 	case fapi.PS256:
 		pub, ok := public.(*rsa.PublicKey)
@@ -289,10 +300,12 @@ func (m *signerKeyManager) Sign(_ context.Context, req SigningRequest) (Signatur
 	}
 
 	switch req.Algorithm {
-	case fapi.ES256:
-		sig, err := backend.signer.Sign(rand.Reader, req.Digest, crypto.SHA256)
+	case fapi.ES256, fapi.ES384, fapi.ES512:
+		// The hash as the options: an *ecdsa.PrivateKey refuses a
+		// digest whose length doesn't match it.
+		sig, err := backend.signer.Sign(rand.Reader, req.Digest, ecdsaAlgorithms[req.Algorithm].hash)
 		if err != nil {
-			return Signature{}, fmt.Errorf("keys: es256 sign: %w", err)
+			return Signature{}, fmt.Errorf("keys: %v sign: %w", req.Algorithm, err)
 		}
 		return Signature{KeyID: backend.kid, Value: sig}, nil
 

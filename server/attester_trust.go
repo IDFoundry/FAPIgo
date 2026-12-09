@@ -805,6 +805,12 @@ func keyFitsAlgorithm(pub crypto.PublicKey, alg fapi.SignatureAlgorithm) bool {
 	case fapi.ES256:
 		k, ok := pub.(*ecdsa.PublicKey)
 		return ok && k.Curve == elliptic.P256()
+	case fapi.ES384:
+		k, ok := pub.(*ecdsa.PublicKey)
+		return ok && k.Curve == elliptic.P384()
+	case fapi.ES512:
+		k, ok := pub.(*ecdsa.PublicKey)
+		return ok && k.Curve == elliptic.P521()
 	case fapi.PS256:
 		_, ok := pub.(*rsa.PublicKey)
 		return ok

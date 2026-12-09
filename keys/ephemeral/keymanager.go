@@ -61,8 +61,9 @@ func NewKeyManager(purposes map[keys.SigningPurpose]fapi.SignatureAlgorithm) (*K
 }
 
 // GenerateSigner generates a fresh crypto.Signer sized for alg: ECDSA
-// P-256 for ES256, RSA-2048 for PS256, and an Ed25519 key for EdDSA and
-// Ed25519 — every algorithm this module supports. Exported so a caller
+// P-256 for ES256, P-384 for ES384 and P-521 for ES512, RSA-2048 for
+// PS256, and an Ed25519 key for EdDSA and Ed25519 — every algorithm this
+// module supports. Exported so a caller
 // needing an ephemeral key without a full KeyManager around it (e.g. a
 // conformance-testing driver generating one-off keys per run) doesn't
 // have to duplicate this switch itself.
@@ -70,6 +71,10 @@ func GenerateSigner(alg fapi.SignatureAlgorithm) (crypto.Signer, error) {
 	switch alg {
 	case fapi.ES256:
 		return ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	case fapi.ES384:
+		return ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
+	case fapi.ES512:
+		return ecdsa.GenerateKey(elliptic.P521(), rand.Reader)
 	case fapi.PS256:
 		return rsa.GenerateKey(rand.Reader, 2048)
 	case fapi.EdDSA, fapi.Ed25519:

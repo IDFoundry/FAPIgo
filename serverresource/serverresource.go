@@ -132,6 +132,9 @@ type Options struct {
 //     accept a DPoP proof signed with exactly the algorithms the
 //     server's own endpoints do (with it empty, both take their
 //     default, ES256, PS256 and EdDSA).
+//   - cfg.ExtensionAlgorithms, as the verifier's own: the protected
+//     endpoints accept an algorithm outside FAPI 2.0 only where the
+//     server does.
 //   - Options.ResourceURLs, as the verifier's
 //     resource.Config.ResourceURLs.
 //   - cfg.Assurance and cfg.Deployment, as the verifier's own
@@ -186,6 +189,7 @@ func NewVerifier(cfg server.Config, deps server.Dependencies, opts Options) (*re
 		Deployment:          deployment,
 		ResourceURLs:        opts.ResourceURLs,
 		DPoPProofAlgorithms: cfg.Algorithms.DPoPProof,
+		ExtensionAlgorithms: cfg.ExtensionAlgorithms,
 	}
 	rdeps := resource.Dependencies{
 		AccessTokens: accessTokens,

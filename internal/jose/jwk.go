@@ -110,7 +110,7 @@ func (k JWK) Thumbprint() (Thumbprint, error) {
 		size := coordinateSize(pub.Curve)
 		x := base64.RawURLEncoding.EncodeToString(pub.X.FillBytes(make([]byte, size)))
 		y := base64.RawURLEncoding.EncodeToString(pub.Y.FillBytes(make([]byte, size)))
-		canonical = fmt.Sprintf(`{"crv":%q,"kty":"EC","x":%q,"y":%q}`, "P-256", x, y)
+		canonical = fmt.Sprintf(`{"crv":%q,"kty":"EC","x":%q,"y":%q}`, pub.Curve.Params().Name, x, y)
 	case *rsa.PublicKey:
 		n := base64.RawURLEncoding.EncodeToString(pub.N.Bytes())
 		e := base64.RawURLEncoding.EncodeToString(big.NewInt(int64(pub.E)).Bytes())
@@ -144,7 +144,7 @@ func (k JWK) MarshalJSON() ([]byte, error) {
 		size := coordinateSize(pub.Curve)
 		raw := rawJWK{
 			Kty: "EC",
-			Crv: "P-256",
+			Crv: pub.Curve.Params().Name,
 			X:   base64.RawURLEncoding.EncodeToString(pub.X.FillBytes(make([]byte, size))),
 			Y:   base64.RawURLEncoding.EncodeToString(pub.Y.FillBytes(make([]byte, size))),
 			Use: use, Alg: alg, Kid: k.kid,
@@ -271,11 +271,23 @@ func parseJWK(data []byte, alg fapi.SignatureAlgorithm, maxRSABits int) (JWK, er
 	return JWK{pub: pub, use: jwkUseSignature, sigAlg: alg}, nil
 }
 
+// ecdsaCurves are the curves an EC signing JWK may name ("crv"), each
+// one an ECDSA algorithm's (ES256, ES384, ES512). Go's curve names are
+// JOSE's.
+var ecdsaCurves = map[string]elliptic.Curve{
+	"P-256": elliptic.P256(),
+	"P-384": elliptic.P384(),
+	"P-521": elliptic.P521(),
+}
+
+// parseECPublicKey decodes an EC JWK on one of ecdsaCurves. Each
+// coordinate must be exactly the curve's size (32, 48 or 66 octets: RFC
+// 7518 §6.2.1.2), and the point must be on the curve.
 func parseECPublicKey(raw rawJWK) (crypto.PublicKey, error) {
-	if raw.Crv != "P-256" {
+	curve, ok := ecdsaCurves[raw.Crv]
+	if !ok {
 		return nil, fmt.Errorf("jose: unsupported EC curve %q", raw.Crv)
 	}
-	curve := elliptic.P256()
 	x, err := decodeFullCoordinate(raw.X, coordinateSize(curve))
 	if err != nil {
 		return nil, fmt.Errorf("jose: decode jwk x: %w", err)
@@ -288,7 +300,7 @@ func parseECPublicKey(raw rawJWK) (crypto.PublicKey, error) {
 		return nil, fmt.Errorf("jose: jwk ec point is the point at infinity")
 	}
 	if !curve.IsOnCurve(x, y) {
-		return nil, fmt.Errorf("jose: jwk ec point is not on curve P-256")
+		return nil, fmt.Errorf("jose: jwk ec point is not on curve %s", raw.Crv)
 	}
 	return &ecdsa.PublicKey{Curve: curve, X: x, Y: y}, nil
 }
@@ -376,8 +388,8 @@ type rawJWK struct {
 
 func validateKeyForAlgorithm(pub crypto.PublicKey, alg fapi.SignatureAlgorithm) error {
 	switch alg {
-	case fapi.ES256:
-		return validateES256Key(pub)
+	case fapi.ES256, fapi.ES384, fapi.ES512:
+		return validateECDSAKey(pub, alg)
 	case fapi.PS256:
 		return validateRSAKey(pub, "PS256")
 	case fapi.EdDSA, fapi.Ed25519:
@@ -394,23 +406,26 @@ func validateKeyForAlgorithm(pub crypto.PublicKey, alg fapi.SignatureAlgorithm) 
 	}
 }
 
-// validateES256Key checks that pub is a usable P-256 ECDSA public key:
-// not empty, and a point on the curve. A point off the curve, or a
-// coordinate outside the field, can't be encoded at the curve's size,
-// so Thumbprint and MarshalJSON would panic in FillBytes.
-func validateES256Key(pub crypto.PublicKey) error {
+// validateECDSAKey checks that pub is a usable ECDSA public key on alg's
+// curve (P-256, P-384 or P-521): not empty, and a point on the curve. A
+// point off the curve, or a coordinate outside the field, can't be
+// encoded at the curve's size, so Thumbprint and MarshalJSON would panic
+// in FillBytes.
+func validateECDSAKey(pub crypto.PublicKey, alg fapi.SignatureAlgorithm) error {
+	p, _ := ecdsaParamsFor(alg)
+	name := p.curve.Params().Name
 	key, ok := pub.(*ecdsa.PublicKey)
 	if !ok {
-		return fmt.Errorf("jose: ES256 requires an ECDSA public key, got %T", pub)
+		return fmt.Errorf("jose: %v requires an ECDSA public key, got %T", alg, pub)
 	}
 	if key == nil || key.X == nil || key.Y == nil {
-		return fmt.Errorf("jose: ES256 requires an ECDSA public key, got an empty one")
+		return fmt.Errorf("jose: %v requires an ECDSA public key, got an empty one", alg)
 	}
-	if key.Curve != elliptic.P256() {
-		return fmt.Errorf("jose: ES256 requires curve P-256")
+	if key.Curve != p.curve {
+		return fmt.Errorf("jose: %v requires curve %s", alg, name)
 	}
 	if _, err := key.ECDH(); err != nil {
-		return fmt.Errorf("jose: ES256 requires a point on curve P-256: %w", err)
+		return fmt.Errorf("jose: %v requires a point on curve %s: %w", alg, name, err)
 	}
 	return nil
 }

@@ -11,6 +11,7 @@ import (
 	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/federation"
 	"go.idfoundry.dev/fapigo/internal/depcheck"
+	"go.idfoundry.dev/fapigo/internal/extalg"
 	"go.idfoundry.dev/fapigo/internal/jose"
 	"go.idfoundry.dev/fapigo/internal/nofollow"
 	"go.idfoundry.dev/fapigo/internal/querystring"
@@ -67,6 +68,11 @@ func New(cfg Config, deps Dependencies) (*Client, error) {
 	if err := validateConfig(cfg); err != nil {
 		return nil, err
 	}
+	if !cfg.ExtensionAlgorithms {
+		if path, alg, found := extalg.Find(cfg); found {
+			return nil, extalg.Refused("client: config", path, alg)
+		}
+	}
 	if err := validateDependencies(cfg, deps); err != nil {
 		return nil, err
 	}
@@ -122,9 +128,11 @@ func New(cfg Config, deps Dependencies) (*Client, error) {
 //     the caller to set this field, since there is no default.
 //  5. cfg.Algorithms.IDToken, if zero for a client that can receive ID
 //     tokens, is set to the issuer's ID token signing algorithm when it
-//     advertises exactly one this module supports. When it advertises
-//     several, the one it uses for this client is a matter of the
-//     client's registration, so it's left zero and New asks for it.
+//     advertises exactly one this client could accept: one this module
+//     supports, and within FAPI 2.0 unless cfg.ExtensionAlgorithms is
+//     set. When it advertises several, the one it uses for this client
+//     is a matter of the client's registration, so it's left zero and
+//     New asks for it.
 //  6. For metadata DiscoverViaFederation resolved, the Client refuses
 //     anything the issuer signed with one of its federation entity keys
 //     (the Trust Chain's keys for it, and its Entity Configuration's
@@ -150,8 +158,10 @@ func NewFromDiscovery(discovered DiscoveredMetadata, cfg Config, deps Dependenci
 	if cfg.Endpoints.isZero() {
 		cfg.Endpoints = discoveredEndpoints(discovered, cfg)
 	}
-	if cfg.Algorithms.IDToken == 0 && idTokensPossible(cfg) && len(discovered.IDTokenAlgorithms) == 1 {
-		cfg.Algorithms.IDToken = discovered.IDTokenAlgorithms[0]
+	if cfg.Algorithms.IDToken == 0 && idTokensPossible(cfg) {
+		if accepted := acceptableAlgorithms(discovered.IDTokenAlgorithms, cfg.ExtensionAlgorithms); len(accepted) == 1 {
+			cfg.Algorithms.IDToken = accepted[0]
+		}
 	}
 	if err := discovered.SupportsAlgorithms(cfg.Algorithms); err != nil {
 		return nil, err
@@ -887,6 +897,18 @@ func checkScopeTokens(scope []string) *Error {
 		}
 	}
 	return nil
+}
+
+// acceptableAlgorithms is algs less any outside FAPI 2.0, unless
+// extensions (Config.ExtensionAlgorithms) permits those too.
+func acceptableAlgorithms(algs []fapi.SignatureAlgorithm, extensions bool) []fapi.SignatureAlgorithm {
+	var out []fapi.SignatureAlgorithm
+	for _, a := range algs {
+		if extensions || a.InFAPIProfile() {
+			out = append(out, a)
+		}
+	}
+	return out
 }
 
 // idTokensPossible reports whether cfg can ever receive an ID token:

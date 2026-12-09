@@ -65,9 +65,9 @@ func Sign(signer crypto.Signer, header Header, payload []byte) (string, error) {
 
 	var sig []byte
 	switch header.Algorithm {
-	case fapi.ES256:
-		hash := sha256.Sum256([]byte(signingInput))
-		sig, err = signECDSA(signer, hash[:])
+	case fapi.ES256, fapi.ES384, fapi.ES512:
+		p, _ := ecdsaParamsFor(header.Algorithm)
+		sig, err = signECDSA(signer, p, p.digest([]byte(signingInput)))
 	case fapi.PS256:
 		hash := sha256.Sum256([]byte(signingInput))
 		sig, err = signRSAPSS(signer, hash[:])
@@ -161,9 +161,9 @@ func (c Compact) Verify(pub crypto.PublicKey, alg fapi.SignatureAlgorithm) error
 		return fmt.Errorf("%w: header has %s, expected %s", ErrAlgorithmMismatch, c.Header.Algorithm, alg)
 	}
 	switch alg {
-	case fapi.ES256:
-		hash := sha256.Sum256(c.signingInput)
-		return verifyECDSA(pub, hash[:], c.signature)
+	case fapi.ES256, fapi.ES384, fapi.ES512:
+		p, _ := ecdsaParamsFor(alg)
+		return verifyECDSA(pub, p, p.digest(c.signingInput), c.signature)
 	case fapi.PS256:
 		hash := sha256.Sum256(c.signingInput)
 		return verifyRSAPSS(pub, hash[:], c.signature)

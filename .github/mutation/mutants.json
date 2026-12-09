@@ -6636,8 +6636,8 @@
   {
     "id": "srv-federation-algorithms",
     "file": "server/server.go",
-    "old": "Algorithms: cfg.AutomaticRegistration.FederationAlgorithms,",
-    "new": "Algorithms: nil,",
+    "old": "Algorithms:          cfg.AutomaticRegistration.FederationAlgorithms,",
+    "new": "Algorithms:          nil,",
     "module": "root",
     "packages": [
       "./server"
@@ -7841,5 +7841,298 @@
     ],
     "run": "^(TestClientConfigRoundTrips|TestClientConfigCarriesEveryField)$",
     "why": "a client's stored userinfo_signing_algorithm is read back"
+  },
+  {
+    "id": "fapi-in-profile-excludes-extensions",
+    "file": "algorithm.go",
+    "old": "case ES256, PS256, EdDSA, Ed25519:\n\t\treturn true\n\tdefault:\n\t\treturn false\n\t}\n}\n\n// String",
+    "new": "case ES256, PS256, EdDSA, Ed25519, ES384:\n\t\treturn true\n\tdefault:\n\t\treturn false\n\t}\n}\n\n// String",
+    "module": "root",
+    "packages": [
+      "."
+    ],
+    "run": "^TestInFAPIProfile$",
+    "why": "ES384 and ES512 are outside FAPI 2.0's profile"
+  },
+  {
+    "id": "extalg-reports-extensions",
+    "file": "internal/extalg/extalg.go",
+    "old": "if alg.IsValid() && !alg.InFAPIProfile() {",
+    "new": "if false {",
+    "module": "root",
+    "packages": [
+      "./internal/extalg",
+      "./server",
+      "./client",
+      "./resource",
+      "./federation"
+    ],
+    "run": "^(TestFind|TestNewRefusesExtensionAlgorithmsUnlessEnabled|TestNewVerifierRefusesExtensionAlgorithmsUnlessEnabled|TestResolveExtensionAlgorithmChains)$",
+    "why": "Find reports an algorithm outside FAPI 2.0"
+  },
+  {
+    "id": "extalg-walks-algorithm-slices",
+    "file": "internal/extalg/extalg.go",
+    "old": "return t == algorithmType",
+    "new": "return false",
+    "module": "root",
+    "packages": [
+      "./internal/extalg",
+      "./server"
+    ],
+    "run": "^(TestFind|TestNewRefusesExtensionAlgorithmsUnlessEnabled)$",
+    "why": "Find walks a set of algorithms, not only single fields"
+  },
+  {
+    "id": "extalg-follows-own-pointers",
+    "file": "internal/extalg/extalg.go",
+    "old": "if v.IsNil() || !ownType(v.Type().Elem()) || seen[v.Pointer()] {",
+    "new": "if true {",
+    "module": "root",
+    "packages": [
+      "./internal/extalg"
+    ],
+    "run": "^TestFind$",
+    "why": "Find follows a non-nil pointer to one of this module's types"
+  },
+  {
+    "id": "srv-extension-switch",
+    "file": "server/extension_algorithms.go",
+    "old": "if cfg.ExtensionAlgorithms {\n\t\treturn nil\n\t}",
+    "new": "if true {\n\t\treturn nil\n\t}",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestNewRefusesExtensionAlgorithmsUnlessEnabled$",
+    "why": "server.New refuses an algorithm outside FAPI 2.0 unless ExtensionAlgorithms is set"
+  },
+  {
+    "id": "srv-extension-access-tokens",
+    "file": "server/extension_algorithms.go",
+    "old": "extalg.Find(deps.AccessTokens)",
+    "new": "extalg.Find(nil)",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestNewRefusesExtensionAlgorithmsUnlessEnabled$",
+    "why": "server.New refuses a JWT access token algorithm outside FAPI 2.0 unless ExtensionAlgorithms is set"
+  },
+  {
+    "id": "srv-extension-to-federation",
+    "file": "server/server.go",
+    "old": "ExtensionAlgorithms: cfg.ExtensionAlgorithms,",
+    "new": "ExtensionAlgorithms: false,",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestNewPassesExtensionAlgorithmsToTheFederationResolver$",
+    "why": "the server's federation resolver takes the server's ExtensionAlgorithms"
+  },
+  {
+    "id": "serverresource-extension-switch",
+    "file": "serverresource/serverresource.go",
+    "old": "ExtensionAlgorithms: cfg.ExtensionAlgorithms,",
+    "new": "ExtensionAlgorithms: false,",
+    "module": "root",
+    "packages": [
+      "./fapitest"
+    ],
+    "run": "^TestAuthorizationCodeFlowExtensionAlgorithms$",
+    "why": "the protected endpoints take the server's ExtensionAlgorithms"
+  },
+  {
+    "id": "client-extension-switch",
+    "file": "client/client.go",
+    "old": "\tif !cfg.ExtensionAlgorithms {\n\t\tif path, alg, found := extalg.Find(cfg); found {",
+    "new": "\tif false {\n\t\tif path, alg, found := extalg.Find(cfg); found {",
+    "module": "root",
+    "packages": [
+      "./client"
+    ],
+    "run": "^TestNewRefusesExtensionAlgorithmsUnlessEnabled$",
+    "why": "client.New refuses an algorithm outside FAPI 2.0 unless ExtensionAlgorithms is set"
+  },
+  {
+    "id": "resource-extension-switch",
+    "file": "resource/verifier.go",
+    "old": "\tif !cfg.ExtensionAlgorithms {\n\t\tif path, alg, found := extalg.Find(cfg); found {",
+    "new": "\tif false {\n\t\tif path, alg, found := extalg.Find(cfg); found {",
+    "module": "root",
+    "packages": [
+      "./resource"
+    ],
+    "run": "^TestNewVerifierRefusesExtensionAlgorithmsUnlessEnabled$",
+    "why": "resource.NewVerifier refuses an algorithm outside FAPI 2.0 unless ExtensionAlgorithms is set"
+  },
+  {
+    "id": "resource-extension-access-tokens",
+    "file": "resource/verifier.go",
+    "old": "extalg.Find(deps.AccessTokens)",
+    "new": "extalg.Find(nil)",
+    "module": "root",
+    "packages": [
+      "./resource"
+    ],
+    "run": "^TestNewVerifierRefusesExtensionAlgorithmsUnlessEnabled$",
+    "why": "resource.NewVerifier refuses a JWT access token algorithm outside FAPI 2.0 unless ExtensionAlgorithms is set"
+  },
+  {
+    "id": "fed-extension-switch",
+    "file": "federation/resolver.go",
+    "old": "\tif !cfg.ExtensionAlgorithms {\n\t\tif path, alg, found := extalg.Find(cfg); found {",
+    "new": "\tif false {\n\t\tif path, alg, found := extalg.Find(cfg); found {",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^TestResolveExtensionAlgorithmChains$",
+    "why": "federation.NewResolver refuses an algorithm outside FAPI 2.0 unless ExtensionAlgorithms is set"
+  },
+  {
+    "id": "jose-es384-hash",
+    "file": "internal/jose/ecdsa.go",
+    "old": "curve: elliptic.P384(), hash: crypto.SHA384, coordSize: 48}",
+    "new": "curve: elliptic.P384(), hash: crypto.SHA512, coordSize: 48}",
+    "module": "root",
+    "packages": [
+      "./internal/jose"
+    ],
+    "run": "^TestExtensionAlgorithmsInteroperate$",
+    "why": "ES384 digests with SHA-384, as RFC 7518 requires"
+  },
+  {
+    "id": "jose-es512-hash",
+    "file": "internal/jose/ecdsa.go",
+    "old": "curve: elliptic.P521(), hash: crypto.SHA512, coordSize: 66}",
+    "new": "curve: elliptic.P521(), hash: crypto.SHA384, coordSize: 66}",
+    "module": "root",
+    "packages": [
+      "./internal/jose"
+    ],
+    "run": "^TestExtensionAlgorithmsInteroperate$",
+    "why": "ES512 digests with SHA-512, as RFC 7518 requires"
+  },
+  {
+    "id": "jose-es512-width",
+    "file": "internal/jose/ecdsa.go",
+    "old": "curve: elliptic.P521(), hash: crypto.SHA512, coordSize: 66}",
+    "new": "curve: elliptic.P521(), hash: crypto.SHA512, coordSize: 65}",
+    "module": "root",
+    "packages": [
+      "./internal/jose"
+    ],
+    "run": "^(TestSignVerifyExtensionAlgorithms|TestExtensionAlgorithmsInteroperate)$",
+    "why": "ES512 signature values are 66 octets each"
+  },
+  {
+    "id": "jose-ecdsa-key-curve",
+    "file": "internal/jose/jwk.go",
+    "old": "if key.Curve != p.curve {",
+    "new": "if false {",
+    "module": "root",
+    "packages": [
+      "./internal/jose"
+    ],
+    "run": "^TestExtensionJWKs$",
+    "why": "a JWK on one curve doesn't parse under another curve's algorithm"
+  },
+  {
+    "id": "jose-jwkset-infers-p384",
+    "file": "internal/jose/jwkset.go",
+    "old": "case \"P-384\":\n\t\t\treturn fapi.ES384, true",
+    "new": "case \"P-384\":\n\t\t\treturn fapi.ES512, true",
+    "module": "root",
+    "packages": [
+      "./internal/jose"
+    ],
+    "run": "^TestJWKSetInfersExtensionAlgorithms$",
+    "why": "a P-384 JWK without alg is an ES384 candidate"
+  },
+  {
+    "id": "token-at-hash-es384",
+    "file": "internal/token/validate.go",
+    "old": "digest := sha512.Sum384([]byte(accessToken))",
+    "new": "digest := sha512.Sum512_256([]byte(accessToken))",
+    "module": "root",
+    "packages": [
+      "./internal/token"
+    ],
+    "run": "^TestComputeATHashFollowsTheAlgorithmsHash$",
+    "why": "an ES384 ID token's at_hash uses SHA-384"
+  },
+  {
+    "id": "token-at-hash-es512",
+    "file": "internal/token/validate.go",
+    "old": "case fapi.EdDSA, fapi.Ed25519, fapi.ES512:",
+    "new": "case fapi.EdDSA, fapi.Ed25519:",
+    "module": "root",
+    "packages": [
+      "./internal/token"
+    ],
+    "run": "^TestComputeATHashFollowsTheAlgorithmsHash$",
+    "why": "an ES512 ID token's at_hash uses SHA-512"
+  },
+  {
+    "id": "keys-es384-sign-hash",
+    "file": "keys/signer_keymanager.go",
+    "old": "fapi.ES384: {elliptic.P384(), crypto.SHA384},",
+    "new": "fapi.ES384: {elliptic.P384(), crypto.SHA512},",
+    "module": "root",
+    "packages": [
+      "./keys"
+    ],
+    "run": "^TestSignerKeyManagerExtensionAlgorithms$",
+    "why": "the signer key manager signs an ES384 digest as SHA-384"
+  },
+  {
+    "id": "keys-es512-curve",
+    "file": "keys/signer_keymanager.go",
+    "old": "fapi.ES512: {elliptic.P521(), crypto.SHA512},",
+    "new": "fapi.ES512: {elliptic.P384(), crypto.SHA512},",
+    "module": "root",
+    "packages": [
+      "./keys"
+    ],
+    "run": "^TestSignerKeyManagerExtensionAlgorithms$",
+    "why": "the signer key manager holds only a P-521 key for ES512"
+  },
+  {
+    "id": "ephemeral-es384-curve",
+    "file": "keys/ephemeral/keymanager.go",
+    "old": "return ecdsa.GenerateKey(elliptic.P384(), rand.Reader)",
+    "new": "return ecdsa.GenerateKey(elliptic.P521(), rand.Reader)",
+    "module": "root",
+    "packages": [
+      "./keys"
+    ],
+    "run": "^TestSignerKeyManagerExtensionAlgorithms$",
+    "why": "ephemeral generates a P-384 key for ES384"
+  },
+  {
+    "id": "srv-attester-fits-p384",
+    "file": "server/attester_trust.go",
+    "old": "return ok && k.Curve == elliptic.P384()",
+    "new": "return ok && k.Curve == elliptic.P521()",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestKeyFitsAlgorithm$",
+    "why": "an ES384 attester certificate key must be on P-384"
+  },
+  {
+    "id": "client-discovery-skips-extensions",
+    "file": "client/client.go",
+    "old": "if extensions || a.InFAPIProfile() {",
+    "new": "if true {",
+    "module": "root",
+    "packages": [
+      "./client"
+    ],
+    "run": "^TestNewFromDiscoveryPicksAnIDTokenAlgorithmItAccepts$",
+    "why": "NewFromDiscovery doesn't count an ID token algorithm the client can't accept when choosing the only one"
   }
 ]

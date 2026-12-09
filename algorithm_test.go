@@ -3,7 +3,7 @@ package fapi
 import "testing"
 
 func TestSignatureAlgorithmStringRoundTrip(t *testing.T) {
-	for _, alg := range []SignatureAlgorithm{ES256, PS256, EdDSA, Ed25519} {
+	for _, alg := range []SignatureAlgorithm{ES256, PS256, EdDSA, Ed25519, ES384, ES512} {
 		s := alg.String()
 		if s == "" {
 			t.Fatalf("%v.String() = %q, want non-empty", alg, s)
@@ -22,7 +22,7 @@ func TestSignatureAlgorithmStringRoundTrip(t *testing.T) {
 }
 
 func TestParseSignatureAlgorithmRejectsUnsupported(t *testing.T) {
-	for _, s := range []string{"none", "HS256", "RS256", "", "es256"} {
+	for _, s := range []string{"none", "HS256", "RS256", "", "es256", "es384", "ES521", "ES256K", "RS384", "PS384"} {
 		if _, err := ParseSignatureAlgorithm(s); err == nil {
 			t.Fatalf("ParseSignatureAlgorithm(%q) = nil error, want error", s)
 		}
@@ -59,6 +59,20 @@ func TestEd25519IsItsOwnAlgorithm(t *testing.T) {
 	for _, s := range []string{"ed25519", "ED25519", "Ed448", "EdDSA25519"} {
 		if _, err := ParseSignatureAlgorithm(s); err == nil {
 			t.Errorf("ParseSignatureAlgorithm(%q) = nil error, want error", s)
+		}
+	}
+}
+
+// TestInFAPIProfile: ES256, PS256, EdDSA and Ed25519 are FAPI 2.0's
+// algorithms; ES384 and ES512 are extensions, and an unknown value is
+// neither.
+func TestInFAPIProfile(t *testing.T) {
+	for alg, want := range map[SignatureAlgorithm]bool{
+		ES256: true, PS256: true, EdDSA: true, Ed25519: true,
+		ES384: false, ES512: false, 0: false, 99: false,
+	} {
+		if got := alg.InFAPIProfile(); got != want {
+			t.Errorf("%v.InFAPIProfile() = %v, want %v", alg, got, want)
 		}
 	}
 }

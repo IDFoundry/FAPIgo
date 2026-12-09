@@ -7289,5 +7289,137 @@
     ],
     "run": "^TestNewVerifierTakesTheServersMinRSAModulusBits$",
     "why": "serverresource.NewVerifier gives the verifier the server's own Limits.MinRSAModulusBits"
+  },
+  {
+    "id": "fapihttp-hybrid-groups",
+    "file": "fapihttp/transport.go",
+    "old": "transport.TLSClientConfig.CurvePreferences = slices.Clone(hybridKeyExchanges)",
+    "new": "transport.TLSClientConfig.CurvePreferences = nil",
+    "module": "root",
+    "packages": [
+      "./fapihttp"
+    ],
+    "run": "^(TestRequireHybridKeyExchangeRefusesClassicalServer|TestHardeningOfReportsHybridKeyExchange)$",
+    "why": "a transport requiring a hybrid key exchange offers only the hybrid groups, so a classical-only server fails the handshake"
+  },
+  {
+    "id": "fapihttp-hybrid-tls13",
+    "file": "fapihttp/transport.go",
+    "old": "transport.TLSClientConfig.MinVersion = tls.VersionTLS13",
+    "new": "transport.TLSClientConfig.MinVersion = tls.VersionTLS12",
+    "module": "root",
+    "packages": [
+      "./fapihttp"
+    ],
+    "run": "^TestHardeningOfReportsHybridKeyExchange$",
+    "why": "a transport requiring a hybrid key exchange requires TLS 1.3, the only version with hybrid groups"
+  },
+  {
+    "id": "fapihttp-hybrid-check-wired",
+    "file": "fapihttp/transport.go",
+    "old": "verifyConnection = requireHybridKeyExchange(verifyConnection)",
+    "new": "verifyConnection = cfg.VerifyConnection",
+    "module": "root",
+    "packages": [
+      "./fapihttp"
+    ],
+    "run": "^TestRequireHybridKeyExchangeChecksTheNegotiatedGroup$",
+    "why": "a transport requiring a hybrid key exchange checks the negotiated group after the handshake"
+  },
+  {
+    "id": "fapihttp-hybrid-check-group",
+    "file": "fapihttp/transport.go",
+    "old": "if !slices.Contains(hybridKeyExchanges, cs.CurveID) {",
+    "new": "if !slices.Contains(append(hybridKeyExchanges, cs.CurveID), cs.CurveID) {",
+    "module": "root",
+    "packages": [
+      "./fapihttp"
+    ],
+    "run": "^TestRequireHybridKeyExchangeChecksTheNegotiatedGroup$",
+    "why": "a connection that negotiated a classical group is refused with ErrNoHybridKeyExchange"
+  },
+  {
+    "id": "fapihttp-hybrid-check-runs-next",
+    "file": "fapihttp/transport.go",
+    "old": "\t\treturn next(cs)\n",
+    "new": "\t\treturn nil\n",
+    "module": "root",
+    "packages": [
+      "./fapihttp"
+    ],
+    "run": "^TestRequireHybridKeyExchangeChecksTheNegotiatedGroup$",
+    "why": "the caller's VerifyConnection still runs after the hybrid check passes"
+  },
+  {
+    "id": "fapihttp-hardening-hybrid-intact",
+    "file": "fapihttp/hardening.go",
+    "old": "if record.hardening.requiresHybridKeyExchange && !hybridOnly(cfg) {",
+    "new": "if false && !hybridOnly(cfg) {",
+    "module": "root",
+    "packages": [
+      "./fapihttp"
+    ],
+    "run": "^TestHardeningOfReportsHybridKeyExchange$",
+    "why": "HardeningOf stops recognising a hybrid-requiring transport whose groups or minimum version were changed"
+  },
+  {
+    "id": "fapihttp-hybrid-only-tls13",
+    "file": "fapihttp/hardening.go",
+    "old": "if cfg.MinVersion < tls.VersionTLS13 || len(cfg.CurvePreferences) == 0 {",
+    "new": "if len(cfg.CurvePreferences) == 0 {",
+    "module": "root",
+    "packages": [
+      "./fapihttp"
+    ],
+    "run": "^TestHardeningOfReportsHybridKeyExchange$",
+    "why": "a hybrid-requiring transport lowered to TLS 1.2 is no longer recognised"
+  },
+  {
+    "id": "fapihttp-hybrid-only-default-groups",
+    "file": "fapihttp/hardening.go",
+    "old": "if cfg.MinVersion < tls.VersionTLS13 || len(cfg.CurvePreferences) == 0 {",
+    "new": "if cfg.MinVersion < tls.VersionTLS13 {",
+    "module": "root",
+    "packages": [
+      "./fapihttp"
+    ],
+    "run": "^TestHardeningOfReportsHybridKeyExchange$",
+    "why": "a hybrid-requiring transport put back on Go's default groups is no longer recognised"
+  },
+  {
+    "id": "fapihttp-hybrid-only-members",
+    "file": "fapihttp/hardening.go",
+    "old": "if !slices.Contains(hybridKeyExchanges, group) {",
+    "new": "if group == 0 {",
+    "module": "root",
+    "packages": [
+      "./fapihttp"
+    ],
+    "run": "^TestHardeningOfReportsHybridKeyExchange$",
+    "why": "a hybrid-requiring transport offering a classical group is no longer recognised"
+  },
+  {
+    "id": "fapihttp-hardening-records-hybrid",
+    "file": "fapihttp/hardening.go",
+    "old": "requiresHybridKeyExchange: cfg.RequireHybridKeyExchange,",
+    "new": "requiresHybridKeyExchange: false,",
+    "module": "root",
+    "packages": [
+      "./fapihttp"
+    ],
+    "run": "^TestHardeningOfReportsHybridKeyExchange$",
+    "why": "HardeningOf reports a transport built with RequireHybridKeyExchange"
+  },
+  {
+    "id": "fapihttp-hardening-reports-hybrid",
+    "file": "fapihttp/hardening.go",
+    "old": "requiresHybridKeyExchange: record.hardening.requiresHybridKeyExchange,",
+    "new": "requiresHybridKeyExchange: false,",
+    "module": "root",
+    "packages": [
+      "./fapihttp"
+    ],
+    "run": "^TestHardeningOfReportsHybridKeyExchange$",
+    "why": "Hardening.RequiresHybridKeyExchange reflects the recorded transport"
   }
 ]

@@ -33,6 +33,9 @@
 // AssuranceProduction. TransportConfig.Certificates presents a client
 // certificate for mutual TLS, and RootCAs and VerifyConnection set the
 // roots and any pinning, without touching the transport afterwards.
+// RequireHybridKeyExchange has every connection negotiate a hybrid
+// post-quantum key exchange (HybridKeyExchanges), which Go's defaults
+// only prefer.
 //
 // One helper is for incoming requests instead: ForwardedClientCertificate
 // reads the client certificate a TLS-terminating reverse proxy forwards

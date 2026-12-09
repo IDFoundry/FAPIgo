@@ -65,6 +65,53 @@ type TransportConfig struct {
 	// HardeningOf.
 	Certificates         []tls.Certificate
 	GetClientCertificate func(*tls.CertificateRequestInfo) (*tls.Certificate, error)
+
+	// RequireHybridKeyExchange makes every connection negotiate a hybrid
+	// post-quantum key exchange: one of HybridKeyExchanges
+	// (X25519MLKEM768, SecP256r1MLKEM768, SecP384r1MLKEM1024). The TLS
+	// configuration offers only those groups, and with them only TLS
+	// 1.3, the one version that has them, so a server supporting none
+	// fails the handshake. As a second line of defence, a connection
+	// that still negotiated another group is refused after the
+	// handshake with ErrNoHybridKeyExchange, before VerifyConnection
+	// runs. GODEBUG's tlsmlkem=0 and tlssecpmlkem=0 don't remove the
+	// groups: they only change Go's default list, and this one is
+	// explicit. HardeningOf reports the setting
+	// (Hardening.RequiresHybridKeyExchange) and stops recognising the
+	// transport once its groups or minimum version are changed.
+	//
+	// Without it, Go's defaults already put these groups first, so a
+	// connection uses one whenever the server supports it, and falls
+	// back to a classical one when it doesn't.
+	RequireHybridKeyExchange bool
+}
+
+// hybridKeyExchanges are the hybrid post-quantum key exchanges
+// RequireHybridKeyExchange limits a transport to.
+var hybridKeyExchanges = []tls.CurveID{tls.X25519MLKEM768, tls.SecP256r1MLKEM768, tls.SecP384r1MLKEM1024}
+
+// HybridKeyExchanges returns the hybrid post-quantum key exchanges
+// TransportConfig.RequireHybridKeyExchange limits a transport to:
+// X25519MLKEM768, SecP256r1MLKEM768 and SecP384r1MLKEM1024. To require
+// one on a listener of your own, set its tls.Config's CurvePreferences
+// to them and its MinVersion to tls.VersionTLS13.
+func HybridKeyExchanges() []tls.CurveID {
+	return slices.Clone(hybridKeyExchanges)
+}
+
+// requireHybridKeyExchange returns a VerifyConnection that refuses a
+// connection whose key exchange isn't one of hybridKeyExchanges with
+// ErrNoHybridKeyExchange, and otherwise runs next, if set.
+func requireHybridKeyExchange(next func(tls.ConnectionState) error) func(tls.ConnectionState) error {
+	return func(cs tls.ConnectionState) error {
+		if !slices.Contains(hybridKeyExchanges, cs.CurveID) {
+			return fmt.Errorf("%w: negotiated %v", ErrNoHybridKeyExchange, cs.CurveID)
+		}
+		if next == nil {
+			return nil
+		}
+		return next(cs)
+	}
 }
 
 // AllowsLoopback reports whether c grants any of its loopback
@@ -132,6 +179,9 @@ func NewClient(cfg TransportConfig) (*http.Client, error) {
 	dialer := new(identityMarker)
 	var verifier *identityMarker
 	verifyConnection := cfg.VerifyConnection
+	if cfg.RequireHybridKeyExchange {
+		verifyConnection = requireHybridKeyExchange(verifyConnection)
+	}
 	if verifyConnection != nil {
 		verifier = new(identityMarker)
 		verifyConnection = verifyConnectionWith(verifier, verifyConnection)
@@ -152,6 +202,10 @@ func NewClient(cfg TransportConfig) (*http.Client, error) {
 		},
 		ForceAttemptHTTP2:      true,
 		MaxResponseHeaderBytes: maxResponseHeaderBytes,
+	}
+	if cfg.RequireHybridKeyExchange {
+		transport.TLSClientConfig.MinVersion = tls.VersionTLS13
+		transport.TLSClientConfig.CurvePreferences = slices.Clone(hybridKeyExchanges)
 	}
 	reserveSchemes(transport)
 	registerHardened(transport, cfg, dialer, verifier)

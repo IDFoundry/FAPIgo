@@ -2151,8 +2151,18 @@ cfg := fapihttp.RecommendedTransportConfig()
 cfg.Certificates = []tls.Certificate{clientCert} // or cfg.GetClientCertificate
 // cfg.RootCAs = privateRoots           // only for a server under a private CA
 // cfg.VerifyConnection = pinServerKey  // optional pinning
+// cfg.RequireHybridKeyExchange = true  // optional: post-quantum key exchange only
 transport, err := fapihttp.NewClient(cfg)
 ```
+
+Go's TLS defaults already prefer a hybrid post-quantum key exchange
+(X25519MLKEM768 and its P-256 and P-384 counterparts) whenever the
+server supports one. `RequireHybridKeyExchange` makes it mandatory: the
+transport offers only those groups over TLS 1.3, so a server without one
+fails the handshake, and `fapihttp.HardeningOf` reports the setting
+(`Hardening.RequiresHybridKeyExchange`). For your own listeners, set
+`tls.Config.CurvePreferences` to `fapihttp.HybridKeyExchanges()` and
+`MinVersion` to `tls.VersionTLS13`.
 
 Then, in your handlers, with the session cookie that binds each
 authorization to its browser built once (`cookieKeys` are 32 random

@@ -90,13 +90,14 @@ func (r VerifyRequest) LogValue() slog.Value {
 }
 
 type resolveAccessTokenRequestShadow struct {
-	Raw          redact.Hidden
-	Now          time.Time
-	MaxClockSkew time.Duration
+	Raw               redact.Hidden
+	Now               time.Time
+	MaxClockSkew      time.Duration
+	MinRSAModulusBits int
 }
 
 func (r ResolveAccessTokenRequest) shadow() resolveAccessTokenRequestShadow {
-	return resolveAccessTokenRequestShadow{Raw: redact.MaskString(r.Raw), Now: r.Now, MaxClockSkew: r.MaxClockSkew}
+	return resolveAccessTokenRequestShadow{Raw: redact.MaskString(r.Raw), Now: r.Now, MaxClockSkew: r.MaxClockSkew, MinRSAModulusBits: r.MinRSAModulusBits}
 }
 
 // Format implements fmt.Formatter: r prints its access token as
@@ -109,9 +110,10 @@ func (r ResolveAccessTokenRequest) Format(f fmt.State, verb rune) {
 func (r ResolveAccessTokenRequest) String() string { return fmt.Sprint(r.shadow()) }
 
 // LogValue implements slog.LogValuer: r's access token as [REDACTED],
-// and its times.
+// and its other fields.
 func (r ResolveAccessTokenRequest) LogValue() slog.Value {
 	return slog.GroupValue(
 		slog.String("Raw", string(redact.MaskString(r.Raw))), slog.Time("Now", r.Now), slog.Duration("MaxClockSkew", r.MaxClockSkew),
+		slog.Int("MinRSAModulusBits", r.MinRSAModulusBits),
 	)
 }

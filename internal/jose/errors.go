@@ -30,6 +30,10 @@ var (
 	// before any RSA operation uses it.
 	ErrRSAKeyTooLarge = errors.New("jose: rsa key too large")
 
+	// ErrRSAKeyTooSmall indicates an RSA key whose modulus is shorter
+	// than the floor its user requires — see CheckRSAModulusFloor.
+	ErrRSAKeyTooSmall = errors.New("jose: rsa key too small")
+
 	// ErrUnsupportedRSAExponent indicates an RSA JWK whose public
 	// exponent is not 65537 — see decodeExponent.
 	ErrUnsupportedRSAExponent = errors.New("jose: unsupported rsa public exponent")

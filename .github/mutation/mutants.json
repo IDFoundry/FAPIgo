@@ -2868,8 +2868,8 @@
   {
     "id": "srv-attester-key-exact-kid",
     "file": "server/key_candidates.go",
-    "old": "return keyCandidates(set, alg, kid, hasKeyID)",
-    "new": "return keyCandidates(set, alg, kid, answersToKeyID)",
+    "old": "return keyCandidates(set, alg, kid, minRSABits, hasKeyID)",
+    "new": "return keyCandidates(set, alg, kid, minRSABits, answersToKeyID)",
     "module": "root",
     "packages": [
       "./server"
@@ -6600,8 +6600,8 @@
   {
     "id": "rs-dpop-proof-algorithms",
     "file": "resource/verify.go",
-    "old": "Algorithms:   v.dpopAlgorithms,",
-    "new": "Algorithms:   defaultDPoPProofAlgorithms,",
+    "old": "Algorithms:        v.dpopAlgorithms,",
+    "new": "Algorithms:        defaultDPoPProofAlgorithms,",
     "module": "root",
     "packages": [
       "./resource"
@@ -6970,5 +6970,324 @@
     ],
     "run": "^TestNewRefusesInvalidAcceptedAlgorithms$",
     "why": "New checks JARMAlgorithms as it does IDTokenAlgorithms"
+  },
+  {
+    "id": "jose-rsa-floor-zero-default",
+    "file": "internal/jose/rsa_floor.go",
+    "old": "return MinRSAModulusBits, nil",
+    "new": "return 0, nil",
+    "module": "root",
+    "packages": [
+      "./internal/jose"
+    ],
+    "run": "^TestRSAModulusFloor$",
+    "why": "a zero Limits.MinRSAModulusBits means 2048 bits"
+  },
+  {
+    "id": "jose-rsa-floor-range-low",
+    "file": "internal/jose/rsa_floor.go",
+    "old": "if configured < MinRSAModulusBits || configured > MaxRSAModulusFloor {",
+    "new": "if configured < 1 || configured > MaxRSAModulusFloor {",
+    "module": "root",
+    "packages": [
+      "./internal/jose",
+      "./server",
+      "./client",
+      "./resource"
+    ],
+    "run": "^(TestRSAModulusFloor|TestNewChecksMinRSAModulusBits|TestNewVerifierChecksMinRSAModulusBits)$",
+    "why": "a floor under 2048 bits is refused, not taken as given"
+  },
+  {
+    "id": "jose-rsa-floor-range-high",
+    "file": "internal/jose/rsa_floor.go",
+    "old": "if configured < MinRSAModulusBits || configured > MaxRSAModulusFloor {",
+    "new": "if configured < MinRSAModulusBits || configured > 8192 {",
+    "module": "root",
+    "packages": [
+      "./internal/jose",
+      "./server",
+      "./client",
+      "./resource"
+    ],
+    "run": "^(TestRSAModulusFloor|TestNewChecksMinRSAModulusBits|TestNewVerifierChecksMinRSAModulusBits)$",
+    "why": "a floor over 4096 bits, which would refuse every RSA key a client may present, is refused"
+  },
+  {
+    "id": "jose-check-floor-min",
+    "file": "internal/jose/rsa_floor.go",
+    "old": "minBits = max(minBits, MinRSAModulusBits)",
+    "new": "minBits = max(minBits, 0)",
+    "module": "root",
+    "packages": [
+      "./internal/jose"
+    ],
+    "run": "^TestCheckRSAModulusFloor$",
+    "why": "a floor under 2048 bits still refuses an RSA key under 2048"
+  },
+  {
+    "id": "jose-check-floor-boundary",
+    "file": "internal/jose/rsa_floor.go",
+    "old": "if key.N != nil && key.N.BitLen() >= minBits {",
+    "new": "if key.N != nil && key.N.BitLen() >= minBits-1 {",
+    "module": "root",
+    "packages": [
+      "./internal/jose"
+    ],
+    "run": "^TestCheckRSAModulusFloor$",
+    "why": "an RSA key one bit under the floor is refused"
+  },
+  {
+    "id": "srv-key-candidates-rsa-floor",
+    "file": "server/key_candidates.go",
+    "old": "if err := jose.CheckRSAModulusFloor(k.PublicKey, minRSABits); err != nil {",
+    "new": "if err := jose.CheckRSAModulusFloor(k.PublicKey, 0); err != nil {",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^(TestClientAssertionRSAKeyUnderFloor|TestRegisteredAttesterRSAKeyUnderFloor)$",
+    "why": "a client's or attester's RSA key under Limits.MinRSAModulusBits is never a verification candidate"
+  },
+  {
+    "id": "srv-client-keys-rsa-floor",
+    "file": "server/key_candidates.go",
+    "old": "return clientKeyCandidates(set, alg, kid, s.minRSAModulusBits())",
+    "new": "return clientKeyCandidates(set, alg, kid, jose.MinRSAModulusBits)",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestClientAssertionRSAKeyUnderFloor$",
+    "why": "a client's keys are held to the server's Limits.MinRSAModulusBits"
+  },
+  {
+    "id": "srv-min-rsa-bits-config",
+    "file": "server/key_candidates.go",
+    "old": "bits, err := jose.RSAModulusFloor(s.cfg.Limits.MinRSAModulusBits)",
+    "new": "bits, err := jose.RSAModulusFloor(0)",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^(TestClientAssertionRSAKeyUnderFloor|TestDPoPProofRSAKeyUnderFloor)$",
+    "why": "the server's floor is Config.Limits.MinRSAModulusBits"
+  },
+  {
+    "id": "srv-attester-keys-rsa-floor",
+    "file": "server/attester_trust.go",
+    "old": "candidates, err := verificationKeyCandidates(set, alg, kid, s.minRSAModulusBits())",
+    "new": "candidates, err := verificationKeyCandidates(set, alg, kid, jose.MinRSAModulusBits)",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestRegisteredAttesterRSAKeyUnderFloor$",
+    "why": "a registered attester's keys are held to Limits.MinRSAModulusBits"
+  },
+  {
+    "id": "srv-x5c-leaf-rsa-floor",
+    "file": "server/attester_trust.go",
+    "old": "if err := jose.CheckRSAModulusFloor(leaf.PublicKey, s.minRSAModulusBits()); err != nil {",
+    "new": "if err := jose.CheckRSAModulusFloor(leaf.PublicKey, 0); err != nil {",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestX5CAttesterRSALeafUnderFloor$",
+    "why": "an attester certificate's RSA key is held to Limits.MinRSAModulusBits"
+  },
+  {
+    "id": "srv-pop-rsa-floor",
+    "file": "server/client_auth_attestation.go",
+    "old": "MinRSAModulusBits: s.minRSAModulusBits(),",
+    "new": "MinRSAModulusBits: 0,",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestAttestationInstanceRSAKeyUnderFloor$",
+    "why": "a Client Instance Key is held to Limits.MinRSAModulusBits"
+  },
+  {
+    "id": "clientattestation-pop-rsa-floor",
+    "file": "internal/clientattestation/pop.go",
+    "old": "if err := jose.CheckRSAModulusFloor(jwk.PublicKey(), policy.MinRSAModulusBits); err != nil {",
+    "new": "if err := jose.CheckRSAModulusFloor(jwk.PublicKey(), 0); err != nil {",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestAttestationInstanceRSAKeyUnderFloor$",
+    "why": "a PoP's Client Instance Key under the policy's floor is refused before its signature is checked"
+  },
+  {
+    "id": "dpop-rsa-floor",
+    "file": "internal/dpop/verify.go",
+    "old": "if err := jose.CheckRSAModulusFloor(compact.Header.JWK.PublicKey(), req.MinRSAModulusBits); err != nil {",
+    "new": "if err := jose.CheckRSAModulusFloor(compact.Header.JWK.PublicKey(), 0); err != nil {",
+    "module": "root",
+    "packages": [
+      "./server",
+      "./resource"
+    ],
+    "run": "^(TestDPoPProofRSAKeyUnderFloor|TestVerifyRefusesDPoPProofRSAKeyUnderFloor)$",
+    "why": "a DPoP proof's RSA jwk under the verifier's floor is refused before its signature is checked"
+  },
+  {
+    "id": "srv-dpop-rsa-floor",
+    "file": "server/endpoint_route.go",
+    "old": "req.MinRSAModulusBits = s.minRSAModulusBits()",
+    "new": "req.MinRSAModulusBits = 0",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestDPoPProofRSAKeyUnderFloor$",
+    "why": "the server's endpoints hold DPoP proofs to its Limits.MinRSAModulusBits"
+  },
+  {
+    "id": "srv-encryption-key-rsa-floor",
+    "file": "server/idtoken_encryption.go",
+    "old": "if err := jose.CheckRSAModulusFloor(k.PublicKey, s.minRSAModulusBits()); err != nil {",
+    "new": "if err := jose.CheckRSAModulusFloor(k.PublicKey, 0); err != nil {",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestIDTokenEncryptionKeyUnderFloor$",
+    "why": "the server encrypts to no client RSA-OAEP-256 key under Limits.MinRSAModulusBits"
+  },
+  {
+    "id": "srv-own-signing-key-rsa-floor",
+    "file": "server/jwks.go",
+    "old": "return jose.CheckRSAModulusFloor(info.PublicKey, s.minRSAModulusBits())",
+    "new": "return jose.CheckRSAModulusFloor(info.PublicKey, 0)",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestNewRefusesOwnRSASigningKeyUnderFloor$",
+    "why": "New refuses a signing key of the server's own under Limits.MinRSAModulusBits"
+  },
+  {
+    "id": "srv-min-rsa-bits-validated",
+    "file": "server/server.go",
+    "old": "if _, err := jose.RSAModulusFloor(cfg.Limits.MinRSAModulusBits); err != nil {",
+    "new": "if _, err := jose.RSAModulusFloor(0); err != nil {",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestNewChecksMinRSAModulusBits$",
+    "why": "New refuses a Limits.MinRSAModulusBits out of range"
+  },
+  {
+    "id": "client-issuer-keys-rsa-floor",
+    "file": "client/issuer_key_candidates.go",
+    "old": "candidates, tooSmall := refuseShortRSAKeys(candidates, minRSAModulusBits(c.cfg))",
+    "new": "candidates, tooSmall := refuseShortRSAKeys(candidates, 0)",
+    "module": "root",
+    "packages": [
+      "./client"
+    ],
+    "run": "^TestIssuerRSAKeyUnderFloor$",
+    "why": "the client verifies nothing with an issuer RSA key under Limits.MinRSAModulusBits"
+  },
+  {
+    "id": "client-own-signing-key-rsa-floor",
+    "file": "client/key_check.go",
+    "old": "return jose.CheckRSAModulusFloor(info.PublicKey, minRSABits)",
+    "new": "return jose.CheckRSAModulusFloor(info.PublicKey, 0)",
+    "module": "root",
+    "packages": [
+      "./client"
+    ],
+    "run": "^TestNewRefusesOwnRSASigningKeyUnderFloor$",
+    "why": "New refuses a signing key of the client's own under Limits.MinRSAModulusBits"
+  },
+  {
+    "id": "client-own-decryption-key-rsa-floor",
+    "file": "client/key_check.go",
+    "old": "err = jose.CheckRSAModulusFloor(info.PublicKey, minRSAModulusBits(cfg))",
+    "new": "err = jose.CheckRSAModulusFloor(info.PublicKey, 0)",
+    "module": "root",
+    "packages": [
+      "./client"
+    ],
+    "run": "^TestNewRefusesOwnRSADecryptionKeyUnderFloor$",
+    "why": "New refuses a decryption key of the client's own under Limits.MinRSAModulusBits"
+  },
+  {
+    "id": "client-min-rsa-bits-validated",
+    "file": "client/client.go",
+    "old": "if _, err := jose.RSAModulusFloor(cfg.Limits.MinRSAModulusBits); err != nil {",
+    "new": "if _, err := jose.RSAModulusFloor(0); err != nil {",
+    "module": "root",
+    "packages": [
+      "./client"
+    ],
+    "run": "^TestNewChecksMinRSAModulusBits$",
+    "why": "New refuses a Limits.MinRSAModulusBits out of range"
+  },
+  {
+    "id": "resource-min-rsa-bits-validated",
+    "file": "resource/verifier.go",
+    "old": "if _, err := jose.RSAModulusFloor(cfg.Limits.MinRSAModulusBits); err != nil {",
+    "new": "if _, err := jose.RSAModulusFloor(0); err != nil {",
+    "module": "root",
+    "packages": [
+      "./resource"
+    ],
+    "run": "^TestNewVerifierChecksMinRSAModulusBits$",
+    "why": "NewVerifier refuses a Limits.MinRSAModulusBits out of range"
+  },
+  {
+    "id": "resource-dpop-rsa-floor",
+    "file": "resource/verify.go",
+    "old": "\t\t\tMinRSAModulusBits: v.cfg.Limits.MinRSAModulusBits,\n",
+    "new": "\t\t\tMinRSAModulusBits: 0,\n",
+    "module": "root",
+    "packages": [
+      "./resource"
+    ],
+    "run": "^TestVerifyRefusesDPoPProofRSAKeyUnderFloor$",
+    "why": "the verifier holds DPoP proofs to its Limits.MinRSAModulusBits"
+  },
+  {
+    "id": "resource-resolver-rsa-floor",
+    "file": "resource/verify.go",
+    "old": "MinRSAModulusBits: v.cfg.Limits.MinRSAModulusBits})",
+    "new": "MinRSAModulusBits: 0})",
+    "module": "root",
+    "packages": [
+      "./resource"
+    ],
+    "run": "^TestVerifyPassesMinRSAModulusBitsToResolver$",
+    "why": "the verifier asks its AccessTokenResolver with its Limits.MinRSAModulusBits"
+  },
+  {
+    "id": "resource-jwt-issuer-keys-rsa-floor",
+    "file": "resource/accesstoken.go",
+    "old": "issuerKeys, tooSmall := rsaKeysAtLeast(candidates.Keys, req.MinRSAModulusBits)",
+    "new": "issuerKeys, tooSmall := rsaKeysAtLeast(candidates.Keys, 0)",
+    "module": "root",
+    "packages": [
+      "./resource"
+    ],
+    "run": "^TestJWTAccessTokensIssuerRSAKeyUnderFloor$",
+    "why": "JWTAccessTokens verifies no token with an issuer RSA key under the request's floor"
+  },
+  {
+    "id": "serverresource-rsa-floor",
+    "file": "serverresource/serverresource.go",
+    "old": "MinRSAModulusBits: cfg.Limits.MinRSAModulusBits,",
+    "new": "MinRSAModulusBits: 0,",
+    "module": "root",
+    "packages": [
+      "./serverresource"
+    ],
+    "run": "^TestNewVerifierTakesTheServersMinRSAModulusBits$",
+    "why": "serverresource.NewVerifier gives the verifier the server's own Limits.MinRSAModulusBits"
   }
 ]

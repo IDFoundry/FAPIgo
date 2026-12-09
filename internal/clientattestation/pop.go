@@ -91,6 +91,11 @@ type PoPVerifyPolicy struct {
 	// accepted. Zero means no tolerance.
 	MaxClockSkew time.Duration
 
+	// MinRSAModulusBits is the shortest RSA Client Instance Key
+	// accepted, checked before the signature (jose.CheckRSAModulusFloor):
+	// the server's Limits.MinRSAModulusBits. Under 2048, 2048 applies.
+	MinRSAModulusBits int
+
 	// Replay, if non-nil, is used to detect PoP replay by jti. A nil
 	// Replay skips replay detection; server authentication should
 	// always supply one (draft-12 §10.7, §12.1).
@@ -141,6 +146,9 @@ func (p PoP) Verify(ctx context.Context, confirmationJWK []byte, policy PoPVerif
 	jwk, err := jose.ParseJWK(confirmationJWK, p.compact.Header.Algorithm)
 	if err != nil {
 		return VerifiedPoP{}, fmt.Errorf("clientattestation: parse confirmation key: %w", err)
+	}
+	if err := jose.CheckRSAModulusFloor(jwk.PublicKey(), policy.MinRSAModulusBits); err != nil {
+		return VerifiedPoP{}, fmt.Errorf("clientattestation: confirmation key: %w", err)
 	}
 	if err := p.compact.Verify(jwk.PublicKey(), p.compact.Header.Algorithm); err != nil {
 		return VerifiedPoP{}, fmt.Errorf("clientattestation: %w", err)

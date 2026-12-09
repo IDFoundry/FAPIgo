@@ -105,6 +105,7 @@ func (s *Server) verifyEndpointDPoP(ctx context.Context, req dpop.VerifyRequest,
 	}
 	req.URL = &target
 	req.Algorithms = s.dpopProofAlgorithms()
+	req.MinRSAModulusBits = s.minRSAModulusBits()
 	verified, err := dpop.Verify(ctx, req)
 	if err != nil {
 		return dpop.VerifiedProof{}, storeFailure(ctx, err, "failed to check DPoP proof replay", newError(ErrorInvalidDPoPProof, 400, "DPoP proof verification failed", unroutedMismatch(err, primary, alias, route)))

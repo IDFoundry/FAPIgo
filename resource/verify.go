@@ -436,7 +436,7 @@ func parseAuthorization(req VerifyRequest) (dpopProof, raw string, usedDPoP bool
 
 // resolveAccessToken resolves raw through Dependencies.AccessTokens.
 func (v *Verifier) resolveAccessToken(ctx context.Context, raw string, now time.Time) (ResolvedAccessToken, *Error) {
-	resolved, err := v.deps.AccessTokens.ResolveAccessToken(ctx, ResolveAccessTokenRequest{Raw: raw, Now: now, MaxClockSkew: v.cfg.Limits.MaxClockSkew})
+	resolved, err := v.deps.AccessTokens.ResolveAccessToken(ctx, ResolveAccessTokenRequest{Raw: raw, Now: now, MaxClockSkew: v.cfg.Limits.MaxClockSkew, MinRSAModulusBits: v.cfg.Limits.MinRSAModulusBits})
 	if err != nil {
 		// A *Error, returned as is or wrapped, carries its own exposure
 		// (see AccessTokenResolver's own doc comment on why that's the
@@ -576,14 +576,15 @@ func (v *Verifier) resolveCredential(ctx context.Context, req VerifyRequest, tar
 		// proof's key. A proof anyone can sign with their own key and a
 		// made-up token must not be able to write to either store.
 		verifiedProof, err := dpop.Verify(ctx, dpop.VerifyRequest{
-			Proof:        dpopProof,
-			Algorithms:   v.dpopAlgorithms,
-			Method:       req.Method,
-			URL:          target,
-			AccessToken:  raw,
-			Now:          now,
-			MaxProofAge:  v.cfg.Limits.MaxDPoPProofAge,
-			MaxClockSkew: v.cfg.Limits.MaxClockSkew,
+			Proof:             dpopProof,
+			Algorithms:        v.dpopAlgorithms,
+			Method:            req.Method,
+			URL:               target,
+			AccessToken:       raw,
+			Now:               now,
+			MaxProofAge:       v.cfg.Limits.MaxDPoPProofAge,
+			MaxClockSkew:      v.cfg.Limits.MaxClockSkew,
+			MinRSAModulusBits: v.cfg.Limits.MinRSAModulusBits,
 		})
 		if err != nil {
 			return 0, dpop.VerifiedProof{}, "", newError(ErrorInvalidDPoPProof, 401, "DPoP proof verification failed", err)

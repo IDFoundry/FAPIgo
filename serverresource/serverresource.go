@@ -123,8 +123,10 @@ type Options struct {
 //     cfg.Limits.AccessTokenLifetime as its MaxTokenLifetime, so a
 //     production server declining revocation needs an
 //     AccessTokenLifetime of at most 15 minutes to build a verifier.
-//   - deps.Replay, deps.Clock, and cfg.Limits.MaxDPoPProofAge and
-//     MaxClockSkew, as they are.
+//   - deps.Replay, deps.Clock, and cfg.Limits.MaxDPoPProofAge,
+//     MaxClockSkew and MinRSAModulusBits, as they are: the protected
+//     endpoints refuse an RSA key in a DPoP proof, or the server's own
+//     access-token key, under the floor the server's endpoints apply.
 //   - cfg.Algorithms.DPoPProof, as the verifier's
 //     resource.Config.DPoPProofAlgorithms: the protected endpoints
 //     accept a DPoP proof signed with exactly the algorithms the
@@ -176,8 +178,9 @@ func NewVerifier(cfg server.Config, deps server.Dependencies, opts Options) (*re
 	}
 	rcfg := resource.Config{
 		Limits: resource.Limits{
-			MaxDPoPProofAge: cfg.Limits.MaxDPoPProofAge,
-			MaxClockSkew:    cfg.Limits.MaxClockSkew,
+			MaxDPoPProofAge:   cfg.Limits.MaxDPoPProofAge,
+			MaxClockSkew:      cfg.Limits.MaxClockSkew,
+			MinRSAModulusBits: cfg.Limits.MinRSAModulusBits,
 		},
 		Assurance:           assurance,
 		Deployment:          deployment,

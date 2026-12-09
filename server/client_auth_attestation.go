@@ -83,13 +83,14 @@ func (s *Server) authenticateClientViaAttestation(ctx context.Context, formClien
 	}
 
 	verifiedPoP, err := parsedPoP.Verify(ctx, verifiedAttestation.ConfirmationJWK, clientattestation.PoPVerifyPolicy{
-		ClientID:         client.ID().String(),
-		RequireIssuer:    s.cfg.RequireClientAttestationIssuers,
-		ExpectedAudience: s.cfg.Issuer.String(),
-		Now:              s.deps.Clock.Now(),
-		MaxAge:           s.cfg.Limits.MaxClientAttestationPoPAge,
-		MaxClockSkew:     s.cfg.Limits.MaxClockSkew,
-		Replay:           s.clientAttestationPoPReplayChecker(client.ID()),
+		ClientID:          client.ID().String(),
+		RequireIssuer:     s.cfg.RequireClientAttestationIssuers,
+		ExpectedAudience:  s.cfg.Issuer.String(),
+		Now:               s.deps.Clock.Now(),
+		MaxAge:            s.cfg.Limits.MaxClientAttestationPoPAge,
+		MaxClockSkew:      s.cfg.Limits.MaxClockSkew,
+		MinRSAModulusBits: s.minRSAModulusBits(),
+		Replay:            s.clientAttestationPoPReplayChecker(client.ID()),
 	})
 	if err != nil {
 		return storage.RegisteredClient{}, clientassertion.VerifiedAssertion{},

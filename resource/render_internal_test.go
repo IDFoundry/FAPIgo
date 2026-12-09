@@ -74,9 +74,9 @@ func TestVerifyRequestQuotesACertificateSubject(t *testing.T) {
 }
 
 func TestResolveAccessTokenRequestPrintsNoToken(t *testing.T) {
-	r := ResolveAccessTokenRequest{Raw: renderAccessToken, Now: time.Unix(1_900_000_000, 0).UTC(), MaxClockSkew: time.Minute}
+	r := ResolveAccessTokenRequest{Raw: renderAccessToken, Now: time.Unix(1_900_000_000, 0).UTC(), MaxClockSkew: time.Minute, MinRSAModulusBits: 3072}
 	rendertest.Check(t, r, []string{renderAccessToken}, exportedResidual)
-	if got := fmt.Sprintf("%+v", r); got != "{Raw:[REDACTED] Now:2030-03-17 17:46:40 +0000 UTC MaxClockSkew:1m0s}" {
+	if got := fmt.Sprintf("%+v", r); got != "{Raw:[REDACTED] Now:2030-03-17 17:46:40 +0000 UTC MaxClockSkew:1m0s MinRSAModulusBits:3072}" {
 		t.Errorf("%%+v = %s", got)
 	}
 	if got := logged(r); !strings.Contains(got, "k.Raw=[REDACTED]") || r.String() != fmt.Sprint(r) {

@@ -48,7 +48,7 @@ func TestVerificationKeyCandidatesReturnsEveryMatch(t *testing.T) {
 		}, "k"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got, err := verificationKeyCandidates(keys.VerificationKeySet{Keys: tc.set}, fapi.ES256, tc.kid)
+			got, err := verificationKeyCandidates(keys.VerificationKeySet{Keys: tc.set}, fapi.ES256, tc.kid, jose.MinRSAModulusBits)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -61,13 +61,13 @@ func TestVerificationKeyCandidatesReturnsEveryMatch(t *testing.T) {
 
 func TestVerificationKeyCandidatesCapsAndFiltersAlgorithm(t *testing.T) {
 	set := keys.VerificationKeySet{Keys: []keys.VerificationKey{{Algorithm: fapi.PS256, PublicKey: newTestPublicKey(t)}}}
-	if _, err := verificationKeyCandidates(set, fapi.ES256, ""); err == nil {
+	if _, err := verificationKeyCandidates(set, fapi.ES256, "", jose.MinRSAModulusBits); err == nil {
 		t.Fatal("verificationKeyCandidates(no key for the algorithm) = nil error, want error")
 	}
 	for range maxKeyCandidates + 3 {
 		set.Keys = append(set.Keys, keys.VerificationKey{Algorithm: fapi.ES256, PublicKey: newTestPublicKey(t)})
 	}
-	got, err := verificationKeyCandidates(set, fapi.ES256, "")
+	got, err := verificationKeyCandidates(set, fapi.ES256, "", jose.MinRSAModulusBits)
 	if err != nil || len(got) != maxKeyCandidates {
 		t.Fatalf("verificationKeyCandidates = %d keys, %v; want %d", len(got), err, maxKeyCandidates)
 	}
@@ -163,10 +163,10 @@ func TestKeyCandidatesMatchKeyIDs(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			set := keys.VerificationKeySet{Keys: []keys.VerificationKey{tc.key}}
-			if _, err := clientKeyCandidates(set, tc.key.Algorithm, tc.kid); (err == nil) != tc.client {
+			if _, err := clientKeyCandidates(set, tc.key.Algorithm, tc.kid, jose.MinRSAModulusBits); (err == nil) != tc.client {
 				t.Errorf("clientKeyCandidates: %v, want a match %v", err, tc.client)
 			}
-			if _, err := verificationKeyCandidates(set, tc.key.Algorithm, tc.kid); (err == nil) != tc.attester {
+			if _, err := verificationKeyCandidates(set, tc.key.Algorithm, tc.kid, jose.MinRSAModulusBits); (err == nil) != tc.attester {
 				t.Errorf("verificationKeyCandidates: %v, want a match %v", err, tc.attester)
 			}
 		})

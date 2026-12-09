@@ -196,6 +196,9 @@ func (s *Server) checkSigningKeys() error {
 		if err := probeSigningKey(ctx, use.SigningKeyUse); err != nil {
 			return fmt.Errorf("server: dependencies: %s can't sign with its %v key for %v: %w", use.field, use.Purpose, use.Algorithm, err)
 		}
+		if err := s.checkSigningKeyFloor(ctx, use.SigningKeyUse); err != nil {
+			return fmt.Errorf("server: dependencies: %s's %v key for %v is under limits.min_rsa_modulus_bits: %w", use.field, use.Purpose, use.Algorithm, err)
+		}
 	}
 	if _, err := s.PublicJWKS(ctx); err != nil {
 		return fmt.Errorf("server: dependencies: the JWK Set at endpoints.jwks can't be built: %w", err)
@@ -248,6 +251,18 @@ func signingPublicKeys(ctx context.Context, use keys.SigningKeyUse) []crypto.Pub
 		return nil
 	}
 	return []crypto.PublicKey{info.PublicKey}
+}
+
+// checkSigningKeyFloor refuses use's current key when it is an RSA key
+// under Limits.MinRSAModulusBits. A previous key a
+// keys.RotatingKeyManager still publishes only verifies what it signed
+// before, so it isn't held to a floor raised since.
+func (s *Server) checkSigningKeyFloor(ctx context.Context, use keys.SigningKeyUse) error {
+	info, err := use.Manager.PublicKey(ctx, use.Purpose, use.Algorithm)
+	if err != nil {
+		return err
+	}
+	return jose.CheckRSAModulusFloor(info.PublicKey, s.minRSAModulusBits())
 }
 
 // probeSigningKey signs a throwaway payload with use's key, through the

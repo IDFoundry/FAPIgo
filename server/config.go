@@ -487,6 +487,20 @@ type Limits struct {
 	// AssuranceProduction holds it to at most 5 minutes, as it does
 	// MaxDPoPProofAge; 60 seconds is a sensible value.
 	MaxClientAttestationPoPAge time.Duration
+
+	// MinRSAModulusBits is the shortest RSA modulus, in bits, this
+	// server accepts in any RSA key it uses: a client's key for a client
+	// assertion, request object, DPoP proof or Client Attestation PoP;
+	// an attester's key; a client's RSA-OAEP-256 key it encrypts ID
+	// tokens or UserInfo responses to; and its own signing keys, which
+	// New checks. A key under it is refused before any signature is
+	// checked with it, as if it weren't there. Zero means 2048, FAPI 2.0
+	// Security Profile §5.4.1's minimum; otherwise it must be from 2048
+	// to 4096, the largest RSA key a client may present. Set 3072 or
+	// 4096 to require stronger RSA keys with PS256. A floor for some
+	// clients only is not offered: give those clients an algorithm with
+	// a larger minimum instead.
+	MinRSAModulusBits int
 }
 
 // Config is this server's immutable configuration. It is copied by New,

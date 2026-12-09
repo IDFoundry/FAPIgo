@@ -38,6 +38,17 @@ type Limits struct {
 	// NoDPoPNonces{}). At most 15
 	// minutes under AssuranceProduction, set or not.
 	DPoPNonceLifetime time.Duration
+
+	// MinRSAModulusBits is the shortest RSA modulus, in bits, this
+	// verifier accepts: in a DPoP proof's "jwk", and, through
+	// ResolveAccessTokenRequest.MinRSAModulusBits, in the authorization
+	// server's keys JWTAccessTokens verifies an access token with. A key
+	// under it is refused, or passed over, before any signature is
+	// checked with it. Zero means 2048, FAPI 2.0 Security Profile
+	// §5.4.1's minimum; otherwise it must be from 2048 to 4096.
+	// serverresource.NewVerifier sets it to the server's own
+	// Limits.MinRSAModulusBits.
+	MinRSAModulusBits int
 }
 
 // Config is this verifier's immutable configuration. It is copied by

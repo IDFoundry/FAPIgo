@@ -35,8 +35,9 @@ func (f *fakeClientEncryptionKeys) ResolveEncryptionKeys(_ context.Context, req 
 // IDTokenEncryptionKeyManagement/ContentEncryption) and lets a test
 // control the server-wide allow-list and ClientEncryptionKeys
 // dependency independently — for exercising encryptIDToken's own
-// checks, which the common-case newHarness callers never touch.
-func newHarnessWithIDTokenEncryption(t *testing.T, serverKeyManagement server.KeyManagementAlgorithmSet, serverContentEncryption server.ContentEncryptionAlgorithmSet, clientEncryptionKeys keys.ClientEncryptionKeySource) harness {
+// checks, which the common-case newHarness callers never touch. Each
+// of mutate, if any, adjusts the server's Config before New.
+func newHarnessWithIDTokenEncryption(t *testing.T, serverKeyManagement server.KeyManagementAlgorithmSet, serverContentEncryption server.ContentEncryptionAlgorithmSet, clientEncryptionKeys keys.ClientEncryptionKeySource, mutate ...func(*server.Config)) harness {
 	t.Helper()
 	now := time.Now()
 	key := generateKey(t)
@@ -106,6 +107,9 @@ func newHarnessWithIDTokenEncryption(t *testing.T, serverKeyManagement server.Ke
 		Audit:                  &fakeAuditSink{},
 		Clock:                  fixedClock{now: now},
 		Random:                 rand.Reader,
+	}
+	for _, m := range mutate {
+		m(&cfg)
 	}
 	srv, err := server.New(cfg, deps)
 	if err != nil {

@@ -71,9 +71,11 @@ func Sign(signer crypto.Signer, header Header, payload []byte) (string, error) {
 	case fapi.PS256:
 		hash := sha256.Sum256([]byte(signingInput))
 		sig, err = signRSAPSS(signer, hash[:])
-	case fapi.EdDSA:
+	case fapi.EdDSA, fapi.Ed25519:
 		// No pre-hashing: RFC 8037 §3.1 requires pure EdDSA over the
 		// signing input itself, unlike ES256/PS256's digest-then-sign.
+		// Ed25519 (RFC 9864) is the same algorithm under its
+		// fully-specified name.
 		sig, err = signEdDSA(signer, []byte(signingInput))
 	default:
 		return "", fmt.Errorf("jose: unsupported algorithm %v", header.Algorithm)
@@ -151,7 +153,9 @@ func ParseCompactMax(s string, maxBytes int) (Compact, error) {
 // Verify checks c's signature against pub for exactly alg. It fails if
 // the header's own algorithm does not match alg, so a caller must state
 // which algorithm it expects rather than trusting whatever the header
-// claims — this is what prevents algorithm-confusion attacks.
+// claims — this is what prevents algorithm-confusion attacks. That
+// holds between EdDSA and Ed25519 too: a header naming one doesn't
+// verify under the other, although the two verify the same way.
 func (c Compact) Verify(pub crypto.PublicKey, alg fapi.SignatureAlgorithm) error {
 	if c.Header.Algorithm != alg {
 		return fmt.Errorf("%w: header has %s, expected %s", ErrAlgorithmMismatch, c.Header.Algorithm, alg)
@@ -163,7 +167,7 @@ func (c Compact) Verify(pub crypto.PublicKey, alg fapi.SignatureAlgorithm) error
 	case fapi.PS256:
 		hash := sha256.Sum256(c.signingInput)
 		return verifyRSAPSS(pub, hash[:], c.signature)
-	case fapi.EdDSA:
+	case fapi.EdDSA, fapi.Ed25519:
 		return verifyEdDSA(pub, c.signingInput, c.signature)
 	default:
 		return fmt.Errorf("jose: unsupported algorithm %v", alg)

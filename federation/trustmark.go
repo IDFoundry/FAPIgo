@@ -170,7 +170,9 @@ func (r *Resolver) checkTrustMarkDelegation(trustAnchor ResolvedEntity, tm intfe
 }
 
 // verifyAgainstCandidateKeys resolves jwksRaw's own keys matching
-// algorithm and kid — never empty, since the parser of each of these
+// algorithm (once allowed lists it; a key for EdDSA also serves an
+// Ed25519 token, and the reverse: jose.KeyServes) and kid — never
+// empty, since the parser of each of these
 // token types refuses one without (OpenID Federation 1.0 §7, §7.2.1, §8.3.2,
 // §8.4.2, §8.7.2) — calling verify with each
 // candidate's public key until one succeeds. Shared by every "parsed
@@ -192,7 +194,7 @@ func verifyAgainstCandidateKeys[C any](allowed []fapi.SignatureAlgorithm, jwksRa
 	var lastErr error
 	tried := false
 	for _, c := range candidates {
-		if c.Algorithm != algorithm {
+		if !jose.KeyServes(c.Algorithm, algorithm) {
 			continue
 		}
 		if c.KeyID != kid {

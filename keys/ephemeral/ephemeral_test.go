@@ -96,6 +96,42 @@ func TestKeyManagerSignAndVerifyRoundTripEdDSA(t *testing.T) {
 	}
 }
 
+// TestKeyManagerSignAndVerifyRoundTripEd25519 is the EdDSA round trip
+// under Ed25519, RFC 9864's name for the same algorithm: an Ed25519 key
+// signing the raw SigningInput.
+func TestKeyManagerSignAndVerifyRoundTripEd25519(t *testing.T) {
+	m, err := NewKeyManager(map[keys.SigningPurpose]fapi.SignatureAlgorithm{
+		keys.IDTokenSigning: fapi.Ed25519,
+	})
+	if err != nil {
+		t.Fatalf("NewKeyManager: %v", err)
+	}
+	message := []byte("hello")
+	sig, err := m.Sign(context.Background(), keys.NewSigningRequest(keys.IDTokenSigning, fapi.Ed25519, message))
+	if err != nil {
+		t.Fatalf("Sign: %v", err)
+	}
+	info, err := m.PublicKey(context.Background(), keys.IDTokenSigning, fapi.Ed25519)
+	if err != nil {
+		t.Fatalf("PublicKey: %v", err)
+	}
+	if info.KeyID != sig.KeyID {
+		t.Fatalf("PublicKey KeyID = %q, want %q (must match Sign's)", info.KeyID, sig.KeyID)
+	}
+	pub, ok := info.PublicKey.(ed25519.PublicKey)
+	if !ok {
+		t.Fatalf("PublicKey type = %T, want ed25519.PublicKey", info.PublicKey)
+	}
+	if !ed25519.Verify(pub, message, sig.Value) {
+		t.Fatal("signature does not verify against PublicKey's own reported key")
+	}
+	if signer, err := GenerateSigner(fapi.Ed25519); err != nil {
+		t.Fatalf("GenerateSigner(Ed25519): %v", err)
+	} else if _, ok := signer.Public().(ed25519.PublicKey); !ok {
+		t.Fatalf("GenerateSigner(Ed25519) key type = %T, want ed25519.PublicKey", signer.Public())
+	}
+}
+
 // TestKeyManagerEdDSAIgnoresDigestField confirms Sign actually uses
 // SigningInput for EdDSA, not whatever might be left in Digest — a
 // caller that populated both (or the wrong one) should get a signature

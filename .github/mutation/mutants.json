@@ -6764,5 +6764,91 @@
     ],
     "run": "^TestIDTokenVerifyHintAlgorithms$",
     "why": "an ID token presented as a hint verifies only under an algorithm the server signs ID tokens with"
+  },
+  {
+    "id": "jose-key-serves-key-type",
+    "file": "internal/jose/keyserves.go",
+    "old": "return isEd25519Name(keyAlg) && isEd25519Name(tokenAlg)",
+    "new": "return true",
+    "module": "root",
+    "packages": [
+      "./internal/jose",
+      "./keys"
+    ],
+    "run": "^(TestKeyServes|TestStaticClientKeysServesEd25519KeysUnderEitherName|TestJWKSIssuerKeySourceServesEd25519KeysUnderEitherName)$",
+    "why": "KeyServes lets a key for one algorithm stand for a token of another only between EdDSA and Ed25519, the two names of one Ed25519 key type: never across key types"
+  },
+  {
+    "id": "jose-key-serves-ed25519-only",
+    "file": "internal/jose/keyserves.go",
+    "old": "return alg == fapi.EdDSA || alg == fapi.Ed25519",
+    "new": "return alg == fapi.EdDSA || alg == fapi.Ed25519 || alg == fapi.ES256",
+    "module": "root",
+    "packages": [
+      "./internal/jose",
+      "./keys"
+    ],
+    "run": "^(TestKeyServes|TestStaticClientKeysServesEd25519KeysUnderEitherName|TestJWKSIssuerKeySourceServesEd25519KeysUnderEitherName)$",
+    "why": "only EdDSA and Ed25519 are names for the same key type; no other algorithm's key serves either"
+  },
+  {
+    "id": "srv-dpop-default-without-ed25519",
+    "file": "server/endpoint_route.go",
+    "old": "var defaultDPoPProofAlgorithms = AlgorithmSet{fapi.ES256, fapi.PS256, fapi.EdDSA}",
+    "new": "var defaultDPoPProofAlgorithms = AlgorithmSet{fapi.ES256, fapi.PS256, fapi.EdDSA, fapi.Ed25519}",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^(TestDPoPProofAlgorithmsAtBackchannelAuthentication|TestDPoPProofAlgorithmsAtTokenEndpoint|TestMetadataListsDPoPProofAlgorithms)$",
+    "why": "an empty AlgorithmPolicy.DPoPProof stays ES256, PS256 and EdDSA: Ed25519, added to the type later, is accepted only once listed"
+  },
+  {
+    "id": "rs-dpop-default-without-ed25519",
+    "file": "resource/errors.go",
+    "old": "var defaultDPoPProofAlgorithms = []fapi.SignatureAlgorithm{fapi.ES256, fapi.PS256, fapi.EdDSA}",
+    "new": "var defaultDPoPProofAlgorithms = []fapi.SignatureAlgorithm{fapi.ES256, fapi.PS256, fapi.EdDSA, fapi.Ed25519}",
+    "module": "root",
+    "packages": [
+      "./resource"
+    ],
+    "run": "^TestDPoPProofAlgorithmsGuardEd25519$",
+    "why": "an empty resource Config.DPoPProofAlgorithms stays ES256, PS256 and EdDSA: Ed25519, added to the type later, is accepted only once listed"
+  },
+  {
+    "id": "fed-default-without-ed25519",
+    "file": "federation/resolver.go",
+    "old": "var defaultAlgorithms = []fapi.SignatureAlgorithm{fapi.ES256, fapi.PS256, fapi.EdDSA}",
+    "new": "var defaultAlgorithms = []fapi.SignatureAlgorithm{fapi.ES256, fapi.PS256, fapi.EdDSA, fapi.Ed25519}",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^TestResolveEd25519Chain$",
+    "why": "an empty federation Config.Algorithms stays ES256, PS256 and EdDSA: Ed25519, added to the type later, is accepted only once listed"
+  },
+  {
+    "id": "srv-recommended-set-without-ed25519",
+    "file": "server/presets.go",
+    "old": "return AlgorithmSet{fapi.ES256, fapi.PS256, fapi.EdDSA}",
+    "new": "return AlgorithmSet{fapi.ES256, fapi.PS256, fapi.EdDSA, fapi.Ed25519}",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^(TestRecommendedAlgorithmSetIsFAPI2sThreeNames|TestEd25519ClientAssertionNeedsTheServersPolicy)$",
+    "why": "RecommendedAlgorithmSet, and every preset built from it, stays ES256, PS256 and EdDSA: a client's Ed25519 assertion needs a policy listing Ed25519"
+  },
+  {
+    "id": "srv-serverresource-dpop-algorithms",
+    "file": "serverresource/serverresource.go",
+    "old": "DPoPProofAlgorithms: cfg.Algorithms.DPoPProof,",
+    "new": "DPoPProofAlgorithms: nil,",
+    "module": "root",
+    "packages": [
+      "./serverresource"
+    ],
+    "run": "^TestNewVerifierTakesTheServersDPoPProofAlgorithms$",
+    "why": "serverresource.NewVerifier gives the verifier the server's own DPoP proof allow-list, not the default"
   }
 ]

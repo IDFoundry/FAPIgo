@@ -271,9 +271,9 @@ func validatePublicKeyForAlgorithm(public crypto.PublicKey, algorithm fapi.Signa
 		if pub.N == nil || pub.N.BitLen() < minRSAModulusBits {
 			return fmt.Errorf("PS256 requires an RSA key of at least %d bits", minRSAModulusBits)
 		}
-	case fapi.EdDSA:
+	case fapi.EdDSA, fapi.Ed25519:
 		if _, ok := public.(ed25519.PublicKey); !ok {
-			return fmt.Errorf("EdDSA requires an ed25519.PublicKey, got %T", public)
+			return fmt.Errorf("%v requires an ed25519.PublicKey, got %T", algorithm, public)
 		}
 	default:
 		return fmt.Errorf("unsupported signature algorithm %v", algorithm)
@@ -303,13 +303,14 @@ func (m *signerKeyManager) Sign(_ context.Context, req SigningRequest) (Signatur
 		}
 		return Signature{KeyID: backend.kid, Value: sig}, nil
 
-	case fapi.EdDSA:
+	case fapi.EdDSA, fapi.Ed25519:
 		// crypto.Hash(0) signals pure Ed25519 (RFC 8037 §3.1), not
 		// Ed25519ph — the message is req.SigningInput, unhashed, per
-		// SigningRequest's own doc comment.
+		// SigningRequest's own doc comment. Ed25519 (RFC 9864) is the
+		// same algorithm under its fully-specified name.
 		sig, err := backend.signer.Sign(rand.Reader, req.SigningInput, crypto.Hash(0))
 		if err != nil {
-			return Signature{}, fmt.Errorf("keys: eddsa sign: %w", err)
+			return Signature{}, fmt.Errorf("keys: %v sign: %w", req.Algorithm, err)
 		}
 		return Signature{KeyID: backend.kid, Value: sig}, nil
 

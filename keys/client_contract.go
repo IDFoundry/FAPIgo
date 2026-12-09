@@ -64,7 +64,9 @@ type contractFixture struct {
 //   - a kid two clients both publish resolves to each client's own key;
 //   - a client ID that isn't registered is an error, never a fallback
 //     set, with or without a kid;
-//   - only keys for the requested algorithm are returned;
+//   - only keys for the requested algorithm are returned (a key for
+//     EdDSA may answer a request for Ed25519, and the reverse: see
+//     VerificationKey.Algorithm);
 //   - every key returned belongs to the requesting client (and, when a
 //     kid is requested, has that kid: every key the contract registers
 //     has one, so none answers to a kid by its thumbprint, as
@@ -277,8 +279,9 @@ func checkContractUnknownClientIsAnError(source ClientKeySource, _ contractFixtu
 }
 
 // checkContractFiltersByAlgorithm: only keys for the requested
-// algorithm are returned, including none for an algorithm the client
-// has no key for.
+// algorithm are returned (jose.KeyServes, which lets a key for EdDSA
+// answer a request for Ed25519 and the reverse), including none for an
+// algorithm the client has no key for.
 func checkContractFiltersByAlgorithm(source ClientKeySource, _ contractFixture) []string {
 	cases := []struct {
 		id   fapi.ClientID
@@ -290,13 +293,14 @@ func checkContractFiltersByAlgorithm(source ClientKeySource, _ contractFixture) 
 		{contractClientA, fapi.ES256, "", 2},
 		{contractClientA, fapi.ES256, contractKIDAPS256, 0},
 		{contractClientA, fapi.EdDSA, "", 0},
+		{contractClientA, fapi.Ed25519, "", 0},
 		{contractClientB, fapi.PS256, "", 0},
 	}
 	var problems []string
 	for _, c := range cases {
 		got := contractResolve(source, ClientKeyRequest{ClientID: c.id, Purpose: ClientAssertionVerification, Algorithm: c.alg, KeyID: c.kid})
 		for _, k := range got {
-			if k.Algorithm != c.alg {
+			if !jose.KeyServes(k.Algorithm, c.alg) {
 				problems = append(problems, fmt.Sprintf("client %q, %v, kid %q: returned a %v key", c.id, c.alg, c.kid, k.Algorithm))
 			}
 		}
@@ -314,7 +318,7 @@ func checkContractEveryKeyBelongsToTheRequestingClient(source ClientKeySource, f
 	kids := []string{"", contractKIDAES256, contractKIDAPS256, contractKIDBES256, contractSharedKID, "never-published"}
 	var problems []string
 	for _, id := range []fapi.ClientID{contractClientA, contractClientB} {
-		for _, alg := range []fapi.SignatureAlgorithm{fapi.ES256, fapi.PS256, fapi.EdDSA} {
+		for _, alg := range []fapi.SignatureAlgorithm{fapi.ES256, fapi.PS256, fapi.EdDSA, fapi.Ed25519} {
 			for _, kid := range kids {
 				got := contractResolve(source, ClientKeyRequest{ClientID: id, Purpose: RequestObjectVerification, Algorithm: alg, KeyID: kid})
 				problems = append(problems, ownKeyProblems(f, id, kid, got)...)

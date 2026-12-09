@@ -28,7 +28,30 @@ const (
 	// itself, but every caller that produces or checks a signature
 	// (internal/jose, keys.KeyManager) must not pre-hash for this
 	// algorithm the way it does for ES256/PS256.
+	//
+	// RFC 9864 deprecates "EdDSA" as polymorphic (it names no curve) in
+	// favour of fully-specified identifiers, of which Ed25519 is this
+	// variant's. FAPI 2.0 names EdDSA, and peers still send it, so it
+	// stays.
 	EdDSA
+
+	// Ed25519 is RFC 9864's fully-specified identifier for the same
+	// algorithm EdDSA names here: pure EdDSA over the JWS Signing Input
+	// with an Ed25519 key (an OKP JWK with "crv":"Ed25519"), no
+	// pre-hashing, and a 64-byte signature. FAPI 2.0 Security Profile
+	// Final §5.4.1 permits EdDSA "using the Ed25519 variant", and its
+	// note allows a fully-specified identifier for it, so Ed25519 is
+	// within the profile.
+	//
+	// It signs and verifies exactly as EdDSA does, but is a distinct
+	// value wherever an algorithm is policy: an allow-list or a
+	// client's registered algorithm that lists one of the two doesn't
+	// admit the other, and none of this module's default allow-lists
+	// (nor server.RecommendedAlgorithmSet) include Ed25519 — list it to
+	// accept it. Only when choosing candidate keys for a token whose
+	// algorithm has already been allowed is a key for either name
+	// treated as one for both, since it is the same kind of key.
+	Ed25519
 )
 
 // String returns the JOSE "alg" header value for a, or "" if a is not a
@@ -41,6 +64,8 @@ func (a SignatureAlgorithm) String() string {
 		return "PS256"
 	case EdDSA:
 		return "EdDSA"
+	case Ed25519:
+		return "Ed25519"
 	default:
 		return ""
 	}
@@ -50,7 +75,7 @@ func (a SignatureAlgorithm) String() string {
 // supports.
 func (a SignatureAlgorithm) IsValid() bool {
 	switch a {
-	case ES256, PS256, EdDSA:
+	case ES256, PS256, EdDSA, Ed25519:
 		return true
 	default:
 		return false
@@ -71,6 +96,8 @@ func ParseSignatureAlgorithm(alg string) (SignatureAlgorithm, error) {
 		return PS256, nil
 	case "EdDSA":
 		return EdDSA, nil
+	case "Ed25519":
+		return Ed25519, nil
 	default:
 		return 0, fmt.Errorf("fapi: unsupported signature algorithm %q", alg)
 	}

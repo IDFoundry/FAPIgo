@@ -2,11 +2,20 @@ package resource_test
 
 import (
 	"context"
+	"crypto/ecdsa"
+	"crypto/ed25519"
+	"crypto/elliptic"
+	"crypto/rand"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/internal/dpop"
+	"go.idfoundry.dev/fapigo/internal/jose"
+	"go.idfoundry.dev/fapigo/internal/token"
+	"go.idfoundry.dev/fapigo/keys"
 	"go.idfoundry.dev/fapigo/resource"
 )
 
@@ -86,5 +95,96 @@ func TestNewVerifierRefusesInvalidDPoPProofAlgorithm(t *testing.T) {
 	})
 	if err == nil || !strings.Contains(err.Error(), "dpop_proof_algorithms") {
 		t.Fatalf("NewVerifier = %v, want a dpop_proof_algorithms error", err)
+	}
+}
+
+// ed25519BoundFixture is f, its access token bound to a fresh Ed25519
+// key instead, and a DPoP proof for f.target signed with that key under
+// each of EdDSA and Ed25519 — one signature under its two names, so
+// both bind to the token's one RFC 7638 thumbprint.
+func ed25519BoundFixture(t *testing.T, f fixture) (fixture, map[fapi.SignatureAlgorithm]string) {
+	t.Helper()
+	pub, priv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatalf("ed25519.GenerateKey: %v", err)
+	}
+	jwk, err := jose.NewJWK(pub, fapi.Ed25519)
+	if err != nil {
+		t.Fatalf("NewJWK: %v", err)
+	}
+	thumbprint, err := jwk.Thumbprint()
+	if err != nil {
+		t.Fatalf("Thumbprint: %v", err)
+	}
+	issuerKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatalf("generate issuer key: %v", err)
+	}
+	f.accessToken, f.jti, err = token.IssueAccessToken(token.AccessTokenParams{
+		Signer: issuerKey, Algorithm: fapi.ES256, KeyID: "as-kid",
+		Issuer: testIssuer, Subject: "user-1", Audience: testIssuer,
+		ClientID: "client-1", Scope: "read write",
+		Confirmation: &token.Confirmation{JKT: thumbprint.String()},
+		Now:          f.now, Lifetime: 5 * time.Minute, Random: rand.Reader,
+	})
+	if err != nil {
+		t.Fatalf("IssueAccessToken: %v", err)
+	}
+	issuerURL, err := fapi.ParseIssuerURL(testIssuer)
+	if err != nil {
+		t.Fatalf("ParseIssuerURL: %v", err)
+	}
+	f.accessTokens, err = resource.NewJWTAccessTokens(&fakeIssuerKeySource{set: keys.IssuerKeySet{Keys: []keys.IssuerKey{
+		{KeyID: "as-kid", Algorithm: fapi.ES256, PublicKey: issuerKey.Public()},
+	}}}, issuerURL, testIssuer, fapi.ES256, 5*time.Minute, 8)
+	if err != nil {
+		t.Fatalf("NewJWTAccessTokens: %v", err)
+	}
+	proofs := map[fapi.SignatureAlgorithm]string{}
+	for _, alg := range []fapi.SignatureAlgorithm{fapi.EdDSA, fapi.Ed25519} {
+		proofs[alg], err = dpop.CreateProof(dpop.ProofRequest{
+			Signer: priv, Algorithm: alg, Method: "GET", URL: f.target,
+			AccessToken: f.accessToken, Now: f.now, Random: rand.Reader,
+		})
+		if err != nil {
+			t.Fatalf("CreateProof(%v): %v", alg, err)
+		}
+	}
+	return f, proofs
+}
+
+// TestDPoPProofAlgorithmsGuardEd25519: an Ed25519-signed proof (RFC
+// 9864) is refused by a verifier whose DPoPProofAlgorithms is empty —
+// the default stayed ES256, PS256 and EdDSA when the type gained
+// Ed25519 — or names EdDSA but not Ed25519, and accepted once Ed25519
+// is listed. An EdDSA proof with the same key binds to the same token,
+// under EdDSA only.
+func TestDPoPProofAlgorithmsGuardEd25519(t *testing.T) {
+	f, proofs := ed25519BoundFixture(t, newFixture(t))
+	for name, tc := range map[string]struct {
+		policy   []fapi.SignatureAlgorithm
+		proof    fapi.SignatureAlgorithm
+		accepted bool
+	}{
+		"default refuses Ed25519":    {nil, fapi.Ed25519, false},
+		"EdDSA listed, Ed25519 sent": {[]fapi.SignatureAlgorithm{fapi.ES256, fapi.EdDSA}, fapi.Ed25519, false},
+		"Ed25519 listed":             {[]fapi.SignatureAlgorithm{fapi.ES256, fapi.Ed25519}, fapi.Ed25519, true},
+		"Ed25519 listed, EdDSA sent": {[]fapi.SignatureAlgorithm{fapi.ES256, fapi.Ed25519}, fapi.EdDSA, false},
+		"default accepts EdDSA":      {nil, fapi.EdDSA, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			g := verifierWithDPoPAlgorithms(t, f, tc.policy)
+			req := resource.VerifyRequest{Method: "GET", URL: g.target, Authorization: "DPoP " + g.accessToken, DPoPProofs: []string{proofs[tc.proof]}}
+			if tc.accepted {
+				if _, err := g.verifier.Verify(context.Background(), req); err != nil {
+					t.Fatalf("Verify: %v", err)
+				}
+				return
+			}
+			rerr, _ := challengeFor(t, g, req)
+			if rerr.Code() != resource.ErrorInvalidDPoPProof {
+				t.Fatalf("Code = %q, want %q", rerr.Code(), resource.ErrorInvalidDPoPProof)
+			}
+		})
 	}
 }

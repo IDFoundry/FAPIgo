@@ -564,13 +564,16 @@ func checkATHash(c IDTokenClaims, policy IDTokenValidatePolicy) error {
 // ecosystem generally defers to for this), coreos/go-oidc, and at least
 // one production IdP's own public docs. Ed448 would need SHAKE256 by
 // the same convention, but this module has no Ed448 support to need it.
+// Ed25519, RFC 9864's fully-specified name for the same algorithm, uses
+// SHA-512 too: the convention follows the curve, which the two names
+// share.
 func computeATHash(accessToken string, alg fapi.SignatureAlgorithm) (string, error) {
 	var sum []byte
 	switch alg {
 	case fapi.ES256, fapi.PS256:
 		digest := sha256.Sum256([]byte(accessToken))
 		sum = digest[:]
-	case fapi.EdDSA:
+	case fapi.EdDSA, fapi.Ed25519:
 		digest := sha512.Sum512([]byte(accessToken))
 		sum = digest[:]
 	default:

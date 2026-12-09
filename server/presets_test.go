@@ -132,10 +132,19 @@ func TestRecommendedAlgorithmsWorksUnderMessageSigning(t *testing.T) {
 	}
 }
 
-func TestRecommendedAlgorithmSetIsExactlyWhatThisModuleSupports(t *testing.T) {
+// TestRecommendedAlgorithmSetIsFAPI2sThreeNames: the set is the three
+// names FAPI 2.0 §5.4.1 lists, and stays so now that the module also
+// implements Ed25519, which a deployment lists to accept.
+func TestRecommendedAlgorithmSetIsFAPI2sThreeNames(t *testing.T) {
 	set := server.RecommendedAlgorithmSet()
 	if len(set) != 3 || !set.Contains(fapi.ES256) || !set.Contains(fapi.PS256) || !set.Contains(fapi.EdDSA) {
 		t.Fatalf("RecommendedAlgorithmSet() = %v, want exactly {ES256, PS256, EdDSA}", set)
+	}
+	if set.Contains(fapi.Ed25519) {
+		t.Fatalf("RecommendedAlgorithmSet() = %v, want Ed25519 left out", set)
+	}
+	if policy := server.RecommendedAlgorithms(); policy.ClientAssertion.Contains(fapi.Ed25519) || policy.RequestObject.Contains(fapi.Ed25519) {
+		t.Fatalf("RecommendedAlgorithms() = %+v, want Ed25519 left out", policy)
 	}
 }
 

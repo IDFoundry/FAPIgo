@@ -255,6 +255,11 @@ func decodeX5C(x5c []string) [][]byte {
 	return out
 }
 
+// algorithmForJWKSetHint is the algorithm an entry is a key for: its
+// "alg" when that names one of this module's algorithms, or, with no
+// "alg", the one its key type implies. An Ed25519 OKP key without an
+// "alg" reads as EdDSA, the name RFC 8037 gave it; KeyServes is what
+// lets it serve an Ed25519 (RFC 9864) token as well.
 func algorithmForJWKSetHint(h jwkSetAlgHint) (fapi.SignatureAlgorithm, bool) {
 	if h.Alg != "" {
 		alg, err := fapi.ParseSignatureAlgorithm(h.Alg)

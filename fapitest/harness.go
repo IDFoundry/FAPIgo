@@ -93,8 +93,11 @@ type Config struct {
 	// SignatureAlgorithm selects which fapi.SignatureAlgorithm every
 	// signing purpose in the harness uses — the client's own client
 	// assertions/request objects/DPoP proofs, and the server's own
-	// JARM/ID token/access token signing. Zero (the default) means
-	// fapi.ES256; set explicitly (e.g. fapi.EdDSA) to exercise a full
+	// JARM/ID token/access token signing — and so the one algorithm
+	// the server's allow-lists (DPoP proofs included) and the
+	// client's registration accept. Zero (the default) means
+	// fapi.ES256; set explicitly (e.g. fapi.EdDSA, or fapi.Ed25519,
+	// which no default allow-list includes) to exercise a full
 	// authorization_code flow under a different algorithm end to end.
 	SignatureAlgorithm fapi.SignatureAlgorithm
 
@@ -318,6 +321,7 @@ func New(t *testing.T, cfg Config) *Harness {
 			RequestObject:   server.AlgorithmSet{sigAlg},
 			JARM:            server.AlgorithmSet{sigAlg},
 			IDToken:         server.AlgorithmSet{sigAlg},
+			DPoPProof:       server.AlgorithmSet{sigAlg},
 		},
 		Limits: server.Limits{
 			PushedRequestLifetime:      90 * time.Second,

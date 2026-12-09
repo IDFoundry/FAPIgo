@@ -28,7 +28,8 @@ import (
 //   - no entry is both a signature and an encryption key;
 //   - an accepted signature entry has no private members and isn't
 //     "use":"enc", and its key fits its algorithm: P-256 for ES256, an
-//     RSA key of 2048 to 4096 bits for PS256, Ed25519 for EdDSA;
+//     RSA key of 2048 to 4096 bits for PS256, Ed25519 for EdDSA and
+//     Ed25519;
 //   - ParseTrustedJWKSet reads every entry ParseJWKSet does identically,
 //     and differs only by also accepting RSA keys of up to 8192 bits;
 //   - an accepted encryption entry has no private members and isn't
@@ -147,7 +148,7 @@ func signatureKeyFits(pub crypto.PublicKey, alg fapi.SignatureAlgorithm, maxRSAB
 	case *rsa.PublicKey:
 		return alg == fapi.PS256 && key.N.BitLen() >= 2048 && key.N.BitLen() <= maxRSABits
 	case ed25519.PublicKey:
-		return alg == fapi.EdDSA && len(key) == ed25519.PublicKeySize
+		return (alg == fapi.EdDSA || alg == fapi.Ed25519) && len(key) == ed25519.PublicKeySize
 	}
 	return false
 }
@@ -186,6 +187,8 @@ func jwkSetRoleSeeds(f *testing.F) [][]byte {
 		{"kty": "EC", "crv": "P-256", "x": x, "y": y, "alg": "ES256", "use": "enc"},
 		{"kty": "EC", "crv": "P-256", "x": x, "y": y, "d": x},
 		{"kty": "OKP", "crv": "Ed25519", "x": b64(edPub)},
+		{"kty": "OKP", "crv": "Ed25519", "x": b64(edPub), "alg": "Ed25519"},
+		{"kty": "EC", "crv": "P-256", "x": x, "y": y, "alg": "Ed25519"},
 		{"kty": "RSA", "n": modulus(2048), "e": "AQAB", "use": "enc"},
 		{"kty": "RSA", "n": modulus(2048), "e": "AQAB", "alg": "RSA-OAEP-256", "use": "sig"},
 		{"kty": "RSA", "n": modulus(4608), "e": "AQAB", "alg": "PS256"},

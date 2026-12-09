@@ -652,8 +652,10 @@ func (a *AutomaticClientRepository) staticallyRegistered(ctx context.Context, id
 // from its cached (or freshly resolved) openid_relying_party metadata —
 // the shared implementation behind AutomaticClientKeySource, factored
 // here so it can reuse this type's own cache directly instead of each
-// resolving the same Trust Chain independently. A key matches a
-// requested kid as keys.VerificationKey.KeyID sets out (answersToKeyID).
+// resolving the same Trust Chain independently. A key matches the
+// requested algorithm as keys.VerificationKey.Algorithm sets out
+// (jose.KeyServes), and a requested kid as keys.VerificationKey.KeyID
+// does (answersToKeyID).
 func (a *AutomaticClientRepository) resolveVerificationKeys(ctx context.Context, req keys.ClientKeyRequest) (keys.VerificationKeySet, error) {
 	entry, err := a.resolve(ctx, req.ClientID)
 	if err != nil {
@@ -665,7 +667,7 @@ func (a *AutomaticClientRepository) resolveVerificationKeys(ctx context.Context,
 	}
 	var matched []keys.VerificationKey
 	for _, c := range candidates {
-		if c.Algorithm != req.Algorithm {
+		if !jose.KeyServes(c.Algorithm, req.Algorithm) {
 			continue
 		}
 		if req.KeyID != "" && !answersToKeyID(c, req.KeyID) {

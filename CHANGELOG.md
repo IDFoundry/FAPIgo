@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.92.0](https://gitlab.com/idfoundry/fapigo/-/compare/v0.91.0...v0.92.0) (2026-12-09)
+
+
+### ⚠ BREAKING CHANGES
+
+* require Go 1.27.5
+* sign ID tokens, JARM and UserInfo per client
+
+
+### Features
+
+* add DPoP and federation algorithm allow-lists ([99226d2](https://gitlab.com/idfoundry/fapigo/-/commit/99226d25f7d0bde03d56bfe8d93af607dfae40c5))
+* **keys:** hold a signer per purpose and algorithm in NewKeyManagerFromSigners ([0841cba](https://gitlab.com/idfoundry/fapigo/-/commit/0841cbae6cc4d0c06dfd4e760eb223f0a2d21a60))
+* sign ID tokens, JARM and UserInfo per client ([92266eb](https://gitlab.com/idfoundry/fapigo/-/commit/92266eb4e5f44b3052893b28a3703c3100ad0a5e))
+* add the Ed25519 signature algorithm (RFC 9864) ([0f38f9a](https://gitlab.com/idfoundry/fapigo/-/commit/0f38f9adf3dcd108beb0a9026122e4d471951d47))
+* **client:** accept ID tokens and JARM responses under a list of algorithms ([af197c6](https://gitlab.com/idfoundry/fapigo/-/commit/af197c6c858ad1cc13a000621cd37006fabfe4bb))
+* add Limits.MinRSAModulusBits to the server, client and resource verifier ([78d6e83](https://gitlab.com/idfoundry/fapigo/-/commit/78d6e836422db9d649e488979c623dc87146c7cc))
+* **fapihttp:** add TransportConfig.RequireHybridKeyExchange ([cc9774d](https://gitlab.com/idfoundry/fapigo/-/commit/cc9774da8730e6fdb7b034808a7e0c9fecd40865))
+* record signing algorithms and key IDs on audit events ([e76eb33](https://gitlab.com/idfoundry/fapigo/-/commit/e76eb33e3aecc774542d39a697dd5978ed7b11db))
+
 ## [0.91.0](https://gitlab.com/idfoundry/fapigo/-/compare/v0.90.0...v0.91.0) (2026-12-06)
 
 

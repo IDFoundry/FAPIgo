@@ -44,7 +44,7 @@ func TestSignerKeyManagerPrintsNoKey(t *testing.T) {
 	rendertest.Check(t, plain, secrets)
 	rendertest.Check(t, custody, secrets)
 
-	const backends = "Backends:map[jarm_signing:{Signer:[REDACTED] Algorithm:EdDSA KeyID:k1 Previous:[]}]"
+	const backends = "Backends:map[jarm_signing/EdDSA:{Signer:[REDACTED] Algorithm:EdDSA KeyID:k1 Previous:[]}]"
 	if got, want := fmt.Sprintf("%+v", plain), "{"+backends+"}"; got != want {
 		t.Errorf("%%+v = %q, want %q", got, want)
 	}
@@ -72,8 +72,8 @@ func TestSignerKeyManagerLogsNoKey(t *testing.T) {
 	}
 	plain := custodyKeyManagerOf(t, km).signerKeyManager
 	for v, want := range map[any]string{
-		plain: `{"Backends":{"jarm_signing":{"Signer":"[REDACTED]","Algorithm":"EdDSA","KeyID":"k1","Previous":[]}}}`,
-		km:    `{"Backends":{"jarm_signing":{"Signer":"[REDACTED]","Algorithm":"EdDSA","KeyID":"k1","Previous":[]}},"Custody":{"Durable":true,"CrossInstanceConsistent":false}}`,
+		plain: `{"Backends":{"jarm_signing/EdDSA":{"Signer":"[REDACTED]","Algorithm":"EdDSA","KeyID":"k1","Previous":[]}}}`,
+		km:    `{"Backends":{"jarm_signing/EdDSA":{"Signer":"[REDACTED]","Algorithm":"EdDSA","KeyID":"k1","Previous":[]}},"Custody":{"Durable":true,"CrossInstanceConsistent":false}}`,
 	} {
 		if got := jsonLogged(v); got != want {
 			t.Errorf("slog JSON logged %s, want %s", got, want)

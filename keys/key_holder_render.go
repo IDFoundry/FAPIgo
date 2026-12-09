@@ -3,6 +3,8 @@ package keys
 import (
 	"fmt"
 	"log/slog"
+	"maps"
+	"slices"
 
 	"go.idfoundry.dev/fapigo/internal/redact"
 )
@@ -17,8 +19,9 @@ import (
 // behind a pointer, so fmt's reflection fallback (%w, say, which calls
 // no method) prints only an address where the signer is.
 
+// Backends is keyed by signerSlot.String, "jarm_signing/EdDSA".
 type signerKeyManagerShadow struct {
-	Backends map[SigningPurpose]signerBackendShadow
+	Backends map[string]signerBackendShadow
 }
 
 type signerBackendShadow struct {
@@ -29,7 +32,7 @@ type signerBackendShadow struct {
 }
 
 type custodyKeyManagerShadow struct {
-	Backends map[SigningPurpose]signerBackendShadow
+	Backends map[string]signerBackendShadow
 	Custody  KeyCustody
 }
 
@@ -48,9 +51,9 @@ func keyMask(present bool) redact.Hidden {
 }
 
 func (m signerKeyManager) shadow() signerKeyManagerShadow {
-	backends := make(map[SigningPurpose]signerBackendShadow, len(m.backends))
-	for purpose, b := range m.backends {
-		backends[purpose] = signerBackendShadow{Signer: keyMask(b.signer != nil), Algorithm: b.algorithm.String(), KeyID: b.kid, Previous: b.previous}
+	backends := make(map[string]signerBackendShadow, len(m.backends))
+	for slot, b := range m.backends {
+		backends[slot.String()] = signerBackendShadow{Signer: keyMask(b.signer != nil), Algorithm: b.algorithm.String(), KeyID: b.kid, Previous: b.previous}
 	}
 	return signerKeyManagerShadow{Backends: backends}
 }
@@ -71,7 +74,7 @@ func (m signerKeyManager) LogValue() slog.Value {
 // Format implements fmt.Formatter: m prints as its signerKeyManager
 // does, with its declared custody.
 func (m custodyKeyManager) Format(f fmt.State, verb rune) {
-	var backends map[SigningPurpose]signerBackendShadow
+	var backends map[string]signerBackendShadow
 	if m.signerKeyManager != nil {
 		backends = m.shadow().Backends
 	}
@@ -81,18 +84,20 @@ func (m custodyKeyManager) Format(f fmt.State, verb rune) {
 // LogValue implements slog.LogValuer: m logs as its signerKeyManager
 // does, with its declared custody.
 func (m custodyKeyManager) LogValue() slog.Value {
-	var backends map[SigningPurpose]signerBackendShadow
+	var backends map[string]signerBackendShadow
 	if m.signerKeyManager != nil {
 		backends = m.shadow().Backends
 	}
 	return slog.GroupValue(backendsAttr(backends), slog.Any("Custody", m.custody))
 }
 
-// backendsAttr is a group of backends' shadows, one per purpose.
-func backendsAttr(backends map[SigningPurpose]signerBackendShadow) slog.Attr {
+// backendsAttr is a group of backends' shadows, one per purpose and
+// algorithm, in order of their names.
+func backendsAttr(backends map[string]signerBackendShadow) slog.Attr {
 	attrs := make([]any, 0, len(backends))
-	for purpose, b := range backends {
-		attrs = append(attrs, slog.Group(purpose.String(),
+	for _, name := range slices.Sorted(maps.Keys(backends)) {
+		b := backends[name]
+		attrs = append(attrs, slog.Group(name,
 			slog.String("Signer", string(b.Signer)), slog.String("Algorithm", b.Algorithm),
 			slog.String("KeyID", b.KeyID), slog.Any("Previous", b.Previous),
 		))

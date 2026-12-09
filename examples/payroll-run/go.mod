@@ -1,6 +1,6 @@
 module go.idfoundry.dev/fapigo/examples/payroll-run
 
-go 1.26.11
+go 1.27.5
 
 require (
 	go.idfoundry.dev/fapigo v0.0.0-00010101000000-000000000000

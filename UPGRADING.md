@@ -18,6 +18,41 @@ Most production-assurance changes only affect `Config.Assurance =
 AssuranceProduction`. A development-assurance setup built on `memstore`
 and `keys/ephemeral` needs only the steps not marked *production only*.
 
+## v0.92.0
+
+### Go 1.27.5 is the minimum Go version (this module and sqlstore)
+
+**Affects:** every project building this module, or `sqlstore` from
+v0.16.0, with Go 1.26. In particular, a build that pins its toolchain
+with `GOTOOLCHAIN=local`, such as one using a distribution's Go
+package or building offline, stops compiling until it moves to Go 1.27.
+
+**Why:** Go 1.27 adds the standard library's ML-DSA package
+(`crypto/mldsa`), and it honours an explicit list of hybrid
+post-quantum key exchanges in `tls.Config.CurvePreferences` even under
+`GODEBUG=tlsmlkem=0`. Upcoming post-quantum work in this module builds
+on both, and the module takes no third-party dependencies. 1.27.5 is
+the latest Go 1.27 patch release.
+
+**What to change:**
+
+- If your build uses `GOTOOLCHAIN=local`, install Go 1.27.5 or later.
+  With the default `GOTOOLCHAIN=auto`, the go command downloads it.
+- Requiring this release raises the `go` line in your own `go.mod` to
+  1.27.5. Two `GODEBUG` defaults follow that line, so they change in
+  your binaries:
+  - `tracebacklabels=1`: a traceback's goroutine header includes the
+    goroutine's `runtime/pprof` labels. If your labels can carry
+    sensitive values, add `godebug tracebacklabels=0` to your `go.mod`.
+  - `x509sslcertoverrideplatform=1` (macOS and Windows only): with
+    `SSL_CERT_FILE` or `SSL_CERT_DIR` set, the system root pool is
+    loaded from those files and Go's own verifier replaces the
+    platform's. `godebug x509sslcertoverrideplatform=0` keeps the
+    platform verifier.
+- In every Go 1.27 build, `encoding/json` runs on its v2
+  implementation. Behaviour is unchanged apart from the text of some
+  error messages, and this module's tests pass under it.
+
 ## v0.91.0
 
 ### The module path is now go.idfoundry.dev/fapigo (every package, and sqlstore)

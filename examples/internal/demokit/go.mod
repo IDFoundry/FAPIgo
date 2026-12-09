@@ -1,3 +1,3 @@
 module go.idfoundry.dev/fapigo/examples/internal/demokit
 
-go 1.26.11
+go 1.27.5

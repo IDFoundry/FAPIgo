@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 
 	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/internal/token"
@@ -47,8 +48,10 @@ func (s *Server) requiredSubject(ctx context.Context, params map[string]json.Raw
 
 // VerifyIDTokenHint returns the subject (its "sub") of hint, an ID token
 // this server issued to clientID: signed with one of its ID token keys,
-// current or previous, under Algorithms.IDToken, with this server's
-// issuer, clientID in its aud, and, when present, clientID as its azp.
+// current or previous, under any algorithm in Algorithms.IDToken —
+// whichever the client is given its ID tokens under now, since a hint
+// only names the end user — with this server's issuer, clientID in its
+// aud, and, when present, clientID as its azp.
 // It is for flows outside this package that take an ID token as a hint,
 // such as RP-Initiated Logout's id_token_hint: whose session to end,
 // and which client asked.
@@ -79,8 +82,9 @@ func (s *Server) VerifyIDTokenHint(ctx context.Context, hint string, clientID fa
 
 // verifyIDTokenHint returns the subject of hint, an ID token this server
 // issued to clientID: signed with one of its ID-token keys, current or
-// previous, under Algorithms.IDToken, with this server's issuer and an
-// aud containing clientID. Its expiry isn't checked (see
+// previous, under the algorithm its header names, which must be in
+// Algorithms.IDToken, with this server's issuer and an aud containing
+// clientID. Its expiry isn't checked (see
 // token.IDToken.VerifyHint). An encrypted ID token isn't accepted: the
 // client decrypts it and sends the signed ID token inside, as OIDC Core
 // §3.1.2.1 provides.
@@ -95,18 +99,24 @@ func (s *Server) verifyIDTokenHint(ctx context.Context, hint string, clientID fa
 	if err != nil {
 		return invalid(err)
 	}
+	// Checked before the keys are asked for one under it, and again by
+	// VerifyHint.
+	alg := parsed.Algorithm()
+	if !s.cfg.Algorithms.IDToken.Contains(alg) {
+		return invalid(fmt.Errorf("signed with %v, which isn't in Config.Algorithms.IDToken %v", alg, s.cfg.Algorithms.IDToken.Strings()))
+	}
 	source, err := keys.NewLocalIssuerKeys(s.cfg.Issuer, s.deps.Keys)
 	if err != nil {
 		return "", newError(ErrorServerError, 500, "failed to resolve the ID token keys", err)
 	}
 	set, err := source.ResolveIssuerKeys(ctx, keys.IssuerKeyRequest{
 		Issuer: s.cfg.Issuer.String(), Purpose: keys.IDTokenVerification,
-		Algorithm: s.cfg.Algorithms.IDToken, KeyID: parsed.KeyID(),
+		Algorithm: alg, KeyID: parsed.KeyID(),
 	})
 	if err != nil {
 		return "", newError(ErrorServerError, 500, "failed to resolve the ID token keys", err)
 	}
-	policy := token.IDTokenHintPolicy{ExpectedIssuer: s.cfg.Issuer.String(), Client: clientID.String(), Algorithm: s.cfg.Algorithms.IDToken}
+	policy := token.IDTokenHintPolicy{ExpectedIssuer: s.cfg.Issuer.String(), Client: clientID.String(), Algorithms: s.cfg.Algorithms.IDToken}
 	verifyErr := errors.New("no ID token key matches its kid")
 	for _, k := range set.Keys {
 		var subject string

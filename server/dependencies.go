@@ -114,8 +114,9 @@ type Dependencies struct {
 
 	// Keys performs this server's own signing operations: JARM response
 	// signing (when Config.Profile requires it), ID token signing (unless
-	// Config.OAuthOnly), signed UserInfo responses (SignUserInfoResponse)
-	// and, with Config.Federation, its Entity Configuration. Access-token
+	// Config.OAuthOnly), signed UserInfo responses (SignUserInfoResponse),
+	// each under every algorithm in its Config.Algorithms set, and, with
+	// Config.Federation, its Entity Configuration. Access-token
 	// signing, when AccessTokens is
 	// JWTAccessTokens, is that type's own concern — see its doc
 	// comment.

@@ -58,6 +58,10 @@ var reviewedDescriptions = map[string]bool{
 	"clientAssertionFailureDescription(err, audiences)": true,
 	// the application's own claim name, a server_error.
 	`fmt.Sprintf("userinfo claims must not set reserved claim %q", name)`: true,
+	// a fixed response name (responseSigning.response), a server_error.
+	`fmt.Sprintf("the client's %s signing algorithm is not one this server signs with", kind.response)`: true,
+	// a fixed response name (responseSigning.response), a server_error.
+	`fmt.Sprintf("the client has no %s signing algorithm, and this server signs with more than one", kind.response)`: true,
 	// the application's own claim name, a server_error.
 	`fmt.Sprintf("userinfo claim %q conflicts with another member of the same name: JSON members may repeat only with identical values, and never in another case", name)`: true,
 }

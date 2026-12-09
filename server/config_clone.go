@@ -24,6 +24,9 @@ func (c Config) clone() Config {
 func (p AlgorithmPolicy) clone() AlgorithmPolicy {
 	p.ClientAssertion = slices.Clone(p.ClientAssertion)
 	p.RequestObject = slices.Clone(p.RequestObject)
+	p.JARM = slices.Clone(p.JARM)
+	p.IDToken = slices.Clone(p.IDToken)
+	p.UserInfo = slices.Clone(p.UserInfo)
 	p.IDTokenEncryptionKeyManagement = slices.Clone(p.IDTokenEncryptionKeyManagement)
 	p.IDTokenEncryptionContentEncryption = slices.Clone(p.IDTokenEncryptionContentEncryption)
 	p.UserInfoEncryptionKeyManagement = slices.Clone(p.UserInfoEncryptionKeyManagement)

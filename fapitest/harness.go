@@ -138,7 +138,7 @@ type Config struct {
 
 	// OAuthOnly, if set, builds the harness's server with
 	// Config.OAuthOnly (Algorithms.IDToken and Limits.IDTokenLifetime
-	// left zero, valid only because of it) — a pure OAuth 2.0 AS that
+	// left empty, valid only because of it) — a pure OAuth 2.0 AS that
 	// refuses "openid" as a requested scope and never issues an ID
 	// token. The harness's registered client keeps "openid" in its own
 	// AllowedScopes regardless, so a test using this proves OAuthOnly's
@@ -316,8 +316,8 @@ func New(t *testing.T, cfg Config) *Harness {
 		Algorithms: server.AlgorithmPolicy{
 			ClientAssertion: server.AlgorithmSet{sigAlg},
 			RequestObject:   server.AlgorithmSet{sigAlg},
-			JARM:            sigAlg,
-			IDToken:         sigAlg,
+			JARM:            server.AlgorithmSet{sigAlg},
+			IDToken:         server.AlgorithmSet{sigAlg},
 		},
 		Limits: server.Limits{
 			PushedRequestLifetime:      90 * time.Second,
@@ -546,7 +546,7 @@ func clientProfileFor(profile server.Profile) client.Profile {
 // tokens at all) and Config.EncryptIDTokens.
 func applyServerIDTokenOptions(srvCfg *server.Config, cfg Config, contentEncryption fapi.ContentEncryptionAlgorithm) {
 	if cfg.OAuthOnly {
-		srvCfg.Algorithms.IDToken = 0
+		srvCfg.Algorithms.IDToken = nil
 		srvCfg.Limits.IDTokenLifetime = 0
 		srvCfg.Limits.MaxIDTokenClaimsBytes = 0
 	}

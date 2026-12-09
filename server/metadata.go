@@ -59,7 +59,9 @@ type Metadata struct {
 
 	// AuthorizationSigningAlgValuesSupported is set only under
 	// ProfileFAPISecurityWithMessageSigning, since that's the only case
-	// this server signs authorization responses (JARM) at all.
+	// this server signs authorization responses (JARM) at all: every
+	// algorithm in Config.Algorithms.JARM, in order, any of which a
+	// client may have its responses signed with.
 	AuthorizationSigningAlgValuesSupported []string `json:"authorization_signing_alg_values_supported,omitempty"`
 
 	// SubjectTypesSupported and IDTokenSigningAlgValuesSupported are
@@ -68,7 +70,8 @@ type Metadata struct {
 	// deployment's own discovery document doesn't claim ID token
 	// support it can never actually provide (Config.OAuthOnly's own doc
 	// comment). Set unconditionally otherwise, matching this package's
-	// original behavior.
+	// original behavior; IDTokenSigningAlgValuesSupported lists every
+	// algorithm in Config.Algorithms.IDToken, in order.
 	SubjectTypesSupported            []string `json:"subject_types_supported,omitempty"`
 	IDTokenSigningAlgValuesSupported []string `json:"id_token_signing_alg_values_supported,omitempty"`
 
@@ -276,7 +279,7 @@ func (s *Server) Metadata(_ context.Context) Metadata {
 
 	if s.cfg.Profile == ProfileFAPISecurityWithMessageSigning {
 		md.ResponseModesSupported = []string{"jwt"}
-		md.AuthorizationSigningAlgValuesSupported = []string{s.cfg.Algorithms.JARM.String()}
+		md.AuthorizationSigningAlgValuesSupported = s.cfg.Algorithms.JARM.Strings()
 		md.RequireSignedRequestObject = true
 	} else {
 		md.ResponseModesSupported = []string{"query"}
@@ -366,7 +369,7 @@ func (s *Server) addRevocationMetadata(md *Metadata) {
 // OAuthOnly server leaves out (see Metadata).
 func (s *Server) addOIDCMetadata(md *Metadata) {
 	md.SubjectTypesSupported = s.subjectTypesSupported()
-	md.IDTokenSigningAlgValuesSupported = []string{s.cfg.Algorithms.IDToken.String()}
+	md.IDTokenSigningAlgValuesSupported = s.cfg.Algorithms.IDToken.Strings()
 	md.ClaimsParameterSupported = s.deps.IdentityClaims != nil
 	if len(s.cfg.Algorithms.IDTokenEncryptionKeyManagement) > 0 {
 		md.IDTokenEncryptionAlgValuesSupported = s.cfg.Algorithms.IDTokenEncryptionKeyManagement.Strings()
@@ -374,8 +377,8 @@ func (s *Server) addOIDCMetadata(md *Metadata) {
 	if len(s.cfg.Algorithms.IDTokenEncryptionContentEncryption) > 0 {
 		md.IDTokenEncryptionEncValuesSupported = s.cfg.Algorithms.IDTokenEncryptionContentEncryption.Strings()
 	}
-	if s.cfg.Algorithms.UserInfo != 0 {
-		md.UserinfoSigningAlgValuesSupported = []string{s.cfg.Algorithms.UserInfo.String()}
+	if len(s.cfg.Algorithms.UserInfo) > 0 {
+		md.UserinfoSigningAlgValuesSupported = s.cfg.Algorithms.UserInfo.Strings()
 	}
 	if len(s.cfg.Algorithms.UserInfoEncryptionKeyManagement) > 0 {
 		md.UserinfoEncryptionAlgValuesSupported = s.cfg.Algorithms.UserInfoEncryptionKeyManagement.Strings()

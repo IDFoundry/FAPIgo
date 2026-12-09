@@ -345,13 +345,17 @@ func unknownRARTypes(registry *extension.RARRegistry, types []string) []string {
 // (storage.RegisteredClientConfig.AllowedResources) while this server
 // accepts no resource indicators (neither Config.Resources nor a
 // ResourcePolicy), whose every request is then refused with
-// server_error rather than given tokens addressed to the issuer, and
-// CIBA ping delivery (storage.BackchannelTokenDeliveryModePing) when
-// Dependencies.BackchannelNotifier is NoBackchannelNotifications.
+// server_error rather than given tokens addressed to the issuer, CIBA
+// ping delivery (storage.BackchannelTokenDeliveryModePing) when
+// Dependencies.BackchannelNotifier is NoBackchannelNotifications, and a
+// response this server signs for the client — an ID token, a JARM
+// authorization response, a UserInfo response — that no algorithm can
+// be chosen for (see AlgorithmPolicy.IDToken): one the client chose
+// outside the server's set, or none chosen while the set holds several.
 // Nothing else reports any of these before a request is refused, since
 // clients live in the ClientRepository, out of New's sight. Call it
-// when registering a client, or over every client at startup; nil
-// means nothing found.
+// when registering a client, or over every client at startup — before
+// offering a second signing algorithm, say; nil means nothing found.
 func (s *Server) CheckClientRegistration(client storage.RegisteredClient) error {
 	if unknown := unknownRARTypes(s.cfg.RAR, client.AuthorizationDetailsTypes()); len(unknown) > 0 {
 		return fmt.Errorf("server: client %q: authorization_details_types %q aren't registered in Config.RAR", client.ID(), unknown)
@@ -361,6 +365,9 @@ func (s *Server) CheckClientRegistration(client storage.RegisteredClient) error 
 	}
 	if client.BackchannelTokenDeliveryMode() == storage.BackchannelTokenDeliveryModePing && !s.backchannelPingSupported() {
 		return fmt.Errorf("server: client %q: backchannel_token_delivery_mode ping needs a BackchannelNotifier, not NoBackchannelNotifications", client.ID())
+	}
+	if err := s.clientSigningAlgorithmProblem(client); err != nil {
+		return fmt.Errorf("server: client %q: %w", client.ID(), err)
 	}
 	return nil
 }

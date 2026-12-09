@@ -63,8 +63,8 @@ func newHarnessWithClientCredentialsGrant(t *testing.T, senderConstrain storage.
 		Algorithms: server.AlgorithmPolicy{
 			ClientAssertion: server.AlgorithmSet{fapi.ES256},
 			RequestObject:   server.AlgorithmSet{fapi.ES256},
-			JARM:            fapi.ES256,
-			IDToken:         fapi.ES256,
+			JARM:            server.AlgorithmSet{fapi.ES256},
+			IDToken:         server.AlgorithmSet{fapi.ES256},
 		},
 		Limits: server.Limits{
 			PushedRequestLifetime:      90 * time.Second,
@@ -201,8 +201,8 @@ func newHarnessWithClientCredentialsGrantAndRARTypes(t *testing.T, registry *ext
 		Algorithms: server.AlgorithmPolicy{
 			ClientAssertion: server.AlgorithmSet{fapi.ES256},
 			RequestObject:   server.AlgorithmSet{fapi.ES256},
-			JARM:            fapi.ES256,
-			IDToken:         fapi.ES256,
+			JARM:            server.AlgorithmSet{fapi.ES256},
+			IDToken:         server.AlgorithmSet{fapi.ES256},
 		},
 		Limits: server.Limits{
 			PushedRequestLifetime:      90 * time.Second,

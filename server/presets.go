@@ -177,6 +177,10 @@ func RecommendedLimits() Limits {
 // starting point to call and override, not something New applies on
 // its own.
 //
+// JARM and IDToken each hold ES256 alone: a client that names no
+// algorithm of its own is signed for with it, and one naming another is
+// refused (see AlgorithmPolicy.IDToken).
+//
 // JARM is set even under Config.Profile == ProfileFAPISecurity, where
 // it goes unused (New only validates it under
 // ProfileFAPISecurityWithMessageSigning) — harmless to set regardless,
@@ -185,14 +189,14 @@ func RecommendedLimits() Limits {
 // Has no AccessToken field — that algorithm is now
 // Dependencies.AccessTokens' own concern (see JWTAccessTokens), not
 // Config's. If using JWTAccessTokens, the same ES256 recommendation
-// applies there too; pass fapi.ES256 or reuse this policy's own
-// IDToken value.
+// applies there too; pass fapi.ES256, the one algorithm in this
+// policy's own IDToken set.
 func RecommendedAlgorithms() AlgorithmPolicy {
 	return AlgorithmPolicy{
 		ClientAssertion: RecommendedAlgorithmSet(),
 		RequestObject:   RecommendedAlgorithmSet(),
-		JARM:            fapi.ES256,
-		IDToken:         fapi.ES256,
+		JARM:            AlgorithmSet{fapi.ES256},
+		IDToken:         AlgorithmSet{fapi.ES256},
 	}
 }
 

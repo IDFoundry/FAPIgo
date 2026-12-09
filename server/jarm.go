@@ -5,17 +5,25 @@ import (
 	"encoding/json"
 	"fmt"
 
-	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/internal/jarm"
-	"go.idfoundry.dev/fapigo/keys"
+	"go.idfoundry.dev/fapigo/storage"
 )
 
-// signJARMResponse signs an authorization response for clientID carrying
-// params as top-level claims.
-func (s *Server) signJARMResponse(ctx context.Context, clientID fapi.ClientID, params map[string]string) (string, error) {
-	signer, kid, err := s.newSigner(ctx, keys.JARMSigning, s.cfg.Algorithms.JARM)
+// signJARMResponse signs an authorization response for client carrying
+// params as top-level claims, under the algorithm chosen for it
+// (signingAlgorithm) — chosen afresh here, whatever was chosen when the
+// request was pushed, as the client's registration may have changed
+// since. None to choose is the server_error signingAlgorithm returns. A
+// key or signer failure is an error too, never a retry under another
+// algorithm.
+func (s *Server) signJARMResponse(ctx context.Context, client storage.RegisteredClient, params map[string]string) (string, *Error) {
+	alg, algErr := s.signingAlgorithm(jarmSigning, client)
+	if algErr != nil {
+		return "", algErr
+	}
+	signer, kid, err := s.newSigner(ctx, jarmSigning.purpose, alg)
 	if err != nil {
-		return "", err
+		return "", newError(ErrorServerError, 500, "failed to sign authorization response", err)
 	}
 
 	jsonParams := make(map[string]json.RawMessage, len(params))
@@ -25,19 +33,23 @@ func (s *Server) signJARMResponse(ctx context.Context, clientID fapi.ClientID, p
 		}
 		encoded, err := json.Marshal(v)
 		if err != nil {
-			return "", fmt.Errorf("marshal %q: %w", k, err)
+			return "", newError(ErrorServerError, 500, "failed to sign authorization response", fmt.Errorf("marshal %q: %w", k, err))
 		}
 		jsonParams[k] = encoded
 	}
 
-	return jarm.Create(jarm.CreateParams{
+	signed, err := jarm.Create(jarm.CreateParams{
 		Signer:     signer,
-		Algorithm:  s.cfg.Algorithms.JARM,
+		Algorithm:  alg,
 		KeyID:      kid,
 		Issuer:     s.cfg.Issuer.String(),
-		Audience:   clientID.String(),
+		Audience:   client.ID().String(),
 		Now:        s.deps.Clock.Now(),
 		Lifetime:   s.cfg.Limits.JARMResponseLifetime,
 		Parameters: jsonParams,
 	})
+	if err != nil {
+		return "", newError(ErrorServerError, 500, "failed to sign authorization response", err)
+	}
+	return signed, nil
 }

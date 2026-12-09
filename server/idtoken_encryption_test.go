@@ -67,8 +67,8 @@ func newHarnessWithIDTokenEncryption(t *testing.T, serverKeyManagement server.Ke
 		Algorithms: server.AlgorithmPolicy{
 			ClientAssertion:                    server.AlgorithmSet{fapi.ES256},
 			RequestObject:                      server.AlgorithmSet{fapi.ES256},
-			JARM:                               fapi.ES256,
-			IDToken:                            fapi.ES256,
+			JARM:                               server.AlgorithmSet{fapi.ES256},
+			IDToken:                            server.AlgorithmSet{fapi.ES256},
 			IDTokenEncryptionKeyManagement:     serverKeyManagement,
 			IDTokenEncryptionContentEncryption: serverContentEncryption,
 		},

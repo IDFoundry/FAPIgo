@@ -6,10 +6,11 @@ import (
 	"time"
 
 	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/internal/jose"
 )
 
 func hintPolicy() IDTokenHintPolicy {
-	return IDTokenHintPolicy{ExpectedIssuer: "https://as.example", Client: "client-123", Algorithm: fapi.ES256}
+	return IDTokenHintPolicy{ExpectedIssuer: "https://as.example", Client: "client-123", Algorithms: []fapi.SignatureAlgorithm{fapi.ES256}}
 }
 
 // TestIDTokenVerifyHint: an expired ID token from the expected issuer to
@@ -72,9 +73,43 @@ func TestIDTokenVerifyHintRequiresPolicy(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ParseIDToken: %v", err)
 	}
-	for _, policy := range []IDTokenHintPolicy{{Client: "client-123", Algorithm: fapi.ES256}, {ExpectedIssuer: "https://as.example", Algorithm: fapi.ES256}} {
+	for _, policy := range []IDTokenHintPolicy{{Client: "client-123", Algorithms: []fapi.SignatureAlgorithm{fapi.ES256}}, {ExpectedIssuer: "https://as.example", Algorithms: []fapi.SignatureAlgorithm{fapi.ES256}}} {
 		if _, err := parsed.VerifyHint(&key.PublicKey, policy); err == nil {
 			t.Errorf("VerifyHint(%+v) accepted an incomplete policy", policy)
 		}
+	}
+}
+
+// TestIDTokenVerifyHintAlgorithms: a hint signed with any algorithm in
+// the policy's set is verified under it, whichever comes first; one
+// signed with an algorithm outside the set, or with no set at all, is
+// refused, its signature valid or not.
+func TestIDTokenVerifyHintAlgorithms(t *testing.T) {
+	key := generateKey(t)
+	now := time.Now()
+	parsed, err := ParseIDToken(buildRawIDTokenWithClaims(t, key, map[string]any{"iss": "https://as.example", "sub": "user-1", "aud": "client-123", "exp": now.Unix(), "iat": now.Unix()}))
+	if err != nil {
+		t.Fatalf("ParseIDToken: %v", err)
+	}
+	for _, tc := range []struct {
+		name       string
+		algorithms []fapi.SignatureAlgorithm
+		accept     bool
+	}{
+		{name: "only algorithm", algorithms: []fapi.SignatureAlgorithm{fapi.ES256}, accept: true},
+		{name: "second of two", algorithms: []fapi.SignatureAlgorithm{fapi.PS256, fapi.ES256}, accept: true},
+		{name: "outside the set", algorithms: []fapi.SignatureAlgorithm{fapi.PS256, fapi.EdDSA}},
+		{name: "no set"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			policy := IDTokenHintPolicy{ExpectedIssuer: "https://as.example", Client: "client-123", Algorithms: tc.algorithms}
+			sub, err := parsed.VerifyHint(&key.PublicKey, policy)
+			switch {
+			case tc.accept && (err != nil || sub != "user-1"):
+				t.Fatalf("VerifyHint = %q, %v; want user-1", sub, err)
+			case !tc.accept && !errors.Is(err, jose.ErrAlgorithmMismatch):
+				t.Fatalf("VerifyHint = %q, %v; want jose.ErrAlgorithmMismatch", sub, err)
+			}
+		})
 	}
 }

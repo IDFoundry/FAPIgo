@@ -205,21 +205,25 @@ type AutomaticRegistrationConfig struct {
 	// defaults too, as it does token_endpoint_auth_signing_alg_values_supported.
 	ClientAssertionAlgorithms []fapi.SignatureAlgorithm
 
-	// IDTokenSigningAlgorithm is the one algorithm the server signs ID
-	// tokens with (server.New sets it from Config.Algorithms.IDToken). An
-	// RP whose metadata names an id_token_signed_response_alg other than
-	// it isn't registered: OpenID Connect Core §10.1 has the ID token
-	// signed with the algorithm the RP registered, and the RP would
-	// otherwise get, and refuse, tokens signed with another. Zero, for a
-	// server issuing no ID tokens, leaves the parameter unchecked.
+	// IDTokenSigningAlgorithm is the one algorithm the server signs an
+	// automatically registered client's ID tokens with (server.New sets
+	// it from Config.Algorithms.IDToken, which it requires to hold just
+	// one while automatic registration is enabled). An RP whose metadata
+	// names an id_token_signed_response_alg other than it isn't
+	// registered: OpenID Connect Core §10.1 has the ID token signed with
+	// the algorithm the RP registered, and the RP would otherwise get,
+	// and refuse, tokens signed with another. Zero, for a server issuing
+	// no ID tokens, leaves the parameter unchecked.
 	IDTokenSigningAlgorithm fapi.SignatureAlgorithm
 
-	// UserInfoSigningAlgorithm is the one algorithm the server signs
-	// UserInfo responses with (server.New sets it from
-	// Config.Algorithms.UserInfo), zero when it signs none. An RP whose
-	// metadata names a userinfo_signed_response_alg other than it, or
-	// any when it is zero, isn't registered, for the reason
-	// IDTokenSigningAlgorithm gives.
+	// UserInfoSigningAlgorithm is the one algorithm the server signs an
+	// automatically registered client's UserInfo responses with
+	// (server.New sets it from Config.Algorithms.UserInfo, which it
+	// requires to hold at most one while automatic registration is
+	// enabled), zero when it signs none. An RP whose metadata names a
+	// userinfo_signed_response_alg other than it, or any when it is
+	// zero, isn't registered, for the reason IDTokenSigningAlgorithm
+	// gives.
 	UserInfoSigningAlgorithm fapi.SignatureAlgorithm
 
 	// SubjectTypes is the kinds of sub this OP gives an automatically

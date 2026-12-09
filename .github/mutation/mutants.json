@@ -6656,5 +6656,113 @@
     ],
     "run": "^TestNewKeyManagerFromSignersRefusesAnAlgorithmItHasNoSignerFor$",
     "why": "a signer key manager never answers a request for one algorithm with a purpose's key for another"
+  },
+  {
+    "id": "srv-response-signing-chosen-in-set",
+    "file": "server/response_signing.go",
+    "old": "if !set.Contains(chosen) {",
+    "new": "if !set.Contains(chosen) && false {",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^(TestResponseSigningAlgorithmChoiceAtPAR|TestResponseSigningAlgorithmChoiceAtCIBA|TestUserInfoSigningAlgorithmChoice|TestResponseSigningAlgorithmChosenAgainWhenSigned)$",
+    "why": "an ID token, JARM or UserInfo response is signed with the algorithm a client chose only when the server's set offers it"
+  },
+  {
+    "id": "srv-response-signing-none-chosen-several",
+    "file": "server/response_signing.go",
+    "old": "if len(set) != 1 {",
+    "new": "if len(set) == 0 {",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^(TestResponseSigningAlgorithmChoiceAtPAR|TestResponseSigningAlgorithmChoiceAtCIBA|TestUserInfoSigningAlgorithmChoice|TestResponseSigningAlgorithmChosenAgainWhenSigned)$",
+    "why": "a client that chose no response signing algorithm is refused, not given one of several the server offers"
+  },
+  {
+    "id": "srv-par-early-signing-check",
+    "file": "server/par.go",
+    "old": "if signingErr := s.checkPARSigningAlgorithms(client, validated); signingErr != nil {",
+    "new": "if signingErr := s.checkPARSigningAlgorithms(client, validated); signingErr != nil && false {",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestResponseSigningAlgorithmChoiceAtPAR$",
+    "why": "a pushed authorization request is refused before any end user is asked when no ID token or JARM algorithm can be chosen for its client"
+  },
+  {
+    "id": "srv-ciba-early-signing-check",
+    "file": "server/backchannel_authentication.go",
+    "old": "if _, signingErr := s.signingAlgorithm(idTokenSigning, client); signingErr != nil {",
+    "new": "if _, signingErr := s.signingAlgorithm(idTokenSigning, client); signingErr != nil && false {",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestResponseSigningAlgorithmChoiceAtCIBA$",
+    "why": "a CIBA request is refused before any end user is asked when no ID token algorithm can be chosen for its client"
+  },
+  {
+    "id": "srv-id-token-signed-with-chosen-alg",
+    "file": "server/token.go",
+    "old": "alg, algErr := s.signingAlgorithm(idTokenSigning, client)",
+    "new": "alg, algErr := s.cfg.Algorithms.IDToken[0], (*Error)(nil)",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^(TestResponsesSignedWithEachClientsAlgorithm|TestResponseSigningAlgorithmChosenAgainWhenSigned)$",
+    "why": "each client's ID tokens are signed with the algorithm chosen for it when they're issued, never the server's first"
+  },
+  {
+    "id": "srv-jarm-signed-with-chosen-alg",
+    "file": "server/jarm.go",
+    "old": "alg, algErr := s.signingAlgorithm(jarmSigning, client)",
+    "new": "alg, algErr := s.cfg.Algorithms.JARM[0], (*Error)(nil)",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^(TestResponsesSignedWithEachClientsAlgorithm|TestResponseSigningAlgorithmChosenAgainWhenSigned)$",
+    "why": "each client's JARM responses are signed with the algorithm chosen for it when they're signed, never the server's first"
+  },
+  {
+    "id": "srv-userinfo-signed-with-chosen-alg",
+    "file": "server/userinfo.go",
+    "old": "alg, algErr := s.signingAlgorithm(userInfoSigning, client)",
+    "new": "alg, algErr := s.cfg.Algorithms.UserInfo[0], (*Error)(nil)",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^(TestResponsesSignedWithEachClientsAlgorithm|TestUserInfoSigningAlgorithmChoice)$",
+    "why": "each client's UserInfo responses are signed with the algorithm chosen for it, never the server's first"
+  },
+  {
+    "id": "srv-id-token-hint-alg-in-set",
+    "file": "server/requested_subject.go",
+    "old": "if !s.cfg.Algorithms.IDToken.Contains(alg) {",
+    "new": "if !s.cfg.Algorithms.IDToken.Contains(alg) && false {",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestIDTokenHintUnderAnyAlgorithmInSet$",
+    "why": "an id_token_hint signed with an algorithm outside Algorithms.IDToken is the client's invalid_request, refused before any key is looked up for it"
+  },
+  {
+    "id": "token-id-token-hint-alg-in-set",
+    "file": "internal/token/validate.go",
+    "old": "if !slices.Contains(policy.Algorithms, alg) {",
+    "new": "if !slices.Contains(policy.Algorithms, alg) && false {",
+    "module": "root",
+    "packages": [
+      "./internal/token"
+    ],
+    "run": "^TestIDTokenVerifyHintAlgorithms$",
+    "why": "an ID token presented as a hint verifies only under an algorithm the server signs ID tokens with"
   }
 ]

@@ -31,6 +31,8 @@ func TestNewCopiesConfigSlices(t *testing.T) {
 	for name, edit := range map[string]func(*server.Config){
 		"Algorithms.ClientAssertion": func(c *server.Config) { c.Algorithms.ClientAssertion[0] = fapi.PS256 },
 		"Algorithms.RequestObject":   func(c *server.Config) { c.Algorithms.RequestObject[0] = fapi.PS256 },
+		"Algorithms.IDToken":         func(c *server.Config) { c.Algorithms.IDToken[0] = fapi.PS256 },
+		"Algorithms.UserInfo":        func(c *server.Config) { c.Algorithms.UserInfo[0] = fapi.PS256 },
 		"Algorithms.IDTokenEncryptionKeyManagement": func(c *server.Config) {
 			c.Algorithms.IDTokenEncryptionKeyManagement[0] = fapi.ECDHESA256KW
 		},
@@ -150,7 +152,7 @@ func everySliceConfig(t *testing.T, f *automaticRegistrationFixture) (server.Con
 
 		cfg.Algorithms.IDTokenEncryptionKeyManagement = server.KeyManagementAlgorithmSet{fapi.RSAOAEP256}
 		cfg.Algorithms.IDTokenEncryptionContentEncryption = server.ContentEncryptionAlgorithmSet{fapi.A256GCM}
-		cfg.Algorithms.UserInfo = fapi.ES256
+		cfg.Algorithms.UserInfo = server.AlgorithmSet{fapi.ES256}
 		cfg.Algorithms.UserInfoEncryptionKeyManagement = server.KeyManagementAlgorithmSet{fapi.RSAOAEP256}
 		cfg.Algorithms.UserInfoEncryptionContentEncryption = server.ContentEncryptionAlgorithmSet{fapi.A256GCM}
 		deps.ClientEncryptionKeys = fakeClientEncryptionKeySource{}
@@ -180,6 +182,9 @@ func everySliceConfig(t *testing.T, f *automaticRegistrationFixture) (server.Con
 func rewriteEverySlice(cfg *server.Config) {
 	rewrite(cfg.Algorithms.ClientAssertion)
 	rewrite(cfg.Algorithms.RequestObject)
+	rewrite(cfg.Algorithms.JARM)
+	rewrite(cfg.Algorithms.IDToken)
+	rewrite(cfg.Algorithms.UserInfo)
 	rewrite(cfg.Algorithms.IDTokenEncryptionKeyManagement)
 	rewrite(cfg.Algorithms.IDTokenEncryptionContentEncryption)
 	rewrite(cfg.Algorithms.UserInfoEncryptionKeyManagement)

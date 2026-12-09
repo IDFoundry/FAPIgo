@@ -40,7 +40,7 @@ func validConfig(t *testing.T) server.Config {
 		Algorithms: server.AlgorithmPolicy{
 			ClientAssertion: server.AlgorithmSet{fapi.ES256},
 			RequestObject:   server.AlgorithmSet{fapi.ES256},
-			IDToken:         fapi.ES256,
+			IDToken:         server.AlgorithmSet{fapi.ES256},
 		},
 		Limits: server.Limits{
 			PushedRequestLifetime:      90 * time.Second,
@@ -116,7 +116,30 @@ func TestNewRejectsInvalidConfig(t *testing.T) {
 		"invalid request object alg": func(c *server.Config) {
 			c.Algorithms.RequestObject = server.AlgorithmSet{fapi.ES256, fapi.SignatureAlgorithm(99)}
 		},
-		"invalid id token alg":               func(c *server.Config) { c.Algorithms.IDToken = 0 },
+		"invalid id token alg": func(c *server.Config) { c.Algorithms.IDToken = nil },
+		"invalid id token alg in the set": func(c *server.Config) {
+			c.Algorithms.IDToken = server.AlgorithmSet{fapi.ES256, fapi.SignatureAlgorithm(99)}
+		},
+		"id token alg listed twice": func(c *server.Config) {
+			c.Algorithms.IDToken = server.AlgorithmSet{fapi.ES256, fapi.ES256}
+		},
+		"invalid userinfo alg": func(c *server.Config) {
+			c.Algorithms.UserInfo = server.AlgorithmSet{fapi.SignatureAlgorithm(99)}
+		},
+		"userinfo alg listed twice": func(c *server.Config) {
+			c.Algorithms.UserInfo = server.AlgorithmSet{fapi.ES256, fapi.ES256}
+		},
+		"no jarm alg under message signing": func(c *server.Config) {
+			c.Profile, c.Limits.JARMResponseLifetime, c.Algorithms.JARM = server.ProfileFAPISecurityWithMessageSigning, time.Minute, nil
+		},
+		"invalid jarm alg under message signing": func(c *server.Config) {
+			c.Profile, c.Limits.JARMResponseLifetime = server.ProfileFAPISecurityWithMessageSigning, time.Minute
+			c.Algorithms.JARM = server.AlgorithmSet{fapi.ES256, fapi.SignatureAlgorithm(99)}
+		},
+		"jarm alg listed twice under message signing": func(c *server.Config) {
+			c.Profile, c.Limits.JARMResponseLifetime = server.ProfileFAPISecurityWithMessageSigning, time.Minute
+			c.Algorithms.JARM = server.AlgorithmSet{fapi.ES256, fapi.ES256}
+		},
 		"zero pushed request lifetime":       func(c *server.Config) { c.Limits.PushedRequestLifetime = 0 },
 		"zero max assertion lifetime":        func(c *server.Config) { c.Limits.MaxClientAssertionLifetime = 0 },
 		"zero max request object lifetime":   func(c *server.Config) { c.Limits.MaxRequestObjectLifetime = 0 },
@@ -127,7 +150,7 @@ func TestNewRejectsInvalidConfig(t *testing.T) {
 		"zero max id token claims bytes":     func(c *server.Config) { c.Limits.MaxIDTokenClaimsBytes = 0 },
 		"zero max access token claims bytes": func(c *server.Config) { c.Limits.MaxAccessTokenClaimsBytes = 0 },
 		"oauth only, zero max access token claims bytes": func(c *server.Config) {
-			c.OAuthOnly, c.Algorithms.IDToken, c.Limits.IDTokenLifetime, c.Limits.MaxIDTokenClaimsBytes = true, 0, 0, 0
+			c.OAuthOnly, c.Algorithms.IDToken, c.Limits.IDTokenLifetime, c.Limits.MaxIDTokenClaimsBytes = true, nil, 0, 0
 			c.Limits.MaxAccessTokenClaimsBytes = 0
 		},
 		"zero refresh token lifetime": func(c *server.Config) { c.Limits.RefreshTokenLifetime = 0 },
@@ -202,7 +225,7 @@ func TestNewRejectsMissingDependencies(t *testing.T) {
 func TestNewAcceptsOAuthOnlyConfigWithoutIDTokenRequirements(t *testing.T) {
 	cfg := validConfig(t)
 	cfg.OAuthOnly = true
-	cfg.Algorithms.IDToken = 0
+	cfg.Algorithms.IDToken = nil
 	cfg.Limits.IDTokenLifetime = 0
 	cfg.Limits.MaxIDTokenClaimsBytes = 0
 
@@ -218,7 +241,7 @@ func TestNewAcceptsOAuthOnlyConfigWithoutIDTokenRequirements(t *testing.T) {
 // duplicate.
 func TestNewRejectsIDTokenRequirementsWhenNotOAuthOnly(t *testing.T) {
 	cases := map[string]func(*server.Config){
-		"zero id token algorithm":     func(c *server.Config) { c.Algorithms.IDToken = 0 },
+		"zero id token algorithm":     func(c *server.Config) { c.Algorithms.IDToken = nil },
 		"zero id token lifetime":      func(c *server.Config) { c.Limits.IDTokenLifetime = 0 },
 		"zero id token claims budget": func(c *server.Config) { c.Limits.MaxIDTokenClaimsBytes = 0 },
 	}
@@ -242,7 +265,7 @@ func TestNewRequiresJARMConfigUnderMessageSigning(t *testing.T) {
 		t.Fatalf("New(message signing, no jarm alg/lifetime) = nil error, want error")
 	}
 
-	cfg.Algorithms.JARM = fapi.ES256
+	cfg.Algorithms.JARM = server.AlgorithmSet{fapi.ES256}
 	if _, err := server.New(cfg, deps); err == nil {
 		t.Fatalf("New(message signing, no jarm lifetime) = nil error, want error")
 	}
@@ -333,7 +356,7 @@ func TestNewRequiresClientEncryptionKeysWhenIDTokenEncryptionConfigured(t *testi
 func TestNewRejectsInvalidUserInfoConfig(t *testing.T) {
 	cases := map[string]func(*server.Config){
 		"invalid userinfo signing alg": func(c *server.Config) {
-			c.Algorithms.UserInfo = fapi.SignatureAlgorithm(99)
+			c.Algorithms.UserInfo = server.AlgorithmSet{fapi.SignatureAlgorithm(99)}
 		},
 		"key mgmt without content enc": func(c *server.Config) {
 			c.Algorithms.UserInfoEncryptionKeyManagement = server.KeyManagementAlgorithmSet{fapi.RSAOAEP256}
@@ -367,7 +390,7 @@ func TestNewRejectsInvalidUserInfoConfig(t *testing.T) {
 // TestNewRejectsInvalidUserInfoConfig.
 func TestNewAcceptsValidUserInfoConfig(t *testing.T) {
 	cfg := validConfig(t)
-	cfg.Algorithms.UserInfo = fapi.ES256
+	cfg.Algorithms.UserInfo = server.AlgorithmSet{fapi.ES256}
 	cfg.Algorithms.UserInfoEncryptionKeyManagement = server.KeyManagementAlgorithmSet{fapi.RSAOAEP256}
 	cfg.Algorithms.UserInfoEncryptionContentEncryption = server.ContentEncryptionAlgorithmSet{fapi.A256GCM}
 	deps := validDependencies()

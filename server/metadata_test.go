@@ -194,7 +194,7 @@ func TestMetadataOmitsUserInfoAlgorithmsWhenNotConfigured(t *testing.T) {
 // the same conditional-field shape already used for ID token encryption.
 func TestMetadataAdvertisesUserInfoAlgorithmsWhenConfigured(t *testing.T) {
 	cfg := validConfig(t)
-	cfg.Algorithms.UserInfo = fapi.ES256
+	cfg.Algorithms.UserInfo = server.AlgorithmSet{fapi.ES256}
 	cfg.Algorithms.UserInfoEncryptionKeyManagement = server.KeyManagementAlgorithmSet{fapi.RSAOAEP256, fapi.ECDHESA256KW}
 	cfg.Algorithms.UserInfoEncryptionContentEncryption = server.ContentEncryptionAlgorithmSet{fapi.A256GCM}
 	deps := validDependencies()
@@ -286,7 +286,7 @@ func TestMetadataMarshalJSONUsesDiscoveryFieldNames(t *testing.T) {
 func TestMetadataOAuthOnlyOmitsOIDCOnlyFields(t *testing.T) {
 	cfg := validConfig(t)
 	cfg.OAuthOnly = true
-	cfg.Algorithms.IDToken = 0
+	cfg.Algorithms.IDToken = nil
 	cfg.Limits.IDTokenLifetime = 0
 
 	srv, err := server.New(cfg, validDependencies())
@@ -320,11 +320,11 @@ func TestMetadataOAuthOnlyOmitsOIDCOnlyFields(t *testing.T) {
 func TestMetadataOAuthOnlyOmitsConfiguredOIDCAlgorithms(t *testing.T) {
 	cfg := validConfig(t)
 	cfg.OAuthOnly = true
-	cfg.Algorithms.IDToken = 0
+	cfg.Algorithms.IDToken = nil
 	cfg.Limits.IDTokenLifetime = 0
 	cfg.Algorithms.IDTokenEncryptionKeyManagement = server.KeyManagementAlgorithmSet{fapi.RSAOAEP256}
 	cfg.Algorithms.IDTokenEncryptionContentEncryption = server.ContentEncryptionAlgorithmSet{fapi.A256GCM}
-	cfg.Algorithms.UserInfo = fapi.ES256
+	cfg.Algorithms.UserInfo = server.AlgorithmSet{fapi.ES256}
 	cfg.Algorithms.UserInfoEncryptionKeyManagement = server.KeyManagementAlgorithmSet{fapi.RSAOAEP256}
 	cfg.Algorithms.UserInfoEncryptionContentEncryption = server.ContentEncryptionAlgorithmSet{fapi.A256GCM}
 	deps := validDependencies()
@@ -381,7 +381,7 @@ func TestMetadataClaimsParameterSupported(t *testing.T) {
 		cfg := validConfig(t)
 		if oauthOnly {
 			cfg.OAuthOnly = true
-			cfg.Algorithms.IDToken = 0
+			cfg.Algorithms.IDToken = nil
 			cfg.Limits.IDTokenLifetime = 0
 		}
 		deps := validDependencies()

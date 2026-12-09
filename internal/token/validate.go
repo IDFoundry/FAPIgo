@@ -8,6 +8,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"time"
 
 	fapi "go.idfoundry.dev/fapigo"
@@ -591,9 +592,12 @@ type IDTokenHintPolicy struct {
 	// so a client can't present an ID token issued to another client.
 	Client string
 
-	// Algorithm is the algorithm the server signs ID tokens with. The
-	// token header's algorithm must equal it exactly.
-	Algorithm fapi.SignatureAlgorithm
+	// Algorithms are the algorithms the server may sign ID tokens with.
+	// The token header's algorithm must be one of them, and the
+	// signature is verified under it. Any of them will do, whichever the
+	// client is given its ID tokens under now: a hint only names the end
+	// user, and the server issued it under some algorithm it offers.
+	Algorithms []fapi.SignatureAlgorithm
 }
 
 // VerifyHint checks t's signature against pub and its iss, aud and azp
@@ -611,7 +615,11 @@ func (t IDToken) VerifyHint(pub crypto.PublicKey, policy IDTokenHintPolicy) (str
 	if policy.Client == "" {
 		return "", fmt.Errorf("token: Client is empty")
 	}
-	if err := t.compact.Verify(pub, policy.Algorithm); err != nil {
+	alg := t.Algorithm()
+	if !slices.Contains(policy.Algorithms, alg) {
+		return "", fmt.Errorf("token: %w: header has %s, expected one of %v", jose.ErrAlgorithmMismatch, alg, policy.Algorithms)
+	}
+	if err := t.compact.Verify(pub, alg); err != nil {
 		return "", fmt.Errorf("token: %w", err)
 	}
 	c := t.claims

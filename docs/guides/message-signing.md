@@ -21,7 +21,7 @@ side.
 // Authorization server.
 cfg.Profile = server.ProfileFAPISecurityWithMessageSigning
 cfg.Algorithms.RequestObject = server.AlgorithmSet{fapi.ES256} // accepted from clients
-cfg.Algorithms.JARM = fapi.ES256                                // signs authorization responses
+cfg.Algorithms.JARM = server.AlgorithmSet{fapi.ES256}          // signs authorization responses
 cfg.Limits.MaxRequestObjectLifetime = 10 * time.Minute // what server.RecommendedLimits sets
 cfg.Limits.JARMResponseLifetime = 90 * time.Second
 
@@ -36,11 +36,19 @@ clientCfg.Limits.MaxJARMResponseLifetime = 90 * time.Second
 Each client is registered with the algorithm it signs request objects
 with (`storage.RegisteredClientConfig.RequestObjectAlgorithm`). The
 server's key manager signs authorization responses under
-`keys.JARMSigning`, and `PublicJWKS` publishes that key; the client signs
-request objects under `keys.RequestObjectSigning`. Under this profile the
-server's `New` refuses a configuration without `Algorithms.JARM` and
-`Limits.JARMResponseLifetime`, and the client's without its request
-object and JARM algorithms and lifetimes.
+`keys.JARMSigning`, and `PublicJWKS` publishes that key; the client
+signs request objects under `keys.RequestObjectSigning`.
+`Algorithms.JARM` is the set the server may sign authorization responses
+with: a client registered with its own
+`authorization_signed_response_alg`
+(`storage.RegisteredClientConfig.AuthorizationResponseSigningAlgorithm`)
+gets that one, which must be in the set, and one registered with none
+gets the set's only entry — so a server listing several needs every
+client to choose, or refuses its pushed authorization requests with
+`server_error`. The key manager needs a key for each algorithm listed.
+Under this profile the server's `New` refuses a configuration without
+`Algorithms.JARM` and `Limits.JARMResponseLifetime`, and the client's
+without its request object and JARM algorithms and lifetimes.
 
 ## Client: still one call each way
 
@@ -81,12 +89,15 @@ callback, so a plain response can't stand in for a signed one.
 Signed UserInfo responses are opt-in under either profile. On the
 server, set `Algorithms.UserInfo` and `SignUserInfoResponse` signs the
 claims your UserInfo handler serves, always adding `iss` and `aud`, and
-encrypts them too for a client registered for encrypted UserInfo. In a
-UserInfo handler, call `serverresource.SignUserInfoResponse` with the
-verified access token's `resource.AuthorizationContext`: it resolves
-the client the token was issued to, so the response can only be
-addressed to that client, and refuses claims whose `sub` isn't the
-token's subject.
+encrypts them too for a client registered for encrypted UserInfo. It
+signs with the client's own `userinfo_signed_response_alg`
+(`storage.RegisteredClientConfig.UserInfoSigningAlgorithm`), which must
+be in `Algorithms.UserInfo`, or with the set's only entry for a client
+that chose none. In a UserInfo handler, call
+`serverresource.SignUserInfoResponse` with the verified access token's
+`resource.AuthorizationContext`: it resolves the client the token was
+issued to, so the response can only be addressed to that client, and
+refuses claims whose `sub` isn't the token's subject.
 On the client, setting `Algorithms.UserInfo` makes `FetchUserInfo`
 verify the response, and refuse a plain JSON one: setting it means the
 client registered `userinfo_signed_response_alg`, so every response

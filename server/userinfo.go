@@ -38,19 +38,25 @@ import (
 // hypothetical: cmd/conformance-as's own UserInfo handler omitted them
 // until this method started setting them itself.
 //
-// It fails with ErrorServerError if Config.Algorithms.UserInfo is unset
-// — calling this without configuring a UserInfo signing algorithm is a
-// caller mistake, not a silent fall-through to plain JSON, since the
-// embedder specifically opted into calling it. It also fails if claims
-// uses a name reserved for a signed UserInfo response (internal/claimnames,
-// the same policy ID tokens and access tokens follow): "iss" and "aud",
-// which it sets itself; _claim_names, _claim_sources, sub_jwk and
-// events, which change how a relying party processes the response;
-// azp, nonce, at_hash, c_hash and s_hash, which belong to an ID token;
-// and code, state and error, by whose presence a relying party tells a
-// JARM response from another JWT of the same issuer and audience. And
-// it fails if a claim's value repeats a member with differing copies,
-// or as a case variant, at any depth, or two claim names differ only in
+// It signs with the algorithm chosen for client from
+// Config.Algorithms.UserInfo — the one its
+// storage.RegisteredClientConfig.UserInfoSigningAlgorithm names, or,
+// when it names none, the set's only entry (see
+// AlgorithmPolicy.IDToken) — and fails with ErrorServerError when the
+// set is empty, since calling this without configuring a UserInfo
+// signing algorithm is a caller mistake, not a silent fall-through to
+// plain JSON (the embedder specifically opted into calling it), or when
+// no algorithm can be chosen for client from it: never with another
+// algorithm in its place. It also fails if claims uses a name reserved
+// for a signed UserInfo response (internal/claimnames, the same policy
+// ID tokens and access tokens follow): "iss" and "aud", which it sets
+// itself; _claim_names, _claim_sources, sub_jwk and events, which
+// change how a relying party processes the response; azp, nonce,
+// at_hash, c_hash and s_hash, which belong to an ID token; and code,
+// state and error, by whose presence a relying party tells a JARM
+// response from another JWT of the same issuer and audience. And it
+// fails if a claim's value repeats a member with differing copies, or
+// as a case variant, at any depth, or two claim names differ only in
 // case: relying parties, this module's client included, refuse such a
 // response, and readers keeping the first copy and the last would take
 // different claims from it.
@@ -71,8 +77,12 @@ import (
 // ClientSubject before calling it, as serverresource.SignUserInfoResponse
 // does.
 func (s *Server) SignUserInfoResponse(ctx context.Context, client storage.RegisteredClient, claims map[string]json.RawMessage) (string, *Error) {
-	if !s.cfg.Algorithms.UserInfo.IsValid() {
+	if len(s.cfg.Algorithms.UserInfo) == 0 {
 		return "", newError(ErrorServerError, 500, "userinfo signing is not configured", nil)
+	}
+	alg, algErr := s.signingAlgorithm(userInfoSigning, client)
+	if algErr != nil {
+		return "", algErr
 	}
 	for name := range claims {
 		if claimnames.Reserved(claimnames.UserInfo, claimnames.Embedder, name) {
@@ -89,7 +99,7 @@ func (s *Server) SignUserInfoResponse(ctx context.Context, client storage.Regist
 		return "", subErr
 	}
 
-	signer, kid, err := s.newSigner(ctx, keys.UserInfoSigning, s.cfg.Algorithms.UserInfo)
+	signer, kid, err := s.newSigner(ctx, userInfoSigning.purpose, alg)
 	if err != nil {
 		return "", newError(ErrorServerError, 500, "failed to resolve userinfo signing key", err)
 	}
@@ -111,7 +121,7 @@ func (s *Server) SignUserInfoResponse(ctx context.Context, client storage.Regist
 	if err != nil {
 		return "", newError(ErrorServerError, 500, "failed to marshal userinfo claims", err)
 	}
-	signedJWT, err := jose.Sign(signer, jose.Header{Algorithm: s.cfg.Algorithms.UserInfo, KeyID: kid}, payload)
+	signedJWT, err := jose.Sign(signer, jose.Header{Algorithm: alg, KeyID: kid}, payload)
 	if err != nil {
 		return "", newError(ErrorServerError, 500, "failed to sign userinfo response", err)
 	}

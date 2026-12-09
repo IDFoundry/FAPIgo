@@ -148,8 +148,8 @@ func newAttestationServer(t *testing.T, now time.Time, registeredKey *ecdsa.Priv
 		Algorithms: server.AlgorithmPolicy{
 			ClientAssertion:      server.AlgorithmSet{fapi.ES256},
 			RequestObject:        server.AlgorithmSet{fapi.ES256},
-			JARM:                 fapi.ES256,
-			IDToken:              fapi.ES256,
+			JARM:                 server.AlgorithmSet{fapi.ES256},
+			IDToken:              server.AlgorithmSet{fapi.ES256},
 			ClientAttestation:    server.AlgorithmSet{fapi.ES256},
 			ClientAttestationPoP: server.AlgorithmSet{fapi.ES256},
 		},
@@ -294,7 +294,7 @@ func TestRequestClientCredentialsToken_AttestationRejectsWhenDisabled(t *testing
 	cfg := server.Config{
 		Subjects: server.PublicSubjects(),
 		Issuer:   issuer, Endpoints: testEndpoints(t), Profile: server.ProfileFAPISecurity,
-		Algorithms: server.AlgorithmPolicy{ClientAssertion: server.AlgorithmSet{fapi.ES256}, RequestObject: server.AlgorithmSet{fapi.ES256}, JARM: fapi.ES256, IDToken: fapi.ES256},
+		Algorithms: server.AlgorithmPolicy{ClientAssertion: server.AlgorithmSet{fapi.ES256}, RequestObject: server.AlgorithmSet{fapi.ES256}, JARM: server.AlgorithmSet{fapi.ES256}, IDToken: server.AlgorithmSet{fapi.ES256}},
 		Limits: server.Limits{
 			PushedRequestLifetime: 90 * time.Second, MaxClientAssertionLifetime: time.Minute, MaxRequestObjectLifetime: time.Minute,
 			InteractionLifetime: 5 * time.Minute, AuthorizationCodeLifetime: time.Minute, JARMResponseLifetime: time.Minute,
@@ -615,7 +615,7 @@ func TestRequestClientCredentialsToken_AttestationRejectsClientNotRegisteredForI
 		Issuer:   issuer, Endpoints: testEndpoints(t), Profile: server.ProfileFAPISecurity,
 		Algorithms: server.AlgorithmPolicy{
 			ClientAssertion: server.AlgorithmSet{fapi.ES256}, RequestObject: server.AlgorithmSet{fapi.ES256},
-			JARM: fapi.ES256, IDToken: fapi.ES256,
+			JARM: server.AlgorithmSet{fapi.ES256}, IDToken: server.AlgorithmSet{fapi.ES256},
 			ClientAttestation: server.AlgorithmSet{fapi.ES256}, ClientAttestationPoP: server.AlgorithmSet{fapi.ES256},
 		},
 		Limits: server.Limits{
@@ -695,7 +695,7 @@ func TestRequestClientCredentialsToken_AttestationRejectsDisallowedAttestationAl
 		Issuer:   issuer, Endpoints: testEndpoints(t), Profile: server.ProfileFAPISecurity,
 		Algorithms: server.AlgorithmPolicy{
 			ClientAssertion: server.AlgorithmSet{fapi.ES256}, RequestObject: server.AlgorithmSet{fapi.ES256},
-			JARM: fapi.ES256, IDToken: fapi.ES256,
+			JARM: server.AlgorithmSet{fapi.ES256}, IDToken: server.AlgorithmSet{fapi.ES256},
 			// Deliberately does not include fapi.EdDSA.
 			ClientAttestation: server.AlgorithmSet{fapi.ES256}, ClientAttestationPoP: server.AlgorithmSet{fapi.ES256},
 		},
@@ -794,7 +794,7 @@ func TestRequestClientCredentialsToken_AttestationRejectsNoAttesterKeyRegistered
 		Issuer:   issuer, Endpoints: testEndpoints(t), Profile: server.ProfileFAPISecurity,
 		Algorithms: server.AlgorithmPolicy{
 			ClientAssertion: server.AlgorithmSet{fapi.ES256}, RequestObject: server.AlgorithmSet{fapi.ES256},
-			JARM: fapi.ES256, IDToken: fapi.ES256,
+			JARM: server.AlgorithmSet{fapi.ES256}, IDToken: server.AlgorithmSet{fapi.ES256},
 			ClientAttestation: server.AlgorithmSet{fapi.ES256}, ClientAttestationPoP: server.AlgorithmSet{fapi.ES256},
 		},
 		Limits: server.Limits{

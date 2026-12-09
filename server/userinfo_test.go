@@ -58,9 +58,9 @@ func newHarnessWithUserInfo(t *testing.T, serverKeyManagement server.KeyManageme
 		Algorithms: server.AlgorithmPolicy{
 			ClientAssertion:                     server.AlgorithmSet{fapi.ES256},
 			RequestObject:                       server.AlgorithmSet{fapi.ES256},
-			JARM:                                fapi.ES256,
-			IDToken:                             fapi.ES256,
-			UserInfo:                            fapi.ES256,
+			JARM:                                server.AlgorithmSet{fapi.ES256},
+			IDToken:                             server.AlgorithmSet{fapi.ES256},
+			UserInfo:                            server.AlgorithmSet{fapi.ES256},
 			UserInfoEncryptionKeyManagement:     serverKeyManagement,
 			UserInfoEncryptionContentEncryption: serverContentEncryption,
 		},

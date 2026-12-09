@@ -66,7 +66,10 @@ the callback's `response` parameter, and verifies it before reading
 anything inside: the signature with the authorization server's key
 (`Dependencies.IssuerKeys`, purpose `keys.JARMVerification`), using
 `Algorithms.JARM` rather than the JWT's own header, then `iss`, `aud`
-and expiry. Which form to expect comes from the profile, never from the
+and expiry. While the client's `authorization_signed_response_alg`
+registration changes, `Algorithms.JARMAlgorithms` lists every algorithm
+it accepts (`Algorithms.JARM` among them); the header then only selects
+among those. Which form to expect comes from the profile, never from the
 callback, so a plain response can't stand in for a signed one.
 
 ## Authorization server: what changes

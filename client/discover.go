@@ -181,7 +181,10 @@ func (d DiscoveredMetadata) Issuer() fapi.URL { return d.issuer }
 // client's own signing choice, verified by the server against a
 // registered key it resolves itself, not something a server advertises
 // as "supported" the way it does for what it produces or accepts as an
-// encryption target.
+// encryption target. Nor are IDTokenAlgorithms and JARMAlgorithms: they
+// list what this client accepts while its registration changes, which
+// may include an algorithm the issuer doesn't advertise yet, or no
+// longer does.
 func (d DiscoveredMetadata) SupportsAlgorithms(algs Algorithms) error {
 	if algs.IDToken != 0 && !slices.Contains(d.IDTokenAlgorithms, algs.IDToken) {
 		return fmt.Errorf("client: issuer does not support %v for id_token; advertises: %v", algs.IDToken, d.IDTokenAlgorithms)

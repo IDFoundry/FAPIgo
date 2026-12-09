@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"slices"
 	"time"
 
 	fapi "go.idfoundry.dev/fapigo"
@@ -243,6 +244,9 @@ func validateConfig(cfg Config) error {
 	if idTokensPossible(cfg) && !cfg.Algorithms.IDToken.IsValid() {
 		return fmt.Errorf("client: config: algorithms.id_token is required when endpoints.authorization or endpoints.backchannel_authentication is set, unless oauth_only is set")
 	}
+	if err := validateAcceptedAlgorithms(cfg.Algorithms); err != nil {
+		return err
+	}
 	if cfg.OAuthOnly && (cfg.Algorithms.IDTokenKeyManagement != 0 || cfg.Algorithms.IDTokenContentEncryption != 0) {
 		return fmt.Errorf("client: config: algorithms.id_token_key_management/id_token_content_encryption must not be set when oauth_only is set")
 	}
@@ -388,6 +392,37 @@ func validateAuthMethodAlgorithms(cfg Config) error {
 	}
 	if cfg.SenderConstrain == storage.SenderConstrainDPoP && !cfg.Algorithms.DPoP.IsValid() {
 		return fmt.Errorf("client: config: algorithms.dpop is required when sender_constrain is SenderConstrainDPoP")
+	}
+	return nil
+}
+
+// validateAcceptedAlgorithms checks Algorithms.IDTokenAlgorithms and
+// JARMAlgorithms: each, when set, lists only algorithms this module
+// implements, none twice, and among them its single counterpart
+// (IDToken, JARM), the algorithm this client is registered with.
+func validateAcceptedAlgorithms(algs Algorithms) error {
+	for _, f := range []struct {
+		field, single string
+		configured    fapi.SignatureAlgorithm
+		accepted      []fapi.SignatureAlgorithm
+	}{
+		{"id_token_algorithms", "id_token", algs.IDToken, algs.IDTokenAlgorithms},
+		{"jarm_algorithms", "jarm", algs.JARM, algs.JARMAlgorithms},
+	} {
+		if len(f.accepted) == 0 {
+			continue
+		}
+		for i, a := range f.accepted {
+			if !a.IsValid() {
+				return fmt.Errorf("client: config: algorithms.%s[%d] is not a signature algorithm", f.field, i)
+			}
+			if slices.Index(f.accepted, a) < i {
+				return fmt.Errorf("client: config: algorithms.%s lists %v twice", f.field, a)
+			}
+		}
+		if !slices.Contains(f.accepted, f.configured) {
+			return fmt.Errorf("client: config: algorithms.%s must be one of algorithms.%s %v", f.single, f.field, f.accepted)
+		}
 	}
 	return nil
 }

@@ -616,18 +616,19 @@ func (c *Client) validateSignedIDToken(ctx context.Context, raw, accessToken, no
 		return token.ValidatedIDToken{}, newError(ErrorInvalidResponse, "malformed ID token", err)
 	}
 
-	if algErr := checkSignedWith("ID token", parsed.Algorithm(), c.cfg.Algorithms.IDToken, "IDToken", "id_token_signed_response_alg"); algErr != nil {
+	alg, algErr := acceptSignedWith("ID token", parsed.Algorithm(), c.cfg.Algorithms.IDToken, c.cfg.Algorithms.IDTokenAlgorithms, "IDToken", "id_token_signed_response_alg")
+	if algErr != nil {
 		return token.ValidatedIDToken{}, algErr
 	}
 	policy := token.IDTokenValidatePolicy{
 		ExpectedIssuer: c.cfg.Issuer.String(), ExpectedAudience: c.cfg.ClientID.String(),
 		TrustedAudiences: c.cfg.TrustedIDTokenAudiences,
-		Algorithm:        c.cfg.Algorithms.IDToken, ExpectedNonce: nonce,
+		Algorithm:        alg, ExpectedNonce: nonce,
 		AccessToken: accessToken,
 		Now:         c.deps.Clock.Now(), MaxLifetime: c.cfg.Limits.MaxIDTokenLifetime, MaxClockSkew: c.cfg.Limits.MaxClockSkew,
 	}
 	var validated token.ValidatedIDToken
-	verifyErr := c.verifyIssuerSigned(ctx, "ID token", keys.IDTokenVerification, c.cfg.Algorithms.IDToken, parsed.KeyID(), func(pub crypto.PublicKey) (err error) {
+	verifyErr := c.verifyIssuerSigned(ctx, "ID token", keys.IDTokenVerification, alg, parsed.KeyID(), func(pub crypto.PublicKey) (err error) {
 		validated, err = parsed.Validate(pub, policy)
 		return err
 	})
@@ -650,6 +651,24 @@ func checkSignedWith(what string, signed, configured fapi.SignatureAlgorithm, fi
 		return nil
 	}
 	return newError(ErrorInvalidResponse, fmt.Sprintf("%s is signed with %s, but Config.Algorithms.%s is %s: set it to the %s this client is registered with", what, signed, field, configured, registration), nil)
+}
+
+// acceptSignedWith is checkSignedWith for a JWS this client may accept
+// under several algorithms: accepted, Config.Algorithms.<field>Algorithms,
+// when set, and configured alone otherwise. It returns the accepted
+// algorithm the JWS is then verified under, its issuer key resolved for,
+// and refuses, as checkSignedWith does, one signed with any other.
+func acceptSignedWith(what string, signed, configured fapi.SignatureAlgorithm, accepted []fapi.SignatureAlgorithm, field, registration string) (fapi.SignatureAlgorithm, *Error) {
+	if len(accepted) == 0 {
+		if err := checkSignedWith(what, signed, configured, field, registration); err != nil {
+			return 0, err
+		}
+		return configured, nil
+	}
+	if i := slices.Index(accepted, signed); i >= 0 {
+		return accepted[i], nil
+	}
+	return 0, newError(ErrorInvalidResponse, fmt.Sprintf("%s is signed with %s, which Config.Algorithms.%sAlgorithms %v doesn't list: list the %s this client is registered with", what, signed, field, accepted, registration), nil)
 }
 
 type rawTokenResponse struct {

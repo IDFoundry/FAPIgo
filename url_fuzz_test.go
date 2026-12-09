@@ -35,6 +35,7 @@ func FuzzParseEndpointURL(f *testing.F) {
 		"http://[::1]:8080/cb",
 		"http://[::ffff:127.0.0.1]:80/cb",
 		"http://localhost.evil.example/cb",
+		"http://LOCALHOſt/cb",
 		"http://evil.example/cb?localhost",
 		"http://127.0.0.1.nip.io/cb",
 		"http://user@localhost/cb",
@@ -123,8 +124,13 @@ func checkLoopbackHTTPNotWronglyRejected(t *testing.T, raw string, allowLoopback
 	}
 }
 
+// loopbackOracle judges a host the way a resolver would see it. "localhost"
+// matches ASCII case-insensitively only: strings.EqualFold also folds
+// Unicode (it takes "LOCALHOſt", with U+017F LONG S, as "localhost"), but
+// such a host isn't localhost, and ParseEndpointURL rightly refuses it.
+// strings.ToLower maps no non-ASCII rune onto a letter of "localhost".
 func loopbackOracle(hostname string) bool {
-	if strings.EqualFold(hostname, "localhost") {
+	if strings.ToLower(hostname) == "localhost" {
 		return true
 	}
 	ip := net.ParseIP(hostname)

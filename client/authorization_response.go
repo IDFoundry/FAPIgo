@@ -345,16 +345,17 @@ func (c *Client) parseCallbackParams(ctx context.Context, cb AuthorizationCallba
 		return nil, "", bindErr
 	}
 
-	if algErr := checkSignedWith("authorization response", resp.Algorithm(), c.cfg.Algorithms.JARM, "JARM", "authorization_signed_response_alg"); algErr != nil {
+	alg, algErr := acceptSignedWith("authorization response", resp.Algorithm(), c.cfg.Algorithms.JARM, c.cfg.Algorithms.JARMAlgorithms, "JARM", "authorization_signed_response_alg")
+	if algErr != nil {
 		return nil, "", algErr
 	}
 	policy := jarm.VerifyPolicy{
 		ExpectedIssuer: c.cfg.Issuer.String(), ExpectedAudience: c.cfg.ClientID.String(),
-		Algorithm: c.cfg.Algorithms.JARM, Now: c.deps.Clock.Now(),
+		Algorithm: alg, Now: c.deps.Clock.Now(),
 		MaxLifetime: c.cfg.Limits.MaxJARMResponseLifetime, MaxClockSkew: c.cfg.Limits.MaxClockSkew,
 	}
 	var verified jarm.VerifiedResponse
-	verifyErr := c.verifyIssuerSigned(ctx, "authorization response", keys.JARMVerification, c.cfg.Algorithms.JARM, resp.KeyID(), func(pub crypto.PublicKey) (err error) {
+	verifyErr := c.verifyIssuerSigned(ctx, "authorization response", keys.JARMVerification, alg, resp.KeyID(), func(pub crypto.PublicKey) (err error) {
 		verified, err = resp.Verify(pub, policy)
 		return err
 	})

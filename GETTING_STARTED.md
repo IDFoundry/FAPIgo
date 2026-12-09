@@ -2110,6 +2110,12 @@ explicitly instead. It also fills in `Algorithms.IDToken` when the
 authorization server advertises exactly one ID token signing algorithm
 (a FAPIgo server does, unless its `Algorithms.IDToken` lists several);
 for one advertising several, set the one your client is registered for.
+To change that registration without a window where ID tokens fail,
+list both algorithms in `Algorithms.IDTokenAlgorithms` first: the client
+then accepts an ID token signed with either, and refuses any other.
+Once the authorization server has switched the registration, set
+`Algorithms.IDToken` to the new algorithm and drop the old one from the
+list. `Algorithms.JARMAlgorithms` does the same for JARM responses.
 `client.RecommendedLimits()` accepts ID tokens valid for up to an hour
 (`MaxIDTokenLifetime`): lower it to your provider's own lifetime if you
 know it.

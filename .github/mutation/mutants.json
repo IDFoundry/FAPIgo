@@ -6850,5 +6850,125 @@
     ],
     "run": "^TestNewVerifierTakesTheServersDPoPProofAlgorithms$",
     "why": "serverresource.NewVerifier gives the verifier the server's own DPoP proof allow-list, not the default"
+  },
+  {
+    "id": "client-accepted-alg-membership",
+    "file": "client/exchange_code.go",
+    "old": "if i := slices.Index(accepted, signed); i >= 0 {",
+    "new": "if i := slices.Index(append(accepted, signed), signed); i >= 0 {",
+    "module": "root",
+    "packages": [
+      "./client"
+    ],
+    "run": "^(TestIDTokenAlgorithmsRefusesUnlistedAlgorithm|TestJARMAlgorithmsRefusesUnlistedAlgorithm)$",
+    "why": "an ID token or JARM response signed with an algorithm IDTokenAlgorithms or JARMAlgorithms doesn't list is refused before any issuer key is resolved"
+  },
+  {
+    "id": "client-accepted-alg-list-ignored",
+    "file": "client/exchange_code.go",
+    "old": "if len(accepted) == 0 {",
+    "new": "if true {",
+    "module": "root",
+    "packages": [
+      "./client"
+    ],
+    "run": "^(TestIDTokenAlgorithmsAcceptsListedAlgorithm|TestJARMAlgorithmsAcceptsListedAlgorithm)$",
+    "why": "with IDTokenAlgorithms or JARMAlgorithms set, any listed algorithm is accepted, not only IDToken's or JARM's"
+  },
+  {
+    "id": "client-idtoken-accepted-alg-key",
+    "file": "client/exchange_code.go",
+    "old": "keys.IDTokenVerification, alg, parsed.KeyID()",
+    "new": "keys.IDTokenVerification, c.cfg.Algorithms.IDToken, parsed.KeyID()",
+    "module": "root",
+    "packages": [
+      "./client"
+    ],
+    "run": "^TestIDTokenAlgorithmsAcceptsListedAlgorithm$",
+    "why": "the issuer key for an ID token is resolved for the algorithm it was signed with, among those accepted"
+  },
+  {
+    "id": "client-idtoken-accepted-alg-policy",
+    "file": "client/exchange_code.go",
+    "old": "Algorithm:        alg, ExpectedNonce: nonce,",
+    "new": "Algorithm:        c.cfg.Algorithms.IDToken, ExpectedNonce: nonce,",
+    "module": "root",
+    "packages": [
+      "./client"
+    ],
+    "run": "^TestIDTokenAlgorithmsAcceptsListedAlgorithm$",
+    "why": "an ID token is validated under the accepted algorithm it was signed with, not IDToken's"
+  },
+  {
+    "id": "client-jarm-accepted-alg-key",
+    "file": "client/authorization_response.go",
+    "old": "keys.JARMVerification, alg, resp.KeyID()",
+    "new": "keys.JARMVerification, c.cfg.Algorithms.JARM, resp.KeyID()",
+    "module": "root",
+    "packages": [
+      "./client"
+    ],
+    "run": "^TestJARMAlgorithmsAcceptsListedAlgorithm$",
+    "why": "the issuer key for a JARM response is resolved for the algorithm it was signed with, among those accepted"
+  },
+  {
+    "id": "client-jarm-accepted-alg-policy",
+    "file": "client/authorization_response.go",
+    "old": "Algorithm: alg, Now: c.deps.Clock.Now(),",
+    "new": "Algorithm: c.cfg.Algorithms.JARM, Now: c.deps.Clock.Now(),",
+    "module": "root",
+    "packages": [
+      "./client"
+    ],
+    "run": "^TestJARMAlgorithmsAcceptsListedAlgorithm$",
+    "why": "a JARM response is verified under the accepted algorithm it was signed with, not JARM's"
+  },
+  {
+    "id": "client-accepted-algs-valid",
+    "file": "client/client.go",
+    "old": "if !a.IsValid() {",
+    "new": "if false {",
+    "module": "root",
+    "packages": [
+      "./client"
+    ],
+    "run": "^TestNewRefusesInvalidAcceptedAlgorithms$",
+    "why": "New refuses an IDTokenAlgorithms or JARMAlgorithms entry that isn't a signature algorithm"
+  },
+  {
+    "id": "client-accepted-algs-repeat",
+    "file": "client/client.go",
+    "old": "if slices.Index(f.accepted, a) < i {",
+    "new": "if false {",
+    "module": "root",
+    "packages": [
+      "./client"
+    ],
+    "run": "^TestNewRefusesInvalidAcceptedAlgorithms$",
+    "why": "New refuses an IDTokenAlgorithms or JARMAlgorithms list naming an algorithm twice"
+  },
+  {
+    "id": "client-accepted-algs-include-single",
+    "file": "client/client.go",
+    "old": "if !slices.Contains(f.accepted, f.configured) {",
+    "new": "if false {",
+    "module": "root",
+    "packages": [
+      "./client"
+    ],
+    "run": "^TestNewRefusesInvalidAcceptedAlgorithms$",
+    "why": "New refuses an IDTokenAlgorithms or JARMAlgorithms list that leaves out IDToken or JARM"
+  },
+  {
+    "id": "client-jarm-accepted-algs-validated",
+    "file": "client/client.go",
+    "old": "{\"jarm_algorithms\", \"jarm\", algs.JARM, algs.JARMAlgorithms},",
+    "new": "{\"jarm_algorithms\", \"jarm\", algs.JARM, nil},",
+    "module": "root",
+    "packages": [
+      "./client"
+    ],
+    "run": "^TestNewRefusesInvalidAcceptedAlgorithms$",
+    "why": "New checks JARMAlgorithms as it does IDTokenAlgorithms"
   }
 ]

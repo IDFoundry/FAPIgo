@@ -90,8 +90,10 @@ const (
 )
 
 // Algorithms are the single algorithm this client uses for each signing
-// operation it performs, and the single algorithm it expects the
-// authorization server to use for each of its own. A closed
+// operation it performs, and the algorithm it expects the authorization
+// server to use for each of its own: a single one, or for ID tokens and
+// JARM responses optionally a list (IDTokenAlgorithms, JARMAlgorithms)
+// while the client's registration changes. A closed
 // fapi.SignatureAlgorithm value, never a caller-suppliable string — see
 // ARCHITECTURE.md design rule 2.
 type Algorithms struct {
@@ -113,9 +115,25 @@ type Algorithms struct {
 	// when Profile is ProfileFAPISecurityWithMessageSigning.
 	JARM fapi.SignatureAlgorithm
 
+	// JARMAlgorithms, when set, is every algorithm this client accepts
+	// an authorization response signed with, as IDTokenAlgorithms is for
+	// ID tokens. JARM must be one of them. Optional.
+	JARMAlgorithms []fapi.SignatureAlgorithm
+
 	// IDToken is the algorithm the authorization server is registered (or
 	// discovered) to sign ID tokens with.
 	IDToken fapi.SignatureAlgorithm
+
+	// IDTokenAlgorithms, when set, is every algorithm this client
+	// accepts an ID token signed with; otherwise IDToken alone is.
+	// IDToken must be one of them. It's for changing the
+	// id_token_signed_response_alg this client is registered with: to
+	// move from ES256 to ES384, list both, have the authorization server
+	// switch the registration, then set IDToken to ES384 and drop ES256
+	// from the list. The token's own "alg" header only selects among
+	// these: one signed with an algorithm not listed is refused, whatever
+	// keys the server publishes. Optional; no entry may repeat.
+	IDTokenAlgorithms []fapi.SignatureAlgorithm
 
 	// IDTokenKeyManagement, if set, declares that this client expects
 	// (and can decrypt) an encrypted — or encrypted-then-signed nested
@@ -634,12 +652,16 @@ type Config struct {
 	AllowUnsignedUserInfo bool
 }
 
-// clone returns c with a copy of each of its slices, TrustedIDTokenAudiences
-// and Federation.AuthorityHints, nil staying nil, so the Client New
-// builds from it shares no backing array with the caller's Config.
+// clone returns c with a copy of each of its slices
+// (TrustedIDTokenAudiences, Federation.AuthorityHints,
+// Algorithms.IDTokenAlgorithms and Algorithms.JARMAlgorithms), nil
+// staying nil, so the Client New builds from it shares no backing array
+// with the caller's Config.
 func (c Config) clone() Config {
 	c.TrustedIDTokenAudiences = slices.Clone(c.TrustedIDTokenAudiences)
 	c.Federation.AuthorityHints = slices.Clone(c.Federation.AuthorityHints)
+	c.Algorithms.IDTokenAlgorithms = slices.Clone(c.Algorithms.IDTokenAlgorithms)
+	c.Algorithms.JARMAlgorithms = slices.Clone(c.Algorithms.JARMAlgorithms)
 	return c
 }
 

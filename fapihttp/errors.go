@@ -50,4 +50,12 @@ var (
 	// this package never validated. New stops an *http.Client from doing
 	// so; this catches any other HTTPClient that does.
 	ErrRedirectFollowed = errors.New("fapihttp: the http client followed a redirect itself")
+
+	// ErrNoHybridKeyExchange is returned for a connection that
+	// negotiated a key exchange other than a hybrid post-quantum one
+	// (HybridKeyExchanges), on a transport built with
+	// TransportConfig.RequireHybridKeyExchange. Such a transport offers
+	// only those groups, so a server without one usually fails the
+	// handshake first; this is the check after it.
+	ErrNoHybridKeyExchange = errors.New("fapihttp: connection did not negotiate a hybrid post-quantum key exchange")
 )

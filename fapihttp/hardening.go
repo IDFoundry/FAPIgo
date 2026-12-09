@@ -18,14 +18,22 @@ import (
 // NewClient built: which of TransportConfig's exceptions it was built
 // with. HardeningOf returns it.
 type Hardening struct {
-	allowsLoopback      bool
-	allowedPrivateHosts []string
+	allowsLoopback            bool
+	allowedPrivateHosts       []string
+	requiresHybridKeyExchange bool
 }
 
 // AllowsLoopback reports whether the transport was built with any of
 // TransportConfig's loopback exceptions (TransportConfig.AllowsLoopback).
 func (h Hardening) AllowsLoopback() bool {
 	return h.allowsLoopback
+}
+
+// RequiresHybridKeyExchange reports whether the transport was built with
+// TransportConfig.RequireHybridKeyExchange: every connection it makes
+// negotiates a hybrid post-quantum key exchange.
+func (h Hardening) RequiresHybridKeyExchange() bool {
+	return h.requiresHybridKeyExchange
 }
 
 // AllowedPrivateHosts returns a copy of the transport's
@@ -91,8 +99,9 @@ func registerHardened(t *http.Transport, cfg TransportConfig, dialer, verifier *
 	key := weak.Make(t)
 	record := hardenedRecord{
 		hardening: Hardening{
-			allowsLoopback:      cfg.AllowsLoopback(),
-			allowedPrivateHosts: slices.Clone(cfg.AllowedPrivateHosts),
+			allowsLoopback:            cfg.AllowsLoopback(),
+			allowedPrivateHosts:       slices.Clone(cfg.AllowedPrivateHosts),
+			requiresHybridKeyExchange: cfg.RequireHybridKeyExchange,
 		},
 		dialerCode: reflect.ValueOf(t.DialContext).Pointer(),
 		dialer:     dialer,
@@ -131,7 +140,10 @@ func registerHardened(t *http.Transport, cfg TransportConfig, dialer, verifier *
 //     VerifyConnection it was built with (or none), has no
 //     VerifyPeerCertificate, ServerName, Time or KeyLogWriter set, and
 //     offers under TLS 1.2 only the ECDHE AES-GCM cipher suites
-//     NewClient set (FAPI-CIBA §7.9), or some of them.
+//     NewClient set (FAPI-CIBA §7.9), or some of them;
+//   - for a transport built with TransportConfig.RequireHybridKeyExchange,
+//     TLSClientConfig still requires TLS 1.3 and offers only hybrid
+//     post-quantum key exchanges (HybridKeyExchanges), or some of them.
 //
 // Adding a client certificate (TransportConfig.Certificates, or setting
 // TLSClientConfig.Certificates afterwards) changes none of that. Nor can
@@ -160,8 +172,9 @@ func HardeningOfTransport(rt http.RoundTripper) (Hardening, bool) {
 		return Hardening{}, false
 	}
 	return Hardening{
-		allowsLoopback:      record.hardening.allowsLoopback,
-		allowedPrivateHosts: slices.Clone(record.hardening.allowedPrivateHosts),
+		allowsLoopback:            record.hardening.allowsLoopback,
+		allowedPrivateHosts:       slices.Clone(record.hardening.allowedPrivateHosts),
+		requiresHybridKeyExchange: record.hardening.requiresHybridKeyExchange,
 	}, true
 }
 
@@ -210,7 +223,26 @@ func tlsIntact(cfg *tls.Config, record hardenedRecord) bool {
 	if cfg.RootCAs != record.rootCAs || !onlyPermittedCipherSuites(cfg.CipherSuites) {
 		return false
 	}
+	if record.hardening.requiresHybridKeyExchange && !hybridOnly(cfg) {
+		return false
+	}
 	return isOwnVerifier(cfg.VerifyConnection, record)
+}
+
+// hybridOnly reports whether cfg still allows only TLS 1.3 and offers
+// only hybrid post-quantum key exchanges: at least one, and none that
+// isn't in hybridKeyExchanges. An empty list is Go's default, which
+// offers classical groups too.
+func hybridOnly(cfg *tls.Config) bool {
+	if cfg.MinVersion < tls.VersionTLS13 || len(cfg.CurvePreferences) == 0 {
+		return false
+	}
+	for _, group := range cfg.CurvePreferences {
+		if !slices.Contains(hybridKeyExchanges, group) {
+			return false
+		}
+	}
+	return true
 }
 
 // isOwnVerifier reports whether verify is the VerifyConnection NewClient

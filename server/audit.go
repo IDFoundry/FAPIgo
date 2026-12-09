@@ -5,6 +5,7 @@ import (
 	"time"
 
 	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/internal/clientassertion"
 )
 
 // AuditEventType is a closed set of security-significant events the
@@ -97,12 +98,42 @@ const (
 // AuditEvent is a structured, security-significant event. Description is
 // a short, safe summary (e.g. an ErrorCode) — never a raw internal error
 // or anything that could carry a token, key or assertion value.
+//
+// The two key fields show which algorithm and key each signature behind
+// the event used, which is what a migration from one algorithm to
+// another watches: Algorithm and KeyID for what this server signed for
+// the client, ClientAlgorithm and ClientKeyID for what the client
+// authenticated with. A key ID names a key, and carries none of it.
 type AuditEvent struct {
 	Type        AuditEventType
 	Time        time.Time
 	ClientID    fapi.ClientID // "" if the client could not be identified
 	Outcome     AuditOutcome
 	Description string
+
+	// Algorithm and KeyID are the algorithm and key ID this server
+	// signed the event's response for the client with: the ID token a
+	// successful AuditEventExchangeAuthorizationCode,
+	// AuditEventRefreshAccessToken or
+	// AuditEventExchangeBackchannelAuthentication issued, or, under
+	// ProfileFAPISecurityWithMessageSigning, the JARM authorization
+	// response an AuditEventCompleteAuthorization (or the
+	// AuditEventBeginAuthorization of BuildAuthorizationErrorRedirect)
+	// redirects with. Zero when the event's response carries neither.
+	Algorithm fapi.SignatureAlgorithm
+	KeyID     string
+
+	// ClientAlgorithm and ClientKeyID are the "alg" and "kid" of the JWT
+	// the client authenticated with, on a successful event of an
+	// endpoint that authenticates it (AuditEventPushAuthorizationRequest,
+	// the token exchanges, AuditEventRequestClientCredentialsToken,
+	// AuditEventBeginBackchannelAuthentication, AuditEventRevokeToken,
+	// AuditEventAuthenticateAttestedClient): its private_key_jwt client
+	// assertion, or for attestation-based client authentication its
+	// Client Attestation PoP, which names no kid. Zero for a client
+	// authenticated with a certificate, and on a failure.
+	ClientAlgorithm fapi.SignatureAlgorithm
+	ClientKeyID     string
 }
 
 // AuditSink records AuditEvents. Under AssuranceProduction, New requires
@@ -183,31 +214,66 @@ func auditFailsClosed(sink AuditSink) bool {
 	return ok && failClosed.AuditFailsClosed()
 }
 
+// signedKey is the algorithm and key ID a JWS was signed with.
+type signedKey struct {
+	algorithm fapi.SignatureAlgorithm
+	keyID     string
+}
+
+// clientKey is the algorithm and key ID of the JWT authn's client
+// authenticated with (clientassertion.VerifiedAssertion).
+func clientKey(authn clientassertion.VerifiedAssertion) signedKey {
+	return signedKey{algorithm: authn.Algorithm, keyID: authn.KeyID}
+}
+
+// auditKeys are the signatures an AuditEvent records: issued, what this
+// server signed for the client (AuditEvent.Algorithm and KeyID), and
+// client, what the client authenticated with (ClientAlgorithm and
+// ClientKeyID).
+type auditKeys struct {
+	issued, client signedKey
+}
+
 // audit records an event best-effort: see AuditSink.
 func (s *Server) audit(ctx context.Context, eventType AuditEventType, clientID fapi.ClientID, outcome AuditOutcome, description string) {
-	_ = s.recordAudit(ctx, eventType, clientID, outcome, description)
+	s.auditKeyed(ctx, eventType, clientID, outcome, description, auditKeys{})
+}
+
+// auditKeyed is audit for an event with the signatures keys.
+func (s *Server) auditKeyed(ctx context.Context, eventType AuditEventType, clientID fapi.ClientID, outcome AuditOutcome, description string, keys auditKeys) {
+	_ = s.recordAudit(ctx, eventType, clientID, outcome, description, keys)
 }
 
 // auditRequired records an event FailClosedAuditSink lists, and returns
 // the server_error to answer with instead of the operation's result when
 // the sink fails closed and couldn't record it; nil otherwise.
 func (s *Server) auditRequired(ctx context.Context, eventType AuditEventType, clientID fapi.ClientID, outcome AuditOutcome, description string) *Error {
-	err := s.recordAudit(ctx, eventType, clientID, outcome, description)
+	return s.auditRequiredKeyed(ctx, eventType, clientID, outcome, description, auditKeys{})
+}
+
+// auditRequiredKeyed is auditRequired for an event with the signatures
+// keys.
+func (s *Server) auditRequiredKeyed(ctx context.Context, eventType AuditEventType, clientID fapi.ClientID, outcome AuditOutcome, description string, keys auditKeys) *Error {
+	err := s.recordAudit(ctx, eventType, clientID, outcome, description, keys)
 	if err == nil || !s.auditFailsClosed {
 		return nil
 	}
 	return newError(ErrorServerError, 500, "failed to record an audit event", err)
 }
 
-func (s *Server) recordAudit(ctx context.Context, eventType AuditEventType, clientID fapi.ClientID, outcome AuditOutcome, description string) error {
+func (s *Server) recordAudit(ctx context.Context, eventType AuditEventType, clientID fapi.ClientID, outcome AuditOutcome, description string, keys auditKeys) error {
 	if s.deps.Audit == nil {
 		return nil
 	}
 	return s.deps.Audit.Record(ctx, AuditEvent{
-		Type:        eventType,
-		Time:        s.deps.Clock.Now(),
-		ClientID:    clientID,
-		Outcome:     outcome,
-		Description: description,
+		Type:            eventType,
+		Time:            s.deps.Clock.Now(),
+		ClientID:        clientID,
+		Outcome:         outcome,
+		Description:     description,
+		Algorithm:       keys.issued.algorithm,
+		KeyID:           keys.issued.keyID,
+		ClientAlgorithm: keys.client.algorithm,
+		ClientKeyID:     keys.client.keyID,
 	})
 }

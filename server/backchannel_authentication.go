@@ -287,7 +287,7 @@ func (s *Server) BeginBackchannelAuthentication(ctx context.Context, req BeginBa
 		Interval:    s.cfg.Limits.BackchannelAuthenticationPollInterval,
 		Interaction: interaction,
 	}
-	s.audit(ctx, AuditEventBeginBackchannelAuthentication, client.ID(), AuditOutcomeSuccess, "")
+	s.auditKeyed(ctx, AuditEventBeginBackchannelAuthentication, client.ID(), AuditOutcomeSuccess, "", auditKeys{client: clientKey(authn)})
 	return action, nil
 }
 

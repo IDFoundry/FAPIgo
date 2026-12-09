@@ -2463,8 +2463,8 @@
   {
     "id": "srv-refresh-assertion-aud-carried",
     "file": "internal/clientassertion/verify.go",
-    "old": "return VerifiedAssertion{ClientID: c.Subject, ExpiresAt: exp, Audience: c.Audience}, nil",
-    "new": "return VerifiedAssertion{ClientID: c.Subject, ExpiresAt: exp}, nil",
+    "old": "Audience: c.Audience, Algorithm: a.compact.Header.Algorithm,",
+    "new": "Algorithm: a.compact.Header.Algorithm,",
     "module": "root",
     "packages": [
       "./internal/clientassertion",
@@ -4746,8 +4746,8 @@
   {
     "id": "server-audit-fail-closed-revocation",
     "file": "server/token_revocation.go",
-    "old": "if auditErr := s.auditRequired(ctx, AuditEventRevokeToken, client.ID(), AuditOutcomeSuccess, description); auditErr != nil {",
-    "new": "if auditErr := s.auditRequired(ctx, AuditEventRevokeToken, client.ID(), AuditOutcomeSuccess, description); auditErr != nil && false {",
+    "old": "if auditErr := s.auditRequiredKeyed(ctx, AuditEventRevokeToken, client.ID(), AuditOutcomeSuccess, description, auditKeys{client: clientKey(authn)}); auditErr != nil {",
+    "new": "if auditErr := s.auditRequiredKeyed(ctx, AuditEventRevokeToken, client.ID(), AuditOutcomeSuccess, description, auditKeys{client: clientKey(authn)}); auditErr != nil && false {",
     "module": "root",
     "packages": [
       "./server"
@@ -5134,8 +5134,8 @@
   {
     "id": "race-invalid-grant-ciba",
     "file": "server/backchannel_token.go",
-    "old": "return refreshTokenIssueFailure(err)",
-    "new": "return newError(ErrorServerError, 500, \"failed to issue refresh token\", err)",
+    "old": "return signedKey{}, refreshTokenIssueFailure(err)",
+    "new": "return signedKey{}, newError(ErrorServerError, 500, \"failed to issue refresh token\", err)",
     "module": "root",
     "packages": [
       "./server"
@@ -5158,8 +5158,8 @@
   {
     "id": "race-invalid-grant-code-recorder",
     "file": "server/token.go",
-    "old": "\t\treturn refreshTokenIssueFailure(err)\n\t}\n\taccessToken, accessKey, issueErr",
-    "new": "\t\treturn newError(ErrorServerError, 500, \"failed to issue refresh token\", err)\n\t}\n\taccessToken, accessKey, issueErr",
+    "old": "\t\treturn signedKey{}, refreshTokenIssueFailure(err)\n\t}\n\taccessToken, accessKey, issueErr",
+    "new": "\t\treturn signedKey{}, newError(ErrorServerError, 500, \"failed to issue refresh token\", err)\n\t}\n\taccessToken, accessKey, issueErr",
     "module": "root",
     "packages": [
       "./server"
@@ -7421,5 +7421,353 @@
     ],
     "run": "^TestHardeningOfReportsHybridKeyExchange$",
     "why": "Hardening.RequiresHybridKeyExchange reflects the recorded transport"
+  },
+  {
+    "id": "clientassertion-verified-algorithm",
+    "file": "internal/clientassertion/verify.go",
+    "old": "Audience: c.Audience, Algorithm: a.compact.Header.Algorithm, KeyID:",
+    "new": "Audience: c.Audience, Algorithm: 0, KeyID:",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^(TestTokenEventsRecordTheirKeys|TestAuditEventsRecordTheClientAssertionKeyID)$",
+    "why": "a verified client assertion carries the algorithm it was signed with"
+  },
+  {
+    "id": "clientassertion-verified-key-id",
+    "file": "internal/clientassertion/verify.go",
+    "old": "KeyID: a.compact.Header.KeyID}, nil",
+    "new": "KeyID: \"\"}, nil",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestAuditEventsRecordTheClientAssertionKeyID$",
+    "why": "a verified client assertion carries the kid it named"
+  },
+  {
+    "id": "srv-attestation-pop-algorithm",
+    "file": "server/client_auth_attestation.go",
+    "old": "Algorithm:   parsedPoP.Algorithm(),",
+    "new": "Algorithm:   0,",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestTokenEventsRecordTheirKeys$",
+    "why": "attestation-based client authentication reports its PoP's algorithm"
+  },
+  {
+    "id": "srv-audit-event-algorithm",
+    "file": "server/audit.go",
+    "old": "Algorithm:       keys.issued.algorithm,",
+    "new": "Algorithm:       0,",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^(TestTokenEventsRecordTheirKeys|TestAuditEventsRecordEachClientsSigningAlgorithm)$",
+    "why": "AuditEvent.Algorithm is the algorithm the server signed for the client"
+  },
+  {
+    "id": "srv-audit-event-key-id",
+    "file": "server/audit.go",
+    "old": "KeyID:           keys.issued.keyID,",
+    "new": "KeyID:           \"\",",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^(TestTokenEventsRecordTheirKeys|TestAuditEventsRecordEachClientsSigningAlgorithm)$",
+    "why": "AuditEvent.KeyID is the key the server signed for the client with"
+  },
+  {
+    "id": "srv-audit-event-client-algorithm",
+    "file": "server/audit.go",
+    "old": "ClientAlgorithm: keys.client.algorithm,",
+    "new": "ClientAlgorithm: 0,",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestTokenEventsRecordTheirKeys$",
+    "why": "AuditEvent.ClientAlgorithm is the algorithm the client authenticated with"
+  },
+  {
+    "id": "srv-audit-event-client-key-id",
+    "file": "server/audit.go",
+    "old": "ClientKeyID:     keys.client.keyID,",
+    "new": "ClientKeyID:     \"\",",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestAuditEventsRecordTheClientAssertionKeyID$",
+    "why": "AuditEvent.ClientKeyID is the kid the client's assertion named"
+  },
+  {
+    "id": "srv-audit-client-key",
+    "file": "server/audit.go",
+    "old": "return signedKey{algorithm: authn.Algorithm, keyID: authn.KeyID}",
+    "new": "return signedKey{}",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^(TestTokenEventsRecordTheirKeys|TestAuditEventsRecordTheClientAssertionKeyID)$",
+    "why": "an event records the key of the JWT the client authenticated with"
+  },
+  {
+    "id": "srv-id-token-signed-key-id",
+    "file": "server/token.go",
+    "old": "signed := signedKey{algorithm: alg, keyID: kid}",
+    "new": "signed := signedKey{algorithm: alg}",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestAuditEventsRecordEachClientsSigningAlgorithm$",
+    "why": "an ID token's signing key ID reaches its event"
+  },
+  {
+    "id": "srv-id-token-signed-key",
+    "file": "server/token.go",
+    "old": "return signedJWT, signed, nil",
+    "new": "return signedJWT, signedKey{}, nil",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^(TestTokenEventsRecordTheirKeys|TestAuditEventsRecordEachClientsSigningAlgorithm)$",
+    "why": "an unencrypted ID token's signing key reaches its event"
+  },
+  {
+    "id": "srv-encrypted-id-token-signed-key",
+    "file": "server/token.go",
+    "old": "return encryptedJWT, signed, nil",
+    "new": "return encryptedJWT, signedKey{}, nil",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestAuditEventRecordsAnEncryptedIDTokensSigningKey$",
+    "why": "an encrypted ID token's signing key reaches its event"
+  },
+  {
+    "id": "srv-id-token-for-grant-key",
+    "file": "server/token.go",
+    "old": "return idToken, signed, nil",
+    "new": "return idToken, signedKey{keyID: signed.keyID}, nil",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^(TestTokenEventsRecordTheirKeys|TestAuditEventsRecordEachClientsSigningAlgorithm)$",
+    "why": "issueIDTokenForGrant returns the ID token's signing key"
+  },
+  {
+    "id": "srv-optional-id-token-key",
+    "file": "server/token.go",
+    "old": "return signed, nil\n}",
+    "new": "return signedKey{keyID: signed.keyID}, nil\n}",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^(TestTokenEventsRecordTheirKeys|TestAuditEventsRecordEachClientsSigningAlgorithm)$",
+    "why": "issueOptionalIDToken returns the ID token's signing key"
+  },
+  {
+    "id": "srv-code-exchange-tokens-key",
+    "file": "server/token.go",
+    "old": "return signed, s.issueOptionalRefreshToken(",
+    "new": "return signedKey{keyID: signed.keyID}, s.issueOptionalRefreshToken(",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestAuditEventsRecordEachClientsSigningAlgorithm$",
+    "why": "a code exchange without a refresh token record reports its ID token's key"
+  },
+  {
+    "id": "srv-code-exchange-audit-keys",
+    "file": "server/token.go",
+    "old": "auditKeys{issued: idTokenKey, client: clientKey(authn)}",
+    "new": "auditKeys{issued: signedKey{keyID: idTokenKey.keyID}, client: clientKey(authn)}",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^(TestTokenEventsRecordTheirKeys|TestAuditEventsRecordEachClientsSigningAlgorithm)$",
+    "why": "a code exchange's event records the ID token's key and the client's"
+  },
+  {
+    "id": "srv-refresh-id-token-key",
+    "file": "server/refresh.go",
+    "old": "idTokenKey = signed",
+    "new": "idTokenKey = signedKey{keyID: signed.keyID}",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestTokenEventsRecordTheirKeys$",
+    "why": "a refresh's ID token key reaches its event"
+  },
+  {
+    "id": "srv-refresh-audit-keys",
+    "file": "server/refresh.go",
+    "old": "auditKeys{issued: idTokenKey, client: clientKey(authn)}",
+    "new": "auditKeys{issued: signedKey{keyID: idTokenKey.keyID}, client: clientKey(authn)}",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestTokenEventsRecordTheirKeys$",
+    "why": "a refresh's event records the ID token's key and the client's"
+  },
+  {
+    "id": "srv-ciba-id-token-key",
+    "file": "server/backchannel_token.go",
+    "old": "idTokenKey = signed",
+    "new": "idTokenKey = signedKey{keyID: signed.keyID}",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^(TestTokenEventsRecordTheirKeys|TestAuditEventsRecordEachClientsSigningAlgorithm)$",
+    "why": "a CIBA exchange's ID token key reaches its event"
+  },
+  {
+    "id": "srv-ciba-audit-keys",
+    "file": "server/backchannel_token.go",
+    "old": "auditKeys{issued: idTokenKey, client: clientKey(authn)}",
+    "new": "auditKeys{issued: signedKey{keyID: idTokenKey.keyID}, client: clientKey(authn)}",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^(TestTokenEventsRecordTheirKeys|TestAuditEventsRecordEachClientsSigningAlgorithm)$",
+    "why": "a CIBA exchange's event records the ID token's key and the client's"
+  },
+  {
+    "id": "srv-jarm-signed-key",
+    "file": "server/jarm.go",
+    "old": "return signed, signedKey{algorithm: alg, keyID: kid}, nil",
+    "new": "return signed, signedKey{}, nil",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestAuditEventsRecordEachClientsSigningAlgorithm$",
+    "why": "a JARM response's signing key reaches its event"
+  },
+  {
+    "id": "srv-authorization-response-key",
+    "file": "server/complete_authorization.go",
+    "old": "signed = jarmKey",
+    "new": "signed = signedKey{keyID: jarmKey.keyID}",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestAuditEventsRecordEachClientsSigningAlgorithm$",
+    "why": "buildAuthorizationResponse returns the JARM response's signing key"
+  },
+  {
+    "id": "srv-complete-authorization-audit-key",
+    "file": "server/complete_authorization.go",
+    "old": "AuditOutcomeSuccess, \"\", auditKeys{issued: jarmKey})",
+    "new": "AuditOutcomeSuccess, \"\", auditKeys{issued: signedKey{keyID: jarmKey.keyID}})",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestAuditEventsRecordEachClientsSigningAlgorithm$",
+    "why": "a successful authorization's event records its JARM response's key"
+  },
+  {
+    "id": "srv-complete-error-audit-key",
+    "file": "server/complete_authorization.go",
+    "old": "outcome, errorCode, auditKeys{issued: jarmKey})",
+    "new": "outcome, errorCode, auditKeys{issued: signedKey{keyID: jarmKey.keyID}})",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestAuditEventsRecordEachClientsSigningAlgorithm$",
+    "why": "an authorization error redirect's event records its JARM response's key"
+  },
+  {
+    "id": "srv-error-redirect-audit-key",
+    "file": "server/authorization.go",
+    "old": "AuditOutcomeFailure, errorCode, auditKeys{issued: jarmKey})",
+    "new": "AuditOutcomeFailure, errorCode, auditKeys{issued: signedKey{keyID: jarmKey.keyID}})",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestAuditEventsRecordEachClientsSigningAlgorithm$",
+    "why": "BuildAuthorizationErrorRedirect's event records its JARM response's key"
+  },
+  {
+    "id": "srv-par-audit-client-key",
+    "file": "server/par.go",
+    "old": "return s.pushedResult(ctx, client.ID(), clientKey(authn), requestURI, now)",
+    "new": "return s.pushedResult(ctx, client.ID(), signedKey{}, requestURI, now)",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^(TestAuditEventsRecordEachClientsSigningAlgorithm|TestAuditEventsRecordTheClientAssertionKeyID)$",
+    "why": "a pushed authorization request's event records the client's assertion key"
+  },
+  {
+    "id": "srv-ciba-begin-audit-client-key",
+    "file": "server/backchannel_authentication.go",
+    "old": "auditKeys{client: clientKey(authn)})",
+    "new": "auditKeys{})",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestAuditEventsRecordEachClientsSigningAlgorithm$",
+    "why": "a CIBA request's event records the client's assertion key"
+  },
+  {
+    "id": "srv-client-credentials-audit-client-key",
+    "file": "server/client_credentials.go",
+    "old": "auditKeys{client: clientKey(authn)})",
+    "new": "auditKeys{client: signedKey{keyID: clientKey(authn).keyID}})",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestTokenEventsRecordTheirKeys$",
+    "why": "a client credentials request's event records the client's assertion key"
+  },
+  {
+    "id": "srv-revocation-audit-client-key",
+    "file": "server/token_revocation.go",
+    "old": "auditKeys{client: clientKey(authn)})",
+    "new": "auditKeys{})",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestTokenEventsRecordTheirKeys$",
+    "why": "a revocation's event records the client's assertion key"
+  },
+  {
+    "id": "srv-attested-client-audit-key",
+    "file": "server/attested_client.go",
+    "old": "auditKeys{client: clientKey(verified)})",
+    "new": "auditKeys{})",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestTokenEventsRecordTheirKeys$",
+    "why": "AuthenticateAttestedClient's event records the PoP's algorithm"
   }
 ]

@@ -330,13 +330,14 @@ func (s *Server) PushAuthorizationRequest(ctx context.Context, req PushAuthoriza
 		return s.parFail(ctx, client.ID(), newError(ErrorServerError, 500, "failed to persist pushed authorization request", err))
 	}
 
-	return s.pushedResult(ctx, client.ID(), requestURI, now)
+	return s.pushedResult(ctx, client.ID(), clientKey(authn), requestURI, now)
 }
 
 // pushedResult is PushAuthorizationRequest's result for a request it
 // stored under requestURI: with the DPoP nonce this server hands out,
-// once nonces are configured, and audited as a success.
-func (s *Server) pushedResult(ctx context.Context, clientID fapi.ClientID, requestURI string, now time.Time) (PushAuthorizationResult, error) {
+// once nonces are configured, and audited as a success, recording
+// authenticatedWith, the key of the JWT the client authenticated with.
+func (s *Server) pushedResult(ctx context.Context, clientID fapi.ClientID, authenticatedWith signedKey, requestURI string, now time.Time) (PushAuthorizationResult, error) {
 	var nextNonce string
 	if s.deps.Nonces != nil {
 		nonce, err := s.issueDPoPNonce(ctx, now)
@@ -346,7 +347,7 @@ func (s *Server) pushedResult(ctx context.Context, clientID fapi.ClientID, reque
 		nextNonce = nonce
 	}
 
-	s.audit(ctx, AuditEventPushAuthorizationRequest, clientID, AuditOutcomeSuccess, "")
+	s.auditKeyed(ctx, AuditEventPushAuthorizationRequest, clientID, AuditOutcomeSuccess, "", auditKeys{client: authenticatedWith})
 	return PushAuthorizationResult{
 		RequestURI:    RequestURI{value: redact.MakeHandle(requestURI)},
 		ExpiresIn:     s.cfg.Limits.PushedRequestLifetime,

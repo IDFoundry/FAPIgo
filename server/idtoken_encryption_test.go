@@ -91,6 +91,7 @@ func newHarnessWithIDTokenEncryption(t *testing.T, serverKeyManagement server.Ke
 		Assurance: server.AssuranceDevelopment,
 	}
 	serverKeyManager := &fakeKeyManager{key: serverKey, keyID: "as-key-1"}
+	audit := &fakeAuditSink{}
 	deps := server.Dependencies{
 		Clients:      &fakeClientRepository{clients: map[fapi.ClientID]storage.RegisteredClient{testClientID: client}},
 		Transactions: &fakeTransactionStore{},
@@ -104,7 +105,7 @@ func newHarnessWithIDTokenEncryption(t *testing.T, serverKeyManagement server.Ke
 		AccessTokens:           server.JWTAccessTokens{Keys: serverKeyManager, Algorithm: fapi.ES256},
 		Revocation:             &fakeRevocationSink{},
 		ClientCertificateTrust: server.NoClientCertificateChainTrust{},
-		Audit:                  &fakeAuditSink{},
+		Audit:                  audit,
 		Clock:                  fixedClock{now: now},
 		Random:                 rand.Reader,
 	}
@@ -115,7 +116,7 @@ func newHarnessWithIDTokenEncryption(t *testing.T, serverKeyManagement server.Ke
 	if err != nil {
 		t.Fatalf("server.New: %v", err)
 	}
-	return harness{server: srv, key: key, serverKey: serverKey, now: now}
+	return harness{server: srv, key: key, serverKey: serverKey, now: now, audit: audit}
 }
 
 // TestExchangeAuthorizationCodeIssuesEncryptedIDToken confirms that,

@@ -255,14 +255,14 @@ func (s *Server) completeAuthorize(ctx context.Context, client storage.Registere
 		return s.completeLocalFail(ctx, clientID, newError(ErrorServerError, 500, "failed to persist authorization code", err)), nil
 	}
 
-	destination, buildErr := s.buildAuthorizationResponse(ctx, client, redirectURI, map[string]string{
+	destination, jarmKey, buildErr := s.buildAuthorizationResponse(ctx, client, redirectURI, map[string]string{
 		"code": code, "state": state,
 	})
 	if buildErr != nil {
 		return s.completeLocalFail(ctx, clientID, buildErr), nil
 	}
 
-	s.audit(ctx, AuditEventCompleteAuthorization, clientID, AuditOutcomeSuccess, "")
+	s.auditKeyed(ctx, AuditEventCompleteAuthorization, clientID, AuditOutcomeSuccess, "", auditKeys{issued: jarmKey})
 	return AuthorizationRedirect{destination: fapi.NewSecret(destination.String())}, nil
 }
 
@@ -360,11 +360,11 @@ func (s *Server) completeErrorRedirect(ctx context.Context, client storage.Regis
 	if httperror.IsErrorText(description) {
 		params["error_description"] = description
 	}
-	destination, buildErr := s.buildAuthorizationResponse(ctx, client, redirectURI, params)
+	destination, jarmKey, buildErr := s.buildAuthorizationResponse(ctx, client, redirectURI, params)
 	if buildErr != nil {
 		return s.completeLocalFail(ctx, clientID, buildErr), nil
 	}
-	s.audit(ctx, AuditEventCompleteAuthorization, clientID, outcome, errorCode)
+	s.auditKeyed(ctx, AuditEventCompleteAuthorization, clientID, outcome, errorCode, auditKeys{issued: jarmKey})
 	return AuthorizationRedirect{destination: fapi.NewSecret(destination.String())}, nil
 }
 
@@ -384,19 +384,21 @@ func (s *Server) completeErrorRedirect(ctx context.Context, client storage.Regis
 // it would reorder it and drop or rewrite what url.ParseQuery can't
 // represent. storage.NewRegisteredClient refuses a redirect URI whose
 // query already names a response parameter, so none is sent twice.
-func (s *Server) buildAuthorizationResponse(ctx context.Context, client storage.RegisteredClient, redirectURI string, params map[string]string) (fapi.URL, *Error) {
+func (s *Server) buildAuthorizationResponse(ctx context.Context, client storage.RegisteredClient, redirectURI string, params map[string]string) (fapi.URL, signedKey, *Error) {
 	base, err := url.Parse(redirectURI)
 	if err != nil {
-		return fapi.URL{}, newError(ErrorServerError, 500, "stored redirect_uri is malformed", err)
+		return fapi.URL{}, signedKey{}, newError(ErrorServerError, 500, "stored redirect_uri is malformed", err)
 	}
 
 	response := url.Values{}
+	var signed signedKey
 	if s.cfg.Profile == ProfileFAPISecurityWithMessageSigning {
-		responseJWT, signErr := s.signJARMResponse(ctx, client, params)
+		responseJWT, jarmKey, signErr := s.signJARMResponse(ctx, client, params)
 		if signErr != nil {
-			return fapi.URL{}, signErr
+			return fapi.URL{}, signedKey{}, signErr
 		}
 		response.Set("response", responseJWT)
+		signed = jarmKey
 	} else {
 		for k, v := range params {
 			if v == "" {
@@ -414,9 +416,9 @@ func (s *Server) buildAuthorizationResponse(ctx context.Context, client storage.
 	// with the response parameters added, into a URL.
 	destination, err := fapi.ParseRedirectURL(base.String(), fapi.AllowLoopbackHTTP(), fapi.AllowPrivateUseScheme())
 	if err != nil {
-		return fapi.URL{}, newError(ErrorServerError, 500, "failed to construct redirect destination", err)
+		return fapi.URL{}, signedKey{}, newError(ErrorServerError, 500, "failed to construct redirect destination", err)
 	}
-	return destination, nil
+	return destination, signed, nil
 }
 
 // parseRedirectURI validates raw as a redirect destination for client,

@@ -158,7 +158,8 @@ func (s *Server) ExchangeBackchannelAuthentication(ctx context.Context, req Back
 		AuthorizationDetails: accessGrant.AuthorizationDetails,
 	}
 
-	if issueErr := s.issueBackchannelOptionalTokens(ctx, client, grant, accessToken, refreshBinding{Thumbprint: thumbprint, InstanceKey: authn.InstanceKey}, &result); issueErr != nil {
+	idTokenKey, issueErr := s.issueBackchannelOptionalTokens(ctx, client, grant, accessToken, refreshBinding{Thumbprint: thumbprint, InstanceKey: authn.InstanceKey}, &result)
+	if issueErr != nil {
 		return s.tokenFail(ctx, AuditEventExchangeBackchannelAuthentication, client.ID(), issueErr)
 	}
 
@@ -166,7 +167,7 @@ func (s *Server) ExchangeBackchannelAuthentication(ctx context.Context, req Back
 		return s.tokenFail(ctx, AuditEventExchangeBackchannelAuthentication, client.ID(), nonceErr)
 	}
 
-	if auditErr := s.auditRequired(ctx, AuditEventExchangeBackchannelAuthentication, client.ID(), AuditOutcomeSuccess, ""); auditErr != nil {
+	if auditErr := s.auditRequiredKeyed(ctx, AuditEventExchangeBackchannelAuthentication, client.ID(), AuditOutcomeSuccess, "", auditKeys{issued: idTokenKey, client: clientKey(authn)}); auditErr != nil {
 		return s.tokenFail(ctx, AuditEventExchangeBackchannelAuthentication, client.ID(), auditErr)
 	}
 	return result, nil
@@ -351,27 +352,29 @@ func backchannelStatusError(status storage.BackchannelAuthenticationStatus) *Err
 
 // issueBackchannelOptionalTokens issues an ID token when grant's scope
 // includes "openid" and a refresh token when it includes
-// "offline_access", recording each onto result. Unlike the
-// authorization code flow's, the ID token carries no nonce: CIBA has
-// none.
-func (s *Server) issueBackchannelOptionalTokens(ctx context.Context, client storage.RegisteredClient, grant grantRecord, accessToken string, binding refreshBinding, result *TokenResult) *Error {
+// "offline_access", recording each onto result, and returns the key the
+// ID token was signed with (zero without one). Unlike the authorization
+// code flow's, the ID token carries no nonce: CIBA has none.
+func (s *Server) issueBackchannelOptionalTokens(ctx context.Context, client storage.RegisteredClient, grant grantRecord, accessToken string, binding refreshBinding, result *TokenResult) (signedKey, *Error) {
+	var idTokenKey signedKey
 	if containsScope(grant.Scope, "openid") {
-		idToken, idErr := s.issueIDTokenForGrant(ctx, client, grant, "", accessToken)
+		idToken, signed, idErr := s.issueIDTokenForGrant(ctx, client, grant, "", accessToken)
 		if idErr != nil {
-			return idErr
+			return signedKey{}, idErr
 		}
 		result.IDToken = fapi.NewSecret(idToken)
 		result.HasIDToken = true
+		idTokenKey = signed
 	}
 	if containsScope(grant.Scope, "offline_access") {
 		refreshToken, err := s.issueRefreshToken(ctx, client.ID(), grant, binding)
 		if err != nil {
-			return refreshTokenIssueFailure(err)
+			return signedKey{}, refreshTokenIssueFailure(err)
 		}
 		result.RefreshToken = fapi.NewSecret(refreshToken)
 		result.HasRefreshToken = true
 	}
-	return nil
+	return idTokenKey, nil
 }
 
 // backchannelGrantID names the grant a CIBA request (authReqIDHash) was

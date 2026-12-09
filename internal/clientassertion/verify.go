@@ -137,6 +137,12 @@ type VerifiedAssertion struct {
 	// the base64url RFC 7638 thumbprint of its Client Instance Key;
 	// empty for every other method.
 	InstanceKey string
+	// Algorithm and KeyID are the "alg" and "kid" of the JWT the client
+	// authenticated with: its client assertion, or for Client
+	// Attestation its PoP, which names no kid. Zero for a client
+	// authenticated with a certificate.
+	Algorithm fapi.SignatureAlgorithm
+	KeyID     string
 }
 
 // Verify checks a's signature against pub and its claims against policy.
@@ -184,7 +190,7 @@ func (a Assertion) Verify(ctx context.Context, pub crypto.PublicKey, policy Veri
 		}
 	}
 
-	return VerifiedAssertion{ClientID: c.Subject, ExpiresAt: exp, Audience: c.Audience}, nil
+	return VerifiedAssertion{ClientID: c.Subject, ExpiresAt: exp, Audience: c.Audience, Algorithm: a.compact.Header.Algorithm, KeyID: a.compact.Header.KeyID}, nil
 }
 
 // checkTimes bounds the assertion's exp, iat and nbf against policy.

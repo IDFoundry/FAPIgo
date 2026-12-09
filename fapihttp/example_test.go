@@ -1,6 +1,7 @@
 package fapihttp_test
 
 import (
+	"crypto/tls"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -55,4 +56,30 @@ func ExampleForwardedClientCertificate() {
 	fmt.Println(rec.Code)
 	// Output:
 	// 403
+}
+
+// Requiring a hybrid post-quantum key exchange on every outbound
+// connection, and on a listener of your own. HardeningOf reports the
+// requirement, so a production check can insist on it.
+func ExampleTransportConfig_requireHybridKeyExchange() {
+	cfg := fapihttp.RecommendedTransportConfig()
+	cfg.RequireHybridKeyExchange = true
+	transport, err := fapihttp.NewClient(cfg)
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+	hardening, ok := fapihttp.HardeningOf(transport)
+	fmt.Println("hardened:", ok, "requires hybrid:", hardening.RequiresHybridKeyExchange())
+
+	// For a listener (an authorization server, a resource server, a
+	// mutual TLS terminator), offer the same groups.
+	listener := &tls.Config{
+		MinVersion:       tls.VersionTLS13,
+		CurvePreferences: fapihttp.HybridKeyExchanges(),
+	}
+	fmt.Println("listener groups:", listener.CurvePreferences)
+	// Output:
+	// hardened: true requires hybrid: true
+	// listener groups: [X25519MLKEM768 SecP256r1MLKEM768 SecP384r1MLKEM1024]
 }

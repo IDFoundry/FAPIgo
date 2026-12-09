@@ -1,0 +1,240 @@
+# Cryptographic agility in Go
+
+Cryptographic agility means changing the algorithms and keys a deployment uses without
+breaking the parties that depend on them. A client moves its ID tokens from PS256 to
+ES256, a deployment requires longer RSA keys, a key is rotated, or connections must use a
+post-quantum key exchange.
+
+FAPIgo enforces the algorithm policy you configure and reports which algorithm and key
+each exchange used. It doesn't model migration stages, deadlines or exceptions. Those are
+changes to client records and configuration that you make, in an order this guide
+describes.
+
+Everything here stays within FAPI 2.0: PS256, ES256 and EdDSA (FAPI 2.0 Security Profile
+§5.4.1), and the RFC 9864 name Ed25519 for that same EdDSA variant.
+
+## Where each algorithm is decided
+
+Each signature has one algorithm at each end. The server keeps a set of algorithms it
+accepts or offers. A client's registration picks from that set. The relying party
+(`client.Config`) states what it signs with and what it expects back.
+
+| Signature | Server (`server.Config.Algorithms`) | Client record (`storage.RegisteredClientConfig`) | Relying party (`client.Config.Algorithms`) |
+|---|---|---|---|
+| Client assertion | `ClientAssertion` | `ClientAssertionAlgorithm`, or `ClientAssertionAlgorithms` | `ClientAuthentication` |
+| Request object | `RequestObject` | `RequestObjectAlgorithm` | `RequestObject` |
+| DPoP proof | `DPoPProof` | – | `DPoP` |
+| ID token | `IDToken` | `IDTokenSigningAlgorithm` | `IDToken`, and `IDTokenAlgorithms` |
+| JARM response | `JARM` | `AuthorizationResponseSigningAlgorithm` | `JARM`, and `JARMAlgorithms` |
+| UserInfo response | `UserInfo` | `UserInfoSigningAlgorithm` | `UserInfo` |
+
+A resource server takes its DPoP proof algorithms from `resource.Config.DPoPProofAlgorithms`.
+`serverresource.NewVerifier` copies the server's. Federation statements use
+`federation.Config.Algorithms`, and automatic registration uses
+`AutomaticRegistrationConfig.FederationAlgorithms`.
+
+Every verifier checks a token's `alg` against its own list before it checks the signature.
+A list left empty means ES256, PS256 and EdDSA, and stays that way when FAPIgo adds an
+algorithm. A new algorithm is accepted only where you list it.
+
+For what the server signs (ID tokens, JARM responses, UserInfo responses), each client gets
+one algorithm:
+
+1. The algorithm its record names. It must be in the server's set.
+2. If the record names none, the set's only entry.
+3. If the record names none and the set holds several, the request fails with
+   `server_error`: the server can't tell which algorithm the client accepts.
+
+The server never falls back to another algorithm. If a key is missing or a signer fails, it
+answers `server_error` for that client. Other clients, signed with other keys, are
+unaffected.
+
+## Recipe 1: standard FAPI 2.0
+
+```go
+cfg.Algorithms = server.RecommendedAlgorithms()
+// ClientAssertion and RequestObject: ES256, PS256 and EdDSA.
+// IDToken and JARM: ES256 only, so no client needs to choose.
+```
+
+With one algorithm per signing set, client records needn't name any. Before you add a
+second algorithm to `IDToken`, `JARM` or `UserInfo`, give every client an explicit choice.
+`Server.CheckClientRegistration` reports a client that doesn't have one:
+
+```go
+for _, c := range allClients {
+	if err := srv.CheckClientRegistration(c); err != nil {
+		log.Printf("client %s: %v", c.ID(), err)
+	}
+}
+```
+
+`Dependencies.Keys` needs a key for every algorithm in each set. `New` checks this, and
+`PublicJWKS` publishes all of them. `keys.NewKeyManagerFromSigners` takes one `SignerSpec`
+per purpose and algorithm.
+
+## Recipe 2: requiring 3072-bit RSA keys with PS256
+
+FAPI 2.0's minimum RSA key is 2048 bits. `Limits.MinRSAModulusBits` raises it on each role:
+
+```go
+serverCfg.Limits.MinRSAModulusBits = 3072   // the server
+clientCfg.Limits.MinRSAModulusBits = 3072   // a relying party
+resourceCfg.Limits.MinRSAModulusBits = 3072 // a resource server (serverresource copies the server's)
+```
+
+The floor applies to every RSA key the role uses:
+
+- **Keys the role receives:** a client's assertion, request object, DPoP proof and
+  attestation PoP keys, an attester's keys, and an authorization server's keys that a relying
+  party or resource server verifies with. A key under the floor is refused, or passed over
+  for another candidate, before any signature is checked with it.
+- **Keys the role encrypts to:** a client's RSA-OAEP-256 key for encrypted ID tokens and
+  UserInfo responses.
+- **The role's own keys:** its signing and decryption keys. `New` refuses one under the
+  floor at startup.
+
+Zero means 2048. Any other value must be between 2048 and 4096, the largest RSA key a client
+may present. To require stronger keys for some clients only, give those clients ES256 rather
+than a per-client floor.
+
+## Recipe 3: moving a client from PS256 to ES256
+
+The server offers both, and the client moves while both are offered:
+
+| Step | Server `Algorithms.IDToken` | Client record `IDTokenSigningAlgorithm` | Relying party `Algorithms.IDTokenAlgorithms` |
+|---|---|---|---|
+| 1. Pin | `{PS256}` | `PS256` | unset (`IDToken` = PS256) |
+| 2. Prepare | `{PS256, ES256}`, with an ES256 key | `PS256` | unset |
+| 3. Transition | `{PS256, ES256}` | `PS256` | `{PS256, ES256}` |
+| 4. Enforce | `{PS256, ES256}` | `ES256` | `{PS256, ES256}` |
+| 5. Narrow | `{PS256, ES256}` | `ES256` | `{ES256}`, and `IDToken` = ES256 |
+| 6. Retire | `{ES256}`, once no record names PS256 | `ES256` | `{ES256}` |
+
+- **Step 2:** the JWKS and discovery now list ES256, but no client uses it yet.
+- **Step 3:** the relying party accepts either algorithm, so the switch in step 4 can happen
+  at any time.
+- **Step 5:** the relying party refuses a PS256 ID token, even one the server validly signed.
+- **Step 6:** keep publishing the PS256 key until every token signed with it has expired.
+
+JARM responses move the same way, with `AuthorizationResponseSigningAlgorithm` and
+`JARMAlgorithms`. Client assertions move the other way round: the server accepts
+`ClientAssertionAlgorithms: {PS256, ES256}` while the client switches, then the record
+narrows to ES256.
+
+To know when a client has switched, watch the audit events (see below).
+
+## Recipe 4: rotating a key without changing the algorithm
+
+The algorithm stays the same and only the key changes. Move the outgoing key's public half
+into the new `SignerSpec`'s `Previous`:
+
+```go
+manager, err := keys.NewKeyManagerFromSigners([]keys.SignerSpec{{
+	Purpose: keys.IDTokenSigning, Algorithm: fapi.ES256,
+	Signer: keys.HoldSigner(newKey), KeyID: "as-2026-12",
+	Previous: []keys.PublicKeyInfo{{KeyID: "as-2026-06", PublicKey: oldPublicKey}},
+}})
+```
+
+New tokens are signed with the new key. `PublicJWKS` keeps publishing the old key so that
+tokens it signed still verify. GETTING_STARTED §9 covers the timing: when to publish the new
+key, when to start signing with it, and when to drop the old one. The `KeyID` on audit
+events shows which key signed each token.
+
+## Recipe 5: requiring a hybrid post-quantum key exchange
+
+Go's TLS stack already prefers a hybrid post-quantum key exchange (X25519MLKEM768 and its
+P-256 and P-384 counterparts) whenever the other side supports one. Requiring one makes the
+connection fail if the server doesn't support it, instead of falling back to a classical
+exchange.
+
+For outbound connections (to authorization servers, JWKS endpoints, resource servers), set
+it on the hardened transport:
+
+```go
+cfg := fapihttp.RecommendedTransportConfig()
+cfg.RequireHybridKeyExchange = true
+transport, err := fapihttp.NewClient(cfg)
+```
+
+The transport offers only those groups, over TLS 1.3. A server that supports none of them
+fails the handshake. `fapihttp.HardeningOf` reports the requirement, which a production
+check can insist on:
+
+```go
+if h, ok := fapihttp.HardeningOf(transport); !ok || !h.RequiresHybridKeyExchange() {
+	return errors.New("outbound transport must require a hybrid key exchange")
+}
+```
+
+For your own listeners (the authorization server, a resource server, a mutual-TLS
+terminator), set the same groups:
+
+```go
+tlsConfig := &tls.Config{
+	MinVersion:       tls.VersionTLS13,
+	CurvePreferences: fapihttp.HybridKeyExchanges(),
+	// Certificates, ClientAuth, …
+}
+```
+
+Both lists are explicit, so `GODEBUG=tlsmlkem=0` and `tlssecpmlkem=0` don't remove the
+groups. Those settings only change Go's default list.
+
+## Watching a migration: audit events
+
+Every `server.AuditEvent` records the signatures behind it:
+
+- **`Algorithm` and `KeyID`:** what the server signed for the client. That is the ID token of
+  a code, refresh or CIBA token response, or the JARM response of an authorization
+  redirect.
+- **`ClientAlgorithm` and `ClientKeyID`:** what the client authenticated with. That is the
+  `alg` and `kid` of its client assertion, or its attestation PoP's `alg`, on a successful
+  request.
+
+A field is zero when the event has no such signature. Counting events by client and
+algorithm shows when each client has actually switched, before you narrow its record:
+
+```go
+func (s *sink) Record(ctx context.Context, e server.AuditEvent) error {
+	if e.Outcome == server.AuditOutcomeSuccess && e.ClientAlgorithm != 0 {
+		s.assertions.Add(ctx, 1, metric.WithAttributes(
+			attribute.String("client", e.ClientID.String()),
+			attribute.String("alg", e.ClientAlgorithm.String()),
+		))
+	}
+	return s.next.Record(ctx, e)
+}
+```
+
+## When something goes wrong
+
+| Failure | On the wire | Recovery |
+|---|---|---|
+| A client record names an algorithm the server's set leaves out | `server_error` at PAR and CIBA, before the end user is asked, and at issuance | Fix the record, or add the algorithm (and its key) to the set. `CheckClientRegistration` finds such clients in advance |
+| The server's set holds several algorithms and a client record names none | `server_error`, as above | Pin the client (recipe 1) |
+| The key for a client's algorithm is missing | At startup, `New` fails. Later, `server_error` at issuance for that client only, with no fallback | Restore the key. Other clients are unaffected |
+| The signer fails (a KMS outage, say) | `server_error` for responses signed with that key | Restore the signer, then the client retries |
+| The client store is unavailable | `server_error` (500), never `invalid_client` | Restore the store, then the client retries |
+| A token is signed with an algorithm the verifier doesn't list | `invalid_client` for an assertion, `invalid_request_object` for a request object, `invalid_dpop_proof` for a DPoP proof (a resource server's challenge lists the algorithms it accepts), and `client.ErrorInvalidResponse` for an ID token or JARM response at a relying party | Align the signer with the verifier's list, or widen the list during a migration (recipe 3) |
+| An RSA key is under `MinRSAModulusBits` | `invalid_client`, `invalid_request_object` or `invalid_dpop_proof` for the client's key. `client.ErrorInvalidResponse` for an authorization server's key at a relying party. `server_error` for an encryption key. `New` fails for the role's own key. The error wraps `jose.ErrRSAKeyTooSmall` | Replace the key with a longer one, or lower the floor |
+| No hybrid key exchange is negotiated | The TLS handshake fails, so the request returns a transport error. If a non-hybrid group were negotiated anyway, the error wraps `fapihttp.ErrNoHybridKeyExchange` | Enable a hybrid group on the server, or don't require one for that connection |
+
+## Tested against this release
+
+The recipes and the failure table run as tests:
+
+- **Recipe 1 and the per-client rules:** `server/response_signing_test.go`. It covers the
+  choice at PAR and CIBA, no fallback, a key for every algorithm, and
+  `CheckClientRegistration`.
+- **Recipe 2:** `rsa_floor_test.go` in `server`, `client`, `resource` and `serverresource`.
+- **Recipe 3:**
+  - `client/accepted_algorithms_test.go` for the relying party's lists;
+  - `server/response_signing_test.go` for each client signed with its own algorithm;
+  - `server/audit_keys_test.go` for the events that show it.
+- **Recipe 4:** `ExampleNewKeyManagerFromSigners_rotation` in `keys`.
+- **Recipe 5:** `ExampleTransportConfig_requireHybridKeyExchange` and
+  `hybrid_key_exchange_test.go` in `fapihttp`.
+- **The failure table:** the tests above, and `server/client_store_outage_test.go` for an
+  unavailable client store.

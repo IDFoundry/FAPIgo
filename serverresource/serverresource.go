@@ -9,8 +9,8 @@
 // Server.RevokeGrant), or a revoked access token keeps working at the
 // protected endpoints.
 // NewVerifier takes that store, the access-token format, the replay
-// store, the clock and the DPoP limits from the server's own, so they
-// always match.
+// store, the clock and the DPoP limits and algorithms from the server's
+// own, so they always match.
 //
 // For a server issuing pairwise subjects, NewVerifier also takes the
 // server's means of mapping a pairwise sub back (a reversible deriver
@@ -125,6 +125,11 @@ type Options struct {
 //     AccessTokenLifetime of at most 15 minutes to build a verifier.
 //   - deps.Replay, deps.Clock, and cfg.Limits.MaxDPoPProofAge and
 //     MaxClockSkew, as they are.
+//   - cfg.Algorithms.DPoPProof, as the verifier's
+//     resource.Config.DPoPProofAlgorithms: the protected endpoints
+//     accept a DPoP proof signed with exactly the algorithms the
+//     server's own endpoints do (with it empty, both take their
+//     default, ES256, PS256 and EdDSA).
 //   - Options.ResourceURLs, as the verifier's
 //     resource.Config.ResourceURLs.
 //   - cfg.Assurance and cfg.Deployment, as the verifier's own
@@ -174,9 +179,10 @@ func NewVerifier(cfg server.Config, deps server.Dependencies, opts Options) (*re
 			MaxDPoPProofAge: cfg.Limits.MaxDPoPProofAge,
 			MaxClockSkew:    cfg.Limits.MaxClockSkew,
 		},
-		Assurance:    assurance,
-		Deployment:   deployment,
-		ResourceURLs: opts.ResourceURLs,
+		Assurance:           assurance,
+		Deployment:          deployment,
+		ResourceURLs:        opts.ResourceURLs,
+		DPoPProofAlgorithms: cfg.Algorithms.DPoPProof,
 	}
 	rdeps := resource.Dependencies{
 		AccessTokens: accessTokens,

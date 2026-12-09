@@ -134,8 +134,10 @@ func validateClientKeyMaterial(material ClientKeyMaterial) (clientKeySet, error)
 
 // ResolveVerificationKeys implements ClientKeySource: req.ClientID's
 // own keys for req.Algorithm (and req.KeyID, if set), or an error if
-// that client wasn't registered. req.Purpose doesn't narrow the result:
-// a JWK Set doesn't say which signatures a key is for.
+// that client wasn't registered. A key for EdDSA answers a request for
+// Ed25519 too, and the reverse (see VerificationKey.Algorithm).
+// req.Purpose doesn't narrow the result: a JWK Set doesn't say which
+// signatures a key is for.
 func (s *StaticClientKeys) ResolveVerificationKeys(_ context.Context, req ClientKeyRequest) (VerificationKeySet, error) {
 	set, ok := s.clients[req.ClientID]
 	if !ok {
@@ -168,14 +170,15 @@ func (s *StaticClientKeys) Capabilities() KeySourceCapabilities {
 }
 
 // matchVerificationKeys is set's verification keys for alg (and kid, if
-// set), in a new slice. A key registered without a KeyID matches a kid
-// that is its RFC 7638 thumbprint, and no other: jose.AnswersToKeyID's
-// rule, with each thumbprint computed once, when the key is added
-// (addVerificationKey), rather than per request.
+// set), in a new slice. A key for EdDSA also matches a request for
+// Ed25519, and the reverse (jose.KeyServes). A key registered without a
+// KeyID matches a kid that is its RFC 7638 thumbprint, and no other:
+// jose.AnswersToKeyID's rule, with each thumbprint computed once, when
+// the key is added (addVerificationKey), rather than per request.
 func matchVerificationKeys(set clientKeySet, alg fapi.SignatureAlgorithm, kid string) []VerificationKey {
 	var matched []VerificationKey
 	for i, k := range set.verification {
-		if k.Algorithm == alg && (kid == "" || k.KeyID == kid || k.KeyID == "" && set.thumbprints[i] == kid) {
+		if jose.KeyServes(k.Algorithm, alg) && (kid == "" || k.KeyID == kid || k.KeyID == "" && set.thumbprints[i] == kid) {
 			matched = append(matched, k)
 		}
 	}

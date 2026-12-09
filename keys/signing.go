@@ -111,15 +111,16 @@ func (p SigningPurpose) String() string {
 //     module always hashes before calling Sign for these algorithms,
 //     so an HSM- or remote-signing-service-backed implementation never
 //     receives more of the plaintext than it needs.
-//   - SigningInput, for EdDSA: the raw, unhashed JWS Signing Input.
-//     RFC 8037 §3.1 requires pure EdDSA over the actual message, not a
-//     digest of it — there is no equivalent "pre-hash so the
+//   - SigningInput, for EdDSA and Ed25519 (RFC 9864's fully-specified
+//     name for the same algorithm): the raw, unhashed JWS Signing
+//     Input. RFC 8037 §3.1 requires pure EdDSA over the actual message,
+//     not a digest of it — there is no equivalent "pre-hash so the
 //     implementation sees less" option for this algorithm, so an
 //     EdDSA-capable implementation necessarily receives the full
 //     plaintext being signed. An implementation that hasn't been
-//     updated to handle EdDSA sees an empty Digest for such a request
-//     (not a wrong or insecure signature over the wrong bytes) and
-//     should fail closed.
+//     updated to handle EdDSA, or Ed25519, sees an empty Digest for
+//     such a request (not a wrong or insecure signature over the wrong
+//     bytes) and should fail closed.
 type SigningRequest struct {
 	Purpose      SigningPurpose
 	Algorithm    fapi.SignatureAlgorithm
@@ -136,9 +137,10 @@ type SigningRequest struct {
 // populates, not with each adapter that happens to call Sign.
 func NewSigningRequest(purpose SigningPurpose, algorithm fapi.SignatureAlgorithm, digestOrMessage []byte) SigningRequest {
 	req := SigningRequest{Purpose: purpose, Algorithm: algorithm}
-	if algorithm == fapi.EdDSA {
+	switch algorithm {
+	case fapi.EdDSA, fapi.Ed25519:
 		req.SigningInput = digestOrMessage
-	} else {
+	default:
 		req.Digest = digestOrMessage
 	}
 	return req
@@ -151,10 +153,10 @@ func NewSigningRequest(purpose SigningPurpose, algorithm fapi.SignatureAlgorithm
 // performs that conversion itself; an implementation of KeyManager
 // should produce exactly what a stdlib *ecdsa.PrivateKey or *rsa.PrivateKey
 // would from Sign, since that is the contract this module's internal
-// crypto.Signer adapter relies on. For EdDSA, Value is simpler: an
-// ed25519.PrivateKey's Sign output is already the 64-byte wire format
-// RFC 8037 wants, with no equivalent DER-to-fixed-width conversion
-// needed.
+// crypto.Signer adapter relies on. For EdDSA and Ed25519, Value is
+// simpler: an ed25519.PrivateKey's Sign output is already the 64-byte
+// wire format RFC 8037 wants, with no equivalent DER-to-fixed-width
+// conversion needed.
 type Signature struct {
 	// KeyID is the kid of the key that signed. When set, it must be the
 	// kid PublicKey reports for the same purpose and algorithm, which

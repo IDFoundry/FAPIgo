@@ -1064,7 +1064,9 @@ func (r *Resolver) verifySelfSigned(stmt intfed.Statement, entityID string, now 
 
 // verifyAgainstJWKS resolves candidate keys from jwksRaw matching
 // stmt's own algorithm (and kid, if the header carries one) and tries
-// Verify against each until one succeeds.
+// Verify against each until one succeeds. That algorithm must first be
+// one of r.algorithms; a key published for EdDSA then also serves an
+// Ed25519 statement, and the reverse (jose.KeyServes).
 func (r *Resolver) verifyAgainstJWKS(stmt intfed.Statement, jwksRaw json.RawMessage, expectedIssuer, expectedSubject string, algorithm fapi.SignatureAlgorithm, now time.Time) (intfed.Claims, error) {
 	if err := checkAlgorithm(r.algorithms, algorithm); err != nil {
 		return intfed.Claims{}, err
@@ -1082,7 +1084,7 @@ func (r *Resolver) verifyAgainstJWKS(stmt intfed.Statement, jwksRaw json.RawMess
 	var lastErr error
 	tried := false
 	for _, c := range candidates {
-		if c.Algorithm != algorithm {
+		if !jose.KeyServes(c.Algorithm, algorithm) {
 			continue
 		}
 		if c.KeyID != kid { // Parse guarantees kid is set

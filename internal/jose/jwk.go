@@ -380,13 +380,13 @@ func validateKeyForAlgorithm(pub crypto.PublicKey, alg fapi.SignatureAlgorithm) 
 		return validateES256Key(pub)
 	case fapi.PS256:
 		return validateRSAKey(pub, "PS256")
-	case fapi.EdDSA:
+	case fapi.EdDSA, fapi.Ed25519:
 		key, ok := pub.(ed25519.PublicKey)
 		if !ok {
-			return fmt.Errorf("jose: EdDSA requires an Ed25519 public key, got %T", pub)
+			return fmt.Errorf("jose: %v requires an Ed25519 public key, got %T", alg, pub)
 		}
 		if len(key) != ed25519.PublicKeySize {
-			return fmt.Errorf("jose: EdDSA requires a %d-byte Ed25519 public key, got %d", ed25519.PublicKeySize, len(key))
+			return fmt.Errorf("jose: %v requires a %d-byte Ed25519 public key, got %d", alg, ed25519.PublicKeySize, len(key))
 		}
 		return nil
 	default:

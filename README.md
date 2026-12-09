@@ -328,10 +328,14 @@ Not implemented, by design:
 
 - the implicit and hybrid flows, `client_secret_basic`/`client_secret_post`
   and public clients (FAPI 2.0 requires confidential clients);
-- RS256: FAPI 2.0 permits only PS256, ES256 and EdDSA, so RS256 is
-  refused wherever an algorithm is chosen, although RFC 9068 §2.1, OpenID
-  Connect Core §15.1 and Discovery §3 make it the default or require
-  support for it;
+- RS256: FAPI 2.0 permits only PS256, ES256 and EdDSA (using Ed25519),
+  so RS256 is refused wherever an algorithm is chosen, although RFC 9068
+  §2.1, OpenID Connect Core §15.1 and Discovery §3 make it the default
+  or require support for it. FAPIgo also implements `Ed25519`, RFC
+  9864's fully-specified name for that EdDSA variant, as an algorithm
+  of its own: it is accepted only where configuration names it, since
+  no default allow-list includes it, nor does
+  `server.RecommendedAlgorithmSet()`;
 - token introspection (RFC 7662), and so Message Signing's signed
   introspection responses;
 - dynamic client registration, and OpenID Federation's Explicit

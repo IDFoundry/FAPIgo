@@ -46,7 +46,7 @@ func FuzzThumbprintSurvivesReencoding(f *testing.F) {
 		f.Add([]byte(seed))
 	}
 	f.Fuzz(func(t *testing.T, data []byte) {
-		for _, alg := range []fapi.SignatureAlgorithm{fapi.ES256, fapi.PS256, fapi.EdDSA} {
+		for _, alg := range []fapi.SignatureAlgorithm{fapi.ES256, fapi.PS256, fapi.EdDSA, fapi.Ed25519} {
 			checkThumbprintSurvivesReencoding(t, data, alg)
 		}
 	})

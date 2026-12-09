@@ -51,7 +51,10 @@ type IssuerKeyRequest struct {
 
 // IssuerKey is one candidate verification key for an authorization
 // server. It deliberately holds a crypto.PublicKey rather than any
-// JOSE-specific type, for the same reason as VerificationKey.
+// JOSE-specific type, for the same reason as VerificationKey. As there,
+// a key whose Algorithm is fapi.EdDSA also answers a request for
+// fapi.Ed25519, and the reverse: JWKSIssuerKeySource returns it for
+// either.
 type IssuerKey struct {
 	KeyID     string
 	Algorithm fapi.SignatureAlgorithm

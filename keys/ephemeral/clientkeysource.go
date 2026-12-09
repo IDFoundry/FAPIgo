@@ -190,9 +190,11 @@ func newClientKeyEntry(spec ClientKeySpec, haveFetcher bool) (*clientKeyEntry, e
 }
 
 // ResolveVerificationKeys implements keys.ClientKeySource: the client's
-// JWK Set entries for req.Algorithm and, if req.KeyID is set, that kid —
-// an entry with that "kid", or one with none whose RFC 7638 thumbprint
-// it is, the kid keys.NewKeyManagerFromSigners derives for such a key.
+// JWK Set entries for req.Algorithm — an entry for EdDSA also serves a
+// request for Ed25519, and the reverse (jose.KeyServes) — and, if
+// req.KeyID is set, that kid: an entry with that "kid", or one with
+// none whose RFC 7638 thumbprint it is, the kid
+// keys.NewKeyManagerFromSigners derives for such a key.
 func (s *ClientKeySource) ResolveVerificationKeys(ctx context.Context, req keys.ClientKeyRequest) (keys.VerificationKeySet, error) {
 	entry, ok := s.clients[req.ClientID]
 	if !ok {
@@ -206,7 +208,7 @@ func (s *ClientKeySource) ResolveVerificationKeys(ctx context.Context, req keys.
 
 	var matched []keys.VerificationKey
 	for i, k := range current.verification {
-		if k.Algorithm != req.Algorithm {
+		if !jose.KeyServes(k.Algorithm, req.Algorithm) {
 			continue
 		}
 		if req.KeyID != "" && current.verificationKeyIDs[i] != req.KeyID {

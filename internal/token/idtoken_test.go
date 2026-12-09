@@ -706,6 +706,48 @@ func TestIDTokenValidateAcceptsCorrectATHashEdDSA(t *testing.T) {
 	}
 }
 
+// TestIDTokenATHashEd25519 covers Ed25519, RFC 9864's name for the
+// algorithm EdDSA names: an ID token signed with it carries the at_hash
+// an EdDSA one would, SHA-512's left half, and validates under it.
+func TestIDTokenATHashEd25519(t *testing.T) {
+	pub, priv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatalf("generate ed25519 key: %v", err)
+	}
+	now := time.Now()
+	accessToken := "access-token-value"
+
+	tok, err := IssueIDToken(IDTokenParams{
+		Signer: priv, Algorithm: fapi.Ed25519,
+		Issuer: "https://as.example", Subject: "user-1", Audience: "client-123",
+		Now: now, Lifetime: time.Minute,
+		AccessToken: accessToken,
+	})
+	if err != nil {
+		t.Fatalf("IssueIDToken: %v", err)
+	}
+	parsed, err := ParseIDToken(tok)
+	if err != nil {
+		t.Fatalf("ParseIDToken: %v", err)
+	}
+	if want := wantATHash(t, accessToken, fapi.EdDSA); parsed.claims.ATHash != want {
+		t.Fatalf("at_hash = %q, want %q (SHA-512's left half, as for EdDSA)", parsed.claims.ATHash, want)
+	}
+
+	policy := IDTokenValidatePolicy{
+		ExpectedIssuer: "https://as.example", ExpectedAudience: "client-123",
+		Algorithm: fapi.Ed25519, Now: now, MaxLifetime: 2 * time.Minute,
+		AccessToken: accessToken,
+	}
+	if _, err := parsed.Validate(pub, policy); err != nil {
+		t.Fatalf("Validate(correct at_hash, Ed25519) = %v, want nil error", err)
+	}
+	policy.AccessToken = "a-different-access-token"
+	if _, err := parsed.Validate(pub, policy); !errors.Is(err, ErrAccessTokenHashMismatch) {
+		t.Fatalf("Validate(at_hash mismatch, Ed25519) = %v, want ErrAccessTokenHashMismatch", err)
+	}
+}
+
 func TestIDTokenValidateRejectsATHashMismatch(t *testing.T) {
 	key := generateKey(t)
 	now := time.Now()

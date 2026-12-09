@@ -3,7 +3,7 @@ package fapi
 import "testing"
 
 func TestSignatureAlgorithmStringRoundTrip(t *testing.T) {
-	for _, alg := range []SignatureAlgorithm{ES256, PS256, EdDSA} {
+	for _, alg := range []SignatureAlgorithm{ES256, PS256, EdDSA, Ed25519} {
 		s := alg.String()
 		if s == "" {
 			t.Fatalf("%v.String() = %q, want non-empty", alg, s)
@@ -36,5 +36,29 @@ func TestSignatureAlgorithmZeroValueInvalid(t *testing.T) {
 	}
 	if alg.String() != "" {
 		t.Fatalf("zero value SignatureAlgorithm.String() = %q, want empty", alg.String())
+	}
+}
+
+// TestEd25519IsItsOwnAlgorithm: RFC 9864's "Ed25519" parses to Ed25519
+// and back, and it is a different value from EdDSA, so an allow-list
+// naming one never admits the other.
+func TestEd25519IsItsOwnAlgorithm(t *testing.T) {
+	got, err := ParseSignatureAlgorithm("Ed25519")
+	if err != nil || got != Ed25519 {
+		t.Fatalf("ParseSignatureAlgorithm(%q) = %v, %v; want Ed25519", "Ed25519", got, err)
+	}
+	if s := Ed25519.String(); s != "Ed25519" {
+		t.Fatalf("Ed25519.String() = %q, want %q", s, "Ed25519")
+	}
+	if !Ed25519.IsValid() {
+		t.Fatalf("Ed25519.IsValid() = false, want true")
+	}
+	if Ed25519 == EdDSA || Ed25519.String() == EdDSA.String() {
+		t.Fatalf("Ed25519 and EdDSA are the same algorithm, want two")
+	}
+	for _, s := range []string{"ed25519", "ED25519", "Ed448", "EdDSA25519"} {
+		if _, err := ParseSignatureAlgorithm(s); err == nil {
+			t.Errorf("ParseSignatureAlgorithm(%q) = nil error, want error", s)
+		}
 	}
 }

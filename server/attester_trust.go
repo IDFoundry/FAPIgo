@@ -805,7 +805,7 @@ func keyFitsAlgorithm(pub crypto.PublicKey, alg fapi.SignatureAlgorithm) bool {
 	case fapi.PS256:
 		_, ok := pub.(*rsa.PublicKey)
 		return ok
-	case fapi.EdDSA:
+	case fapi.EdDSA, fapi.Ed25519:
 		_, ok := pub.(ed25519.PublicKey)
 		return ok
 	default:

@@ -60,8 +60,21 @@ type VerificationKey struct {
 	// returns, so one of your own should return a key with no KeyID for
 	// a request naming its thumbprint. An attester's key
 	// (AttesterKeySource) matches a kid only by its KeyID.
-	KeyID     string
+	KeyID string
+
+	// Algorithm is the algorithm the key verifies. A request's
+	// Algorithm is matched by a key for that algorithm, except that
+	// fapi.EdDSA and fapi.Ed25519 — two names for pure EdDSA with an
+	// Ed25519 key — match each other: a client's Ed25519 key published
+	// as "EdDSA", or with no "alg", answers a request for Ed25519, and
+	// one published as "Ed25519" a request for EdDSA. Every
+	// ClientKeySource this module provides matches that way, and the
+	// server chooses among the keys any source returns by the same
+	// rule, so one of your own may return either. Which of the two a
+	// token may be signed with is still the server's and the client's
+	// registration's choice, made before any key is looked up.
 	Algorithm fapi.SignatureAlgorithm
+
 	PublicKey crypto.PublicKey
 }
 

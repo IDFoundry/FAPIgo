@@ -126,6 +126,49 @@ func TestNewKeyManagerFromSignersRoundTripEdDSA(t *testing.T) {
 	}
 }
 
+// TestNewKeyManagerFromSignersRoundTripEd25519 is the EdDSA round trip
+// under Ed25519, RFC 9864's name for the same algorithm: an Ed25519 key
+// is accepted for it, signs the raw SigningInput, and its derived kid
+// is the key's RFC 7638 thumbprint, as under EdDSA. A key of another
+// type is refused for it.
+func TestNewKeyManagerFromSignersRoundTripEd25519(t *testing.T) {
+	pub, priv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatalf("generate ed25519 key: %v", err)
+	}
+	kids := map[fapi.SignatureAlgorithm]string{}
+	for _, alg := range []fapi.SignatureAlgorithm{fapi.EdDSA, fapi.Ed25519} {
+		m, err := keys.NewKeyManagerFromSigners([]keys.SignerSpec{
+			{Purpose: keys.ClientAuthentication, Algorithm: alg, Signer: keys.HoldSigner(priv)},
+		})
+		if err != nil {
+			t.Fatalf("NewKeyManagerFromSigners(%v): %v", alg, err)
+		}
+		message := []byte("header.payload")
+		sig, err := m.Sign(context.Background(), keys.NewSigningRequest(keys.ClientAuthentication, alg, message))
+		if err != nil {
+			t.Fatalf("Sign(%v): %v", alg, err)
+		}
+		if !ed25519.Verify(pub, message, sig.Value) {
+			t.Fatalf("%v signature isn't pure Ed25519 over the signing input", alg)
+		}
+		kids[alg] = sig.KeyID
+	}
+	if kids[fapi.Ed25519] == "" || kids[fapi.Ed25519] != kids[fapi.EdDSA] {
+		t.Fatalf("derived kids %q (Ed25519) and %q (EdDSA), want the same thumbprint", kids[fapi.Ed25519], kids[fapi.EdDSA])
+	}
+
+	ec, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatalf("generate ecdsa key: %v", err)
+	}
+	if _, err := keys.NewKeyManagerFromSigners([]keys.SignerSpec{
+		{Purpose: keys.ClientAuthentication, Algorithm: fapi.Ed25519, Signer: keys.HoldSigner(ec)},
+	}); err == nil {
+		t.Fatal("NewKeyManagerFromSigners(P-256 key for Ed25519) = nil error, want error")
+	}
+}
+
 func TestNewKeyManagerFromSignersRejectsEmptySigners(t *testing.T) {
 	if _, err := keys.NewKeyManagerFromSigners(nil); err == nil {
 		t.Fatal("NewKeyManagerFromSigners(nil) = nil error, want error")

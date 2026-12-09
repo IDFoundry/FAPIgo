@@ -330,9 +330,11 @@ stored.
 The signed request and client assertions are verified against
 `Config.Algorithms.BackchannelAuthenticationRequest` and
 `Config.Algorithms.ClientAssertion`. `server.RecommendedAlgorithmSet()`
-includes EdDSA (Ed25519) alongside PS256 and ES256, and FAPIgo
+includes EdDSA (using Ed25519) alongside PS256 and ES256, and FAPIgo
 deliberately allows it for CIBA too: FAPI 2.0 permits it, and FAPI-CIBA
-ID1 §7.10, which names only PS256 and ES256, predates it. A deployment
+ID1 §7.10, which names only PS256 and ES256, predates it. (`fapi.Ed25519`,
+RFC 9864's name for the same algorithm, isn't in that set: list it to
+accept it.) A deployment
 that must match §7.10 exactly sets both allow-lists to
 `server.AlgorithmSet{fapi.PS256, fapi.ES256}`; the metadata then
 advertises only those.

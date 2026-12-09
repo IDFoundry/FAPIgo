@@ -33,7 +33,7 @@ func dpopProofSignedWith(t *testing.T, alg fapi.SignatureAlgorithm, endpoint str
 			t.Fatalf("rsa.GenerateKey: %v", err)
 		}
 		signer = key
-	case fapi.EdDSA:
+	case fapi.EdDSA, fapi.Ed25519:
 		_, key, err := ed25519.GenerateKey(rand.Reader)
 		if err != nil {
 			t.Fatalf("ed25519.GenerateKey: %v", err)
@@ -54,8 +54,10 @@ func dpopProofSignedWith(t *testing.T, alg fapi.SignatureAlgorithm, endpoint str
 }
 
 // dpopAlgorithmCases are the guard cases every DPoP verifier must meet:
-// the empty policy accepts ES256, PS256 and EdDSA, and a set policy
-// refuses whatever it leaves out.
+// the empty policy accepts ES256, PS256 and EdDSA but not Ed25519, which
+// the type gained after that default was fixed, and a set policy
+// refuses whatever it leaves out — EdDSA and Ed25519 included, though
+// they name the same signature.
 var dpopAlgorithmCases = []struct {
 	name     string
 	policy   []fapi.SignatureAlgorithm
@@ -69,6 +71,10 @@ var dpopAlgorithmCases = []struct {
 	{"unlisted ES256", []fapi.SignatureAlgorithm{fapi.EdDSA}, fapi.ES256, false},
 	{"unlisted PS256", []fapi.SignatureAlgorithm{fapi.ES256, fapi.EdDSA}, fapi.PS256, false},
 	{"unlisted EdDSA", []fapi.SignatureAlgorithm{fapi.ES256}, fapi.EdDSA, false},
+	{"default refuses Ed25519", nil, fapi.Ed25519, false},
+	{"listed Ed25519", []fapi.SignatureAlgorithm{fapi.Ed25519}, fapi.Ed25519, true},
+	{"Ed25519 with only EdDSA listed", []fapi.SignatureAlgorithm{fapi.ES256, fapi.EdDSA}, fapi.Ed25519, false},
+	{"EdDSA with only Ed25519 listed", []fapi.SignatureAlgorithm{fapi.ES256, fapi.Ed25519}, fapi.EdDSA, false},
 }
 
 func newHarnessWithDPoPProofAlgorithms(t *testing.T, policy []fapi.SignatureAlgorithm) harness {
@@ -142,6 +148,7 @@ func TestMetadataListsDPoPProofAlgorithms(t *testing.T) {
 	}{
 		"default":    {nil, []string{"ES256", "PS256", "EdDSA"}},
 		"configured": {server.AlgorithmSet{fapi.EdDSA, fapi.ES256}, []string{"EdDSA", "ES256"}},
+		"Ed25519":    {server.AlgorithmSet{fapi.Ed25519, fapi.ES256}, []string{"Ed25519", "ES256"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			cfg := validConfig(t)

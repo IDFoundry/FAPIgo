@@ -134,11 +134,12 @@ func (s *JWKSIssuerKeySource) BoundIssuer() string {
 }
 
 // ResolveIssuerKeys returns every cached key matching req.Algorithm
-// (and req.KeyID, if set). If a specific KeyID was requested and isn't
-// found in the cache, it forces one refresh before giving up — the
-// stale-key handling design rule 5 requires, covering the case where
-// the authorization server has rotated keys since the last fetch. That
-// forced refresh is rate-limited to at most one per
+// (and req.KeyID, if set); an entry for EdDSA matches a request for
+// Ed25519, and the reverse (see IssuerKey). If a specific KeyID was
+// requested and isn't found in the cache, it forces one refresh before
+// giving up — the stale-key handling design rule 5 requires, covering
+// the case where the authorization server has rotated keys since the
+// last fetch. That forced refresh is rate-limited to at most one per
 // minRefreshInterval and single-flighted, so an unauthenticated caller
 // cannot force unbounded concurrent upstream fetches by sending
 // requests with unknown kids (req.KeyID is taken from the unverified
@@ -157,10 +158,13 @@ func (s *JWKSIssuerKeySource) ResolveIssuerKeys(ctx context.Context, req IssuerK
 	return IssuerKeySet{Keys: matched}, nil
 }
 
+// matchIssuerKeys is keys' entries for req.Algorithm — an entry for
+// EdDSA also answers a request for Ed25519, and the reverse
+// (jose.KeyServes) — and req.KeyID, if set.
 func matchIssuerKeys(keys []IssuerKey, req IssuerKeyRequest) []IssuerKey {
 	var matched []IssuerKey
 	for _, k := range keys {
-		if k.Algorithm != req.Algorithm {
+		if !jose.KeyServes(k.Algorithm, req.Algorithm) {
 			continue
 		}
 		if req.KeyID != "" && k.KeyID != req.KeyID {

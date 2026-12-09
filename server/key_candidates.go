@@ -36,11 +36,13 @@ func (s *Server) resolveClientKeys(ctx context.Context, id fapi.ClientID, purpos
 	return clientKeyCandidates(set, alg, kid)
 }
 
-// verificationKeyCandidates returns the keys in set with algorithm alg
-// and, when kid is set, that key ID exactly, in set's order — at most
-// maxKeyCandidates of them. It fails when there are none. An attester's
-// keys are matched this way: unlike a client's (clientKeyCandidates), a
-// key registered without a kid matches no request that names one.
+// verificationKeyCandidates returns the keys in set for algorithm alg
+// (jose.KeyServes: a key for EdDSA also serves an Ed25519 token, and
+// the reverse) and, when kid is set, that key ID exactly, in set's
+// order — at most maxKeyCandidates of them. It fails when there are
+// none. An attester's keys are matched this way: unlike a client's
+// (clientKeyCandidates), a key registered without a kid matches no
+// request that names one.
 func verificationKeyCandidates(set keys.VerificationKeySet, alg fapi.SignatureAlgorithm, kid string) ([]crypto.PublicKey, error) {
 	return keyCandidates(set, alg, kid, hasKeyID)
 }
@@ -55,13 +57,16 @@ func clientKeyCandidates(set keys.VerificationKeySet, alg fapi.SignatureAlgorith
 	return keyCandidates(set, alg, kid, answersToKeyID)
 }
 
-// keyCandidates returns the keys in set with algorithm alg and, when
-// kid is set, that matches reports answer to it, in set's order — at
-// most maxKeyCandidates of them. It fails when there are none.
+// keyCandidates returns the keys in set that serve alg
+// (jose.KeyServes) and, when kid is set, that matches reports answer to
+// it, in set's order — at most maxKeyCandidates of them. It fails when
+// there are none. alg is the token's own algorithm, which the caller
+// has already checked against its allow-list: a key for EdDSA serving
+// an Ed25519 token never lets an algorithm the policy leaves out in.
 func keyCandidates(set keys.VerificationKeySet, alg fapi.SignatureAlgorithm, kid string, matches func(keys.VerificationKey, string) bool) ([]crypto.PublicKey, error) {
 	var candidates []crypto.PublicKey
 	for _, k := range set.Keys {
-		if k.Algorithm != alg {
+		if !jose.KeyServes(k.Algorithm, alg) {
 			continue
 		}
 		if kid != "" && !matches(k, kid) {

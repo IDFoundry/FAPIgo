@@ -137,6 +137,26 @@ Relying Party is held to the server's one algorithm for each, as before.
 `ClientRepository` returns has chosen no algorithm. Keep one algorithm
 in each set while your clients are kept there.
 
+### client.NewFromDiscovery no longer picks EdDSA when the issuer also advertises Ed25519
+
+**Affects:** a client built with `client.NewFromDiscovery` that leaves
+`Config.Algorithms.IDToken` zero, against an authorization server whose
+`id_token_signing_alg_values_supported` lists both `EdDSA` and
+`Ed25519`, and no other algorithm this module supports.
+
+**Why:** `fapi.SignatureAlgorithm` now includes `Ed25519`, RFC 9864's
+fully-specified name for EdDSA with Ed25519, so `client.Discover`
+reports both names where it used to drop `Ed25519` as unsupported.
+`NewFromDiscovery` fills in `Algorithms.IDToken` only when the issuer
+advertises exactly one algorithm this module supports, since with
+several the one a client gets is its registration's choice. Such an
+issuer now advertises two, so `IDToken` stays zero and `client.New`
+refuses the configuration, where `EdDSA` used to be chosen.
+
+**What to change:** set `Config.Algorithms.IDToken` to the algorithm the
+client is registered for (its `id_token_signed_response_alg`):
+`fapi.EdDSA` keeps the earlier choice.
+
 ## v0.91.0
 
 ### The module path is now go.idfoundry.dev/fapigo (every package, and sqlstore)

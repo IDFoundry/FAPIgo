@@ -31,6 +31,11 @@ func TestNewSigningRequestRoutesByAlgorithm(t *testing.T) {
 		t.Fatalf("ES256: SigningInput = %q, want nil", es256.SigningInput)
 	}
 
+	ed := NewSigningRequest(ClientAuthentication, fapi.Ed25519, input)
+	if !bytes.Equal(ed.SigningInput, input) || ed.Digest != nil {
+		t.Fatalf("Ed25519: SigningInput = %q, Digest = %q; want the input as SigningInput", ed.SigningInput, ed.Digest)
+	}
+
 	ps256 := NewSigningRequest(ClientAuthentication, fapi.PS256, input)
 	if !bytes.Equal(ps256.Digest, input) {
 		t.Fatalf("PS256: Digest = %q, want %q", ps256.Digest, input)

@@ -43,8 +43,7 @@ type signingKey struct {
 }
 
 // NewKeyManager generates one key per purpose in purposes, sized for
-// the paired algorithm (ECDSA P-256 for ES256, RSA-2048 for PS256,
-// Ed25519 for EdDSA — the three algorithms this module supports).
+// the paired algorithm (see GenerateSigner).
 func NewKeyManager(purposes map[keys.SigningPurpose]fapi.SignatureAlgorithm) (*KeyManager, error) {
 	m := &KeyManager{
 		keys: make(map[keys.SigningPurpose]*signingKey, len(purposes)),
@@ -62,9 +61,9 @@ func NewKeyManager(purposes map[keys.SigningPurpose]fapi.SignatureAlgorithm) (*K
 }
 
 // GenerateSigner generates a fresh crypto.Signer sized for alg: ECDSA
-// P-256 for ES256, RSA-2048 for PS256, Ed25519 for EdDSA — the three
-// algorithms this module supports. Exported so a caller needing an
-// ephemeral key without a full KeyManager around it (e.g. a
+// P-256 for ES256, RSA-2048 for PS256, and an Ed25519 key for EdDSA and
+// Ed25519 — every algorithm this module supports. Exported so a caller
+// needing an ephemeral key without a full KeyManager around it (e.g. a
 // conformance-testing driver generating one-off keys per run) doesn't
 // have to duplicate this switch itself.
 func GenerateSigner(alg fapi.SignatureAlgorithm) (crypto.Signer, error) {
@@ -73,7 +72,7 @@ func GenerateSigner(alg fapi.SignatureAlgorithm) (crypto.Signer, error) {
 		return ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	case fapi.PS256:
 		return rsa.GenerateKey(rand.Reader, 2048)
-	case fapi.EdDSA:
+	case fapi.EdDSA, fapi.Ed25519:
 		_, priv, err := ed25519.GenerateKey(rand.Reader)
 		return priv, err
 	default:
@@ -108,8 +107,8 @@ func (m *KeyManager) Sign(_ context.Context, req keys.SigningRequest) (keys.Sign
 		}
 		return keys.Signature{KeyID: kid, Value: sig}, nil
 	case ed25519.PrivateKey:
-		// req.SigningInput, not req.Digest: EdDSA signs the raw message
-		// (RFC 8037 §3.1), never a pre-hashed digest — see
+		// req.SigningInput, not req.Digest: EdDSA and Ed25519 sign the
+		// raw message (RFC 8037 §3.1), never a pre-hashed digest — see
 		// keys.SigningRequest's own doc comment.
 		sig := ed25519.Sign(key, req.SigningInput)
 		return keys.Signature{KeyID: kid, Value: sig}, nil

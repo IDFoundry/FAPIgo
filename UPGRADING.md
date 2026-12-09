@@ -53,6 +53,21 @@ the latest Go 1.27 patch release.
   implementation. Behaviour is unchanged apart from the text of some
   error messages, and this module's tests pass under it.
 
+### NewKeyManagerFromSigners holds a signer per purpose and algorithm (keys)
+
+**Affects:** code calling `PublicKey` or `PublicKeys` on a KeyManager
+from `keys.NewKeyManagerFromSigners` with an algorithm other than the
+one its `SignerSpec` names.
+
+**Why:** a purpose can now have a signer for each of several
+algorithms, so the algorithm asked for decides which key answers, as
+the `KeyManager` contract always said. Both methods used to ignore it
+and return the purpose's one key.
+
+**What to change:** pass the algorithm the key is used with. A call
+naming an algorithm the purpose has no signer for now fails, as `Sign`
+already did.
+
 ## v0.91.0
 
 ### The module path is now go.idfoundry.dev/fapigo (every package, and sqlstore)

@@ -81,17 +81,45 @@ type signerBackend struct {
 }
 
 // signerKeyManager implements RotatingKeyManager over a caller-supplied
-// crypto.Signer per SigningPurpose. See NewKeyManagerFromSigners. Each
-// backend is held behind a pointer, so fmt's reflection fallback, which
-// calls no Format method, prints an address where the signer is, not
-// the key an ed25519.PrivateKey carries in its bytes (see
-// key_holder_render.go).
+// crypto.Signer per SigningPurpose and algorithm. See
+// NewKeyManagerFromSigners. Each backend is held behind a pointer, so
+// fmt's reflection fallback, which calls no Format method, prints an
+// address where the signer is, not the key an ed25519.PrivateKey
+// carries in its bytes (see key_holder_render.go).
 type signerKeyManager struct {
-	backends map[SigningPurpose]*signerBackend
+	backends map[signerSlot]*signerBackend
+}
+
+// signerSlot is what a signerKeyManager holds one signer for: a signing
+// purpose under one algorithm.
+type signerSlot struct {
+	purpose   SigningPurpose
+	algorithm fapi.SignatureAlgorithm
+}
+
+// String is the slot as rendered (see key_holder_render.go): the
+// purpose, a slash and the algorithm, as "id_token_signing/ES256".
+func (s signerSlot) String() string { return s.purpose.String() + "/" + s.algorithm.String() }
+
+// backend is the signer m holds for purpose under algorithm.
+func (m *signerKeyManager) backend(purpose SigningPurpose, algorithm fapi.SignatureAlgorithm) (*signerBackend, error) {
+	if backend, ok := m.backends[signerSlot{purpose, algorithm}]; ok {
+		return backend, nil
+	}
+	for slot := range m.backends {
+		if slot.purpose == purpose {
+			return nil, fmt.Errorf("keys: signing purpose %v has no signer for %v", purpose, algorithm)
+		}
+	}
+	return nil, fmt.Errorf("keys: no signer configured for signing purpose %v", purpose)
 }
 
 // NewKeyManagerFromSigners builds a KeyManager over specs, one per
-// SigningPurpose it should serve.
+// SigningPurpose and algorithm it should serve. A purpose may have a
+// signer for each of several algorithms, as a server offering clients
+// more than one algorithm for a purpose needs (see
+// server.AlgorithmPolicy.IDToken); Sign and PublicKey choose by the
+// algorithm asked for, never another.
 //
 // crypto.Signer is Go's own "delegate the primitive, not the key"
 // abstraction, and it's what most HSM/KMS Go client wrappers already
@@ -116,10 +144,11 @@ type signerKeyManager struct {
 // curve requirement and PS256's 2048-bit modulus floor, the same floors
 // this module enforces everywhere else — so a misconfigured backend
 // fails at startup, not on the first signing request. So is the set as
-// a whole: no purpose twice, and no kid naming two different keys.
+// a whole: no purpose twice under the same algorithm, and no kid naming
+// two different keys.
 //
 // The KeyManager it returns is a RotatingKeyManager: PublicKeys
-// publishes each purpose's current key followed by its
+// publishes each purpose and algorithm's current key followed by its
 // SignerSpec.Previous keys, so rotating a key is a matter of moving the
 // outgoing key's public half into Previous and building a new
 // KeyManager with the incoming signer.
@@ -132,15 +161,16 @@ func NewKeyManagerFromSigners(specs []SignerSpec, opts ...CustodyOption) (KeyMan
 	if len(specs) == 0 {
 		return nil, fmt.Errorf("keys: NewKeyManagerFromSigners requires at least one SignerSpec")
 	}
-	backends := make(map[SigningPurpose]*signerBackend, len(specs))
+	backends := make(map[signerSlot]*signerBackend, len(specs))
 	kids := make(map[string]crypto.PublicKey)
 	for _, spec := range specs {
 		backend, err := newSignerBackend(spec)
 		if err != nil {
 			return nil, err
 		}
-		if _, dup := backends[spec.Purpose]; dup {
-			return nil, fmt.Errorf("keys: signing purpose %v appears in more than one SignerSpec", spec.Purpose)
+		slot := signerSlot{spec.Purpose, spec.Algorithm}
+		if _, dup := backends[slot]; dup {
+			return nil, fmt.Errorf("keys: signing purpose %v appears in more than one SignerSpec for %v", spec.Purpose, spec.Algorithm)
 		}
 		if err := claimKeyID(kids, backend.kid, backend.signer.Public()); err != nil {
 			return nil, err
@@ -150,7 +180,7 @@ func NewKeyManagerFromSigners(specs []SignerSpec, opts ...CustodyOption) (KeyMan
 				return nil, err
 			}
 		}
-		backends[spec.Purpose] = &backend
+		backends[slot] = &backend
 	}
 	km := &signerKeyManager{backends: backends}
 	if d := applyCustodyOptions(opts); d.declared {
@@ -253,12 +283,9 @@ func validatePublicKeyForAlgorithm(public crypto.PublicKey, algorithm fapi.Signa
 
 // Sign implements KeyManager.
 func (m *signerKeyManager) Sign(_ context.Context, req SigningRequest) (Signature, error) {
-	backend, ok := m.backends[req.Purpose]
-	if !ok {
-		return Signature{}, fmt.Errorf("keys: no signer configured for signing purpose %v", req.Purpose)
-	}
-	if req.Algorithm != backend.algorithm {
-		return Signature{}, fmt.Errorf("keys: signing purpose %v is configured for %v, got a request for %v", req.Purpose, backend.algorithm, req.Algorithm)
+	backend, err := m.backend(req.Purpose, req.Algorithm)
+	if err != nil {
+		return Signature{}, err
 	}
 
 	switch req.Algorithm {
@@ -292,20 +319,20 @@ func (m *signerKeyManager) Sign(_ context.Context, req SigningRequest) (Signatur
 }
 
 // PublicKey implements KeyManager.
-func (m *signerKeyManager) PublicKey(_ context.Context, purpose SigningPurpose, _ fapi.SignatureAlgorithm) (PublicKeyInfo, error) {
-	backend, ok := m.backends[purpose]
-	if !ok {
-		return PublicKeyInfo{}, fmt.Errorf("keys: no signer configured for signing purpose %v", purpose)
+func (m *signerKeyManager) PublicKey(_ context.Context, purpose SigningPurpose, algorithm fapi.SignatureAlgorithm) (PublicKeyInfo, error) {
+	backend, err := m.backend(purpose, algorithm)
+	if err != nil {
+		return PublicKeyInfo{}, err
 	}
 	return PublicKeyInfo{KeyID: backend.kid, PublicKey: backend.signer.Public()}, nil
 }
 
-// PublicKeys implements RotatingKeyManager: purpose's current key, then
-// its SignerSpec.Previous keys.
-func (m *signerKeyManager) PublicKeys(_ context.Context, purpose SigningPurpose, _ fapi.SignatureAlgorithm) (SigningKeySet, error) {
-	backend, ok := m.backends[purpose]
-	if !ok {
-		return SigningKeySet{}, fmt.Errorf("keys: no signer configured for signing purpose %v", purpose)
+// PublicKeys implements RotatingKeyManager: purpose's current key under
+// algorithm, then its SignerSpec.Previous keys.
+func (m *signerKeyManager) PublicKeys(_ context.Context, purpose SigningPurpose, algorithm fapi.SignatureAlgorithm) (SigningKeySet, error) {
+	backend, err := m.backend(purpose, algorithm)
+	if err != nil {
+		return SigningKeySet{}, err
 	}
 	set := SigningKeySet{Keys: make([]PublicKeyInfo, 0, 1+len(backend.previous))}
 	set.Keys = append(set.Keys, PublicKeyInfo{KeyID: backend.kid, PublicKey: backend.signer.Public()})

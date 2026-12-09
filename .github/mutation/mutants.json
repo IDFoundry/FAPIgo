@@ -6644,5 +6644,17 @@
     ],
     "run": "^TestNewWiresAutomaticRegistrationFederationAlgorithms$",
     "why": "server.New passes AutomaticRegistrationConfig.FederationAlgorithms to the resolver it builds"
+  },
+  {
+    "id": "keys-signer-per-algorithm",
+    "file": "keys/signer_keymanager.go",
+    "old": "return nil, fmt.Errorf(\"keys: signing purpose %v has no signer for %v\", purpose, algorithm)",
+    "new": "return m.backends[slot], nil",
+    "module": "root",
+    "packages": [
+      "./keys"
+    ],
+    "run": "^TestNewKeyManagerFromSignersRefusesAnAlgorithmItHasNoSignerFor$",
+    "why": "a signer key manager never answers a request for one algorithm with a purpose's key for another"
   }
 ]

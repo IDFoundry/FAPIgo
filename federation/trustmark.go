@@ -180,8 +180,11 @@ func (r *Resolver) checkTrustMarkDelegation(trustAnchor ResolvedEntity, tm intfe
 // of this exact loop was about to exist (see PR #274's own
 // SonarCloud-duplication lesson for why this is done proactively here
 // rather than reactively after a gate failure).
-func verifyAgainstCandidateKeys[C any](jwksRaw json.RawMessage, kid string, algorithm fapi.SignatureAlgorithm, verify func(pub crypto.PublicKey) (C, error)) (C, error) {
+func verifyAgainstCandidateKeys[C any](allowed []fapi.SignatureAlgorithm, jwksRaw json.RawMessage, kid string, algorithm fapi.SignatureAlgorithm, verify func(pub crypto.PublicKey) (C, error)) (C, error) {
 	var zero C
+	if err := checkAlgorithm(allowed, algorithm); err != nil {
+		return zero, err
+	}
 	candidates, skipped, err := jose.ParseJWKSetWithSkips(jwksRaw)
 	if err != nil {
 		return zero, fmt.Errorf("parse jwks: %w", err)
@@ -208,6 +211,15 @@ func verifyAgainstCandidateKeys[C any](jwksRaw json.RawMessage, kid string, algo
 	return zero, fmt.Errorf("signature verification failed against every candidate key: %w", lastErr)
 }
 
+// checkAlgorithm refuses algorithm, a signed federation JWT's own
+// "alg", unless it's one of allowed (the Resolver's Config.Algorithms).
+func checkAlgorithm(allowed []fapi.SignatureAlgorithm, algorithm fapi.SignatureAlgorithm) error {
+	if !slices.Contains(allowed, algorithm) {
+		return fmt.Errorf("algorithm %v is not in the resolver's Config.Algorithms", algorithm)
+	}
+	return nil
+}
+
 // verifyTrustMarkAgainstJWKS verifies tm against jwksRaw's own
 // candidate keys.
 func (r *Resolver) verifyTrustMarkAgainstJWKS(tm intfed.TrustMark, jwksRaw json.RawMessage, expectedSubject, expectedTrustMarkType string, algorithm fapi.SignatureAlgorithm, now time.Time) (TrustMarkClaims, error) {
@@ -215,7 +227,7 @@ func (r *Resolver) verifyTrustMarkAgainstJWKS(tm intfed.TrustMark, jwksRaw json.
 		ExpectedSubject: expectedSubject, ExpectedTrustMarkType: expectedTrustMarkType,
 		Algorithm: algorithm, Now: now, MaxClockSkew: r.cfg.Limits.MaxClockSkew,
 	}
-	return verifyAgainstCandidateKeys(jwksRaw, tm.KeyID(), algorithm, func(pub crypto.PublicKey) (TrustMarkClaims, error) {
+	return verifyAgainstCandidateKeys(r.algorithms, jwksRaw, tm.KeyID(), algorithm, func(pub crypto.PublicKey) (TrustMarkClaims, error) {
 		return tm.Verify(pub, policy)
 	})
 }
@@ -227,7 +239,7 @@ func (r *Resolver) verifyTrustMarkDelegationAgainstJWKS(d intfed.TrustMarkDelega
 		ExpectedIssuer: expectedIssuer, ExpectedSubject: expectedSubject, ExpectedTrustMarkType: expectedTrustMarkType,
 		Algorithm: algorithm, Now: now, MaxClockSkew: r.cfg.Limits.MaxClockSkew,
 	}
-	return verifyAgainstCandidateKeys(jwksRaw, d.KeyID(), algorithm, func(pub crypto.PublicKey) (intfed.TrustMarkDelegationClaims, error) {
+	return verifyAgainstCandidateKeys(r.algorithms, jwksRaw, d.KeyID(), algorithm, func(pub crypto.PublicKey) (intfed.TrustMarkDelegationClaims, error) {
 		return d.Verify(pub, policy)
 	})
 }
@@ -296,7 +308,7 @@ func (r *Resolver) CheckTrustMarkStatus(ctx context.Context, trustMarkToken stri
 	if err != nil {
 		return TrustMarkStatusResponseClaims{}, fmt.Errorf("federation: parse trust mark status response: %w", err)
 	}
-	claims, err := verifyAgainstCandidateKeys(issuer.JWKS, response.KeyID(), response.Algorithm(), func(pub crypto.PublicKey) (TrustMarkStatusResponseClaims, error) {
+	claims, err := verifyAgainstCandidateKeys(r.algorithms, issuer.JWKS, response.KeyID(), response.Algorithm(), func(pub crypto.PublicKey) (TrustMarkStatusResponseClaims, error) {
 		return response.Verify(pub, intfed.TrustMarkStatusResponseVerifyPolicy{
 			ExpectedIssuer: tm.ClaimedIssuer(), ExpectedTrustMark: trustMarkToken,
 			Algorithm: response.Algorithm(), Now: r.deps.Clock.Now(), MaxClockSkew: r.cfg.Limits.MaxClockSkew,

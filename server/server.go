@@ -110,6 +110,7 @@ func withAutomaticRegistration(cfg Config, deps Dependencies) (Dependencies, err
 			MaxStatementLifetime: cfg.AutomaticRegistration.MaxStatementLifetime,
 			MaxClockSkew:         cfg.AutomaticRegistration.MaxClockSkew,
 		},
+		Algorithms: cfg.AutomaticRegistration.FederationAlgorithms,
 	}, federation.Dependencies{HTTP: deps.FederationHTTP, Clock: deps.Clock})
 	if err != nil {
 		return Dependencies{}, err
@@ -234,6 +235,11 @@ func validateAlgorithms(cfg Config) error {
 	}
 	if cfg.Algorithms.UserInfo != 0 && !cfg.Algorithms.UserInfo.IsValid() {
 		return fmt.Errorf("server: config: algorithms.user_info contains an invalid algorithm")
+	}
+	for _, a := range cfg.Algorithms.DPoPProof {
+		if !a.IsValid() {
+			return fmt.Errorf("server: config: algorithms.dpop_proof contains an invalid algorithm")
+		}
 	}
 	return validateEncryptionAlgorithmPair(
 		"user_info_encryption_key_management", cfg.Algorithms.UserInfoEncryptionKeyManagement,

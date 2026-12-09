@@ -34,7 +34,8 @@ func verifyProofClaimsAt(t *testing.T, now time.Time, claims map[string]any) err
 		t.Fatal(err)
 	}
 	_, err = Verify(context.Background(), VerifyRequest{
-		Proof: proof, Method: "POST", URL: mustURL(t, "https://as.example/token"),
+		Algorithms: allAlgorithms,
+		Proof:      proof, Method: "POST", URL: mustURL(t, "https://as.example/token"),
 		Now: now, MaxProofAge: time.Minute, MaxClockSkew: 10 * time.Second,
 	})
 	return err

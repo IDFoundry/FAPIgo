@@ -64,7 +64,8 @@ func FuzzVerifyDPoPProofClaimMismatch(f *testing.F) {
 		}
 
 		if _, err := Verify(context.Background(), VerifyRequest{
-			Proof: proof, Method: baseMethod, URL: baseURL,
+			Algorithms: allAlgorithms,
+			Proof:      proof, Method: baseMethod, URL: baseURL,
 			AccessToken: baseAccessToken, RequiredNonce: baseNonce,
 			Now: now, MaxProofAge: time.Hour,
 		}); err == nil {

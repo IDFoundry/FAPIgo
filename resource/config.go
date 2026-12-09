@@ -66,6 +66,16 @@ type Config struct {
 	// under AssuranceProduction.
 	ResourceURLs []fapi.URL
 
+	// DPoPProofAlgorithms is every algorithm a DPoP proof (RFC 9449
+	// §4.2) may be signed with. A proof under any other algorithm is
+	// refused with invalid_dpop_proof before its signature is checked,
+	// and the algs parameter of every DPoP challenge lists this set
+	// (§7.1). Empty (the default) means ES256, PS256 and EdDSA, the set
+	// every verifier accepted before this field existed. That default
+	// stays fixed when this module adds an algorithm: a new one is
+	// accepted only once it's listed here.
+	DPoPProofAlgorithms []fapi.SignatureAlgorithm
+
 	// Assurance is how strictly NewVerifier checks Dependencies; see
 	// AssuranceLevel. Required: the zero value is refused.
 	Assurance AssuranceLevel

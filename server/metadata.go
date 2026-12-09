@@ -177,15 +177,10 @@ type Metadata struct {
 	// Config.AutomaticRegistration, must set this field itself.
 	ClientRegistrationTypesSupported []string `json:"client_registration_types_supported,omitempty"`
 
-	// DPoPSigningAlgValuesSupported (RFC 9449 §5.1) is always the same
-	// fixed value: unlike every other *SigningAlgValuesSupported field
-	// above, DPoP proof algorithm acceptance isn't a Config.Algorithms
-	// choice a deployment makes — internal/dpop.Verify accepts whatever
-	// internal/jose's header parsing accepts, which is this module's own
-	// fapi.SignatureAlgorithm closed set (ES256, PS256, EdDSA) for every
-	// JWS this package verifies, DPoP proofs included. So there is
-	// nothing per-deployment to read this from; it's the same three
-	// values every server using this package would report.
+	// DPoPSigningAlgValuesSupported (RFC 9449 §5.1) is every algorithm
+	// this server accepts a DPoP proof signed with:
+	// Config.Algorithms.DPoPProof, or ES256, PS256 and EdDSA when that's
+	// empty.
 	DPoPSigningAlgValuesSupported []string `json:"dpop_signing_alg_values_supported,omitempty"`
 
 	// AuthorizationDetailsTypesSupported (RFC 9396 §10) is set only when
@@ -258,9 +253,7 @@ func (s *Server) Metadata(_ context.Context) Metadata {
 		RequirePushedAuthorizationRequests:         true,
 		AuthorizationResponseIssParameterSupported: true,
 
-		// See DPoPSigningAlgValuesSupported's own doc comment for why
-		// this is a fixed literal, not read from Config.
-		DPoPSigningAlgValuesSupported: []string{fapi.ES256.String(), fapi.PS256.String(), fapi.EdDSA.String()},
+		DPoPSigningAlgValuesSupported: s.dpopProofAlgorithms().Strings(),
 	}
 
 	if s.cfg.RAR != nil {

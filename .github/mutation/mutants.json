@@ -6572,5 +6572,77 @@
     ],
     "run": "^TestAuthorizationDetailsRefusedWithRepeatedMembers$",
     "why": "RequestClientCredentialsToken refuses AuthorizationDetails entries repeating a member name"
+  },
+  {
+    "id": "dpop-proof-algorithm-allowed",
+    "file": "internal/dpop/verify.go",
+    "old": "if !slices.Contains(req.Algorithms, compact.Header.Algorithm) {",
+    "new": "if false && !slices.Contains(req.Algorithms, compact.Header.Algorithm) {",
+    "module": "root",
+    "packages": [
+      "./internal/dpop"
+    ],
+    "run": "^(TestVerifyAcceptsOnlyListedAlgorithms|TestVerifyRefusesUnlistedAlgorithmBeforeSignature)$",
+    "why": "a DPoP proof signed with an algorithm outside VerifyRequest.Algorithms is refused before its signature is checked"
+  },
+  {
+    "id": "srv-dpop-proof-algorithms",
+    "file": "server/endpoint_route.go",
+    "old": "req.Algorithms = s.dpopProofAlgorithms()",
+    "new": "req.Algorithms = defaultDPoPProofAlgorithms",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^(TestDPoPProofAlgorithmsAtBackchannelAuthentication|TestDPoPProofAlgorithmsAtTokenEndpoint)$",
+    "why": "the server checks DPoP proofs against AlgorithmPolicy.DPoPProof, not the default set"
+  },
+  {
+    "id": "rs-dpop-proof-algorithms",
+    "file": "resource/verify.go",
+    "old": "Algorithms:   v.dpopAlgorithms,",
+    "new": "Algorithms:   defaultDPoPProofAlgorithms,",
+    "module": "root",
+    "packages": [
+      "./resource"
+    ],
+    "run": "^TestDPoPProofAlgorithmsGuardVerify$",
+    "why": "the resource verifier checks DPoP proofs against Config.DPoPProofAlgorithms, not the default set"
+  },
+  {
+    "id": "fed-statement-algorithms",
+    "file": "federation/resolver.go",
+    "old": "if err := checkAlgorithm(r.algorithms, algorithm); err != nil {",
+    "new": "if err := checkAlgorithm(defaultAlgorithms, algorithm); err != nil {",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^TestResolveHonoursAlgorithms$",
+    "why": "every Entity Statement in a Trust Chain is checked against the Resolver's Config.Algorithms"
+  },
+  {
+    "id": "fed-signed-jwt-algorithms",
+    "file": "federation/trustmark.go",
+    "old": "if err := checkAlgorithm(allowed, algorithm); err != nil {",
+    "new": "if err := checkAlgorithm(defaultAlgorithms, algorithm); err != nil {",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^(TestVerifyAgainstCandidateKeysRefusesUnlistedAlgorithm|TestVerifyTrustMarkAgainstJWKSRefusesUnlistedAlgorithm)$",
+    "why": "Trust Marks, delegations and federation endpoint responses are checked against the Resolver's Config.Algorithms"
+  },
+  {
+    "id": "srv-federation-algorithms",
+    "file": "server/server.go",
+    "old": "Algorithms: cfg.AutomaticRegistration.FederationAlgorithms,",
+    "new": "Algorithms: nil,",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestNewWiresAutomaticRegistrationFederationAlgorithms$",
+    "why": "server.New passes AutomaticRegistrationConfig.FederationAlgorithms to the resolver it builds"
   }
 ]

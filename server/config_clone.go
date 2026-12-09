@@ -31,6 +31,7 @@ func (p AlgorithmPolicy) clone() AlgorithmPolicy {
 	p.BackchannelAuthenticationRequest = slices.Clone(p.BackchannelAuthenticationRequest)
 	p.ClientAttestation = slices.Clone(p.ClientAttestation)
 	p.ClientAttestationPoP = slices.Clone(p.ClientAttestationPoP)
+	p.DPoPProof = slices.Clone(p.DPoPProof)
 	return p
 }
 
@@ -46,5 +47,6 @@ func (c AutomaticRegistrationConfig) clone() AutomaticRegistrationConfig {
 	c.AllowedResources = slices.Clone(c.AllowedResources)
 	c.AllowedClientAuthMethods = slices.Clone(c.AllowedClientAuthMethods)
 	c.SubjectTypes = slices.Clone(c.SubjectTypes)
+	c.FederationAlgorithms = slices.Clone(c.FederationAlgorithms)
 	return c
 }

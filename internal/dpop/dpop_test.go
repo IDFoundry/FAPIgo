@@ -79,6 +79,7 @@ func TestCreateVerifyRoundTrip(t *testing.T) {
 	}
 
 	verified, err := Verify(context.Background(), VerifyRequest{
+		Algorithms:  allAlgorithms,
 		Proof:       proof,
 		Method:      "POST",
 		URL:         target,
@@ -107,7 +108,7 @@ func TestVerifyDetectsReplay(t *testing.T) {
 	}
 
 	replay := newMemoryReplayChecker()
-	req := VerifyRequest{Proof: proof, Method: "POST", URL: target, Now: now, MaxProofAge: time.Minute, Replay: replay}
+	req := VerifyRequest{Algorithms: allAlgorithms, Proof: proof, Method: "POST", URL: target, Now: now, MaxProofAge: time.Minute, Replay: replay}
 
 	if _, err := Verify(context.Background(), req); err != nil {
 		t.Fatalf("first Verify: %v", err)
@@ -125,7 +126,7 @@ func TestVerifyScopesReplayToTheProofKey(t *testing.T) {
 	target := mustURL(t, "https://as.example/token")
 	replay := newMemoryReplayChecker()
 	verify := func(proof string) (VerifiedProof, error) {
-		return Verify(context.Background(), VerifyRequest{Proof: proof, Method: "POST", URL: target, Now: now, MaxProofAge: time.Minute, Replay: replay})
+		return Verify(context.Background(), VerifyRequest{Algorithms: allAlgorithms, Proof: proof, Method: "POST", URL: target, Now: now, MaxProofAge: time.Minute, Replay: replay})
 	}
 	proof, err := CreateProof(ProofRequest{Signer: generateKey(t), Algorithm: fapi.ES256, Method: "POST", URL: target, Now: now})
 	if err != nil {
@@ -150,7 +151,8 @@ func TestVerifyRejectsMethodMismatch(t *testing.T) {
 	}
 
 	_, err = Verify(context.Background(), VerifyRequest{
-		Proof: proof, Method: "GET", URL: target, Now: now, MaxProofAge: time.Minute,
+		Algorithms: allAlgorithms,
+		Proof:      proof, Method: "GET", URL: target, Now: now, MaxProofAge: time.Minute,
 	})
 	if err == nil {
 		t.Fatalf("Verify(method mismatch) = nil error, want ErrMethodMismatch")
@@ -168,7 +170,8 @@ func TestVerifyRejectsURIMismatch(t *testing.T) {
 	}
 
 	_, err = Verify(context.Background(), VerifyRequest{
-		Proof: proof, Method: "POST", URL: mustURL(t, "https://as.example/other"), Now: now, MaxProofAge: time.Minute,
+		Algorithms: allAlgorithms,
+		Proof:      proof, Method: "POST", URL: mustURL(t, "https://as.example/other"), Now: now, MaxProofAge: time.Minute,
 	})
 	if err == nil {
 		t.Fatalf("Verify(uri mismatch) = nil error, want ErrURIMismatch")
@@ -193,7 +196,8 @@ func TestVerifyToleratesHTUQueryFragmentAndCase(t *testing.T) {
 	}
 
 	if _, err := Verify(context.Background(), VerifyRequest{
-		Proof: proof, Method: "POST", URL: mustURL(t, "https://as.example/token"), Now: now, MaxProofAge: time.Minute,
+		Algorithms: allAlgorithms,
+		Proof:      proof, Method: "POST", URL: mustURL(t, "https://as.example/token"), Now: now, MaxProofAge: time.Minute,
 		Replay: newMemoryReplayChecker(),
 	}); err != nil {
 		t.Fatalf("Verify(htu differs only in query/fragment/case) = %v, want nil", err)
@@ -225,7 +229,8 @@ func TestVerifyNormalizesHTUPath(t *testing.T) {
 			t.Fatalf("jose.Sign: %v", err)
 		}
 		_, err = Verify(context.Background(), VerifyRequest{
-			Proof: proof, Method: "POST", URL: mustURL(t, "https://as.example/api/token"), Now: now, MaxProofAge: time.Minute,
+			Algorithms: allAlgorithms,
+			Proof:      proof, Method: "POST", URL: mustURL(t, "https://as.example/api/token"), Now: now, MaxProofAge: time.Minute,
 			Replay: newMemoryReplayChecker(),
 		})
 		if (err == nil) != want {
@@ -244,7 +249,8 @@ func TestVerifyRejectsExpiredProof(t *testing.T) {
 	}
 
 	_, err = Verify(context.Background(), VerifyRequest{
-		Proof: proof, Method: "POST", URL: target, Now: now.Add(2 * time.Minute), MaxProofAge: time.Minute,
+		Algorithms: allAlgorithms,
+		Proof:      proof, Method: "POST", URL: target, Now: now.Add(2 * time.Minute), MaxProofAge: time.Minute,
 	})
 	if err == nil {
 		t.Fatalf("Verify(expired) = nil error, want ErrExpired")
@@ -263,7 +269,8 @@ func TestVerifyRejectsFutureDatedProof(t *testing.T) {
 	}
 
 	_, err = Verify(context.Background(), VerifyRequest{
-		Proof: proof, Method: "POST", URL: target, Now: now, MaxProofAge: time.Minute, MaxClockSkew: time.Second,
+		Algorithms: allAlgorithms,
+		Proof:      proof, Method: "POST", URL: target, Now: now, MaxProofAge: time.Minute, MaxClockSkew: time.Second,
 	})
 	if err == nil {
 		t.Fatalf("Verify(future-dated) = nil error, want ErrIssuedInFuture")
@@ -283,19 +290,22 @@ func TestVerifyAccessTokenHashBinding(t *testing.T) {
 	}
 
 	if _, err := Verify(context.Background(), VerifyRequest{
-		Proof: proof, Method: "GET", URL: target, Now: now, MaxProofAge: time.Minute, AccessToken: "at-value",
+		Algorithms: allAlgorithms,
+		Proof:      proof, Method: "GET", URL: target, Now: now, MaxProofAge: time.Minute, AccessToken: "at-value",
 	}); err != nil {
 		t.Fatalf("Verify(correct access token): %v", err)
 	}
 
 	if _, err := Verify(context.Background(), VerifyRequest{
-		Proof: proof, Method: "GET", URL: target, Now: now, MaxProofAge: time.Minute, AccessToken: "wrong-value",
+		Algorithms: allAlgorithms,
+		Proof:      proof, Method: "GET", URL: target, Now: now, MaxProofAge: time.Minute, AccessToken: "wrong-value",
 	}); err == nil {
 		t.Fatalf("Verify(wrong access token) = nil error, want ErrAccessTokenHashMismatch")
 	}
 
 	if _, err := Verify(context.Background(), VerifyRequest{
-		Proof: proof, Method: "GET", URL: target, Now: now, MaxProofAge: time.Minute,
+		Algorithms: allAlgorithms,
+		Proof:      proof, Method: "GET", URL: target, Now: now, MaxProofAge: time.Minute,
 	}); err == nil {
 		t.Fatalf("Verify(no access token, but proof has ath) = nil error, want error")
 	}
@@ -313,7 +323,8 @@ func TestVerifyRejectsUnexpectedAccessTokenHash(t *testing.T) {
 	}
 
 	_, err = Verify(context.Background(), VerifyRequest{
-		Proof: proof, Method: "POST", URL: target, Now: now, MaxProofAge: time.Minute, AccessToken: "unexpected",
+		Algorithms: allAlgorithms,
+		Proof:      proof, Method: "POST", URL: target, Now: now, MaxProofAge: time.Minute, AccessToken: "unexpected",
 	})
 	if err == nil {
 		t.Fatalf("Verify(access token supplied but proof has no ath) = nil error, want error")
@@ -333,13 +344,15 @@ func TestVerifyNonceBinding(t *testing.T) {
 	}
 
 	if _, err := Verify(context.Background(), VerifyRequest{
-		Proof: proof, Method: "POST", URL: target, Now: now, MaxProofAge: time.Minute, RequiredNonce: "server-nonce",
+		Algorithms: allAlgorithms,
+		Proof:      proof, Method: "POST", URL: target, Now: now, MaxProofAge: time.Minute, RequiredNonce: "server-nonce",
 	}); err != nil {
 		t.Fatalf("Verify(correct nonce): %v", err)
 	}
 
 	if _, err := Verify(context.Background(), VerifyRequest{
-		Proof: proof, Method: "POST", URL: target, Now: now, MaxProofAge: time.Minute, RequiredNonce: "different-nonce",
+		Algorithms: allAlgorithms,
+		Proof:      proof, Method: "POST", URL: target, Now: now, MaxProofAge: time.Minute, RequiredNonce: "different-nonce",
 	}); err == nil {
 		t.Fatalf("Verify(wrong nonce) = nil error, want ErrNonceMismatch")
 	}
@@ -362,7 +375,8 @@ func TestVerifyReturnsProofNonce(t *testing.T) {
 		t.Fatalf("CreateProof: %v", err)
 	}
 	verified, err := Verify(context.Background(), VerifyRequest{
-		Proof: withNonce, Method: "POST", URL: target, Now: now, MaxProofAge: time.Minute,
+		Algorithms: allAlgorithms,
+		Proof:      withNonce, Method: "POST", URL: target, Now: now, MaxProofAge: time.Minute,
 	})
 	if err != nil {
 		t.Fatalf("Verify(with nonce): %v", err)
@@ -376,7 +390,8 @@ func TestVerifyReturnsProofNonce(t *testing.T) {
 		t.Fatalf("CreateProof: %v", err)
 	}
 	verified, err = Verify(context.Background(), VerifyRequest{
-		Proof: withoutNonce, Method: "POST", URL: target, Now: now, MaxProofAge: time.Minute,
+		Algorithms: allAlgorithms,
+		Proof:      withoutNonce, Method: "POST", URL: target, Now: now, MaxProofAge: time.Minute,
 	})
 	if err != nil {
 		t.Fatalf("Verify(without nonce): %v", err)
@@ -395,7 +410,7 @@ func TestVerifyRequiresMaxProofAge(t *testing.T) {
 		t.Fatalf("CreateProof: %v", err)
 	}
 
-	_, err = Verify(context.Background(), VerifyRequest{Proof: proof, Method: "POST", URL: target, Now: now})
+	_, err = Verify(context.Background(), VerifyRequest{Algorithms: allAlgorithms, Proof: proof, Method: "POST", URL: target, Now: now})
 	if err == nil {
 		t.Fatalf("Verify with zero MaxProofAge = nil error, want error")
 	}
@@ -435,7 +450,7 @@ func TestVerifyRejectsInvalidRequest(t *testing.T) {
 		t.Fatalf("CreateProof: %v", err)
 	}
 	validReq := func() VerifyRequest {
-		return VerifyRequest{Proof: proof, Method: "POST", URL: target, Now: now, MaxProofAge: time.Minute}
+		return VerifyRequest{Algorithms: allAlgorithms, Proof: proof, Method: "POST", URL: target, Now: now, MaxProofAge: time.Minute}
 	}
 	cases := map[string]func(*VerifyRequest){
 		"empty method": func(r *VerifyRequest) { r.Method = "" },
@@ -468,7 +483,8 @@ func TestVerifyRejectsWrongJWSType(t *testing.T) {
 	}
 
 	_, err = Verify(context.Background(), VerifyRequest{
-		Proof: otherJWT, Method: "POST", URL: target, Now: now, MaxProofAge: time.Minute,
+		Algorithms: allAlgorithms,
+		Proof:      otherJWT, Method: "POST", URL: target, Now: now, MaxProofAge: time.Minute,
 	})
 	if !errors.Is(err, ErrWrongType) {
 		t.Fatalf("Verify(wrong typ) = %v, want ErrWrongType", err)
@@ -489,7 +505,8 @@ func TestVerifyRejectsMissingEmbeddedJWK(t *testing.T) {
 	}
 
 	_, err = Verify(context.Background(), VerifyRequest{
-		Proof: noJWKProof, Method: "POST", URL: target, Now: now, MaxProofAge: time.Minute,
+		Algorithms: allAlgorithms,
+		Proof:      noJWKProof, Method: "POST", URL: target, Now: now, MaxProofAge: time.Minute,
 	})
 	if !errors.Is(err, ErrMissingJWK) {
 		t.Fatalf("Verify(no embedded jwk) = %v, want ErrMissingJWK", err)
@@ -517,7 +534,8 @@ func TestParseClaimsRejectsMissingRequiredMembers(t *testing.T) {
 				t.Fatalf("jose.Sign: %v", err)
 			}
 			_, err = Verify(context.Background(), VerifyRequest{
-				Proof: proof, Method: "POST", URL: target, Now: now, MaxProofAge: time.Minute,
+				Algorithms: allAlgorithms,
+				Proof:      proof, Method: "POST", URL: target, Now: now, MaxProofAge: time.Minute,
 			})
 			if !errors.Is(err, ErrMalformedClaims) {
 				t.Fatalf("Verify(%s) = %v, want ErrMalformedClaims", name, err)
@@ -547,7 +565,8 @@ func TestParseClaimsAcceptsNbfAndExp(t *testing.T) {
 		t.Fatalf("jose.Sign: %v", err)
 	}
 	if _, err := Verify(context.Background(), VerifyRequest{
-		Proof: proof, Method: "POST", URL: target, Now: now, MaxProofAge: time.Minute,
+		Algorithms: allAlgorithms,
+		Proof:      proof, Method: "POST", URL: target, Now: now, MaxProofAge: time.Minute,
 		Replay: newMemoryReplayChecker(),
 	}); err != nil {
 		t.Fatalf("Verify(nbf and exp present) = %v, want nil", err)
@@ -574,7 +593,8 @@ func TestParseClaimsToleratesArbitraryUnrecognizedMember(t *testing.T) {
 		t.Fatalf("jose.Sign: %v", err)
 	}
 	if _, err := Verify(context.Background(), VerifyRequest{
-		Proof: proof, Method: "POST", URL: target, Now: now, MaxProofAge: time.Minute,
+		Algorithms: allAlgorithms,
+		Proof:      proof, Method: "POST", URL: target, Now: now, MaxProofAge: time.Minute,
 		Replay: newMemoryReplayChecker(),
 	}); err != nil {
 		t.Fatalf("Verify(unrecognized private claim) = %v, want nil", err)

@@ -3,7 +3,9 @@ package resource
 import (
 	"errors"
 	"net/http"
+	"strings"
 
+	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/internal/httperror"
 	"go.idfoundry.dev/fapigo/internal/resourceerr"
 )
@@ -60,6 +62,10 @@ type Error struct {
 	// dpopChallenge sends the error in a DPoP challenge: set by Verify
 	// for a request that used the DPoP scheme (RFC 9449 §7.2).
 	dpopChallenge bool
+	// dpopAlgs is the algs parameter of a DPoP challenge: the Verifier's,
+	// set by Verify and NewInsufficientScopeError, or defaultDPoPAlgs
+	// when empty.
+	dpopAlgs string
 }
 
 // wwwAuthenticate is the challenge header (RFC 6750 §3, RFC 9449 §7.1).
@@ -73,9 +79,24 @@ func noCredentials(reason string) *Error {
 	return &Error{httpStatus: 401, cause: errors.New(reason)}
 }
 
-// dpopAlgorithms is the algs parameter of a DPoP challenge (RFC 9449
-// §7.1): every algorithm the verifier accepts a DPoP proof signed with.
-const dpopAlgorithms = "ES256 PS256 EdDSA"
+// defaultDPoPProofAlgorithms is the set an empty
+// Config.DPoPProofAlgorithms stands for.
+var defaultDPoPProofAlgorithms = []fapi.SignatureAlgorithm{fapi.ES256, fapi.PS256, fapi.EdDSA}
+
+// defaultDPoPAlgs is defaultDPoPProofAlgorithms as a DPoP challenge's
+// algs parameter, for an Error no Verifier has set dpopAlgs on.
+var defaultDPoPAlgs = algsParameter(defaultDPoPProofAlgorithms)
+
+// algsParameter is the algs parameter of a DPoP challenge (RFC 9449
+// §7.1) for a verifier accepting a DPoP proof signed with any of algs:
+// their names, space-separated.
+func algsParameter(algs []fapi.SignatureAlgorithm) string {
+	names := make([]string, len(algs))
+	for i, a := range algs {
+		names[i] = a.String()
+	}
+	return strings.Join(names, " ")
+}
 
 func newError(code ErrorCode, httpStatus int, description string, cause error) *Error {
 	return &Error{code: code, httpStatus: httpStatus, description: description, cause: cause}
@@ -123,6 +144,7 @@ func NewError(code ErrorCode, httpStatus int, description string) *Error {
 func NewInsufficientScopeError(authz AuthorizationContext, description string) *Error {
 	e := NewError(ErrorInsufficientScope, http.StatusForbidden, description)
 	e.dpopChallenge = authz.usedDPoP
+	e.dpopAlgs = authz.dpopAlgs
 	e.nonce = authz.NextDPoPNonce
 	return e
 }
@@ -182,13 +204,17 @@ func (e *Error) Unwrap() error { return e.cause }
 // http.ResponseWriter header/status call, it has no effect once a
 // prior write has already sent the response's status line.
 func (e *Error) WriteJSON(w http.ResponseWriter) {
+	algs := e.dpopAlgs
+	if algs == "" {
+		algs = defaultDPoPAlgs
+	}
 	switch {
 	case e.code == "":
-		w.Header().Set(wwwAuthenticate, `Bearer, DPoP algs="`+dpopAlgorithms+`"`)
+		w.Header().Set(wwwAuthenticate, `Bearer, DPoP algs="`+algs+`"`)
 		w.WriteHeader(httperror.Status(e.httpStatus))
 		return
 	case e.dpopChallenge || e.code == ErrorUseDPoPNonce || e.code == ErrorInvalidDPoPProof:
-		w.Header().Set(wwwAuthenticate, `DPoP error="`+string(e.code)+`", algs="`+dpopAlgorithms+`"`)
+		w.Header().Set(wwwAuthenticate, `DPoP error="`+string(e.code)+`", algs="`+algs+`"`)
 	default:
 		w.Header().Set(wwwAuthenticate, `Bearer error="`+string(e.code)+`"`)
 	}

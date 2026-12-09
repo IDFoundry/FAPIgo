@@ -298,8 +298,10 @@ resource.AuthorizationContext.Issuer encoding,fallback,log
 resource.AuthorizationContext.Key encoding,fallback,log
 resource.AuthorizationContext.NextDPoPNonce encoding,fallback,log
 resource.AuthorizationContext.Scopes[0] encoding,fallback,log
+resource.AuthorizationContext.dpopAlgs fallback,log
 resource.Error.code fallback,log
 resource.Error.description fallback,log
+resource.Error.dpopAlgs fallback,log
 resource.Error.nonce fallback,log
 resource.ResolveAccessTokenRequest.Raw encoding,fallback
 resource.ResolvedAccessToken.Audience[0] encoding,fallback,log

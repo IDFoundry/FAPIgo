@@ -83,9 +83,9 @@ func TestMetadataSecurityProfile(t *testing.T) {
 	if !containsString(md.ResponseModesSupported, "query") {
 		t.Fatalf("ResponseModesSupported = %v, want to contain query", md.ResponseModesSupported)
 	}
-	// RFC 9449 §5.1: unconditional, unlike every other
-	// *SigningAlgValuesSupported field — see DPoPSigningAlgValuesSupported's
-	// own doc comment for why this isn't Config.Algorithms-driven.
+	// RFC 9449 §5.1: present even with Config.Algorithms.DPoPProof
+	// empty, which stands for these three (see
+	// TestMetadataListsDPoPProofAlgorithms).
 	if !containsString(md.DPoPSigningAlgValuesSupported, "ES256") ||
 		!containsString(md.DPoPSigningAlgValuesSupported, "PS256") ||
 		!containsString(md.DPoPSigningAlgValuesSupported, "EdDSA") {

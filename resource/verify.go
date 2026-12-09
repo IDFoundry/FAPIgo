@@ -210,6 +210,9 @@ type AuthorizationContext struct {
 	// usedDPoP records that the request presented its token with the
 	// DPoP scheme, so NewInsufficientScopeError can answer in kind.
 	usedDPoP bool
+	// dpopAlgs is the Verifier's DPoP challenge algs parameter, for
+	// NewInsufficientScopeError's challenge.
+	dpopAlgs string
 }
 
 // GrantID is the grant ID the authorization server's application named
@@ -302,16 +305,22 @@ func stringClaim(claims map[string]json.RawMessage, name string) string {
 // a challenge carrying no error information (see Error.WriteJSON).
 func (v *Verifier) Verify(ctx context.Context, req VerifyRequest) (AuthorizationContext, error) {
 	authz, usedDPoP, err := v.verify(ctx, req)
-	if err != nil && usedDPoP {
-		// RFC 9449 §7.2: the request used the DPoP scheme, so its error
-		// goes in a DPoP challenge. A copy: an AccessTokenResolver's own
-		// *Error isn't this method's to modify.
-		var e *Error
-		if errors.As(err, &e) {
-			c := *e
-			c.dpopChallenge = true
-			return AuthorizationContext{}, &c
-		}
+	if err == nil {
+		authz.dpopAlgs = v.dpopAlgs
+		return authz, nil
+	}
+	// RFC 9449 §7.2: a request that used the DPoP scheme gets its error
+	// in a DPoP challenge. Any challenge naming algs names this
+	// verifier's. A copy: an AccessTokenResolver's own *Error isn't
+	// this method's to modify. Not made when nothing changes, so a
+	// verifier on the default algorithms hands a non-DPoP request's
+	// error back as it was.
+	var e *Error
+	if errors.As(err, &e) && (usedDPoP || v.dpopAlgs != defaultDPoPAlgs) {
+		c := *e
+		c.dpopChallenge = c.dpopChallenge || usedDPoP
+		c.dpopAlgs = v.dpopAlgs
+		return AuthorizationContext{}, &c
 	}
 	return authz, err
 }
@@ -568,6 +577,7 @@ func (v *Verifier) resolveCredential(ctx context.Context, req VerifyRequest, tar
 		// made-up token must not be able to write to either store.
 		verifiedProof, err := dpop.Verify(ctx, dpop.VerifyRequest{
 			Proof:        dpopProof,
+			Algorithms:   v.dpopAlgorithms,
 			Method:       req.Method,
 			URL:          target,
 			AccessToken:  raw,

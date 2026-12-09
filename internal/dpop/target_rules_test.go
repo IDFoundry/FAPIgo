@@ -35,7 +35,8 @@ func signClaims(t *testing.T, htm, htu string, now time.Time) string {
 func verifyAt(t *testing.T, proof, method string, target *url.URL, now time.Time) error {
 	t.Helper()
 	_, err := Verify(context.Background(), VerifyRequest{
-		Proof: proof, Method: method, URL: target,
+		Algorithms: allAlgorithms,
+		Proof:      proof, Method: method, URL: target,
 		Now: now, MaxProofAge: time.Minute,
 	})
 	return err

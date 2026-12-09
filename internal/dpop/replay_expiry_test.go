@@ -32,7 +32,7 @@ func TestVerifyReplayRecordOutlastsHugeSkew(t *testing.T) {
 		t.Fatal(err)
 	}
 	replay := &recordingReplay{}
-	if _, err := Verify(context.Background(), VerifyRequest{Proof: proof, Method: "POST", URL: target, Now: now,
+	if _, err := Verify(context.Background(), VerifyRequest{Algorithms: allAlgorithms, Proof: proof, Method: "POST", URL: target, Now: now,
 		MaxProofAge: time.Minute, MaxClockSkew: math.MaxInt64 / 2, Replay: replay}); err != nil {
 		t.Fatalf("Verify: %v", err)
 	}

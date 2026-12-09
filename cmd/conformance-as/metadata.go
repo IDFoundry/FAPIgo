@@ -13,11 +13,7 @@ import (
 // wireMetadata is server.Metadata (itself directly JSON-marshalable,
 // using RFC 8414/OIDC Discovery's own field names) extended with the
 // fields server.Metadata doesn't produce: scopes_supported,
-// claims_supported, userinfo_endpoint, and
-// dpop_signing_alg_values_supported. DPoP proof verification
-// (internal/dpop) checks a proof's own JWS header algorithm against this
-// module's whole closed algorithm set, not a configured subset, so that
-// one is a fixed list, not sourced from Config.
+// claims_supported and userinfo_endpoint.
 type wireMetadata struct {
 	server.Metadata
 	// MTLSEndpointAliases, when set, shadows server.Metadata's own
@@ -27,11 +23,10 @@ type wireMetadata struct {
 	// when there's a userinfo alias to add (see buildMTLSUserinfoURL's
 	// own doc comment for why userinfo_endpoint can't just live on
 	// server.MTLSEndpoints itself).
-	MTLSEndpointAliases           *wireMTLSEndpointAliases `json:"mtls_endpoint_aliases,omitempty"`
-	ScopesSupported               []string                 `json:"scopes_supported,omitempty"`
-	ClaimsSupported               []string                 `json:"claims_supported,omitempty"`
-	UserinfoEndpoint              string                   `json:"userinfo_endpoint,omitempty"`
-	DPoPSigningAlgValuesSupported []string                 `json:"dpop_signing_alg_values_supported,omitempty"`
+	MTLSEndpointAliases *wireMTLSEndpointAliases `json:"mtls_endpoint_aliases,omitempty"`
+	ScopesSupported     []string                 `json:"scopes_supported,omitempty"`
+	ClaimsSupported     []string                 `json:"claims_supported,omitempty"`
+	UserinfoEndpoint    string                   `json:"userinfo_endpoint,omitempty"`
 }
 
 // wireMTLSEndpointAliases is server.MTLSEndpoints's own advertised
@@ -53,14 +48,6 @@ var claimsSupported = append(
 	identityClaimNames...,
 )
 
-// dpopSigningAlgValuesSupported names every algorithm
-// fapi.SignatureAlgorithm's own closed set supports —
-// server.RecommendedAlgorithmSet's own doc comment states it returns
-// exactly that ("every algorithm this module implements"), so this
-// can't silently drift from internal/dpop's own accepted set even as
-// that set grows.
-var dpopSigningAlgValuesSupported = server.RecommendedAlgorithmSet().Strings()
-
 func metadataHandler(srv *server.Server, advertisedScopes []string, userinfoURL *url.URL, mtlsUserinfoURL *fapi.URL) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		doc := buildWireMetadata(srv, r.Context(), advertisedScopes, userinfoURL, mtlsUserinfoURL)
@@ -77,11 +64,10 @@ func metadataHandler(srv *server.Server, advertisedScopes []string, userinfoURL 
 func buildWireMetadata(srv *server.Server, ctx context.Context, advertisedScopes []string, userinfoURL *url.URL, mtlsUserinfoURL *fapi.URL) wireMetadata {
 	md := srv.Metadata(ctx)
 	doc := wireMetadata{
-		Metadata:                      md,
-		ScopesSupported:               advertisedScopes,
-		ClaimsSupported:               claimsSupported,
-		UserinfoEndpoint:              userinfoURL.String(),
-		DPoPSigningAlgValuesSupported: dpopSigningAlgValuesSupported,
+		Metadata:         md,
+		ScopesSupported:  advertisedScopes,
+		ClaimsSupported:  claimsSupported,
+		UserinfoEndpoint: userinfoURL.String(),
 	}
 	if md.MTLSEndpointAliases != nil && mtlsUserinfoURL != nil {
 		doc.MTLSEndpointAliases = &wireMTLSEndpointAliases{

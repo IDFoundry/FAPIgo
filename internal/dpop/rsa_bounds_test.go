@@ -51,7 +51,8 @@ func TestVerifyRefusesExpensiveRSAProofKeyBeforeVerifying(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			replay := newMemoryReplayChecker()
 			_, err := Verify(context.Background(), VerifyRequest{
-				Proof: expensiveRSAProof(c.bits, c.e, now, canonical.URI(target)), Method: "POST", URL: target,
+				Algorithms: allAlgorithms,
+				Proof:      expensiveRSAProof(c.bits, c.e, now, canonical.URI(target)), Method: "POST", URL: target,
 				Now: now, MaxProofAge: time.Minute, Replay: replay,
 			})
 			if !errors.Is(err, c.want) || errors.Is(err, jose.ErrInvalidSignature) {
@@ -71,7 +72,8 @@ func TestVerifyStillChecksSignatureOfAllowedRSAProofKey(t *testing.T) {
 	now := time.Now()
 	target := mustURL(t, "https://as.example/token")
 	_, err := Verify(context.Background(), VerifyRequest{
-		Proof: expensiveRSAProof(4096, 65537, now, canonical.URI(target)), Method: "POST", URL: target,
+		Algorithms: allAlgorithms,
+		Proof:      expensiveRSAProof(4096, 65537, now, canonical.URI(target)), Method: "POST", URL: target,
 		Now: now, MaxProofAge: time.Minute,
 	})
 	if !errors.Is(err, jose.ErrInvalidSignature) {

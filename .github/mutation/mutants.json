@@ -7769,5 +7769,77 @@
     ],
     "run": "^TestTokenEventsRecordTheirKeys$",
     "why": "AuthenticateAttestedClient's event records the PoP's algorithm"
+  },
+  {
+    "id": "sqlstore-write-id-token-signing-algorithm",
+    "file": "sqlstore/clientconfig.go",
+    "old": "IDTokenSigningAlgorithm:                   wire(cfg.IDTokenSigningAlgorithm),",
+    "new": "IDTokenSigningAlgorithm:                   \"\",",
+    "module": "sqlstore",
+    "packages": [
+      "."
+    ],
+    "run": "^(TestClientConfigRoundTrips|TestClientConfigCarriesEveryField)$",
+    "why": "a stored client keeps its IDTokenSigningAlgorithm"
+  },
+  {
+    "id": "sqlstore-write-authorization-response-signing-algorithm",
+    "file": "sqlstore/clientconfig.go",
+    "old": "AuthorizationResponseSigningAlgorithm:     wire(cfg.AuthorizationResponseSigningAlgorithm),",
+    "new": "AuthorizationResponseSigningAlgorithm:     \"\",",
+    "module": "sqlstore",
+    "packages": [
+      "."
+    ],
+    "run": "^(TestClientConfigRoundTrips|TestClientConfigCarriesEveryField)$",
+    "why": "a stored client keeps its AuthorizationResponseSigningAlgorithm"
+  },
+  {
+    "id": "sqlstore-write-userinfo-signing-algorithm",
+    "file": "sqlstore/clientconfig.go",
+    "old": "UserInfoSigningAlgorithm:                  wire(cfg.UserInfoSigningAlgorithm),",
+    "new": "UserInfoSigningAlgorithm:                  \"\",",
+    "module": "sqlstore",
+    "packages": [
+      "."
+    ],
+    "run": "^(TestClientConfigRoundTrips|TestClientConfigCarriesEveryField)$",
+    "why": "a stored client keeps its UserInfoSigningAlgorithm"
+  },
+  {
+    "id": "sqlstore-read-id-token-signing-algorithm",
+    "file": "sqlstore/clientconfig.go",
+    "old": "IDTokenSigningAlgorithm:                   one(p, \"id_token_signing_algorithm\", doc.IDTokenSigningAlgorithm, fapi.ParseSignatureAlgorithm),",
+    "new": "IDTokenSigningAlgorithm:                   one(p, \"id_token_signing_algorithm\", \"\", fapi.ParseSignatureAlgorithm),",
+    "module": "sqlstore",
+    "packages": [
+      "."
+    ],
+    "run": "^(TestClientConfigRoundTrips|TestClientConfigCarriesEveryField)$",
+    "why": "a client's stored id_token_signing_algorithm is read back"
+  },
+  {
+    "id": "sqlstore-read-authorization-response-signing-algorithm",
+    "file": "sqlstore/clientconfig.go",
+    "old": "AuthorizationResponseSigningAlgorithm:     one(p, \"authorization_response_signing_algorithm\", doc.AuthorizationResponseSigningAlgorithm, fapi.ParseSignatureAlgorithm),",
+    "new": "AuthorizationResponseSigningAlgorithm:     one(p, \"authorization_response_signing_algorithm\", \"\", fapi.ParseSignatureAlgorithm),",
+    "module": "sqlstore",
+    "packages": [
+      "."
+    ],
+    "run": "^(TestClientConfigRoundTrips|TestClientConfigCarriesEveryField)$",
+    "why": "a client's stored authorization_response_signing_algorithm is read back"
+  },
+  {
+    "id": "sqlstore-read-userinfo-signing-algorithm",
+    "file": "sqlstore/clientconfig.go",
+    "old": "UserInfoSigningAlgorithm:                  one(p, \"userinfo_signing_algorithm\", doc.UserInfoSigningAlgorithm, fapi.ParseSignatureAlgorithm),",
+    "new": "UserInfoSigningAlgorithm:                  one(p, \"userinfo_signing_algorithm\", \"\", fapi.ParseSignatureAlgorithm),",
+    "module": "sqlstore",
+    "packages": [
+      "."
+    ],
+    "run": "^(TestClientConfigRoundTrips|TestClientConfigCarriesEveryField)$",
+    "why": "a client's stored userinfo_signing_algorithm is read back"
   }
 ]

@@ -41,6 +41,9 @@ func fullClientConfig(t *testing.T) storage.RegisteredClientConfig {
 		IDTokenEncryptionContentEncryption:        fapi.A256GCM,
 		UserInfoEncryptionKeyManagement:           fapi.ECDHESA256KW,
 		UserInfoEncryptionContentEncryption:       fapi.A256CBCHS512,
+		IDTokenSigningAlgorithm:                   fapi.PS256,
+		AuthorizationResponseSigningAlgorithm:     fapi.EdDSA,
+		UserInfoSigningAlgorithm:                  fapi.ES256,
 		BackchannelAuthenticationRequestAlgorithm: fapi.PS256,
 		BackchannelTokenDeliveryMode:              storage.BackchannelTokenDeliveryModePing,
 		BackchannelClientNotificationEndpoint:     mustURL(t, "https://rp.example/ciba"),
@@ -89,6 +92,46 @@ func TestClientConfigRoundTrips(t *testing.T) {
 			t.Fatalf("ResolveClient = %+v, want %+v", c, want)
 		}
 	})
+}
+
+// Every storage.RegisteredClientConfig field, all set at once, survives
+// MarshalClientConfig and ParseClientConfig: a field added to
+// RegisteredClientConfig that the document doesn't carry fails here,
+// rather than being dropped from every stored client. The combination
+// is one NewRegisteredClient would refuse (several certificate
+// identities, say), which the document has no business refusing. Only
+// AutomaticFederationRegistration is left out: MarshalClientConfig
+// refuses it.
+func TestClientConfigCarriesEveryField(t *testing.T) {
+	cfg := fullClientConfig(t)
+	cfg.ApplicationType = storage.ApplicationTypeNative
+	cfg.ClientAuthMethod = storage.ClientAuthMethodTLSClientAuth
+	cfg.ClientAssertionAlgorithm = fapi.ES256
+	cfg.CertificateKeyThumbprints = []string{"spki-1"}
+	cfg.ExpectedSubjectDN = "CN=rp.example"
+	cfg.ExpectedSANDNS = "rp.example"
+	cfg.ExpectedSANURI = "https://rp.example/"
+	cfg.ExpectedSANIP = "192.0.2.10"
+	cfg.ExpectedSANEmail = "rp@rp.example"
+	cfg.ExpectedAttesterIssuer = "https://attester.example"
+	cfg.ClientAttestationAlgorithm = fapi.ES256
+	v := reflect.ValueOf(cfg)
+	for i := range v.NumField() {
+		if name := v.Type().Field(i).Name; name != "AutomaticFederationRegistration" && v.Field(i).IsZero() {
+			t.Errorf("RegisteredClientConfig.%s is zero: set it here, so the round trip covers it", name)
+		}
+	}
+	data, err := sqlstore.MarshalClientConfig(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := sqlstore.ParseClientConfig(cfg.ID, data)
+	if err != nil {
+		t.Fatalf("ParseClientConfig(%s): %v", data, err)
+	}
+	if !reflect.DeepEqual(got, cfg) {
+		t.Fatalf("round trip:\n got %+v\nwant %+v", got, cfg)
+	}
 }
 
 // A minimal client is a short document, its zero-valued fields

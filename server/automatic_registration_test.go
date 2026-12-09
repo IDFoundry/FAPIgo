@@ -214,6 +214,9 @@ func TestNewRejectsInvalidAutomaticRegistrationConfig(t *testing.T) {
 		"zero max path length":     func(c *server.Config, d *server.Dependencies) { c.AutomaticRegistration.MaxPathLength = 0 },
 		"zero max authority hints": func(c *server.Config, d *server.Dependencies) { c.AutomaticRegistration.MaxAuthorityHints = 0 },
 		"nil federation http":      func(c *server.Config, d *server.Dependencies) { d.FederationHTTP = nil },
+		"invalid federation algorithm": func(c *server.Config, d *server.Dependencies) {
+			c.AutomaticRegistration.FederationAlgorithms = server.AlgorithmSet{fapi.SignatureAlgorithm(200)}
+		},
 		// Confinement without resource indicators would be silently
 		// lifted: every token addressed to the issuer.
 		"allowed resources without resource indicators": func(c *server.Config, d *server.Dependencies) {

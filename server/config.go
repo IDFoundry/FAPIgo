@@ -164,6 +164,16 @@ type AlgorithmPolicy struct {
 	// it. Required (and validated) only when
 	// Config.AttestationBasedClientAuthentication is true.
 	ClientAttestationPoP AlgorithmSet
+
+	// DPoPProof is the set of algorithms a DPoP proof (RFC 9449 §4.2)
+	// may be signed with, at every endpoint that accepts one. A proof
+	// under any other algorithm is refused with invalid_dpop_proof before
+	// its signature is checked, and Metadata's
+	// DPoPSigningAlgValuesSupported lists this set. Empty (the default)
+	// means ES256, PS256 and EdDSA, the set every server accepted before
+	// this field existed. That default stays fixed when this module adds
+	// an algorithm: a new one is accepted only once it's listed here.
+	DPoPProof AlgorithmSet
 }
 
 // Endpoints are this server's own endpoint URLs: the expected
@@ -790,6 +800,12 @@ type AutomaticRegistrationConfig struct {
 	MaxAuthorityHints    int
 	MaxStatementLifetime time.Duration
 	MaxClockSkew         time.Duration
+
+	// FederationAlgorithms is federation.Config.Algorithms for the Trust
+	// Chains this server resolves: the algorithms an Entity Statement, a
+	// Trust Mark or another signed federation JWT may use. Empty (the
+	// default) means ES256, PS256 and EdDSA.
+	FederationAlgorithms AlgorithmSet
 
 	// MaxCacheAge bounds how long a resolved client's Trust Chain is
 	// reused before it is resolved again — see

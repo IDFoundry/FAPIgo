@@ -42,7 +42,8 @@ func verifyHTUAt(t *testing.T, htu, target string) error {
 		t.Fatal(err)
 	}
 	_, err = Verify(context.Background(), VerifyRequest{
-		Proof: proof, Method: "GET", URL: mustURL(t, target), Now: now, MaxProofAge: time.Minute,
+		Algorithms: allAlgorithms,
+		Proof:      proof, Method: "GET", URL: mustURL(t, target), Now: now, MaxProofAge: time.Minute,
 	})
 	return err
 }

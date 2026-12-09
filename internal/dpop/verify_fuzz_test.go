@@ -69,7 +69,8 @@ func FuzzVerifyDPoPProof(f *testing.F) {
 
 	f.Fuzz(func(t *testing.T, proof string) {
 		_, _ = Verify(context.Background(), VerifyRequest{
-			Proof: proof, Method: "POST", URL: reqURL,
+			Algorithms: allAlgorithms,
+			Proof:      proof, Method: "POST", URL: reqURL,
 			AccessToken: accessToken, RequiredNonce: nonce,
 			Now: now, MaxProofAge: time.Hour,
 		})

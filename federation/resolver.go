@@ -130,6 +130,16 @@ type Config struct {
 	TrustAnchors []TrustAnchor
 
 	Limits Limits
+
+	// Algorithms is every algorithm a signed federation JWT may use:
+	// an Entity Statement, a Trust Mark or Trust Mark delegation, and a
+	// historical keys, resolve or Trust Mark status response. One signed
+	// with any other algorithm is refused before its signature is
+	// checked, on every candidate Trust Chain. Empty (the default) means
+	// ES256, PS256 and EdDSA, the set every Resolver accepted before this
+	// field existed. That default stays fixed when this module adds an
+	// algorithm: a new one is accepted only once it's listed here.
+	Algorithms []fapi.SignatureAlgorithm
 }
 
 // Dependencies are this Resolver's injected collaborators. NewResolver
@@ -173,7 +183,14 @@ type Resolver struct {
 	cfg              Config
 	deps             Dependencies
 	trustAnchorsByID map[string]TrustAnchor
+
+	// algorithms is Config.Algorithms, or defaultAlgorithms when that's
+	// empty.
+	algorithms []fapi.SignatureAlgorithm
 }
+
+// defaultAlgorithms is the set an empty Config.Algorithms stands for.
+var defaultAlgorithms = []fapi.SignatureAlgorithm{fapi.ES256, fapi.PS256, fapi.EdDSA}
 
 // NewResolver validates cfg and deps and returns a Resolver.
 //
@@ -220,7 +237,16 @@ func NewResolver(cfg Config, deps Dependencies) (*Resolver, error) {
 	if deps.Clock == nil {
 		return nil, fmt.Errorf("federation: dependencies: clock is required")
 	}
-	return &Resolver{cfg: cfg, deps: deps, trustAnchorsByID: byID}, nil
+	algorithms := defaultAlgorithms
+	if len(cfg.Algorithms) > 0 {
+		for _, a := range cfg.Algorithms {
+			if !a.IsValid() {
+				return nil, fmt.Errorf("federation: config: algorithms contains an invalid algorithm")
+			}
+		}
+		algorithms = cfg.Algorithms
+	}
+	return &Resolver{cfg: cfg, deps: deps, trustAnchorsByID: byID, algorithms: algorithms}, nil
 }
 
 // clone returns c with a copy of TrustAnchors, and of each anchor's
@@ -230,6 +256,7 @@ func (c Config) clone() Config {
 	for i := range c.TrustAnchors {
 		c.TrustAnchors[i].JWKS = slices.Clone(c.TrustAnchors[i].JWKS)
 	}
+	c.Algorithms = slices.Clone(c.Algorithms)
 	return c
 }
 
@@ -1039,6 +1066,9 @@ func (r *Resolver) verifySelfSigned(stmt intfed.Statement, entityID string, now 
 // stmt's own algorithm (and kid, if the header carries one) and tries
 // Verify against each until one succeeds.
 func (r *Resolver) verifyAgainstJWKS(stmt intfed.Statement, jwksRaw json.RawMessage, expectedIssuer, expectedSubject string, algorithm fapi.SignatureAlgorithm, now time.Time) (intfed.Claims, error) {
+	if err := checkAlgorithm(r.algorithms, algorithm); err != nil {
+		return intfed.Claims{}, err
+	}
 	candidates, skipped, err := jose.ParseJWKSetWithSkips(jwksRaw)
 	if err != nil {
 		return intfed.Claims{}, fmt.Errorf("parse jwks: %w", err)

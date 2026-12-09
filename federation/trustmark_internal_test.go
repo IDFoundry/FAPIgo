@@ -85,8 +85,9 @@ func (c fixedTestClock) Now() time.Time { return c.now }
 
 func testResolver() *Resolver {
 	return &Resolver{
-		cfg:  Config{Limits: Limits{MaxClockSkew: 5 * time.Second}},
-		deps: Dependencies{Clock: fixedTestClock{now: time.Now()}},
+		cfg:        Config{Limits: Limits{MaxClockSkew: 5 * time.Second}},
+		deps:       Dependencies{Clock: fixedTestClock{now: time.Now()}},
+		algorithms: defaultAlgorithms,
 	}
 }
 

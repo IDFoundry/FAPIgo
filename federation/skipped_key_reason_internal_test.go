@@ -37,11 +37,11 @@ func shortCoordinateJWKS(t *testing.T) json.RawMessage {
 func TestNoCandidateKeySaysWhyTheEntryWasSkipped(t *testing.T) {
 	jwks := shortCoordinateJWKS(t)
 	verify := func(crypto.PublicKey) (struct{}, error) { return struct{}{}, nil }
-	_, err := verifyAgainstCandidateKeys(jwks, "k", fapi.ES256, verify)
+	_, err := verifyAgainstCandidateKeys(defaultAlgorithms, jwks, "k", fapi.ES256, verify)
 	if err == nil || !strings.Contains(err.Error(), `entry with kid "k" was skipped`) || !strings.Contains(err.Error(), "octets") {
 		t.Fatalf("verifyAgainstCandidateKeys = %v, want the skipped entry's reason", err)
 	}
-	_, err = verifyAgainstCandidateKeys(jwks, "other", fapi.ES256, verify)
+	_, err = verifyAgainstCandidateKeys(defaultAlgorithms, jwks, "other", fapi.ES256, verify)
 	if err == nil || strings.Contains(err.Error(), "skipped") {
 		t.Fatalf("verifyAgainstCandidateKeys(another kid) = %v, want no note about the skipped entry", err)
 	}

@@ -104,6 +104,7 @@ func (s *Server) verifyEndpointDPoP(ctx context.Context, req dpop.VerifyRequest,
 		return dpop.VerifiedProof{}, targetErr
 	}
 	req.URL = &target
+	req.Algorithms = s.dpopProofAlgorithms()
 	verified, err := dpop.Verify(ctx, req)
 	if err != nil {
 		return dpop.VerifiedProof{}, storeFailure(ctx, err, "failed to check DPoP proof replay", newError(ErrorInvalidDPoPProof, 400, "DPoP proof verification failed", unroutedMismatch(err, primary, alias, route)))
@@ -150,4 +151,19 @@ func unroutedMismatch(err error, primary, alias fapi.URL, route EndpointRoute) e
 		return err
 	}
 	return fmt.Errorf("%w (the request had no endpoint route, so the proof was checked against %s; if it was received at the mTLS alias %s, set its route with %s)", err, primary.String(), alias.String(), endpointRouteSetters)
+}
+
+// defaultDPoPProofAlgorithms is the set an empty
+// AlgorithmPolicy.DPoPProof stands for.
+var defaultDPoPProofAlgorithms = AlgorithmSet{fapi.ES256, fapi.PS256, fapi.EdDSA}
+
+// dpopProofAlgorithms is every algorithm this server accepts a DPoP
+// proof signed with: AlgorithmPolicy.DPoPProof, or
+// defaultDPoPProofAlgorithms when that's empty. Callers mustn't modify
+// it.
+func (s *Server) dpopProofAlgorithms() AlgorithmSet {
+	if len(s.cfg.Algorithms.DPoPProof) == 0 {
+		return defaultDPoPProofAlgorithms
+	}
+	return s.cfg.Algorithms.DPoPProof
 }

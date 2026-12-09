@@ -2,6 +2,7 @@ package resource
 
 import (
 	"fmt"
+	"slices"
 
 	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/internal/depcheck"
@@ -15,6 +16,12 @@ type Verifier struct {
 	cfg          Config
 	deps         Dependencies
 	resourceURLs []resourceURL
+
+	// dpopAlgorithms is Config.DPoPProofAlgorithms, or
+	// defaultDPoPProofAlgorithms when that's empty; dpopAlgs is the same
+	// set as a DPoP challenge's algs parameter.
+	dpopAlgorithms []fapi.SignatureAlgorithm
+	dpopAlgs       string
 
 	// nonces holds the DPoP nonce this Verifier currently hands out,
 	// when deps.Nonces is set.
@@ -48,7 +55,12 @@ func NewVerifier(cfg Config, deps Dependencies) (*Verifier, error) {
 		return nil, err
 	}
 	cfg.ResourceURLs = append([]fapi.URL(nil), cfg.ResourceURLs...)
-	return &Verifier{cfg: cfg, deps: deps, resourceURLs: resourceURLs}, nil
+	cfg.DPoPProofAlgorithms = slices.Clone(cfg.DPoPProofAlgorithms)
+	dpopAlgorithms := defaultDPoPProofAlgorithms
+	if len(cfg.DPoPProofAlgorithms) > 0 {
+		dpopAlgorithms = cfg.DPoPProofAlgorithms
+	}
+	return &Verifier{cfg: cfg, deps: deps, resourceURLs: resourceURLs, dpopAlgorithms: dpopAlgorithms, dpopAlgs: algsParameter(dpopAlgorithms)}, nil
 }
 
 func validateConfig(cfg Config, deps Dependencies) error {
@@ -57,6 +69,11 @@ func validateConfig(cfg Config, deps Dependencies) error {
 	}
 	if cfg.Limits.MaxClockSkew < 0 {
 		return fmt.Errorf("resource: config: limits.max_clock_skew must not be negative")
+	}
+	for _, a := range cfg.DPoPProofAlgorithms {
+		if !a.IsValid() {
+			return fmt.Errorf("resource: config: dpop_proof_algorithms contains an invalid algorithm")
+		}
 	}
 	if dpopnonce.Active[NoDPoPNonces](deps.Nonces) != nil && cfg.Limits.DPoPNonceLifetime <= 0 {
 		return fmt.Errorf("resource: config: limits.dpop_nonce_lifetime must be positive when dependencies.nonces is set")

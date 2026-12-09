@@ -6,13 +6,10 @@ import (
 	"testing"
 )
 
-// TestMetadataAdvertisesEdDSAForDPoP guards against exactly the mistake
-// Phase 3 of EdDSA support fixed: dpopSigningAlgValuesSupported is a
-// fixed list (see wireMetadata's own doc comment for why — DPoP proof
-// verification checks against this module's whole closed algorithm
-// set, not a configured subset), so adding a new SignatureAlgorithm
-// without updating this list would silently under-advertise what the
-// server actually accepts.
+// TestMetadataAdvertisesEdDSAForDPoP: the discovery document this AS
+// serves lists every algorithm its server accepts a DPoP proof signed
+// with (server.AlgorithmPolicy.DPoPProof, empty here, so ES256, PS256
+// and EdDSA), EdDSA included.
 func TestMetadataAdvertisesEdDSAForDPoP(t *testing.T) {
 	h := newSmokeHarness(t, AccessTokenFormatJWT)
 	metadataURL := strings.TrimSuffix(h.authorize, "/authorize") + "/.well-known/openid-configuration"

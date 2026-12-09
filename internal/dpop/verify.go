@@ -5,8 +5,10 @@ import (
 	"crypto/subtle"
 	"fmt"
 	"net/url"
+	"slices"
 	"time"
 
+	"go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/internal/canonical"
 	"go.idfoundry.dev/fapigo/internal/jose"
 	"go.idfoundry.dev/fapigo/internal/timeutil"
@@ -28,6 +30,11 @@ type ReplayChecker interface {
 type VerifyRequest struct {
 	// Proof is the compact JWS presented in the DPoP header.
 	Proof string
+
+	// Algorithms is every algorithm the proof may be signed with. A
+	// proof whose "alg" isn't one of them is refused before its
+	// signature is checked. Required — there is no implicit default.
+	Algorithms []fapi.SignatureAlgorithm
 
 	// Method and URL are the HTTP method and target URI of the request
 	// the proof was presented with. The proof's "htm" must equal Method
@@ -109,6 +116,9 @@ func Verify(ctx context.Context, req VerifyRequest) (VerifiedProof, error) {
 	if req.MaxProofAge <= 0 {
 		return VerifiedProof{}, fmt.Errorf("dpop: MaxProofAge must be positive")
 	}
+	if len(req.Algorithms) == 0 {
+		return VerifiedProof{}, fmt.Errorf("dpop: Algorithms must not be empty")
+	}
 
 	compact, err := jose.ParseCompact(req.Proof)
 	if err != nil {
@@ -119,6 +129,9 @@ func Verify(ctx context.Context, req VerifyRequest) (VerifiedProof, error) {
 	}
 	if compact.Header.JWK == nil {
 		return VerifiedProof{}, ErrMissingJWK
+	}
+	if !slices.Contains(req.Algorithms, compact.Header.Algorithm) {
+		return VerifiedProof{}, fmt.Errorf("%w: %s", ErrAlgorithmNotAllowed, compact.Header.Algorithm)
 	}
 	if err := compact.Verify(compact.Header.JWK.PublicKey(), compact.Header.Algorithm); err != nil {
 		return VerifiedProof{}, fmt.Errorf("dpop: %w", err)

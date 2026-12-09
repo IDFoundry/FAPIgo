@@ -79,7 +79,7 @@ func (r *Resolver) FetchHistoricalKeys(ctx context.Context, endpoint, entityID s
 	}
 
 	now := r.deps.Clock.Now()
-	claims, err := verifyAgainstCandidateKeys(issuer.JWKS, resp.KeyID(), resp.Algorithm(), func(pub crypto.PublicKey) (HistoricalKeysClaims, error) {
+	claims, err := verifyAgainstCandidateKeys(r.algorithms, issuer.JWKS, resp.KeyID(), resp.Algorithm(), func(pub crypto.PublicKey) (HistoricalKeysClaims, error) {
 		return resp.Verify(pub, intfed.HistoricalKeysVerifyPolicy{
 			ExpectedIssuer: entityID, Algorithm: resp.Algorithm(), Now: now, MaxClockSkew: r.cfg.Limits.MaxClockSkew,
 		})

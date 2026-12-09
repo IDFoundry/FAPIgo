@@ -9,6 +9,10 @@ var (
 	// ErrMissingJWK indicates the proof's header had no embedded "jwk".
 	ErrMissingJWK = errors.New("dpop: header is missing jwk")
 
+	// ErrAlgorithmNotAllowed indicates the proof's "alg" isn't in
+	// VerifyRequest.Algorithms.
+	ErrAlgorithmNotAllowed = errors.New("dpop: alg is not one this verifier accepts")
+
 	// ErrMethodMismatch indicates the proof's "htm" claim did not match
 	// the HTTP method of the request it was presented with.
 	ErrMethodMismatch = errors.New("dpop: htm does not match request method")

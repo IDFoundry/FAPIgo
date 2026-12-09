@@ -47,7 +47,7 @@ func TestVerifyDetectsReplayUnderARespelledRSAKey(t *testing.T) {
 	target := mustURL(t, "https://as.example/token")
 	replay := newMemoryReplayChecker()
 	verify := func(proof string) (VerifiedProof, error) {
-		return Verify(context.Background(), VerifyRequest{Proof: proof, Method: "POST", URL: target, Now: now, MaxProofAge: time.Minute, Replay: replay})
+		return Verify(context.Background(), VerifyRequest{Algorithms: allAlgorithms, Proof: proof, Method: "POST", URL: target, Now: now, MaxProofAge: time.Minute, Replay: replay})
 	}
 	enc := base64.RawURLEncoding.EncodeToString
 	n := key.N.Bytes()

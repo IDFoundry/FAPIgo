@@ -98,7 +98,7 @@ func (j *Jar) Set(w http.ResponseWriter, value any, expiresAt, now time.Time) er
 	plaintext, _ := json.Marshal(envelope{ExpiresAt: expiresAt.Unix(), Value: encoded})
 	k := j.keys[0]
 	box := append([]byte{version}, k.id[:]...)
-	box = k.aead.Seal(box, nil, plaintext, j.additionalData())
+	box = k.aead.Seal(box, nil, plaintext, j.additionalData()) //nolint:gosec // G407: NewGCMWithRandomNonce's Seal takes a nil nonce and draws a random one
 	sealed := base64.RawURLEncoding.EncodeToString(box)
 	if len(sealed) > MaxValueBytes {
 		return ErrTooLarge

@@ -313,7 +313,7 @@ func sealGCM(cek, plaintext, aad []byte) (iv, ciphertext, tag []byte, err error)
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	sealed := gcm.Seal(nil, nil, plaintext, aad)
+	sealed := gcm.Seal(nil, nil, plaintext, aad) //nolint:gosec // G407: NewGCMWithRandomNonce's Seal takes a nil nonce and draws a random one
 	end := len(sealed) - gcmTagSize
 	return sealed[:gcmNonceSize], sealed[gcmNonceSize:end], sealed[end:], nil
 }

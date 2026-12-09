@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.16.0](https://gitlab.com/idfoundry/fapigo/-/compare/sqlstore/v0.15.1...sqlstore/v0.16.0) (2026-12-09)
+
+
+### ⚠ BREAKING CHANGES
+
+* **sqlstore:** require Go 1.27.5
+* **sqlstore:** require FAPIgo v0.92.0, whose own breaking changes UPGRADING.md describes
+
+
+### Features
+
+* **sqlstore:** persist each client's response signing algorithms ([1a73bb7](https://gitlab.com/idfoundry/fapigo/-/commit/1a73bb7d671030efd6d0c6bf94da9a687d15ae94))
+
 ## [0.15.1](https://gitlab.com/idfoundry/fapigo/-/compare/sqlstore/v0.15.0...sqlstore/v0.15.1) (2026-12-06)
 
 

@@ -105,7 +105,7 @@ stages: [check, test, report, release, badges]
         x86_64)  arch=x86_64  sum=061642059fa7f2ed9b2f04a327a951cff4249585cf04b2661c2a6539197c9962 ;;
         *) echo "no docker CLI pinned for $(uname -m)"; exit 1 ;;
       esac
-      curl -fsSLo /tmp/docker.tgz "https://download.docker.com/linux/static/stable/$arch/docker-$DOCKER_CLI_VERSION.tgz"
+      curl --proto '=https' --proto-redir '=https' -fsSLo /tmp/docker.tgz "https://download.docker.com/linux/static/stable/$arch/docker-$DOCKER_CLI_VERSION.tgz"
       echo "$sum  /tmp/docker.tgz" | sha256sum -c -
       tar -xzf /tmp/docker.tgz -C /usr/local/bin --strip-components=1 docker/docker
       docker version --format 'docker client {{.Client.Version}}, server {{.Server.Version}}'
@@ -362,7 +362,7 @@ codecov:
     CODECOV_CLI_SHA256: 8e1bfb71661378530f6ea21e82b414095899e565cbb4cf555c613064be17b973
   script:
     - if [ -z "${CODECOV_TOKEN:-}" ]; then echo "CODECOV_TOKEN is unset, skipping the upload"; exit 0; fi
-    - curl -fsSLo /tmp/codecov "https://cli.codecov.io/${CODECOV_CLI_VERSION}/linux/codecov"
+    - curl --proto '=https' --proto-redir '=https' -fsSLo /tmp/codecov "https://cli.codecov.io/${CODECOV_CLI_VERSION}/linux/codecov"
     - echo "${CODECOV_CLI_SHA256}  /tmp/codecov" | sha256sum -c -
     - chmod +x /tmp/codecov
     # The CLI reads CODECOV_TOKEN from the environment.

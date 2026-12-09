@@ -65,6 +65,10 @@ type clientConfigV1 struct {
 	UserInfoEncryptionKeyManagement     string `json:"userinfo_encryption_key_management,omitempty"`
 	UserInfoEncryptionContentEncryption string `json:"userinfo_encryption_content_encryption,omitempty"`
 
+	IDTokenSigningAlgorithm               string `json:"id_token_signing_algorithm,omitempty"`
+	AuthorizationResponseSigningAlgorithm string `json:"authorization_response_signing_algorithm,omitempty"`
+	UserInfoSigningAlgorithm              string `json:"userinfo_signing_algorithm,omitempty"`
+
 	BackchannelAuthenticationRequestAlgorithm string `json:"backchannel_authentication_request_algorithm,omitempty"`
 	BackchannelTokenDeliveryMode              string `json:"backchannel_token_delivery_mode,omitempty"`
 	BackchannelClientNotificationEndpoint     string `json:"backchannel_client_notification_endpoint,omitempty"`
@@ -222,6 +226,9 @@ func MarshalClientConfigWithKeys(cfg storage.RegisteredClientConfig, reg ClientK
 		IDTokenEncryptionContentEncryption:        wire(cfg.IDTokenEncryptionContentEncryption),
 		UserInfoEncryptionKeyManagement:           wire(cfg.UserInfoEncryptionKeyManagement),
 		UserInfoEncryptionContentEncryption:       wire(cfg.UserInfoEncryptionContentEncryption),
+		IDTokenSigningAlgorithm:                   wire(cfg.IDTokenSigningAlgorithm),
+		AuthorizationResponseSigningAlgorithm:     wire(cfg.AuthorizationResponseSigningAlgorithm),
+		UserInfoSigningAlgorithm:                  wire(cfg.UserInfoSigningAlgorithm),
 		BackchannelAuthenticationRequestAlgorithm: wire(cfg.BackchannelAuthenticationRequestAlgorithm),
 		BackchannelTokenDeliveryMode:              wire(cfg.BackchannelTokenDeliveryMode),
 		BackchannelClientNotificationEndpoint:     urlString(cfg.BackchannelClientNotificationEndpoint),
@@ -320,6 +327,9 @@ func ParseClientConfig(id fapi.ClientID, data []byte) (storage.RegisteredClientC
 		IDTokenEncryptionContentEncryption:        one(p, "id_token_encryption_content_encryption", doc.IDTokenEncryptionContentEncryption, fapi.ParseContentEncryptionAlgorithm),
 		UserInfoEncryptionKeyManagement:           one(p, "userinfo_encryption_key_management", doc.UserInfoEncryptionKeyManagement, fapi.ParseKeyManagementAlgorithm),
 		UserInfoEncryptionContentEncryption:       one(p, "userinfo_encryption_content_encryption", doc.UserInfoEncryptionContentEncryption, fapi.ParseContentEncryptionAlgorithm),
+		IDTokenSigningAlgorithm:                   one(p, "id_token_signing_algorithm", doc.IDTokenSigningAlgorithm, fapi.ParseSignatureAlgorithm),
+		AuthorizationResponseSigningAlgorithm:     one(p, "authorization_response_signing_algorithm", doc.AuthorizationResponseSigningAlgorithm, fapi.ParseSignatureAlgorithm),
+		UserInfoSigningAlgorithm:                  one(p, "userinfo_signing_algorithm", doc.UserInfoSigningAlgorithm, fapi.ParseSignatureAlgorithm),
 		BackchannelAuthenticationRequestAlgorithm: one(p, "backchannel_authentication_request_algorithm", doc.BackchannelAuthenticationRequestAlgorithm, fapi.ParseSignatureAlgorithm),
 		BackchannelTokenDeliveryMode:              one(p, "backchannel_token_delivery_mode", doc.BackchannelTokenDeliveryMode, storage.ParseBackchannelTokenDeliveryMode),
 		BackchannelClientNotificationEndpoint:     one(p, "backchannel_client_notification_endpoint", doc.BackchannelClientNotificationEndpoint, endpointURL),

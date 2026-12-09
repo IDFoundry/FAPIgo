@@ -9,8 +9,9 @@ import "slices"
 // doesn't race with the requests it serves. A nil slice stays nil.
 //
 // Config's two pointers are kept as they are: Extensions and RAR are
-// registries that can't change once built. So is
-// AutomaticRegistration.OnResolutionFailure, a function.
+// registries that can't change once built. So are
+// AutomaticRegistration's functions (OnResolutionFailure,
+// EntityRequirements and OnRegistered).
 func (c Config) clone() Config {
 	c.Algorithms = c.Algorithms.clone()
 	c.AdditionalGrantTypes = slices.Clone(c.AdditionalGrantTypes)

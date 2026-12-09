@@ -206,6 +206,33 @@ allow-list names the algorithm. Verification is slower than ES256's: about 1 ms 
 and 3 ms for ES512, against 0.1 ms. So list them where a client needs them, rather than in
 the DPoP or federation allow-lists, which are checked far more often.
 
+## Federated relying parties
+
+A relying party registered automatically through OpenID Federation has no record for you
+to edit. Registration chooses its algorithm for each purpose from the server's set, using
+the lists in its metadata (`id_token_signing_alg_values_supported` and its siblings), as
+OpenID Connect RP Metadata Choices 1.0 describes. The
+[federation guide](openid-federation.md) gives the full rule.
+
+To hold particular relying parties to stronger algorithms, return a requirement for them
+by Entity Identifier:
+
+```go
+cfg.AutomaticRegistration.EntityRequirements = func(ctx context.Context, entityID string) (federation.EntityRequirements, error) {
+	if migrated.Contains(entityID) {
+		return federation.EntityRequirements{IDToken: []fapi.SignatureAlgorithm{fapi.PS256}}, nil
+	}
+	return federation.EntityRequirements{}, nil
+}
+cfg.AutomaticRegistration.OnRegistered = func(ctx context.Context, algs federation.RegisteredAlgorithms) {
+	log.Printf("%s lists %q for ID tokens, registered %v", algs.EntityID, algs.IDToken.Supported, algs.IDToken.Registered)
+}
+```
+
+The relying party's metadata can't widen a requirement. A relying party that stops listing
+the required algorithm fails to register instead of falling back. `OnRegistered` shows what
+each relying party lists before you require anything of it.
+
 ## Watching a migration: audit events
 
 Every `server.AuditEvent` records the signatures behind it:
@@ -241,6 +268,8 @@ func (s *sink) Record(ctx context.Context, e server.AuditEvent) error {
 | The key for a client's algorithm is missing | At startup, `New` fails. Later, `server_error` at issuance for that client only, with no fallback | Restore the key. Other clients are unaffected |
 | The signer fails (a KMS outage, say) | `server_error` for responses signed with that key | Restore the signer, then the client retries |
 | The client store is unavailable | `server_error` (500), never `invalid_client` | Restore the store, then the client retries |
+| A federated relying party lists no algorithm that the server's set and its `EntityRequirements` permit | `invalid_client`. `OnResolutionFailure` names the parameter | Have it list a permitted algorithm, or relax its requirement |
+| `EntityRequirements` returns an error wrapping `storage.ErrStoreUnavailable` | `server_error` (500) until `FailureCacheAge` passes | Restore your requirements store |
 | A token is signed with an algorithm the verifier doesn't list | `invalid_client` for an assertion, `invalid_request_object` for a request object, `invalid_dpop_proof` for a DPoP proof (a resource server's challenge lists the algorithms it accepts), and `client.ErrorInvalidResponse` for an ID token or JARM response at a relying party | Align the signer with the verifier's list, or widen the list during a migration (recipe 3) |
 | An RSA key is under `MinRSAModulusBits` | `invalid_client`, `invalid_request_object` or `invalid_dpop_proof` for the client's key. `client.ErrorInvalidResponse` for an authorization server's key at a relying party. `server_error` for an encryption key. `New` fails for the role's own key. The error wraps `jose.ErrRSAKeyTooSmall` | Replace the key with a longer one, or lower the floor |
 | No hybrid key exchange is negotiated | The TLS handshake fails, so the request returns a transport error. If a non-hybrid group were negotiated anyway, the error wraps `fapihttp.ErrNoHybridKeyExchange` | Enable a hybrid group on the server, or don't require one for that connection |
@@ -260,6 +289,10 @@ The recipes and the failure table run as tests:
 - **Recipe 4:** `ExampleNewKeyManagerFromSigners_rotation` in `keys`.
 - **Recipe 5:** `ExampleTransportConfig_requireHybridKeyExchange` and
   `hybrid_key_exchange_test.go` in `fapihttp`.
+- **Federated relying parties:** `automatic_registration_algorithms_internal_test.go` and
+  `automatic_registration_algorithms_test.go` in `federation` for the choice, requirements,
+  metadata policy and `OnRegistered`, and `server/automatic_registration_algorithms_test.go`
+  for the server's wiring.
 - **The failure table:** the tests above, and `server/client_store_outage_test.go` for an
   unavailable client store.
 - **Beyond FAPI 2.0:** `fapitest/extension_algorithms_test.go` (a full flow under ES384 and

@@ -58,13 +58,79 @@ requires once trust anchors are set: build it with `fapihttp.New` over
 `fapihttp.NewClient`'s client, since the Entity Identifiers it fetches
 come from Relying Parties. Under `AssuranceProduction` `New` refuses one
 that isn't `HardenedForProduction`. Statically registered clients
-always take priority. An automatically registered Relying Party's ID
-tokens, JARM responses and UserInfo responses are signed with the
-server's one algorithm for each: with trust anchors set, `New` refuses
-an `Algorithms.IDToken`, `JARM` or `UserInfo` listing more than one,
-and a Relying Party whose metadata names another
-`id_token_signed_response_alg` or `userinfo_signed_response_alg`
-fails to register.
+always take priority.
+
+An automatically registered Relying Party gets no registration
+response, so it can't be told which algorithms it was given. Its
+metadata can list what it supports instead, as OpenID Connect RP
+Metadata Choices 1.0 describes, and the server chooses from that list.
+The server registers one algorithm each for ID tokens, JARM responses
+(under `ProfileFAPISecurityWithMessageSigning`), UserInfo responses and
+request objects. Each comes from the matching `Algorithms` set, in that
+set's order:
+
+| Purpose | Singular parameter | List parameter |
+|---|---|---|
+| ID token | `id_token_signed_response_alg` | `id_token_signing_alg_values_supported` |
+| JARM response | `authorization_signed_response_alg` | `authorization_signing_alg_values_supported` |
+| UserInfo response | `userinfo_signed_response_alg` | `userinfo_signing_alg_values_supported` |
+| Request object | `request_object_signing_alg` | `request_object_signing_alg_values_supported` |
+
+1. If the Relying Party names both parameters, the singular value must
+   be in the list. Otherwise it fails to register.
+2. It gets the singular value if the server's set has it and the
+   algorithm is permitted.
+3. Otherwise it gets the first algorithm in the server's set that its
+   list names and that is permitted. A preference the server can't
+   honour isn't an error when the list has an alternative.
+4. If it names neither parameter, it gets the first permitted algorithm
+   in the server's set for ID tokens and JARM responses, which are
+   always signed. It gets none for UserInfo responses (they stay
+   unsigned) and none for request objects (it can't send them).
+5. Otherwise it fails to register. It's never given an algorithm it
+   didn't list.
+
+An algorithm is permitted when a superior's metadata policy on the
+singular parameter allows it, and so does
+`AutomaticRegistration.EntityRequirements` if you've set it. The policy
+also bounds a choice made from the list or from your set, so it applies
+even when the Relying Party leaves the singular parameter out. Because
+the Relying Party never learns which request object algorithm it was
+given, one listing several should also name its preference in
+`request_object_signing_alg`. RP Metadata Choices §4 recommends the
+same. Client assertions work as they did before. A Relying Party may
+sign them with any algorithm in its
+`token_endpoint_auth_signing_alg_values_supported`, or with your
+`Algorithms.ClientAssertion` when it names none.
+
+`EntityRequirements` holds individual Relying Parties to the
+algorithms you choose, by Entity Identifier, across every
+registration:
+
+```go
+cfg.AutomaticRegistration.EntityRequirements = func(ctx context.Context, entityID string) (federation.EntityRequirements, error) {
+	req, err := requirements.Get(ctx, entityID) // your own store
+	if errors.Is(err, errNotFound) {
+		return federation.EntityRequirements{}, nil // no requirement
+	}
+	if err != nil {
+		return federation.EntityRequirements{}, fmt.Errorf("%w: %v", storage.ErrStoreUnavailable, err)
+	}
+	return federation.EntityRequirements{IDToken: req.IDTokenAlgorithms}, nil
+}
+```
+
+A non-empty set narrows that purpose's choice, and the Relying Party's
+metadata can't widen it. If the Relying Party later lists ES256 again,
+a requirement of PS256 still applies. If it stops listing PS256, it
+fails to register rather than falling back to ES256. An error fails the
+registration. If the error wraps `storage.ErrStoreUnavailable`, the
+client gets `server_error` instead of `invalid_client`. Like every
+registration failure, it's remembered for `FailureCacheAge`.
+`AutomaticRegistration.OnRegistered` receives, for each registration,
+what the Relying Party advertised and what it was registered with. That
+shows which algorithms your federation's Relying Parties are ready for
+before you require one. It never changes a requirement itself.
 
 What a client may do beyond the authorization code flow is your grant,
 never its own metadata's: `AllowedScopes`, `AuthorizationDetailsTypes`,

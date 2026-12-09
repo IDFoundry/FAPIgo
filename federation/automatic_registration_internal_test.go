@@ -53,7 +53,8 @@ func newTestAutomaticClientRepositoryWithFetcher(t *testing.T, automaticCfg Auto
 
 func call(t *testing.T, repo *AutomaticClientRepository, raw string) (storage.RegisteredClientConfig, json.RawMessage, error) {
 	t.Helper()
-	return repo.registeredClientConfigFromMetadata(context.Background(), "https://rp.example.org", json.RawMessage(raw), choiceLimits{})
+	reg, err := repo.registeredClientConfigFromMetadata(context.Background(), "https://rp.example.org", json.RawMessage(raw), choiceLimits{})
+	return reg.cfg, reg.jwks, err
 }
 
 // testSelfSignedCert generates a fresh, real self-signed X.509
@@ -479,7 +480,7 @@ func TestRegisteredClientConfigFromMetadataAcceptsRequestObjectSigningAlg(t *tes
 		"require_signed_request_object": true,
 		"jwks": ` + testRPJWKS + `
 	}`
-	cfg, _, err := call(t, newTestAutomaticClientRepository(AutomaticRegistrationConfig{AllowedScopes: []string{"openid"}}), raw)
+	cfg, _, err := call(t, newTestAutomaticClientRepository(AutomaticRegistrationConfig{AllowedScopes: []string{"openid"}, RequestObjectAlgorithms: []fapi.SignatureAlgorithm{fapi.ES256}}), raw)
 	if err != nil {
 		t.Fatalf("registeredClientConfigFromMetadata: %v", err)
 	}
@@ -499,7 +500,7 @@ func TestRegisteredClientConfigFromMetadataRejectsInvalidRequestObjectSigningAlg
 		"request_object_signing_alg": "bogus",
 		"jwks": ` + testRPJWKS + `
 	}`
-	if _, _, err := call(t, newTestAutomaticClientRepository(AutomaticRegistrationConfig{AllowedScopes: []string{"openid"}}), raw); err == nil {
+	if _, _, err := call(t, newTestAutomaticClientRepository(AutomaticRegistrationConfig{AllowedScopes: []string{"openid"}, RequestObjectAlgorithms: []fapi.SignatureAlgorithm{fapi.ES256}}), raw); err == nil {
 		t.Fatalf("registeredClientConfigFromMetadata(bad request_object_signing_alg) = nil error, want error")
 	}
 }

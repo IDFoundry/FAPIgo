@@ -19,6 +19,7 @@ import (
 	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/fapihttp"
 	"go.idfoundry.dev/fapigo/internal/canonical"
+	"go.idfoundry.dev/fapigo/internal/extalg"
 	intfed "go.idfoundry.dev/fapigo/internal/federation"
 	"go.idfoundry.dev/fapigo/internal/jose"
 	"go.idfoundry.dev/fapigo/internal/mtls"
@@ -203,28 +204,108 @@ type AutomaticRegistrationConfig struct {
 	// for private_key_jwt. A superior's metadata policy restricting
 	// token_endpoint_auth_signing_alg (one_of or value) restricts these
 	// defaults too, as it does token_endpoint_auth_signing_alg_values_supported.
+	// So does EntityRequirements.ClientAssertion, which also bounds a
+	// declared token_endpoint_auth_signing_alg: the Relying Party signs
+	// with that one, so one outside the requirement fails to register.
 	ClientAssertionAlgorithms []fapi.SignatureAlgorithm
 
-	// IDTokenSigningAlgorithm is the one algorithm the server signs an
-	// automatically registered client's ID tokens with (server.New sets
-	// it from Config.Algorithms.IDToken, which it requires to hold just
-	// one while automatic registration is enabled). An RP whose metadata
-	// names an id_token_signed_response_alg other than it isn't
-	// registered: OpenID Connect Core §10.1 has the ID token signed with
-	// the algorithm the RP registered, and the RP would otherwise get,
-	// and refuse, tokens signed with another. Zero, for a server issuing
-	// no ID tokens, leaves the parameter unchecked.
-	IDTokenSigningAlgorithm fapi.SignatureAlgorithm
+	// RequestObjectAlgorithms is the algorithms the server accepts an
+	// automatically registered client's request objects under, in its
+	// order of preference (server.New sets it from
+	// Config.Algorithms.RequestObject). A client is registered with one
+	// of them, chosen as IDTokenSigningAlgorithms describes from its
+	// request_object_signing_alg and request_object_signing_alg_values_supported;
+	// one naming neither is registered for no request objects (OpenID
+	// Connect Dynamic Client Registration 1.0 §2), so one also setting
+	// require_signed_request_object fails to register. Automatic
+	// registration sends the Relying Party no registration response, so
+	// it can't learn which algorithm was chosen: one listing several
+	// should also name its preference in request_object_signing_alg, as
+	// RP Metadata Choices 1.0 §4 recommends. Empty means the server
+	// accepts no request objects: both parameters are left unread.
+	RequestObjectAlgorithms []fapi.SignatureAlgorithm
 
-	// UserInfoSigningAlgorithm is the one algorithm the server signs an
-	// automatically registered client's UserInfo responses with
-	// (server.New sets it from Config.Algorithms.UserInfo, which it
-	// requires to hold at most one while automatic registration is
-	// enabled), zero when it signs none. An RP whose metadata names a
-	// userinfo_signed_response_alg other than it, or any when it is
-	// zero, isn't registered, for the reason IDTokenSigningAlgorithm
-	// gives.
-	UserInfoSigningAlgorithm fapi.SignatureAlgorithm
+	// IDTokenSigningAlgorithms is the algorithms the server may sign an
+	// automatically registered client's ID tokens with, in its order of
+	// preference (server.New sets it from Config.Algorithms.IDToken).
+	// Each client is registered with one of them, chosen from its
+	// metadata as OpenID Connect RP Metadata Choices 1.0 describes:
+	//
+	//  1. its id_token_signed_response_alg, when that is one of these and
+	//     permitted;
+	//  2. otherwise the first of these that its
+	//     id_token_signing_alg_values_supported lists and that is
+	//     permitted: a preference the OP can't honour isn't an error when
+	//     the Relying Party lists an alternative (§4);
+	//  3. when it names neither, the first of these that is permitted.
+	//
+	// Permitted means allowed by EntityRequirements and by a superior's
+	// metadata policy on id_token_signed_response_alg. A Relying Party
+	// whose id_token_signed_response_alg isn't among its
+	// id_token_signing_alg_values_supported (§2), or that is left with
+	// no algorithm, fails to register: OpenID Connect Core §10.1 has the
+	// ID token signed with the algorithm the Relying Party registered,
+	// and it would otherwise get, and refuse, tokens signed with
+	// another. Empty, for a server issuing no ID tokens, leaves both
+	// parameters unread.
+	IDTokenSigningAlgorithms []fapi.SignatureAlgorithm
+
+	// AuthorizationResponseSigningAlgorithms is the algorithms the
+	// server may sign an automatically registered client's JARM
+	// authorization responses with, in its order of preference
+	// (server.New sets it from Config.Algorithms.JARM under
+	// server.ProfileFAPISecurityWithMessageSigning). Each client is
+	// registered with one of them, chosen as IDTokenSigningAlgorithms
+	// describes from its authorization_signed_response_alg and
+	// authorization_signing_alg_values_supported. Empty, for a server
+	// signing no authorization responses, leaves both parameters unread.
+	AuthorizationResponseSigningAlgorithms []fapi.SignatureAlgorithm
+
+	// UserInfoSigningAlgorithms is the algorithms the server may sign an
+	// automatically registered client's UserInfo responses with, in its
+	// order of preference (server.New sets it from
+	// Config.Algorithms.UserInfo). A client is registered with one of
+	// them, chosen as IDTokenSigningAlgorithms describes from its
+	// userinfo_signed_response_alg and userinfo_signing_alg_values_supported;
+	// one naming neither is registered with none, as a statically
+	// registered client choosing none is. Empty means the server signs
+	// no UserInfo responses: a Relying Party naming a
+	// userinfo_signed_response_alg then fails to register, since it asks
+	// for signed responses it can't have.
+	UserInfoSigningAlgorithms []fapi.SignatureAlgorithm
+
+	// EntityRequirements, if set, returns the algorithms the Relying
+	// Party entityID is held to, each time it is registered or
+	// registered again: after its Trust Chain resolves, and before its
+	// metadata is read. Each non-empty set narrows that purpose's choice
+	// to its members (see the EntityRequirements type). Keep the
+	// requirements in a store of your own, keyed by entityID: an
+	// automatically registered client's ID is its Entity Identifier, so
+	// a registration dropped from the cache, ended by its Trust Chain
+	// expiring, or made again later leads back to the same entry, and a
+	// requirement stays in force until you change it.
+	//
+	// An error fails the registration, with no fallback to the
+	// unnarrowed choice. Like every registration failure it is remembered
+	// for FailureCacheAge and reported to OnResolutionFailure; one
+	// wrapping storage.ErrStoreUnavailable, for an outage of your store,
+	// is answered 500 server_error rather than invalid_client for as
+	// long as it is remembered. It runs on the resolution's goroutine
+	// (see OnResolutionFailure), so it must not block for long. Optional.
+	EntityRequirements func(ctx context.Context, entityID string) (EntityRequirements, error)
+
+	// OnRegistered, if set, is called each time a Relying Party is
+	// registered (again, once its cached registration has lapsed), with
+	// the algorithms its metadata names for each purpose and the ones it
+	// was registered with: evidence of which algorithms the federation's
+	// Relying Parties are ready for, for a migration. It changes no
+	// requirement by itself. It runs on the resolution's goroutine once
+	// the registration is cached, so the requests waiting on the
+	// resolution wait for it too: it must not block, and a panic in it
+	// is recovered as one in OnResolutionFailure is, answering those
+	// requests with server_error while the registration stays cached.
+	// Optional.
+	OnRegistered func(ctx context.Context, algorithms RegisteredAlgorithms)
 
 	// SubjectTypes is the kinds of sub this OP gives an automatically
 	// registered client's end users (OpenID Connect Core §8): the
@@ -368,24 +449,41 @@ type failedResolution struct {
 
 // rememberedFailure is a failed registration as the failure cache keeps
 // it: only its message, cut to maxRememberedFailureBytes and copied, so
-// it holds neither the original error's chain nor the rest of its text.
-// The full error goes to AutomaticRegistrationConfig.OnResolutionFailure
-// and to the request whose resolution failed.
-type rememberedFailure struct{ msg string }
+// it holds neither the original error's chain nor the rest of its text,
+// and whether that chain held storage.ErrStoreUnavailable, which it
+// still wraps: an AutomaticRegistrationConfig.EntityRequirements whose
+// store is down is answered server_error while it is remembered, not
+// invalid_client. The full error goes to
+// AutomaticRegistrationConfig.OnResolutionFailure and to the request
+// whose resolution failed.
+type rememberedFailure struct {
+	msg         string
+	unavailable bool
+}
 
 func (e *rememberedFailure) Error() string { return e.msg }
 
+// Unwrap returns storage.ErrStoreUnavailable when the failure wrapped
+// it, and nil otherwise.
+func (e *rememberedFailure) Unwrap() error {
+	if e.unavailable {
+		return storage.ErrStoreUnavailable
+	}
+	return nil
+}
+
 // newRememberedFailure returns err's message as a rememberedFailure.
 func newRememberedFailure(err error) error {
+	unavailable := errors.Is(err, storage.ErrStoreUnavailable)
 	msg := err.Error()
 	if len(msg) <= maxRememberedFailureBytes {
-		return &rememberedFailure{msg: strings.Clone(msg)}
+		return &rememberedFailure{msg: strings.Clone(msg), unavailable: unavailable}
 	}
 	cut := maxRememberedFailureBytes
 	for cut > 0 && !utf8.RuneStart(msg[cut]) {
 		cut--
 	}
-	return &rememberedFailure{msg: strings.Clone(msg[:cut]) + " ... (truncated)"}
+	return &rememberedFailure{msg: strings.Clone(msg[:cut]) + " ... (truncated)", unavailable: unavailable}
 }
 
 // AutomaticClientRepository implements storage.ClientRepository via
@@ -542,6 +640,11 @@ func NewAutomaticClientRepository(underlying storage.ClientRepository, resolver 
 	if err := cfg.validate(); err != nil {
 		return nil, err
 	}
+	if !resolver.cfg.ExtensionAlgorithms {
+		if path, alg, found := extalg.Find(cfg); found {
+			return nil, extalg.Refused("federation: automatic registration config", path, alg)
+		}
+	}
 	if cfg.FailureCacheAge == 0 {
 		cfg.FailureCacheAge = DefaultFailureCacheAge
 	}
@@ -560,13 +663,18 @@ func NewAutomaticClientRepository(underlying storage.ClientRepository, resolver 
 }
 
 // clone returns c with a copy of each of its slices, nil staying nil.
-// OnResolutionFailure, a function, is kept as it is.
+// Its functions (EntityRequirements, OnRegistered, OnResolutionFailure)
+// are kept as they are.
 func (c AutomaticRegistrationConfig) clone() AutomaticRegistrationConfig {
 	c.AllowedScopes = slices.Clone(c.AllowedScopes)
 	c.AuthorizationDetailsTypes = slices.Clone(c.AuthorizationDetailsTypes)
 	c.AllowedResources = slices.Clone(c.AllowedResources)
 	c.AllowedClientAuthMethods = slices.Clone(c.AllowedClientAuthMethods)
 	c.ClientAssertionAlgorithms = slices.Clone(c.ClientAssertionAlgorithms)
+	c.RequestObjectAlgorithms = slices.Clone(c.RequestObjectAlgorithms)
+	c.IDTokenSigningAlgorithms = slices.Clone(c.IDTokenSigningAlgorithms)
+	c.AuthorizationResponseSigningAlgorithms = slices.Clone(c.AuthorizationResponseSigningAlgorithms)
+	c.UserInfoSigningAlgorithms = slices.Clone(c.UserInfoSigningAlgorithms)
 	c.SubjectTypes = slices.Clone(c.SubjectTypes)
 	return c
 }
@@ -589,15 +697,35 @@ func (c AutomaticRegistrationConfig) validate() error {
 	if err := validateAllowedClientAuthMethods(c.AllowedClientAuthMethods); err != nil {
 		return err
 	}
-	for _, alg := range c.ClientAssertionAlgorithms {
-		if !alg.IsValid() {
-			return fmt.Errorf("federation: config: client_assertion_algorithms: invalid algorithm %v", alg)
-		}
+	if err := validateAlgorithmSets(c); err != nil {
+		return err
 	}
 	if err := validateSubjectTypes(c.SubjectTypes, c.DefaultSubjectType); err != nil {
 		return err
 	}
 	return validateAllowedResources(c.AllowedResources)
+}
+
+// validateAlgorithmSets checks that each of c's algorithm sets holds
+// only algorithms this package implements.
+func validateAlgorithmSets(c AutomaticRegistrationConfig) error {
+	for _, set := range []struct {
+		name string
+		algs []fapi.SignatureAlgorithm
+	}{
+		{"client_assertion_algorithms", c.ClientAssertionAlgorithms},
+		{"request_object_algorithms", c.RequestObjectAlgorithms},
+		{"id_token_signing_algorithms", c.IDTokenSigningAlgorithms},
+		{"authorization_response_signing_algorithms", c.AuthorizationResponseSigningAlgorithms},
+		{"user_info_signing_algorithms", c.UserInfoSigningAlgorithms},
+	} {
+		for _, alg := range set.algs {
+			if !alg.IsValid() {
+				return fmt.Errorf("federation: config: %s: invalid algorithm %v", set.name, alg)
+			}
+		}
+	}
+	return nil
 }
 
 // validateAllowedResources checks AutomaticRegistrationConfig.AllowedResources:
@@ -889,7 +1017,8 @@ func (a *AutomaticClientRepository) leaveResolution(id fapi.ClientID, call *infl
 }
 
 // resolveUncached resolves id's Trust Chain and builds its registration,
-// caching a success and reporting a failure to
+// caching a success and reporting it to
+// AutomaticRegistrationConfig.OnRegistered, and reporting a failure to
 // AutomaticRegistrationConfig.OnResolutionFailure. resolve runs at most
 // one at a time per client_id, as call.
 func (a *AutomaticClientRepository) resolveUncached(ctx context.Context, id fapi.ClientID, call *inflightResolution) (cachedClient, error) {
@@ -898,7 +1027,7 @@ func (a *AutomaticClientRepository) resolveUncached(ctx context.Context, id fapi
 		// client, so nothing for OnResolutionFailure to report.
 		return cachedClient{}, fmt.Errorf("federation: %s is not a registered client and not a valid federation entity ID: %w", quoteEntityID(string(id)), err)
 	}
-	entry, err := a.register(ctx, id)
+	entry, algs, err := a.register(ctx, id)
 	if err != nil {
 		// A resolution abandoned by every caller waiting on it says
 		// nothing about the client_id, so only one that ran its course
@@ -924,6 +1053,12 @@ func (a *AutomaticClientRepository) resolveUncached(ctx context.Context, id fapi
 		return cachedClient{}, err
 	}
 	a.rememberRegistration(id, entry, a.clock.Now())
+	// Called once the registration is cached, so a request for id from
+	// the hook itself is answered from the cache rather than waiting on
+	// this resolution.
+	if a.cfg.OnRegistered != nil {
+		a.cfg.OnRegistered(ctx, algs)
+	}
 	return entry, nil
 }
 
@@ -973,27 +1108,28 @@ func (a *AutomaticClientRepository) rememberFailure(id fapi.ClientID, err error,
 
 // register resolves the Entity Identifier id's Trust Chain and builds
 // its registration from the resolved openid_relying_party metadata,
-// cached for MaxCacheAge from when the registration was built.
-func (a *AutomaticClientRepository) register(ctx context.Context, id fapi.ClientID) (cachedClient, error) {
+// cached for MaxCacheAge from when the registration was built, and the
+// algorithms it was registered with, for OnRegistered.
+func (a *AutomaticClientRepository) register(ctx context.Context, id fapi.ClientID) (cachedClient, RegisteredAlgorithms, error) {
 	resolved, err := a.resolver.Resolve(ctx, string(id))
 	if err != nil {
-		return cachedClient{}, fmt.Errorf("federation: resolve client %s: %w", quoteEntityID(string(id)), err)
+		return cachedClient{}, RegisteredAlgorithms{}, fmt.Errorf("federation: resolve client %s: %w", quoteEntityID(string(id)), err)
 	}
 	raw, ok := resolved.Metadata[relyingPartyEntityType]
 	if !ok {
-		return cachedClient{}, fmt.Errorf("federation: %q has no %s metadata", id, relyingPartyEntityType)
+		return cachedClient{}, RegisteredAlgorithms{}, fmt.Errorf("federation: %q has no %s metadata", id, relyingPartyEntityType)
 	}
 	limits, err := choiceLimitsFromPolicy(resolved.policy[relyingPartyEntityType])
 	if err != nil {
-		return cachedClient{}, fmt.Errorf("federation: %q: %w", id, err)
+		return cachedClient{}, RegisteredAlgorithms{}, fmt.Errorf("federation: %q: %w", id, err)
 	}
-	clientCfg, jwks, err := a.registeredClientConfigFromMetadata(ctx, id, raw, limits)
+	reg, err := a.registeredClientConfigFromMetadata(ctx, id, raw, limits)
 	if err != nil {
-		return cachedClient{}, fmt.Errorf("federation: %q: %w", id, err)
+		return cachedClient{}, RegisteredAlgorithms{}, fmt.Errorf("federation: %q: %w", id, err)
 	}
-	client, err := storage.NewRegisteredClient(clientCfg)
+	client, err := storage.NewRegisteredClient(reg.cfg)
 	if err != nil {
-		return cachedClient{}, fmt.Errorf("federation: %q: %w", id, err)
+		return cachedClient{}, RegisteredAlgorithms{}, fmt.Errorf("federation: %q: %w", id, err)
 	}
 
 	// Building the registration can fetch (its jwks_uri), so the chain
@@ -1002,14 +1138,14 @@ func (a *AutomaticClientRepository) register(ctx context.Context, id fapi.Client
 	// requests waiting on this resolution.
 	now := a.clock.Now()
 	if err := a.resolver.checkChainUnexpired(string(id), resolved.ExpiresAt, now); err != nil {
-		return cachedClient{}, err
+		return cachedClient{}, RegisteredAlgorithms{}, err
 	}
 	expiresAt := resolved.ExpiresAt
 	if maxAge := now.Add(a.cfg.MaxCacheAge); maxAge.Before(expiresAt) {
 		expiresAt = maxAge
 	}
 	superior, branch := chainPosition(resolved.Chain)
-	return cachedClient{client: client, jwks: jwks, expiresAt: expiresAt, superior: superior, branch: branch}, nil
+	return cachedClient{client: client, jwks: reg.jwks, expiresAt: expiresAt, superior: superior, branch: branch}, reg.algorithms, nil
 }
 
 // fetchJWKS fetches and parses a client's remote jwks_uri, mirroring
@@ -1129,12 +1265,17 @@ type relyingPartyMetadata struct {
 	// supports; the singular values above, when present, must be in them.
 	TokenEndpointAuthMethodsSupported          []string        `json:"token_endpoint_auth_methods_supported"`
 	TokenEndpointAuthSigningAlgValuesSupported []string        `json:"token_endpoint_auth_signing_alg_values_supported"`
+	RequestObjectSigningAlgValuesSupported     []string        `json:"request_object_signing_alg_values_supported"`
+	IDTokenSigningAlgValuesSupported           []string        `json:"id_token_signing_alg_values_supported"`
+	AuthorizationSigningAlgValuesSupported     []string        `json:"authorization_signing_alg_values_supported"`
+	UserinfoSigningAlgValuesSupported          []string        `json:"userinfo_signing_alg_values_supported"`
 	RequireSignedRequestObject                 bool            `json:"require_signed_request_object"`
 	RequestObjectSigningAlg                    string          `json:"request_object_signing_alg"`
 	JWKS                                       json.RawMessage `json:"jwks"`
 	JWKSURI                                    string          `json:"jwks_uri"`
 	TLSClientCertificateBoundAccessTokens      bool            `json:"tls_client_certificate_bound_access_tokens"`
 	IDTokenSignedResponseAlg                   string          `json:"id_token_signed_response_alg"`
+	AuthorizationSignedResponseAlg             string          `json:"authorization_signed_response_alg"`
 	UserinfoSignedResponseAlg                  string          `json:"userinfo_signed_response_alg"`
 	IDTokenEncryptedResponseAlg                *string         `json:"id_token_encrypted_response_alg"`
 	IDTokenEncryptedResponseEnc                *string         `json:"id_token_encrypted_response_enc"`
@@ -1266,9 +1407,11 @@ func narrowedAuthorizationDetailsTypes(allowed, resolved []string, permitted *pe
 
 // registeredClientConfigFromMetadata parses raw (an openid_relying_party
 // Resolved Metadata object) and builds the storage.RegisteredClientConfig
-// it describes, returning the client's actual, resolved jwks bytes
-// separately (needed by AutomaticClientKeySource, not stored on
-// storage.RegisteredClient itself). jwks_uri, when declared instead of
+// it describes, returning with it the client's actual, resolved jwks
+// bytes (needed by AutomaticClientKeySource, not stored on
+// storage.RegisteredClient itself) and the algorithms it chose for the
+// client (for AutomaticRegistrationConfig.OnRegistered), each within the
+// EntityRequirements id is held to. jwks_uri, when declared instead of
 // an inline jwks, is fetched here — eagerly, before returning — rather
 // than left for the caller to resolve afterward the way an earlier
 // version of this function did: ClientAuthMethodSelfSignedTLSClientAuth
@@ -1280,8 +1423,8 @@ func narrowedAuthorizationDetailsTypes(allowed, resolved []string, permitted *pe
 // limits is what the Trust Chain's metadata policy permits for the
 // parameters registration takes values of from somewhere the policy
 // doesn't act on (see choiceLimits): the choices taken from
-// token_endpoint_auth_methods_supported and
-// token_endpoint_auth_signing_alg_values_supported, and the Rich
+// token_endpoint_auth_methods_supported, the *_alg_values_supported
+// lists and the OP's own algorithms, and the Rich
 // Authorization Request types an RP leaving authorization_details_types
 // out would otherwise get. It bounds the grants grant_types lists too.
 //
@@ -1292,31 +1435,27 @@ func narrowedAuthorizationDetailsTypes(allowed, resolved []string, permitted *pe
 // applyGrants), plus the AllowedClientAuthMethods restriction raw's
 // own token_endpoint_auth_method is checked against — see
 // AutomaticRegistrationConfig's own doc comments for why.
-func (a *AutomaticClientRepository) registeredClientConfigFromMetadata(ctx context.Context, id fapi.ClientID, raw json.RawMessage, limits choiceLimits) (storage.RegisteredClientConfig, json.RawMessage, error) {
+func (a *AutomaticClientRepository) registeredClientConfigFromMetadata(ctx context.Context, id fapi.ClientID, raw json.RawMessage, limits choiceLimits) (registration, error) {
 	m, err := decodeRelyingPartyMetadata(raw)
 	if err != nil {
-		return storage.RegisteredClientConfig{}, nil, err
+		return registration{}, err
 	}
 
-	if err := a.checkSignedResponseAlgorithms(m); err != nil {
-		return storage.RegisteredClientConfig{}, nil, err
+	req, err := a.requirementsFor(ctx, id)
+	if err != nil {
+		return registration{}, err
 	}
 
 	declared, err := a.declaredClientAuthMethods(m, limits.authMethods)
 	if err != nil {
-		return storage.RegisteredClientConfig{}, nil, err
+		return registration{}, err
 	}
 
 	jwks := m.JWKS
 	if m.JWKSURI != "" {
 		if jwks, err = a.fetchJWKS(ctx, m.JWKSURI); err != nil {
-			return storage.RegisteredClientConfig{}, nil, fmt.Errorf("jwks_uri: %w", err)
+			return registration{}, fmt.Errorf("jwks_uri: %w", err)
 		}
-	}
-
-	requestObjectAlg, err := requestObjectAlgorithm(m)
-	if err != nil {
-		return storage.RegisteredClientConfig{}, nil, err
 	}
 
 	senderConstrain := storage.SenderConstrainDPoP
@@ -1332,16 +1471,19 @@ func (a *AutomaticClientRepository) registeredClientConfigFromMetadata(ctx conte
 	cfg := storage.RegisteredClientConfig{
 		ID: id, RedirectURIs: redirectURIs,
 		RequireSignedRequestObject:      m.RequireSignedRequestObject,
-		RequestObjectAlgorithm:          requestObjectAlg,
 		SenderConstrain:                 senderConstrain,
 		AllowedResources:                a.cfg.AllowedResources,
 		AutomaticFederationRegistration: true,
 	}
+	algs := RegisteredAlgorithms{EntityID: string(id)}
+	if err := a.applySigningAlgorithms(&cfg, &algs, m, req, limits); err != nil {
+		return registration{}, err
+	}
 	if err := a.applyGrants(&cfg, m, limits); err != nil {
-		return storage.RegisteredClientConfig{}, nil, err
+		return registration{}, err
 	}
 	if err := a.applyDisplayAndSubjectType(&cfg, id, m, limits.subjectTypes); err != nil {
-		return storage.RegisteredClientConfig{}, nil, err
+		return registration{}, err
 	}
 
 	// storage.NewRegisteredClient requires each method's own field —
@@ -1350,25 +1492,40 @@ func (a *AutomaticClientRepository) registeredClientConfigFromMetadata(ctx conte
 	// client's own published certificate (via jwks/jwks_uri's "x5c") for
 	// self_signed_tls_client_auth, and a plain metadata string for
 	// tls_client_auth and its four SAN-typed siblings.
-	if err := a.applyClientAuthMethods(&cfg, declared, m, jwks, limits.signingAlgs); err != nil {
-		return storage.RegisteredClientConfig{}, nil, err
+	if err := a.applyClientAuthMethods(&cfg, declared, m, jwks, limits.signingAlgs, req.ClientAssertion); err != nil {
+		return registration{}, err
+	}
+	algs.ClientAssertion = AlgorithmChoice{
+		Declared:   m.TokenEndpointAuthSigningAlg,
+		Supported:  m.TokenEndpointAuthSigningAlgValuesSupported,
+		Registered: slices.Clone(cfg.ClientAssertionAlgorithms),
 	}
 
 	cfg.IDTokenEncryptionKeyManagement, cfg.IDTokenEncryptionContentEncryption, err = parseEncryptionAlgorithmPair(
 		m.IDTokenEncryptedResponseAlg, m.IDTokenEncryptedResponseEnc,
 		"id_token_encrypted_response_alg", "id_token_encrypted_response_enc")
 	if err != nil {
-		return storage.RegisteredClientConfig{}, nil, err
+		return registration{}, err
 	}
 
 	cfg.UserInfoEncryptionKeyManagement, cfg.UserInfoEncryptionContentEncryption, err = parseEncryptionAlgorithmPair(
 		m.UserinfoEncryptedResponseAlg, m.UserinfoEncryptedResponseEnc,
 		"userinfo_encrypted_response_alg", "userinfo_encrypted_response_enc")
 	if err != nil {
-		return storage.RegisteredClientConfig{}, nil, err
+		return registration{}, err
 	}
 
-	return cfg, jwks, nil
+	return registration{cfg: cfg, jwks: jwks, algorithms: algs}, nil
+}
+
+// registration is what registeredClientConfigFromMetadata builds from a
+// Relying Party's metadata: its client's config, the JWK Set it
+// authenticates with, and the algorithms it was registered with, for
+// AutomaticRegistrationConfig.OnRegistered.
+type registration struct {
+	cfg        storage.RegisteredClientConfig
+	jwks       json.RawMessage
+	algorithms RegisteredAlgorithms
 }
 
 // decodeRelyingPartyMetadata parses raw, an openid_relying_party Resolved
@@ -1391,19 +1548,6 @@ func decodeRelyingPartyMetadata(raw json.RawMessage) (relyingPartyMetadata, erro
 		return relyingPartyMetadata{}, fmt.Errorf("%s metadata must declare exactly one of jwks or jwks_uri", relyingPartyEntityType)
 	}
 	return m, nil
-}
-
-// requestObjectAlgorithm is m's request_object_signing_alg, or zero when
-// it names none.
-func requestObjectAlgorithm(m relyingPartyMetadata) (fapi.SignatureAlgorithm, error) {
-	if m.RequestObjectSigningAlg == "" {
-		return 0, nil
-	}
-	alg, err := fapi.ParseSignatureAlgorithm(m.RequestObjectSigningAlg)
-	if err != nil {
-		return 0, fmt.Errorf("request_object_signing_alg: %w", err)
-	}
-	return alg, nil
 }
 
 // applyGrants sets what cfg's client may do beyond the authorization
@@ -1460,10 +1604,10 @@ func clientDisplayFromMetadata(m relyingPartyMetadata) (storage.ClientDisplay, e
 // applyClientAuthMethodFields sets cfg's authMethod-specific field from
 // m/jwks — split out of registeredClientConfigFromMetadata purely to
 // keep that method's own cognitive complexity manageable.
-func applyClientAuthMethodFields(cfg *storage.RegisteredClientConfig, authMethod storage.ClientAuthMethod, m relyingPartyMetadata, jwks json.RawMessage, defaultAlgs []fapi.SignatureAlgorithm, permittedAlgs *permittedValues) error {
+func applyClientAuthMethodFields(cfg *storage.RegisteredClientConfig, authMethod storage.ClientAuthMethod, m relyingPartyMetadata, jwks json.RawMessage, assertion assertionChoice) error {
 	switch authMethod {
 	case storage.ClientAuthMethodPrivateKeyJWT:
-		algs, err := assertionAlgorithms(m, defaultAlgs, permittedAlgs)
+		algs, err := assertionAlgorithms(m, assertion)
 		if err != nil {
 			return err
 		}
@@ -1560,29 +1704,6 @@ func validateAllowedClientAuthMethods(methods []storage.ClientAuthMethod) error 
 	return nil
 }
 
-// checkSignedResponseAlgorithms refuses an RP asking for its ID tokens
-// or UserInfo responses to be signed with an algorithm the server won't
-// use: the server signs each with one algorithm for every client, and
-// registering the RP anyway would drop its choice silently (OpenID
-// Connect Core §10.1: the ID token is signed "using the algorithm
-// specified" at registration; Dynamic Client Registration 1.0 §2:
-// userinfo_signed_response_alg makes the response a signed JWT).
-func (a *AutomaticClientRepository) checkSignedResponseAlgorithms(m relyingPartyMetadata) error {
-	if m.IDTokenSignedResponseAlg != "" && a.cfg.IDTokenSigningAlgorithm.IsValid() && m.IDTokenSignedResponseAlg != a.cfg.IDTokenSigningAlgorithm.String() {
-		return fmt.Errorf("id_token_signed_response_alg %q is not %s, the only algorithm this OP signs ID tokens with", m.IDTokenSignedResponseAlg, a.cfg.IDTokenSigningAlgorithm)
-	}
-	if m.UserinfoSignedResponseAlg == "" {
-		return nil
-	}
-	if !a.cfg.UserInfoSigningAlgorithm.IsValid() {
-		return fmt.Errorf("userinfo_signed_response_alg %q is requested, but this OP doesn't sign UserInfo responses", m.UserinfoSignedResponseAlg)
-	}
-	if m.UserinfoSignedResponseAlg != a.cfg.UserInfoSigningAlgorithm.String() {
-		return fmt.Errorf("userinfo_signed_response_alg %q is not %s, the only algorithm this OP signs UserInfo responses with", m.UserinfoSignedResponseAlg, a.cfg.UserInfoSigningAlgorithm)
-	}
-	return nil
-}
-
 // declaredMethod is one client authentication method an RP's metadata
 // declares, and whether it declared it as its token_endpoint_auth_method
 // (rather than only among token_endpoint_auth_methods_supported).
@@ -1650,10 +1771,10 @@ func (a *AutomaticClientRepository) declaredClientAuthMethods(m relyingPartyMeta
 // tls_client_auth_subject_dn) is dropped; the explicitly requested
 // token_endpoint_auth_method must be usable. At least one method must
 // remain.
-func (a *AutomaticClientRepository) applyClientAuthMethods(cfg *storage.RegisteredClientConfig, declared []declaredMethod, m relyingPartyMetadata, jwks json.RawMessage, permittedAlgs *permittedValues) error {
+func (a *AutomaticClientRepository) applyClientAuthMethods(cfg *storage.RegisteredClientConfig, declared []declaredMethod, m relyingPartyMetadata, jwks json.RawMessage, permittedAlgs *permittedValues, requiredAlgs []fapi.SignatureAlgorithm) error {
 	var lastErr error
 	for _, d := range declared {
-		if err := applyClientAuthMethodFields(cfg, d.method, m, jwks, a.cfg.ClientAssertionAlgorithms, permittedAlgs); err != nil {
+		if err := applyClientAuthMethodFields(cfg, d.method, m, jwks, assertionChoice{defaults: a.cfg.ClientAssertionAlgorithms, permitted: permittedAlgs, required: requiredAlgs}); err != nil {
 			if d.explicit {
 				return err
 			}
@@ -1669,38 +1790,58 @@ func (a *AutomaticClientRepository) applyClientAuthMethods(cfg *storage.Register
 	return nil
 }
 
+// assertionChoice is what bounds the algorithms an RP using
+// private_key_jwt is registered with: the OP's defaults for an RP naming
+// none (AutomaticRegistrationConfig.ClientAssertionAlgorithms), what the
+// metadata policy allows token_endpoint_auth_signing_alg to be
+// (permitted), and EntityRequirements.ClientAssertion (required, empty
+// when unbounded).
+type assertionChoice struct {
+	defaults  []fapi.SignatureAlgorithm
+	permitted *permittedValues
+	required  []fapi.SignatureAlgorithm
+}
+
+// allows reports whether c's requirements and metadata policy allow alg.
+func (c assertionChoice) allows(alg fapi.SignatureAlgorithm) bool {
+	return (len(c.required) == 0 || slices.Contains(c.required, alg)) && c.permitted.allows(alg.String())
+}
+
 // assertionAlgorithms is what an RP using private_key_jwt may sign its
 // assertions with: its token_endpoint_auth_signing_alg if declared (which
 // Dynamic Client Registration makes the only one), else its
 // token_endpoint_auth_signing_alg_values_supported (skipping algorithms
-// this package doesn't implement), else defaultAlgs — "any algorithm
+// this package doesn't implement), else c.defaults — "any algorithm
 // supported by the OP and the RP".
 //
-// permitted, when set, is what the metadata policy allows
+// c.permitted, when set, is what the metadata policy allows
 // token_endpoint_auth_signing_alg to be. The policy already holds a
 // declared token_endpoint_auth_signing_alg to it, but not the other two
 // sources, so algorithms outside it are left out of those, and an RP left
 // with none is refused (RP Metadata Choices 1.0 §4: use a choice that is
 // supported, or reject the registration when none is). A superior's
 // one_of on token_endpoint_auth_signing_alg then means the algorithms
-// the RP registers, however it declares them.
-func assertionAlgorithms(m relyingPartyMetadata, defaultAlgs []fapi.SignatureAlgorithm, permitted *permittedValues) ([]fapi.SignatureAlgorithm, error) {
+// the RP registers, however it declares them. c.required, the entity's
+// requirements, bounds all three sources: the RP signs with a declared
+// token_endpoint_auth_signing_alg, so one outside them is refused rather
+// than replaced.
+func assertionAlgorithms(m relyingPartyMetadata, c assertionChoice) ([]fapi.SignatureAlgorithm, error) {
 	single := m.TokenEndpointAuthSigningAlg
 	list := m.TokenEndpointAuthSigningAlgValuesSupported
 	if single != "" {
-		return declaredAssertionAlgorithm(single, list)
+		return declaredAssertionAlgorithm(single, list, c.required)
 	}
 	if list != nil {
-		return supportedAssertionAlgorithms(list, permitted)
+		return supportedAssertionAlgorithms(list, c)
 	}
 	var algs []fapi.SignatureAlgorithm
-	for _, alg := range defaultAlgs {
-		if permitted.allows(alg.String()) {
+	for _, alg := range c.defaults {
+		if c.allows(alg) {
 			algs = append(algs, alg)
 		}
 	}
 	if len(algs) == 0 {
-		return nil, fmt.Errorf("token_endpoint_auth_signing_alg is required for private_key_jwt: no default algorithm is configured that the metadata policy permits")
+		return nil, fmt.Errorf("token_endpoint_auth_signing_alg is required for private_key_jwt: no default algorithm is configured that the entity's requirements and the metadata policy permit")
 	}
 	return algs, nil
 }
@@ -1708,8 +1849,8 @@ func assertionAlgorithms(m relyingPartyMetadata, defaultAlgs []fapi.SignatureAlg
 // declaredAssertionAlgorithm is assertionAlgorithms' answer when the RP
 // declared token_endpoint_auth_signing_alg: that one algorithm, which
 // must be among list, its declared supported algorithms, when it
-// declared any.
-func declaredAssertionAlgorithm(single string, list []string) ([]fapi.SignatureAlgorithm, error) {
+// declared any, and among required, when that is set.
+func declaredAssertionAlgorithm(single string, list []string, required []fapi.SignatureAlgorithm) ([]fapi.SignatureAlgorithm, error) {
 	if list != nil && !slices.Contains(list, single) {
 		return nil, fmt.Errorf("token_endpoint_auth_signing_alg %q is not among token_endpoint_auth_signing_alg_values_supported", single)
 	}
@@ -1717,25 +1858,25 @@ func declaredAssertionAlgorithm(single string, list []string) ([]fapi.SignatureA
 	if err != nil {
 		return nil, fmt.Errorf("token_endpoint_auth_signing_alg: %w", err)
 	}
+	if len(required) > 0 && !slices.Contains(required, alg) {
+		return nil, fmt.Errorf("token_endpoint_auth_signing_alg %q is not among the algorithms the entity's requirements permit", single)
+	}
 	return []fapi.SignatureAlgorithm{alg}, nil
 }
 
 // supportedAssertionAlgorithms is list's algorithms this package
-// implements and permitted allows, once each, in list's order. An empty
-// list (which a superior's subset_of can leave) declares no algorithm,
-// so it is refused like one with none usable, never read as absent.
-func supportedAssertionAlgorithms(list []string, permitted *permittedValues) ([]fapi.SignatureAlgorithm, error) {
+// implements and c allows, once each, in list's order. An empty list
+// (which a superior's subset_of can leave) declares no algorithm, so it
+// is refused like one with none usable, never read as absent.
+func supportedAssertionAlgorithms(list []string, c assertionChoice) ([]fapi.SignatureAlgorithm, error) {
 	var algs []fapi.SignatureAlgorithm
 	for _, name := range list {
-		if !permitted.allows(name) {
-			continue
-		}
-		if alg, err := fapi.ParseSignatureAlgorithm(name); err == nil && !slices.Contains(algs, alg) {
+		if alg, err := fapi.ParseSignatureAlgorithm(name); err == nil && c.allows(alg) && !slices.Contains(algs, alg) {
 			algs = append(algs, alg)
 		}
 	}
 	if len(algs) == 0 {
-		return nil, fmt.Errorf("none of token_endpoint_auth_signing_alg_values_supported %q is supported and permitted by the metadata policy", list)
+		return nil, fmt.Errorf("none of token_endpoint_auth_signing_alg_values_supported %q is supported and permitted by the entity's requirements and the metadata policy", list)
 	}
 	return algs, nil
 }
@@ -1757,7 +1898,13 @@ func supportedAssertionAlgorithms(list []string, permitted *permittedValues) ([]
 //     likewise for scope (every AllowedScopes) under a subset_of or
 //     one_of on it;
 //   - an RP leaving out subject_type under a one_of on it would get
-//     DefaultSubjectType, a kind of sub the policy may forbid.
+//     DefaultSubjectType, a kind of sub the policy may forbid;
+//   - an RP leaving out id_token_signed_response_alg under a one_of on
+//     it would get an algorithm chosen from its
+//     id_token_signing_alg_values_supported or the OP's own algorithms
+//     that the policy may forbid, and likewise for
+//     authorization_signed_response_alg, userinfo_signed_response_alg
+//     and request_object_signing_alg.
 //
 // An RP leaving out grant_types is registered for no grant beyond the
 // authorization code flow, whatever the policy (see grantTypePermitted),
@@ -1773,6 +1920,10 @@ type choiceLimits struct {
 	authorizationDetailsTypes *permittedValues // authorization_details_types' values
 	scopes                    *permittedValues // scope's values
 	subjectTypes              *permittedValues // subject_type
+	requestObjectAlgs         *permittedValues // request_object_signing_alg
+	idTokenAlgs               *permittedValues // id_token_signed_response_alg
+	jarmAlgs                  *permittedValues // authorization_signed_response_alg
+	userInfoAlgs              *permittedValues // userinfo_signed_response_alg
 }
 
 // permittedValues is the set of values a metadata policy allows a
@@ -1800,6 +1951,10 @@ func choiceLimitsFromPolicy(policy map[string]intfed.PolicyOperators) (choiceLim
 		{"authorization_details_types", intfed.PermittedArrayStrings, &limits.authorizationDetailsTypes},
 		{"scope", intfed.PermittedSpaceDelimitedStrings, &limits.scopes},
 		{"subject_type", intfed.PermittedStrings, &limits.subjectTypes},
+		{"request_object_signing_alg", intfed.PermittedStrings, &limits.requestObjectAlgs},
+		{"id_token_signed_response_alg", intfed.PermittedStrings, &limits.idTokenAlgs},
+		{"authorization_signed_response_alg", intfed.PermittedStrings, &limits.jarmAlgs},
+		{"userinfo_signed_response_alg", intfed.PermittedStrings, &limits.userInfoAlgs},
 	} {
 		permitted, constrained, err := field.permitted(policy[field.param])
 		if err != nil {

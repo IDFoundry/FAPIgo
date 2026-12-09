@@ -974,6 +974,28 @@ type AutomaticRegistrationConfig struct {
 	// failure at once. A panic is recovered, and the requests waiting on
 	// that resolution get server_error. Optional.
 	OnResolutionFailure func(ctx context.Context, clientID fapi.ClientID, err error)
+
+	// EntityRequirements, if set, returns the algorithms an automatically
+	// registered Relying Party is held to, by its Entity Identifier, each
+	// time it is registered: a non-empty set for a purpose narrows the
+	// algorithm chosen for it from the Relying Party's metadata, which
+	// can't widen it, and a Relying Party left with none fails to
+	// register. Keep the requirements in a store of your own, so they
+	// survive re-registration and expired trust. An error fails the
+	// registration; wrap storage.ErrStoreUnavailable in one for an outage
+	// of your store, so the client gets server_error rather than
+	// invalid_client. See federation.AutomaticRegistrationConfig.EntityRequirements.
+	// Optional.
+	EntityRequirements func(ctx context.Context, entityID string) (federation.EntityRequirements, error)
+
+	// OnRegistered, if set, is told the algorithms each automatically
+	// registered Relying Party's metadata names and those it was
+	// registered with, each time it is registered: evidence of which
+	// algorithms the federation is ready for. Like OnResolutionFailure,
+	// it runs on a goroutine of the library's own and must not block or
+	// panic. See federation.AutomaticRegistrationConfig.OnRegistered.
+	// Optional.
+	OnRegistered func(ctx context.Context, algorithms federation.RegisteredAlgorithms)
 }
 
 // FederationConfig configures this server's OpenID Federation 1.0

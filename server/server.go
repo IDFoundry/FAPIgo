@@ -129,21 +129,25 @@ func withAutomaticRegistration(cfg Config, deps Dependencies) (Dependencies, err
 		return Dependencies{}, err
 	}
 	automaticClients, err := federation.NewAutomaticClientRepository(deps.Clients, resolver, deps.FederationHTTP, federation.AutomaticRegistrationConfig{
-		AllowedScopes:                cfg.AutomaticRegistration.AllowedScopes,
-		AuthorizationDetailsTypes:    cfg.AutomaticRegistration.AuthorizationDetailsTypes,
-		AllowedResources:             cfg.AutomaticRegistration.AllowedResources,
-		MaxCacheAge:                  cfg.AutomaticRegistration.MaxCacheAge,
-		FailureCacheAge:              cfg.AutomaticRegistration.FailureCacheAge,
-		MaxConcurrentResolutions:     cfg.AutomaticRegistration.MaxConcurrentResolutions,
-		AllowsClientCredentialsGrant: cfg.AutomaticRegistration.AllowsClientCredentialsGrant,
-		AllowsCIBA:                   cfg.AutomaticRegistration.AllowsCIBA,
-		AllowedClientAuthMethods:     automaticAuthMethods,
-		OnResolutionFailure:          cfg.AutomaticRegistration.OnResolutionFailure,
-		ClientAssertionAlgorithms:    cfg.Algorithms.ClientAssertion,
-		IDTokenSigningAlgorithm:      automaticIDTokenAlgorithm(cfg),
-		UserInfoSigningAlgorithm:     onlyAlgorithm(cfg.Algorithms.UserInfo),
-		SubjectTypes:                 automaticSubjectTypes,
-		DefaultSubjectType:           automaticDefaultSubjectType,
+		AllowedScopes:                          cfg.AutomaticRegistration.AllowedScopes,
+		AuthorizationDetailsTypes:              cfg.AutomaticRegistration.AuthorizationDetailsTypes,
+		AllowedResources:                       cfg.AutomaticRegistration.AllowedResources,
+		MaxCacheAge:                            cfg.AutomaticRegistration.MaxCacheAge,
+		FailureCacheAge:                        cfg.AutomaticRegistration.FailureCacheAge,
+		MaxConcurrentResolutions:               cfg.AutomaticRegistration.MaxConcurrentResolutions,
+		AllowsClientCredentialsGrant:           cfg.AutomaticRegistration.AllowsClientCredentialsGrant,
+		AllowsCIBA:                             cfg.AutomaticRegistration.AllowsCIBA,
+		AllowedClientAuthMethods:               automaticAuthMethods,
+		OnResolutionFailure:                    cfg.AutomaticRegistration.OnResolutionFailure,
+		EntityRequirements:                     cfg.AutomaticRegistration.EntityRequirements,
+		OnRegistered:                           cfg.AutomaticRegistration.OnRegistered,
+		ClientAssertionAlgorithms:              cfg.Algorithms.ClientAssertion,
+		RequestObjectAlgorithms:                cfg.Algorithms.RequestObject,
+		IDTokenSigningAlgorithms:               automaticIDTokenAlgorithms(cfg),
+		AuthorizationResponseSigningAlgorithms: automaticJARMAlgorithms(cfg),
+		UserInfoSigningAlgorithms:              cfg.Algorithms.UserInfo,
+		SubjectTypes:                           automaticSubjectTypes,
+		DefaultSubjectType:                     automaticDefaultSubjectType,
 	}, deps.Clock)
 	if err != nil {
 		return Dependencies{}, err
@@ -724,33 +728,6 @@ func validateAutomaticRegistration(cfg Config) error {
 	if cfg.AutomaticRegistration.MaxCacheAge <= 0 {
 		return fmt.Errorf("server: config: automatic_registration.max_cache_age must be positive when automatic_registration.trust_anchors is set")
 	}
-	return validateAutomaticRegistrationAlgorithms(cfg)
-}
-
-// validateAutomaticRegistrationAlgorithms refuses, with automatic
-// registration enabled, more than one algorithm for any purpose this
-// server signs a client's responses for: federation.AutomaticRegistrationConfig
-// holds a Relying Party's id_token_signed_response_alg and
-// userinfo_signed_response_alg to one algorithm each, and an
-// automatically registered client chooses none, so with several in a
-// set it would be given no algorithm at all (see AlgorithmPolicy.IDToken)
-// and every such request refused. The JARM set is held to one too,
-// under ProfileFAPISecurityWithMessageSigning, for the same reason.
-func validateAutomaticRegistrationAlgorithms(cfg Config) error {
-	sets := []struct {
-		name string
-		set  AlgorithmSet
-		used bool
-	}{
-		{"id_token", cfg.Algorithms.IDToken, !cfg.OAuthOnly},
-		{"jarm", cfg.Algorithms.JARM, cfg.Profile == ProfileFAPISecurityWithMessageSigning},
-		{"user_info", cfg.Algorithms.UserInfo, true},
-	}
-	for _, s := range sets {
-		if s.used && len(s.set) > 1 {
-			return fmt.Errorf("server: config: algorithms.%s lists %d algorithms, but automatic registration takes one per purpose for now: list one when automatic_registration.trust_anchors is set", s.name, len(s.set))
-		}
-	}
 	return nil
 }
 
@@ -1065,24 +1042,24 @@ func declinedRevocation(revocation RevocationSink) bool {
 	return false
 }
 
-// automaticIDTokenAlgorithm is the algorithm automatic registration
-// holds a Relying Party's id_token_signed_response_alg to: the one this
-// server signs ID tokens with, or zero (unchecked) when it issues none.
-// validateAutomaticRegistration has refused an Algorithms.IDToken with
-// more than one.
-func automaticIDTokenAlgorithm(cfg Config) fapi.SignatureAlgorithm {
+// automaticIDTokenAlgorithms is the algorithms automatic registration
+// chooses a Relying Party's ID token algorithm from: Algorithms.IDToken,
+// or none (its id_token_signed_response_alg unread) when this server
+// issues no ID tokens.
+func automaticIDTokenAlgorithms(cfg Config) []fapi.SignatureAlgorithm {
 	if cfg.OAuthOnly {
-		return 0
+		return nil
 	}
-	return onlyAlgorithm(cfg.Algorithms.IDToken)
+	return cfg.Algorithms.IDToken
 }
 
-// onlyAlgorithm is set's one algorithm, or zero for an empty set — for
-// automatic registration, which takes one algorithm per purpose (see
-// validateAutomaticRegistration).
-func onlyAlgorithm(set AlgorithmSet) fapi.SignatureAlgorithm {
-	if len(set) == 0 {
-		return 0
+// automaticJARMAlgorithms is the algorithms automatic registration
+// chooses a Relying Party's authorization response algorithm from:
+// Algorithms.JARM under ProfileFAPISecurityWithMessageSigning, the only
+// profile signing authorization responses, and none otherwise.
+func automaticJARMAlgorithms(cfg Config) []fapi.SignatureAlgorithm {
+	if cfg.Profile != ProfileFAPISecurityWithMessageSigning {
+		return nil
 	}
-	return set[0]
+	return cfg.Algorithms.JARM
 }

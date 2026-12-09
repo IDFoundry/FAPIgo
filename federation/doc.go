@@ -189,7 +189,12 @@
 // Federation 1.0 §12.1.1.2); jwks or jwks_uri; CIBA and
 // client_credentials each gated by their own
 // AutomaticRegistrationConfig switch, off by default, and by the RP's
-// grant_types listing them. Deliberately not yet implemented: Explicit
+// grant_types listing them; and the algorithms it is registered with
+// for request objects, ID tokens, JARM and UserInfo responses, each
+// chosen from the OP's own as RP Metadata Choices 1.0 describes (see
+// AutomaticRegistrationConfig.IDTokenSigningAlgorithms), within any
+// AutomaticRegistrationConfig.EntityRequirements the integrator holds
+// it to. Deliberately not yet implemented: Explicit
 // Registration (§12.2, not implemented by this package at all). Metadata
 // member names are matched exactly, as metadata policy matches them: a
 // member naming a known parameter in a different case is rejected,

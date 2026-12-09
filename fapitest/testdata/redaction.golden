@@ -182,6 +182,8 @@ fapihttp.PostRequest.AlternateContentTypes[0] encoding,fallback,log
 fapihttp.PostRequest.Body encoding,fallback,log
 fapihttp.PostRequest.ContentType encoding,fallback,log
 fapihttp.PostRequest.ExpectedContentType encoding,fallback,log
+federation.AlgorithmChoice.Declared encoding,fallback,log
+federation.AlgorithmChoice.Supported[0] encoding,fallback,log
 federation.DelegationParams.Subject encoding,fallback,log
 federation.DelegationParams.TrustMarkType encoding,fallback,log
 federation.Error.code fallback,log
@@ -207,6 +209,17 @@ federation.OpenIDRelyingPartyMetadata.TokenEndpointAuthMethod encoding,fallback,
 federation.OpenIDRelyingPartyMetadata.TokenEndpointAuthMethodsSupported[0] encoding,fallback,log
 federation.OpenIDRelyingPartyMetadata.TokenEndpointAuthSigningAlg encoding,fallback,log
 federation.OpenIDRelyingPartyMetadata.TokenEndpointAuthSigningAlgValuesSupported[0] encoding,fallback,log
+federation.RegisteredAlgorithms.ClientAssertion.Declared encoding,fallback,log
+federation.RegisteredAlgorithms.ClientAssertion.Supported[0] encoding,fallback,log
+federation.RegisteredAlgorithms.EntityID encoding,fallback,log
+federation.RegisteredAlgorithms.IDToken.Declared encoding,fallback,log
+federation.RegisteredAlgorithms.IDToken.Supported[0] encoding,fallback,log
+federation.RegisteredAlgorithms.JARM.Declared encoding,fallback,log
+federation.RegisteredAlgorithms.JARM.Supported[0] encoding,fallback,log
+federation.RegisteredAlgorithms.RequestObject.Declared encoding,fallback,log
+federation.RegisteredAlgorithms.RequestObject.Supported[0] encoding,fallback,log
+federation.RegisteredAlgorithms.UserInfo.Declared encoding,fallback,log
+federation.RegisteredAlgorithms.UserInfo.Supported[0] encoding,fallback,log
 federation.ResolveRequest.Endpoint encoding,fallback,log
 federation.ResolveRequest.EntityTypes[0] encoding,fallback,log
 federation.ResolveRequest.ExpectedIssuer encoding,fallback,log

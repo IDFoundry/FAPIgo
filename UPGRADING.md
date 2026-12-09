@@ -18,6 +18,90 @@ Most production-assurance changes only affect `Config.Assurance =
 AssuranceProduction`. A development-assurance setup built on `memstore`
 and `keys/ephemeral` needs only the steps not marked *production only*.
 
+## v0.93.0
+
+### Automatic registration chooses each Relying Party's signing algorithms from its metadata (federation, server)
+
+**Affects:**
+
+- Code that builds a `federation.AutomaticClientRepository` itself. In
+  `federation.AutomaticRegistrationConfig`, the sets
+  `IDTokenSigningAlgorithms` and `UserInfoSigningAlgorithms` replace
+  `IDTokenSigningAlgorithm` and `UserInfoSigningAlgorithm`.
+  `RequestObjectAlgorithms` and `AuthorizationResponseSigningAlgorithms`
+  are new.
+- A server with automatic registration whose federated Relying Parties
+  name request object or JARM algorithms it doesn't offer, or list only
+  algorithms it doesn't offer (see "What fails").
+
+**Why:** an automatically registered Relying Party gets no
+registration response, so OpenID Connect RP Metadata Choices 1.0 has
+it list the algorithms it supports (`id_token_signing_alg_values_supported`
+and its siblings), and the OP choose. FAPIgo signed every federated
+Relying Party's responses with the server's one algorithm per purpose.
+It refused a server offering several, ignored JARM and the lists, and
+registered a request object algorithm without checking it against the
+server's set.
+
+Each Relying Party is now registered with one algorithm for ID tokens,
+JARM responses (under `ProfileFAPISecurityWithMessageSigning`), UserInfo
+responses and request objects. The algorithm comes from the server's
+set for that purpose. Registration uses the Relying Party's singular
+parameter when the server offers it, and otherwise the first algorithm
+in the server's set that the Relying Party's list names. A superior's
+metadata policy on the singular parameter bounds the choice, and so
+does the new `AutomaticRegistration.EntityRequirements` hook, which
+holds a given Relying Party to the algorithms you choose. The new
+`OnRegistered` hook reports what each Relying Party advertised and was
+given. `New` no longer refuses an `Algorithms.IDToken`, `JARM` or
+`UserInfo` set of several algorithms while automatic registration is
+enabled.
+
+**What fails:** the Relying Party's registration. The request is
+answered `invalid_client`, and `OnResolutionFailure` receives an error
+naming the parameter. This happens to a Relying Party:
+
+- whose `request_object_signing_alg` isn't in `Algorithms.RequestObject`.
+  It used to be registered, and every request object it sent refused;
+- whose `authorization_signed_response_alg` isn't in `Algorithms.JARM`,
+  under `ProfileFAPISecurityWithMessageSigning`. That parameter used to
+  be ignored;
+- whose singular parameter isn't among its own list beside it, such as
+  an `id_token_signed_response_alg` missing from its
+  `id_token_signing_alg_values_supported`;
+- whose list names no algorithm the server offers for that purpose,
+  including `userinfo_signing_alg_values_supported` and
+  `request_object_signing_alg_values_supported` when the server signs
+  UserInfo responses or accepts request objects;
+- that leaves `id_token_signed_response_alg` or
+  `authorization_signed_response_alg` out while a superior's metadata
+  policy on it forbids every algorithm the server offers.
+
+A server with one algorithm per set registers every other Relying Party
+as before, with the same algorithm.
+
+**What to change:** an embedder building the repository itself passes
+the server's sets:
+
+```go
+federation.AutomaticRegistrationConfig{
+	// ...
+	ClientAssertionAlgorithms: srvCfg.Algorithms.ClientAssertion,
+	RequestObjectAlgorithms:   srvCfg.Algorithms.RequestObject,
+	IDTokenSigningAlgorithms:  srvCfg.Algorithms.IDToken, // nil under OAuthOnly
+	UserInfoSigningAlgorithms: srvCfg.Algorithms.UserInfo,
+	// Under ProfileFAPISecurityWithMessageSigning only:
+	AuthorizationResponseSigningAlgorithms: srvCfg.Algorithms.JARM,
+}
+```
+
+A set left empty means the server doesn't do that, and the Relying
+Party's parameters for it go unread. With `RequestObjectAlgorithms`
+empty, no Relying Party is registered for request objects. A federated
+Relying Party listing several request object algorithms should also
+name its preference in `request_object_signing_alg`: it never learns
+which one it was given.
+
 ## v0.92.0
 
 ### Go 1.27.5 is the minimum Go version (this module and sqlstore)

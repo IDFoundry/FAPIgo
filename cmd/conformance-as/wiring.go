@@ -302,8 +302,12 @@ func newServerMux(resolved ResolvedConfig, allowLoopbackHTTP, dpopNonceChallenge
 			AllowedScopes:             resolved.Federation.AllowedScopes,
 			MaxCacheAge:               federationMaxCacheAge,
 			ClientAssertionAlgorithms: srvCfg.Algorithms.ClientAssertion,
-			IDTokenSigningAlgorithm:   idTokenAlgorithm,
-			UserInfoSigningAlgorithm:  userInfoAlgorithm(srvCfg.Algorithms),
+			RequestObjectAlgorithms:   srvCfg.Algorithms.RequestObject,
+			IDTokenSigningAlgorithms:  srvCfg.Algorithms.IDToken,
+			UserInfoSigningAlgorithms: srvCfg.Algorithms.UserInfo,
+		}
+		if resolved.Profile == server.ProfileFAPISecurityWithMessageSigning {
+			autoRegCfg.AuthorizationResponseSigningAlgorithms = srvCfg.Algorithms.JARM
 		}
 		if !federationTrustAnchorAdmin {
 			srvCfg.AutomaticRegistration = server.AutomaticRegistrationConfig{
@@ -537,22 +541,11 @@ func protectedResourceURLs(userinfoURL, accountsURL fapi.URL, mtlsUserinfoURL *f
 
 // onlyAlgorithm is set's one algorithm, refusing a set with none or
 // several: this binary signs each purpose under one algorithm, which
-// ephemeral.NewKeyManager and federation.AutomaticRegistrationConfig
-// each take as a single value. name is the set's AlgorithmPolicy field,
-// for the error.
+// ephemeral.NewKeyManager takes as a single value. name is the set's
+// AlgorithmPolicy field, for the error.
 func onlyAlgorithm(name string, set server.AlgorithmSet) (fapi.SignatureAlgorithm, error) {
 	if len(set) != 1 {
 		return 0, fmt.Errorf("algorithms.%s must hold exactly one algorithm, not %d", name, len(set))
 	}
 	return set[0], nil
-}
-
-// userInfoAlgorithm is the one algorithm algorithms.UserInfo holds when
-// -userinfo-signing is set, zero otherwise (this server then signs no
-// UserInfo responses).
-func userInfoAlgorithm(algorithms server.AlgorithmPolicy) fapi.SignatureAlgorithm {
-	if len(algorithms.UserInfo) == 0 {
-		return 0
-	}
-	return algorithms.UserInfo[0]
 }

@@ -855,40 +855,31 @@ func TestCheckClientRegistrationReportsSigningAlgorithms(t *testing.T) {
 	}
 }
 
-// TestNewLimitsAutomaticRegistrationToOneSigningAlgorithm: with
-// automatic registration enabled, New refuses a signing set listing more
-// than one algorithm for a response this server signs — an
-// automatically registered client chooses none, so would be given none
-// — and accepts one entry, an empty UserInfo set, and a JARM set this
-// profile never signs with.
-func TestNewLimitsAutomaticRegistrationToOneSigningAlgorithm(t *testing.T) {
+// TestNewAcceptsSeveralSigningAlgorithmsWithAutomaticRegistration:
+// automatic registration chooses each Relying Party's ID token, JARM
+// and UserInfo algorithm from its metadata, so New accepts a signing set
+// of several with it enabled.
+func TestNewAcceptsSeveralSigningAlgorithmsWithAutomaticRegistration(t *testing.T) {
 	f := setupAutomaticRegistrationFixture(t, testRedirectURI)
 	both := server.AlgorithmSet{fapi.ES256, fapi.PS256}
 	for _, tc := range []struct {
 		name   string
 		mutate func(*server.Config)
-		field  string
 	}{
-		{"one of each", func(c *server.Config) { c.Algorithms.UserInfo = server.AlgorithmSet{fapi.ES256} }, ""},
-		{"several id token algorithms", func(c *server.Config) { c.Algorithms.IDToken = both }, "algorithms.id_token"},
-		{"several userinfo algorithms", func(c *server.Config) { c.Algorithms.UserInfo = both }, "algorithms.user_info"},
-		{"several jarm algorithms, unsigned responses", func(c *server.Config) { c.Algorithms.JARM = both }, ""},
+		{"several id token algorithms", func(c *server.Config) { c.Algorithms.IDToken = both }},
+		{"several userinfo algorithms", func(c *server.Config) { c.Algorithms.UserInfo = both }},
 		{"several jarm algorithms, signed responses", func(c *server.Config) {
 			c.Profile = server.ProfileFAPISecurityWithMessageSigning
 			c.Algorithms.JARM = both
-		}, "algorithms.jarm"},
+		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			cfg, deps := automaticRegistrationTestConfig(t, f, func(c *server.Config, d *server.Dependencies) {
 				d.Keys = newRSKeyManager(t, fapi.ES256, fapi.PS256)
 				tc.mutate(c)
 			})
-			_, err := server.New(cfg, deps)
-			switch {
-			case tc.field == "" && err != nil:
+			if _, err := server.New(cfg, deps); err != nil {
 				t.Fatalf("New = %v, want nil", err)
-			case tc.field != "" && (err == nil || !strings.Contains(err.Error(), tc.field) || !strings.Contains(err.Error(), "automatic registration")):
-				t.Fatalf("New = %v, want %s refused for automatic registration", err, tc.field)
 			}
 		})
 	}

@@ -7,6 +7,7 @@ import (
 	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/internal/depcheck"
 	"go.idfoundry.dev/fapigo/internal/dpopnonce"
+	"go.idfoundry.dev/fapigo/internal/extalg"
 	"go.idfoundry.dev/fapigo/internal/jose"
 )
 
@@ -41,6 +42,14 @@ func (v *Verifier) AssuranceLevel() AssuranceLevel {
 func NewVerifier(cfg Config, deps Dependencies) (*Verifier, error) {
 	if err := validateConfig(cfg, deps); err != nil {
 		return nil, err
+	}
+	if !cfg.ExtensionAlgorithms {
+		if path, alg, found := extalg.Find(cfg); found {
+			return nil, extalg.Refused("resource: config", path, alg)
+		}
+		if path, alg, found := extalg.Find(deps.AccessTokens); found {
+			return nil, extalg.Refused("resource: dependencies", "access_tokens."+path, alg)
+		}
 	}
 	if err := validateDependencies(deps); err != nil {
 		return nil, err

@@ -1,0 +1,106 @@
+// Package extalg finds a signature algorithm outside FAPI 2.0 in a
+// role's configuration, for the ExtensionAlgorithms switch each role's
+// config has (server, client, resource, federation): with the switch
+// off, New refuses such an algorithm wherever the config names it.
+package extalg
+
+import (
+	"fmt"
+	"reflect"
+	"strings"
+
+	fapi "go.idfoundry.dev/fapigo"
+)
+
+// modulePath is this module's path. Find descends only into struct
+// types declared under it, so it never walks a foreign type (a
+// tls.Config, an x509.CertPool) a config happens to hold.
+const modulePath = "go.idfoundry.dev/fapigo"
+
+var algorithmType = reflect.TypeFor[fapi.SignatureAlgorithm]()
+
+// Find returns the path (Algorithms.IDToken[1], say) and value of the
+// first fapi.SignatureAlgorithm reachable from v that is valid and
+// outside FAPI 2.0 (fapi.SignatureAlgorithm.InFAPIProfile): through
+// exported struct fields of this module's types, non-nil pointers to
+// them, and slices and arrays. found is false when there is none. An
+// invalid value isn't reported: each config's own validation refuses
+// that with a message of its own.
+func Find(v any) (path string, alg fapi.SignatureAlgorithm, found bool) {
+	return find(reflect.ValueOf(v), "", map[uintptr]bool{})
+}
+
+func find(v reflect.Value, path string, seen map[uintptr]bool) (string, fapi.SignatureAlgorithm, bool) {
+	if !v.IsValid() {
+		return "", 0, false
+	}
+	if v.Type() == algorithmType {
+		// Find reads only exported fields, so the value can be had.
+		alg, _ := v.Interface().(fapi.SignatureAlgorithm)
+		if alg.IsValid() && !alg.InFAPIProfile() {
+			return path, alg, true
+		}
+		return "", 0, false
+	}
+	switch v.Kind() {
+	case reflect.Pointer:
+		if v.IsNil() || !ownType(v.Type().Elem()) || seen[v.Pointer()] {
+			return "", 0, false
+		}
+		seen[v.Pointer()] = true
+		return find(v.Elem(), path, seen)
+	case reflect.Struct:
+		if !ownType(v.Type()) {
+			return "", 0, false
+		}
+		for i := range v.NumField() {
+			field := v.Type().Field(i)
+			if !field.IsExported() {
+				continue
+			}
+			if p, alg, ok := find(v.Field(i), join(path, field.Name), seen); ok {
+				return p, alg, true
+			}
+		}
+	case reflect.Slice, reflect.Array:
+		if !mayHold(v.Type().Elem()) {
+			return "", 0, false
+		}
+		for i := range v.Len() {
+			if p, alg, ok := find(v.Index(i), fmt.Sprintf("%s[%d]", path, i), seen); ok {
+				return p, alg, true
+			}
+		}
+	}
+	return "", 0, false
+}
+
+// mayHold reports whether a value of type t can be or contain a
+// fapi.SignatureAlgorithm Find reports, so a []byte (a JWK Set held as
+// json.RawMessage, say) isn't walked byte by byte.
+func mayHold(t reflect.Type) bool {
+	switch t.Kind() {
+	case reflect.Struct, reflect.Pointer, reflect.Slice, reflect.Array:
+		return true
+	default:
+		return t == algorithmType
+	}
+}
+
+// ownType reports whether t is declared in this module.
+func ownType(t reflect.Type) bool {
+	return t.PkgPath() == modulePath || strings.HasPrefix(t.PkgPath(), modulePath+"/")
+}
+
+func join(path, name string) string {
+	if path == "" {
+		return name
+	}
+	return path + "." + name
+}
+
+// Refused is the error a role's New returns for alg at path, with its
+// config's ExtensionAlgorithms off. role prefixes it ("server: config").
+func Refused(role, path string, alg fapi.SignatureAlgorithm) error {
+	return fmt.Errorf("%s: %s is %v, which FAPI 2.0 Security Profile §5.4.1 doesn't list: set ExtensionAlgorithms to allow it", role, path, alg)
+}

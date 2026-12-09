@@ -566,14 +566,19 @@ func checkATHash(c IDTokenClaims, policy IDTokenValidatePolicy) error {
 // the same convention, but this module has no Ed448 support to need it.
 // Ed25519, RFC 9864's fully-specified name for the same algorithm, uses
 // SHA-512 too: the convention follows the curve, which the two names
-// share.
+// share. ES384 and ES512 take the hash their names give, SHA-384 and
+// SHA-512 (OIDC Core §3.1.3.6: "the hash algorithm used in the alg
+// Header Parameter of the ID Token's JOSE Header").
 func computeATHash(accessToken string, alg fapi.SignatureAlgorithm) (string, error) {
 	var sum []byte
 	switch alg {
 	case fapi.ES256, fapi.PS256:
 		digest := sha256.Sum256([]byte(accessToken))
 		sum = digest[:]
-	case fapi.EdDSA, fapi.Ed25519:
+	case fapi.ES384:
+		digest := sha512.Sum384([]byte(accessToken))
+		sum = digest[:]
+	case fapi.EdDSA, fapi.Ed25519, fapi.ES512:
 		digest := sha512.Sum512([]byte(accessToken))
 		sum = digest[:]
 	default:

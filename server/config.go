@@ -521,6 +521,17 @@ type Config struct {
 	Limits     Limits
 	Assurance  AssuranceLevel
 
+	// ExtensionAlgorithms permits signature algorithms outside FAPI 2.0
+	// Security Profile §5.4.1 (ES384, ES512; see
+	// fapi.SignatureAlgorithm.InFAPIProfile) wherever this config names
+	// an algorithm, and in a JWTAccessTokens Dependencies.AccessTokens.
+	// False (the default) keeps the standard profile: New refuses any
+	// such algorithm, in any field. Setting it enables nothing by
+	// itself: an extension algorithm is used only where an allow-list
+	// or set in Algorithms lists it, and for a client only when its
+	// registration names it too.
+	ExtensionAlgorithms bool
+
 	// Deployment says whether this server runs as one instance or as a
 	// fleet sharing the storage tier; see Deployment. Required under
 	// AssuranceProduction: DeploymentHorizontallyScaled also requires

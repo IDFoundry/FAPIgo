@@ -58,6 +58,9 @@ func New(cfg Config, deps Dependencies) (*Server, error) {
 	if err := validateDependencies(cfg, deps); err != nil {
 		return nil, err
 	}
+	if err := checkExtensionAlgorithms(cfg, deps); err != nil {
+		return nil, err
+	}
 	// NoDPoPNonces declines nonces as nil does; every nonce check below
 	// New tests deps.Nonces against nil.
 	deps.Nonces = dpopnonce.Active[NoDPoPNonces](deps.Nonces)
@@ -113,7 +116,8 @@ func withAutomaticRegistration(cfg Config, deps Dependencies) (Dependencies, err
 			MaxStatementLifetime: cfg.AutomaticRegistration.MaxStatementLifetime,
 			MaxClockSkew:         cfg.AutomaticRegistration.MaxClockSkew,
 		},
-		Algorithms: cfg.AutomaticRegistration.FederationAlgorithms,
+		Algorithms:          cfg.AutomaticRegistration.FederationAlgorithms,
+		ExtensionAlgorithms: cfg.ExtensionAlgorithms,
 	}, federation.Dependencies{HTTP: deps.FederationHTTP, Clock: deps.Clock})
 	if err != nil {
 		return Dependencies{}, err

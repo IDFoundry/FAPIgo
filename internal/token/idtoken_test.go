@@ -905,3 +905,21 @@ func TestParseIDTokenRefusesNegativeAuthTime(t *testing.T) {
 		}
 	}
 }
+
+// TestComputeATHashFollowsTheAlgorithmsHash: at_hash is the left half of
+// the access token's hash under the ID token's own algorithm (OIDC Core
+// §3.1.3.6): SHA-384 for ES384, SHA-512 for ES512.
+func TestComputeATHashFollowsTheAlgorithmsHash(t *testing.T) {
+	const accessToken = "access-token-value"
+	sum384 := sha512.Sum384([]byte(accessToken))
+	sum512 := sha512.Sum512([]byte(accessToken))
+	for alg, half := range map[fapi.SignatureAlgorithm][]byte{fapi.ES384: sum384[:24], fapi.ES512: sum512[:32]} {
+		got, err := computeATHash(accessToken, alg)
+		if err != nil {
+			t.Fatalf("computeATHash(%v): %v", alg, err)
+		}
+		if want := base64.RawURLEncoding.EncodeToString(half); got != want {
+			t.Errorf("computeATHash(%v) = %q, want %q", alg, got, want)
+		}
+	}
+}

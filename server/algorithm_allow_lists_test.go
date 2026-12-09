@@ -15,6 +15,7 @@ import (
 	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/internal/clientassertion"
 	"go.idfoundry.dev/fapigo/internal/dpop"
+	"go.idfoundry.dev/fapigo/keys/ephemeral"
 	"go.idfoundry.dev/fapigo/server"
 	"go.idfoundry.dev/fapigo/storage/memstore"
 )
@@ -27,6 +28,12 @@ func dpopProofSignedWith(t *testing.T, alg fapi.SignatureAlgorithm, endpoint str
 	switch alg {
 	case fapi.ES256:
 		signer = generateKey(t)
+	case fapi.ES384, fapi.ES512:
+		key, err := ephemeral.GenerateSigner(alg)
+		if err != nil {
+			t.Fatalf("GenerateSigner(%v): %v", alg, err)
+		}
+		signer = key
 	case fapi.PS256:
 		key, err := rsa.GenerateKey(rand.Reader, 2048)
 		if err != nil {
@@ -54,40 +61,54 @@ func dpopProofSignedWith(t *testing.T, alg fapi.SignatureAlgorithm, endpoint str
 }
 
 // dpopAlgorithmCases are the guard cases every DPoP verifier must meet:
-// the empty policy accepts ES256, PS256 and EdDSA but not Ed25519, which
-// the type gained after that default was fixed, and a set policy
-// refuses whatever it leaves out — EdDSA and Ed25519 included, though
-// they name the same signature.
+// the empty policy accepts ES256, PS256 and EdDSA but not Ed25519, ES384
+// or ES512, which the type gained after that default was fixed, and a
+// set policy refuses whatever it leaves out — EdDSA and Ed25519
+// included, though they name the same signature. ES384 and ES512 are
+// refused with the config's ExtensionAlgorithms off, and with it on
+// unless the policy lists them; extensions is that switch, and is on
+// for every case whose policy lists one, which New would refuse
+// otherwise.
 var dpopAlgorithmCases = []struct {
-	name     string
-	policy   []fapi.SignatureAlgorithm
-	alg      fapi.SignatureAlgorithm
-	accepted bool
+	name       string
+	policy     []fapi.SignatureAlgorithm
+	alg        fapi.SignatureAlgorithm
+	extensions bool
+	accepted   bool
 }{
-	{"default accepts ES256", nil, fapi.ES256, true},
-	{"default accepts PS256", nil, fapi.PS256, true},
-	{"default accepts EdDSA", nil, fapi.EdDSA, true},
-	{"listed EdDSA", []fapi.SignatureAlgorithm{fapi.EdDSA}, fapi.EdDSA, true},
-	{"unlisted ES256", []fapi.SignatureAlgorithm{fapi.EdDSA}, fapi.ES256, false},
-	{"unlisted PS256", []fapi.SignatureAlgorithm{fapi.ES256, fapi.EdDSA}, fapi.PS256, false},
-	{"unlisted EdDSA", []fapi.SignatureAlgorithm{fapi.ES256}, fapi.EdDSA, false},
-	{"default refuses Ed25519", nil, fapi.Ed25519, false},
-	{"listed Ed25519", []fapi.SignatureAlgorithm{fapi.Ed25519}, fapi.Ed25519, true},
-	{"Ed25519 with only EdDSA listed", []fapi.SignatureAlgorithm{fapi.ES256, fapi.EdDSA}, fapi.Ed25519, false},
-	{"EdDSA with only Ed25519 listed", []fapi.SignatureAlgorithm{fapi.ES256, fapi.Ed25519}, fapi.EdDSA, false},
+	{"default accepts ES256", nil, fapi.ES256, false, true},
+	{"default accepts PS256", nil, fapi.PS256, false, true},
+	{"default accepts EdDSA", nil, fapi.EdDSA, false, true},
+	{"listed EdDSA", []fapi.SignatureAlgorithm{fapi.EdDSA}, fapi.EdDSA, false, true},
+	{"unlisted ES256", []fapi.SignatureAlgorithm{fapi.EdDSA}, fapi.ES256, false, false},
+	{"unlisted PS256", []fapi.SignatureAlgorithm{fapi.ES256, fapi.EdDSA}, fapi.PS256, false, false},
+	{"unlisted EdDSA", []fapi.SignatureAlgorithm{fapi.ES256}, fapi.EdDSA, false, false},
+	{"default refuses Ed25519", nil, fapi.Ed25519, false, false},
+	{"listed Ed25519", []fapi.SignatureAlgorithm{fapi.Ed25519}, fapi.Ed25519, false, true},
+	{"Ed25519 with only EdDSA listed", []fapi.SignatureAlgorithm{fapi.ES256, fapi.EdDSA}, fapi.Ed25519, false, false},
+	{"EdDSA with only Ed25519 listed", []fapi.SignatureAlgorithm{fapi.ES256, fapi.Ed25519}, fapi.EdDSA, false, false},
+	{"default refuses ES384", nil, fapi.ES384, false, false},
+	{"default refuses ES512", nil, fapi.ES512, false, false},
+	{"extensions on, default refuses ES384", nil, fapi.ES384, true, false},
+	{"extensions on, default refuses ES512", nil, fapi.ES512, true, false},
+	{"listed ES384", []fapi.SignatureAlgorithm{fapi.ES256, fapi.ES384}, fapi.ES384, true, true},
+	{"listed ES512", []fapi.SignatureAlgorithm{fapi.ES512}, fapi.ES512, true, true},
+	{"ES384 with only ES512 listed", []fapi.SignatureAlgorithm{fapi.ES256, fapi.ES512}, fapi.ES384, true, false},
+	{"ES512 with only ES384 listed", []fapi.SignatureAlgorithm{fapi.ES256, fapi.ES384}, fapi.ES512, true, false},
 }
 
-func newHarnessWithDPoPProofAlgorithms(t *testing.T, policy []fapi.SignatureAlgorithm) harness {
+func newHarnessWithDPoPProofAlgorithms(t *testing.T, policy []fapi.SignatureAlgorithm, extensions bool) harness {
 	t.Helper()
 	return newHarnessWithBackchannelConfig(t, memstore.NewBackchannelAuthenticationStore(), func(c *server.Config) {
 		c.Algorithms.DPoPProof = policy
+		c.ExtensionAlgorithms = extensions
 	})
 }
 
 func TestDPoPProofAlgorithmsAtBackchannelAuthentication(t *testing.T) {
 	for _, tc := range dpopAlgorithmCases {
 		t.Run(tc.name, func(t *testing.T) {
-			h := newHarnessWithDPoPProofAlgorithms(t, tc.policy)
+			h := newHarnessWithDPoPProofAlgorithms(t, tc.policy, tc.extensions)
 			action, err := h.server.BeginBackchannelAuthentication(context.Background(), server.BeginBackchannelAuthenticationRequest{
 				HTTP:       server.FormRequest{Parameters: backchannelFormParams(h.clientAssertion(t), h.backchannelRequestObject(t, standardBackchannelParams(t)))},
 				DPoPProofs: []string{dpopProofSignedWith(t, tc.alg, testBackchannelAuthenticationEndpoint, h.now)},
@@ -111,7 +132,7 @@ func TestDPoPProofAlgorithmsAtBackchannelAuthentication(t *testing.T) {
 func TestDPoPProofAlgorithmsAtTokenEndpoint(t *testing.T) {
 	for _, tc := range dpopAlgorithmCases {
 		t.Run(tc.name, func(t *testing.T) {
-			h := newHarnessWithDPoPProofAlgorithms(t, tc.policy)
+			h := newHarnessWithDPoPProofAlgorithms(t, tc.policy, tc.extensions)
 			required := beginBackchannel(t, h, standardBackchannelParams(t))
 			approveBackchannel(t, h, required.Handle)
 			_, err := h.server.ExchangeBackchannelAuthentication(context.Background(), server.BackchannelTokenExchangeRequest{

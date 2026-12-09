@@ -99,6 +99,9 @@ type Config struct {
 	// fapi.ES256; set explicitly (e.g. fapi.EdDSA, or fapi.Ed25519,
 	// which no default allow-list includes) to exercise a full
 	// authorization_code flow under a different algorithm end to end.
+	// An algorithm outside FAPI 2.0 (fapi.ES384, fapi.ES512) also sets
+	// the server's and client's ExtensionAlgorithms, and through the
+	// server's, the resource verifier's.
 	SignatureAlgorithm fapi.SignatureAlgorithm
 
 	// SenderConstrain selects how the harness's client's tokens are
@@ -368,6 +371,7 @@ func New(t *testing.T, cfg Config) *Harness {
 	if cfg.EncryptIDTokens {
 		srvDeps.ClientEncryptionKeys = &memClientEncryptionKeySource{clientID: ClientID, decrypter: clientDecryption}
 	}
+	srvCfg.ExtensionAlgorithms = !sigAlg.InFAPIProfile()
 	srv, err := server.New(srvCfg, srvDeps)
 	if err != nil {
 		t.Fatalf("fapitest: server.New: %v", err)
@@ -448,6 +452,7 @@ func New(t *testing.T, cfg Config) *Harness {
 			clientDeps.IssuerKeys = nil
 		}
 	}
+	clientCfg.ExtensionAlgorithms = !sigAlg.InFAPIProfile()
 	c, err := client.New(clientCfg, clientDeps)
 	if err != nil {
 		t.Fatalf("fapitest: client.New: %v", err)

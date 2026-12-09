@@ -107,10 +107,14 @@ func (p SigningPurpose) String() string {
 // both, and an implementation should treat the other as absent rather
 // than guess:
 //
-//   - Digest, for ES256/PS256: the pre-hashed signing input. This
-//     module always hashes before calling Sign for these algorithms,
-//     so an HSM- or remote-signing-service-backed implementation never
-//     receives more of the plaintext than it needs.
+//   - Digest, for ES256, PS256, ES384 and ES512: the pre-hashed signing
+//     input, under the algorithm's own hash (SHA-256, SHA-384 for
+//     ES384, SHA-512 for ES512). This module always hashes before
+//     calling Sign for these algorithms, so an HSM- or
+//     remote-signing-service-backed implementation never receives more
+//     of the plaintext than it needs. An implementation that hasn't
+//     been updated for ES384 or ES512 should refuse them rather than
+//     sign a digest whose hash it doesn't know.
 //   - SigningInput, for EdDSA and Ed25519 (RFC 9864's fully-specified
 //     name for the same algorithm): the raw, unhashed JWS Signing
 //     Input. RFC 8037 §3.1 requires pure EdDSA over the actual message,

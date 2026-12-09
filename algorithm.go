@@ -52,7 +52,33 @@ const (
 	// algorithm has already been allowed is a key for either name
 	// treated as one for both, since it is the same kind of key.
 	Ed25519
+
+	// ES384 is ECDSA using the P-384 curve and SHA-384 (RFC 7518 §3.4),
+	// with a 96-byte signature. It is outside FAPI 2.0 Security Profile
+	// §5.4.1, which lists PS256, ES256 and EdDSA: a role accepts it only
+	// with its config's ExtensionAlgorithms set, and then only where an
+	// allow-list or a client's registration names it (InFAPIProfile).
+	ES384
+
+	// ES512 is ECDSA using the P-521 curve and SHA-512 (RFC 7518 §3.4),
+	// with a 132-byte signature. Like ES384, it is outside FAPI 2.0 and
+	// needs ExtensionAlgorithms.
+	ES512
 )
+
+// InFAPIProfile reports whether a is one FAPI 2.0 Security Profile
+// §5.4.1 permits: PS256, ES256, or EdDSA with Ed25519, under either
+// name (EdDSA or Ed25519). Any other algorithm this module implements
+// (ES384, ES512) is an extension, accepted by a role only when its
+// config sets ExtensionAlgorithms.
+func (a SignatureAlgorithm) InFAPIProfile() bool {
+	switch a {
+	case ES256, PS256, EdDSA, Ed25519:
+		return true
+	default:
+		return false
+	}
+}
 
 // String returns the JOSE "alg" header value for a, or "" if a is not a
 // recognized algorithm.
@@ -66,16 +92,20 @@ func (a SignatureAlgorithm) String() string {
 		return "EdDSA"
 	case Ed25519:
 		return "Ed25519"
+	case ES384:
+		return "ES384"
+	case ES512:
+		return "ES512"
 	default:
 		return ""
 	}
 }
 
 // IsValid reports whether a is one of the algorithms this module
-// supports.
+// supports, inside FAPI 2.0 or not (see InFAPIProfile).
 func (a SignatureAlgorithm) IsValid() bool {
 	switch a {
-	case ES256, PS256, EdDSA, Ed25519:
+	case ES256, PS256, EdDSA, Ed25519, ES384, ES512:
 		return true
 	default:
 		return false
@@ -98,6 +128,10 @@ func ParseSignatureAlgorithm(alg string) (SignatureAlgorithm, error) {
 		return EdDSA, nil
 	case "Ed25519":
 		return Ed25519, nil
+	case "ES384":
+		return ES384, nil
+	case "ES512":
+		return ES512, nil
 	default:
 		return 0, fmt.Errorf("fapi: unsupported signature algorithm %q", alg)
 	}

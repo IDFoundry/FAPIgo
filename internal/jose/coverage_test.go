@@ -184,7 +184,7 @@ func TestSignECDSARejectsNonECDSASigner(t *testing.T) {
 	if err != nil {
 		t.Fatalf("generate rsa key: %v", err)
 	}
-	if _, err := signECDSA(rsaPriv, make([]byte, 32)); err == nil {
+	if _, err := signECDSA(rsaPriv, es256Params(), make([]byte, 32)); err == nil {
 		t.Fatalf("signECDSA(rsa signer) = nil error, want error")
 	}
 }
@@ -194,7 +194,7 @@ func TestSignECDSARejectsWrongCurve(t *testing.T) {
 	if err != nil {
 		t.Fatalf("generate p384 key: %v", err)
 	}
-	if _, err := signECDSA(priv, make([]byte, 32)); err == nil {
+	if _, err := signECDSA(priv, es256Params(), make([]byte, 32)); err == nil {
 		t.Fatalf("signECDSA(P-384 key) = nil error, want error")
 	}
 }
@@ -204,7 +204,7 @@ func TestVerifyECDSARejectsNonECDSAKey(t *testing.T) {
 	if err != nil {
 		t.Fatalf("generate rsa key: %v", err)
 	}
-	if err := verifyECDSA(&rsaPriv.PublicKey, make([]byte, 32), make([]byte, 64)); !errors.Is(err, ErrInvalidSignature) {
+	if err := verifyECDSA(&rsaPriv.PublicKey, es256Params(), make([]byte, 32), make([]byte, 64)); !errors.Is(err, ErrInvalidSignature) {
 		t.Fatalf("verifyECDSA(rsa public key) = %v, want ErrInvalidSignature", err)
 	}
 }
@@ -220,7 +220,7 @@ func TestVerifyECDSARejectsWrongCurve(t *testing.T) {
 	if err != nil {
 		t.Fatalf("generate p384 key: %v", err)
 	}
-	if err := verifyECDSA(&priv.PublicKey, make([]byte, 32), make([]byte, 64)); !errors.Is(err, ErrInvalidSignature) {
+	if err := verifyECDSA(&priv.PublicKey, es256Params(), make([]byte, 32), make([]byte, 64)); !errors.Is(err, ErrInvalidSignature) {
 		t.Fatalf("verifyECDSA(P-384 key) = %v, want ErrInvalidSignature", err)
 	}
 }
@@ -230,7 +230,7 @@ func TestVerifyECDSARejectsWrongSignatureLength(t *testing.T) {
 	if err != nil {
 		t.Fatalf("generate key: %v", err)
 	}
-	if err := verifyECDSA(&priv.PublicKey, make([]byte, 32), make([]byte, 10)); !errors.Is(err, ErrInvalidSignature) {
+	if err := verifyECDSA(&priv.PublicKey, es256Params(), make([]byte, 32), make([]byte, 10)); !errors.Is(err, ErrInvalidSignature) {
 		t.Fatalf("verifyECDSA(wrong-length sig) = %v, want ErrInvalidSignature", err)
 	}
 }
@@ -309,4 +309,10 @@ func TestVerifyRSAPSSRejectsBadSignature(t *testing.T) {
 	if err := verifyRSAPSS(&priv.PublicKey, make([]byte, 32), make([]byte, 256)); !errors.Is(err, ErrInvalidSignature) {
 		t.Fatalf("verifyRSAPSS(garbage signature) = %v, want ErrInvalidSignature", err)
 	}
+}
+
+// es256Params is ES256's ecdsaParams.
+func es256Params() ecdsaParams {
+	p, _ := ecdsaParamsFor(fapi.ES256)
+	return p
 }

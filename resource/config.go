@@ -87,6 +87,15 @@ type Config struct {
 	// accepted only once it's listed here.
 	DPoPProofAlgorithms []fapi.SignatureAlgorithm
 
+	// ExtensionAlgorithms permits signature algorithms outside FAPI 2.0
+	// Security Profile §5.4.1 (ES384, ES512; see
+	// fapi.SignatureAlgorithm.InFAPIProfile) in DPoPProofAlgorithms and
+	// in a JWTAccessTokens Dependencies.AccessTokens' Algorithm. False
+	// (the default) keeps the standard profile: NewVerifier refuses any
+	// such algorithm. serverresource.NewVerifier sets it to the server's
+	// own Config.ExtensionAlgorithms.
+	ExtensionAlgorithms bool
+
 	// Assurance is how strictly NewVerifier checks Dependencies; see
 	// AssuranceLevel. Required: the zero value is refused.
 	Assurance AssuranceLevel

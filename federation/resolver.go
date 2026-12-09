@@ -11,6 +11,7 @@ import (
 
 	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/fapihttp"
+	"go.idfoundry.dev/fapigo/internal/extalg"
 	intfed "go.idfoundry.dev/fapigo/internal/federation"
 	"go.idfoundry.dev/fapigo/internal/jose"
 )
@@ -140,6 +141,13 @@ type Config struct {
 	// field existed. That default stays fixed when this module adds an
 	// algorithm: a new one is accepted only once it's listed here.
 	Algorithms []fapi.SignatureAlgorithm
+
+	// ExtensionAlgorithms permits signature algorithms outside FAPI 2.0
+	// Security Profile §5.4.1 (ES384, ES512; see
+	// fapi.SignatureAlgorithm.InFAPIProfile) in Algorithms. False (the
+	// default) keeps the standard profile: NewResolver refuses any such
+	// algorithm.
+	ExtensionAlgorithms bool
 }
 
 // Dependencies are this Resolver's injected collaborators. NewResolver
@@ -245,6 +253,11 @@ func NewResolver(cfg Config, deps Dependencies) (*Resolver, error) {
 			}
 		}
 		algorithms = cfg.Algorithms
+	}
+	if !cfg.ExtensionAlgorithms {
+		if path, alg, found := extalg.Find(cfg); found {
+			return nil, extalg.Refused("federation: config", path, alg)
+		}
 	}
 	return &Resolver{cfg: cfg, deps: deps, trustAnchorsByID: byID, algorithms: algorithms}, nil
 }

@@ -38,6 +38,9 @@ func FuzzParseJWKSet(f *testing.F) {
 	}
 
 	f.Add(validSet)
+	for _, alg := range []fapi.SignatureAlgorithm{fapi.ES384, fapi.ES512} {
+		f.Add([]byte(`{"keys":[` + string(extensionJWKSeed(f, alg)) + `]}`))
+	}
 	f.Add([]byte(`{"keys":[]}`))
 	f.Add([]byte(`{}`))
 	f.Add([]byte(`not json`))

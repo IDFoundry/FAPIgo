@@ -8,6 +8,7 @@ import (
 
 	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/internal/clientassertion"
+	"go.idfoundry.dev/fapigo/internal/extalg"
 	"go.idfoundry.dev/fapigo/internal/requestobject"
 	"go.idfoundry.dev/fapigo/keys"
 	"go.idfoundry.dev/fapigo/keys/ephemeral"
@@ -216,5 +217,19 @@ func TestRecommendedLimitsDPoPNonceLifetimeFitsProduction(t *testing.T) {
 	got := server.RecommendedLimits().DPoPNonceLifetime
 	if got <= 0 || got > 15*time.Minute {
 		t.Fatalf("RecommendedLimits().DPoPNonceLifetime = %v, want within (0, 15m]", got)
+	}
+}
+
+// TestRecommendedPresetsStayInFAPIProfile: the presets, and so every
+// server built from them (cmd/conformance-as among them), name only
+// algorithms FAPI 2.0 permits, so they never need ExtensionAlgorithms.
+func TestRecommendedPresetsStayInFAPIProfile(t *testing.T) {
+	for name, preset := range map[string]any{
+		"RecommendedAlgorithms":   server.RecommendedAlgorithms(),
+		"RecommendedAlgorithmSet": server.RecommendedAlgorithmSet(),
+	} {
+		if path, alg, found := extalg.Find(preset); found {
+			t.Errorf("%s: %s is %v, outside FAPI 2.0", name, path, alg)
+		}
 	}
 }

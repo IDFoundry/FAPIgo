@@ -65,7 +65,7 @@ default:
   # go.mod's minimum Go, pinned by digest. A go.mod raising its go
   # directive needs this raised with it (.min-go would otherwise
   # download the newer toolchain in every job).
-  image: golang:1.26.11-bookworm@sha256:ea47ee45f1284d60f9cc09cb2c3bb4f508c256b640bd8bb30342ff13d1adcb52
+  image: golang:1.27.5-bookworm@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f
   interruptible: true
   timeout: 30m
 
@@ -77,7 +77,7 @@ variables:
   # caches are safe to share between concurrent jobs.
   GOMODCACHE: /cache/go/mod
   GOCACHE: /cache/go/build
-  GOLANGCI_LINT_VERSION: v2.12.2
+  GOLANGCI_LINT_VERSION: v2.15.0
   # The scanner only (go run verifies it against the checksum database);
   # the vulnerability database it reads is always current. Raise by hand.
   GOVULNCHECK_VERSION: v1.9.0
@@ -496,7 +496,9 @@ fuzz:
     npm_config_cache: /cache/npm
   before_script:
     - ci-dockerd-start
-    - go version
+    # The image's Go can be older than go.mod's, and its golang base
+    # image sets GOTOOLCHAIN=local.
+    - !reference [.min-go, before_script]
     - node --version
 
 # The interop suites (interop/README.md): independent client and server

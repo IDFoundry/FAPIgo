@@ -48,7 +48,7 @@ func newSealKeyring(what string, keys [][]byte) (sealKeyring, error) {
 func (r sealKeyring) seal(version byte, plaintext, additionalData []byte) []byte {
 	key := r.keys[0]
 	out := append([]byte{version}, key.id[:]...)
-	return key.aead.Seal(out, nil, plaintext, additionalData)
+	return key.aead.Seal(out, nil, plaintext, additionalData) //nolint:gosec // G407: NewGCMWithRandomNonce's Seal takes a nil nonce and draws a random one
 }
 
 // open reverses seal: the plaintext, and the index of the key that

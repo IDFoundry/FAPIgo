@@ -1,6 +1,6 @@
 module go.idfoundry.dev/fapigo/examples/linked-accounts
 
-go 1.26.11
+go 1.27.5
 
 require (
 	go.idfoundry.dev/fapigo v0.91.0

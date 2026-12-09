@@ -201,7 +201,7 @@ type gcmSealer struct {
 }
 
 func (s gcmSealer) Seal(plaintext, additionalData []byte) ([]byte, error) {
-	return s.aead.Seal(nil, nil, plaintext, additionalData), nil
+	return s.aead.Seal(nil, nil, plaintext, additionalData), nil //nolint:gosec // G407: NewGCMWithRandomNonce's Seal takes a nil nonce and draws a random one
 }
 
 func (s gcmSealer) Open(sealed, additionalData []byte) ([]byte, error) {

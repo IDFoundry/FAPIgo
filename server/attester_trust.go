@@ -101,7 +101,7 @@ type RegisteredAttesterKeys struct {
 	Keys keys.AttesterKeySource
 }
 
-func (r RegisteredAttesterKeys) attesterKey(ctx context.Context, _ *Server, client storage.RegisteredClient, attestation clientattestation.Attestation) (attesterSigner, error) {
+func (r RegisteredAttesterKeys) attesterKey(ctx context.Context, s *Server, client storage.RegisteredClient, attestation clientattestation.Attestation) (attesterSigner, error) {
 	alg, kid := client.ClientAttestationAlgorithm(), attestation.KeyID()
 	set, err := r.Keys.ResolveAttesterKeys(ctx, keys.AttesterKeyRequest{
 		Issuer: client.ExpectedAttesterIssuer(), Algorithm: alg, KeyID: kid,
@@ -109,7 +109,7 @@ func (r RegisteredAttesterKeys) attesterKey(ctx context.Context, _ *Server, clie
 	if err != nil {
 		return attesterSigner{}, err
 	}
-	candidates, err := verificationKeyCandidates(set, alg, kid)
+	candidates, err := verificationKeyCandidates(set, alg, kid, s.minRSAModulusBits())
 	if err != nil {
 		return attesterSigner{}, err
 	}
@@ -458,6 +458,9 @@ func (c X5CAttesterChain) attesterKey(ctx context.Context, s *Server, client sto
 	}
 	if !keyFitsAlgorithm(leaf.PublicKey, client.ClientAttestationAlgorithm()) {
 		return attesterSigner{}, fmt.Errorf("attester certificate key does not fit algorithm %s", client.ClientAttestationAlgorithm())
+	}
+	if err := jose.CheckRSAModulusFloor(leaf.PublicKey, s.minRSAModulusBits()); err != nil {
+		return attesterSigner{}, fmt.Errorf("attester certificate key is under Limits.MinRSAModulusBits: %w", err)
 	}
 	expected := client.ExpectedAttesterIssuer()
 	if c.IssuerBinding != AttesterIssuerByTrustAnchors && !hasURIName(leaf, expected) {

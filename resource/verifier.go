@@ -7,6 +7,7 @@ import (
 	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/internal/depcheck"
 	"go.idfoundry.dev/fapigo/internal/dpopnonce"
+	"go.idfoundry.dev/fapigo/internal/jose"
 )
 
 // Verifier is a FAPI 2.0 resource-server engine: it verifies incoming
@@ -69,6 +70,9 @@ func validateConfig(cfg Config, deps Dependencies) error {
 	}
 	if cfg.Limits.MaxClockSkew < 0 {
 		return fmt.Errorf("resource: config: limits.max_clock_skew must not be negative")
+	}
+	if _, err := jose.RSAModulusFloor(cfg.Limits.MinRSAModulusBits); err != nil {
+		return fmt.Errorf("resource: config: limits.min_rsa_modulus_bits %w", err)
 	}
 	for _, a := range cfg.DPoPProofAlgorithms {
 		if !a.IsValid() {

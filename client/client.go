@@ -11,6 +11,7 @@ import (
 	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/federation"
 	"go.idfoundry.dev/fapigo/internal/depcheck"
+	"go.idfoundry.dev/fapigo/internal/jose"
 	"go.idfoundry.dev/fapigo/internal/nofollow"
 	"go.idfoundry.dev/fapigo/internal/querystring"
 	"go.idfoundry.dev/fapigo/internal/validation"
@@ -509,6 +510,9 @@ func validateClientLimits(cfg Config) error {
 	}
 	if cfg.Limits.MaxJOSECompactBytes <= 0 {
 		return fmt.Errorf("client: config: limits.max_jose_compact_bytes must be positive")
+	}
+	if _, err := jose.RSAModulusFloor(cfg.Limits.MinRSAModulusBits); err != nil {
+		return fmt.Errorf("client: config: limits.min_rsa_modulus_bits %w", err)
 	}
 	if cfg.Assurance == AssuranceProduction {
 		return errors.Join(productionLimitErrors(cfg.Limits)...)

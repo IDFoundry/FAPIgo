@@ -428,6 +428,17 @@ type Limits struct {
 	// or request object has no such variability and is not affected by
 	// this field at all — those stay on jose.DefaultMaxCompactBytes.
 	MaxJOSECompactBytes int
+
+	// MinRSAModulusBits is the shortest RSA modulus, in bits, this
+	// client accepts in any RSA key it uses: the authorization server's
+	// keys it verifies ID tokens, JARM responses and signed UserInfo
+	// responses (and VerifyIssuerJWS) with, which are passed over before
+	// any signature is checked with them, and its own signing and
+	// decryption keys, which New checks. Zero means 2048, FAPI 2.0
+	// Security Profile §5.4.1's minimum; otherwise it must be from 2048
+	// to 4096. Set 3072 or 4096 to require stronger RSA keys with
+	// PS256 and RSA-OAEP-256.
+	MinRSAModulusBits int
 }
 
 // AuthorizationResponseIssPolicy decides whether

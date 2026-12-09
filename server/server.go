@@ -11,6 +11,7 @@ import (
 	"go.idfoundry.dev/fapigo/federation"
 	"go.idfoundry.dev/fapigo/internal/depcheck"
 	"go.idfoundry.dev/fapigo/internal/dpopnonce"
+	"go.idfoundry.dev/fapigo/internal/jose"
 )
 
 // Server is a FAPI 2.0 authorization-server engine. It is entirely
@@ -405,6 +406,9 @@ func validateLimits(cfg Config, cibaEnabled bool) error {
 	}
 	if cfg.Limits.MaxClockSkew < 0 {
 		return fmt.Errorf("server: config: limits.max_clock_skew must not be negative")
+	}
+	if _, err := jose.RSAModulusFloor(cfg.Limits.MinRSAModulusBits); err != nil {
+		return fmt.Errorf("server: config: limits.min_rsa_modulus_bits %w", err)
 	}
 	if err := validateCIBALimits(cfg, cibaEnabled); err != nil {
 		return err

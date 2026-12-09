@@ -36,6 +36,11 @@ type VerifyRequest struct {
 	// signature is checked. Required — there is no implicit default.
 	Algorithms []fapi.SignatureAlgorithm
 
+	// MinRSAModulusBits is the shortest RSA "jwk" a proof may carry,
+	// checked before its signature (jose.CheckRSAModulusFloor): the
+	// verifier's Limits.MinRSAModulusBits. Under 2048, 2048 applies.
+	MinRSAModulusBits int
+
 	// Method and URL are the HTTP method and target URI of the request
 	// the proof was presented with. The proof's "htm" must equal Method
 	// exactly: methods are case-sensitive (RFC 9110 §9.1), so "get" is
@@ -132,6 +137,9 @@ func Verify(ctx context.Context, req VerifyRequest) (VerifiedProof, error) {
 	}
 	if !slices.Contains(req.Algorithms, compact.Header.Algorithm) {
 		return VerifiedProof{}, fmt.Errorf("%w: %s", ErrAlgorithmNotAllowed, compact.Header.Algorithm)
+	}
+	if err := jose.CheckRSAModulusFloor(compact.Header.JWK.PublicKey(), req.MinRSAModulusBits); err != nil {
+		return VerifiedProof{}, fmt.Errorf("dpop: jwk: %w", err)
 	}
 	if err := compact.Verify(compact.Header.JWK.PublicKey(), compact.Header.Algorithm); err != nil {
 		return VerifiedProof{}, fmt.Errorf("dpop: %w", err)

@@ -33,18 +33,18 @@ func (s *Server) resolveClientKeys(ctx context.Context, id fapi.ClientID, purpos
 	if err != nil {
 		return nil, err
 	}
-	return clientKeyCandidates(set, alg, kid)
+	return clientKeyCandidates(set, alg, kid, s.minRSAModulusBits())
 }
 
 // verificationKeyCandidates returns the keys in set for algorithm alg
 // (jose.KeyServes: a key for EdDSA also serves an Ed25519 token, and
 // the reverse) and, when kid is set, that key ID exactly, in set's
-// order — at most maxKeyCandidates of them. It fails when there are
-// none. An attester's keys are matched this way: unlike a client's
-// (clientKeyCandidates), a key registered without a kid matches no
-// request that names one.
-func verificationKeyCandidates(set keys.VerificationKeySet, alg fapi.SignatureAlgorithm, kid string) ([]crypto.PublicKey, error) {
-	return keyCandidates(set, alg, kid, hasKeyID)
+// order, leaving out an RSA key under minRSABits — at most
+// maxKeyCandidates of them. It fails when there are none. An attester's
+// keys are matched this way: unlike a client's (clientKeyCandidates), a
+// key registered without a kid matches no request that names one.
+func verificationKeyCandidates(set keys.VerificationKeySet, alg fapi.SignatureAlgorithm, kid string, minRSABits int) ([]crypto.PublicKey, error) {
+	return keyCandidates(set, alg, kid, minRSABits, hasKeyID)
 }
 
 // clientKeyCandidates is verificationKeyCandidates for a client's own
@@ -53,23 +53,33 @@ func verificationKeyCandidates(set keys.VerificationKeySet, alg fapi.SignatureAl
 // the kid keys.NewKeyManagerFromSigners derives for such a key. A
 // client's keys are its own (keys.ClientKeySource), so the rule never
 // lets one client's key stand for another's.
-func clientKeyCandidates(set keys.VerificationKeySet, alg fapi.SignatureAlgorithm, kid string) ([]crypto.PublicKey, error) {
-	return keyCandidates(set, alg, kid, answersToKeyID)
+func clientKeyCandidates(set keys.VerificationKeySet, alg fapi.SignatureAlgorithm, kid string, minRSABits int) ([]crypto.PublicKey, error) {
+	return keyCandidates(set, alg, kid, minRSABits, answersToKeyID)
 }
 
 // keyCandidates returns the keys in set that serve alg
 // (jose.KeyServes) and, when kid is set, that matches reports answer to
-// it, in set's order — at most maxKeyCandidates of them. It fails when
-// there are none. alg is the token's own algorithm, which the caller
-// has already checked against its allow-list: a key for EdDSA serving
-// an Ed25519 token never lets an algorithm the policy leaves out in.
-func keyCandidates(set keys.VerificationKeySet, alg fapi.SignatureAlgorithm, kid string, matches func(keys.VerificationKey, string) bool) ([]crypto.PublicKey, error) {
-	var candidates []crypto.PublicKey
+// it, in set's order — at most maxKeyCandidates of them. An RSA key
+// under minRSABits (Limits.MinRSAModulusBits) is left out, before any
+// signature is checked with it. It fails when there are none, saying so
+// when the floor left out a key that would otherwise have been tried.
+// alg is the token's own algorithm, which the caller has already
+// checked against its allow-list: a key for EdDSA serving an Ed25519
+// token never lets an algorithm the policy leaves out in.
+func keyCandidates(set keys.VerificationKeySet, alg fapi.SignatureAlgorithm, kid string, minRSABits int, matches func(keys.VerificationKey, string) bool) ([]crypto.PublicKey, error) {
+	var (
+		candidates []crypto.PublicKey
+		tooSmall   error
+	)
 	for _, k := range set.Keys {
 		if !jose.KeyServes(k.Algorithm, alg) {
 			continue
 		}
 		if kid != "" && !matches(k, kid) {
+			continue
+		}
+		if err := jose.CheckRSAModulusFloor(k.PublicKey, minRSABits); err != nil {
+			tooSmall = err
 			continue
 		}
 		candidates = append(candidates, k.PublicKey)
@@ -78,9 +88,22 @@ func keyCandidates(set keys.VerificationKeySet, alg fapi.SignatureAlgorithm, kid
 		}
 	}
 	if len(candidates) == 0 {
+		if tooSmall != nil {
+			return nil, fmt.Errorf("no verification key found for kid=%q algorithm=%v at least Limits.MinRSAModulusBits long: %w", kid, alg, tooSmall)
+		}
 		return nil, fmt.Errorf("no verification key found for kid=%q algorithm=%v", kid, alg)
 	}
 	return candidates, nil
+}
+
+// minRSAModulusBits is the RSA floor Config.Limits.MinRSAModulusBits
+// sets (jose.RSAModulusFloor), which New has checked.
+func (s *Server) minRSAModulusBits() int {
+	bits, err := jose.RSAModulusFloor(s.cfg.Limits.MinRSAModulusBits)
+	if err != nil {
+		return jose.MaxRSAModulusFloor
+	}
+	return bits
 }
 
 // hasKeyID reports whether k's KeyID is kid.

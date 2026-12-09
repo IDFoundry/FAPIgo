@@ -5,6 +5,7 @@ import (
 	"crypto"
 
 	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/internal/jose"
 	"go.idfoundry.dev/fapigo/keys"
 )
 
@@ -31,7 +32,8 @@ const maxIssuerKeyCandidates = 8
 // any other artifact a caller asks about), so "resolution failed" and
 // "no matching key" are handled in one place. A key that is also one of
 // the issuer's federation entity keys is never a candidate (see
-// refuseEntityKeys).
+// refuseEntityKeys), nor is an RSA key under Limits.MinRSAModulusBits:
+// no signature is checked with either.
 func (c *Client) resolveIssuerKeyCandidates(ctx context.Context, what string, purpose keys.IssuerVerificationPurpose, algorithm fapi.SignatureAlgorithm, keyID string) ([]keys.IssuerKey, *Error) {
 	if c.deps.IssuerKeys == nil {
 		return nil, newError(ErrorInternal, "no issuer keys configured (Dependencies.IssuerKeys is nil, which Config.OAuthOnly permits only when nothing issuer-signed is verified)", nil)
@@ -43,13 +45,32 @@ func (c *Client) resolveIssuerKeyCandidates(ctx context.Context, what string, pu
 		return nil, newError(ErrorInternal, "failed to resolve issuer keys", err)
 	}
 	candidates, dropped := c.refuseEntityKeys(set.Keys)
+	candidates, tooSmall := refuseShortRSAKeys(candidates, minRSAModulusBits(c.cfg))
 	if len(candidates) == 0 {
 		if dropped {
 			return nil, newError(ErrorInvalidResponse, "the issuer's only matching key for "+what+" is one of its federation entity keys, which are never protocol keys", nil)
 		}
+		if tooSmall != nil {
+			return nil, newError(ErrorInvalidResponse, "the issuer's only matching keys for "+what+" are RSA keys under Config.Limits.MinRSAModulusBits", tooSmall)
+		}
 		return nil, newError(ErrorInvalidResponse, "no matching issuer key for "+what, nil)
 	}
 	return candidates[:min(len(candidates), maxIssuerKeyCandidates)], nil
+}
+
+// refuseShortRSAKeys returns candidates without any RSA key under
+// minBits, and the error the last one left out was refused with, if
+// any.
+func refuseShortRSAKeys(candidates []keys.IssuerKey, minBits int) (kept []keys.IssuerKey, tooSmall error) {
+	kept = make([]keys.IssuerKey, 0, len(candidates))
+	for _, candidate := range candidates {
+		if err := jose.CheckRSAModulusFloor(candidate.PublicKey, minBits); err != nil {
+			tooSmall = err
+			continue
+		}
+		kept = append(kept, candidate)
+	}
+	return kept, tooSmall
 }
 
 // verifyIssuerSigned checks a JWS the authorization server signed (what

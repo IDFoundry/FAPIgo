@@ -14,6 +14,7 @@ import (
 
 	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/internal/depcheck"
+	"go.idfoundry.dev/fapigo/internal/jose"
 	"go.idfoundry.dev/fapigo/internal/resourceerr"
 	"go.idfoundry.dev/fapigo/internal/token"
 	"go.idfoundry.dev/fapigo/keys"
@@ -45,6 +46,13 @@ type ResolveAccessTokenRequest struct {
 	// issuer's clock may run ahead of Now, for the same sanity checks
 	// (a JWT's iat and nbf may be up to this far in the future).
 	MaxClockSkew time.Duration
+
+	// MinRSAModulusBits is the Verifier's Limits.MinRSAModulusBits, the
+	// shortest RSA key the authorization server may have signed the
+	// token with (2048 when zero). JWTAccessTokens passes over a shorter
+	// key before checking any signature with it; a resolver of your own
+	// that verifies signatures should do the same.
+	MinRSAModulusBits int
 }
 
 // ResolvedAccessToken is what a successful ResolveAccessToken returns.
@@ -286,6 +294,21 @@ func (j JWTAccessTokens) checkIssuerKeysBinding() error {
 	return nil
 }
 
+// rsaKeysAtLeast returns candidates without any RSA key under minBits
+// (jose.CheckRSAModulusFloor), and the error the last one left out was
+// refused with, if any.
+func rsaKeysAtLeast(candidates []keys.IssuerKey, minBits int) (kept []keys.IssuerKey, tooSmall error) {
+	kept = make([]keys.IssuerKey, 0, len(candidates))
+	for _, candidate := range candidates {
+		if err := jose.CheckRSAModulusFloor(candidate.PublicKey, minBits); err != nil {
+			tooSmall = err
+			continue
+		}
+		kept = append(kept, candidate)
+	}
+	return kept, tooSmall
+}
+
 // ResolveAccessToken implements AccessTokenResolver.
 func (j JWTAccessTokens) ResolveAccessToken(ctx context.Context, req ResolveAccessTokenRequest) (ResolvedAccessToken, error) {
 	maxBytes := j.MaxTokenBytes
@@ -309,6 +332,10 @@ func (j JWTAccessTokens) ResolveAccessToken(ctx context.Context, req ResolveAcce
 	if len(candidates.Keys) == 0 {
 		return ResolvedAccessToken{}, newError(ErrorInvalidToken, 401, "no matching issuer key", nil)
 	}
+	issuerKeys, tooSmall := rsaKeysAtLeast(candidates.Keys, req.MinRSAModulusBits)
+	if len(issuerKeys) == 0 {
+		return ResolvedAccessToken{}, newError(ErrorInvalidToken, 401, "no matching issuer key at least Limits.MinRSAModulusBits long", tooSmall)
+	}
 
 	policy := token.AccessTokenValidatePolicy{
 		ExpectedIssuer:      j.Issuer.String(),
@@ -331,7 +358,7 @@ func (j JWTAccessTokens) ResolveAccessToken(ctx context.Context, req ResolveAcce
 		// unvalidated, zero-value validated as a successful match.
 		validErr = fmt.Errorf("no candidate key attempted (MaxKeyCandidates exhausted or misconfigured)")
 	)
-	for i, candidate := range candidates.Keys {
+	for i, candidate := range issuerKeys {
 		if i >= j.MaxKeyCandidates {
 			break
 		}

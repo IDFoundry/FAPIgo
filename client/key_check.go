@@ -59,7 +59,7 @@ func checkOwnKeys(cfg Config, deps Dependencies) error {
 	defer cancel()
 	if deps.Keys != nil {
 		for _, need := range signingKeysNeeded(cfg) {
-			if err := checkSigningKey(ctx, deps.Keys, need); err != nil {
+			if err := checkSigningKey(ctx, deps.Keys, need, minRSAModulusBits(cfg)); err != nil {
 				return fmt.Errorf("client: dependencies: keys has no usable %v key for %v: %w", need.purpose, need.algorithm, err)
 			}
 		}
@@ -82,6 +82,9 @@ func checkOwnKeys(cfg Config, deps Dependencies) error {
 		if err == nil {
 			_, err = jose.NewEncryptionJWK(info.PublicKey, need.algorithm)
 		}
+		if err == nil {
+			err = jose.CheckRSAModulusFloor(info.PublicKey, minRSAModulusBits(cfg))
+		}
 		if err != nil {
 			return fmt.Errorf("client: dependencies: decryption has no usable %s key for %v: %w", need.name, need.algorithm, err)
 		}
@@ -90,16 +93,30 @@ func checkOwnKeys(cfg Config, deps Dependencies) error {
 }
 
 // checkSigningKey resolves need's key from manager and checks it suits
-// need.algorithm.
-func checkSigningKey(ctx context.Context, manager keys.KeyManager, need signingKeyCheck) error {
+// need.algorithm, and is no RSA key under minRSABits
+// (Limits.MinRSAModulusBits).
+func checkSigningKey(ctx context.Context, manager keys.KeyManager, need signingKeyCheck, minRSABits int) error {
 	if need.purpose == keys.FederationEntitySigning {
-		_, err := keys.PublicJWKS(ctx, []keys.SigningKeyUse{{Manager: manager, Purpose: need.purpose, Algorithm: need.algorithm}}, nil)
-		return err
+		if _, err := keys.PublicJWKS(ctx, []keys.SigningKeyUse{{Manager: manager, Purpose: need.purpose, Algorithm: need.algorithm}}, nil); err != nil {
+			return err
+		}
 	}
 	info, err := manager.PublicKey(ctx, need.purpose, need.algorithm)
 	if err != nil {
 		return err
 	}
-	_, err = jose.NewJWK(info.PublicKey, need.algorithm)
-	return err
+	if _, err := jose.NewJWK(info.PublicKey, need.algorithm); err != nil {
+		return err
+	}
+	return jose.CheckRSAModulusFloor(info.PublicKey, minRSABits)
+}
+
+// minRSAModulusBits is the RSA floor cfg.Limits.MinRSAModulusBits sets
+// (jose.RSAModulusFloor), which New has checked.
+func minRSAModulusBits(cfg Config) int {
+	bits, err := jose.RSAModulusFloor(cfg.Limits.MinRSAModulusBits)
+	if err != nil {
+		return jose.MaxRSAModulusFloor
+	}
+	return bits
 }

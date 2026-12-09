@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/internal/jose"
 	"go.idfoundry.dev/fapigo/internal/jwe"
 	"go.idfoundry.dev/fapigo/keys"
 )
@@ -50,7 +51,8 @@ func (s *Server) encryptIDToken(ctx context.Context, clientID fapi.ClientID, key
 // (par.go). The server never pins a specific kid of its own accord
 // (unlike verifying a client-presented assertion/proof, there is no
 // incoming header to read one from), so it accepts the first key
-// ResolveEncryptionKeys returns for the requested algorithm.
+// ResolveEncryptionKeys returns for the requested algorithm, passing
+// over an RSA key under Limits.MinRSAModulusBits.
 func (s *Server) resolveClientEncryptionKey(ctx context.Context, clientID fapi.ClientID, purpose keys.ClientEncryptionPurpose, alg fapi.KeyManagementAlgorithm) (keys.ClientEncryptionKey, error) {
 	set, err := s.deps.ClientEncryptionKeys.ResolveEncryptionKeys(ctx, keys.ClientEncryptionKeyRequest{
 		ClientID: clientID, Purpose: purpose, Algorithm: alg,
@@ -58,11 +60,19 @@ func (s *Server) resolveClientEncryptionKey(ctx context.Context, clientID fapi.C
 	if err != nil {
 		return keys.ClientEncryptionKey{}, err
 	}
+	var tooSmall error
 	for _, k := range set.Keys {
 		if k.Algorithm != alg {
 			continue
 		}
+		if err := jose.CheckRSAModulusFloor(k.PublicKey, s.minRSAModulusBits()); err != nil {
+			tooSmall = err
+			continue
+		}
 		return k, nil
+	}
+	if tooSmall != nil {
+		return keys.ClientEncryptionKey{}, fmt.Errorf("no encryption key found for algorithm=%v at least Limits.MinRSAModulusBits long: %w", alg, tooSmall)
 	}
 	return keys.ClientEncryptionKey{}, fmt.Errorf("no encryption key found for algorithm=%v", alg)
 }

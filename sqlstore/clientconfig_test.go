@@ -94,6 +94,57 @@ func TestClientConfigRoundTrips(t *testing.T) {
 	})
 }
 
+// A client signing with, or registered for responses signed with, the
+// algorithms beyond FAPI 2.0 (ES384, ES512 and ML-DSA-65) is stored
+// under their JOSE names and comes back unchanged, through
+// MarshalClientConfig and ParseClientConfig, and Put and ResolveClient,
+// as FAPI 2.0's do.
+func TestClientConfigRoundTripsExtensionAlgorithms(t *testing.T) {
+	cfg := storage.RegisteredClientConfig{
+		ID:                                    "client-extension",
+		RedirectURIs:                          []fapi.RegisteredRedirectURI{"https://rp.example/cb"},
+		ClientAssertionAlgorithms:             []fapi.SignatureAlgorithm{fapi.MLDSA65, fapi.ES384, fapi.ES512},
+		RequestObjectAlgorithm:                fapi.MLDSA65,
+		IDTokenSigningAlgorithm:               fapi.MLDSA65,
+		AuthorizationResponseSigningAlgorithm: fapi.ES512,
+		UserInfoSigningAlgorithm:              fapi.ES384,
+		AllowedScopes:                         []string{"openid"},
+	}
+	if _, err := storage.NewRegisteredClient(cfg); err != nil {
+		t.Fatalf("fixture: NewRegisteredClient: %v", err)
+	}
+	data, err := sqlstore.MarshalClientConfig(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{`"ML-DSA-65"`, `"ES384"`, `"ES512"`} {
+		if !strings.Contains(string(data), name) {
+			t.Errorf("document %s doesn't name %s", data, name)
+		}
+	}
+	got, err := sqlstore.ParseClientConfig(cfg.ID, data)
+	if err != nil {
+		t.Fatalf("ParseClientConfig(%s): %v", data, err)
+	}
+	if !reflect.DeepEqual(got, cfg) {
+		t.Fatalf("round trip:\n got %+v\nwant %+v", got, cfg)
+	}
+	forEachDialect(t, func(t *testing.T, dialect sqlstore.Dialect) {
+		repo := freshDB(t, dialect).Clients()
+		if err := repo.Put(context.Background(), cfg); err != nil {
+			t.Fatal(err)
+		}
+		c, err := repo.ResolveClient(context.Background(), cfg.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want, _ := storage.NewRegisteredClient(cfg)
+		if !reflect.DeepEqual(c, want) {
+			t.Fatalf("ResolveClient = %+v, want %+v", c, want)
+		}
+	})
+}
+
 // Every storage.RegisteredClientConfig field, all set at once, survives
 // MarshalClientConfig and ParseClientConfig: a field added to
 // RegisteredClientConfig that the document doesn't carry fails here,

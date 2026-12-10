@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.93.0](https://gitlab.com/idfoundry/fapigo/-/compare/v0.92.0...v0.93.0) (2026-12-10)
+
+
+### ⚠ BREAKING CHANGES
+
+* choose federated RPs' signing algorithms from their metadata
+
+
+### Features
+
+* add ES384 and ES512 behind an ExtensionAlgorithms opt-in ([8249231](https://gitlab.com/idfoundry/fapigo/-/commit/8249231960d9d1cc2efddc02f24ce52f08b0d5b5))
+* choose federated RPs' signing algorithms from their metadata ([baab39a](https://gitlab.com/idfoundry/fapigo/-/commit/baab39aa6d866b2bbaa0d37ebd3f3f2db16d6a47))
+* accept ML-DSA-65 client assertions and request objects ([8a087ec](https://gitlab.com/idfoundry/fapigo/-/commit/8a087ecfdf6e4b1f178365860b56fe198b17627d))
+* sign ID tokens with ML-DSA-65 for clients registered for it, with at_hash computed with SHAKE256 as the OpenID Connect Token Hash Algorithm Implementer's Guide defines it ([57842c9](https://gitlab.com/idfoundry/fapigo/-/commit/57842c96e3c62e4093ccbcbb1af70b9111d7b64e), [dd73116](https://gitlab.com/idfoundry/fapigo/-/commit/dd73116255673ef2158766b1d8d4c147d677d44a))
+
 ## [0.92.0](https://gitlab.com/idfoundry/fapigo/-/compare/v0.91.0...v0.92.0) (2026-12-09)
 
 

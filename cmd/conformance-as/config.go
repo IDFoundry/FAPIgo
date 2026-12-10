@@ -280,6 +280,19 @@ type InteropConfig struct {
 	// what the crypto-agility design's phase 3 gate checks before this
 	// module's servers may publish one.
 	UnusedAKPKey bool `json:"unused_akp_key,omitempty"`
+
+	// ExtensionClientSignatures accepts ES384, ES512 and ML-DSA-65
+	// client assertions and request objects beside FAPI 2.0's
+	// algorithms, with ExtensionAlgorithms on. Each client names its own
+	// (client_assertion_algorithm, request_object_algorithm) and
+	// registers its key, an AKP JWK for ML-DSA-65.
+	ExtensionClientSignatures bool `json:"extension_client_signatures,omitempty"`
+}
+
+// extensionAlgorithms reports whether any option needs
+// server.Config.ExtensionAlgorithms.
+func (c InteropConfig) extensionAlgorithms() bool {
+	return c.ExtensionIDTokens || c.ExtensionClientSignatures
 }
 
 // ResolvedFederation is FederationConfig translated into the typed

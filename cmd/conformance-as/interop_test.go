@@ -54,29 +54,43 @@ type publishedKey struct {
 
 // TestInteropOptions: the interop config's extension_id_tokens offers
 // ES384, ES512 and ML-DSA-65 ID tokens beside ES256, publishing a P-384,
-// a P-521 and an AKP key, and unused_akp_key publishes an ML-DSA-65 AKP
-// key nothing is signed with beside the server's own. Without them, neither appears: the conformance runs
-// see FAPI 2.0's algorithms alone.
+// a P-521 and an AKP key; unused_akp_key publishes an ML-DSA-65 AKP key
+// nothing is signed with beside the server's own; and
+// extension_client_signatures accepts ES384, ES512 and ML-DSA-65 client
+// assertions and request objects. Without them, none of this appears:
+// the conformance runs see FAPI 2.0's algorithms alone.
 func TestInteropOptions(t *testing.T) {
+	fapi2 := []string{"ES256", "PS256", "EdDSA"}
+	extended := append(slices.Clone(fapi2), "ES384", "ES512", "ML-DSA-65")
 	for _, tc := range []struct {
-		name       string
-		interop    InteropConfig
-		idTokens   []string
-		wantCurves []string
-		wantAKP    bool
+		name          string
+		interop       InteropConfig
+		idTokens      []string
+		clientSigning []string
+		wantCurves    []string
+		wantAKP       bool
 	}{
-		{"none", InteropConfig{}, []string{"ES256"}, nil, false},
-		{"extension_id_tokens", InteropConfig{ExtensionIDTokens: true}, []string{"ES256", "ES384", "ES512", "ML-DSA-65"}, []string{"P-384", "P-521"}, false},
-		{"unused_akp_key", InteropConfig{UnusedAKPKey: true}, []string{"ES256"}, nil, true},
+		{"none", InteropConfig{}, []string{"ES256"}, fapi2, nil, false},
+		{"extension_id_tokens", InteropConfig{ExtensionIDTokens: true}, []string{"ES256", "ES384", "ES512", "ML-DSA-65"}, fapi2, []string{"P-384", "P-521"}, false},
+		{"unused_akp_key", InteropConfig{UnusedAKPKey: true}, []string{"ES256"}, fapi2, nil, true},
+		{"extension_client_signatures", InteropConfig{ExtensionClientSignatures: true}, []string{"ES256"}, extended, nil, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			mux := interopServer(t, tc.interop)
 			var metadata struct {
-				IDTokenAlgs []string `json:"id_token_signing_alg_values_supported"`
+				IDTokenAlgs       []string `json:"id_token_signing_alg_values_supported"`
+				AssertionAlgs     []string `json:"token_endpoint_auth_signing_alg_values_supported"`
+				RequestObjectAlgs []string `json:"request_object_signing_alg_values_supported"`
 			}
 			get(t, mux, "/.well-known/openid-configuration", &metadata)
 			if !slices.Equal(metadata.IDTokenAlgs, tc.idTokens) {
 				t.Errorf("id_token_signing_alg_values_supported = %v, want %v", metadata.IDTokenAlgs, tc.idTokens)
+			}
+			if !slices.Equal(metadata.AssertionAlgs, tc.clientSigning) {
+				t.Errorf("token_endpoint_auth_signing_alg_values_supported = %v, want %v", metadata.AssertionAlgs, tc.clientSigning)
+			}
+			if !slices.Equal(metadata.RequestObjectAlgs, tc.clientSigning) {
+				t.Errorf("request_object_signing_alg_values_supported = %v, want %v", metadata.RequestObjectAlgs, tc.clientSigning)
 			}
 
 			var set struct{ Keys []publishedKey }

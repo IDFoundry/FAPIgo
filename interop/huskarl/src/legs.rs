@@ -378,11 +378,6 @@ pub async fn id_token_es384(run: &Run) -> Result<()> {
     sign_in_and_refresh(run, &run.urls.extension, "fapigo-sp-pkjwt-dpop-es384").await
 }
 
-/// Leg 8: as leg 7, with ES512.
-pub async fn id_token_es512(run: &Run) -> Result<()> {
-    sign_in_and_refresh(run, &run.urls.extension, "fapigo-sp-pkjwt-dpop-es512").await
-}
-
 /// Leg 9: the crypto-agility design's phase 3 gate. The instance's JWKS
 /// holds an ML-DSA-65 key (an AKP JWK, RFC 9964) that nothing is signed
 /// with, beside its ES256 key; the leg passes when huskarl still

@@ -75,6 +75,10 @@ still validates its ES256 ID token from a JWKS holding an ML-DSA-65
 key. While it fails for a library this suite runs, FAPIgo's servers
 don't publish AKP keys.
 
+Both libraries pass it: openid-client 6.8.9 and huskarl 0.11.11 (with
+huskarl-crypto-native 0.11.4, which skips a JWK Set entry it can't
+use) each validate the ES256 ID token beside the ML-DSA-65 key.
+
 ## Pinned versions
 
 `openid-client/package.json` pins every direct dependency to an exact
@@ -131,7 +135,7 @@ leg fails.
 | 3 | Message signing: JAR via PAR + JARM | Runs. The client's PS256 signing key as the grant's `jar` and for `private_key_jwt`, `ResponseMode::Jwt` (the mode conformance-as advertises), DPoP with a PS256 key setup.mjs generated (an RSA key generated in huskarl's unoptimized build would be slow). |
 | 4 | `client_credentials` + `private_key_jwt` + DPoP | Runs. `ClientCredentialsGrant`. |
 | 7 | ES384 ID tokens, code and refresh | Runs. As leg 1, against the extension ID token instance: the server signs the client's ID tokens with ES384 and never another algorithm, so huskarl validating one is huskarl validating ES384. |
-| 8 | ES512 ID tokens, code and refresh | Runs. As leg 7, with ES512. |
+| 8 | ES512 ID tokens, code and refresh | Skipped: huskarl-crypto-native 0.11.4 verifies ES256 and ES384 but not ES512. It has no P-521 support, and skips a JWK Set's P-521 key, so an ES512 ID token finds no key to verify with. ES512 is outside FAPI 2.0; the leg can be added when a release supports it. |
 | 9 | An unused ML-DSA-65 (AKP) key in the JWKS | Runs. As leg 7, against the unused AKP key instance, with an ES256 ID token. |
 | 5 | CIBA poll | Skipped: huskarl 0.11.10 has no CIBA grant. A poll-mode grant is merged upstream but not yet released; the leg can be added when a release carries it. |
 | 6 | CIBA ping | Skipped: huskarl implements no CIBA ping (or push) mode. |

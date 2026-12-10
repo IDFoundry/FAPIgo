@@ -17,7 +17,7 @@ import { join } from 'node:path'
 
 import Provider, { errors } from 'oidc-provider'
 
-import { ports, urls, ACCOUNT_ID, ACCOUNTS_RESOURCE, ACCOUNTS_SCOPE } from './lib/env.mjs'
+import { mldsaUnsupported, ports, urls, ACCOUNT_ID, ACCOUNTS_RESOURCE, ACCOUNTS_SCOPE } from './lib/env.mjs'
 import { workDirFromArgs } from './lib/workdir.mjs'
 
 const workDir = workDirFromArgs('node server.mjs <work-dir>')
@@ -26,7 +26,7 @@ const clients = JSON.parse(readFileSync(join(workDir, 'op-clients.json'), 'utf8'
 
 // The provider's own signing keys: ES256 and PS256, the algorithms it
 // advertises for everything it signs, and ES384 and ES512 for ID tokens
-// only, beyond FAPI 2.0. Each client's registration picks one for its ID
+// only, beyond FAPI 2.0 (ML-DSA-65 is added below). Each client's registration picks one for its ID
 // tokens (id_token_signed_response_alg), as it would at a real provider
 // advertising several.
 const signingKeys = [
@@ -56,8 +56,19 @@ const signingKeys = [
   },
 ]
 
+// ML-DSA-65 (RFC 9964), beyond FAPI 2.0 too, on a Node.js whose
+// WebCrypto has it: a key for ID tokens, and client assertions and
+// request objects signed with it accepted.
+const mldsa = (await mldsaUnsupported()) === undefined ? ['ML-DSA-65'] : []
+if (mldsa.length) {
+  const pair = await globalThis.crypto.subtle.generateKey({ name: 'ML-DSA-65' }, true, ['sign', 'verify'])
+  const { key_ops: _ops, ext: _ext, ...jwk } = await globalThis.crypto.subtle.exportKey('jwk', pair.privateKey)
+  signingKeys.push({ ...jwk, kid: 'op-ml-dsa-65', use: 'sig' })
+}
+
 const algorithms = ['ES256', 'PS256']
-const idTokenAlgorithms = [...algorithms, 'ES384', 'ES512']
+const idTokenAlgorithms = [...algorithms, 'ES384', 'ES512', ...mldsa]
+const clientSigningAlgorithms = [...algorithms, ...mldsa]
 
 // The certificate the client presented on this connection, if any. Only
 // the mTLS listener requires one.
@@ -97,10 +108,10 @@ const provider = new Provider(urls.op, {
   },
   enabledJWA: {
     authorizationSigningAlgValues: algorithms,
-    clientAuthSigningAlgValues: algorithms,
+    clientAuthSigningAlgValues: clientSigningAlgorithms,
     dPoPSigningAlgValues: algorithms,
     idTokenSigningAlgValues: idTokenAlgorithms,
-    requestObjectSigningAlgValues: algorithms,
+    requestObjectSigningAlgValues: clientSigningAlgorithms,
     userinfoSigningAlgValues: algorithms,
   },
   discovery: {

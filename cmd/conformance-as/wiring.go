@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -219,6 +220,13 @@ func newServerMux(resolved ResolvedConfig, allowLoopbackHTTP, dpopNonceChallenge
 	if resolved.Interop.ExtensionIDTokens {
 		algorithms.IDToken = append(server.AlgorithmSet{idTokenAlgorithm}, extensionIDTokenAlgorithms...)
 	}
+	// Interop runs only (InteropConfig.ExtensionClientSignatures): ES384,
+	// ES512 and ML-DSA-65 client assertions and request objects beside
+	// FAPI 2.0's, each client naming its own.
+	if resolved.Interop.ExtensionClientSignatures {
+		algorithms.ClientAssertion = append(slices.Clone(algorithms.ClientAssertion), extensionClientSignatureAlgorithms...)
+		algorithms.RequestObject = append(slices.Clone(algorithms.RequestObject), extensionClientSignatureAlgorithms...)
+	}
 	// Off by default (main.go's -userinfo-signing flag): the FAPI 2.0
 	// Security Profile doesn't require signed UserInfo responses, so
 	// this stays a worked-example opt-in rather than part of
@@ -269,7 +277,7 @@ func newServerMux(resolved ResolvedConfig, allowLoopbackHTTP, dpopNonceChallenge
 		// AssuranceProduction without also implementing
 		// storage.StoreAssurance on every store constructed below.
 		Assurance:           server.AssuranceDevelopment,
-		ExtensionAlgorithms: resolved.Interop.ExtensionIDTokens,
+		ExtensionAlgorithms: resolved.Interop.extensionAlgorithms(),
 		RAR:                 rarRegistry,
 		// Off by default (main.go's -client-credentials-grant flag) — RFC
 		// 6749 §4.4 isn't part of the FAPI 2.0 Security Profile itself,

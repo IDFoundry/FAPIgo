@@ -20,6 +20,18 @@ export const urls = {
   driver: `https://localhost:${ports.driver}`,
 }
 
+// mldsaUnsupported is why this Node.js can't sign or verify ML-DSA, or
+// undefined when it can: WebCrypto has ML-DSA from Node.js 24.7, and
+// oidc-provider's JOSE library uses WebCrypto.
+export async function mldsaUnsupported() {
+  try {
+    await globalThis.crypto.subtle.generateKey({ name: 'ML-DSA-65' }, false, ['sign', 'verify'])
+    return undefined
+  } catch {
+    return `Node.js ${process.version} has no ML-DSA in WebCrypto (24.7 or later does)`
+  }
+}
+
 // The one end user: the interaction routes sign them in and consent on
 // their behalf, and CIBA's login_hint names them.
 export const ACCOUNT_ID = 'interop-user'

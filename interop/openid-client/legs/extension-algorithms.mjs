@@ -16,6 +16,13 @@
 // (SHAKE256 with 64 bytes of output, the left-most 32 bytes): the
 // authorization code flow's at_hash is one openid-client doesn't check.
 //
+// Leg 11: the client signs with ML-DSA-65: its private_key_jwt client
+// assertions, at the PAR and token endpoints, and a request object (JAR,
+// RFC 9101) pushed via PAR, which FAPIgo's server verifies with the AKP
+// key the client registered. The server requires a signed request object
+// of this client, so the flow completes only if it accepted one. Like
+// leg 10, it runs only on a Node.js whose WebCrypto has ML-DSA.
+//
 // Leg 9: the crypto-agility design's phase 3 gate. The instance's JWKS
 // holds an ML-DSA-65 key (an AKP JWK, RFC 9964) that nothing is signed
 // with, beside its ES256 key. Some relying party libraries reject a
@@ -107,6 +114,61 @@ export async function idTokenMLDSA65(run) {
   assert.ok(refreshed.id_token, 'the refresh returned an ID token')
   assert.equal(header(refreshed.id_token).alg, 'ML-DSA-65', 'refreshed ID token signed with ML-DSA-65')
   assert.equal(claims(refreshed.id_token).at_hash, mldsaATHash(refreshed.access_token), 'refreshed at_hash is SHAKE256 of the new access token')
+}
+
+// assertionAlgorithms wraps fetchFn, recording the path and the alg of
+// each client_assertion a request's form body carries.
+function assertionAlgorithms(fetchFn) {
+  const seen = []
+  const wrapped = (url, options) => {
+    if (options?.body) {
+      const assertion = new URLSearchParams(options.body.toString()).get('client_assertion')
+      if (assertion) seen.push(`${new URL(url).pathname} ${header(assertion).alg}`)
+    }
+    return fetchFn(url, options)
+  }
+  return { seen, fetch: wrapped }
+}
+
+export async function clientSignsMLDSA65(run) {
+  const clientId = 'fapigo-sp-pkjwt-dpop-mldsa65-signing'
+  const key = await signingKey(run, clientId)
+  const recorded = assertionAlgorithms(run.fetch)
+  const config = await discover(urls.asExtension, clientId, undefined, client.PrivateKeyJwt(key), recorded.fetch)
+  const DPoP = client.getDPoPHandle(config, await client.randomDPoPKeyPair('ES256'))
+
+  const codeVerifier = client.randomPKCECodeVerifier()
+  const state = client.randomState()
+  const nonce = client.randomNonce()
+  const signed = await client.buildAuthorizationUrlWithJAR(config, {
+    redirect_uri: run.registry.redirectURI,
+    scope: 'openid offline_access accounts',
+    code_challenge: await client.calculatePKCECodeChallenge(codeVerifier),
+    code_challenge_method: 'S256',
+    state,
+    nonce,
+  }, key)
+  assert.equal(header(signed.searchParams.get('request')).alg, 'ML-DSA-65', 'request object signed with ML-DSA-65')
+  const authorizationURL = await client.buildAuthorizationUrlWithPAR(config, signed.searchParams, { DPoP })
+
+  const callback = await approveConsent(run, urls.asExtension, authorizationURL)
+  const tokens = await client.authorizationCodeGrant(config, callback, {
+    pkceCodeVerifier: codeVerifier,
+    expectedState: state,
+    expectedNonce: nonce,
+    idTokenExpected: true,
+  }, undefined, { DPoP })
+  assert.ok(tokens.claims()?.sub, 'openid-client validated an ID token with a sub')
+  assert.equal(tokens.token_type.toLowerCase(), 'dpop')
+
+  const refreshed = await client.refreshTokenGrant(config, tokens.refresh_token, undefined, { DPoP })
+  assert.ok(refreshed.access_token, 'the refresh returned an access token')
+  // Every request openid-client made carried an ML-DSA-65 client
+  // assertion, retries included (a DPoP nonce challenge repeats the
+  // pushed request), at both endpoints.
+  const paths = new Set(recorded.seen.map((entry) => entry.split(' ')[0]))
+  assert.deepEqual([...paths].sort(), ['/par', '/token'], `client assertions at PAR and the token endpoint: ${recorded.seen}`)
+  assert.ok(recorded.seen.every((entry) => entry.endsWith(' ML-DSA-65')), `every client assertion signed with ML-DSA-65: ${recorded.seen}`)
 }
 
 export async function unusedAKPKey(run) {

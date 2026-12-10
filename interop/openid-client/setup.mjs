@@ -9,10 +9,13 @@
 // too. Two more server instances try relying parties beyond FAPI 2.0's
 // algorithms (conformance-as's interop config): one signs ID tokens with
 // ES384 or ES512, each client naming its algorithm, and one publishes an
-// ML-DSA-65 (AKP) key it never signs with beside its own. The mTLS clients' certificates come from the runner's openssl
-// step (<work-dir>/certs). Nothing written here is committed: the work
+// ML-DSA-65 (AKP) key it never signs with beside its own. The first
+// also accepts ML-DSA-65 client assertions and request objects, from a
+// client whose key is generated only on a Node.js whose WebCrypto has
+// ML-DSA (24.7 or later). The mTLS clients' certificates come from the
+// runner's openssl step (<work-dir>/certs). Nothing written here is committed: the work
 // directory is a mktemp directory the runner deletes on exit.
-import { generateKeyPairSync, X509Certificate, createHash } from 'node:crypto'
+import { generateKeyPairSync, X509Certificate, createHash, webcrypto } from 'node:crypto'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
@@ -30,6 +33,22 @@ function newSigningKey(kid, alg = 'ES256') {
   const pub = { ...publicKey.export({ format: 'jwk' }), kid, alg, use: 'sig' }
   const priv = { ...privateKey.export({ format: 'jwk' }), kid, alg }
   return { pub, priv }
+}
+
+// newMLDSA65Key generates an ML-DSA-65 key as AKP JWKs (RFC 9964), or
+// returns undefined on a Node.js whose WebCrypto has no ML-DSA.
+async function newMLDSA65Key(kid) {
+  let pair
+  try {
+    pair = await webcrypto.subtle.generateKey({ name: 'ML-DSA-65' }, true, ['sign', 'verify'])
+  } catch {
+    return undefined
+  }
+  const jwk = async (key) => {
+    const { key_ops: _ops, ext: _ext, ...rest } = await webcrypto.subtle.exportKey('jwk', key)
+    return { ...rest, kid }
+  }
+  return { pub: { ...(await jwk(pair.publicKey)), use: 'sig' }, priv: await jwk(pair.privateKey) }
 }
 
 // RFC 8705 §3.1 x5t#S256: base64url SHA-256 of the DER certificate.
@@ -62,6 +81,7 @@ const spPkjwtDpopES384 = 'fapigo-sp-pkjwt-dpop-es384'
 const spPkjwtDpopES512 = 'fapigo-sp-pkjwt-dpop-es512'
 const spPkjwtDpopMLDSA65 = 'fapigo-sp-pkjwt-dpop-mldsa65'
 const spPkjwtDpopAKP = 'fapigo-sp-pkjwt-dpop-akp'
+const spPkjwtDpopMLDSA65Signing = 'fapigo-sp-pkjwt-dpop-mldsa65-signing'
 
 const baseline = {
   listen_addr: `127.0.0.1:${ports.as}`,
@@ -151,18 +171,38 @@ const pkjwtDpopClient = (id, idTokenAlg) => ({
   jwks: keyed(id),
 })
 
-// ES256, ES384, ES512 and ML-DSA-65 ID tokens, each client naming one.
+// A client signing its client assertions and a request object, which
+// the server requires of it, with ML-DSA-65, its ID tokens ES256.
+async function mldsa65SigningClient(id) {
+  const key = await newMLDSA65Key(`${id}-key1`)
+  if (!key) return []
+  clients[id] = { id, privateJwk: key.priv }
+  return [{
+    id,
+    redirect_uris: [redirectURI],
+    client_assertion_algorithm: 'ML-DSA-65',
+    request_object_algorithm: 'ML-DSA-65',
+    require_signed_request_object: true,
+    id_token_signing_algorithm: 'ES256',
+    allowed_scopes: scopes,
+    jwks: { keys: [key.pub] },
+  }]
+}
+
+// ES256, ES384, ES512 and ML-DSA-65 ID tokens, each client naming one,
+// and ES384, ES512 and ML-DSA-65 client assertions and request objects.
 const extension = {
   listen_addr: `127.0.0.1:${ports.asExtension}`,
   issuer: urls.asExtension,
   profile: 'fapi2-security',
   default_subject: SUBJECT,
   tls: baseline.tls,
-  interop: { extension_id_tokens: true },
+  interop: { extension_id_tokens: true, extension_client_signatures: true },
   clients: [
     pkjwtDpopClient(spPkjwtDpopES384, 'ES384'),
     pkjwtDpopClient(spPkjwtDpopES512, 'ES512'),
     pkjwtDpopClient(spPkjwtDpopMLDSA65, 'ML-DSA-65'),
+    ...(await mldsa65SigningClient(spPkjwtDpopMLDSA65Signing)),
   ],
 }
 

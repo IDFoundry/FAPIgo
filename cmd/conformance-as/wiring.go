@@ -3,6 +3,7 @@ package main
 import (
 	"crypto/rand"
 	"crypto/x509"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -181,9 +182,15 @@ func newServerMux(resolved ResolvedConfig, allowLoopbackHTTP, dpopNonceChallenge
 	if resolved.Federation != nil {
 		purposes[keys.FederationEntitySigning] = federationSigningAlgorithm
 	}
-	keyManager, err := ephemeral.NewKeyManager(purposes)
+	ephemeralKeys, err := ephemeral.NewKeyManager(purposes)
 	if err != nil {
 		return nil, err
+	}
+	var keyManager keys.KeyManager = ephemeralKeys
+	if resolved.Interop.ExtensionIDTokens {
+		if keyManager, err = withExtensionIDTokenKeys(ephemeralKeys); err != nil {
+			return nil, err
+		}
 	}
 
 	fetcher, err := fapihttp.New(&http.Client{Timeout: httpFetchTimeout}, fapihttp.Config{
@@ -206,6 +213,12 @@ func newServerMux(resolved ResolvedConfig, allowLoopbackHTTP, dpopNonceChallenge
 	}
 
 	algorithms := resolved.Algorithms
+	// Interop runs only (InteropConfig.ExtensionIDTokens): ES384 and
+	// ES512 beside the recommended algorithm, each client naming its
+	// own.
+	if resolved.Interop.ExtensionIDTokens {
+		algorithms.IDToken = append(server.AlgorithmSet{idTokenAlgorithm}, extensionIDTokenAlgorithms...)
+	}
 	// Off by default (main.go's -userinfo-signing flag): the FAPI 2.0
 	// Security Profile doesn't require signed UserInfo responses, so
 	// this stays a worked-example opt-in rather than part of
@@ -255,8 +268,9 @@ func newServerMux(resolved ResolvedConfig, allowLoopbackHTTP, dpopNonceChallenge
 		// reject them via checkStoreAssurance — do not change this to
 		// AssuranceProduction without also implementing
 		// storage.StoreAssurance on every store constructed below.
-		Assurance: server.AssuranceDevelopment,
-		RAR:       rarRegistry,
+		Assurance:           server.AssuranceDevelopment,
+		ExtensionAlgorithms: resolved.Interop.ExtensionIDTokens,
+		RAR:                 rarRegistry,
 		// Off by default (main.go's -client-credentials-grant flag) — RFC
 		// 6749 §4.4 isn't part of the FAPI 2.0 Security Profile itself,
 		// so this stays a worked-example opt-in like -ciba/-userinfo-signing
@@ -475,7 +489,17 @@ func newServerMux(resolved ResolvedConfig, allowLoopbackHTTP, dpopNonceChallenge
 	if ciba {
 		backchannel.approverPins = resolved.CIBAApprovalCertificateThumbprints
 	}
-	return newRouter(srv, consent, backchannel, resolved.AdvertisedScopes, resourceVerifier, &userinfoURLValue, mtlsUserinfoURL, identityClaims, clientRepo, userinfoSigning, cibaApprovalUIToken, resolved.Federation != nil, dynClients, federationTrustAnchorAdminToken), nil
+	// Interop runs only (InteropConfig.UnusedAKPKey): a key nothing is
+	// signed with, published beside the server's own.
+	var extraJWKS []json.RawMessage
+	if resolved.Interop.UnusedAKPKey {
+		akp, err := unusedAKPKey()
+		if err != nil {
+			return nil, err
+		}
+		extraJWKS = append(extraJWKS, akp)
+	}
+	return newRouter(srv, consent, backchannel, resolved.AdvertisedScopes, resourceVerifier, &userinfoURLValue, mtlsUserinfoURL, identityClaims, clientRepo, userinfoSigning, cibaApprovalUIToken, resolved.Federation != nil, dynClients, federationTrustAnchorAdminToken, extraJWKS), nil
 }
 
 // pairwisePrefix is put in front of every pairwise sub this binary

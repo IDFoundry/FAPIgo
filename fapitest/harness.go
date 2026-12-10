@@ -104,6 +104,16 @@ type Config struct {
 	// server's, the resource verifier's.
 	SignatureAlgorithm fapi.SignatureAlgorithm
 
+	// ClientSignatureAlgorithm, if set, is the algorithm the harness's
+	// client signs its client assertions and request objects with, and
+	// the server's ClientAssertion and RequestObject sets and the
+	// client's registration accept, in place of SignatureAlgorithm,
+	// which every other purpose keeps. It is how a flow exercises
+	// fapi.MLDSA65, which this module accepts for those two purposes
+	// only. One outside FAPI 2.0 sets ExtensionAlgorithms as
+	// SignatureAlgorithm does.
+	ClientSignatureAlgorithm fapi.SignatureAlgorithm
+
 	// SenderConstrain selects how the harness's client's tokens are
 	// sender-constrained — storage.SenderConstrainDPoP (the default,
 	// zero value) or storage.SenderConstrainMTLS. Under MTLS, the
@@ -259,9 +269,15 @@ func New(t *testing.T, cfg Config) *Harness {
 	// default; every signing purpose below uses this one algorithm, so
 	// the client and server always agree, exactly like Config.Profile.
 	sigAlg := signatureAlgorithmOrDefault(cfg)
+	// clientAlg is what the client signs its assertions and request
+	// objects with: Config.ClientSignatureAlgorithm, or sigAlg.
+	clientAlg := clientSignatureAlgorithmOrDefault(cfg)
+	extensions := !sigAlg.InFAPIProfile() || !clientAlg.InFAPIProfile()
 
 	asKeys := newAlgorithmKeyManager(t, sigAlg, keys.JARMSigning, keys.AccessTokenSigning, keys.IDTokenSigning)
-	clientKeys := newAlgorithmKeyManager(t, sigAlg, keys.ClientAuthentication, keys.RequestObjectSigning, keys.DPoPProofSigning)
+	clientKeys := newKeyManager(t, map[keys.SigningPurpose]fapi.SignatureAlgorithm{
+		keys.ClientAuthentication: clientAlg, keys.RequestObjectSigning: clientAlg, keys.DPoPProofSigning: sigAlg,
+	})
 
 	// contentEncryption resolves Config.IDTokenContentEncryption's
 	// zero-means-A256GCM default; only meaningful when EncryptIDTokens
@@ -298,7 +314,7 @@ func New(t *testing.T, cfg Config) *Harness {
 		mtlsTLSCert, mtlsCert = newMTLSClientCertificate(t)
 	}
 
-	registeredClient, err := storage.NewRegisteredClient(registeredClientConfig(cfg, sigAlg, contentEncryption, mtlsCert))
+	registeredClient, err := storage.NewRegisteredClient(registeredClientConfig(cfg, clientAlg, contentEncryption, mtlsCert))
 	if err != nil {
 		t.Fatalf("fapitest: NewRegisteredClient: %v", err)
 	}
@@ -320,8 +336,8 @@ func New(t *testing.T, cfg Config) *Harness {
 		Endpoints: loopbackEndpoints(as.ts.URL),
 		Profile:   cfg.Profile,
 		Algorithms: server.AlgorithmPolicy{
-			ClientAssertion: server.AlgorithmSet{sigAlg},
-			RequestObject:   server.AlgorithmSet{sigAlg},
+			ClientAssertion: server.AlgorithmSet{clientAlg},
+			RequestObject:   server.AlgorithmSet{clientAlg},
 			JARM:            server.AlgorithmSet{sigAlg},
 			IDToken:         server.AlgorithmSet{sigAlg},
 			DPoPProof:       server.AlgorithmSet{sigAlg},
@@ -371,7 +387,7 @@ func New(t *testing.T, cfg Config) *Harness {
 	if cfg.EncryptIDTokens {
 		srvDeps.ClientEncryptionKeys = &memClientEncryptionKeySource{clientID: ClientID, decrypter: clientDecryption}
 	}
-	srvCfg.ExtensionAlgorithms = !sigAlg.InFAPIProfile()
+	srvCfg.ExtensionAlgorithms = extensions
 	srv, err := server.New(srvCfg, srvDeps)
 	if err != nil {
 		t.Fatalf("fapitest: server.New: %v", err)
@@ -406,8 +422,8 @@ func New(t *testing.T, cfg Config) *Harness {
 		Assurance:                      client.AssuranceDevelopment,
 		AuthorizationResponseIssPolicy: client.TolerateAbsentAuthorizationResponseIss,
 		Algorithms: client.Algorithms{
-			ClientAuthentication: sigAlg,
-			RequestObject:        sigAlg,
+			ClientAuthentication: clientAlg,
+			RequestObject:        clientAlg,
 			DPoP:                 sigAlg,
 			JARM:                 sigAlg,
 			IDToken:              sigAlg,
@@ -452,7 +468,7 @@ func New(t *testing.T, cfg Config) *Harness {
 			clientDeps.IssuerKeys = nil
 		}
 	}
-	clientCfg.ExtensionAlgorithms = !sigAlg.InFAPIProfile()
+	clientCfg.ExtensionAlgorithms = extensions
 	c, err := client.New(clientCfg, clientDeps)
 	if err != nil {
 		t.Fatalf("fapitest: client.New: %v", err)
@@ -583,6 +599,15 @@ func signatureAlgorithmOrDefault(cfg Config) fapi.SignatureAlgorithm {
 	return cfg.SignatureAlgorithm
 }
 
+// clientSignatureAlgorithmOrDefault resolves Config.ClientSignatureAlgorithm's
+// zero-means-SignatureAlgorithm default.
+func clientSignatureAlgorithmOrDefault(cfg Config) fapi.SignatureAlgorithm {
+	if cfg.ClientSignatureAlgorithm == 0 {
+		return signatureAlgorithmOrDefault(cfg)
+	}
+	return cfg.ClientSignatureAlgorithm
+}
+
 // redirectURIOrDefault resolves Config.RedirectURI's zero-means-
 // RedirectURI default.
 func redirectURIOrDefault(cfg Config) string {
@@ -647,12 +672,12 @@ func newMTLSClientCertificate(t *testing.T) (tls.Certificate, *x509.Certificate)
 // binding it to mtlsCert under the certificate-based client
 // authentication methods (mtlsCert is nil otherwise) and registering
 // for encrypted ID tokens when Config.EncryptIDTokens is set.
-func registeredClientConfig(cfg Config, sigAlg fapi.SignatureAlgorithm, contentEncryption fapi.ContentEncryptionAlgorithm, mtlsCert *x509.Certificate) storage.RegisteredClientConfig {
+func registeredClientConfig(cfg Config, clientAlg fapi.SignatureAlgorithm, contentEncryption fapi.ContentEncryptionAlgorithm, mtlsCert *x509.Certificate) storage.RegisteredClientConfig {
 	registeredClientCfg := storage.RegisteredClientConfig{
 		ID:                           ClientID,
 		RedirectURIs:                 []fapi.RegisteredRedirectURI{fapi.RegisteredRedirectURI(redirectURIOrDefault(cfg))},
-		ClientAssertionAlgorithm:     sigAlg,
-		RequestObjectAlgorithm:       sigAlg,
+		ClientAssertionAlgorithm:     clientAlg,
+		RequestObjectAlgorithm:       clientAlg,
 		SenderConstrain:              cfg.SenderConstrain,
 		ApplicationType:              cfg.ApplicationType,
 		ClientAuthMethod:             cfg.ClientAuthMethod,

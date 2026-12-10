@@ -14,7 +14,7 @@
 //
 // Every JWK this package parses — ParseJWK, a JWS header's "jwk", and
 // each entry of ParseJWKSet, ParseTrustedJWKSet and ParseEncryptionJWKSet
-// — follows three rules for the length of its members:
+// — follows these rules for the length of its members:
 //
 //   - An EC "x" or "y" must decode to exactly the size of a coordinate
 //     on its curve, 32 octets for P-256, leading zero octets included
@@ -23,6 +23,9 @@
 //     ErrCoordinateLength, and a JWK Set entry holding one is skipped:
 //     some implementations read such a coordinate and others refuse it.
 //   - An Ed25519 "x" must be 32 octets (RFC 8037 §2).
+//   - An AKP "pub" must be exactly its algorithm's public key size,
+//     1,952 octets for ML-DSA-65 (RFC 9964 §3), and the key must name
+//     that algorithm in its "alg".
 //   - An RSA "n" or "e" may carry leading zero octets, which are
 //     dropped. RFC 7518 §2 asks a producer to encode a Base64urlUInt
 //     minimally, but some write a modulus as 257 octets.

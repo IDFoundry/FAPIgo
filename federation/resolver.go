@@ -259,6 +259,10 @@ func NewResolver(cfg Config, deps Dependencies) (*Resolver, error) {
 			return nil, extalg.Refused("federation: config", path, alg)
 		}
 	}
+	// No federation statement may be signed with ML-DSA-65.
+	if path, alg, found := extalg.FindInboundOnly(cfg); found {
+		return nil, extalg.InboundOnlyRefused("federation: config", path, alg)
+	}
 	return &Resolver{cfg: cfg, deps: deps, trustAnchorsByID: byID, algorithms: algorithms}, nil
 }
 

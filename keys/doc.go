@@ -33,8 +33,8 @@
 //     crypto.Signer — Go's own "delegate the primitive, not the key"
 //     abstraction, and what most HSM/KMS Go client wrappers already
 //     implement — into a KeyManager, covering both a static in-memory
-//     key (*ecdsa.PrivateKey, *rsa.PrivateKey, and ed25519.PrivateKey
-//     all satisfy crypto.Signer directly) and an arbitrary KMS/HSM
+//     key (*ecdsa.PrivateKey, *rsa.PrivateKey, ed25519.PrivateKey and
+//     *mldsa.PrivateKey all satisfy crypto.Signer directly) and an arbitrary KMS/HSM
 //     backend, with no FAPIgo-specific glue code in either case. It
 //     takes one SignerSpec per purpose (purpose, algorithm, signer,
 //     kid, and any previous keys still published during a rotation),

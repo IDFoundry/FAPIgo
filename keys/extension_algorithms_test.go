@@ -5,6 +5,7 @@ import (
 	"crypto"
 	"crypto/ecdsa"
 	"crypto/elliptic"
+	"crypto/mldsa"
 	"crypto/rand"
 	"testing"
 
@@ -58,5 +59,71 @@ func TestSignerKeyManagerExtensionAlgorithms(t *testing.T) {
 				t.Fatalf("NewKeyManagerFromSigners(%s key for %v) = nil error, want it refused", want.other.Params().Name, alg)
 			}
 		})
+	}
+}
+
+// TestKeyManagersMLDSA65: a SigningRequest for ML-DSA-65 carries the
+// signing input itself, not a digest; NewKeyManagerFromSigners holds an
+// ML-DSA-65 key, refusing an ML-DSA-44 or ECDSA key for it, and signs
+// that input with pure ML-DSA and an empty context (RFC 9964 §5), as
+// keys/ephemeral does with the key GenerateSigner makes; each signs as
+// the kid its PublicKey reports.
+func TestKeyManagersMLDSA65(t *testing.T) {
+	input := []byte("header.payload")
+	req := keys.NewSigningRequest(keys.ClientAuthentication, fapi.MLDSA65, input)
+	if string(req.SigningInput) != string(input) || req.Digest != nil {
+		t.Fatalf("NewSigningRequest = %+v, want the input as SigningInput", req)
+	}
+
+	generated, err := ephemeral.GenerateSigner(fapi.MLDSA65)
+	if err != nil {
+		t.Fatalf("GenerateSigner: %v", err)
+	}
+	key, ok := generated.(*mldsa.PrivateKey)
+	if !ok || key.PublicKey().Parameters() != mldsa.MLDSA65() {
+		t.Fatalf("GenerateSigner(ML-DSA-65) = %T, want an ML-DSA-65 key", generated)
+	}
+
+	fromSigners, err := keys.NewKeyManagerFromSigners([]keys.SignerSpec{{Purpose: keys.ClientAuthentication, Algorithm: fapi.MLDSA65, Signer: keys.HoldSigner(key)}})
+	if err != nil {
+		t.Fatalf("NewKeyManagerFromSigners: %v", err)
+	}
+	eph, err := ephemeral.NewKeyManager(map[keys.SigningPurpose]fapi.SignatureAlgorithm{keys.ClientAuthentication: fapi.MLDSA65})
+	if err != nil {
+		t.Fatalf("ephemeral.NewKeyManager: %v", err)
+	}
+	for name, manager := range map[string]keys.KeyManager{"NewKeyManagerFromSigners": fromSigners, "ephemeral": eph} {
+		t.Run(name, func(t *testing.T) {
+			info, err := manager.PublicKey(context.Background(), keys.ClientAuthentication, fapi.MLDSA65)
+			if err != nil {
+				t.Fatalf("PublicKey: %v", err)
+			}
+			pub, ok := info.PublicKey.(*mldsa.PublicKey)
+			if !ok {
+				t.Fatalf("PublicKey = %T, want an *mldsa.PublicKey", info.PublicKey)
+			}
+			sig, err := manager.Sign(context.Background(), req)
+			if err != nil {
+				t.Fatalf("Sign: %v", err)
+			}
+			if err := mldsa.Verify(pub, input, sig.Value, nil); err != nil || sig.KeyID != info.KeyID {
+				t.Fatalf("Sign = kid %q, %v; want a signature by %q over the input that verifies", sig.KeyID, err, info.KeyID)
+			}
+		})
+	}
+
+	ml44, err := mldsa.GenerateKey(mldsa.MLDSA44())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ec, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, wrong := range map[string]crypto.Signer{"ML-DSA-44": ml44, "P-256": ec} {
+		// With a kid of its own, so no thumbprint is derived from the key.
+		if _, err := keys.NewKeyManagerFromSigners([]keys.SignerSpec{{Purpose: keys.ClientAuthentication, Algorithm: fapi.MLDSA65, Signer: keys.HoldSigner(wrong), KeyID: "k"}}); err == nil {
+			t.Errorf("NewKeyManagerFromSigners(%s key for ML-DSA-65) = nil error, want it refused", name)
+		}
 	}
 }

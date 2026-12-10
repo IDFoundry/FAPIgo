@@ -125,6 +125,11 @@ func (p SigningPurpose) String() string {
 //     updated to handle EdDSA, or Ed25519, sees an empty Digest for
 //     such a request (not a wrong or insecure signature over the wrong
 //     bytes) and should fail closed.
+//   - SigningInput too for ML-DSA-65, which RFC 9964 §5 signs with pure
+//     ML-DSA (FIPS 204 ML-DSA.Sign, empty context) over the JWS Signing
+//     Input itself. Sign it as an *mldsa.PrivateKey does with
+//     crypto.Hash(0) as the options: the message directly, not
+//     HashML-DSA and not a pre-hashed μ.
 type SigningRequest struct {
 	Purpose      SigningPurpose
 	Algorithm    fapi.SignatureAlgorithm
@@ -142,7 +147,7 @@ type SigningRequest struct {
 func NewSigningRequest(purpose SigningPurpose, algorithm fapi.SignatureAlgorithm, digestOrMessage []byte) SigningRequest {
 	req := SigningRequest{Purpose: purpose, Algorithm: algorithm}
 	switch algorithm {
-	case fapi.EdDSA, fapi.Ed25519:
+	case fapi.EdDSA, fapi.Ed25519, fapi.MLDSA65:
 		req.SigningInput = digestOrMessage
 	default:
 		req.Digest = digestOrMessage

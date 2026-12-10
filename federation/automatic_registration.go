@@ -645,6 +645,11 @@ func NewAutomaticClientRepository(underlying storage.ClientRepository, resolver 
 			return nil, extalg.Refused("federation: automatic registration config", path, alg)
 		}
 	}
+	// A registered client's assertions and request objects may be
+	// ML-DSA-65; what the server signs for it may not.
+	if path, alg, found := extalg.FindInboundOnly(cfg, "ClientAssertionAlgorithms", "RequestObjectAlgorithms"); found {
+		return nil, extalg.InboundOnlyRefused("federation: automatic registration config", path, alg)
+	}
 	if cfg.FailureCacheAge == 0 {
 		cfg.FailureCacheAge = DefaultFailureCacheAge
 	}

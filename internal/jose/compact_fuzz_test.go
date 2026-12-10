@@ -3,6 +3,7 @@ package jose
 import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
+	"crypto/mldsa"
 	"crypto/rand"
 	"encoding/base64"
 	"strings"
@@ -49,6 +50,19 @@ func FuzzParseCompact(f *testing.F) {
 		sig, _ := base64.RawURLEncoding.DecodeString(token[dot+1:])
 		f.Add(token[:dot+1] + base64.RawURLEncoding.EncodeToString(sig[1:]))
 	}
+	// An ML-DSA-65 token, and its 3,309-byte signature a byte short.
+	mlKey, err := mldsa.GenerateKey(mldsa.MLDSA65())
+	if err != nil {
+		f.Fatalf("generate ML-DSA-65 key: %v", err)
+	}
+	mlToken, err := Sign(mlKey, Header{Algorithm: fapi.MLDSA65, Type: "test+jwt"}, []byte(`{"hello":"world"}`))
+	if err != nil {
+		f.Fatalf("sign ML-DSA-65: %v", err)
+	}
+	f.Add(mlToken)
+	mlDot := strings.LastIndex(mlToken, ".")
+	mlSig, _ := base64.RawURLEncoding.DecodeString(mlToken[mlDot+1:])
+	f.Add(mlToken[:mlDot+1] + base64.RawURLEncoding.EncodeToString(mlSig[1:]))
 	f.Add("")
 	f.Add(".")
 	f.Add("..")

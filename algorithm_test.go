@@ -3,7 +3,7 @@ package fapi
 import "testing"
 
 func TestSignatureAlgorithmStringRoundTrip(t *testing.T) {
-	for _, alg := range []SignatureAlgorithm{ES256, PS256, EdDSA, Ed25519, ES384, ES512} {
+	for _, alg := range []SignatureAlgorithm{ES256, PS256, EdDSA, Ed25519, ES384, ES512, MLDSA65} {
 		s := alg.String()
 		if s == "" {
 			t.Fatalf("%v.String() = %q, want non-empty", alg, s)
@@ -22,7 +22,7 @@ func TestSignatureAlgorithmStringRoundTrip(t *testing.T) {
 }
 
 func TestParseSignatureAlgorithmRejectsUnsupported(t *testing.T) {
-	for _, s := range []string{"none", "HS256", "RS256", "", "es256", "es384", "ES521", "ES256K", "RS384", "PS384"} {
+	for _, s := range []string{"none", "HS256", "RS256", "", "es256", "es384", "ES521", "ES256K", "RS384", "PS384", "ML-DSA-44", "ML-DSA-87", "ml-dsa-65", "MLDSA65"} {
 		if _, err := ParseSignatureAlgorithm(s); err == nil {
 			t.Fatalf("ParseSignatureAlgorithm(%q) = nil error, want error", s)
 		}
@@ -64,15 +64,23 @@ func TestEd25519IsItsOwnAlgorithm(t *testing.T) {
 }
 
 // TestInFAPIProfile: ES256, PS256, EdDSA and Ed25519 are FAPI 2.0's
-// algorithms; ES384 and ES512 are extensions, and an unknown value is
-// neither.
+// algorithms; ES384, ES512 and ML-DSA-65 are extensions, and an unknown
+// value is neither.
 func TestInFAPIProfile(t *testing.T) {
 	for alg, want := range map[SignatureAlgorithm]bool{
 		ES256: true, PS256: true, EdDSA: true, Ed25519: true,
-		ES384: false, ES512: false, 0: false, 99: false,
+		ES384: false, ES512: false, MLDSA65: false, 0: false, 99: false,
 	} {
 		if got := alg.InFAPIProfile(); got != want {
 			t.Errorf("%v.InFAPIProfile() = %v, want %v", alg, got, want)
 		}
+	}
+}
+
+// TestMLDSA65Name: RFC 9964 registers ML-DSA-65's JOSE "alg" as
+// "ML-DSA-65", hyphens included.
+func TestMLDSA65Name(t *testing.T) {
+	if s := MLDSA65.String(); s != "ML-DSA-65" {
+		t.Fatalf("MLDSA65.String() = %q, want %q", s, "ML-DSA-65")
 	}
 }

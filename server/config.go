@@ -96,6 +96,12 @@ func (s ContentEncryptionAlgorithmSet) Strings() []string { return algorithmSetS
 // (JARM, IDToken, UserInfo): each set is what it may sign with, and a
 // client's own choice must be in it.
 type AlgorithmPolicy struct {
+	// ClientAssertion and RequestObject are the algorithms this server
+	// verifies a client's assertions and request objects under, each
+	// client's own registered algorithm within them. They are the only
+	// sets that may list fapi.MLDSA65 (with ExtensionAlgorithms): New
+	// refuses it in any other field, since the server signs nothing with
+	// it and verifies nothing else under it.
 	ClientAssertion AlgorithmSet
 	RequestObject   AlgorithmSet
 

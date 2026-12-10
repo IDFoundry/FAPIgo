@@ -7,6 +7,7 @@ import (
 	"crypto/ecdsa"
 	"crypto/ed25519"
 	"crypto/elliptic"
+	"crypto/mldsa"
 	"crypto/rsa"
 	"crypto/sha256"
 	"encoding/base64"
@@ -121,6 +122,12 @@ func (k JWK) Thumbprint() (Thumbprint, error) {
 		// kty, x.
 		x := base64.RawURLEncoding.EncodeToString(pub)
 		canonical = fmt.Sprintf(`{"crv":%q,"kty":"OKP","x":%q}`, "Ed25519", x)
+	case *mldsa.PublicKey:
+		// RFC 9964 §6's required AKP members, in lexicographic order:
+		// alg, kty, pub. The algorithm is the key's own parameter set,
+		// whose name is its JOSE "alg".
+		canonical = fmt.Sprintf(`{"alg":%q,"kty":"AKP","pub":%q}`, pub.Parameters().String(),
+			base64.RawURLEncoding.EncodeToString(pub.Bytes()))
 	case *ecdh.PublicKey:
 		x, y, err := ecdhP256Coordinates(pub)
 		if err != nil {
@@ -164,6 +171,14 @@ func (k JWK) MarshalJSON() ([]byte, error) {
 			Crv: "Ed25519",
 			X:   base64.RawURLEncoding.EncodeToString(pub),
 			Use: use, Alg: alg, Kid: k.kid,
+		}
+		return json.Marshal(raw)
+	case *mldsa.PublicKey:
+		// RFC 9964 §3: an AKP key always names its algorithm.
+		raw := rawJWK{
+			Kty: "AKP",
+			Pub: base64.RawURLEncoding.EncodeToString(pub.Bytes()),
+			Use: use, Alg: pub.Parameters().String(), Kid: k.kid,
 		}
 		return json.Marshal(raw)
 	case *ecdh.PublicKey:
@@ -242,7 +257,7 @@ func parseJWK(data []byte, alg fapi.SignatureAlgorithm, maxRSABits int) (JWK, er
 		return JWK{}, fmt.Errorf("jose: parse jwk: %w", err)
 	}
 	if raw.D != nil || raw.K != nil || raw.P != nil || raw.Q != nil ||
-		raw.Dp != nil || raw.Dq != nil || raw.Qi != nil {
+		raw.Dp != nil || raw.Dq != nil || raw.Qi != nil || raw.Priv != nil {
 		return JWK{}, ErrPrivateKeyMaterial
 	}
 
@@ -255,6 +270,8 @@ func parseJWK(data []byte, alg fapi.SignatureAlgorithm, maxRSABits int) (JWK, er
 		pub, err = parseRSAPublicKey(raw)
 	case "OKP":
 		pub, err = parseOKPPublicKey(raw)
+	case "AKP":
+		pub, err = parseAKPPublicKey(raw, alg)
 	default:
 		err = fmt.Errorf("jose: unsupported key type %q", raw.Kty)
 	}
@@ -337,6 +354,36 @@ func parseOKPPublicKey(raw rawJWK) (crypto.PublicKey, error) {
 	return ed25519.PublicKey(x), nil
 }
 
+// parseAKPPublicKey decodes an AKP JWK (RFC 9964 §3) as a key for alg.
+// An AKP key is bound to one algorithm: its "alg" is required and must
+// be alg, so a key published for one algorithm is never used for
+// another (RFC 9964 §7.4). "pub" must be the parameter set's public key
+// encoding, at its exact size.
+func parseAKPPublicKey(raw rawJWK, alg fapi.SignatureAlgorithm) (crypto.PublicKey, error) {
+	p, ok := mldsaParams(alg)
+	if !ok {
+		return nil, fmt.Errorf("jose: an AKP key can't be used for %v", alg)
+	}
+	if raw.Alg != alg.String() {
+		return nil, fmt.Errorf("jose: AKP jwk alg %s is not %v", quoteKeyID(raw.Alg), alg)
+	}
+	if raw.Pub == "" {
+		return nil, fmt.Errorf("jose: jwk pub is required")
+	}
+	encoded, err := strictb64.URL(raw.Pub)
+	if err != nil {
+		return nil, fmt.Errorf("jose: decode jwk pub: %w", err)
+	}
+	if len(encoded) != p.PublicKeySize() {
+		return nil, fmt.Errorf("jose: jwk pub must be %d bytes for %s, got %d", p.PublicKeySize(), p, len(encoded))
+	}
+	pub, err := mldsa.NewPublicKey(p, encoded)
+	if err != nil {
+		return nil, fmt.Errorf("jose: jwk pub: %w", err)
+	}
+	return pub, nil
+}
+
 // Thumbprint is an RFC 7638 JWK thumbprint.
 type Thumbprint [32]byte
 
@@ -369,6 +416,7 @@ type rawJWK struct {
 	Y   string `json:"y,omitempty"`
 	N   string `json:"n,omitempty"`
 	E   string `json:"e,omitempty"`
+	Pub string `json:"pub,omitempty"`
 
 	Use string `json:"use,omitempty"`
 	Alg string `json:"alg,omitempty"`
@@ -384,6 +432,8 @@ type rawJWK struct {
 	Dp json.RawMessage `json:"dp,omitempty"`
 	Dq json.RawMessage `json:"dq,omitempty"`
 	Qi json.RawMessage `json:"qi,omitempty"`
+	// Priv is an AKP key's private seed (RFC 9964 §4).
+	Priv json.RawMessage `json:"priv,omitempty"`
 }
 
 func validateKeyForAlgorithm(pub crypto.PublicKey, alg fapi.SignatureAlgorithm) error {
@@ -399,6 +449,16 @@ func validateKeyForAlgorithm(pub crypto.PublicKey, alg fapi.SignatureAlgorithm) 
 		}
 		if len(key) != ed25519.PublicKeySize {
 			return fmt.Errorf("jose: %v requires a %d-byte Ed25519 public key, got %d", alg, ed25519.PublicKeySize, len(key))
+		}
+		return nil
+	case fapi.MLDSA65:
+		p, _ := mldsaParams(alg)
+		key, ok := pub.(*mldsa.PublicKey)
+		if !ok {
+			return fmt.Errorf("jose: %v requires an ML-DSA public key, got %T", alg, pub)
+		}
+		if key.Parameters() != p {
+			return fmt.Errorf("jose: %v requires an %s key, got %s", alg, p, key.Parameters())
 		}
 		return nil
 	default:

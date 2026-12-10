@@ -24,7 +24,14 @@ func newAlgorithmKeyManager(t *testing.T, algorithm fapi.SignatureAlgorithm, pur
 	for _, p := range purposes {
 		m[p] = algorithm
 	}
-	manager, err := ephemeral.NewKeyManager(m)
+	return newKeyManager(t, m)
+}
+
+// newKeyManager generates one ephemeral key per purpose in purposes,
+// for the algorithm it maps to.
+func newKeyManager(t *testing.T, purposes map[keys.SigningPurpose]fapi.SignatureAlgorithm) *ephemeral.KeyManager {
+	t.Helper()
+	manager, err := ephemeral.NewKeyManager(purposes)
 	if err != nil {
 		t.Fatalf("fapitest: build key manager: %v", err)
 	}

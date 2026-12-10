@@ -151,3 +151,26 @@ func TestDPoPProofAlgorithmsGuardExtensionAlgorithms(t *testing.T) {
 		}
 	}
 }
+
+// TestNewVerifierRefusesMLDSA65: ML-DSA-65 is accepted for client
+// assertions and request objects only, so NewVerifier refuses it in
+// DPoPProofAlgorithms and as a JWTAccessTokens' Algorithm, naming the
+// field, even with ExtensionAlgorithms on.
+func TestNewVerifierRefusesMLDSA65(t *testing.T) {
+	for _, tc := range []struct {
+		field    string
+		tokenAlg fapi.SignatureAlgorithm
+		policy   []fapi.SignatureAlgorithm
+	}{
+		{"DPoPProofAlgorithms[1]", fapi.ES256, []fapi.SignatureAlgorithm{fapi.ES256, fapi.MLDSA65}},
+		{"access_tokens.Algorithm", fapi.MLDSA65, nil},
+	} {
+		t.Run(tc.field, func(t *testing.T) {
+			f, _ := extensionFixture(t, newFixture(t), tc.tokenAlg, fapi.ES256)
+			_, err := newExtensionVerifier(t, f, tc.policy, true)
+			if err == nil || !strings.Contains(err.Error(), tc.field) || !strings.Contains(err.Error(), "client assertions and request objects only") {
+				t.Fatalf("NewVerifier = %v, want %s refused", err, tc.field)
+			}
+		})
+	}
+}

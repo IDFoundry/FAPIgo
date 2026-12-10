@@ -8748,39 +8748,15 @@
     "why": "automatic registration accepts ML-DSA-65 among its ID token algorithms"
   },
   {
-    "id": "token-mldsa-omits-at-hash",
-    "file": "internal/token/issue.go",
-    "old": "if p.AccessToken != \"\" && hasATHash(p.Algorithm) {",
-    "new": "if p.AccessToken != \"\" {",
-    "module": "root",
-    "packages": [
-      "./internal/token"
-    ],
-    "run": "^TestMLDSA65IDTokenOmitsATHash$",
-    "why": "an ML-DSA-65 ID token is issued without at_hash, which OIDC Core defines no hash for"
-  },
-  {
-    "id": "token-mldsa-has-no-at-hash",
+    "id": "token-mldsa-at-hash-shake256",
     "file": "internal/token/validate.go",
-    "old": "return alg != fapi.MLDSA65",
-    "new": "return true",
+    "old": "sum = sha3.SumSHAKE256([]byte(accessToken), 64)",
+    "new": "sum = sha3.SumSHAKE256([]byte(accessToken), 32)",
     "module": "root",
     "packages": [
       "./internal/token"
     ],
-    "run": "^(TestMLDSA65IDTokenOmitsATHash|TestMLDSA65IDTokenWithATHashRefused)$",
-    "why": "at_hash is defined for every algorithm but ML-DSA-65"
-  },
-  {
-    "id": "token-mldsa-at-hash-refused",
-    "file": "internal/token/validate.go",
-    "old": "if !hasATHash(policy.Algorithm) {",
-    "new": "if false {",
-    "module": "root",
-    "packages": [
-      "./internal/token"
-    ],
-    "run": "^TestMLDSA65IDTokenWithATHashRefused$",
-    "why": "an ML-DSA-65 ID token carrying at_hash is refused as carrying a hash no algorithm defines"
+    "run": "^(TestATHashFollowsTheTokenHashGuide|TestMLDSA65IDTokenATHash)$",
+    "why": "ML-DSA-65's at_hash is SHAKE256 with 64 bytes of output, per the OpenID Connect Token Hash Algorithm Implementer's Guide"
   }
 ]

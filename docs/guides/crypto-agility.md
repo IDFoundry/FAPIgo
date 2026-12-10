@@ -300,12 +300,14 @@ Set, including those on ES256, so it matters that relying parties skip a key typ
 know rather than refuse the whole set. openid-client and huskarl, which FAPIgo's interop
 suites run, both do ([interop/README.md](../../interop/README.md#the-crypto-agility-gate)).
 
-An ML-DSA-65 ID token carries no `at_hash`. OIDC Core defines the hash for `at_hash` by the
-ID token's algorithm, and none exists for ML-DSA, which signs the message itself. §3.1.3.6
-makes `at_hash` OPTIONAL in the token endpoint's ID token, and CIBA requires it only in push
-mode, which FAPI-CIBA doesn't use. A FAPIgo relying party refuses an ML-DSA-65 ID token that
-does carry `at_hash`, since nothing defines how to check it. An ML-DSA-65 ID token is about
-5 KB, within the 16 KiB a FAPIgo relying party parses by default.
+An ML-DSA-65 ID token carries `at_hash` like any other. OIDC Core takes the hash from the ID
+token's algorithm, and ML-DSA, which signs the message itself, has none of its own. The
+[OpenID Connect Token Hash Algorithm Implementer's Guide](https://openid.net/specs/openid-connect-token-hash-algorithms-1_0.html)
+fills that gap: SHAKE256 with 64 bytes of output, of which `at_hash` is the left-most 32
+bytes. FAPIgo's server computes it that way and its relying party checks it that way, as
+`oauth4webapi` (openid-client) and `oidc-token-hash` do. The same guide confirms the hashes
+FAPIgo already used for EdDSA (SHA-512), ES384 (SHA-384) and ES512 (SHA-512). An ML-DSA-65
+ID token is about 5 KB, within the 16 KiB a FAPIgo relying party parses by default.
 
 ### Everything else
 
@@ -415,7 +417,7 @@ The recipes and the failure table run as tests:
   `examples/crypto-agility/agility/walkthrough_test.go`.
 - **ML-DSA-65:** `fapitest/extension_algorithms_test.go` (full flows with ML-DSA-65 client
   assertions and request objects, and with ML-DSA-65 ID tokens),
-  `server/mldsa_id_tokens_test.go` (ES256 and ML-DSA-65 clients of one server, with and
-  without `at_hash`), `internal/token/mldsa_idtoken_test.go`, `internal/jose/mldsa_test.go`, `federation/mldsa_test.go`,
+  `server/mldsa_id_tokens_test.go` (ES256 and ML-DSA-65 clients of one server), the Token
+  Hash Algorithm Implementer's Guide's test vectors in `internal/token`, `internal/token/mldsa_idtoken_test.go`, `internal/jose/mldsa_test.go`, `federation/mldsa_test.go`,
   the ML-DSA-65 tests in `extension_algorithms_test.go` in `server`, `client`, `resource` and
   `keys`, and `server/mldsa_sizes_internal_test.go` for the sizes above.

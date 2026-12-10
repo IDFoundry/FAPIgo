@@ -3,6 +3,7 @@ package token
 import (
 	"crypto"
 	"crypto/sha256"
+	"crypto/sha3"
 	"crypto/sha512"
 	"crypto/subtle"
 	"encoding/base64"
@@ -529,11 +530,6 @@ func checkATHash(c IDTokenClaims, policy IDTokenValidatePolicy) error {
 	if c.ATHash == "" {
 		return nil
 	}
-	// No hash is defined to check it against, so an at_hash on such a
-	// token (an ML-DSA one) is refused rather than ignored.
-	if !hasATHash(policy.Algorithm) {
-		return fmt.Errorf("token: an id token signed with %v carries at_hash, which OIDC Core defines no hash for", policy.Algorithm)
-	}
 	if policy.AccessToken == "" {
 		return fmt.Errorf("token: id token carries at_hash but no access token was supplied to check it against")
 	}
@@ -551,34 +547,19 @@ func checkATHash(c IDTokenClaims, policy IDTokenValidatePolicy) error {
 // "the base64url encoding of the left-most half of the hash of the
 // octets of the ASCII representation of the access_token value, where
 // the hash algorithm used is the hash algorithm used in the alg Header
-// Parameter of the ID Token's JOSE Header" — ES256/PS256 both use
-// SHA-256 (RFC 7518 §3.4/§3.5).
+// Parameter of the ID Token's JOSE Header". The digest for each
+// algorithm is the one the OpenID Connect Token Hash Algorithm
+// Implementer's Guide 1.0 (draft 00, September 2026, Table 1) gives:
 //
-// EdDSA has no such pairing defined by JOSE itself — OIDC Core predates
-// RFC 8037 and never mentions EdDSA at all, and a 2021 OpenID WG
-// proposal to standardize an EdDSA-to-hash mapping was never formally
-// ratified (its tracking issue, bitbucket.org/openid/connect/issues/1125,
-// is now dead). This is a real gap, not a detail this package failed to
-// find — so SHA-512 for Ed25519 (the only EdDSA variant this module
-// supports — see fapi.EdDSA's own doc comment) is convention, not a
-// spec requirement: it's what Ed25519 itself already uses internally
-// for key expansion and signing, and independently-written
-// implementations converged on it anyway, rather than each inferring a
-// hash from the key type in their own incompatible way — confirmed
-// against panva/oidc-token-hash (the reference implementation the OIDC
-// ecosystem generally defers to for this), coreos/go-oidc, and at least
-// one production IdP's own public docs. Ed448 would need SHAKE256 by
-// the same convention, but this module has no Ed448 support to need it.
-// Ed25519, RFC 9864's fully-specified name for the same algorithm, uses
-// SHA-512 too: the convention follows the curve, which the two names
-// share. ES384 and ES512 take the hash their names give, SHA-384 and
-// SHA-512 (OIDC Core §3.1.3.6: "the hash algorithm used in the alg
-// Header Parameter of the ID Token's JOSE Header").
+//   - SHA-256 for ES256 and PS256, SHA-384 for ES384 and SHA-512 for
+//     ES512, the hash their names give;
+//   - SHA-512 for EdDSA with an Ed25519 key and for Ed25519, RFC 9864's
+//     fully-specified name for it (the only EdDSA variant this module
+//     supports: see fapi.EdDSA's own doc comment);
+//   - SHAKE256 with 64 bytes of output for ML-DSA-65, which signs the
+//     message itself and has no hash of its own (RFC 9964 §5).
 //
-// ML-DSA-65 has none: it signs the message itself with no hash of its
-// own for OIDC to borrow (RFC 9964 §5), and no specification defines one
-// for at_hash. hasATHash reports it, so the server omits at_hash from an
-// ML-DSA ID token and the client refuses one that carries it.
+// The guide's test vectors are in TestATHashFollowsTheTokenHashGuide.
 func computeATHash(accessToken string, alg fapi.SignatureAlgorithm) (string, error) {
 	var sum []byte
 	switch alg {
@@ -591,17 +572,12 @@ func computeATHash(accessToken string, alg fapi.SignatureAlgorithm) (string, err
 	case fapi.EdDSA, fapi.Ed25519, fapi.ES512:
 		digest := sha512.Sum512([]byte(accessToken))
 		sum = digest[:]
+	case fapi.MLDSA65:
+		sum = sha3.SumSHAKE256([]byte(accessToken), 64)
 	default:
 		return "", fmt.Errorf("at_hash: unsupported signature algorithm %v", alg)
 	}
 	return base64.RawURLEncoding.EncodeToString(sum[:len(sum)/2]), nil
-}
-
-// hasATHash reports whether at_hash is defined for an ID token signed
-// with alg: for every algorithm this module implements but ML-DSA-65
-// (see computeATHash).
-func hasATHash(alg fapi.SignatureAlgorithm) bool {
-	return alg != fapi.MLDSA65
 }
 
 // IDTokenHintPolicy is the set of checks VerifyHint enforces against an

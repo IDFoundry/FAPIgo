@@ -73,8 +73,9 @@ const (
 	// ExtensionAlgorithms. For now this module accepts it for client
 	// assertions and request objects, which a client signs and a server
 	// verifies, and for ID tokens, which a server signs for a client that
-	// registered for it. An ML-DSA-65 ID token carries no at_hash: OIDC
-	// Core defines none for ML-DSA. Every role refuses it in any other
+	// registered for it. Its at_hash is SHAKE256 with 64 bytes of output,
+	// as the OpenID Connect Token Hash Algorithm Implementer's Guide
+	// gives for ML-DSA. Every role refuses it in any other
 	// allow-list or signing algorithm (JARM and UserInfo responses, DPoP
 	// proofs, access tokens, CIBA requests, federation statements).
 	MLDSA65

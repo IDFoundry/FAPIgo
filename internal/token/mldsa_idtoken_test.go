@@ -4,12 +4,12 @@ import (
 	"crypto/mldsa"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 	"time"
 
 	fapi "go.idfoundry.dev/fapigo"
-	"go.idfoundry.dev/fapigo/internal/jose"
 )
 
 // mldsa65Key is a fresh ML-DSA-65 key.
@@ -22,7 +22,7 @@ func mldsa65Key(t *testing.T) *mldsa.PrivateKey {
 	return key
 }
 
-// payloadMembers is the names of tok's payload members.
+// payloadMembers is tok's payload members.
 func payloadMembers(t *testing.T, tok string) map[string]json.RawMessage {
 	t.Helper()
 	parts := strings.Split(tok, ".")
@@ -37,12 +37,34 @@ func payloadMembers(t *testing.T, tok string) map[string]json.RawMessage {
 	return members
 }
 
-// TestMLDSA65IDTokenOmitsATHash: OIDC Core defines no at_hash for
-// ML-DSA, and §3.1.3.6 makes at_hash OPTIONAL in the token endpoint's ID
-// token, so an ML-DSA-65 ID token issued beside an access token carries
-// none, and validates against that access token. An ES256 one carries
-// it as before.
-func TestMLDSA65IDTokenOmitsATHash(t *testing.T) {
+// TestATHashFollowsTheTokenHashGuide checks at_hash against the test
+// vectors of the OpenID Connect Token Hash Algorithm Implementer's Guide
+// 1.0 (draft 00, §3, Table 2), for every algorithm this module
+// implements: SHA-256, SHA-384 and SHA-512 by the ECDSA and RSA-PSS
+// names, SHA-512 for EdDSA and Ed25519, and SHAKE256 with 64 bytes of
+// output for ML-DSA-65.
+func TestATHashFollowsTheTokenHashGuide(t *testing.T) {
+	const accessToken = "YmJiZTAwYmYtMzgyOC00NzhkLTkyOTItNjJjNDM3MGYzOWIy9sFhvH8K_x8UIHj1osisS57f5DduL"
+	for alg, want := range map[fapi.SignatureAlgorithm]string{
+		fapi.ES256:   "xsZZrUssMXjL3FBlzoSh2g",
+		fapi.PS256:   "xsZZrUssMXjL3FBlzoSh2g",
+		fapi.ES384:   "adt46pcdiB-l6eTNifgoVM-5AIJAxq84",
+		fapi.ES512:   "p2LHG4H-8pYDc0hyVOo3iIHvZJUqe9tbj3jESOuXbkY",
+		fapi.EdDSA:   "p2LHG4H-8pYDc0hyVOo3iIHvZJUqe9tbj3jESOuXbkY",
+		fapi.Ed25519: "p2LHG4H-8pYDc0hyVOo3iIHvZJUqe9tbj3jESOuXbkY",
+		fapi.MLDSA65: "sB_U72jyb0WgtX8TsVoqJnm6CD295W9gfSDRxkilB3I",
+	} {
+		got, err := computeATHash(accessToken, alg)
+		if err != nil || got != want {
+			t.Errorf("at_hash for %v = %q, %v; want %q", alg, got, err, want)
+		}
+	}
+}
+
+// TestMLDSA65IDTokenATHash: an ML-DSA-65 ID token issued beside an
+// access token carries its at_hash, which validates against that access
+// token and not against another.
+func TestMLDSA65IDTokenATHash(t *testing.T) {
 	now := time.Now()
 	key := mldsa65Key(t)
 	p := baseIDTokenParams(key, now, time.Minute)
@@ -52,9 +74,14 @@ func TestMLDSA65IDTokenOmitsATHash(t *testing.T) {
 	if err != nil {
 		t.Fatalf("IssueIDToken: %v", err)
 	}
-	if _, ok := payloadMembers(t, tok)["at_hash"]; ok {
-		t.Errorf("ML-DSA-65 ID token carries at_hash, want none")
+	var atHash string
+	if err := json.Unmarshal(payloadMembers(t, tok)["at_hash"], &atHash); err != nil || atHash == "" {
+		t.Fatalf("ML-DSA-65 ID token at_hash = %q (%v), want one", atHash, err)
 	}
+	if want, _ := computeATHash(p.AccessToken, fapi.MLDSA65); atHash != want {
+		t.Fatalf("at_hash = %q, want %q", atHash, want)
+	}
+
 	parsed, err := ParseIDToken(tok)
 	if err != nil {
 		t.Fatalf("ParseIDToken: %v", err)
@@ -65,45 +92,8 @@ func TestMLDSA65IDTokenOmitsATHash(t *testing.T) {
 	if _, err := parsed.Validate(key.Public(), policy); err != nil {
 		t.Fatalf("Validate: %v", err)
 	}
-
-	es256 := baseIDTokenParams(generateKey(t), now, time.Minute)
-	es256.AccessToken = p.AccessToken
-	esTok, err := IssueIDToken(es256)
-	if err != nil {
-		t.Fatalf("IssueIDToken(ES256): %v", err)
-	}
-	if _, ok := payloadMembers(t, esTok)["at_hash"]; !ok {
-		t.Errorf("ES256 ID token carries no at_hash, want one")
-	}
-}
-
-// TestMLDSA65IDTokenWithATHashRefused: an ML-DSA-65 ID token that does
-// carry at_hash is refused, since no hash is defined to check it
-// against, rather than its at_hash ignored.
-func TestMLDSA65IDTokenWithATHashRefused(t *testing.T) {
-	now := time.Now()
-	key := mldsa65Key(t)
-	payload, err := json.Marshal(map[string]any{
-		"iss": "https://as.example", "sub": "user-1", "aud": "client-123",
-		"iat": now.Unix(), "exp": now.Add(time.Minute).Unix(),
-		"at_hash": "AAAAAAAAAAAAAAAAAAAAAA",
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	tok, err := jose.Sign(key, jose.Header{Algorithm: fapi.MLDSA65}, payload)
-	if err != nil {
-		t.Fatalf("Sign: %v", err)
-	}
-	parsed, err := ParseIDToken(tok)
-	if err != nil {
-		t.Fatalf("ParseIDToken: %v", err)
-	}
-	policy := baseIDTokenPolicy(now.Add(time.Second))
-	policy.Algorithm = fapi.MLDSA65
-	policy.AccessToken = "access-token-1"
-	_, err = parsed.Validate(key.Public(), policy)
-	if err == nil || !strings.Contains(err.Error(), "defines no hash") {
-		t.Fatalf("Validate = %v, want at_hash refused: no hash is defined for ML-DSA-65", err)
+	policy.AccessToken = "access-token-2"
+	if _, err := parsed.Validate(key.Public(), policy); !errors.Is(err, ErrAccessTokenHashMismatch) {
+		t.Fatalf("Validate(another access token) = %v, want ErrAccessTokenHashMismatch", err)
 	}
 }

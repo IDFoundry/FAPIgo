@@ -8592,7 +8592,7 @@
     "why": "keys/ephemeral signs ML-DSA-65 with an empty context (RFC 9964 §5)"
   },
   {
-    "id": "extalg-inbound-only",
+    "id": "extalg-restricted",
     "file": "internal/extalg/extalg.go",
     "old": "return alg == fapi.MLDSA65",
     "new": "return false",
@@ -8600,11 +8600,11 @@
     "packages": [
       "./server"
     ],
-    "run": "^TestNewAcceptsMLDSA65ForClientSignaturesOnly$",
-    "why": "ML-DSA-65 is accepted for client assertions and request objects only"
+    "run": "^TestNewAcceptsMLDSA65ForItsPurposesOnly$",
+    "why": "ML-DSA-65 is accepted for client assertions, request objects and ID tokens only"
   },
   {
-    "id": "extalg-inbound-allowed-fields",
+    "id": "extalg-restricted-allowed-fields",
     "file": "internal/extalg/extalg.go",
     "old": "if slices.Contains(w.allowed, fieldPath) {",
     "new": "if slices.Contains(w.allowed, \"\") {",
@@ -8612,62 +8612,86 @@
     "packages": [
       "./server"
     ],
-    "run": "^TestNewAcceptsMLDSA65ForClientSignaturesOnly$",
+    "run": "^TestNewAcceptsMLDSA65ForItsPurposesOnly$",
     "why": "ML-DSA-65 is accepted in the fields a role allows it in"
   },
   {
-    "id": "srv-inbound-only-check",
+    "id": "srv-restricted-check",
     "file": "server/server.go",
-    "old": "if err := checkInboundOnlyAlgorithms(cfg, deps); err != nil {",
-    "new": "if err := checkInboundOnlyAlgorithms(cfg, deps); err != nil && false {",
+    "old": "if err := checkRestrictedAlgorithms(cfg, deps); err != nil {",
+    "new": "if err := checkRestrictedAlgorithms(cfg, deps); err != nil && false {",
     "module": "root",
     "packages": [
       "./server"
     ],
-    "run": "^TestNewAcceptsMLDSA65ForClientSignaturesOnly$",
-    "why": "server.New refuses ML-DSA-65 outside client assertions and request objects"
+    "run": "^TestNewAcceptsMLDSA65ForItsPurposesOnly$",
+    "why": "server.New refuses ML-DSA-65 outside client assertions, request objects and ID tokens"
   },
   {
-    "id": "srv-inbound-only-fields",
+    "id": "srv-restricted-fields-request-object",
     "file": "server/extension_algorithms.go",
-    "old": "var inboundAlgorithmFields = []string{\"Algorithms.ClientAssertion\", \"Algorithms.RequestObject\"}",
-    "new": "var inboundAlgorithmFields = []string{\"Algorithms.ClientAssertion\"}",
+    "old": "var restrictedAlgorithmFields = []string{\"Algorithms.ClientAssertion\", \"Algorithms.RequestObject\", \"Algorithms.IDToken\"}",
+    "new": "var restrictedAlgorithmFields = []string{\"Algorithms.ClientAssertion\", \"Algorithms.IDToken\"}",
     "module": "root",
     "packages": [
       "./server"
     ],
-    "run": "^TestNewAcceptsMLDSA65ForClientSignaturesOnly$",
+    "run": "^TestNewAcceptsMLDSA65ForItsPurposesOnly$",
     "why": "the server accepts ML-DSA-65 for request objects as well as client assertions"
   },
   {
-    "id": "srv-inbound-only-access-tokens",
+    "id": "srv-restricted-fields-id-token",
     "file": "server/extension_algorithms.go",
-    "old": "extalg.FindInboundOnly(deps.AccessTokens); found {",
-    "new": "extalg.FindInboundOnly(nil); found {",
+    "old": "var restrictedAlgorithmFields = []string{\"Algorithms.ClientAssertion\", \"Algorithms.RequestObject\", \"Algorithms.IDToken\"}",
+    "new": "var restrictedAlgorithmFields = []string{\"Algorithms.ClientAssertion\", \"Algorithms.RequestObject\"}",
     "module": "root",
     "packages": [
       "./server"
     ],
-    "run": "^TestNewAcceptsMLDSA65ForClientSignaturesOnly$",
+    "run": "^TestNewAcceptsMLDSA65ForItsPurposesOnly$",
+    "why": "the server accepts ML-DSA-65 for ID tokens"
+  },
+  {
+    "id": "srv-restricted-access-tokens",
+    "file": "server/extension_algorithms.go",
+    "old": "extalg.FindRestricted(deps.AccessTokens); found {",
+    "new": "extalg.FindRestricted(nil); found {",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestNewAcceptsMLDSA65ForItsPurposesOnly$",
     "why": "server.New refuses a JWTAccessTokens signing with ML-DSA-65"
   },
   {
-    "id": "client-inbound-only-fields",
+    "id": "client-restricted-fields",
     "file": "client/client.go",
-    "old": "extalg.FindInboundOnly(cfg, \"Algorithms.ClientAuthentication\", \"Algorithms.RequestObject\")",
-    "new": "extalg.FindInboundOnly(cfg, \"Algorithms\")",
+    "old": "extalg.FindRestricted(cfg, \"Algorithms.ClientAuthentication\", \"Algorithms.RequestObject\", \"Algorithms.IDToken\", \"Algorithms.IDTokenAlgorithms\")",
+    "new": "extalg.FindRestricted(cfg, \"Algorithms\")",
     "module": "root",
     "packages": [
       "./client"
     ],
-    "run": "^TestNewAcceptsMLDSA65ForItsOwnSignaturesOnly$",
-    "why": "client.New refuses ML-DSA-65 for anything but its assertions and request objects"
+    "run": "^TestNewAcceptsMLDSA65ForItsPurposesOnly$",
+    "why": "client.New refuses ML-DSA-65 for anything but its assertions, request objects and ID tokens"
   },
   {
-    "id": "rs-inbound-only-config",
+    "id": "client-restricted-fields-id-token",
+    "file": "client/client.go",
+    "old": "extalg.FindRestricted(cfg, \"Algorithms.ClientAuthentication\", \"Algorithms.RequestObject\", \"Algorithms.IDToken\", \"Algorithms.IDTokenAlgorithms\")",
+    "new": "extalg.FindRestricted(cfg, \"Algorithms.ClientAuthentication\", \"Algorithms.RequestObject\")",
+    "module": "root",
+    "packages": [
+      "./client"
+    ],
+    "run": "^TestNewAcceptsMLDSA65ForItsPurposesOnly$",
+    "why": "the client accepts ML-DSA-65 for the ID tokens it verifies"
+  },
+  {
+    "id": "rs-restricted-config",
     "file": "resource/verifier.go",
-    "old": "extalg.FindInboundOnly(cfg); found {",
-    "new": "extalg.FindInboundOnly(nil); found {",
+    "old": "extalg.FindRestricted(cfg); found {",
+    "new": "extalg.FindRestricted(nil); found {",
     "module": "root",
     "packages": [
       "./resource"
@@ -8676,10 +8700,10 @@
     "why": "NewVerifier refuses ML-DSA-65 among the DPoP proof algorithms"
   },
   {
-    "id": "rs-inbound-only-access-tokens",
+    "id": "rs-restricted-access-tokens",
     "file": "resource/verifier.go",
-    "old": "extalg.FindInboundOnly(deps.AccessTokens); found {",
-    "new": "extalg.FindInboundOnly(nil); found {",
+    "old": "extalg.FindRestricted(deps.AccessTokens); found {",
+    "new": "extalg.FindRestricted(nil); found {",
     "module": "root",
     "packages": [
       "./resource"
@@ -8688,27 +8712,75 @@
     "why": "NewVerifier refuses ML-DSA-65 as an access token algorithm"
   },
   {
-    "id": "fed-inbound-only-resolver",
+    "id": "fed-restricted-resolver",
     "file": "federation/resolver.go",
-    "old": "extalg.FindInboundOnly(cfg); found {",
-    "new": "extalg.FindInboundOnly(nil); found {",
+    "old": "extalg.FindRestricted(cfg); found {",
+    "new": "extalg.FindRestricted(nil); found {",
     "module": "root",
     "packages": [
       "./federation"
     ],
-    "run": "^TestFederationRefusesMLDSA65OutsideClientSignatures$",
+    "run": "^TestFederationRefusesMLDSA65OutsideItsPurposes$",
     "why": "NewResolver refuses ML-DSA-65 for federation statements"
   },
   {
-    "id": "fed-inbound-only-automatic-registration",
+    "id": "fed-restricted-automatic-registration",
     "file": "federation/automatic_registration.go",
-    "old": "extalg.FindInboundOnly(cfg, \"ClientAssertionAlgorithms\", \"RequestObjectAlgorithms\"); found {",
-    "new": "extalg.FindInboundOnly(nil); found {",
+    "old": "extalg.FindRestricted(cfg, \"ClientAssertionAlgorithms\", \"RequestObjectAlgorithms\", \"IDTokenSigningAlgorithms\"); found {",
+    "new": "extalg.FindRestricted(nil); found {",
     "module": "root",
     "packages": [
       "./federation"
     ],
-    "run": "^TestFederationRefusesMLDSA65OutsideClientSignatures$",
-    "why": "NewAutomaticClientRepository refuses ML-DSA-65 for anything the server signs"
+    "run": "^TestFederationRefusesMLDSA65OutsideItsPurposes$",
+    "why": "NewAutomaticClientRepository refuses ML-DSA-65 for anything the server signs but ID tokens"
+  },
+  {
+    "id": "fed-restricted-id-tokens",
+    "file": "federation/automatic_registration.go",
+    "old": "extalg.FindRestricted(cfg, \"ClientAssertionAlgorithms\", \"RequestObjectAlgorithms\", \"IDTokenSigningAlgorithms\"); found {",
+    "new": "extalg.FindRestricted(cfg, \"ClientAssertionAlgorithms\", \"RequestObjectAlgorithms\"); found {",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^TestFederationRefusesMLDSA65OutsideItsPurposes$",
+    "why": "automatic registration accepts ML-DSA-65 among its ID token algorithms"
+  },
+  {
+    "id": "token-mldsa-omits-at-hash",
+    "file": "internal/token/issue.go",
+    "old": "if p.AccessToken != \"\" && hasATHash(p.Algorithm) {",
+    "new": "if p.AccessToken != \"\" {",
+    "module": "root",
+    "packages": [
+      "./internal/token"
+    ],
+    "run": "^TestMLDSA65IDTokenOmitsATHash$",
+    "why": "an ML-DSA-65 ID token is issued without at_hash, which OIDC Core defines no hash for"
+  },
+  {
+    "id": "token-mldsa-has-no-at-hash",
+    "file": "internal/token/validate.go",
+    "old": "return alg != fapi.MLDSA65",
+    "new": "return true",
+    "module": "root",
+    "packages": [
+      "./internal/token"
+    ],
+    "run": "^(TestMLDSA65IDTokenOmitsATHash|TestMLDSA65IDTokenWithATHashRefused)$",
+    "why": "at_hash is defined for every algorithm but ML-DSA-65"
+  },
+  {
+    "id": "token-mldsa-at-hash-refused",
+    "file": "internal/token/validate.go",
+    "old": "if !hasATHash(policy.Algorithm) {",
+    "new": "if false {",
+    "module": "root",
+    "packages": [
+      "./internal/token"
+    ],
+    "run": "^TestMLDSA65IDTokenWithATHashRefused$",
+    "why": "an ML-DSA-65 ID token carrying at_hash is refused as carrying a hash no algorithm defines"
   }
 ]

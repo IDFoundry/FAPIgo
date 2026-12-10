@@ -489,11 +489,11 @@ fuzz:
 # with its own Docker daemon (ci-dockerd-start) on the idfoundry-linux-dind
 # runner. Its /var/lib/docker is a volume per project and job slot, so
 # images pulled by an earlier job in the slot are reused. The image has
-# Go, Node.js 22, Rust (rustup), Python 3 with venv and Docker Compose;
+# Go, Node.js 26, Rust (rustup), Python 3 with venv and Docker Compose;
 # see idfoundry/ci-images for how it's built and pinned.
 .dind:
   tags: [idfoundry-linux-dind]
-  image: registry.gitlab.com/idfoundry/ci-images/dind@sha256:8b19a84bbf9a1514d10b5673cb053aad8957896fa88c85bb2d6bc0e2b352bad9
+  image: registry.gitlab.com/idfoundry/ci-images/dind@sha256:c6d43449e8bba070c693df7dee9aa585282833b658ed852b860f2849ca01cf08
   variables:
     npm_config_cache: /cache/npm
   before_script:

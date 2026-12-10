@@ -53,9 +53,9 @@ type publishedKey struct {
 }
 
 // TestInteropOptions: the interop config's extension_id_tokens offers
-// ES384 and ES512 ID tokens beside ES256, publishing a P-384 and a
-// P-521 key, and unused_akp_key publishes an ML-DSA-65 AKP key beside
-// the server's own. Without them, neither appears: the conformance runs
+// ES384, ES512 and ML-DSA-65 ID tokens beside ES256, publishing a P-384,
+// a P-521 and an AKP key, and unused_akp_key publishes an ML-DSA-65 AKP
+// key nothing is signed with beside the server's own. Without them, neither appears: the conformance runs
 // see FAPI 2.0's algorithms alone.
 func TestInteropOptions(t *testing.T) {
 	for _, tc := range []struct {
@@ -66,7 +66,7 @@ func TestInteropOptions(t *testing.T) {
 		wantAKP    bool
 	}{
 		{"none", InteropConfig{}, []string{"ES256"}, nil, false},
-		{"extension_id_tokens", InteropConfig{ExtensionIDTokens: true}, []string{"ES256", "ES384", "ES512"}, []string{"P-384", "P-521"}, false},
+		{"extension_id_tokens", InteropConfig{ExtensionIDTokens: true}, []string{"ES256", "ES384", "ES512", "ML-DSA-65"}, []string{"P-384", "P-521"}, false},
 		{"unused_akp_key", InteropConfig{UnusedAKPKey: true}, []string{"ES256"}, nil, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -87,8 +87,8 @@ func TestInteropOptions(t *testing.T) {
 				if k.Crv == "P-384" || k.Crv == "P-521" {
 					curves = append(curves, k.Crv)
 				}
-				if k.Kty == "AKP" {
-					akp = k.Alg == "ML-DSA-65" && k.Kid == unusedAKPKeyID
+				if k.Kty == "AKP" && k.Kid == unusedAKPKeyID {
+					akp = k.Alg == "ML-DSA-65"
 				}
 			}
 			slices.Sort(curves)

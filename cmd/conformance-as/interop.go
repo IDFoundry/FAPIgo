@@ -14,7 +14,7 @@ import (
 
 // extensionIDTokenAlgorithms are the ID token algorithms
 // InteropConfig.ExtensionIDTokens offers beside the recommended one.
-var extensionIDTokenAlgorithms = []fapi.SignatureAlgorithm{fapi.ES384, fapi.ES512}
+var extensionIDTokenAlgorithms = []fapi.SignatureAlgorithm{fapi.ES384, fapi.ES512, fapi.MLDSA65}
 
 // withExtensionIDTokenKeys returns base with a fresh ID token signing
 // key for each of extensionIDTokenAlgorithms: ephemeral.KeyManager

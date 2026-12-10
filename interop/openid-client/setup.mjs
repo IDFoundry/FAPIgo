@@ -60,6 +60,7 @@ const msPkjwtDpop = 'fapigo-ms-pkjwt-dpop'
 // (AGENTS.md).
 const spPkjwtDpopES384 = 'fapigo-sp-pkjwt-dpop-es384'
 const spPkjwtDpopES512 = 'fapigo-sp-pkjwt-dpop-es512'
+const spPkjwtDpopMLDSA65 = 'fapigo-sp-pkjwt-dpop-mldsa65'
 const spPkjwtDpopAKP = 'fapigo-sp-pkjwt-dpop-akp'
 
 const baseline = {
@@ -150,7 +151,7 @@ const pkjwtDpopClient = (id, idTokenAlg) => ({
   jwks: keyed(id),
 })
 
-// ES256, ES384 and ES512 ID tokens, each client naming one.
+// ES256, ES384, ES512 and ML-DSA-65 ID tokens, each client naming one.
 const extension = {
   listen_addr: `127.0.0.1:${ports.asExtension}`,
   issuer: urls.asExtension,
@@ -158,7 +159,11 @@ const extension = {
   default_subject: SUBJECT,
   tls: baseline.tls,
   interop: { extension_id_tokens: true },
-  clients: [pkjwtDpopClient(spPkjwtDpopES384, 'ES384'), pkjwtDpopClient(spPkjwtDpopES512, 'ES512')],
+  clients: [
+    pkjwtDpopClient(spPkjwtDpopES384, 'ES384'),
+    pkjwtDpopClient(spPkjwtDpopES512, 'ES512'),
+    pkjwtDpopClient(spPkjwtDpopMLDSA65, 'ML-DSA-65'),
+  ],
 }
 
 // An ML-DSA-65 key in the JWKS that nothing is signed with: the

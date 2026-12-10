@@ -8,12 +8,21 @@
 // signed the same way. openid-client is told the algorithm through the
 // client's id_token_signed_response_alg metadata.
 //
+// Leg 10: an ID token signed with ML-DSA-65 (RFC 9964), which
+// openid-client verifies with the server's AKP key through WebCrypto, so
+// it runs only on a Node.js whose WebCrypto has ML-DSA (24.7 or later).
+// The leg also checks each ID token's at_hash itself, as the OpenID
+// Connect Token Hash Algorithm Implementer's Guide defines it for ML-DSA
+// (SHAKE256 with 64 bytes of output, the left-most 32 bytes): the
+// authorization code flow's at_hash is one openid-client doesn't check.
+//
 // Leg 9: the crypto-agility design's phase 3 gate. The instance's JWKS
 // holds an ML-DSA-65 key (an AKP JWK, RFC 9964) that nothing is signed
 // with, beside its ES256 key. Some relying party libraries reject a
 // whole JWK Set holding a key type they don't know; the leg passes when
 // openid-client still validates the ES256 ID token.
 import assert from 'node:assert/strict'
+import { createHash, webcrypto } from 'node:crypto'
 import * as client from 'openid-client'
 
 import { approveConsent, discover, signingKey, urls } from '../lib/harness.mjs'
@@ -65,6 +74,40 @@ function idTokenSignedWith(alg) {
 
 export const idTokenES384 = idTokenSignedWith('ES384')
 export const idTokenES512 = idTokenSignedWith('ES512')
+
+// claims is the decoded payload of a compact JWS.
+function claims(jws) {
+  return JSON.parse(Buffer.from(jws.split('.')[1], 'base64url').toString('utf8'))
+}
+
+// mldsaATHash is at_hash for an ML-DSA ID token, by the Token Hash
+// Algorithm Implementer's Guide: SHAKE256 with 64 bytes of output, the
+// left-most 32 bytes, base64url.
+function mldsaATHash(accessToken) {
+  return createHash('shake256', { outputLength: 64 }).update(accessToken).digest().subarray(0, 32).toString('base64url')
+}
+
+// mldsaUnsupported is why this Node.js can't verify ML-DSA, or
+// undefined when it can.
+export async function mldsaUnsupported() {
+  try {
+    await webcrypto.subtle.generateKey({ name: 'ML-DSA-65' }, false, ['sign', 'verify'])
+    return undefined
+  } catch {
+    return `Node.js ${process.version} has no ML-DSA in WebCrypto (24.7 or later does)`
+  }
+}
+
+export async function idTokenMLDSA65(run) {
+  const { config, DPoP, tokens } = await signIn(run, urls.asExtension, 'fapigo-sp-pkjwt-dpop-mldsa65', { id_token_signed_response_alg: 'ML-DSA-65' })
+  assert.equal(header(tokens.id_token).alg, 'ML-DSA-65', 'ID token signed with ML-DSA-65')
+  assert.equal(claims(tokens.id_token).at_hash, mldsaATHash(tokens.access_token), 'at_hash is SHAKE256 of the access token')
+
+  const refreshed = await client.refreshTokenGrant(config, tokens.refresh_token, undefined, { DPoP })
+  assert.ok(refreshed.id_token, 'the refresh returned an ID token')
+  assert.equal(header(refreshed.id_token).alg, 'ML-DSA-65', 'refreshed ID token signed with ML-DSA-65')
+  assert.equal(claims(refreshed.id_token).at_hash, mldsaATHash(refreshed.access_token), 'refreshed at_hash is SHAKE256 of the new access token')
+}
 
 export async function unusedAKPKey(run) {
   const res = await run.fetch(`${urls.asAKP}/jwks`)

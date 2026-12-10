@@ -267,10 +267,11 @@ type ResolvedConfig struct {
 // InteropConfig is Config.Interop: what an interop suite turns on that
 // FAPI 2.0, and so the conformance runs, leave out.
 type InteropConfig struct {
-	// ExtensionIDTokens offers ES384 and ES512 ID tokens beside ES256,
-	// with a key for each and ExtensionAlgorithms on. Each client names
-	// the algorithm it's signed for (id_token_signing_algorithm): with
-	// three on offer, one naming none can't be served.
+	// ExtensionIDTokens offers ES384, ES512 and ML-DSA-65 ID tokens
+	// beside ES256, with a key for each (an AKP JWK for ML-DSA-65) and
+	// ExtensionAlgorithms on. Each client names the algorithm it's signed
+	// for (id_token_signing_algorithm): with several on offer, one naming
+	// none can't be served.
 	ExtensionIDTokens bool `json:"extension_id_tokens,omitempty"`
 
 	// UnusedAKPKey publishes, among the JWKS's keys, an ML-DSA-65 public

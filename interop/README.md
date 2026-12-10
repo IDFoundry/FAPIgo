@@ -28,6 +28,7 @@ Each leg is a separate `node:test` case and passes or fails on its own.
 | 7 | Authorization code + PAR + PKCE + `private_key_jwt` + DPoP, with an ID token signed with ES384, and a refresh whose ID token is too. openid-client is told the algorithm through the client's `id_token_signed_response_alg`. | FAPI 2.0 Security Profile, extension ID tokens |
 | 8 | As leg 7, with ES512. | FAPI 2.0 Security Profile, extension ID tokens |
 | 9 | As leg 1's authorization code flow, with an ES256 ID token, against a server whose JWKS also holds an ML-DSA-65 key (an AKP JWK, RFC 9964) that nothing is signed with. This is the [crypto-agility gate](#the-crypto-agility-gate). | FAPI 2.0 Security Profile, unused AKP key |
+| 10 | As leg 7, with ML-DSA-65 ID tokens, which openid-client verifies with the server's AKP key. The leg also checks each ID token's `at_hash` itself, as the [OpenID Connect Token Hash Algorithm Implementer's Guide](https://openid.net/specs/openid-connect-token-hash-algorithms-1_0.html) defines it for ML-DSA (SHAKE256, 64 bytes, the left-most 32): openid-client doesn't check `at_hash` in the authorization code flow. It runs only on a Node.js whose WebCrypto has ML-DSA (24.7 or later), and is skipped with that reason otherwise. | FAPI 2.0 Security Profile, extension ID tokens |
 
 Users interact the way the conformance suite drives them: the harness
 submits `cmd/conformance-as`'s consent form (`POST /authorize/decision`)
@@ -47,8 +48,8 @@ both FAPI 2.0 signing algorithms clients commonly use.
 Client IDs follow the `fapigo-{family}-{axis1}-{axis2}` convention in
 [AGENTS.md](../AGENTS.md); leg 3's `fapigo-ms-pkjwt-dpop` uses `ms` for
 the Message Signing family. Legs 7 to 9 append what differs from leg 1's
-`fapigo-sp-pkjwt-dpop`, as `-pairwise` does: `-es384`, `-es512` and
-`-akp`.
+`fapigo-sp-pkjwt-dpop`, as `-pairwise` does: `-es384`, `-es512`,
+`-akp` and `-mldsa65`.
 
 Legs 7 to 9 run against two more `cmd/conformance-as` instances, set up
 through the `interop` block of its config file, which only these suites
@@ -56,9 +57,9 @@ use. The conformance runs leave it out, so they test FAPI 2.0's
 algorithms alone:
 
 - **Extension ID tokens** (`"interop": {"extension_id_tokens": true}`):
-  ES256, ES384 and ES512 ID tokens, with a P-256, P-384 and P-521 key
-  in the JWKS and `ExtensionAlgorithms` on. Each client names the one it
-  is signed for (`id_token_signing_algorithm`).
+  ES256, ES384, ES512 and ML-DSA-65 ID tokens, with a P-256, P-384,
+  P-521 and AKP key in the JWKS and `ExtensionAlgorithms` on. Each
+  client names the one it is signed for (`id_token_signing_algorithm`).
 - **Unused AKP key** (`"interop": {"unused_akp_key": true}`): the JWKS
   holds, beside the server's own keys, an ML-DSA-65 public key that
   nothing is signed with.
@@ -98,8 +99,9 @@ the top-level README.
 ./interop/run-openid-client.sh
 ```
 
-It needs Go (the version in `go.mod`), Node.js 22.12 or later, npm, curl
-and openssl. The runner builds `cmd/conformance-as`, generates a fresh
+It needs Go (the version in `go.mod`), Node.js 22.12 or later (24.7 or
+later for leg 10, which is skipped on an older one), npm, curl and
+openssl. The runner builds `cmd/conformance-as`, generates a fresh
 test CA, server certificate, client certificates and client signing keys
 in a temporary directory (nothing is committed), writes the server
 configurations, starts four server instances on ports 28443-28445,
@@ -137,6 +139,7 @@ leg fails.
 | 7 | ES384 ID tokens, code and refresh | Runs. As leg 1, against the extension ID token instance: the server signs the client's ID tokens with ES384 and never another algorithm, so huskarl validating one is huskarl validating ES384. |
 | 8 | ES512 ID tokens, code and refresh | Skipped: huskarl-crypto-native 0.11.4 verifies ES256 and ES384 but not ES512. It has no P-521 support, and skips a JWK Set's P-521 key, so an ES512 ID token finds no key to verify with. ES512 is outside FAPI 2.0; the leg can be added when a release supports it. |
 | 9 | An unused ML-DSA-65 (AKP) key in the JWKS | Runs. As leg 7, against the unused AKP key instance, with an ES256 ID token. |
+| 10 | ML-DSA-65 ID tokens | Skipped: huskarl-crypto-native 0.11.4 implements no ML-DSA. |
 | 5 | CIBA poll | Skipped: huskarl 0.11.10 has no CIBA grant. A poll-mode grant is merged upstream but not yet released; the leg can be added when a release carries it. |
 | 6 | CIBA ping | Skipped: huskarl implements no CIBA ping (or push) mode. |
 

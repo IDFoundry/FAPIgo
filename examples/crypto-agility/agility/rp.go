@@ -4,12 +4,12 @@ import (
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
+	"crypto/mldsa"
 	"crypto/rand"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
-	"slices"
 	"time"
 
 	fapi "go.idfoundry.dev/fapigo"
@@ -19,8 +19,9 @@ import (
 	"go.idfoundry.dev/fapigo/storage/memstore"
 )
 
-// rp is one relying party: its client ID and its keys, an ES256 and a
-// P-384 key for client assertions and an ES256 key for DPoP proofs.
+// rp is one relying party: its client ID and its keys, an ES256, a P-384
+// and an ML-DSA-65 key for client assertions and an ES256 key for DPoP
+// proofs.
 // What it's configured with changes from step to step (setup).
 type rp struct {
 	name string
@@ -66,6 +67,10 @@ func newRP(name string) (*rp, error) {
 	if err != nil {
 		return nil, err
 	}
+	mldsa65, err := mldsa.GenerateKey(mldsa.MLDSA65())
+	if err != nil {
+		return nil, err
+	}
 	dpop, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		return nil, err
@@ -73,6 +78,7 @@ func newRP(name string) (*rp, error) {
 	manager, err := keys.NewKeyManagerFromSigners([]keys.SignerSpec{
 		{Purpose: keys.ClientAuthentication, Algorithm: fapi.ES256, Signer: keys.HoldSigner(es256), KeyID: name + "-es256"},
 		{Purpose: keys.ClientAuthentication, Algorithm: fapi.ES384, Signer: keys.HoldSigner(es384), KeyID: name + "-es384"},
+		{Purpose: keys.ClientAuthentication, Algorithm: fapi.MLDSA65, Signer: keys.HoldSigner(mldsa65), KeyID: name + "-mldsa65"},
 		{Purpose: keys.DPoPProofSigning, Algorithm: fapi.ES256, Signer: keys.HoldSigner(dpop), KeyID: name + "-dpop"},
 	})
 	if err != nil {
@@ -83,6 +89,7 @@ func newRP(name string) (*rp, error) {
 		assertionKeys: []keys.VerificationKey{
 			{KeyID: name + "-es256", Algorithm: fapi.ES256, PublicKey: &es256.PublicKey},
 			{KeyID: name + "-es384", Algorithm: fapi.ES384, PublicKey: &es384.PublicKey},
+			{KeyID: name + "-mldsa65", Algorithm: fapi.MLDSA65, PublicKey: mldsa65.PublicKey()},
 		},
 	}, nil
 }
@@ -105,14 +112,15 @@ func (p *rp) record(s setup) (storage.RegisteredClient, error) {
 	})
 }
 
-// client is p's client.Client under s. Configuring ES384 anywhere sets
-// its ExtensionAlgorithms, as the server's does.
+// client is p's client.Client under s. Configuring an algorithm outside
+// FAPI 2.0's list (ES384, ML-DSA-65) anywhere sets its
+// ExtensionAlgorithms, as the server's does.
 func (p *rp) client(as *authServer, s setup) (*client.Client, error) {
 	issuerKeys, err := keys.NewLocalIssuerKeys(as.issuer, as.keys)
 	if err != nil {
 		return nil, err
 	}
-	extensions := s.Expects == fapi.ES384 || s.SignsWith == fapi.ES384 || slices.Contains(s.Accepts, fapi.ES384)
+	extensions := anyExtension(append([]fapi.SignatureAlgorithm{s.Expects, s.SignsWith}, s.Accepts...))
 	return client.New(client.Config{
 		Issuer:      as.issuer,
 		ClientID:    p.id,

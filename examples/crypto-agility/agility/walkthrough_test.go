@@ -48,18 +48,18 @@ func check(t *testing.T, where string, got Outcome, w want) {
 	}
 }
 
-// TestWalkThrough runs the six steps and checks every sign-in, the
+// TestWalkThrough runs the eight steps and checks every sign-in, the
 // variations' refusals, and the operator's notes.
 func TestWalkThrough(t *testing.T) {
 	steps, err := Run(context.Background())
 	if err != nil {
 		t.Fatalf("Run: %v", err)
 	}
-	if len(steps) != 6 {
-		t.Fatalf("Run returned %d steps, want 6", len(steps))
+	if len(steps) != 8 {
+		t.Fatalf("Run returned %d steps, want 8", len(steps))
 	}
 
-	es, es384 := fapi.ES256, fapi.ES384
+	es, es384, ml := fapi.ES256, fapi.ES384, fapi.MLDSA65
 	invalidClient := want{serverCode: "invalid_client"}
 	serverError := want{serverCode: "server_error"}
 	for _, tc := range []struct {
@@ -82,6 +82,10 @@ func TestWalkThrough(t *testing.T) {
 			[]want{{rpCode: client.ErrorInvalidResponse}, invalidClient}, nil},
 		{6, map[string]want{standardRP: serverError, migratingRP: signedIn(es384, es384), enforcedRP: signedIn(es384, es384)}, nil,
 			[]string{`client "standard"`, "isn't in Config.Algorithms.IDToken [ES384]"}},
+		{7, map[string]want{standardRP: signedIn(es, es), migratingRP: signedIn(es384, es384), enforcedRP: signedIn(es384, ml)}, nil,
+			[]string{"ES256 is back"}},
+		{8, map[string]want{standardRP: signedIn(es, es), migratingRP: signedIn(es384, es384), enforcedRP: signedIn(ml, ml)}, nil,
+			[]string{"as-mldsa65", "[ES256 ES384 ML-DSA-65]"}},
 	} {
 		s := steps[tc.step-1]
 		if len(s.Outcomes) != len(tc.outcomes) {
@@ -110,7 +114,7 @@ func TestWalkThrough(t *testing.T) {
 	if err := Print(&out, steps); err != nil {
 		t.Fatalf("Print: %v", err)
 	}
-	for _, name := range []string{"Step 1: Pin", "Step 6: Retire", "signed in: ID token ES384 (kid as-es384)", "refused: the server answered server_error"} {
+	for _, name := range []string{"Step 1: Pin", "Step 6: Retire", "Step 8: Post-quantum ID tokens", "signed in: ID token ES384 (kid as-es384)", "ID token ML-DSA-65 (kid as-mldsa65), client assertion ML-DSA-65", "refused: the server answered server_error"} {
 		if !strings.Contains(out.String(), name) {
 			t.Errorf("printed walk-through lacks %q", name)
 		}

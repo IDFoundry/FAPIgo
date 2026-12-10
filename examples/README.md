@@ -44,7 +44,8 @@ built** table naming the FAPIgo API behind each piece.
 [crypto-agility](crypto-agility/README.md) is not a demo but a scripted
 walk-through, with no browser or console. One authorization server and
 three relying parties move ID tokens and client assertions from ES256 to
-ES384 in the six steps of the [crypto-agility guide](../docs/guides/crypto-agility.md).
+ES384 in the six steps of the [crypto-agility guide](../docs/guides/crypto-agility.md),
+then one of them to the post-quantum ML-DSA-65.
 Each step signs each relying party in for real and prints what it got,
 including the refusals that keep a migration safe. Run it with
 `go run ./cmd/crypto-agility`.

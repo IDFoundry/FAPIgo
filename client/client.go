@@ -73,9 +73,13 @@ func New(cfg Config, deps Dependencies) (*Client, error) {
 			return nil, extalg.Refused("client: config", path, alg)
 		}
 	}
-	// ML-DSA-65 signs this client's assertions and request objects only.
-	if path, alg, found := extalg.FindInboundOnly(cfg, "Algorithms.ClientAuthentication", "Algorithms.RequestObject"); found {
-		return nil, extalg.InboundOnlyRefused("client: config", path, alg)
+	// ML-DSA-65 signs this client's assertions and request objects, and
+	// the ID tokens it accepts, only.
+	if path, alg, found := extalg.FindRestricted(cfg, "Algorithms.ClientAuthentication", "Algorithms.RequestObject", "Algorithms.IDToken", "Algorithms.IDTokenAlgorithms"); found {
+		return nil, extalg.RestrictedRefused("client: config", path, alg)
+	}
+	if err := checkAlgorithmsAvailable(cfg.Algorithms); err != nil {
+		return nil, err
 	}
 	if err := validateDependencies(cfg, deps); err != nil {
 		return nil, err
@@ -968,6 +972,21 @@ func validateRedirectURI(cfg Config) error {
 	}
 	if u, err := url.Parse(cfg.RedirectURI); err == nil && u.Scheme == "http" && u.Hostname() != "127.0.0.1" && u.Hostname() != "::1" {
 		return fmt.Errorf("client: config: redirect_uri: a loopback redirect URI uses the IP literal 127.0.0.1 or [::1], not a name, under AssuranceProduction (RFC 8252 §8.3)")
+	}
+	return nil
+}
+
+// checkAlgorithmsAvailable checks that this build can sign and verify
+// every algorithm algs names (jose.CheckAlgorithmAvailable): a build on
+// the FIPS 140-3 Go Cryptographic Module v1.0.0 has no ML-DSA, so a
+// client signing or accepting ML-DSA-65 fails here rather than at its
+// first request.
+func checkAlgorithmsAvailable(algs Algorithms) error {
+	named := append([]fapi.SignatureAlgorithm{algs.ClientAuthentication, algs.RequestObject, algs.IDToken}, algs.IDTokenAlgorithms...)
+	for _, alg := range named {
+		if err := jose.CheckAlgorithmAvailable(alg); err != nil {
+			return fmt.Errorf("client: config: %w", err)
+		}
 	}
 	return nil
 }

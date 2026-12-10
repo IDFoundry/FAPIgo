@@ -76,21 +76,24 @@ func TestNewPassesExtensionAlgorithmsToTheFederationResolver(t *testing.T) {
 	}
 }
 
-// TestNewAcceptsMLDSA65ForClientSignaturesOnly: with ExtensionAlgorithms
-// on, New accepts ML-DSA-65 in Algorithms.ClientAssertion and
+// TestNewAcceptsMLDSA65ForItsPurposesOnly: with ExtensionAlgorithms on,
+// New accepts ML-DSA-65 in Algorithms.ClientAssertion and
 // Algorithms.RequestObject, the two sets a client's own signatures are
-// verified against, and refuses it in any other field, naming it, and
-// as a JWTAccessTokens algorithm: the server signs nothing with it, and
-// DPoP proofs, attestations and CIBA requests may not use it.
-func TestNewAcceptsMLDSA65ForClientSignaturesOnly(t *testing.T) {
+// verified against, and in Algorithms.IDToken; it refuses it in any
+// other field, naming it, and as a JWTAccessTokens algorithm: JARM and
+// UserInfo responses, access tokens, DPoP proofs, attestations and CIBA
+// requests may not use it.
+func TestNewAcceptsMLDSA65ForItsPurposesOnly(t *testing.T) {
 	ml := fapi.MLDSA65
 	for _, tc := range []struct {
 		field  string // "" when accepted
 		mutate func(*server.Config, *server.Dependencies)
 	}{
-		{"", func(c *server.Config, _ *server.Dependencies) {
+		{"", func(c *server.Config, d *server.Dependencies) {
 			c.Algorithms.ClientAssertion = server.AlgorithmSet{fapi.ES256, ml}
 			c.Algorithms.RequestObject = server.AlgorithmSet{ml}
+			c.Algorithms.IDToken = server.AlgorithmSet{fapi.ES256, ml}
+			d.Keys = newRSKeyManager(t, fapi.ES256, ml)
 		}},
 		{"Algorithms.DPoPProof[1]", func(c *server.Config, _ *server.Dependencies) {
 			c.Algorithms.DPoPProof = server.AlgorithmSet{fapi.ES256, ml}
@@ -100,9 +103,6 @@ func TestNewAcceptsMLDSA65ForClientSignaturesOnly(t *testing.T) {
 		}},
 		{"Algorithms.UserInfo[0]", func(c *server.Config, _ *server.Dependencies) {
 			c.Algorithms.UserInfo = server.AlgorithmSet{ml}
-		}},
-		{"Algorithms.IDToken[1]", func(c *server.Config, _ *server.Dependencies) {
-			c.Algorithms.IDToken = server.AlgorithmSet{fapi.ES256, ml}
 		}},
 		{"Algorithms.BackchannelAuthenticationRequest[0]", func(c *server.Config, _ *server.Dependencies) {
 			c.Algorithms.BackchannelAuthenticationRequest = server.AlgorithmSet{ml}
@@ -120,7 +120,7 @@ func TestNewAcceptsMLDSA65ForClientSignaturesOnly(t *testing.T) {
 	} {
 		name := tc.field
 		if name == "" {
-			name = "client assertions and request objects"
+			name = "client assertions, request objects and ID tokens"
 		}
 		t.Run(name, func(t *testing.T) {
 			cfg, deps := validConfig(t), validDependencies()
@@ -133,7 +133,7 @@ func TestNewAcceptsMLDSA65ForClientSignaturesOnly(t *testing.T) {
 				}
 				return
 			}
-			if err == nil || !strings.Contains(err.Error(), tc.field) || !strings.Contains(err.Error(), "client assertions and request objects only") {
+			if err == nil || !strings.Contains(err.Error(), tc.field) || !strings.Contains(err.Error(), "client assertions, request objects and ID tokens only") {
 				t.Fatalf("New = %v, want %s refused", err, tc.field)
 			}
 		})

@@ -207,7 +207,10 @@ type IDTokenParams struct {
 	// for an ID token issued with no access token in the same response
 	// (e.g. a refresh that returns no new access token); see
 	// IDTokenValidatePolicy.AccessToken's own doc comment for why a
-	// client normally always has one to check against.
+	// client normally always has one to check against. An ML-DSA ID
+	// token carries no at_hash whatever this holds: OIDC Core defines
+	// none for ML-DSA, and §3.1.3.6 makes at_hash OPTIONAL in the
+	// token endpoint's ID token (see hasATHash).
 	AccessToken string // "" to omit
 
 	Now      time.Time
@@ -280,7 +283,7 @@ func IssueIDToken(p IDTokenParams) (string, error) {
 	if len(p.AMR) > 0 {
 		standard["amr"] = p.AMR
 	}
-	if p.AccessToken != "" {
+	if p.AccessToken != "" && hasATHash(p.Algorithm) {
 		atHash, err := computeATHash(p.AccessToken, p.Algorithm)
 		if err != nil {
 			return "", fmt.Errorf("token: %w", err)

@@ -58,10 +58,10 @@ func TestFind(t *testing.T) {
 	}
 }
 
-// TestFindInboundOnly: ML-DSA-65 is found anywhere but the fields
+// TestFindRestricted: ML-DSA-65 is found anywhere but the fields
 // allowed names, which cover everything under them; other extension
-// algorithms aren't inbound-only.
-func TestFindInboundOnly(t *testing.T) {
+// algorithms aren't restricted.
+func TestFindRestricted(t *testing.T) {
 	ml := fapi.MLDSA65
 	for name, tc := range map[string]struct {
 		cfg     any
@@ -78,9 +78,9 @@ func TestFindInboundOnly(t *testing.T) {
 		"other extensions aren't found": {config{Algorithms: inner{Algorithm: fapi.ES384, List: set{fapi.ES512}}}, nil, "", false},
 	} {
 		t.Run(name, func(t *testing.T) {
-			path, alg, found := FindInboundOnly(tc.cfg, tc.allowed...)
+			path, alg, found := FindRestricted(tc.cfg, tc.allowed...)
 			if path != tc.path || found != tc.found || (found && alg != ml) {
-				t.Errorf("FindInboundOnly = %q, %v, %v; want %q, %v", path, alg, found, tc.path, tc.found)
+				t.Errorf("FindRestricted = %q, %v, %v; want %q, %v", path, alg, found, tc.path, tc.found)
 			}
 		})
 	}

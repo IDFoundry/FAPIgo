@@ -26,27 +26,28 @@ func checkExtensionAlgorithms(cfg Config, deps Dependencies) error {
 	return nil
 }
 
-// inboundAlgorithmFields are the Config fields that may name an
-// algorithm this module accepts for client assertions and request
-// objects only (extalg.InboundOnly): the two sets a client's own
-// signatures are verified against.
-var inboundAlgorithmFields = []string{"Algorithms.ClientAssertion", "Algorithms.RequestObject"}
+// restrictedAlgorithmFields are the Config fields that may name an
+// algorithm this module accepts for client assertions, request objects
+// and ID tokens only (extalg.Restricted): the two sets a client's own
+// signatures are verified against, and the set this server signs ID
+// tokens from.
+var restrictedAlgorithmFields = []string{"Algorithms.ClientAssertion", "Algorithms.RequestObject", "Algorithms.IDToken"}
 
-// checkInboundOnlyAlgorithms refuses ML-DSA-65 in any field of cfg but
-// Algorithms.ClientAssertion and Algorithms.RequestObject, and as the
-// algorithm a JWTAccessTokens deps.AccessTokens signs with: this server
-// verifies it, but signs nothing with it. Where cfg does accept it, it
-// checks this build can verify it (jose.CheckAlgorithmAvailable), so a
+// checkRestrictedAlgorithms refuses ML-DSA-65 in any field of cfg but
+// Algorithms.ClientAssertion, Algorithms.RequestObject and
+// Algorithms.IDToken, and as the algorithm a JWTAccessTokens
+// deps.AccessTokens signs with. Where cfg does accept it, it checks this
+// build can sign and verify it (jose.CheckAlgorithmAvailable), so a
 // build on the FIPS 140-3 Go Cryptographic Module v1.0.0, which has no
-// ML-DSA, fails here rather than at the first client assertion.
-func checkInboundOnlyAlgorithms(cfg Config, deps Dependencies) error {
-	if path, alg, found := extalg.FindInboundOnly(cfg, inboundAlgorithmFields...); found {
-		return extalg.InboundOnlyRefused("server: config", path, alg)
+// ML-DSA, fails here rather than at the first request.
+func checkRestrictedAlgorithms(cfg Config, deps Dependencies) error {
+	if path, alg, found := extalg.FindRestricted(cfg, restrictedAlgorithmFields...); found {
+		return extalg.RestrictedRefused("server: config", path, alg)
 	}
-	if path, alg, found := extalg.FindInboundOnly(deps.AccessTokens); found {
-		return extalg.InboundOnlyRefused("server: dependencies", "access_tokens."+path, alg)
+	if path, alg, found := extalg.FindRestricted(deps.AccessTokens); found {
+		return extalg.RestrictedRefused("server: dependencies", "access_tokens."+path, alg)
 	}
-	for _, set := range []AlgorithmSet{cfg.Algorithms.ClientAssertion, cfg.Algorithms.RequestObject} {
+	for _, set := range []AlgorithmSet{cfg.Algorithms.ClientAssertion, cfg.Algorithms.RequestObject, cfg.Algorithms.IDToken} {
 		for _, alg := range set {
 			if err := jose.CheckAlgorithmAvailable(alg); err != nil {
 				return fmt.Errorf("server: config: %w", err)

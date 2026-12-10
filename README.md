@@ -367,10 +367,11 @@ Where FAPIgo departs from a specification on purpose:
   switch is off by default, the presets never set it, and no default
   allow-list includes either algorithm.
 - Behind the same switch, the post-quantum ML-DSA-65 (FIPS 204,
-  RFC 9964) is accepted for client assertions and request objects only:
-  a client signs them with it, and a server verifies them. Every role
-  refuses it for anything else, such as ID tokens, DPoP proofs, access
-  tokens and federation statements.
+  RFC 9964) is accepted for client assertions and request objects, which
+  a client signs and a server verifies, and for ID tokens, which a
+  server signs for a client registered for them (without `at_hash`,
+  which OIDC defines no hash for). Every role refuses it for anything
+  else, such as DPoP proofs, access tokens and federation statements.
 - A client attestation's `iat` is optional, for compatibility with draft
   07 of OAuth 2.0 Attestation-Based Client Authentication.
 - A `claims` request parameter member spelled in another case than its

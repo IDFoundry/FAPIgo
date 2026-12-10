@@ -114,6 +114,13 @@ type Config struct {
 	// SignatureAlgorithm does.
 	ClientSignatureAlgorithm fapi.SignatureAlgorithm
 
+	// IDTokenSignatureAlgorithm, if set, is the algorithm the server
+	// signs ID tokens with and the client expects them signed with, in
+	// place of SignatureAlgorithm, which every other purpose keeps. It is
+	// how a flow exercises fapi.MLDSA65 ID tokens. One outside FAPI 2.0
+	// sets ExtensionAlgorithms as SignatureAlgorithm does.
+	IDTokenSignatureAlgorithm fapi.SignatureAlgorithm
+
 	// SenderConstrain selects how the harness's client's tokens are
 	// sender-constrained — storage.SenderConstrainDPoP (the default,
 	// zero value) or storage.SenderConstrainMTLS. Under MTLS, the
@@ -272,9 +279,17 @@ func New(t *testing.T, cfg Config) *Harness {
 	// clientAlg is what the client signs its assertions and request
 	// objects with: Config.ClientSignatureAlgorithm, or sigAlg.
 	clientAlg := clientSignatureAlgorithmOrDefault(cfg)
-	extensions := !sigAlg.InFAPIProfile() || !clientAlg.InFAPIProfile()
+	// idTokenAlg is what the server signs ID tokens with:
+	// Config.IDTokenSignatureAlgorithm, or sigAlg.
+	idTokenAlg := cfg.IDTokenSignatureAlgorithm
+	if idTokenAlg == 0 {
+		idTokenAlg = sigAlg
+	}
+	extensions := !sigAlg.InFAPIProfile() || !clientAlg.InFAPIProfile() || !idTokenAlg.InFAPIProfile()
 
-	asKeys := newAlgorithmKeyManager(t, sigAlg, keys.JARMSigning, keys.AccessTokenSigning, keys.IDTokenSigning)
+	asKeys := newKeyManager(t, map[keys.SigningPurpose]fapi.SignatureAlgorithm{
+		keys.JARMSigning: sigAlg, keys.AccessTokenSigning: sigAlg, keys.IDTokenSigning: idTokenAlg,
+	})
 	clientKeys := newKeyManager(t, map[keys.SigningPurpose]fapi.SignatureAlgorithm{
 		keys.ClientAuthentication: clientAlg, keys.RequestObjectSigning: clientAlg, keys.DPoPProofSigning: sigAlg,
 	})
@@ -339,7 +354,7 @@ func New(t *testing.T, cfg Config) *Harness {
 			ClientAssertion: server.AlgorithmSet{clientAlg},
 			RequestObject:   server.AlgorithmSet{clientAlg},
 			JARM:            server.AlgorithmSet{sigAlg},
-			IDToken:         server.AlgorithmSet{sigAlg},
+			IDToken:         server.AlgorithmSet{idTokenAlg},
 			DPoPProof:       server.AlgorithmSet{sigAlg},
 		},
 		Limits: server.Limits{
@@ -426,7 +441,7 @@ func New(t *testing.T, cfg Config) *Harness {
 			RequestObject:        clientAlg,
 			DPoP:                 sigAlg,
 			JARM:                 sigAlg,
-			IDToken:              sigAlg,
+			IDToken:              idTokenAlg,
 		},
 		Limits: client.Limits{
 			ClientAssertionLifetime: time.Minute,

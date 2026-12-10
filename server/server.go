@@ -61,7 +61,7 @@ func New(cfg Config, deps Dependencies) (*Server, error) {
 	if err := checkExtensionAlgorithms(cfg, deps); err != nil {
 		return nil, err
 	}
-	if err := checkInboundOnlyAlgorithms(cfg, deps); err != nil {
+	if err := checkRestrictedAlgorithms(cfg, deps); err != nil {
 		return nil, err
 	}
 	// NoDPoPNonces declines nonces as nil does; every nonce check below

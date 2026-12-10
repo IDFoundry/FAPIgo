@@ -29,13 +29,14 @@ func extensionResolver(t *testing.T, f *automaticRegistrationFixture) *federatio
 	return r
 }
 
-// TestFederationRefusesMLDSA65OutsideClientSignatures: no federation
+// TestFederationRefusesMLDSA65OutsideItsPurposes: no federation
 // statement may be signed with ML-DSA-65, so NewResolver refuses it in
 // Algorithms; and an automatically registered client may sign its
-// assertions and request objects with it, so NewAutomaticClientRepository
-// accepts it there and refuses it for anything the server signs. Both
-// hold with ExtensionAlgorithms on.
-func TestFederationRefusesMLDSA65OutsideClientSignatures(t *testing.T) {
+// assertions and request objects with it and have its ID tokens signed
+// with it, so NewAutomaticClientRepository accepts it there and refuses
+// it for anything else the server signs. Both hold with
+// ExtensionAlgorithms on.
+func TestFederationRefusesMLDSA65OutsideItsPurposes(t *testing.T) {
 	f := setupAutomaticRegistrationFixture(t, nil)
 	_, err := federation.NewResolver(federation.Config{
 		TrustAnchors:        []federation.TrustAnchor{{EntityID: f.taID, JWKS: f.taJWKS}},
@@ -43,7 +44,7 @@ func TestFederationRefusesMLDSA65OutsideClientSignatures(t *testing.T) {
 		Algorithms:          []fapi.SignatureAlgorithm{fapi.ES256, fapi.MLDSA65},
 		ExtensionAlgorithms: true,
 	}, federation.Dependencies{HTTP: f.fetcher, Clock: fixedClock{now: f.now}})
-	if err == nil || !strings.Contains(err.Error(), "Algorithms[1]") || !strings.Contains(err.Error(), "client assertions and request objects only") {
+	if err == nil || !strings.Contains(err.Error(), "Algorithms[1]") || !strings.Contains(err.Error(), "client assertions, request objects and ID tokens only") {
 		t.Fatalf("NewResolver = %v, want Algorithms[1] refused", err)
 	}
 
@@ -55,9 +56,7 @@ func TestFederationRefusesMLDSA65OutsideClientSignatures(t *testing.T) {
 		{"", func(c *federation.AutomaticRegistrationConfig) {
 			c.ClientAssertionAlgorithms = []fapi.SignatureAlgorithm{fapi.MLDSA65}
 			c.RequestObjectAlgorithms = []fapi.SignatureAlgorithm{fapi.ES256, fapi.MLDSA65}
-		}},
-		{"IDTokenSigningAlgorithms[0]", func(c *federation.AutomaticRegistrationConfig) {
-			c.IDTokenSigningAlgorithms = []fapi.SignatureAlgorithm{fapi.MLDSA65}
+			c.IDTokenSigningAlgorithms = []fapi.SignatureAlgorithm{fapi.ES256, fapi.MLDSA65}
 		}},
 		{"UserInfoSigningAlgorithms[1]", func(c *federation.AutomaticRegistrationConfig) {
 			c.UserInfoSigningAlgorithms = []fapi.SignatureAlgorithm{fapi.ES256, fapi.MLDSA65}
@@ -68,7 +67,7 @@ func TestFederationRefusesMLDSA65OutsideClientSignatures(t *testing.T) {
 	} {
 		name := tc.field
 		if name == "" {
-			name = "client assertions and request objects"
+			name = "client assertions, request objects and ID tokens"
 		}
 		t.Run(name, func(t *testing.T) {
 			cfg := validAutomaticRegistrationConfig()
@@ -80,7 +79,7 @@ func TestFederationRefusesMLDSA65OutsideClientSignatures(t *testing.T) {
 				}
 				return
 			}
-			if err == nil || !strings.Contains(err.Error(), tc.field) || !strings.Contains(err.Error(), "client assertions and request objects only") {
+			if err == nil || !strings.Contains(err.Error(), tc.field) || !strings.Contains(err.Error(), "client assertions, request objects and ID tokens only") {
 				t.Fatalf("NewAutomaticClientRepository = %v, want %s refused", err, tc.field)
 			}
 		})

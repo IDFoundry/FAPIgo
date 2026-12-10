@@ -168,7 +168,7 @@ func TestNewVerifierRefusesMLDSA65(t *testing.T) {
 		t.Run(tc.field, func(t *testing.T) {
 			f, _ := extensionFixture(t, newFixture(t), tc.tokenAlg, fapi.ES256)
 			_, err := newExtensionVerifier(t, f, tc.policy, true)
-			if err == nil || !strings.Contains(err.Error(), tc.field) || !strings.Contains(err.Error(), "client assertions and request objects only") {
+			if err == nil || !strings.Contains(err.Error(), tc.field) || !strings.Contains(err.Error(), "client assertions, request objects and ID tokens only") {
 				t.Fatalf("NewVerifier = %v, want %s refused", err, tc.field)
 			}
 		})

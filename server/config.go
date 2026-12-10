@@ -98,10 +98,9 @@ func (s ContentEncryptionAlgorithmSet) Strings() []string { return algorithmSetS
 type AlgorithmPolicy struct {
 	// ClientAssertion and RequestObject are the algorithms this server
 	// verifies a client's assertions and request objects under, each
-	// client's own registered algorithm within them. They are the only
-	// sets that may list fapi.MLDSA65 (with ExtensionAlgorithms): New
-	// refuses it in any other field, since the server signs nothing with
-	// it and verifies nothing else under it.
+	// client's own registered algorithm within them. They and IDToken
+	// are the only sets that may list fapi.MLDSA65 (with
+	// ExtensionAlgorithms): New refuses it in any other field.
 	ClientAssertion AlgorithmSet
 	RequestObject   AlgorithmSet
 
@@ -115,7 +114,11 @@ type AlgorithmPolicy struct {
 
 	// IDToken is the set of algorithms this server may sign ID tokens
 	// with, in the order discovery lists them
-	// (id_token_signing_alg_values_supported).
+	// (id_token_signing_alg_values_supported). It may list fapi.MLDSA65,
+	// with ExtensionAlgorithms: a client registered for it gets ML-DSA-65
+	// ID tokens, which carry no at_hash (OIDC Core defines none for
+	// ML-DSA, and §3.1.3.6 makes at_hash OPTIONAL there), and PublicJWKS
+	// publishes the key as an AKP JWK.
 	// Required unless Config.OAuthOnly is true, in which case this server
 	// never issues an ID token at all and this field is ignored.
 	//

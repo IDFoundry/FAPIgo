@@ -70,11 +70,13 @@ const (
 	// JWS Signing Input itself, with an empty context string, under an
 	// AKP JWK whose "pub" is the 1,952-byte public key. A signature is
 	// 3,309 bytes. Like ES384, it is outside FAPI 2.0 and needs
-	// ExtensionAlgorithms. For now this module accepts it only where a
-	// client signs and a server verifies: client assertions and request
-	// objects. Every role refuses it in any other allow-list or signing
-	// algorithm (ID tokens, JARM and UserInfo responses, DPoP proofs,
-	// access tokens, federation statements).
+	// ExtensionAlgorithms. For now this module accepts it for client
+	// assertions and request objects, which a client signs and a server
+	// verifies, and for ID tokens, which a server signs for a client that
+	// registered for it. An ML-DSA-65 ID token carries no at_hash: OIDC
+	// Core defines none for ML-DSA. Every role refuses it in any other
+	// allow-list or signing algorithm (JARM and UserInfo responses, DPoP
+	// proofs, access tokens, CIBA requests, federation statements).
 	MLDSA65
 )
 

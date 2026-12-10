@@ -529,6 +529,11 @@ func checkATHash(c IDTokenClaims, policy IDTokenValidatePolicy) error {
 	if c.ATHash == "" {
 		return nil
 	}
+	// No hash is defined to check it against, so an at_hash on such a
+	// token (an ML-DSA one) is refused rather than ignored.
+	if !hasATHash(policy.Algorithm) {
+		return fmt.Errorf("token: an id token signed with %v carries at_hash, which OIDC Core defines no hash for", policy.Algorithm)
+	}
 	if policy.AccessToken == "" {
 		return fmt.Errorf("token: id token carries at_hash but no access token was supplied to check it against")
 	}
@@ -569,6 +574,11 @@ func checkATHash(c IDTokenClaims, policy IDTokenValidatePolicy) error {
 // share. ES384 and ES512 take the hash their names give, SHA-384 and
 // SHA-512 (OIDC Core §3.1.3.6: "the hash algorithm used in the alg
 // Header Parameter of the ID Token's JOSE Header").
+//
+// ML-DSA-65 has none: it signs the message itself with no hash of its
+// own for OIDC to borrow (RFC 9964 §5), and no specification defines one
+// for at_hash. hasATHash reports it, so the server omits at_hash from an
+// ML-DSA ID token and the client refuses one that carries it.
 func computeATHash(accessToken string, alg fapi.SignatureAlgorithm) (string, error) {
 	var sum []byte
 	switch alg {
@@ -585,6 +595,13 @@ func computeATHash(accessToken string, alg fapi.SignatureAlgorithm) (string, err
 		return "", fmt.Errorf("at_hash: unsupported signature algorithm %v", alg)
 	}
 	return base64.RawURLEncoding.EncodeToString(sum[:len(sum)/2]), nil
+}
+
+// hasATHash reports whether at_hash is defined for an ID token signed
+// with alg: for every algorithm this module implements but ML-DSA-65
+// (see computeATHash).
+func hasATHash(alg fapi.SignatureAlgorithm) bool {
+	return alg != fapi.MLDSA65
 }
 
 // IDTokenHintPolicy is the set of checks VerifyHint enforces against an

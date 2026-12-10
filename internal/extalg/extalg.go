@@ -2,9 +2,9 @@
 // role's configuration, for the ExtensionAlgorithms switch each role's
 // config has (server, client, resource, federation): with the switch
 // off, New refuses such an algorithm wherever the config names it. It
-// also finds an algorithm this module accepts for client assertions and
-// request objects only (InboundOnly) anywhere else, which New refuses
-// whatever the switch says.
+// also finds an algorithm this module accepts for some purposes only
+// (Restricted) anywhere else, which New refuses whatever the switch
+// says.
 package extalg
 
 import (
@@ -35,23 +35,25 @@ func Find(v any) (path string, alg fapi.SignatureAlgorithm, found bool) {
 	return w.find(reflect.ValueOf(v), "")
 }
 
-// InboundOnly reports whether this module accepts alg only where a
-// client signs and a server verifies: in a client assertion or a
-// request object. ML-DSA-65 is, for now: its signatures (3,309 bytes)
-// and AKP public keys (1,952 bytes) are measured to fit the POST bodies
-// those travel in, while ID tokens wait on relying parties accepting an
-// AKP key in a JWK Set, and DPoP proofs on header sizes through proxies.
-func InboundOnly(alg fapi.SignatureAlgorithm) bool {
+// Restricted reports whether this module accepts alg for client
+// assertions, request objects and ID tokens only. ML-DSA-65 is, for now:
+// its signatures (3,309 bytes) and AKP public keys (1,952 bytes) are
+// measured to fit the POST bodies and token responses those travel in,
+// and the relying parties the interop suites run accept an AKP key in a
+// JWK Set. DPoP proofs wait on header sizes through proxies, access
+// tokens on resource servers, and JARM and UserInfo responses and
+// federation statements on a need for them.
+func Restricted(alg fapi.SignatureAlgorithm) bool {
 	return alg == fapi.MLDSA65
 }
 
-// FindInboundOnly returns the path and value of the first InboundOnly
+// FindRestricted returns the path and value of the first Restricted
 // algorithm reachable from v, walked as Find walks it, outside the
 // fields allowed names. Each allowed entry is a field's path as Find
 // reports one, without an index ("Algorithms.ClientAssertion"), and
 // covers everything under it. found is false when there is none.
-func FindInboundOnly(v any, allowed ...string) (path string, alg fapi.SignatureAlgorithm, found bool) {
-	w := walker{match: InboundOnly, allowed: allowed, seen: map[uintptr]bool{}}
+func FindRestricted(v any, allowed ...string) (path string, alg fapi.SignatureAlgorithm, found bool) {
+	w := walker{match: Restricted, allowed: allowed, seen: map[uintptr]bool{}}
 	return w.find(reflect.ValueOf(v), "")
 }
 
@@ -142,8 +144,8 @@ func Refused(role, path string, alg fapi.SignatureAlgorithm) error {
 	return fmt.Errorf("%s: %s is %v, which FAPI 2.0 Security Profile §5.4.1 doesn't list: set ExtensionAlgorithms to allow it", role, path, alg)
 }
 
-// InboundOnlyRefused is the error a role's New returns for alg, an
-// InboundOnly algorithm, at path. role prefixes it ("server: config").
-func InboundOnlyRefused(role, path string, alg fapi.SignatureAlgorithm) error {
-	return fmt.Errorf("%s: %s is %v, which this module accepts for client assertions and request objects only", role, path, alg)
+// RestrictedRefused is the error a role's New returns for alg, a
+// Restricted algorithm, at path. role prefixes it ("server: config").
+func RestrictedRefused(role, path string, alg fapi.SignatureAlgorithm) error {
+	return fmt.Errorf("%s: %s is %v, which this module accepts for client assertions, request objects and ID tokens only", role, path, alg)
 }

@@ -4,7 +4,7 @@ go 1.27.5
 
 require (
 	github.com/jackc/pgx/v5 v5.13.0
-	go.idfoundry.dev/fapigo v0.92.0
+	go.idfoundry.dev/fapigo v0.93.0
 	modernc.org/sqlite v1.63.0
 )
 

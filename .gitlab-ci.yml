@@ -411,6 +411,13 @@ mutation:
   stage: test
   extends: [.min-go, .docker-cli]
   timeout: 60m
+  variables:
+    # Each mutant compiles a version of its package, and of the tests
+    # importing it, that nothing builds again: about 26 MB a mutant, so
+    # roughly 19 GB a run. In the shared /cache that piled up between the
+    # CI host's trims and filled its disk. The job's own cache goes with
+    # its container; only the first build of the unmutated tree is lost.
+    GOCACHE: /tmp/go-build
   rules:
     - if: $SCHEDULE == "weekly"
     - if: $CI_PIPELINE_SOURCE == "schedule" || $SCHEDULE

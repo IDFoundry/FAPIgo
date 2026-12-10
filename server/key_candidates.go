@@ -99,7 +99,14 @@ func keyCandidates(set keys.VerificationKeySet, alg fapi.SignatureAlgorithm, kid
 // minRSAModulusBits is the RSA floor Config.Limits.MinRSAModulusBits
 // sets (jose.RSAModulusFloor), which New has checked.
 func (s *Server) minRSAModulusBits() int {
-	bits, err := jose.RSAModulusFloor(s.cfg.Limits.MinRSAModulusBits)
+	return rsaModulusFloor(s.cfg.Limits.MinRSAModulusBits)
+}
+
+// rsaModulusFloor is the RSA floor a checked MinRSAModulusBits setting
+// configures (jose.RSAModulusFloor): Limits.MinRSAModulusBits, or
+// TokenRequestDPoPLimits.MinRSAModulusBits.
+func rsaModulusFloor(configured int) int {
+	bits, err := jose.RSAModulusFloor(configured)
 	if err != nil {
 		return jose.MaxRSAModulusFloor
 	}

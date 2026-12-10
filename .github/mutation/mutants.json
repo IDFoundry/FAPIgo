@@ -721,9 +721,9 @@
   },
   {
     "id": "srv-ciba-dpop-nonce",
-    "file": "server/par.go",
-    "old": "if s.deps.Nonces != nil {\n\t\tif challenge := s.checkDPoPNonce(",
-    "new": "if s.deps.Nonces != nil && false {\n\t\tif challenge := s.checkDPoPNonce(",
+    "file": "server/endpoint_route.go",
+    "old": "if c.nonces != nil {\n\t\tif challenge := c.nonces.check(",
+    "new": "if c.nonces != nil && false {\n\t\tif challenge := c.nonces.check(",
     "module": "root",
     "packages": [
       "./server"
@@ -4040,7 +4040,7 @@
     "packages": [
       "./server"
     ],
-    "run": "^TestCheckDPoPNonceAnswersALookupOutageWithServerError$",
+    "run": "^TestDPoPNonceCheckAnswersALookupOutageWithServerError$",
     "why": "a nonce Lookup the store couldn't answer is a 500 server_error, and an unknown nonce still gets the use_dpop_nonce challenge"
   },
   {
@@ -6071,8 +6071,8 @@
   {
     "id": "server-dpop-route-alias-without-any-alias-500",
     "file": "server/endpoint_route.go",
-    "old": "\t\tif s.cfg.MTLSEndpoints.IsZero() {",
-    "new": "\t\tif false && s.cfg.MTLSEndpoints.IsZero() {",
+    "old": "\t\tif c.noAliasCause != \"\" {",
+    "new": "\t\tif false && c.noAliasCause != \"\" {",
     "module": "root",
     "packages": [
       "./server"
@@ -6083,8 +6083,8 @@
   {
     "id": "server-dpop-route-unadvertised-alias-400",
     "file": "server/endpoint_route.go",
-    "old": "\t\tif s.cfg.MTLSEndpoints.IsZero() {",
-    "new": "\t\tif true || s.cfg.MTLSEndpoints.IsZero() {",
+    "old": "\t\tif c.noAliasCause != \"\" {",
+    "new": "\t\tif true || c.noAliasCause != \"\" {",
     "module": "root",
     "packages": [
       "./server"
@@ -6286,7 +6286,7 @@
   },
   {
     "id": "server-clientless-dpop-passes-route",
-    "file": "server/extension_grants.go",
+    "file": "server/token_request_dpop.go",
     "old": "proof, req.parts.get().HTTP.EndpointRoute)",
     "new": "proof, 0*req.parts.get().HTTP.EndpointRoute)",
     "module": "root",
@@ -6295,6 +6295,186 @@
     ],
     "run": "^TestVerifyTokenRequestDPoPAtTheMTLSAlias$",
     "why": "VerifyTokenRequestDPoP checks a DPoP proof against the URL its request's route names"
+  },
+  {
+    "id": "server-token-request-dpop-verifier-replay-assurance",
+    "file": "server/token_request_dpop.go",
+    "old": "\t\tcheckProductionReplay(deps.Replay, scaled),\n",
+    "new": "",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestNewTokenRequestDPoPVerifier$",
+    "why": "a standalone token request DPoP verifier under AssuranceProduction refuses a replay store that doesn't declare what production depends on"
+  },
+  {
+    "id": "server-token-request-dpop-verifier-nonces-assurance",
+    "file": "server/token_request_dpop.go",
+    "old": "\t\tcheckProductionNonces(deps.Nonces, scaled),\n",
+    "new": "",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestNewTokenRequestDPoPVerifier$",
+    "why": "a standalone token request DPoP verifier under AssuranceProduction requires a nonce store, or NoDPoPNonces{}, declaring what production depends on"
+  },
+  {
+    "id": "server-token-request-dpop-verifier-clock-assurance",
+    "file": "server/token_request_dpop.go",
+    "old": "\t\tcheckClock(deps.Clock, cfg.Limits.MaxClockSkew),\n",
+    "new": "",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestNewTokenRequestDPoPVerifier$",
+    "why": "a standalone token request DPoP verifier under AssuranceProduction requires a clock declaring ClockAssurance"
+  },
+  {
+    "id": "server-token-request-dpop-verifier-audit-required",
+    "file": "server/token_request_dpop.go",
+    "old": "if deps.Audit == nil {\n\t\terrs = append(errs, errProductionAuditRequired)",
+    "new": "if false {\n\t\terrs = append(errs, errProductionAuditRequired)",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestNewTokenRequestDPoPVerifier$",
+    "why": "a standalone token request DPoP verifier under AssuranceProduction requires an audit sink"
+  },
+  {
+    "id": "server-token-request-dpop-verifier-random",
+    "file": "server/token_request_dpop.go",
+    "old": "errs = append(errs, checkRandom(deps.Random))",
+    "new": "errs = append(errs, nil)",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestNewTokenRequestDPoPVerifier$",
+    "why": "a standalone token request DPoP verifier issuing nonces under AssuranceProduction requires crypto/rand.Reader"
+  },
+  {
+    "id": "server-token-request-dpop-verifier-clock-skew-bound",
+    "file": "server/token_request_dpop.go",
+    "old": "productionClockSkewError(l.MaxClockSkew),",
+    "new": "nil,",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestNewTokenRequestDPoPVerifier$",
+    "why": "a standalone token request DPoP verifier under AssuranceProduction holds MaxClockSkew to FAPI 2.0's 10 to 60 seconds"
+  },
+  {
+    "id": "server-token-request-dpop-verifier-proof-age-bound",
+    "file": "server/token_request_dpop.go",
+    "old": "productionDPoPProofAgeError(l.MaxDPoPProofAge),",
+    "new": "nil,",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestNewTokenRequestDPoPVerifier$",
+    "why": "a standalone token request DPoP verifier under AssuranceProduction holds MaxDPoPProofAge to 5 minutes"
+  },
+  {
+    "id": "server-token-request-dpop-verifier-nonce-lifetime-bound",
+    "file": "server/token_request_dpop.go",
+    "old": "productionDPoPNonceLifetimeError(l.DPoPNonceLifetime),",
+    "new": "nil,",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestNewTokenRequestDPoPVerifier$",
+    "why": "a standalone token request DPoP verifier under AssuranceProduction holds DPoPNonceLifetime to 15 minutes"
+  },
+  {
+    "id": "server-token-request-dpop-verifier-loopback-token-endpoint",
+    "file": "server/token_request_dpop.go",
+    "old": "return rejectLoopbackURL(\"token_endpoint\", cfg.TokenEndpoint)",
+    "new": "return nil",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestNewTokenRequestDPoPVerifier$",
+    "why": "a standalone token request DPoP verifier under AssuranceProduction refuses a loopback http token endpoint"
+  },
+  {
+    "id": "server-token-request-dpop-verifier-extension-opt-in",
+    "file": "server/token_request_dpop.go",
+    "old": "if !cfg.ExtensionAlgorithms {\n\t\tif err := refuseConfigExtensionAlgorithms(cfg)",
+    "new": "if false {\n\t\tif err := refuseConfigExtensionAlgorithms(cfg)",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestNewTokenRequestDPoPVerifier$",
+    "why": "a standalone token request DPoP verifier refuses an extension algorithm unless ExtensionAlgorithms is set"
+  },
+  {
+    "id": "server-token-request-dpop-verifier-algorithms",
+    "file": "server/token_request_dpop.go",
+    "old": "dpopProofAlgorithmsOr(cfg.DPoPProofAlgorithms)",
+    "new": "defaultDPoPProofAlgorithms",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestTokenRequestDPoPVerifierAlgorithmsAndRSAFloor$",
+    "why": "a standalone token request DPoP verifier checks proofs against its own Algorithms, not the default set"
+  },
+  {
+    "id": "server-token-request-dpop-verifier-rsa-floor",
+    "file": "server/token_request_dpop.go",
+    "old": "rsaModulusFloor(cfg.Limits.MinRSAModulusBits)",
+    "new": "0",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestTokenRequestDPoPVerifierAlgorithmsAndRSAFloor$",
+    "why": "a standalone token request DPoP verifier holds proofs' RSA keys to its own MinRSAModulusBits"
+  },
+  {
+    "id": "server-token-request-dpop-verifier-restricted",
+    "file": "server/token_request_dpop.go",
+    "old": "if err := refuseConfigRestrictedAlgorithms(cfg); err != nil {",
+    "new": "if err := error(nil); err != nil {",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestNewTokenRequestDPoPVerifier$",
+    "why": "a standalone token request DPoP verifier refuses ML-DSA-65 among its DPoP proof algorithms, as New does"
+  },
+  {
+    "id": "server-token-request-dpop-verifier-declined-nonces",
+    "file": "server/token_request_dpop.go",
+    "old": "newDPoPNonces(dpopnonce.Active[NoDPoPNonces](deps.Nonces),",
+    "new": "newDPoPNonces(deps.Nonces,",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestTokenRequestDPoPVerifierDeclinedNonces$",
+    "why": "a standalone token request DPoP verifier treats NoDPoPNonces{} as declining nonces, not as a nonce store"
+  },
+  {
+    "id": "server-token-request-dpop-verifier-no-alias",
+    "file": "server/token_request_dpop.go",
+    "old": "noAliasCause:      \"a TokenRequestDPoPVerifier has no mTLS alias\",",
+    "new": "noAliasCause:      \"\",",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestTokenRequestDPoPVerifierAtTheMTLSAlias$",
+    "why": "a standalone token request DPoP verifier answers a request routed to an mTLS alias with a 500, as a Server configuring no alias does"
   },
   {
     "id": "resource-origin-filters-resource-urls",
@@ -6587,9 +6767,9 @@
   },
   {
     "id": "srv-dpop-proof-algorithms",
-    "file": "server/endpoint_route.go",
-    "old": "req.Algorithms = s.dpopProofAlgorithms()",
-    "new": "req.Algorithms = defaultDPoPProofAlgorithms",
+    "file": "server/server.go",
+    "old": "algorithms:        dpopProofAlgorithmsOr(cfg.Algorithms.DPoPProof),",
+    "new": "algorithms:        defaultDPoPProofAlgorithms,",
     "module": "root",
     "packages": [
       "./server"
@@ -7064,8 +7244,8 @@
   {
     "id": "srv-min-rsa-bits-config",
     "file": "server/key_candidates.go",
-    "old": "bits, err := jose.RSAModulusFloor(s.cfg.Limits.MinRSAModulusBits)",
-    "new": "bits, err := jose.RSAModulusFloor(0)",
+    "old": "return rsaModulusFloor(s.cfg.Limits.MinRSAModulusBits)",
+    "new": "return rsaModulusFloor(0)",
     "module": "root",
     "packages": [
       "./server"
@@ -7136,9 +7316,9 @@
   },
   {
     "id": "srv-dpop-rsa-floor",
-    "file": "server/endpoint_route.go",
-    "old": "req.MinRSAModulusBits = s.minRSAModulusBits()",
-    "new": "req.MinRSAModulusBits = 0",
+    "file": "server/server.go",
+    "old": "minRSAModulusBits: rsaModulusFloor(cfg.Limits.MinRSAModulusBits),",
+    "new": "minRSAModulusBits: 0,",
     "module": "root",
     "packages": [
       "./server"
@@ -7173,8 +7353,8 @@
   {
     "id": "srv-min-rsa-bits-validated",
     "file": "server/server.go",
-    "old": "if _, err := jose.RSAModulusFloor(cfg.Limits.MinRSAModulusBits); err != nil {",
-    "new": "if _, err := jose.RSAModulusFloor(0); err != nil {",
+    "old": "cfg.Limits.MaxClockSkew, cfg.Limits.MinRSAModulusBits); err != nil {",
+    "new": "cfg.Limits.MaxClockSkew, 0); err != nil {",
     "module": "root",
     "packages": [
       "./server"

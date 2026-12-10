@@ -138,6 +138,8 @@ const (
 	// authorization request, as invalid_request — redirect URIs belong
 	// to client registrations, which New never sees. A native client's
 	// (storage.ApplicationTypeNative) is accepted, as FAPI 2.0 allows.
+	// NewTokenRequestDPoPVerifier applies the checks above that concern
+	// its own settings, and no others: see its doc comment.
 	AssuranceProduction
 )
 

@@ -12,6 +12,7 @@ import (
 	"go.idfoundry.dev/fapigo/internal/depcheck"
 	"go.idfoundry.dev/fapigo/internal/dpopnonce"
 	"go.idfoundry.dev/fapigo/internal/jose"
+	"go.idfoundry.dev/fapigo/storage"
 )
 
 // Server is a FAPI 2.0 authorization-server engine. It is entirely
@@ -20,9 +21,13 @@ type Server struct {
 	cfg  Config
 	deps Dependencies
 
-	// nonces holds the DPoP nonce this server currently hands out, when
-	// deps.Nonces is set.
-	nonces dpopnonce.Rotator
+	// dpop checks every DPoP proof this server is sent, and issues its
+	// DPoP nonces.
+	dpop *dpopProofCheck
+
+	// tokenRequestDPoP is the token endpoint's: VerifyTokenRequestDPoP,
+	// and the DPoP check of this server's own token requests.
+	tokenRequestDPoP *TokenRequestDPoPVerifier
 
 	// auditFailsClosed is deps.Audit's FailClosedAuditSink declaration,
 	// read once by New.
@@ -91,10 +96,31 @@ func New(cfg Config, deps Dependencies) (*Server, error) {
 		return nil, fmt.Errorf("server: config: automatic_registration: %w", err)
 	}
 	s := &Server{cfg: cfg, deps: deps, auditFailsClosed: auditFailsClosed(deps.Audit)}
+	s.dpop = serverDPoPProofCheck(cfg, deps)
+	s.tokenRequestDPoP = newTokenRequestDPoPVerifier(s.dpop, cfg.Endpoints.Token, cfg.MTLSEndpoints.Token, deps.Audit)
 	if err := s.checkSigningKeys(); err != nil {
 		return nil, err
 	}
 	return s, nil
+}
+
+// serverDPoPProofCheck is the dpopProofCheck a Server's cfg and deps
+// configure, once New has checked them and turned NoDPoPNonces into nil.
+func serverDPoPProofCheck(cfg Config, deps Dependencies) *dpopProofCheck {
+	noAliasCause := ""
+	if cfg.MTLSEndpoints.IsZero() {
+		noAliasCause = "Config.MTLSEndpoints configures no alias"
+	}
+	return &dpopProofCheck{
+		algorithms:        dpopProofAlgorithmsOr(cfg.Algorithms.DPoPProof),
+		minRSAModulusBits: rsaModulusFloor(cfg.Limits.MinRSAModulusBits),
+		maxProofAge:       cfg.Limits.MaxDPoPProofAge,
+		maxClockSkew:      cfg.Limits.MaxClockSkew,
+		replay:            deps.Replay,
+		clock:             deps.Clock,
+		nonces:            newDPoPNonces(deps.Nonces, deps.Random, cfg.Limits.DPoPNonceLifetime),
+		noAliasCause:      noAliasCause,
+	}
 }
 
 // withAutomaticRegistration returns deps with Clients and ClientKeys
@@ -258,15 +284,26 @@ func validateAlgorithms(cfg Config) error {
 			return err
 		}
 	}
-	for _, a := range cfg.Algorithms.DPoPProof {
-		if !a.IsValid() {
-			return fmt.Errorf("server: config: algorithms.dpop_proof contains an invalid algorithm")
-		}
+	if err := validateDPoPProofAlgorithms("algorithms.dpop_proof", cfg.Algorithms.DPoPProof); err != nil {
+		return err
 	}
 	return validateEncryptionAlgorithmPair(
 		"user_info_encryption_key_management", cfg.Algorithms.UserInfoEncryptionKeyManagement,
 		"user_info_encryption_content_encryption", cfg.Algorithms.UserInfoEncryptionContentEncryption,
 	)
+}
+
+// validateDPoPProofAlgorithms checks a DPoP proof allow-list, named
+// field (AlgorithmPolicy.DPoPProof, or
+// TokenRequestDPoPConfig.DPoPProofAlgorithms): it may be empty, for
+// defaultDPoPProofAlgorithms, but each algorithm it lists must be valid.
+func validateDPoPProofAlgorithms(field string, algs AlgorithmSet) error {
+	for _, a := range algs {
+		if !a.IsValid() {
+			return fmt.Errorf("server: config: %s contains an invalid algorithm", field)
+		}
+	}
+	return nil
 }
 
 // validateAlgorithmSet checks that algs is non-empty and every element
@@ -412,20 +449,41 @@ func validateLimits(cfg Config, cibaEnabled bool) error {
 	if cfg.Limits.RefreshTokenLifetime <= 0 {
 		return fmt.Errorf("server: config: limits.refresh_token_lifetime must be positive")
 	}
-	if cfg.Limits.MaxDPoPProofAge <= 0 {
-		return fmt.Errorf("server: config: limits.max_dpop_proof_age must be positive")
-	}
-	if cfg.Limits.MaxClockSkew < 0 {
-		return fmt.Errorf("server: config: limits.max_clock_skew must not be negative")
-	}
-	if _, err := jose.RSAModulusFloor(cfg.Limits.MinRSAModulusBits); err != nil {
-		return fmt.Errorf("server: config: limits.min_rsa_modulus_bits %w", err)
+	if err := validateDPoPProofLimits(cfg.Limits.MaxDPoPProofAge, cfg.Limits.MaxClockSkew, cfg.Limits.MinRSAModulusBits); err != nil {
+		return err
 	}
 	if err := validateCIBALimits(cfg, cibaEnabled); err != nil {
 		return err
 	}
 	if err := validateAttestationLimits(cfg); err != nil {
 		return err
+	}
+	return nil
+}
+
+// validateDPoPProofLimits checks the limits every DPoP proof check
+// needs, in a Config's Limits or a TokenRequestDPoPConfig's: a positive
+// proof age, a clock skew that isn't negative, and an RSA floor
+// jose.RSAModulusFloor accepts — a Server's floor for every RSA key it
+// uses.
+func validateDPoPProofLimits(maxProofAge, maxClockSkew time.Duration, minRSAModulusBits int) error {
+	if maxProofAge <= 0 {
+		return fmt.Errorf("server: config: limits.max_dpop_proof_age must be positive")
+	}
+	if maxClockSkew < 0 {
+		return fmt.Errorf("server: config: limits.max_clock_skew must not be negative")
+	}
+	if _, err := jose.RSAModulusFloor(minRSAModulusBits); err != nil {
+		return fmt.Errorf("server: config: limits.min_rsa_modulus_bits %w", err)
+	}
+	return nil
+}
+
+// validateDPoPNonceLifetime requires a positive lifetime when nonces is
+// a nonce store rather than nil or NoDPoPNonces{}.
+func validateDPoPNonceLifetime(nonces storage.NonceStore, lifetime time.Duration) error {
+	if dpopnonce.Active[NoDPoPNonces](nonces) != nil && lifetime <= 0 {
+		return fmt.Errorf("server: config: limits.dpop_nonce_lifetime must be positive when dependencies.nonces is set")
 	}
 	return nil
 }
@@ -476,15 +534,16 @@ func validateAttestationLimits(cfg Config) error {
 	return nil
 }
 
-// validateDeployment refuses a Deployment that isn't one of the two
-// defined, and the zero value under AssuranceProduction, where it decides
-// which stores must be consistent across instances.
-func validateDeployment(cfg Config) error {
-	switch cfg.Deployment {
+// validateDeployment refuses a Deployment (Config.Deployment, or
+// TokenRequestDPoPConfig.Deployment) that isn't one of the two defined,
+// and the zero value under AssuranceProduction, where it decides which
+// stores must be consistent across instances.
+func validateDeployment(assurance AssuranceLevel, deployment Deployment) error {
+	switch deployment {
 	case DeploymentSingleInstance, DeploymentHorizontallyScaled:
 		return nil
 	case 0:
-		if cfg.Assurance != AssuranceProduction {
+		if assurance != AssuranceProduction {
 			return nil
 		}
 		return fmt.Errorf("server: config: deployment is required under AssuranceProduction (DeploymentSingleInstance or DeploymentHorizontallyScaled)")
@@ -568,9 +627,7 @@ func fapiLimitErrors(l Limits, cibaEnabled, attestationEnabled bool) []error {
 	if l.PushedRequestLifetime >= fapiPushedRequestLifetimeBound {
 		errs = append(errs, fmt.Errorf("server: config: limits.pushed_request_lifetime must be less than %v under AssuranceProduction (FAPI 2.0 §5.3.2.2)", fapiPushedRequestLifetimeBound))
 	}
-	if l.MaxClockSkew < fapiMinClockSkew || l.MaxClockSkew > fapiMaxClockSkew {
-		errs = append(errs, fmt.Errorf("server: config: limits.max_clock_skew must be between %v and %v under AssuranceProduction (FAPI 2.0 §5.3.2.1)", fapiMinClockSkew, fapiMaxClockSkew))
-	}
+	errs = appendIfErr(errs, productionClockSkewError(l.MaxClockSkew))
 	if l.MaxRequestObjectLifetime > fapiMaxRequestObjectLifetime {
 		errs = append(errs, fmt.Errorf("server: config: limits.max_request_object_lifetime must be at most %v under AssuranceProduction", fapiMaxRequestObjectLifetime))
 	}
@@ -594,12 +651,8 @@ func validateProductionLifetimes(l Limits, attestationEnabled bool) []error {
 	if l.MaxClientAssertionLifetime > fapiMaxClientAssertionLifetime {
 		errs = append(errs, fmt.Errorf("server: config: limits.max_client_assertion_lifetime must be at most %v under AssuranceProduction", fapiMaxClientAssertionLifetime))
 	}
-	if l.MaxDPoPProofAge > fapiMaxDPoPProofAge {
-		errs = append(errs, fmt.Errorf("server: config: limits.max_dpop_proof_age must be at most %v under AssuranceProduction (RFC 9449 §11.1)", fapiMaxDPoPProofAge))
-	}
-	if l.DPoPNonceLifetime > fapiMaxDPoPNonceLifetime {
-		errs = append(errs, fmt.Errorf("server: config: limits.dpop_nonce_lifetime must be at most %v under AssuranceProduction", fapiMaxDPoPNonceLifetime))
-	}
+	errs = appendIfErr(errs, productionDPoPProofAgeError(l.MaxDPoPProofAge))
+	errs = appendIfErr(errs, productionDPoPNonceLifetimeError(l.DPoPNonceLifetime))
 	if l.JARMResponseLifetime > fapiMaxJARMResponseLifetime {
 		errs = append(errs, fmt.Errorf("server: config: limits.jarm_response_lifetime must be at most %v under AssuranceProduction (JARM §2.1)", fapiMaxJARMResponseLifetime))
 	}
@@ -612,11 +665,53 @@ func validateProductionLifetimes(l Limits, attestationEnabled bool) []error {
 	return errs
 }
 
-func validateAssurance(cfg Config, cibaEnabled bool) error {
-	if cfg.Assurance != AssuranceDevelopment && cfg.Assurance != AssuranceProduction {
+// productionClockSkewError, productionDPoPProofAgeError and
+// productionDPoPNonceLifetimeError are AssuranceProduction's bounds on
+// the limits a Config's Limits and a TokenRequestDPoPConfig's share:
+// nil when within.
+func productionClockSkewError(skew time.Duration) error {
+	if skew < fapiMinClockSkew || skew > fapiMaxClockSkew {
+		return fmt.Errorf("server: config: limits.max_clock_skew must be between %v and %v under AssuranceProduction (FAPI 2.0 §5.3.2.1)", fapiMinClockSkew, fapiMaxClockSkew)
+	}
+	return nil
+}
+
+func productionDPoPProofAgeError(age time.Duration) error {
+	if age > fapiMaxDPoPProofAge {
+		return fmt.Errorf("server: config: limits.max_dpop_proof_age must be at most %v under AssuranceProduction (RFC 9449 §11.1)", fapiMaxDPoPProofAge)
+	}
+	return nil
+}
+
+func productionDPoPNonceLifetimeError(lifetime time.Duration) error {
+	if lifetime > fapiMaxDPoPNonceLifetime {
+		return fmt.Errorf("server: config: limits.dpop_nonce_lifetime must be at most %v under AssuranceProduction", fapiMaxDPoPNonceLifetime)
+	}
+	return nil
+}
+
+// appendIfErr is errs with err appended, unless err is nil.
+func appendIfErr(errs []error, err error) []error {
+	if err == nil {
+		return errs
+	}
+	return append(errs, err)
+}
+
+// validateAssuranceLevel refuses an AssuranceLevel that isn't one of
+// the two defined: Config.Assurance, or TokenRequestDPoPConfig.Assurance.
+func validateAssuranceLevel(assurance AssuranceLevel) error {
+	if assurance != AssuranceDevelopment && assurance != AssuranceProduction {
 		return fmt.Errorf("server: config: assurance level is invalid")
 	}
-	if err := validateDeployment(cfg); err != nil {
+	return nil
+}
+
+func validateAssurance(cfg Config, cibaEnabled bool) error {
+	if err := validateAssuranceLevel(cfg.Assurance); err != nil {
+		return err
+	}
+	if err := validateDeployment(cfg.Assurance, cfg.Deployment); err != nil {
 		return err
 	}
 	if cfg.Assurance != AssuranceProduction {
@@ -825,8 +920,8 @@ func validateConditionalDependencies(cfg Config, deps Dependencies) error {
 	if err := validateEncryptionDependencies(cfg, deps); err != nil {
 		return err
 	}
-	if dpopnonce.Active[NoDPoPNonces](deps.Nonces) != nil && cfg.Limits.DPoPNonceLifetime <= 0 {
-		return fmt.Errorf("server: config: limits.dpop_nonce_lifetime must be positive when dependencies.nonces is set")
+	if err := validateDPoPNonceLifetime(deps.Nonces, cfg.Limits.DPoPNonceLifetime); err != nil {
+		return err
 	}
 	cibaEnabled := !cfg.Endpoints.BackchannelAuthentication.IsZero()
 	if cibaEnabled && deps.Backchannel == nil {
@@ -912,7 +1007,7 @@ func validateAttesterTrust(trust AttesterTrust) error {
 func validateProductionAssurance(cfg Config, deps Dependencies, cibaEnabled bool) error {
 	var errs []error
 	if deps.Audit == nil {
-		errs = append(errs, fmt.Errorf("server: dependencies: audit is required under AssuranceProduction"))
+		errs = append(errs, errProductionAuditRequired)
 	}
 	errs = append(errs, checkRandom(deps.Random), checkClock(deps.Clock, cfg.Limits.MaxClockSkew))
 	scaled := cfg.Deployment == DeploymentHorizontallyScaled
@@ -989,7 +1084,7 @@ func checkProductionStateStores(deps Dependencies, scaled, cibaEnabled bool) []e
 	errs := []error{
 		checkStoreAssurance("transactions", deps.Transactions, true, scaled),
 		checkStoreAssurance("grants", deps.Grants, true, scaled),
-		checkStoreAssurance("replay", deps.Replay, true, scaled),
+		checkProductionReplay(deps.Replay, scaled),
 	}
 	if deps.InteractionLookup != nil {
 		errs = append(errs, checkStoreAssurance("interaction_lookup", deps.InteractionLookup, false, scaled))
@@ -1008,18 +1103,37 @@ func checkProductionStateStores(deps Dependencies, scaled, cibaEnabled bool) []e
 			errs = append(errs, checkStoreAssurance("backchannel_inbox", deps.BackchannelInbox, false, scaled))
 		}
 	}
-	switch {
-	case deps.Nonces == nil:
-		errs = append(errs, errProductionNoncesRequired)
-	case !dpopnonce.Declined[NoDPoPNonces](deps.Nonces):
-		errs = append(errs, checkStoreAssurance("nonces", deps.Nonces, false, scaled))
-	}
-	return errs
+	return append(errs, checkProductionNonces(deps.Nonces, scaled))
 }
 
 // errProductionNoncesRequired is AssuranceProduction's refusal of a nil
-// Dependencies.Nonces.
+// nonce store, for New and NewTokenRequestDPoPVerifier.
 var errProductionNoncesRequired = errors.New("server: dependencies: nonces is required under AssuranceProduction (pass a storage.NonceStore, with Limits.DPoPNonceLifetime, to challenge DPoP proofs for a server nonce, or NoDPoPNonces{} to explicitly decline)")
+
+// checkProductionReplay is AssuranceProduction's check of a replay
+// store, for New and NewTokenRequestDPoPVerifier: declaring Durable and
+// AtomicConsume, and CrossInstanceConsistent when scaled.
+func checkProductionReplay(replay storage.ReplayStore, scaled bool) error {
+	return checkStoreAssurance("replay", replay, true, scaled)
+}
+
+// errProductionAuditRequired is AssuranceProduction's refusal of a nil
+// audit sink, for New and NewTokenRequestDPoPVerifier.
+var errProductionAuditRequired = errors.New("server: dependencies: audit is required under AssuranceProduction")
+
+// checkProductionNonces is AssuranceProduction's check of a nonce store,
+// for New and NewTokenRequestDPoPVerifier: present, and, unless it's the
+// NoDPoPNonces{} decline, declaring Durable (and CrossInstanceConsistent
+// when scaled).
+func checkProductionNonces(nonces storage.NonceStore, scaled bool) error {
+	switch {
+	case nonces == nil:
+		return errProductionNoncesRequired
+	case dpopnonce.Declined[NoDPoPNonces](nonces):
+		return nil
+	}
+	return checkStoreAssurance("nonces", nonces, false, scaled)
+}
 
 // checkProductionTokenStores checks the access token issuer's store,
 // when it keeps tokens (opaque tokens), and the revocation store, unless

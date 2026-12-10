@@ -262,6 +262,7 @@ var exemptTypes = map[string]string{
 	"server.Dependencies": configuration, "server.Endpoints": configuration, "server.FederationConfig": configuration,
 	"server.Limits": configuration, "server.MTLSEndpointAliases": configuration, "server.MTLSEndpoints": configuration,
 	"server.SubjectConfig": configuration, "interactioncookie.Options": configuration, "storage.RegisteredClientConfig": configuration,
+	"server.TokenRequestDPoPConfig": configuration, "server.TokenRequestDPoPDependencies": configuration, "server.TokenRequestDPoPLimits": configuration, "server.TokenRequestDPoPVerifier": engine,
 	"client.BackchannelSessionSealer": engine, "client.Client": engine, "client.DiscoveredMetadata": engine,
 	"client.InMemoryDPoPNonceCache": engine, "client.SystemClock": engine, "client.TokenSetSealer": engine,
 	"sessioncookie.Cookie": engine, "extension.RARRegistry": engine, "extension.Registry": engine,

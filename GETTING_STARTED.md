@@ -1432,6 +1432,23 @@ client when your grant expected none. `IssueAccessToken` issues only
 for an authenticated client, so issue that access token yourself,
 bound to the thumbprint.
 
+A token endpoint no `server.Server` serves — a Credential Issuer that
+serves only the pre-authorized code grant, as its own authorization
+server for it, say — has no clients, pushed requests or signing keys
+for `server.New` to check. Build a `server.TokenRequestDPoPVerifier`
+with `NewTokenRequestDPoPVerifier` instead, from the token endpoint's
+URL, `DPoPProofAlgorithms`, the DPoP `Limits`, a replay store, a nonce
+store (or `NoDPoPNonces{}`), a clock and, under `AssuranceProduction`,
+an audit sink, and call its `Verify`: it is the check
+`VerifyTokenRequestDPoP` makes, with the same results and errors,
+except that it has no mTLS alias, so a request routed to one always
+gets a 500. No `Server.Metadata` describes that endpoint, so publish
+`dpop_signing_alg_values_supported` (RFC 9449 §5.1) in your own
+metadata, listing `DPoPProofAlgorithms`, or ES256, PS256 and EdDSA
+when you leave it empty. Where a `server.Server` serves the token
+endpoint, call its `VerifyTokenRequestDPoP` rather than building a
+verifier beside it.
+
 **Letting clients revoke their refresh tokens.** Set
 `Config.Endpoints.Revocation` and serve it with `RevokeToken`, reading
 the request with `server.TokenRevocationRequestFromHTTP`: a nil error

@@ -30,7 +30,8 @@ accepts or offers. A client's registration picks from that set. The relying part
 | UserInfo response | `UserInfo` | `UserInfoSigningAlgorithm` | `UserInfo` |
 
 A resource server takes its DPoP proof algorithms from `resource.Config.DPoPProofAlgorithms`.
-`serverresource.NewVerifier` copies the server's. Federation statements use
+`serverresource.NewVerifier` copies the server's. A token endpoint no `server.Server` serves
+takes them from `server.TokenRequestDPoPConfig.DPoPProofAlgorithms`. Federation statements use
 `federation.Config.Algorithms`, and automatic registration uses
 `AutomaticRegistrationConfig.FederationAlgorithms`.
 

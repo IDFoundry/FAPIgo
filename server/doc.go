@@ -41,6 +41,14 @@
 // and must not import client. The two roles are independently usable
 // and have distinct trust boundaries, state machines and failure modes.
 //
+// A TokenRequestDPoPVerifier (NewTokenRequestDPoPVerifier) is
+// VerifyTokenRequestDPoP's check at a token endpoint no Server serves —
+// a Credential Issuer that serves only the pre-authorized code grant,
+// say — built from the token endpoint's URL, the DPoP algorithms and
+// limits, replay and nonce stores, a clock and an audit sink alone.
+// Where a Server serves the token endpoint, VerifyTokenRequestDPoP is
+// the check.
+//
 // Shared wire formats and cryptographic primitives (JOSE parsing, JWK
 // validation, DPoP proof verification, client assertion and request
 // object verification) live under internal/ and are used here on the

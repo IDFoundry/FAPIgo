@@ -341,8 +341,20 @@ authentication, `VerifyTokenRequestDPoP`) let an embedder serve its own
 grant type at the same token endpoint; they fit this rule because each is one
 endpoint's own check, run exactly as the server's own grants run it,
 not a generic primitive. `IssueRefreshToken` then issues a refresh token
-for such a grant, which `RefreshAccessToken` redeems as it does its own. The server only ever verifies; it must not expose
-`client`'s request-building functionality, and it must not expose a
+for such a grant, which `RefreshAccessToken` redeems as it does its own.
+`TokenRequestDPoPVerifier` is `VerifyTokenRequestDPoP`'s check for a
+token endpoint no `Server` serves: a Credential Issuer that serves only
+the pre-authorized code grant, as its own authorization server for it,
+has no clients, grants or signing keys for `New` to require. As
+`resource.NewVerifier` does for a resource server, it takes only what
+its one check uses: the token endpoint's URL, the DPoP algorithms and
+limits, replay and nonce stores, a clock and an audit sink. It isn't a
+second implementation (`VerifyTokenRequestDPoP` is a
+`TokenRequestDPoPVerifier` the `Server` builds from its own `Config`),
+and it isn't for running beside a `Server`: where one serves the token
+endpoint, its `VerifyTokenRequestDPoP` is the check. The server only
+ever verifies; it must not expose `client`'s request-building
+functionality, and it must not expose a
 generic `HandleRequest(map[string]any)` or bare `ValidateJWT(token
 string)` — which claims, algorithms, audiences, replay checks and key
 sources apply is determined by the protocol context, not left for the
@@ -521,7 +533,9 @@ scaled — so a fleet can't be checked as one instance by omission. The assuranc
 required `Config.Assurance` choice with no default, so a caller can never
 end up on the development level by omission. `resource.NewVerifier`
 applies the same rule to the resource server's own key source and
-stores (`serverresource.NewVerifier` takes the server's level).
+stores (`serverresource.NewVerifier` takes the server's level), and
+`server.NewTokenRequestDPoPVerifier` to the replay and nonce stores,
+clock, randomness, audit sink, limits and token endpoint URL it takes.
 
 **Policy is a bounded deployment decision, not a bypass.** The
 application's decision is a `GrantedAuthorization` passed to
@@ -1656,7 +1670,12 @@ fourth role: see `federation/doc.go`), CIBA ping-delivery notification
 **Not shared**: role-level configuration, workflow APIs, transaction
 types, untrusted vs. validated request types, storage interfaces where
 semantics differ, generic JWT/DPoP verification methods, and audit
-(only `server` has an audit sink).
+(only `server` has an audit sink). `server.TokenRequestDPoPVerifier` is
+not a generic DPoP verification method: like `resource.Verifier`, it is
+one endpoint's own check with the protocol context fixed — POST, an htu
+naming the token endpoint, the server's DPoP replay namespace — and
+the same check a `Server` runs at its own token endpoint, not a proof
+check a caller points at whatever URL and method it likes.
 
 ## No public JOSE utility package
 

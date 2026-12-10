@@ -6,9 +6,11 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"time"
 
 	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/internal/dpop"
+	"go.idfoundry.dev/fapigo/storage"
 )
 
 // EndpointRoute is the public route a request to one of this server's
@@ -90,41 +92,91 @@ func endpointRouteOf(r *http.Request) EndpointRoute {
 // EndpointRoute, for the errors a route this server can't serve gets.
 const endpointRouteSetters = "server.WithEndpointRoute on the listener, FormRequest.EndpointRoute or TokenEndpointRequest.SetEndpointRoute"
 
-// verifyEndpointDPoP verifies req's proof for the one URL of an
-// endpoint that received it — primary, or alias, its mTLS alias, by
-// route — never for either (RFC 9449 §4.3): where the two routes keep
-// separate replay records, a proof accepted at both could be used once
-// at each. See endpointDPoPTarget for the URL each route names.
+// dpopProofCheck is how one deployment checks a DPoP proof (RFC 9449
+// §4.3) at any of its endpoints: a Server's at PAR, the token endpoint
+// and the backchannel authentication endpoint, or a
+// TokenRequestDPoPVerifier's at its token endpoint. Each builds one with
+// a keyed literal (serverDPoPProofCheck, tokenRequestDPoPProofCheck)
+// setting every field from its own settings, a test holds both to that,
+// and every proof either checks goes through verify.
+type dpopProofCheck struct {
+	algorithms                AlgorithmSet
+	minRSAModulusBits         int
+	maxProofAge, maxClockSkew time.Duration
+	replay                    storage.ReplayStore
+	clock                     Clock
+	// nonces is nil when nonce challenges are declined.
+	nonces *dpopNonces
+	// noAliasCause, when not "", is the cause of the 500 a request routed
+	// to an mTLS alias gets when the deployment configures none at all,
+	// naming the deployment's own configuration; "" when it configures an
+	// alias for some endpoint.
+	noAliasCause string
+}
+
+// verify checks proof, sent with a POST, for the one URL of the endpoint
+// that received it — primary, or alias, its mTLS alias, by route — never
+// for either (RFC 9449 §4.3): where the two routes keep separate replay
+// records, a proof accepted at both could be used once at each. See
+// target for the URL each route names. When nonces are configured, the
+// proof must then carry a current one (§8).
 //
-// A proof refused is a 400 invalid_dpop_proof, or a 500 when the
-// replay store couldn't answer.
-func (s *Server) verifyEndpointDPoP(ctx context.Context, req dpop.VerifyRequest, primary, alias fapi.URL, route EndpointRoute) (dpop.VerifiedProof, *Error) {
-	target, targetErr := s.endpointDPoPTarget(primary, alias, route)
+// A proof refused is a 400 invalid_dpop_proof, a nonce missing or
+// stale a 400 use_dpop_nonce carrying a fresh one, and a store that
+// couldn't answer a 500.
+func (c *dpopProofCheck) verify(ctx context.Context, proof string, primary, alias fapi.URL, route EndpointRoute) (dpop.VerifiedProof, *Error) {
+	target, targetErr := c.target(primary, alias, route)
 	if targetErr != nil {
 		return dpop.VerifiedProof{}, targetErr
 	}
-	req.URL = &target
-	req.Algorithms = s.dpopProofAlgorithms()
-	req.MinRSAModulusBits = s.minRSAModulusBits()
+	req := dpop.VerifyRequest{
+		Proof:             proof,
+		Method:            "POST",
+		URL:               &target,
+		Now:               c.clock.Now(),
+		MaxProofAge:       c.maxProofAge,
+		MaxClockSkew:      c.maxClockSkew,
+		Replay:            dpopReplayChecker{store: c.replay},
+		Algorithms:        c.algorithms,
+		MinRSAModulusBits: c.minRSAModulusBits,
+	}
 	verified, err := dpop.Verify(ctx, req)
 	if err != nil {
 		return dpop.VerifiedProof{}, storeFailure(ctx, err, "failed to check DPoP proof replay", newError(ErrorInvalidDPoPProof, 400, "DPoP proof verification failed", unroutedMismatch(err, primary, alias, route)))
 	}
+	if c.nonces != nil {
+		if challenge := c.nonces.check(ctx, verified.Nonce, c.clock.Now()); challenge != nil {
+			return dpop.VerifiedProof{}, challenge
+		}
+	}
 	return verified, nil
 }
 
-// endpointDPoPTarget is the URL a DPoP proof received at route must
-// name:
+// nextNonce is the DPoP-Nonce the next proof should carry, or "" when
+// nonces are declined.
+func (c *dpopProofCheck) nextNonce(ctx context.Context, now time.Time) (string, *Error) {
+	if c.nonces == nil {
+		return "", nil
+	}
+	nonce, err := c.nonces.current(ctx, now)
+	if err != nil {
+		return "", newError(ErrorServerError, 500, "failed to issue dpop nonce", err)
+	}
+	return nonce, nil
+}
+
+// target is the URL a DPoP proof received at route must name:
 //   - PrimaryEndpoint, or no route at all: primary. A proof naming the
 //     alias, sent without a route, is refused as any other proof for
 //     another URL is (see unroutedMismatch).
 //   - MTLSEndpointAlias: alias. An endpoint with none, on a server
 //     advertising aliases for others, was called at a URL this server
 //     doesn't advertise: the client's mistake, 400 invalid_dpop_proof.
-//     On a server advertising no alias at all, no request can arrive
-//     at one, so the route is the deployment's mistake: 500.
+//     In a deployment configuring no alias at all (noAliasCause), no
+//     request can arrive at one, so the route is the deployment's
+//     mistake: 500.
 //   - any other value: the deployment's mistake, 500.
-func (s *Server) endpointDPoPTarget(primary, alias fapi.URL, route EndpointRoute) (url.URL, *Error) {
+func (c *dpopProofCheck) target(primary, alias fapi.URL, route EndpointRoute) (url.URL, *Error) {
 	switch route {
 	case 0, PrimaryEndpoint:
 		return primary.URL(), nil
@@ -132,8 +184,8 @@ func (s *Server) endpointDPoPTarget(primary, alias fapi.URL, route EndpointRoute
 		if !alias.IsZero() {
 			return alias.URL(), nil
 		}
-		if s.cfg.MTLSEndpoints.IsZero() {
-			return url.URL{}, newError(ErrorServerError, 500, "cannot determine DPoP request target", errors.New("the request's endpoint route is MTLSEndpointAlias, but Config.MTLSEndpoints configures no alias: set that route, with "+endpointRouteSetters+", only for requests received at an mTLS alias"))
+		if c.noAliasCause != "" {
+			return url.URL{}, newError(ErrorServerError, 500, "cannot determine DPoP request target", errors.New("the request's endpoint route is MTLSEndpointAlias, but "+c.noAliasCause+": set that route, with "+endpointRouteSetters+", only for requests received at an mTLS alias"))
 		}
 		return url.URL{}, newError(ErrorInvalidDPoPProof, 400, "DPoP proof verification failed", errors.New("the request was received at the mTLS alias route, but Config.MTLSEndpoints configures no alias for this endpoint, so no URL there is one a DPoP proof can name"))
 	default:
@@ -160,11 +212,18 @@ var defaultDPoPProofAlgorithms = AlgorithmSet{fapi.ES256, fapi.PS256, fapi.EdDSA
 
 // dpopProofAlgorithms is every algorithm this server accepts a DPoP
 // proof signed with: AlgorithmPolicy.DPoPProof, or
-// defaultDPoPProofAlgorithms when that's empty. Callers mustn't modify
-// it.
+// defaultDPoPProofAlgorithms when that's empty (see
+// dpopProofAlgorithmsOr). Callers mustn't modify it.
 func (s *Server) dpopProofAlgorithms() AlgorithmSet {
-	if len(s.cfg.Algorithms.DPoPProof) == 0 {
+	return dpopProofAlgorithmsOr(s.cfg.Algorithms.DPoPProof)
+}
+
+// dpopProofAlgorithmsOr is configured, or defaultDPoPProofAlgorithms
+// when that's empty: the set an AlgorithmPolicy.DPoPProof or a
+// TokenRequestDPoPConfig.DPoPProofAlgorithms accepts proofs under.
+func dpopProofAlgorithmsOr(configured AlgorithmSet) AlgorithmSet {
+	if len(configured) == 0 {
 		return defaultDPoPProofAlgorithms
 	}
-	return s.cfg.Algorithms.DPoPProof
+	return configured
 }

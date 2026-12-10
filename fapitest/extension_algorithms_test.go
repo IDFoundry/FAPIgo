@@ -39,3 +39,28 @@ func TestAuthorizationCodeFlowExtensionAlgorithms(t *testing.T) {
 		})
 	}
 }
+
+// TestAuthorizationCodeFlowMLDSA65ClientSignatures: with ML-DSA-65 the
+// only algorithm the server accepts for client assertions and request
+// objects, and the client's registration naming it, a real
+// authorization_code flow under ProfileFAPISecurityWithMessageSigning
+// completes: the client signs its assertions (at PAR and the token
+// endpoint) and its request object with ML-DSA-65 over an AKP key, and
+// the server verifies them. Everything the server signs, and the DPoP
+// proofs, stay ES256.
+func TestAuthorizationCodeFlowMLDSA65ClientSignatures(t *testing.T) {
+	h := fapitest.New(t, fapitest.Config{
+		Profile: server.ProfileFAPISecurityWithMessageSigning, ClientSignatureAlgorithm: fapi.MLDSA65,
+	})
+	tokens, err := h.RunAuthorizationCodeFlow(context.Background(), []string{"openid", "accounts", "offline_access"})
+	if err != nil {
+		t.Fatalf("RunAuthorizationCodeFlow: %v", err)
+	}
+	if !tokens.HasIDToken || tokens.Subject != fapitest.Subject {
+		t.Fatalf("HasIDToken=%v Subject=%q, want true/%q", tokens.HasIDToken, tokens.Subject, fapitest.Subject)
+	}
+	if got := jwsAlgorithm(t, tokens.IDToken.Reveal()); got != fapi.ES256.String() {
+		t.Fatalf("ID token alg = %q, want ES256", got)
+	}
+	verifyAccessToken(t, h, tokens)
+}

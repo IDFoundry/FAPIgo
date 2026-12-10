@@ -4,6 +4,7 @@ import (
 	"crypto/ecdsa"
 	"crypto/ed25519"
 	"crypto/elliptic"
+	"crypto/mldsa"
 	"crypto/rand"
 	"crypto/rsa"
 	"encoding/base64"
@@ -70,6 +71,12 @@ func FuzzParseJWK(f *testing.F) {
 	// A P-521 coordinate one octet short of the curve's 66: RFC 7518
 	// §6.2.1.2 requires the full width, so it must be refused.
 	f.Add([]byte(`{"kty":"EC","crv":"P-521","x":"` + strings.Repeat("A", 87) + `","y":"` + strings.Repeat("A", 88) + `"}`))
+	// An ML-DSA-65 AKP key, the same without "alg", and one with "pub" a
+	// byte short of its 1,952.
+	mlData, mlPub := mldsaJWKSeed(f)
+	f.Add(mlData)
+	f.Add([]byte(`{"kty":"AKP","pub":"` + mlPub + `"}`))
+	f.Add([]byte(`{"kty":"AKP","alg":"ML-DSA-65","pub":"` + mlPub[:len(mlPub)-2] + `"}`))
 	f.Add([]byte(`{}`))
 	f.Add([]byte(`not json`))
 	f.Add([]byte(`{"kty":"EC","crv":"P-256","x":"","y":""}`))
@@ -80,10 +87,28 @@ func FuzzParseJWK(f *testing.F) {
 	f.Add([]byte(`{"kty":"RSA","n":"AQAB","e":"AQAB","d":"AQAB"}`))
 
 	f.Fuzz(func(t *testing.T, data []byte) {
-		for _, alg := range []fapi.SignatureAlgorithm{fapi.ES256, fapi.PS256, fapi.EdDSA, fapi.Ed25519, fapi.ES384, fapi.ES512} {
+		for _, alg := range []fapi.SignatureAlgorithm{fapi.ES256, fapi.PS256, fapi.EdDSA, fapi.Ed25519, fapi.ES384, fapi.ES512, fapi.MLDSA65} {
 			_, _ = ParseJWK(data, alg)
 		}
 	})
+}
+
+// mldsaJWKSeed is a fresh ML-DSA-65 key as an AKP JWK, and its "pub".
+func mldsaJWKSeed(f *testing.F) ([]byte, string) {
+	f.Helper()
+	key, err := mldsa.GenerateKey(mldsa.MLDSA65())
+	if err != nil {
+		f.Fatalf("generate ML-DSA-65 key: %v", err)
+	}
+	jwk, err := NewJWK(key.Public(), fapi.MLDSA65)
+	if err != nil {
+		f.Fatalf("NewJWK(ML-DSA-65): %v", err)
+	}
+	data, err := jwk.MarshalJSON()
+	if err != nil {
+		f.Fatalf("marshal ML-DSA-65 jwk: %v", err)
+	}
+	return data, base64.RawURLEncoding.EncodeToString(key.PublicKey().Bytes())
 }
 
 // extensionJWKSeed is a fresh key for alg (ES384 or ES512) as a JWK with

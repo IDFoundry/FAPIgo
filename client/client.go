@@ -73,6 +73,10 @@ func New(cfg Config, deps Dependencies) (*Client, error) {
 			return nil, extalg.Refused("client: config", path, alg)
 		}
 	}
+	// ML-DSA-65 signs this client's assertions and request objects only.
+	if path, alg, found := extalg.FindInboundOnly(cfg, "Algorithms.ClientAuthentication", "Algorithms.RequestObject"); found {
+		return nil, extalg.InboundOnlyRefused("client: config", path, alg)
+	}
 	if err := validateDependencies(cfg, deps); err != nil {
 		return nil, err
 	}

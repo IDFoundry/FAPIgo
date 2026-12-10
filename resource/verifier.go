@@ -51,6 +51,14 @@ func NewVerifier(cfg Config, deps Dependencies) (*Verifier, error) {
 			return nil, extalg.Refused("resource: dependencies", "access_tokens."+path, alg)
 		}
 	}
+	// A resource server verifies access tokens and DPoP proofs, neither
+	// of which may be ML-DSA-65.
+	if path, alg, found := extalg.FindInboundOnly(cfg); found {
+		return nil, extalg.InboundOnlyRefused("resource: config", path, alg)
+	}
+	if path, alg, found := extalg.FindInboundOnly(deps.AccessTokens); found {
+		return nil, extalg.InboundOnlyRefused("resource: dependencies", "access_tokens."+path, alg)
+	}
 	if err := validateDependencies(deps); err != nil {
 		return nil, err
 	}

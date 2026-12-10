@@ -1,6 +1,7 @@
 package server_test
 
 import (
+	"crypto/fips140"
 	"strings"
 	"testing"
 
@@ -72,5 +73,90 @@ func TestNewPassesExtensionAlgorithmsToTheFederationResolver(t *testing.T) {
 		if !on && (err == nil || !strings.Contains(err.Error(), "ExtensionAlgorithms")) {
 			t.Fatalf("ExtensionAlgorithms off: New = %v, want ES384 refused", err)
 		}
+	}
+}
+
+// TestNewAcceptsMLDSA65ForClientSignaturesOnly: with ExtensionAlgorithms
+// on, New accepts ML-DSA-65 in Algorithms.ClientAssertion and
+// Algorithms.RequestObject, the two sets a client's own signatures are
+// verified against, and refuses it in any other field, naming it, and
+// as a JWTAccessTokens algorithm: the server signs nothing with it, and
+// DPoP proofs, attestations and CIBA requests may not use it.
+func TestNewAcceptsMLDSA65ForClientSignaturesOnly(t *testing.T) {
+	ml := fapi.MLDSA65
+	for _, tc := range []struct {
+		field  string // "" when accepted
+		mutate func(*server.Config, *server.Dependencies)
+	}{
+		{"", func(c *server.Config, _ *server.Dependencies) {
+			c.Algorithms.ClientAssertion = server.AlgorithmSet{fapi.ES256, ml}
+			c.Algorithms.RequestObject = server.AlgorithmSet{ml}
+		}},
+		{"Algorithms.DPoPProof[1]", func(c *server.Config, _ *server.Dependencies) {
+			c.Algorithms.DPoPProof = server.AlgorithmSet{fapi.ES256, ml}
+		}},
+		{"Algorithms.JARM[0]", func(c *server.Config, _ *server.Dependencies) {
+			c.Algorithms.JARM = server.AlgorithmSet{ml}
+		}},
+		{"Algorithms.UserInfo[0]", func(c *server.Config, _ *server.Dependencies) {
+			c.Algorithms.UserInfo = server.AlgorithmSet{ml}
+		}},
+		{"Algorithms.IDToken[1]", func(c *server.Config, _ *server.Dependencies) {
+			c.Algorithms.IDToken = server.AlgorithmSet{fapi.ES256, ml}
+		}},
+		{"Algorithms.BackchannelAuthenticationRequest[0]", func(c *server.Config, _ *server.Dependencies) {
+			c.Algorithms.BackchannelAuthenticationRequest = server.AlgorithmSet{ml}
+		}},
+		{"AutomaticRegistration.FederationAlgorithms[0]", func(c *server.Config, _ *server.Dependencies) {
+			c.AutomaticRegistration.FederationAlgorithms = server.AlgorithmSet{ml}
+		}},
+		{"access_tokens.Algorithm", func(_ *server.Config, d *server.Dependencies) {
+			km, err := ephemeral.NewKeyManager(map[keys.SigningPurpose]fapi.SignatureAlgorithm{keys.AccessTokenSigning: ml})
+			if err != nil {
+				t.Fatalf("ephemeral.NewKeyManager: %v", err)
+			}
+			d.AccessTokens = server.JWTAccessTokens{Keys: km, Algorithm: ml}
+		}},
+	} {
+		name := tc.field
+		if name == "" {
+			name = "client assertions and request objects"
+		}
+		t.Run(name, func(t *testing.T) {
+			cfg, deps := validConfig(t), validDependencies()
+			cfg.ExtensionAlgorithms = true
+			tc.mutate(&cfg, &deps)
+			_, err := server.New(cfg, deps)
+			if tc.field == "" {
+				if err != nil {
+					t.Fatalf("New = %v, want ML-DSA-65 accepted", err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tc.field) || !strings.Contains(err.Error(), "client assertions and request objects only") {
+				t.Fatalf("New = %v, want %s refused", err, tc.field)
+			}
+		})
+	}
+}
+
+// TestNewChecksMLDSA65IsAvailable: a server accepting ML-DSA-65 checks
+// at startup that this build can verify it. On version v1.0.0 of the
+// FIPS 140-3 Go Cryptographic Module, which has no ML-DSA, New fails,
+// naming it, rather than at the first client assertion
+// (GOFIPS140=v1.0.0 go test runs that case).
+func TestNewChecksMLDSA65IsAvailable(t *testing.T) {
+	cfg, deps := validConfig(t), validDependencies()
+	cfg.ExtensionAlgorithms = true
+	cfg.Algorithms.ClientAssertion = server.AlgorithmSet{fapi.ES256, fapi.MLDSA65}
+	_, err := server.New(cfg, deps)
+	if fips140.Version() == "v1.0.0" {
+		if err == nil || !strings.Contains(err.Error(), "ML-DSA-65 is unavailable") {
+			t.Fatalf("New under the v1.0.0 module = %v, want ML-DSA-65 reported unavailable", err)
+		}
+		return
+	}
+	if err != nil {
+		t.Fatalf("New = %v, want nil", err)
 	}
 }

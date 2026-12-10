@@ -77,6 +77,10 @@ func Sign(signer crypto.Signer, header Header, payload []byte) (string, error) {
 		// Ed25519 (RFC 9864) is the same algorithm under its
 		// fully-specified name.
 		sig, err = signEdDSA(signer, []byte(signingInput))
+	case fapi.MLDSA65:
+		// Pure ML-DSA over the signing input, like EdDSA (RFC 9964 §5).
+		p, _ := mldsaParams(header.Algorithm)
+		sig, err = signMLDSA(signer, p, []byte(signingInput))
 	default:
 		return "", fmt.Errorf("jose: unsupported algorithm %v", header.Algorithm)
 	}
@@ -169,6 +173,9 @@ func (c Compact) Verify(pub crypto.PublicKey, alg fapi.SignatureAlgorithm) error
 		return verifyRSAPSS(pub, hash[:], c.signature)
 	case fapi.EdDSA, fapi.Ed25519:
 		return verifyEdDSA(pub, c.signingInput, c.signature)
+	case fapi.MLDSA65:
+		p, _ := mldsaParams(alg)
+		return verifyMLDSA(pub, p, c.signingInput, c.signature)
 	default:
 		return fmt.Errorf("jose: unsupported algorithm %v", alg)
 	}

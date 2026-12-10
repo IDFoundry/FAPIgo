@@ -1,12 +1,16 @@
 // Package extalg finds a signature algorithm outside FAPI 2.0 in a
 // role's configuration, for the ExtensionAlgorithms switch each role's
 // config has (server, client, resource, federation): with the switch
-// off, New refuses such an algorithm wherever the config names it.
+// off, New refuses such an algorithm wherever the config names it. It
+// also finds an algorithm this module accepts for client assertions and
+// request objects only (InboundOnly) anywhere else, which New refuses
+// whatever the switch says.
 package extalg
 
 import (
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 
 	fapi "go.idfoundry.dev/fapigo"
@@ -27,28 +31,57 @@ var algorithmType = reflect.TypeFor[fapi.SignatureAlgorithm]()
 // invalid value isn't reported: each config's own validation refuses
 // that with a message of its own.
 func Find(v any) (path string, alg fapi.SignatureAlgorithm, found bool) {
-	return find(reflect.ValueOf(v), "", map[uintptr]bool{})
+	w := walker{match: func(alg fapi.SignatureAlgorithm) bool { return !alg.InFAPIProfile() }, seen: map[uintptr]bool{}}
+	return w.find(reflect.ValueOf(v), "")
 }
 
-func find(v reflect.Value, path string, seen map[uintptr]bool) (string, fapi.SignatureAlgorithm, bool) {
+// InboundOnly reports whether this module accepts alg only where a
+// client signs and a server verifies: in a client assertion or a
+// request object. ML-DSA-65 is, for now: its signatures (3,309 bytes)
+// and AKP public keys (1,952 bytes) are measured to fit the POST bodies
+// those travel in, while ID tokens wait on relying parties accepting an
+// AKP key in a JWK Set, and DPoP proofs on header sizes through proxies.
+func InboundOnly(alg fapi.SignatureAlgorithm) bool {
+	return alg == fapi.MLDSA65
+}
+
+// FindInboundOnly returns the path and value of the first InboundOnly
+// algorithm reachable from v, walked as Find walks it, outside the
+// fields allowed names. Each allowed entry is a field's path as Find
+// reports one, without an index ("Algorithms.ClientAssertion"), and
+// covers everything under it. found is false when there is none.
+func FindInboundOnly(v any, allowed ...string) (path string, alg fapi.SignatureAlgorithm, found bool) {
+	w := walker{match: InboundOnly, allowed: allowed, seen: map[uintptr]bool{}}
+	return w.find(reflect.ValueOf(v), "")
+}
+
+// walker walks a config for the first valid algorithm match reports,
+// skipping the fields allowed names.
+type walker struct {
+	match   func(fapi.SignatureAlgorithm) bool
+	allowed []string
+	seen    map[uintptr]bool
+}
+
+func (w walker) find(v reflect.Value, path string) (string, fapi.SignatureAlgorithm, bool) {
 	if !v.IsValid() {
 		return "", 0, false
 	}
 	if v.Type() == algorithmType {
 		// Find reads only exported fields, so the value can be had.
 		alg, _ := v.Interface().(fapi.SignatureAlgorithm)
-		if alg.IsValid() && !alg.InFAPIProfile() {
+		if alg.IsValid() && w.match(alg) {
 			return path, alg, true
 		}
 		return "", 0, false
 	}
 	switch v.Kind() {
 	case reflect.Pointer:
-		if v.IsNil() || !ownType(v.Type().Elem()) || seen[v.Pointer()] {
+		if v.IsNil() || !ownType(v.Type().Elem()) || w.seen[v.Pointer()] {
 			return "", 0, false
 		}
-		seen[v.Pointer()] = true
-		return find(v.Elem(), path, seen)
+		w.seen[v.Pointer()] = true
+		return w.find(v.Elem(), path)
 	case reflect.Struct:
 		if !ownType(v.Type()) {
 			return "", 0, false
@@ -58,7 +91,11 @@ func find(v reflect.Value, path string, seen map[uintptr]bool) (string, fapi.Sig
 			if !field.IsExported() {
 				continue
 			}
-			if p, alg, ok := find(v.Field(i), join(path, field.Name), seen); ok {
+			fieldPath := join(path, field.Name)
+			if slices.Contains(w.allowed, fieldPath) {
+				continue
+			}
+			if p, alg, ok := w.find(v.Field(i), fieldPath); ok {
 				return p, alg, true
 			}
 		}
@@ -67,7 +104,7 @@ func find(v reflect.Value, path string, seen map[uintptr]bool) (string, fapi.Sig
 			return "", 0, false
 		}
 		for i := range v.Len() {
-			if p, alg, ok := find(v.Index(i), fmt.Sprintf("%s[%d]", path, i), seen); ok {
+			if p, alg, ok := w.find(v.Index(i), fmt.Sprintf("%s[%d]", path, i)); ok {
 				return p, alg, true
 			}
 		}
@@ -103,4 +140,10 @@ func join(path, name string) string {
 // config's ExtensionAlgorithms off. role prefixes it ("server: config").
 func Refused(role, path string, alg fapi.SignatureAlgorithm) error {
 	return fmt.Errorf("%s: %s is %v, which FAPI 2.0 Security Profile §5.4.1 doesn't list: set ExtensionAlgorithms to allow it", role, path, alg)
+}
+
+// InboundOnlyRefused is the error a role's New returns for alg, an
+// InboundOnly algorithm, at path. role prefixes it ("server: config").
+func InboundOnlyRefused(role, path string, alg fapi.SignatureAlgorithm) error {
+	return fmt.Errorf("%s: %s is %v, which this module accepts for client assertions and request objects only", role, path, alg)
 }

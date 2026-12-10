@@ -98,7 +98,9 @@ const (
 // ARCHITECTURE.md design rule 2.
 type Algorithms struct {
 	// ClientAuthentication is the algorithm this client signs its
-	// private_key_jwt client assertions with.
+	// private_key_jwt client assertions with. It and RequestObject are
+	// the only fields that may name fapi.MLDSA65 (with
+	// ExtensionAlgorithms): New refuses it anywhere else.
 	ClientAuthentication fapi.SignatureAlgorithm
 
 	// RequestObject is the algorithm this client signs pushed

@@ -6,6 +6,7 @@ import (
 	"crypto/ecdsa"
 	"crypto/ed25519"
 	"crypto/elliptic"
+	"crypto/mldsa"
 	"crypto/rand"
 	"crypto/rsa"
 	"go/ast"
@@ -80,6 +81,8 @@ var keyHolders = map[string]keyHolder{
 		build: func(t *testing.T) (any, []string) { return signerKeyManager(t, fapi.PS256, rsaKey(t)) }},
 	"keys.NewKeyManagerFromSigners EdDSA": {covers: []string{"keys.signerBackend.signer", "keys.signerKeyManager.backends"},
 		build: func(t *testing.T) (any, []string) { return signerKeyManager(t, fapi.EdDSA, ed25519Key(t)) }},
+	"keys.NewKeyManagerFromSigners ML-DSA-65": {covers: []string{"keys.signerBackend.signer", "keys.signerKeyManager.backends"},
+		build: func(t *testing.T) (any, []string) { return signerKeyManager(t, fapi.MLDSA65, mldsa65Key(t)) }},
 	"keys.NewKeyManagerFromSigners with DeclareCustody": {covers: []string{"keys.custodyKeyManager.signerKeyManager"},
 		build: func(t *testing.T) (any, []string) {
 			key := ecdsaKey(t)
@@ -103,6 +106,11 @@ var keyHolders = map[string]keyHolder{
 		build: func(t *testing.T) (any, []string) {
 			key := ed25519Key(t)
 			return keys.SignerSpec{Purpose: keys.JARMSigning, Algorithm: fapi.EdDSA, Signer: keys.HoldSigner(key)}, keySecrets(key)
+		}},
+	"keys.SignerSpec ML-DSA-65": {covers: []string{"keys.SignerSpec.Signer", "keys.SignerHandle.key", "keys.heldSigner.signer"},
+		build: func(t *testing.T) (any, []string) {
+			key := mldsa65Key(t)
+			return keys.SignerSpec{Purpose: keys.ClientAuthentication, Algorithm: fapi.MLDSA65, Signer: keys.HoldSigner(key)}, keySecrets(key)
 		}},
 	"federation issuers' Dependencies": {
 		covers: []string{
@@ -157,6 +165,10 @@ var keyHolders = map[string]keyHolder{
 	"ephemeral.NewKeyManager EdDSA": {covers: []string{"ephemeral.signingKey.signer", "ephemeral.KeyManager.keys"},
 		build: func(t *testing.T) (any, []string) {
 			return ephemeralKeyManager(t, map[keys.SigningPurpose]fapi.SignatureAlgorithm{keys.JARMSigning: fapi.EdDSA}, nil)
+		}},
+	"ephemeral.NewKeyManager ML-DSA-65": {covers: []string{"ephemeral.signingKey.signer", "ephemeral.KeyManager.keys"},
+		build: func(t *testing.T) (any, []string) {
+			return ephemeralKeyManager(t, map[keys.SigningPurpose]fapi.SignatureAlgorithm{keys.ClientAuthentication: fapi.MLDSA65}, nil)
 		}},
 	"ephemeral.NewKeyManagerWithDecryption": {covers: []string{"ephemeral.decryptionKeys.keys", "ephemeral.KeyManager.decryption", "ephemeral.KeyManager.keys"},
 		build: func(t *testing.T) (any, []string) {
@@ -645,6 +657,15 @@ func rsaKey(t *testing.T) *rsa.PrivateKey {
 	return must(rsa.GenerateKey(rand.Reader, 2048))(t)
 }
 
+func mldsa65Key(t *testing.T) *mldsa.PrivateKey {
+	t.Helper()
+	key, err := mldsa.GenerateKey(mldsa.MLDSA65())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return key
+}
+
 func ed25519Key(t *testing.T) ed25519.PrivateKey {
 	t.Helper()
 	_, key, err := ed25519.GenerateKey(rand.Reader)
@@ -734,6 +755,8 @@ func keySecrets(key any) []string {
 	case ed25519.PrivateKey:
 		return []string{string(k.Seed())}
 	case *ecdh.PrivateKey:
+		return []string{string(k.Bytes())}
+	case *mldsa.PrivateKey:
 		return []string{string(k.Bytes())}
 	}
 	panic("keySecrets: unexpected key type " + reflect.TypeOf(key).String())

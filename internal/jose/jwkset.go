@@ -261,7 +261,9 @@ func decodeX5C(x5c []string) [][]byte {
 // "alg" reads as EdDSA, the name RFC 8037 gave it; KeyServes is what
 // lets it serve an Ed25519 (RFC 9864) token as well. A P-384 or P-521
 // key reads as ES384 or ES512, which makes it only a candidate: no
-// verifier tries it unless its own allow-list admits that algorithm.
+// verifier tries it unless its own allow-list admits that algorithm. An
+// AKP key (ML-DSA) without an "alg" is skipped: RFC 9964 §3 requires
+// one, since the key type alone names no algorithm.
 func algorithmForJWKSetHint(h jwkSetAlgHint) (fapi.SignatureAlgorithm, bool) {
 	if h.Alg != "" {
 		alg, err := fapi.ParseSignatureAlgorithm(h.Alg)

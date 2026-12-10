@@ -7857,8 +7857,8 @@
   {
     "id": "extalg-reports-extensions",
     "file": "internal/extalg/extalg.go",
-    "old": "if alg.IsValid() && !alg.InFAPIProfile() {",
-    "new": "if false {",
+    "old": "return !alg.InFAPIProfile() }",
+    "new": "return false }",
     "module": "root",
     "packages": [
       "./internal/extalg",
@@ -7886,7 +7886,7 @@
   {
     "id": "extalg-follows-own-pointers",
     "file": "internal/extalg/extalg.go",
-    "old": "if v.IsNil() || !ownType(v.Type().Elem()) || seen[v.Pointer()] {",
+    "old": "if v.IsNil() || !ownType(v.Type().Elem()) || w.seen[v.Pointer()] {",
     "new": "if true {",
     "module": "root",
     "packages": [
@@ -8446,5 +8446,269 @@
     ],
     "run": "^TestNewPassesAutomaticRegistrationSigningSets$",
     "why": "automatic registration chooses a JARM algorithm from the server's set under message signing"
+  },
+  {
+    "id": "jose-mldsa-sign-length",
+    "file": "internal/jose/mldsa.go",
+    "old": "\tif len(sig) != p.SignatureSize() {\n\t\treturn nil, fmt.Errorf(\"jose: %s signer returned",
+    "new": "\tif false {\n\t\treturn nil, fmt.Errorf(\"jose: %s signer returned",
+    "module": "root",
+    "packages": [
+      "./internal/jose"
+    ],
+    "run": "^TestSignMLDSA65RefusesTheWrongKey$",
+    "why": "a signature of the wrong length from the embedder's ML-DSA signer is refused, not issued"
+  },
+  {
+    "id": "jose-mldsa-empty-context",
+    "file": "internal/jose/mldsa.go",
+    "old": "sig, err := signer.Sign(rand.Reader, message, crypto.Hash(0))",
+    "new": "sig, err := signer.Sign(rand.Reader, message, &mldsa.Options{Context: \"jose\"})",
+    "module": "root",
+    "packages": [
+      "./internal/jose"
+    ],
+    "run": "^TestMLDSA65Interoperates$",
+    "why": "ML-DSA signs the JWS Signing Input with an empty context string (RFC 9964 §5)"
+  },
+  {
+    "id": "jose-mldsa-verify",
+    "file": "internal/jose/mldsa.go",
+    "old": "if err := mldsa.Verify(pub, message, sig, nil); err != nil {",
+    "new": "if err := mldsa.Verify(pub, message, sig, nil); err != nil && false {",
+    "module": "root",
+    "packages": [
+      "./internal/jose"
+    ],
+    "run": "^TestSignVerifyMLDSA65$",
+    "why": "an ML-DSA-65 signature is checked before a token is accepted"
+  },
+  {
+    "id": "jose-akp-alg-required",
+    "file": "internal/jose/jwk.go",
+    "old": "if raw.Alg != alg.String() {",
+    "new": "if false {",
+    "module": "root",
+    "packages": [
+      "./internal/jose"
+    ],
+    "run": "^TestMLDSA65JWK$",
+    "why": "an AKP JWK must name the algorithm it is used for (RFC 9964 §3, §7.4)"
+  },
+  {
+    "id": "jose-akp-priv-refused",
+    "file": "internal/jose/jwk.go",
+    "old": "raw.Dp != nil || raw.Dq != nil || raw.Qi != nil || raw.Priv != nil {",
+    "new": "raw.Dp != nil || raw.Dq != nil || raw.Qi != nil {",
+    "module": "root",
+    "packages": [
+      "./internal/jose"
+    ],
+    "run": "^TestMLDSA65JWK$",
+    "why": "an AKP JWK carrying its private seed (\"priv\") is refused as private key material"
+  },
+  {
+    "id": "jose-akp-thumbprint-members",
+    "file": "internal/jose/jwk.go",
+    "old": "canonical = fmt.Sprintf(`{\"alg\":%q,\"kty\":\"AKP\",\"pub\":%q}`",
+    "new": "canonical = fmt.Sprintf(`{\"kty\":\"AKP\",\"alg\":%q,\"pub\":%q}`",
+    "module": "root",
+    "packages": [
+      "./internal/jose"
+    ],
+    "run": "^TestMLDSA65JWK$",
+    "why": "an AKP key's thumbprint covers alg, kty and pub in lexicographic order (RFC 9964 §6, RFC 7638)"
+  },
+  {
+    "id": "jose-akp-marshal-alg",
+    "file": "internal/jose/jwk.go",
+    "old": "Use: use, Alg: pub.Parameters().String(), Kid: k.kid,",
+    "new": "Use: use, Kid: k.kid,",
+    "module": "root",
+    "packages": [
+      "./internal/jose"
+    ],
+    "run": "^TestMLDSA65JWK$",
+    "why": "a marshalled AKP JWK names its algorithm, which RFC 9964 §3 requires"
+  },
+  {
+    "id": "jose-mldsa-key-parameters",
+    "file": "internal/jose/jwk.go",
+    "old": "\t\tif key.Parameters() != p {\n\t\t\treturn fmt.Errorf(\"jose: %v requires an %s key, got %s\", alg, p, key.Parameters())",
+    "new": "\t\tif false {\n\t\t\treturn fmt.Errorf(\"jose: %v requires an %s key, got %s\", alg, p, key.Parameters())",
+    "module": "root",
+    "packages": [
+      "./internal/jose"
+    ],
+    "run": "^TestMLDSA65JWK$",
+    "why": "an ML-DSA key of another parameter set is refused for ML-DSA-65"
+  },
+  {
+    "id": "keys-mldsa-parameters",
+    "file": "keys/signer_keymanager.go",
+    "old": "if pub.Parameters() != mldsa.MLDSA65() {",
+    "new": "if false {",
+    "module": "root",
+    "packages": [
+      "./keys"
+    ],
+    "run": "^TestKeyManagersMLDSA65$",
+    "why": "NewKeyManagerFromSigners refuses an ML-DSA-44 key for ML-DSA-65"
+  },
+  {
+    "id": "keys-mldsa-signs-the-input",
+    "file": "keys/signer_keymanager.go",
+    "old": "// req.SigningInput (RFC 9964 §5).\n\t\tsig, err := backend.signer.Sign(rand.Reader, req.SigningInput, crypto.Hash(0))",
+    "new": "// req.SigningInput (RFC 9964 §5).\n\t\tsig, err := backend.signer.Sign(rand.Reader, req.Digest, crypto.Hash(0))",
+    "module": "root",
+    "packages": [
+      "./keys"
+    ],
+    "run": "^TestKeyManagersMLDSA65$",
+    "why": "an ML-DSA-65 key manager signs the signing input itself, not a digest"
+  },
+  {
+    "id": "keys-mldsa-signing-request",
+    "file": "keys/signing.go",
+    "old": "case fapi.EdDSA, fapi.Ed25519, fapi.MLDSA65:",
+    "new": "case fapi.EdDSA, fapi.Ed25519:",
+    "module": "root",
+    "packages": [
+      "./keys"
+    ],
+    "run": "^TestKeyManagersMLDSA65$",
+    "why": "a SigningRequest for ML-DSA-65 carries the signing input, not a digest"
+  },
+  {
+    "id": "ephemeral-mldsa-empty-context",
+    "file": "keys/ephemeral/keymanager.go",
+    "old": "sig, err := key.Sign(rand.Reader, req.SigningInput, nil)",
+    "new": "sig, err := key.Sign(rand.Reader, req.SigningInput, &mldsa.Options{Context: \"jose\"})",
+    "module": "root",
+    "packages": [
+      "./keys"
+    ],
+    "run": "^TestKeyManagersMLDSA65$",
+    "why": "keys/ephemeral signs ML-DSA-65 with an empty context (RFC 9964 §5)"
+  },
+  {
+    "id": "extalg-inbound-only",
+    "file": "internal/extalg/extalg.go",
+    "old": "return alg == fapi.MLDSA65",
+    "new": "return false",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestNewAcceptsMLDSA65ForClientSignaturesOnly$",
+    "why": "ML-DSA-65 is accepted for client assertions and request objects only"
+  },
+  {
+    "id": "extalg-inbound-allowed-fields",
+    "file": "internal/extalg/extalg.go",
+    "old": "if slices.Contains(w.allowed, fieldPath) {",
+    "new": "if slices.Contains(w.allowed, \"\") {",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestNewAcceptsMLDSA65ForClientSignaturesOnly$",
+    "why": "ML-DSA-65 is accepted in the fields a role allows it in"
+  },
+  {
+    "id": "srv-inbound-only-check",
+    "file": "server/server.go",
+    "old": "if err := checkInboundOnlyAlgorithms(cfg, deps); err != nil {",
+    "new": "if err := checkInboundOnlyAlgorithms(cfg, deps); err != nil && false {",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestNewAcceptsMLDSA65ForClientSignaturesOnly$",
+    "why": "server.New refuses ML-DSA-65 outside client assertions and request objects"
+  },
+  {
+    "id": "srv-inbound-only-fields",
+    "file": "server/extension_algorithms.go",
+    "old": "var inboundAlgorithmFields = []string{\"Algorithms.ClientAssertion\", \"Algorithms.RequestObject\"}",
+    "new": "var inboundAlgorithmFields = []string{\"Algorithms.ClientAssertion\"}",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestNewAcceptsMLDSA65ForClientSignaturesOnly$",
+    "why": "the server accepts ML-DSA-65 for request objects as well as client assertions"
+  },
+  {
+    "id": "srv-inbound-only-access-tokens",
+    "file": "server/extension_algorithms.go",
+    "old": "extalg.FindInboundOnly(deps.AccessTokens); found {",
+    "new": "extalg.FindInboundOnly(nil); found {",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestNewAcceptsMLDSA65ForClientSignaturesOnly$",
+    "why": "server.New refuses a JWTAccessTokens signing with ML-DSA-65"
+  },
+  {
+    "id": "client-inbound-only-fields",
+    "file": "client/client.go",
+    "old": "extalg.FindInboundOnly(cfg, \"Algorithms.ClientAuthentication\", \"Algorithms.RequestObject\")",
+    "new": "extalg.FindInboundOnly(cfg, \"Algorithms\")",
+    "module": "root",
+    "packages": [
+      "./client"
+    ],
+    "run": "^TestNewAcceptsMLDSA65ForItsOwnSignaturesOnly$",
+    "why": "client.New refuses ML-DSA-65 for anything but its assertions and request objects"
+  },
+  {
+    "id": "rs-inbound-only-config",
+    "file": "resource/verifier.go",
+    "old": "extalg.FindInboundOnly(cfg); found {",
+    "new": "extalg.FindInboundOnly(nil); found {",
+    "module": "root",
+    "packages": [
+      "./resource"
+    ],
+    "run": "^TestNewVerifierRefusesMLDSA65$",
+    "why": "NewVerifier refuses ML-DSA-65 among the DPoP proof algorithms"
+  },
+  {
+    "id": "rs-inbound-only-access-tokens",
+    "file": "resource/verifier.go",
+    "old": "extalg.FindInboundOnly(deps.AccessTokens); found {",
+    "new": "extalg.FindInboundOnly(nil); found {",
+    "module": "root",
+    "packages": [
+      "./resource"
+    ],
+    "run": "^TestNewVerifierRefusesMLDSA65$",
+    "why": "NewVerifier refuses ML-DSA-65 as an access token algorithm"
+  },
+  {
+    "id": "fed-inbound-only-resolver",
+    "file": "federation/resolver.go",
+    "old": "extalg.FindInboundOnly(cfg); found {",
+    "new": "extalg.FindInboundOnly(nil); found {",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^TestFederationRefusesMLDSA65OutsideClientSignatures$",
+    "why": "NewResolver refuses ML-DSA-65 for federation statements"
+  },
+  {
+    "id": "fed-inbound-only-automatic-registration",
+    "file": "federation/automatic_registration.go",
+    "old": "extalg.FindInboundOnly(cfg, \"ClientAssertionAlgorithms\", \"RequestObjectAlgorithms\"); found {",
+    "new": "extalg.FindInboundOnly(nil); found {",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^TestFederationRefusesMLDSA65OutsideClientSignatures$",
+    "why": "NewAutomaticClientRepository refuses ML-DSA-65 for anything the server signs"
   }
 ]

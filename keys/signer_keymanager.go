@@ -6,6 +6,7 @@ import (
 	"crypto/ecdsa"
 	"crypto/ed25519"
 	"crypto/elliptic"
+	"crypto/mldsa"
 	"crypto/rand"
 	"crypto/rsa"
 	"fmt"
@@ -125,8 +126,8 @@ func (m *signerKeyManager) backend(purpose SigningPurpose, algorithm fapi.Signat
 // abstraction, and it's what most HSM/KMS Go client wrappers already
 // implement (PKCS#11 wrappers, cloud KMS wrapper libraries) — so this
 // constructor gets both a static in-memory key (an *ecdsa.PrivateKey,
-// *rsa.PrivateKey, or ed25519.PrivateKey all implement crypto.Signer
-// directly) and an arbitrary KMS/HSM-backed signer working as a
+// *rsa.PrivateKey, ed25519.PrivateKey or *mldsa.PrivateKey all implement
+// crypto.Signer directly) and an arbitrary KMS/HSM-backed signer working as a
 // KeyManager, with no FAPIgo-specific glue code in either case.
 //
 // Every algorithm this module supports maps onto crypto.Signer.Sign
@@ -134,7 +135,8 @@ func (m *signerKeyManager) backend(purpose SigningPurpose, algorithm fapi.Signat
 // format Signature.Value requires — *rsa.PrivateKey.Sign with the PSS
 // options this function supplies already performs RSA-PSS, and
 // ed25519.PrivateKey.Sign with crypto.Hash(0) already signs the raw
-// message pure EdDSA requires. A third-party crypto.Signer is expected
+// message pure EdDSA requires, as *mldsa.PrivateKey.Sign does for pure
+// ML-DSA. A third-party crypto.Signer is expected
 // to honor that same Go convention; one that doesn't (e.g. a backend
 // that returns raw R||S instead of ASN.1 DER for ECDSA) needs to be
 // fixed in that wrapper, not worked around here.
@@ -286,6 +288,14 @@ func validatePublicKeyForAlgorithm(public crypto.PublicKey, algorithm fapi.Signa
 		if _, ok := public.(ed25519.PublicKey); !ok {
 			return fmt.Errorf("%v requires an ed25519.PublicKey, got %T", algorithm, public)
 		}
+	case fapi.MLDSA65:
+		pub, ok := public.(*mldsa.PublicKey)
+		if !ok {
+			return fmt.Errorf("%v requires an *mldsa.PublicKey, got %T", algorithm, public)
+		}
+		if pub.Parameters() != mldsa.MLDSA65() {
+			return fmt.Errorf("%v requires an ML-DSA-65 key, got %s", algorithm, pub.Parameters())
+		}
 	default:
 		return fmt.Errorf("unsupported signature algorithm %v", algorithm)
 	}
@@ -321,6 +331,16 @@ func (m *signerKeyManager) Sign(_ context.Context, req SigningRequest) (Signatur
 		// Ed25519ph — the message is req.SigningInput, unhashed, per
 		// SigningRequest's own doc comment. Ed25519 (RFC 9864) is the
 		// same algorithm under its fully-specified name.
+		sig, err := backend.signer.Sign(rand.Reader, req.SigningInput, crypto.Hash(0))
+		if err != nil {
+			return Signature{}, fmt.Errorf("keys: %v sign: %w", req.Algorithm, err)
+		}
+		return Signature{KeyID: backend.kid, Value: sig}, nil
+
+	case fapi.MLDSA65:
+		// crypto.Hash(0) has an *mldsa.PrivateKey sign the message
+		// itself with an empty context: pure ML-DSA over
+		// req.SigningInput (RFC 9964 §5).
 		sig, err := backend.signer.Sign(rand.Reader, req.SigningInput, crypto.Hash(0))
 		if err != nil {
 			return Signature{}, fmt.Errorf("keys: %v sign: %w", req.Algorithm, err)

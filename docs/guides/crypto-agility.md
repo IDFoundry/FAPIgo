@@ -206,6 +206,68 @@ allow-list names the algorithm. Verification is slower than ES256's: about 1 ms 
 and 3 ms for ES512, against 0.1 ms. So list them where a client needs them, rather than in
 the DPoP or federation allow-lists, which are checked far more often.
 
+## Post-quantum client signatures: ML-DSA-65
+
+ML-DSA-65 (FIPS 204, with JOSE's RFC 9964) is a post-quantum signature. FAPIgo accepts it,
+behind `ExtensionAlgorithms`, where a client signs and the server verifies: client
+assertions and request objects. The server lists it in those two sets, and the client
+record names it as for any other algorithm:
+
+```go
+serverCfg.ExtensionAlgorithms = true
+serverCfg.Algorithms.ClientAssertion = server.AlgorithmSet{fapi.ES256, fapi.MLDSA65}
+serverCfg.Algorithms.RequestObject = server.AlgorithmSet{fapi.ES256, fapi.MLDSA65}
+
+storage.RegisteredClientConfig{
+	// ...
+	ClientAssertionAlgorithm: fapi.MLDSA65,
+	RequestObjectAlgorithm:   fapi.MLDSA65,
+}
+```
+
+A relying party built with FAPIgo signs with an `*mldsa.PrivateKey` from `crypto/mldsa`,
+which `keys.NewKeyManagerFromSigners` holds like any other `crypto.Signer` (`keys/ephemeral`
+generates one for development):
+
+```go
+key, err := mldsa.GenerateKey(mldsa.MLDSA65())
+// ...
+manager, err := keys.NewKeyManagerFromSigners([]keys.SignerSpec{
+	{Purpose: keys.ClientAuthentication, Algorithm: fapi.MLDSA65, Signer: keys.HoldSigner(key)},
+	{Purpose: keys.RequestObjectSigning, Algorithm: fapi.MLDSA65, Signer: keys.HoldSigner(key)},
+	{Purpose: keys.DPoPProofSigning, Algorithm: fapi.ES256, Signer: keys.HoldSigner(dpopKey)},
+})
+clientCfg.ExtensionAlgorithms = true
+clientCfg.Algorithms.ClientAuthentication = fapi.MLDSA65
+clientCfg.Algorithms.RequestObject = fapi.MLDSA65
+```
+
+The public key goes in the client's JWK Set as an AKP key, which must name its algorithm:
+`{"kty":"AKP","alg":"ML-DSA-65","pub":"..."}`. An AKP key without `alg` is skipped. Its
+`pub` is 1,952 bytes, so each such key adds about 2.7 KB to the JWK Set. If you fetch client
+JWK Sets, check the response size limit of your `fapihttp` client. A signature is 3,309
+bytes, and verifying one takes about 0.3 ms, faster than ES384. Measured against the server's
+limits:
+
+| What | Size with ML-DSA-65 | Limit |
+|---|---|---|
+| Client assertion | 4.8 KB | 16 KiB for each signed token |
+| Request object, with a 1 KB `authorization_details` | 6.5 KB | 16 KiB |
+| PAR body carrying both | 11.4 KB | 1 MiB |
+
+Everything else stays on FAPI 2.0's algorithms. `New` refuses ML-DSA-65 in any other field
+of any role's config, naming the field, whether or not `ExtensionAlgorithms` is set. That
+covers ID tokens, JARM and UserInfo responses, DPoP proofs, access tokens, CIBA requests,
+attestations and federation statements. ML-DSA ID tokens wait until relying parties accept
+an AKP key in an authorization server's JWK Set. DPoP proofs wait until header sizes through
+common proxies have been measured, since a proof would carry both the 1,952-byte key and the
+signature.
+
+`crypto/mldsa` is unavailable in a build that selects version v1.0.0 of the FIPS 140-3 Go
+Cryptographic Module (`GOFIPS140=v1.0.0`), which predates ML-DSA. A server accepting
+ML-DSA-65 signs and verifies once when `New` runs, so such a build fails at startup, naming
+the algorithm, rather than at the first client assertion.
+
 ## Federated relying parties
 
 A relying party registered automatically through OpenID Federation has no record for you
@@ -298,3 +360,7 @@ The recipes and the failure table run as tests:
 - **Beyond FAPI 2.0:** `fapitest/extension_algorithms_test.go` (a full flow under ES384 and
   under ES512), and `extension_algorithms_test.go` in `server`, `client`, `resource`,
   `federation`, `keys` and `internal/jose`.
+- **ML-DSA-65:** `fapitest/extension_algorithms_test.go` (a full flow with ML-DSA-65 client
+  assertions and request objects), `internal/jose/mldsa_test.go`, `federation/mldsa_test.go`,
+  the ML-DSA-65 tests in `extension_algorithms_test.go` in `server`, `client`, `resource` and
+  `keys`, and `server/mldsa_sizes_internal_test.go` for the sizes above.

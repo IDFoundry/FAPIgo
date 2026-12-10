@@ -1,0 +1,426 @@
+// Package agility walks one authorization server and three relying
+// parties through moving ID tokens and client assertions from ES256 to
+// ES384: the six-step migration in FAPIgo's crypto-agility guide
+// (docs/guides/crypto-agility.md). The standard relying party stays on
+// ES256, the migrating one moves, and the enforced one is held to ES384
+// throughout. At each step the walk-through changes the server's
+// configuration, its client records and the relying parties' own
+// configuration, then signs each relying party in for real, over HTTP,
+// and reports what each one got. It also shows the refusals that keep a
+// migration safe: a client naming no algorithm, a key gone missing, an
+// ID token or client assertion outside what was agreed, and an
+// algorithm retired too early.
+package agility
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"strings"
+
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/client"
+	"go.idfoundry.dev/fapigo/keys"
+	"go.idfoundry.dev/fapigo/server"
+)
+
+// The three relying parties.
+const (
+	standardRP  = "standard"
+	migratingRP = "migrating"
+	enforcedRP  = "enforced"
+)
+
+// Outcome is one sign-in: the relying party, its setup, and what the
+// server signed its ID token with (algorithm and key) and what it
+// authenticated with, or Err, the refusal.
+type Outcome struct {
+	RP    string
+	Setup setup
+
+	IDToken      fapi.SignatureAlgorithm
+	IDTokenKeyID string
+	Assertion    fapi.SignatureAlgorithm
+	Err          error
+}
+
+// Step is one step of the migration: what changed, the server's ID token
+// and client assertion algorithms, notes on what the operator checks,
+// and the sign-ins. Variations are sign-ins under deliberate deviations
+// from the step, each described by what was changed for it.
+type Step struct {
+	Number          int
+	Name, Summary   string
+	IDToken         []fapi.SignatureAlgorithm
+	ClientAssertion []fapi.SignatureAlgorithm
+	Notes           []string
+	Outcomes        []Outcome
+	Variations      []Variation
+}
+
+// Variation is a sign-in under a deliberate deviation from its step,
+// described by What, and how it ended.
+type Variation struct {
+	What    string
+	Outcome Outcome
+}
+
+// walk is the state the walk-through carries from step to step.
+type walk struct {
+	ctx    context.Context
+	as     *authServer
+	rps    []*rp
+	setups map[string]setup
+}
+
+var (
+	onlyES256 = []fapi.SignatureAlgorithm{fapi.ES256}
+	both      = []fapi.SignatureAlgorithm{fapi.ES256, fapi.ES384}
+	onlyES384 = []fapi.SignatureAlgorithm{fapi.ES384}
+)
+
+// Run performs the walk-through and returns its steps.
+func Run(ctx context.Context) ([]Step, error) {
+	var rps []*rp
+	material := map[fapi.ClientID]keys.ClientKeyMaterial{}
+	for _, name := range []string{standardRP, migratingRP, enforcedRP} {
+		p, err := newRP(name)
+		if err != nil {
+			return nil, err
+		}
+		rps = append(rps, p)
+		material[p.id] = keys.ClientKeyMaterial{VerificationKeys: p.assertionKeys}
+	}
+	clientKeys, err := keys.NewStaticClientKeys(material)
+	if err != nil {
+		return nil, err
+	}
+	as, err := newAuthServer(clientKeys)
+	if err != nil {
+		return nil, err
+	}
+	defer as.Close()
+
+	w := &walk{ctx: ctx, as: as, rps: rps, setups: map[string]setup{
+		standardRP: onES256(), migratingRP: onES256(), enforcedRP: onES384(),
+	}}
+	var steps []Step
+	for _, step := range []func() (Step, error){w.pin, w.prepare, w.transition, w.enforce, w.narrow, w.retire} {
+		s, err := step()
+		if err != nil {
+			return steps, fmt.Errorf("step %d: %w", len(steps)+1, err)
+		}
+		steps = append(steps, s)
+	}
+	return steps, nil
+}
+
+// apply writes every relying party's record for its current setup, then
+// builds and serves the server with idToken and clientAssertion, holding
+// a key for each ID token algorithm.
+func (w *walk) apply(idToken, clientAssertion []fapi.SignatureAlgorithm) error {
+	for _, p := range w.rps {
+		record, err := p.record(w.setups[p.name])
+		if err != nil {
+			return err
+		}
+		w.as.records.set(record)
+	}
+	if err := w.as.keys.hold(idToken...); err != nil {
+		return err
+	}
+	return w.as.serve(w.as.config(idToken, clientAssertion))
+}
+
+// signInAll signs each relying party in under its current setup.
+func (w *walk) signInAll() ([]Outcome, error) {
+	var out []Outcome
+	for _, p := range w.rps {
+		o, err := p.signIn(w.ctx, w.as, w.setups[p.name])
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, o)
+	}
+	return out, nil
+}
+
+// vary signs name in under s, a deviation from its step described by
+// what, and adds the outcome to step's variations.
+func (w *walk) vary(step *Step, what, name string, s setup) error {
+	o, err := w.rp(name).signIn(w.ctx, w.as, s)
+	if err != nil {
+		return err
+	}
+	step.Variations = append(step.Variations, Variation{What: what, Outcome: o})
+	return nil
+}
+
+// rp is the relying party called name.
+func (w *walk) rp(name string) *rp {
+	for _, p := range w.rps {
+		if p.name == name {
+			return p
+		}
+	}
+	panic("no relying party " + name)
+}
+
+// pin is step 1: every client names its ID token algorithm before the
+// server offers a second one. The standard relying party's record named
+// none, which a single-algorithm server reads as its one algorithm; the
+// operator's check against the next step's configuration finds it. The
+// enforced relying party is refused: the server offers no ES384 yet.
+func (w *walk) pin() (Step, error) {
+	step := Step{Number: 1, Name: "Pin", IDToken: onlyES256, ClientAssertion: onlyES256,
+		Summary: "Every client gets an explicit algorithm before the server offers a second one. Nothing visible changes."}
+
+	// The check: CheckClientRegistration under the Prepare step's
+	// configuration, against the standard relying party's record as it
+	// was, naming no ID token algorithm.
+	unpinned := w.setups[standardRP]
+	unpinned.RecordIDToken = 0
+	record, err := w.rp(standardRP).record(unpinned)
+	if err != nil {
+		return step, err
+	}
+	if err := w.as.keys.hold(both...); err != nil {
+		return step, err
+	}
+	next, err := w.as.build(w.as.config(both, both))
+	if err != nil {
+		return step, err
+	}
+	if err := next.CheckClientRegistration(record); err != nil {
+		step.Notes = append(step.Notes, "Before pinning, CheckClientRegistration under the Prepare step's configuration reports: "+err.Error())
+	}
+
+	if err := w.apply(onlyES256, onlyES256); err != nil {
+		return step, err
+	}
+	step.Outcomes, err = w.signInAll()
+	return step, err
+}
+
+// prepare is step 2: the server adds a P-384 key and offers ES384, with
+// ExtensionAlgorithms on, but no client is moved yet.
+func (w *walk) prepare() (Step, error) {
+	step := Step{Number: 2, Name: "Prepare", IDToken: both, ClientAssertion: both,
+		Summary: "A P-384 key is added. The JWKS and discovery now list ES384, but no client that names ES256 uses it."}
+	if err := w.apply(both, both); err != nil {
+		return step, err
+	}
+	srv := w.as.current()
+	set, err := srv.PublicJWKS(w.ctx)
+	if err != nil {
+		return step, err
+	}
+	var kids []string
+	for _, k := range set.Keys {
+		kids = append(kids, k.KeyID())
+	}
+	step.Notes = append(step.Notes,
+		fmt.Sprintf("The JWKS publishes %s.", strings.Join(kids, ", ")),
+		fmt.Sprintf("Discovery lists id_token_signing_alg_values_supported %v.", srv.Metadata(w.ctx).IDTokenSigningAlgValuesSupported))
+	step.Outcomes, err = w.signInAll()
+	return step, err
+}
+
+// transition is step 3: the migrating relying party accepts either
+// algorithm, and its record allows either for its client assertions,
+// while both stay ES256.
+func (w *walk) transition() (Step, error) {
+	step := Step{Number: 3, Name: "Transition", IDToken: both, ClientAssertion: both,
+		Summary: "The migrating relying party accepts either algorithm. Audit events still show ES256."}
+	s := w.setups[migratingRP]
+	s.Accepts = both
+	s.RecordAssertions = both
+	w.setups[migratingRP] = s
+	if err := w.apply(both, both); err != nil {
+		return step, err
+	}
+	var err error
+	step.Outcomes, err = w.signInAll()
+	return step, err
+}
+
+// enforce is step 4: the server signs the migrating relying party's ID
+// tokens with ES384, and it signs its client assertions with ES384.
+// With the P-384 key withdrawn, issuance fails rather than falling back
+// to ES256, while the standard relying party carries on.
+func (w *walk) enforce() (Step, error) {
+	step := Step{Number: 4, Name: "Enforce", IDToken: both, ClientAssertion: both,
+		Summary: "The server signs the migrating relying party's ID tokens with ES384. A missing P-384 key now fails issuance rather than falling back."}
+	s := w.setups[migratingRP]
+	s.RecordIDToken, s.Expects, s.SignsWith = fapi.ES384, fapi.ES384, fapi.ES384
+	w.setups[migratingRP] = s
+	if err := w.apply(both, both); err != nil {
+		return step, err
+	}
+	var err error
+	if step.Outcomes, err = w.signInAll(); err != nil {
+		return step, err
+	}
+
+	w.as.keys.withdraw(true)
+	defer w.as.keys.withdraw(false)
+	for _, name := range []string{migratingRP, standardRP} {
+		if err := w.vary(&step, "with the P-384 key withdrawn", name, w.setups[name]); err != nil {
+			return step, err
+		}
+	}
+	return step, nil
+}
+
+// narrow is step 5: the migrating relying party accepts ES384 only, and
+// its record allows ES384 only for client assertions. An ES256 ID token
+// is then refused, even one the server signed: rolling back the record
+// alone, without the relying party, shows it. So is an ES256 client
+// assertion.
+func (w *walk) narrow() (Step, error) {
+	step := Step{Number: 5, Name: "Narrow", IDToken: both, ClientAssertion: both,
+		Summary: "The migrating relying party refuses an ES256 ID token, even one validly signed by the server."}
+	s := w.setups[migratingRP]
+	s.Accepts = onlyES384
+	s.RecordAssertions = onlyES384
+	w.setups[migratingRP] = s
+	if err := w.apply(both, both); err != nil {
+		return step, err
+	}
+	var err error
+	if step.Outcomes, err = w.signInAll(); err != nil {
+		return step, err
+	}
+
+	// The server's record goes back to ES256 ID tokens; the relying
+	// party's own setup, accepting ES384 only, doesn't.
+	rolledBack := s
+	rolledBack.RecordIDToken = fapi.ES256
+	record, err := w.rp(migratingRP).record(rolledBack)
+	if err != nil {
+		return step, err
+	}
+	w.as.records.set(record)
+	if err := w.vary(&step, "with the server's record rolled back to ES256 ID tokens, but not the relying party", migratingRP, rolledBack); err != nil {
+		return step, err
+	}
+
+	// The record as the step left it, and the relying party signing
+	// its client assertion with ES256 again.
+	if err := w.apply(both, both); err != nil {
+		return step, err
+	}
+	es256Assertion := s
+	es256Assertion.SignsWith = fapi.ES256
+	if err := w.vary(&step, "with the relying party signing its client assertion with ES256 again", migratingRP, es256Assertion); err != nil {
+		return step, err
+	}
+	return step, nil
+}
+
+// retire is step 6: the server drops ES256 from its ID token algorithms
+// once no client names it. The standard relying party still does, so
+// CheckClientRegistration reports it, and retiring anyway leaves it
+// unable to sign in while the others carry on.
+func (w *walk) retire() (Step, error) {
+	step := Step{Number: 6, Name: "Retire", IDToken: onlyES384, ClientAssertion: both,
+		Summary: "ES256 leaves the server's ID token algorithms only once no client names it. One still does, so retiring now strands it: move it first."}
+	if err := w.as.keys.hold(onlyES384...); err != nil {
+		return step, err
+	}
+	next, err := w.as.build(w.as.config(onlyES384, both))
+	if err != nil {
+		return step, err
+	}
+	for _, p := range w.rps {
+		if err := next.CheckClientRegistration(w.as.records.get(p.id)); err != nil {
+			step.Notes = append(step.Notes, "CheckClientRegistration under the Retire configuration reports: "+err.Error())
+		}
+	}
+	if err := w.apply(onlyES384, both); err != nil {
+		return step, err
+	}
+	step.Outcomes, err = w.signInAll()
+	return step, err
+}
+
+// Print writes steps as the walk-through's report, returning the first
+// error writing to out.
+func Print(out io.Writer, steps []Step) error {
+	p := &printer{w: out}
+	for _, s := range steps {
+		p.printf("Step %d: %s\n  %s\n", s.Number, s.Name, s.Summary)
+		p.printf("  Server: ID tokens %v, client assertions %v\n", s.IDToken, s.ClientAssertion)
+		for _, n := range s.Notes {
+			p.printf("  - %s\n", n)
+		}
+		for _, o := range s.Outcomes {
+			p.printf("  %s\n", describe(o))
+		}
+		for i, v := range s.Variations {
+			if i == 0 || s.Variations[i-1].What != v.What {
+				p.printf("  %s:\n", capitalize(v.What))
+			}
+			p.printf("    %s\n", describe(v.Outcome))
+		}
+		p.printf("\n")
+	}
+	return p.err
+}
+
+// printer writes to w until a write fails, keeping that error.
+type printer struct {
+	w   io.Writer
+	err error
+}
+
+func (p *printer) printf(format string, args ...any) {
+	if p.err == nil {
+		_, p.err = fmt.Fprintf(p.w, format, args...)
+	}
+}
+
+// describe is one line about o: the relying party's setup, then what it
+// got.
+func describe(o Outcome) string {
+	s := o.Setup
+	recordID := "none"
+	if s.RecordIDToken != 0 {
+		recordID = s.RecordIDToken.String()
+	}
+	accepts := s.Accepts
+	if len(accepts) == 0 {
+		accepts = []fapi.SignatureAlgorithm{s.Expects}
+	}
+	setupText := fmt.Sprintf("%-9s record: ID tokens %s, assertions %v; accepts %v, signs %v",
+		o.RP, recordID, s.RecordAssertions, accepts, s.SignsWith)
+	if o.Err != nil {
+		return setupText + "\n      refused: " + refusal(o.Err)
+	}
+	return fmt.Sprintf("%s\n      signed in: ID token %v (kid %s), client assertion %v", setupText, o.IDToken, o.IDTokenKeyID, o.Assertion)
+}
+
+// refusal describes err: an error response from the server, or the
+// relying party's own refusal.
+func refusal(err error) string {
+	var cerr *client.Error
+	if errors.As(err, &cerr) {
+		if resp, ok := cerr.ServerResponse(); ok {
+			return fmt.Sprintf("the server answered %s: %s", resp.Code, resp.Description)
+		}
+		return fmt.Sprintf("the relying party refused it (%s): %v", cerr.Code(), err)
+	}
+	var serr *server.Error
+	if errors.As(err, &serr) {
+		return fmt.Sprintf("%s: %v", serr.Code(), err)
+	}
+	return err.Error()
+}
+
+func capitalize(s string) string {
+	if s == "" {
+		return s
+	}
+	return strings.ToUpper(s[:1]) + s[1:]
+}

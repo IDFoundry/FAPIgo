@@ -175,12 +175,14 @@ required, PKCE (S256), DPoP with a server nonce required on every
 request, mTLS (`self_signed_tls_client_auth` and certificate-bound
 tokens) with `mtls_endpoint_aliases` on a second listener that requires
 a client certificate, request objects and JARM, `client_credentials`,
-CIBA poll and ping, resource indicators, and ES256 and PS256 signing,
-both advertised for ID tokens, so `NewFromDiscovery` doesn't pick the
-ID token algorithm on its own: each client registers one
-(`id_token_signed_response_alg`), PS256 for `code-mtls-mtls` and
-`ciba-ping` and ES256 for the others, and the driver is told it, as an
-integrator sets `Algorithms.IDToken` from their registration. It sends
+CIBA poll and ping, resource indicators, and ES256 and PS256 signing.
+ES384 and ES512 are also advertised for ID tokens, beyond FAPI 2.0, so
+`NewFromDiscovery` doesn't pick the ID token algorithm on its own. Each
+client registers one (`id_token_signed_response_alg`), and the driver
+is told it, as an integrator sets `Algorithms.IDToken` from their
+registration: PS256 for `code-mtls-mtls` and `ciba-ping`, ES384 and
+ES512 for legs 7 and 8, and ES256 for the others. For ES384 and ES512
+the driver also sets `ExtensionAlgorithms`, as an integrator must. It sends
 `iss` on every authorization response (RFC 9207) and says so in its
 metadata. It keeps oidc-provider's default for refresh tokens, its
 reading of OIDC Core §11: one only for `offline_access` requested with
@@ -190,7 +192,8 @@ reading of OIDC Core §11: one only for `offline_access` requested with
 ### Legs
 
 The driver runs each leg on its own and prints `PASS`, `FAIL` or `SKIP`
-per leg.
+per leg. Every leg with an ID token also checks that it was signed with
+the client's registered algorithm.
 
 | # | Leg | Client |
 |---|-----|--------|
@@ -200,6 +203,8 @@ per leg.
 | 4 | `client-credentials`: `client_credentials` + `private_key_jwt` + DPoP, with a resource indicator (RFC 8707) the provider issues the `accounts` scope for. No resource is called: oidc-provider serves no protected resource besides UserInfo, which needs an end user. | `fapigo-sp-cc-pkjwt-dpop` |
 | 5 | `ciba-poll`: a signed authentication request (CIBA Core §7.1.1), `private_key_jwt`, certificate-bound tokens (FAPI-CIBA's sender constraint is mTLS) at the aliases; the first poll meets `authorization_pending`, then the request is approved and redeemed; UserInfo over mTLS. | `fapigo-ciba-poll-pkjwt` |
 | 6 | `ciba-ping`: as leg 5 in ping mode, with the driver serving the `client_notification_endpoint` over HTTPS (a certificate from the run's test CA), reading the ping with `client.ParseBackchannelNotification` and checking its bearer token against the session before redeeming the `auth_req_id`. | `fapigo-ciba-ping-pkjwt` |
+| 7 | `code-pkjwt-dpop-es384`: as leg 1, with a client registered for ES384 ID tokens, which the provider signs with a P-384 key, from the code exchange and the refresh. | `fapigo-sp-pkjwt-dpop-es384` |
+| 8 | `code-pkjwt-dpop-es512`: as leg 7, with ES512 and a P-521 key. | `fapigo-sp-pkjwt-dpop-es512` |
 
 The user is a fixture. `server.mjs` serves oidc-provider's interaction
 routes: `GET /interaction/:uid` signs in the one test user
@@ -269,7 +274,7 @@ the workflow, or the packages FAPIgo's client builds from. It is not a required 
 ## Keycloak: FAPIgo's client against a second independent server
 
 The third suite runs FAPIgo's client package, through the same
-[`fapigo-client`](fapigo-client) driver and its six legs, against
+[`fapigo-client`](fapigo-client) driver and its eight legs, against
 [Keycloak](https://github.com/keycloak/keycloak) (Java), run with
 Docker. Only positive flows are run, for the same reason as above.
 
@@ -280,9 +285,10 @@ advertises as `mtls_endpoint_aliases`; its trust store is the test CA,
 for client certificates and for the driver's CIBA notification
 endpoint. [`keycloak/setup.mjs`](keycloak/setup.mjs) configures a realm
 through the admin REST API: a CIBA setup (poll by
-default, `login_hint` as the username), the test user, the six clients,
-and one client policy per kind of client applying Keycloak's own global
-client profiles: `fapi-2-dpop-security-profile` (legs 1 and 4),
+default, `login_hint` as the username), the test user, the eight
+clients, a P-384 and a P-521 realm key, and one client policy per kind
+of client applying Keycloak's own global client profiles:
+`fapi-2-dpop-security-profile` (legs 1, 4, 7 and 8),
 `fapi-2-security-profile` (leg 2), `fapi-2-dpop-message-signing`
 (leg 3), and `fapi-2-security-profile` with `fapi-ciba` (legs 5 and 6).
 Each client is saved once more after the policies are in place, so the
@@ -297,6 +303,8 @@ configuration a FAPI 2.0 deployment of Keycloak gets by default. JARM
 responses are the exception: the profiles don't set their algorithm and
 Keycloak would otherwise use the realm's default RS256, which FAPI 2.0
 doesn't allow, so the Message Signing client registers PS256 for them.
+The clients of legs 7 and 8 register ES384 and ES512 for their ID
+tokens instead, beyond FAPI 2.0, which the profiles' executors accept.
 
 ### Legs
 
@@ -308,6 +316,8 @@ doesn't allow, so the Message Signing client registers PS256 for them.
 | 4 | `client-credentials` | Runs, without a resource indicator: Keycloak doesn't implement RFC 8707, so the leg asks only for the `accounts` scope (the client's one optional scope) and checks that exactly it is granted. |
 | 5 | `ciba-poll` | Runs. A signed authentication request (`fapi-ciba` requires one), `private_key_jwt`, certificate-bound tokens. |
 | 6 | `ciba-ping` | Runs. Keycloak sends the ping to the driver's endpoint as `host.docker.internal`. |
+| 7 | `code-pkjwt-dpop-es384` | Runs. As leg 1, with the client registered for ES384 ID tokens (`id.token.signed.response.alg`), signed with the realm's P-384 key. |
+| 8 | `code-pkjwt-dpop-es512` | Runs. As leg 7, with ES512 and the realm's P-521 key. |
 
 The user signs in through Keycloak's own login page: the driver's
 configuration names the login form's fields (`login_form`), and its user

@@ -25,9 +25,10 @@ const certs = join(workDir, 'certs')
 const clients = JSON.parse(readFileSync(join(workDir, 'op-clients.json'), 'utf8'))
 
 // The provider's own signing keys: ES256 and PS256, the algorithms it
-// advertises for everything it signs. Each client's registration picks
-// one for its ID tokens (id_token_signed_response_alg), as it would at
-// a real provider advertising several.
+// advertises for everything it signs, and ES384 and ES512 for ID tokens
+// only, beyond FAPI 2.0. Each client's registration picks one for its ID
+// tokens (id_token_signed_response_alg), as it would at a real provider
+// advertising several.
 const signingKeys = [
   {
     ...generateKeyPairSync('ec', { namedCurve: 'P-256' }).privateKey.export({ format: 'jwk' }),
@@ -41,9 +42,22 @@ const signingKeys = [
     alg: 'PS256',
     use: 'sig',
   },
+  {
+    ...generateKeyPairSync('ec', { namedCurve: 'P-384' }).privateKey.export({ format: 'jwk' }),
+    kid: 'op-es384',
+    alg: 'ES384',
+    use: 'sig',
+  },
+  {
+    ...generateKeyPairSync('ec', { namedCurve: 'P-521' }).privateKey.export({ format: 'jwk' }),
+    kid: 'op-es512',
+    alg: 'ES512',
+    use: 'sig',
+  },
 ]
 
 const algorithms = ['ES256', 'PS256']
+const idTokenAlgorithms = [...algorithms, 'ES384', 'ES512']
 
 // The certificate the client presented on this connection, if any. Only
 // the mTLS listener requires one.
@@ -85,7 +99,7 @@ const provider = new Provider(urls.op, {
     authorizationSigningAlgValues: algorithms,
     clientAuthSigningAlgValues: algorithms,
     dPoPSigningAlgValues: algorithms,
-    idTokenSigningAlgValues: algorithms,
+    idTokenSigningAlgValues: idTokenAlgorithms,
     requestObjectSigningAlgValues: algorithms,
     userinfoSigningAlgValues: algorithms,
   },

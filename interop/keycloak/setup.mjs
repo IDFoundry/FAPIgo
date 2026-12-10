@@ -14,7 +14,8 @@
 // client under Keycloak's own FAPI 2.0 client profiles, whose executors
 // then check (and, where they auto-configure, adjust) every client. What
 // Keycloak signs is left to those profiles, which choose PS256 with the
-// realm's RSA key, as a FAPI 2.0 deployment of Keycloak would. Every
+// realm's RSA key, as a FAPI 2.0 deployment of Keycloak would, except
+// the ID tokens of two clients, which name ES384 and ES512. Every
 // private_key_jwt client gets a fresh ES256 key pair, generated here:
 // the public half is registered with Keycloak, the private half goes to
 // the driver as a PKCS #8 PEM file. Nothing written here is committed:
@@ -38,6 +39,10 @@ const msPkjwtDpop = 'fapigo-ms-pkjwt-dpop'
 const spCcPkjwtDpop = 'fapigo-sp-cc-pkjwt-dpop'
 const cibaPollPkjwt = 'fapigo-ciba-poll-pkjwt'
 const cibaPingPkjwt = 'fapigo-ciba-ping-pkjwt'
+// Variants of spPkjwtDpop append what differs, as -pairwise does
+// (AGENTS.md): ID tokens signed with ES384 or ES512, beyond FAPI 2.0.
+const spPkjwtDpopES384 = 'fapigo-sp-pkjwt-dpop-es384'
+const spPkjwtDpopES512 = 'fapigo-sp-pkjwt-dpop-es512'
 
 // The redirect URI is never served: the driver stops following
 // redirects when one reaches it and hands its query to the client.
@@ -129,6 +134,10 @@ function signingKey(clientId) {
 const tls = (name) => ({ cert_file: join(certs, `${name}.crt`), key_file: join(certs, `${name}.key`) })
 
 const codeDpopKey = signingKey(spPkjwtDpop)
+const extensionKeys = {
+  [spPkjwtDpopES384]: signingKey(spPkjwtDpopES384),
+  [spPkjwtDpopES512]: signingKey(spPkjwtDpopES512),
+}
 const msKey = signingKey(msPkjwtDpop)
 const ccKey = signingKey(spCcPkjwtDpop)
 const cibaPollKey = signingKey(cibaPollPkjwt)
@@ -195,8 +204,18 @@ const cibaClient = (clientId, key, delivery) => merge(
   },
 )
 
+// ID tokens signed with ES384 or ES512, beyond FAPI 2.0: the client
+// names the algorithm, and the realm has a P-384 and a P-521 key (below).
+// Everything else is spPkjwtDpop's, under the same FAPI 2.0 profile.
+const extensionIDTokenClient = (clientId, alg) => merge(
+  base(clientId, 'fapi2-dpop'), privateKeyJWT(extensionKeys[clientId]), codeFlow, dpopBound,
+  { attributes: { 'id.token.signed.response.alg': alg } },
+)
+
 const clients = [
   merge(base(spPkjwtDpop, 'fapi2-dpop'), privateKeyJWT(codeDpopKey), codeFlow, dpopBound),
+  extensionIDTokenClient(spPkjwtDpopES384, 'ES384'),
+  extensionIDTokenClient(spPkjwtDpopES512, 'ES512'),
   // Keycloak's X.509 client authenticator is RFC 8705 §2.1's PKI method
   // (tls_client_auth): the certificate chains to the run's test CA (the
   // server's trust store) and its subject DN is registered.
@@ -228,6 +247,16 @@ const clients = [
 ]
 
 await Promise.all(clients.map((client) => admin('POST', `/${REALM}/clients`, client)))
+
+// The realm's P-384 and P-521 keys, for the ES384 and ES512 ID tokens.
+const realm = await admin('GET', `/${REALM}`)
+await Promise.all([['P-384', 'ES384'], ['P-521', 'ES512']].map(([curve, alg]) => admin('POST', `/${REALM}/components`, {
+  name: `ecdsa-${alg.toLowerCase()}`,
+  providerId: 'ecdsa-generated',
+  providerType: 'org.keycloak.keys.KeyProvider',
+  parentId: realm.id,
+  config: { ecdsaEllipticCurveKey: [curve], active: ['true'], enabled: ['true'], priority: ['100'] },
+})))
 
 // The client policies, one per kind of client, each applying Keycloak's
 // own global FAPI 2.0 client profiles to the clients whose
@@ -321,6 +350,17 @@ const driver = {
       ...responseAlgs(spPkjwtDpop),
       scope: ['openid'],
     },
+    ...Object.fromEntries([[spPkjwtDpopES384, 'es384'], [spPkjwtDpopES512, 'es512']].map(([clientId, suffix]) => [
+      `code-pkjwt-dpop-${suffix}`,
+      {
+        client_id: clientId,
+        redirect_uri: redirectURI,
+        signing_key_file: extensionKeys[clientId].file,
+        signing_key_id: extensionKeys[clientId].kid,
+        ...responseAlgs(clientId),
+        scope: ['openid'],
+      },
+    ])),
     'code-mtls-mtls': {
       client_id: spMtlsMtls,
       redirect_uri: redirectURI,

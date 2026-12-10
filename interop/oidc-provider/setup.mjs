@@ -28,6 +28,10 @@ const msPkjwtDpop = 'fapigo-ms-pkjwt-dpop'
 const spCcPkjwtDpop = 'fapigo-sp-cc-pkjwt-dpop'
 const cibaPollPkjwt = 'fapigo-ciba-poll-pkjwt'
 const cibaPingPkjwt = 'fapigo-ciba-ping-pkjwt'
+// Variants of spPkjwtDpop append what differs, as -pairwise does
+// (AGENTS.md): ID tokens signed with ES384 or ES512, beyond FAPI 2.0.
+const spPkjwtDpopES384 = 'fapigo-sp-pkjwt-dpop-es384'
+const spPkjwtDpopES512 = 'fapigo-sp-pkjwt-dpop-es512'
 
 // The redirect URI is never served: the driver stops following
 // redirects when one reaches it and hands its query to the client.
@@ -59,9 +63,12 @@ function certificateJWKS(certFile) {
 // (id_token_signed_response_alg). The provider advertises ES256 and
 // PS256, so NewFromDiscovery can't pick one on its own: the driver is
 // told the registered one, as an integrator configures it from their
-// registration. One authorization code leg and one CIBA leg take PS256.
+// registration. One authorization code leg and one CIBA leg take PS256,
+// and two more authorization code legs ES384 and ES512.
 const idTokenAlg = {
   [spPkjwtDpop]: 'ES256',
+  [spPkjwtDpopES384]: 'ES384',
+  [spPkjwtDpopES512]: 'ES512',
   [spMtlsMtls]: 'PS256',
   [msPkjwtDpop]: 'ES256',
   [cibaPollPkjwt]: 'ES256',
@@ -71,6 +78,10 @@ const idTokenAlg = {
 const tls = (name) => ({ cert_file: join(certs, `${name}.crt`), key_file: join(certs, `${name}.key`) })
 
 const codeDpopKey = signingKey(spPkjwtDpop)
+const extensionKeys = {
+  [spPkjwtDpopES384]: signingKey(spPkjwtDpopES384),
+  [spPkjwtDpopES512]: signingKey(spPkjwtDpopES512),
+}
 const msKey = signingKey(msPkjwtDpop)
 const ccKey = signingKey(spCcPkjwtDpop)
 const cibaPollKey = signingKey(cibaPollPkjwt)
@@ -83,16 +94,22 @@ const codeClient = {
   scope: 'openid offline_access',
 }
 
+// codeDpopClient is the private_key_jwt + DPoP authorization code
+// client clientId, with key as its keys.
+const codeDpopClient = (clientId, key) => ({
+  ...codeClient,
+  client_id: clientId,
+  id_token_signed_response_alg: idTokenAlg[clientId],
+  token_endpoint_auth_method: 'private_key_jwt',
+  token_endpoint_auth_signing_alg: 'ES256',
+  dpop_bound_access_tokens: true,
+  jwks: key.jwks,
+})
+
 const providerClients = [
-  {
-    ...codeClient,
-    client_id: spPkjwtDpop,
-    id_token_signed_response_alg: idTokenAlg[spPkjwtDpop],
-    token_endpoint_auth_method: 'private_key_jwt',
-    token_endpoint_auth_signing_alg: 'ES256',
-    dpop_bound_access_tokens: true,
-    jwks: codeDpopKey.jwks,
-  },
+  codeDpopClient(spPkjwtDpop, codeDpopKey),
+  codeDpopClient(spPkjwtDpopES384, extensionKeys[spPkjwtDpopES384]),
+  codeDpopClient(spPkjwtDpopES512, extensionKeys[spPkjwtDpopES512]),
   {
     ...codeClient,
     client_id: spMtlsMtls,
@@ -171,6 +188,18 @@ const driver = {
       scope: ['openid', 'offline_access'],
       prompt: ['consent'],
     },
+    ...Object.fromEntries(Object.entries(extensionKeys).map(([clientId, key]) => [
+      `code-pkjwt-dpop-${idTokenAlg[clientId].toLowerCase()}`,
+      {
+        client_id: clientId,
+        id_token_signed_response_alg: idTokenAlg[clientId],
+        redirect_uri: redirectURI,
+        signing_key_file: key.file,
+        signing_key_id: key.kid,
+        scope: ['openid', 'offline_access'],
+        prompt: ['consent'],
+      },
+    ])),
     'code-mtls-mtls': {
       client_id: spMtlsMtls,
       id_token_signed_response_alg: idTokenAlg[spMtlsMtls],

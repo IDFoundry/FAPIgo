@@ -46,6 +46,8 @@ var legs = []leg{
 	{"client-credentials", "client_credentials + private_key_jwt + DPoP (+ resource indicator where configured)", clientCredentials},
 	{"ciba-poll", "CIBA poll + private_key_jwt + certificate-bound tokens; UserInfo", cibaPoll},
 	{cibaPingLeg, "CIBA ping + private_key_jwt + certificate-bound tokens; UserInfo", cibaPing},
+	{"code-pkjwt-dpop-es384", "as code-pkjwt-dpop, with a client registered for ES384 ID tokens", codeDPoP},
+	{"code-pkjwt-dpop-es512", "as code-pkjwt-dpop, with a client registered for ES512 ID tokens", codeDPoP},
 }
 
 func main() {

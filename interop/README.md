@@ -25,6 +25,9 @@ Each leg is a separate `node:test` case and passes or fails on its own.
 | 4 | `client_credentials` + `private_key_jwt` + DPoP; `/accounts`. | FAPI 2.0 Security Profile, `-client-credentials-grant` |
 | 5 | CIBA poll: signed authentication request, `private_key_jwt`, certificate-bound tokens (FAPI-CIBA's sender constraint is mTLS); polling meets `authorization_pending` before approval via `POST /backchannel-approve`; UserInfo and `/accounts` over mTLS. | FAPI 2.0 Security Profile, `-mtls -ciba` |
 | 6 | CIBA ping: as leg 5, with the harness serving the `client_notification_endpoint` over HTTPS (a certificate from the run's test CA), checking the ping's bearer token and body, then redeeming the `auth_req_id`. | FAPI 2.0 Security Profile, `-mtls -ciba` |
+| 7 | Authorization code + PAR + PKCE + `private_key_jwt` + DPoP, with an ID token signed with ES384, and a refresh whose ID token is too. openid-client is told the algorithm through the client's `id_token_signed_response_alg`. | FAPI 2.0 Security Profile, extension ID tokens |
+| 8 | As leg 7, with ES512. | FAPI 2.0 Security Profile, extension ID tokens |
+| 9 | As leg 1's authorization code flow, with an ES256 ID token, against a server whose JWKS also holds an ML-DSA-65 key (an AKP JWK, RFC 9964) that nothing is signed with. This is the [crypto-agility gate](#the-crypto-agility-gate). | FAPI 2.0 Security Profile, unused AKP key |
 
 Users interact the way the conformance suite drives them: the harness
 submits `cmd/conformance-as`'s consent form (`POST /authorize/decision`)
@@ -43,7 +46,34 @@ both FAPI 2.0 signing algorithms clients commonly use.
 
 Client IDs follow the `fapigo-{family}-{axis1}-{axis2}` convention in
 [AGENTS.md](../AGENTS.md); leg 3's `fapigo-ms-pkjwt-dpop` uses `ms` for
-the Message Signing family.
+the Message Signing family. Legs 7 to 9 append what differs from leg 1's
+`fapigo-sp-pkjwt-dpop`, as `-pairwise` does: `-es384`, `-es512` and
+`-akp`.
+
+Legs 7 to 9 run against two more `cmd/conformance-as` instances, set up
+through the `interop` block of its config file, which only these suites
+use. The conformance runs leave it out, so they test FAPI 2.0's
+algorithms alone:
+
+- **Extension ID tokens** (`"interop": {"extension_id_tokens": true}`):
+  ES256, ES384 and ES512 ID tokens, with a P-256, P-384 and P-521 key
+  in the JWKS and `ExtensionAlgorithms` on. Each client names the one it
+  is signed for (`id_token_signing_algorithm`).
+- **Unused AKP key** (`"interop": {"unused_akp_key": true}`): the JWKS
+  holds, beside the server's own keys, an ML-DSA-65 public key that
+  nothing is signed with.
+
+## The crypto-agility gate
+
+FAPIgo's cryptographic agility design signs ID tokens with ML-DSA-65
+only once its authorization server may publish an ML-DSA-65 key in its
+JWKS. Every relying party fetches that JWKS, including those signed for
+ES256. Some relying party libraries reject a whole JWK Set holding a
+key type they don't know, so one such key would stop them all from
+verifying anything. Leg 9 is the gate: it passes when the relying party
+still validates its ES256 ID token from a JWKS holding an ML-DSA-65
+key. While it fails for a library this suite runs, FAPIgo's servers
+don't publish AKP keys.
 
 ## Pinned versions
 
@@ -68,11 +98,12 @@ It needs Go (the version in `go.mod`), Node.js 22.12 or later, npm, curl
 and openssl. The runner builds `cmd/conformance-as`, generates a fresh
 test CA, server certificate, client certificates and client signing keys
 in a temporary directory (nothing is committed), writes the server
-configurations, starts two server instances on ports 28443-28445 (the
-harness's notification endpoint uses 28446), runs the legs, and always
-stops the servers and deletes the directory. Set `INTEROP_AS_PORT`,
-`INTEROP_AS_MTLS_PORT`, `INTEROP_AS_MS_PORT` or `INTEROP_HARNESS_PORT` to
-move a port, and `INTEROP_KEEP_WORK_DIR=1` to keep the directory
+configurations, starts four server instances on ports 28443-28445,
+28447 and 28448 (the harness's notification endpoint uses 28446), runs
+the legs, and always stops the servers and deletes the directory. Set
+`INTEROP_AS_PORT`, `INTEROP_AS_MTLS_PORT`, `INTEROP_AS_MS_PORT`,
+`INTEROP_HARNESS_PORT`, `INTEROP_AS_EXT_PORT` or `INTEROP_AS_AKP_PORT`
+to move a port, and `INTEROP_KEEP_WORK_DIR=1` to keep the directory
 (configurations, keys, server logs) after the run.
 
 `.github/workflows/interop-openid-client.yml` runs it daily, on
@@ -99,6 +130,9 @@ leg fails.
 | 2 | `self_signed_tls_client_auth` + certificate-bound tokens | Runs. `NoAuth` over an mTLS `ReqwestClient` (`MtlsPem`), which makes huskarl use the `mtls_endpoint_aliases` for PAR, token, UserInfo and refresh. |
 | 3 | Message signing: JAR via PAR + JARM | Runs. The client's PS256 signing key as the grant's `jar` and for `private_key_jwt`, `ResponseMode::Jwt` (the mode conformance-as advertises), DPoP with a PS256 key setup.mjs generated (an RSA key generated in huskarl's unoptimized build would be slow). |
 | 4 | `client_credentials` + `private_key_jwt` + DPoP | Runs. `ClientCredentialsGrant`. |
+| 7 | ES384 ID tokens, code and refresh | Runs. As leg 1, against the extension ID token instance: the server signs the client's ID tokens with ES384 and never another algorithm, so huskarl validating one is huskarl validating ES384. |
+| 8 | ES512 ID tokens, code and refresh | Runs. As leg 7, with ES512. |
+| 9 | An unused ML-DSA-65 (AKP) key in the JWKS | Runs. As leg 7, against the unused AKP key instance, with an ES256 ID token. |
 | 5 | CIBA poll | Skipped: huskarl 0.11.10 has no CIBA grant. A poll-mode grant is merged upstream but not yet released; the leg can be added when a release carries it. |
 | 6 | CIBA ping | Skipped: huskarl implements no CIBA ping (or push) mode. |
 
@@ -128,7 +162,8 @@ also updates this table and the version named in the top-level README.
 It needs Go (the version in `go.mod`), Rust 1.92 or later (cargo),
 Node.js 22.12 or later (for `setup.mjs` only), curl and openssl, and
 otherwise behaves like `run-openid-client.sh`: the same temporary
-directory, ports 28443-28445 and environment variables.
+directory, ports 28443-28445, 28447 and 28448, and environment
+variables.
 
 ## When a leg fails
 

@@ -6,7 +6,10 @@
 // Every private_key_jwt client gets a fresh key pair, generated here:
 // ES256, except the Message Signing client's RSA PS256 key, so PS256
 // client authentication, request objects and DPoP proofs are exercised
-// too. The mTLS clients' certificates come from the runner's openssl
+// too. Two more server instances try relying parties beyond FAPI 2.0's
+// algorithms (conformance-as's interop config): one signs ID tokens with
+// ES384 or ES512, each client naming its algorithm, and one publishes an
+// ML-DSA-65 (AKP) key it never signs with beside its own. The mTLS clients' certificates come from the runner's openssl
 // step (<work-dir>/certs). Nothing written here is committed: the work
 // directory is a mktemp directory the runner deletes on exit.
 import { generateKeyPairSync, X509Certificate, createHash } from 'node:crypto'
@@ -53,6 +56,11 @@ const spCcPkjwtDpop = 'fapigo-sp-cc-pkjwt-dpop'
 const cibaPollPkjwt = 'fapigo-ciba-poll-pkjwt'
 const cibaPingPkjwt = 'fapigo-ciba-ping-pkjwt'
 const msPkjwtDpop = 'fapigo-ms-pkjwt-dpop'
+// A variant of a matrix cell appends what differs, as -pairwise does
+// (AGENTS.md).
+const spPkjwtDpopES384 = 'fapigo-sp-pkjwt-dpop-es384'
+const spPkjwtDpopES512 = 'fapigo-sp-pkjwt-dpop-es512'
+const spPkjwtDpopAKP = 'fapigo-sp-pkjwt-dpop-akp'
 
 const baseline = {
   listen_addr: `127.0.0.1:${ports.as}`,
@@ -131,7 +139,43 @@ const messageSigning = {
 // than generating an RSA key in its unoptimized build.
 clients[msPkjwtDpop].dpopPrivateJwk = newSigningKey(`${msPkjwtDpop}-dpop`, 'PS256').priv
 
+// pkjwtDpopClient is the Security Profile's private_key_jwt + DPoP
+// client, signed for idTokenAlg when given.
+const pkjwtDpopClient = (id, idTokenAlg) => ({
+  id,
+  redirect_uris: [redirectURI],
+  client_assertion_algorithm: 'ES256',
+  ...(idTokenAlg && { id_token_signing_algorithm: idTokenAlg }),
+  allowed_scopes: scopes,
+  jwks: keyed(id),
+})
+
+// ES256, ES384 and ES512 ID tokens, each client naming one.
+const extension = {
+  listen_addr: `127.0.0.1:${ports.asExtension}`,
+  issuer: urls.asExtension,
+  profile: 'fapi2-security',
+  default_subject: SUBJECT,
+  tls: baseline.tls,
+  interop: { extension_id_tokens: true },
+  clients: [pkjwtDpopClient(spPkjwtDpopES384, 'ES384'), pkjwtDpopClient(spPkjwtDpopES512, 'ES512')],
+}
+
+// An ML-DSA-65 key in the JWKS that nothing is signed with: the
+// crypto-agility design's phase 3 gate.
+const akp = {
+  listen_addr: `127.0.0.1:${ports.asAKP}`,
+  issuer: urls.asAKP,
+  profile: 'fapi2-security',
+  default_subject: SUBJECT,
+  tls: baseline.tls,
+  interop: { unused_akp_key: true },
+  clients: [pkjwtDpopClient(spPkjwtDpopAKP)],
+}
+
 writeFileSync(join(workDir, 'as-baseline.json'), JSON.stringify(baseline, null, 2))
 writeFileSync(join(workDir, 'as-message-signing.json'), JSON.stringify(messageSigning, null, 2))
+writeFileSync(join(workDir, 'as-extension.json'), JSON.stringify(extension, null, 2))
+writeFileSync(join(workDir, 'as-akp.json'), JSON.stringify(akp, null, 2))
 writeFileSync(join(workDir, 'clients.json'), JSON.stringify({ redirectURI, clients }, null, 2), { mode: 0o600 })
 console.log(`setup: wrote conformance-as configs and ${Object.keys(clients).length} client keys to ${workDir}`)

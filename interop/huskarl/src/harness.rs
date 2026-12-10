@@ -33,6 +33,11 @@ pub struct Urls {
     pub authorization_server: String,
     pub authorization_server_mtls: String,
     pub message_signing: String,
+    /// The instance signing ID tokens with ES256, ES384 or ES512, each
+    /// client naming its own.
+    pub extension: String,
+    /// The instance publishing an unused ML-DSA-65 (AKP) key in its JWKS.
+    pub akp: String,
 }
 
 fn port(name: &str, fallback: u16) -> Result<u16> {
@@ -52,6 +57,8 @@ impl Urls {
             authorization_server: url(port("INTEROP_AS_PORT", 28443)?),
             authorization_server_mtls: url(port("INTEROP_AS_MTLS_PORT", 28444)?),
             message_signing: url(port("INTEROP_AS_MS_PORT", 28445)?),
+            extension: url(port("INTEROP_AS_EXT_PORT", 28447)?),
+            akp: url(port("INTEROP_AS_AKP_PORT", 28448)?),
         })
     }
 }

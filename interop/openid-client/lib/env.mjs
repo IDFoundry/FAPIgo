@@ -13,6 +13,8 @@ export const ports = {
   asMTLS: port('INTEROP_AS_MTLS_PORT', 28444),
   asMessageSigning: port('INTEROP_AS_MS_PORT', 28445),
   harness: port('INTEROP_HARNESS_PORT', 28446),
+  asExtension: port('INTEROP_AS_EXT_PORT', 28447),
+  asAKP: port('INTEROP_AS_AKP_PORT', 28448),
 }
 
 export const urls = {
@@ -20,6 +22,8 @@ export const urls = {
   asMTLS: `https://localhost:${ports.asMTLS}`,
   asMessageSigning: `https://localhost:${ports.asMessageSigning}`,
   harness: `https://localhost:${ports.harness}`,
+  asExtension: `https://localhost:${ports.asExtension}`,
+  asAKP: `https://localhost:${ports.asAKP}`,
 }
 
 // The subject conformance-as authenticates every consent and CIBA

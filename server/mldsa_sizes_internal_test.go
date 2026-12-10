@@ -9,20 +9,25 @@ import (
 	"time"
 
 	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/client"
 	"go.idfoundry.dev/fapigo/internal/clientassertion"
 	"go.idfoundry.dev/fapigo/internal/jose"
 	"go.idfoundry.dev/fapigo/internal/requestobject"
+	"go.idfoundry.dev/fapigo/internal/token"
 )
 
-// TestMLDSA65SizesFitTheRequestLimits measures what ML-DSA-65 adds to a
+// TestMLDSA65SizesFitTheLimits measures what ML-DSA-65 adds to a
 // pushed authorization request against the limits the server already
 // applies: a client assertion and a request object, each with its
 // 3,309-byte signature, must fit jose.DefaultMaxCompactBytes (16 KiB,
 // the most a JWS this server parses may take), and a PAR body carrying
 // both must fit maxFormRequestBytes (1 MiB). The request object carries
-// a Rich Authorization Request of about 1 KB. An AKP JWK for the
-// client's key is measured too, for the client's own JWK Set.
-func TestMLDSA65SizesFitTheRequestLimits(t *testing.T) {
+// a Rich Authorization Request of about 1 KB. An ML-DSA-65 ID token,
+// with the claims of a typical sign-in, must fit what a relying party
+// built with this module's recommended limits parses
+// (client.Limits.MaxJOSECompactBytes, 16 KiB). An AKP JWK is measured
+// too, for a JWK Set.
+func TestMLDSA65SizesFitTheLimits(t *testing.T) {
 	key, err := mldsa.GenerateKey(mldsa.MLDSA65())
 	if err != nil {
 		t.Fatalf("generate ML-DSA-65 key: %v", err)
@@ -79,6 +84,20 @@ func TestMLDSA65SizesFitTheRequestLimits(t *testing.T) {
 	if err != nil {
 		t.Fatalf("marshal JWK: %v", err)
 	}
+	idToken, err := token.IssueIDToken(token.IDTokenParams{
+		Signer: key, Algorithm: fapi.MLDSA65, KeyID: kid,
+		Issuer: "https://as.example.com", Subject: strings.Repeat("s", 36), Audience: clientID,
+		Nonce: strings.Repeat("n", 43), AuthTime: now, ACR: "urn:mace:incommon:iap:silver", AMR: []string{"pwd", "otp"},
+		AccessToken: "access-token", Now: now, Lifetime: 5 * time.Minute,
+		Parameters: map[string]json.RawMessage{
+			"name": json.RawMessage(`"Alex Example"`), "email": json.RawMessage(`"alex@example.com"`),
+			"email_verified": json.RawMessage(`true`),
+		},
+	})
+	if err != nil {
+		t.Fatalf("IssueIDToken: %v", err)
+	}
+
 	for _, m := range []struct {
 		what        string
 		size, limit int
@@ -86,6 +105,7 @@ func TestMLDSA65SizesFitTheRequestLimits(t *testing.T) {
 		{"client assertion", len(assertion), jose.DefaultMaxCompactBytes},
 		{"request object", len(request), jose.DefaultMaxCompactBytes},
 		{"PAR body", len(body), maxFormRequestBytes},
+		{"ID token", len(idToken), client.RecommendedLimits().MaxJOSECompactBytes},
 	} {
 		t.Logf("%s: %d bytes of %d", m.what, m.size, m.limit)
 		if m.size > m.limit {

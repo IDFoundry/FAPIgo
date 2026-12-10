@@ -221,12 +221,16 @@ allow-list names the algorithm. Verification is slower than ES256's: about 1 ms 
 and 3 ms for ES512, against 0.1 ms. So list them where a client needs them, rather than in
 the DPoP or federation allow-lists, which are checked far more often.
 
-## Post-quantum client signatures: ML-DSA-65
+## Post-quantum signatures: ML-DSA-65
 
 ML-DSA-65 (FIPS 204, with JOSE's RFC 9964) is a post-quantum signature. FAPIgo accepts it,
-behind `ExtensionAlgorithms`, where a client signs and the server verifies: client
-assertions and request objects. The server lists it in those two sets, and the client
-record names it as for any other algorithm:
+behind `ExtensionAlgorithms`, for client assertions and request objects, which a client signs
+and the server verifies, and for ID tokens, which the server signs.
+
+### Client assertions and request objects
+
+The server lists ML-DSA-65 in those two sets, and the client record names it as for any other
+algorithm:
 
 ```go
 serverCfg.ExtensionAlgorithms = true
@@ -270,18 +274,51 @@ limits:
 | Request object, with a 1 KB `authorization_details` | 6.5 KB | 16 KiB |
 | PAR body carrying both | 11.4 KB | 1 MiB |
 
+### ID tokens
+
+The server lists ML-DSA-65 in `Algorithms.IDToken`, with a key for it, and signs a client's ID
+tokens with it when the client's record names it, as with any per-client algorithm (recipe 3
+and the migration above):
+
+```go
+serverCfg.ExtensionAlgorithms = true
+serverCfg.Algorithms.IDToken = server.AlgorithmSet{fapi.ES256, fapi.MLDSA65}
+// Dependencies.Keys: a SignerSpec for keys.IDTokenSigning under fapi.MLDSA65 too.
+
+storage.RegisteredClientConfig{
+	// ...
+	IDTokenSigningAlgorithm: fapi.MLDSA65,
+}
+
+clientCfg.ExtensionAlgorithms = true
+clientCfg.Algorithms.IDToken = fapi.MLDSA65 // the relying party's registration
+```
+
+`PublicJWKS` then publishes the key as an AKP JWK beside the others, and discovery lists
+ML-DSA-65 among `id_token_signing_alg_values_supported`. Every relying party fetches that JWK
+Set, including those on ES256, so it matters that relying parties skip a key type they don't
+know rather than refuse the whole set. openid-client and huskarl, which FAPIgo's interop
+suites run, both do ([interop/README.md](../../interop/README.md#the-crypto-agility-gate)).
+
+An ML-DSA-65 ID token carries no `at_hash`. OIDC Core defines the hash for `at_hash` by the
+ID token's algorithm, and none exists for ML-DSA, which signs the message itself. §3.1.3.6
+makes `at_hash` OPTIONAL in the token endpoint's ID token, and CIBA requires it only in push
+mode, which FAPI-CIBA doesn't use. A FAPIgo relying party refuses an ML-DSA-65 ID token that
+does carry `at_hash`, since nothing defines how to check it. An ML-DSA-65 ID token is about
+5 KB, within the 16 KiB a FAPIgo relying party parses by default.
+
+### Everything else
+
 Everything else stays on FAPI 2.0's algorithms. `New` refuses ML-DSA-65 in any other field
 of any role's config, naming the field, whether or not `ExtensionAlgorithms` is set. That
-covers ID tokens, JARM and UserInfo responses, DPoP proofs, access tokens, CIBA requests,
-attestations and federation statements. ML-DSA ID tokens wait until relying parties accept
-an AKP key in an authorization server's JWK Set. DPoP proofs wait until header sizes through
-common proxies have been measured, since a proof would carry both the 1,952-byte key and the
-signature.
+covers JARM and UserInfo responses, DPoP proofs, access tokens, CIBA requests, attestations
+and federation statements. DPoP proofs wait until header sizes through common proxies have
+been measured, since a proof would carry both the 1,952-byte key and the signature.
 
 `crypto/mldsa` is unavailable in a build that selects version v1.0.0 of the FIPS 140-3 Go
-Cryptographic Module (`GOFIPS140=v1.0.0`), which predates ML-DSA. A server accepting
-ML-DSA-65 signs and verifies once when `New` runs, so such a build fails at startup, naming
-the algorithm, rather than at the first client assertion.
+Cryptographic Module (`GOFIPS140=v1.0.0`), which predates ML-DSA. A server or relying party
+configured for ML-DSA-65 signs and verifies once when `New` runs, so such a build fails at
+startup, naming the algorithm, rather than at the first request.
 
 ## Federated relying parties
 
@@ -376,7 +413,9 @@ The recipes and the failure table run as tests:
   under ES512), and `extension_algorithms_test.go` in `server`, `client`, `resource`,
   `federation`, `keys` and `internal/jose`. The six steps:
   `examples/crypto-agility/agility/walkthrough_test.go`.
-- **ML-DSA-65:** `fapitest/extension_algorithms_test.go` (a full flow with ML-DSA-65 client
-  assertions and request objects), `internal/jose/mldsa_test.go`, `federation/mldsa_test.go`,
+- **ML-DSA-65:** `fapitest/extension_algorithms_test.go` (full flows with ML-DSA-65 client
+  assertions and request objects, and with ML-DSA-65 ID tokens),
+  `server/mldsa_id_tokens_test.go` (ES256 and ML-DSA-65 clients of one server, with and
+  without `at_hash`), `internal/token/mldsa_idtoken_test.go`, `internal/jose/mldsa_test.go`, `federation/mldsa_test.go`,
   the ML-DSA-65 tests in `extension_algorithms_test.go` in `server`, `client`, `resource` and
   `keys`, and `server/mldsa_sizes_internal_test.go` for the sizes above.

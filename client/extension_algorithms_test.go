@@ -3,6 +3,7 @@ package client_test
 import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
+	"crypto/fips140"
 	"crypto/mldsa"
 	"crypto/rand"
 	"strings"
@@ -79,11 +80,11 @@ func TestNewFromDiscoveryPicksAnIDTokenAlgorithmItAccepts(t *testing.T) {
 	}
 }
 
-// TestNewAcceptsMLDSA65ForItsOwnSignaturesOnly: with ExtensionAlgorithms
-// on, New accepts ML-DSA-65 for the client's assertions and request
-// objects, and refuses it for anything it verifies or signs otherwise
-// (ID tokens, JARM responses, DPoP proofs), naming the field.
-func TestNewAcceptsMLDSA65ForItsOwnSignaturesOnly(t *testing.T) {
+// TestNewAcceptsMLDSA65ForItsPurposesOnly: with ExtensionAlgorithms on,
+// New accepts ML-DSA-65 for the client's assertions and request objects
+// and for the ID tokens it accepts, and refuses it for anything else it
+// verifies or signs (JARM responses, DPoP proofs), naming the field.
+func TestNewAcceptsMLDSA65ForItsPurposesOnly(t *testing.T) {
 	mlKey, err := mldsa.GenerateKey(mldsa.MLDSA65())
 	if err != nil {
 		t.Fatal(err)
@@ -111,9 +112,7 @@ func TestNewAcceptsMLDSA65ForItsOwnSignaturesOnly(t *testing.T) {
 		{"", func(c *client.Config) {
 			c.Algorithms.ClientAuthentication = fapi.MLDSA65
 			c.Algorithms.RequestObject = fapi.MLDSA65
-		}},
-		{"Algorithms.IDToken", func(c *client.Config) { c.Algorithms.IDToken = fapi.MLDSA65 }},
-		{"Algorithms.IDTokenAlgorithms[1]", func(c *client.Config) {
+			c.Algorithms.IDToken = fapi.MLDSA65
 			c.Algorithms.IDTokenAlgorithms = []fapi.SignatureAlgorithm{fapi.ES256, fapi.MLDSA65}
 		}},
 		{"Algorithms.JARMAlgorithms[1]", func(c *client.Config) {
@@ -124,7 +123,7 @@ func TestNewAcceptsMLDSA65ForItsOwnSignaturesOnly(t *testing.T) {
 	} {
 		name := tc.field
 		if name == "" {
-			name = "assertions and request objects"
+			name = "assertions, request objects and ID tokens"
 		}
 		t.Run(name, func(t *testing.T) {
 			cfg, deps := validConfig(t), validDependencies(t)
@@ -138,9 +137,30 @@ func TestNewAcceptsMLDSA65ForItsOwnSignaturesOnly(t *testing.T) {
 				}
 				return
 			}
-			if err == nil || !strings.Contains(err.Error(), tc.field) || !strings.Contains(err.Error(), "client assertions and request objects only") {
+			if err == nil || !strings.Contains(err.Error(), tc.field) || !strings.Contains(err.Error(), "client assertions, request objects and ID tokens only") {
 				t.Fatalf("New = %v, want %s refused", err, tc.field)
 			}
 		})
+	}
+}
+
+// TestNewChecksMLDSA65IsAvailable: a client accepting ML-DSA-65 ID
+// tokens checks at startup that this build can verify them. On version
+// v1.0.0 of the FIPS 140-3 Go Cryptographic Module, which has no ML-DSA,
+// New fails, naming it, rather than at the first ID token
+// (GOFIPS140=v1.0.0 go test runs that case).
+func TestNewChecksMLDSA65IsAvailable(t *testing.T) {
+	cfg, deps := validConfig(t), validDependencies(t)
+	cfg.ExtensionAlgorithms = true
+	cfg.Algorithms.IDToken = fapi.MLDSA65
+	_, err := client.New(cfg, deps)
+	if fips140.Version() == "v1.0.0" {
+		if err == nil || !strings.Contains(err.Error(), "ML-DSA-65 is unavailable") {
+			t.Fatalf("New under the v1.0.0 module = %v, want ML-DSA-65 reported unavailable", err)
+		}
+		return
+	}
+	if err != nil {
+		t.Fatalf("New = %v, want nil", err)
 	}
 }

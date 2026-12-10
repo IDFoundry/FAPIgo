@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/url"
 
@@ -23,7 +24,7 @@ import (
 // POST, and an OIDF suite plan config's resource.resourceMethod is a
 // free-form per-run choice for the generic-resource role this endpoint
 // also plays — nothing here depends on which method the suite picks.
-func newRouter(srv *server.Server, consent *consentHandler, backchannel *backchannelHandler, advertisedScopes []string, resourceVerifier *fapires.Verifier, userinfoURL *url.URL, mtlsUserinfoURL *fapi.URL, identityClaims staticIdentityClaims, clients storage.ClientRepository, userinfoSigning bool, cibaApprovalUIToken string, federationEnabled bool, dynFederationClients *dynamicFederationClients, federationTrustAnchorAdminToken string) *http.ServeMux {
+func newRouter(srv *server.Server, consent *consentHandler, backchannel *backchannelHandler, advertisedScopes []string, resourceVerifier *fapires.Verifier, userinfoURL *url.URL, mtlsUserinfoURL *fapi.URL, identityClaims staticIdentityClaims, clients storage.ClientRepository, userinfoSigning bool, cibaApprovalUIToken string, federationEnabled bool, dynFederationClients *dynamicFederationClients, federationTrustAnchorAdminToken string, extraJWKS []json.RawMessage) *http.ServeMux {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /.well-known/openid-configuration", metadataHandler(srv, advertisedScopes, userinfoURL, mtlsUserinfoURL))
 	// Off by default (Config.Federation unset) — see federation.go's own
@@ -31,7 +32,7 @@ func newRouter(srv *server.Server, consent *consentHandler, backchannel *backcha
 	if federationEnabled {
 		mux.HandleFunc("GET /.well-known/openid-federation", wellKnownFederationHandler(srv, advertisedScopes, userinfoURL, mtlsUserinfoURL))
 	}
-	mux.HandleFunc("GET /jwks", jwksHandler(srv))
+	mux.HandleFunc("GET /jwks", jwksHandler(srv, extraJWKS))
 	mux.HandleFunc("POST /par", parHandler(srv))
 	// Pages a browser shows: not to be framed, cached or leaked in a
 	// Referer (server.AuthorizationPageHeaders).

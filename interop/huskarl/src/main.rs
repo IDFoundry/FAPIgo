@@ -18,7 +18,7 @@ use harness::{Result, Run};
 
 type Leg = for<'a> fn(&'a Run) -> Pin<Box<dyn Future<Output = Result<()>> + 'a>>;
 
-const LEGS: [(&str, Leg); 4] = [
+const LEGS: [(&str, Leg); 6] = [
     (
         "1 authorization code + PAR + PKCE + private_key_jwt + DPoP, UserInfo, resource, refresh",
         |run| Box::pin(legs::authorization_code_dpop(run)),
@@ -35,15 +35,27 @@ const LEGS: [(&str, Leg); 4] = [
         "4 client_credentials + private_key_jwt + DPoP, resource",
         |run| Box::pin(legs::client_credentials(run)),
     ),
+    (
+        "7 authorization code + private_key_jwt + DPoP, ES384 ID tokens (code and refresh)",
+        |run| Box::pin(legs::id_token_es384(run)),
+    ),
+    (
+        "9 authorization code + private_key_jwt + DPoP, an unused ML-DSA-65 (AKP) key in the JWKS",
+        |run| Box::pin(legs::unused_akp_key(run)),
+    ),
 ];
 
 /// Legs interop/openid-client runs that huskarl's released API can't.
-const SKIPPED: [(&str, &str); 2] = [
+const SKIPPED: [(&str, &str); 3] = [
     (
         "5 CIBA poll",
         "no CIBA grant in the pinned huskarl release (poll mode is unreleased upstream)",
     ),
     ("6 CIBA ping", "huskarl implements no CIBA ping mode"),
+    (
+        "8 ES512 ID tokens",
+        "huskarl-crypto-native verifies ES256 and ES384 but not ES512 (no P-521 keys)",
+    ),
 ];
 
 /// The work directory setup.mjs wrote into: the runner's `mktemp -d`

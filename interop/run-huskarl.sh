@@ -4,14 +4,16 @@
 # fresh test CA, server and client certificates, writes the server
 # configurations and client keys with interop/openid-client/setup.mjs
 # (shared, so both suites drive identically configured servers), starts
-# two conformance-as instances (FAPI 2.0 Security Profile with -mtls
-# -ciba -client-credentials-grant, and Message Signing), runs every leg,
-# and always stops the servers and deletes the work directory.
+# four conformance-as instances (FAPI 2.0 Security Profile with -mtls
+# -ciba -client-credentials-grant; Message Signing; ES384 and ES512 ID
+# tokens; and an unused ML-DSA-65 key in the JWKS), runs every leg, and
+# always stops the servers and deletes the work directory.
 #
 # Needs Go (the version in go.mod), Rust (cargo, 1.92+), Node.js 22.12+
 # (setup.mjs only, no npm packages), curl and openssl. Ports default to
-# 28443-28445; override with INTEROP_AS_PORT, INTEROP_AS_MTLS_PORT and
-# INTEROP_AS_MS_PORT.
+# 28443-28445, 28447 and 28448; override with INTEROP_AS_PORT,
+# INTEROP_AS_MTLS_PORT, INTEROP_AS_MS_PORT, INTEROP_AS_EXT_PORT and
+# INTEROP_AS_AKP_PORT.
 # INTEROP_KEEP_WORK_DIR=1 keeps the work directory (configs, keys,
 # server logs) for debugging.
 set -euo pipefail
@@ -24,6 +26,8 @@ export INTEROP_AS_PORT="${INTEROP_AS_PORT:-28443}"
 export INTEROP_AS_MTLS_PORT="${INTEROP_AS_MTLS_PORT:-28444}"
 export INTEROP_AS_MS_PORT="${INTEROP_AS_MS_PORT:-28445}"
 export INTEROP_HARNESS_PORT="${INTEROP_HARNESS_PORT:-28446}"
+export INTEROP_AS_EXT_PORT="${INTEROP_AS_EXT_PORT:-28447}"
+export INTEROP_AS_AKP_PORT="${INTEROP_AS_AKP_PORT:-28448}"
 
 work_dir="$(mktemp -d)"
 server_pids=()
@@ -86,8 +90,13 @@ server_pids+=("$!")
 "${work_dir}/conformance-as" -config "${work_dir}/as-message-signing.json" \
   >"${work_dir}/as-message-signing.log" 2>&1 &
 server_pids+=("$!")
+for instance in extension akp; do
+  "${work_dir}/conformance-as" -config "${work_dir}/as-${instance}.json" \
+    >"${work_dir}/as-${instance}.log" 2>&1 &
+  server_pids+=("$!")
+done
 
-for port in "${INTEROP_AS_PORT}" "${INTEROP_AS_MTLS_PORT}" "${INTEROP_AS_MS_PORT}"; do
+for port in "${INTEROP_AS_PORT}" "${INTEROP_AS_MTLS_PORT}" "${INTEROP_AS_MS_PORT}" "${INTEROP_AS_EXT_PORT}" "${INTEROP_AS_AKP_PORT}"; do
   ready=""
   for _ in $(seq 1 50); do
     if curl -sf --cacert "${certs}/ca.crt" -o /dev/null "https://localhost:${port}/.well-known/openid-configuration"; then

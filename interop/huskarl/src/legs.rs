@@ -338,3 +338,50 @@ pub async fn client_credentials(run: &Run) -> Result<()> {
     let status = get_resource(&http_client, grant.to_refresh_grant(), &tokens, &accounts).await?;
     ensure(status == 200, format!("resource call: HTTP {status}"))
 }
+
+/// One authorization-code flow with `private_key_jwt` and DPoP at
+/// `issuer`, whose ID token huskarl validates, then a refresh.
+async fn sign_in_and_refresh(run: &Run, issuer: &str, client_id: &str) -> Result<()> {
+    let http_client = run.http_client().await?;
+    let flow = Flow::run(
+        run,
+        &http_client,
+        issuer,
+        client_id,
+        FlowSetup {
+            client_auth: run.private_key_jwt(client_id)?,
+            dpop: dpop()?,
+            jar: NoJar,
+            response_mode: None,
+        },
+    )
+    .await?;
+    flow.sub()?;
+    let refresh_token = flow
+        .output
+        .token_response
+        .refresh_token()
+        .ok_or("offline_access granted no refresh token")?
+        .clone();
+    flow.grant
+        .to_refresh_grant()
+        .exchange(RefreshGrantParameters::refresh_token(refresh_token))
+        .await?;
+    Ok(())
+}
+
+/// Leg 7: an ID token signed with ES384, from the instance offering
+/// ES256, ES384 and ES512, each client naming its own. The server signs a
+/// client's ID tokens with the algorithm it names and never another, so
+/// huskarl validating one is huskarl validating ES384. Then a refresh.
+pub async fn id_token_es384(run: &Run) -> Result<()> {
+    sign_in_and_refresh(run, &run.urls.extension, "fapigo-sp-pkjwt-dpop-es384").await
+}
+
+/// Leg 9: the crypto-agility design's phase 3 gate. The instance's JWKS
+/// holds an ML-DSA-65 key (an AKP JWK, RFC 9964) that nothing is signed
+/// with, beside its ES256 key; the leg passes when huskarl still
+/// validates the ES256 ID token.
+pub async fn unused_akp_key(run: &Run) -> Result<()> {
+    sign_in_and_refresh(run, &run.urls.akp, "fapigo-sp-pkjwt-dpop-akp").await
+}

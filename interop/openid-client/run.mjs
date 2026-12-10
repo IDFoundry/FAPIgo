@@ -13,6 +13,7 @@ import messageSigning from './legs/message-signing.mjs'
 import clientCredentials from './legs/client-credentials.mjs'
 import cibaPoll from './legs/ciba-poll.mjs'
 import cibaPing from './legs/ciba-ping.mjs'
+import { idTokenES384, idTokenES512, unusedAKPKey } from './legs/extension-algorithms.mjs'
 
 const run = loadRun(workDirFromArgs('node run.mjs <work-dir>'))
 
@@ -23,6 +24,9 @@ const legs = [
   ['4 client_credentials + private_key_jwt + DPoP, resource', clientCredentials],
   ['5 CIBA poll + private_key_jwt + certificate-bound tokens', cibaPoll],
   ['6 CIBA ping + private_key_jwt + certificate-bound tokens', cibaPing],
+  ['7 authorization code + private_key_jwt + DPoP, ES384 ID tokens (code and refresh)', idTokenES384],
+  ['8 authorization code + private_key_jwt + DPoP, ES512 ID tokens (code and refresh)', idTokenES512],
+  ['9 authorization code + private_key_jwt + DPoP, an unused ML-DSA-65 (AKP) key in the JWKS', unusedAKPKey],
 ]
 
 for (const [name, leg] of legs) {

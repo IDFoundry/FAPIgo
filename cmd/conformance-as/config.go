@@ -40,7 +40,8 @@ import (
 // hand-tunable knob that can drift from them. See GETTING_STARTED.md if
 // you're building your own AS and want a different starting point;
 // that's a legitimate choice for a real deployment in a way it isn't
-// for this repo's own conformance testing.
+// for this repo's own conformance testing. The one exception is
+// Interop, which only the interop suites (interop/) set.
 type Config struct {
 	ClientCAPEM string `json:"client_ca_pem,omitempty"`
 	ListenAddr  string `json:"listen_addr"`
@@ -70,6 +71,12 @@ type Config struct {
 	// well-known endpoint and accepting only the Clients registered
 	// above.
 	Federation *FederationConfig `json:"federation,omitempty"`
+
+	// Interop holds options only the interop suites (interop/) set, to
+	// try relying parties on what FAPI 2.0 doesn't cover. The
+	// conformance runs leave it out, so they test FAPI 2.0's algorithms
+	// alone.
+	Interop InteropConfig `json:"interop,omitzero"`
 
 	TLS struct {
 		CertFile string `json:"cert_file"`
@@ -134,6 +141,13 @@ type ClientConfig struct {
 	RequestObjectAlgorithm                    string   `json:"request_object_algorithm,omitempty"`
 	BackchannelAuthenticationRequestAlgorithm string   `json:"backchannel_authentication_request_algorithm,omitempty"`
 	AllowedScopes                             []string `json:"allowed_scopes"`
+
+	// IDTokenSigningAlgorithm is the client's id_token_signed_response_alg
+	// (storage.RegisteredClientConfig.IDTokenSigningAlgorithm). Optional
+	// with the server's one ID token algorithm; under
+	// interop.extension_id_tokens, which offers three, each client names
+	// the one it's signed for.
+	IDTokenSigningAlgorithm string `json:"id_token_signing_algorithm,omitempty"`
 
 	// SenderConstrain selects how this client's access tokens are
 	// sender-constrained: "dpop" (the default, applied when empty) or
@@ -243,8 +257,28 @@ type ResolvedConfig struct {
 	// see FederationConfig's own doc comment.
 	Federation *ResolvedFederation
 
+	// Interop is Config.Interop.
+	Interop InteropConfig
+
 	TLSCertFile string
 	TLSKeyFile  string
+}
+
+// InteropConfig is Config.Interop: what an interop suite turns on that
+// FAPI 2.0, and so the conformance runs, leave out.
+type InteropConfig struct {
+	// ExtensionIDTokens offers ES384 and ES512 ID tokens beside ES256,
+	// with a key for each and ExtensionAlgorithms on. Each client names
+	// the algorithm it's signed for (id_token_signing_algorithm): with
+	// three on offer, one naming none can't be served.
+	ExtensionIDTokens bool `json:"extension_id_tokens,omitempty"`
+
+	// UnusedAKPKey publishes, among the JWKS's keys, an ML-DSA-65 public
+	// key (an AKP JWK, RFC 9964) that nothing is signed with. A relying
+	// party fetching the JWKS meets a key type it may not know, which is
+	// what the crypto-agility design's phase 3 gate checks before this
+	// module's servers may publish one.
+	UnusedAKPKey bool `json:"unused_akp_key,omitempty"`
 }
 
 // ResolvedFederation is FederationConfig translated into the typed
@@ -276,6 +310,7 @@ func (cfg Config) Resolve(allowLoopbackHTTP bool, accessTokenFormat AccessTokenF
 	out.ListenAddr = cfg.ListenAddr
 	out.MTLSListenAddr = cfg.MTLSListenAddr
 	out.DefaultSubject = cfg.DefaultSubject
+	out.Interop = cfg.Interop
 	out.TLSCertFile = cfg.TLS.CertFile
 	out.TLSKeyFile = cfg.TLS.KeyFile
 
@@ -472,6 +507,14 @@ func resolveClient(c ClientConfig) (storage.RegisteredClient, ephemeral.ClientKe
 		}
 	}
 
+	var idTokenAlg fapi.SignatureAlgorithm
+	if c.IDTokenSigningAlgorithm != "" {
+		idTokenAlg, err = fapi.ParseSignatureAlgorithm(c.IDTokenSigningAlgorithm)
+		if err != nil {
+			return storage.RegisteredClient{}, ephemeral.ClientKeySpec{}, fmt.Errorf("id_token_signing_algorithm: %w", err)
+		}
+	}
+
 	needsJWKS := storage.RegisteredClientConfig{
 		ClientAuthMethod:                          clientAuthMethod,
 		RequestObjectAlgorithm:                    requestObjectAlg,
@@ -524,6 +567,7 @@ func resolveClient(c ClientConfig) (storage.RegisteredClient, ephemeral.ClientKe
 		BackchannelTokenDeliveryMode:          backchannelTokenDeliveryMode,
 		BackchannelClientNotificationEndpoint: backchannelClientNotificationEndpoint,
 		AllowsClientCredentialsGrant:          c.AllowsClientCredentialsGrant,
+		IDTokenSigningAlgorithm:               idTokenAlg,
 		// Every client of this test AS may request the one RAR type its
 		// sample registry defines (rar.go).
 		AuthorizationDetailsTypes: []string{sampleRARDefinition.Type},

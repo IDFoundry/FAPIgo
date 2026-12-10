@@ -5,6 +5,7 @@ import (
 	"crypto"
 	"crypto/ecdsa"
 	"crypto/elliptic"
+	"crypto/mldsa"
 	"crypto/rand"
 	"errors"
 	"fmt"
@@ -23,8 +24,9 @@ import (
 
 // The authorization server's key IDs, one per ID token algorithm.
 const (
-	kidES256 = "as-es256"
-	kidES384 = "as-es384"
+	kidES256   = "as-es256"
+	kidES384   = "as-es384"
+	kidMLDSA65 = "as-mldsa65"
 )
 
 // subject is the end user every authorization approves.
@@ -91,8 +93,8 @@ func (a *authServer) endpoint(path string) fapi.URL {
 
 // config is the server's configuration for a step: idToken is
 // Algorithms.IDToken, and clientAssertion Algorithms.ClientAssertion.
-// Either holding ES384 sets ExtensionAlgorithms, the switch FAPI 2.0's
-// algorithm list needs to be widened.
+// Either holding an algorithm outside FAPI 2.0's list (ES384, ML-DSA-65)
+// sets ExtensionAlgorithms, the switch that list needs to be widened.
 func (a *authServer) config(idToken, clientAssertion []fapi.SignatureAlgorithm) server.Config {
 	return server.Config{
 		Subjects: server.PublicSubjects(),
@@ -108,7 +110,7 @@ func (a *authServer) config(idToken, clientAssertion []fapi.SignatureAlgorithm) 
 			IDToken:         idToken,
 			DPoPProof:       server.AlgorithmSet{fapi.ES256},
 		},
-		ExtensionAlgorithms: slices.Contains(idToken, fapi.ES384) || slices.Contains(clientAssertion, fapi.ES384),
+		ExtensionAlgorithms: anyExtension(idToken) || anyExtension(clientAssertion),
 		Limits: server.Limits{
 			PushedRequestLifetime:      90 * time.Second,
 			MaxClientAssertionLifetime: time.Minute,
@@ -272,12 +274,13 @@ func (a *authServer) jwks(w http.ResponseWriter, r *http.Request) {
 }
 
 // asKeys is the authorization server's KeyManager: an ES256 key for
-// access tokens and ID tokens, and from the Prepare step a P-384 key for
-// ES384 ID tokens. Withdraw takes the P-384 key away, as a KMS losing it
-// would, to show the server failing rather than falling back.
+// access tokens and ID tokens, from the Prepare step a P-384 key for
+// ES384 ID tokens, and from the Post-quantum ID tokens step an ML-DSA-65
+// key. Withdraw takes the P-384 key away, as a KMS losing it would, to
+// show the server failing rather than falling back.
 type asKeys struct {
-	es256, es384 crypto.Signer
-	tokens       keys.KeyManager
+	es256, es384, mldsa65 crypto.Signer
+	tokens                keys.KeyManager
 
 	mu        sync.Mutex
 	idTokens  keys.KeyManager
@@ -293,13 +296,17 @@ func newASKeys() (*asKeys, error) {
 	if err != nil {
 		return nil, err
 	}
+	mldsa65, err := mldsa.GenerateKey(mldsa.MLDSA65())
+	if err != nil {
+		return nil, err
+	}
 	tokens, err := keys.NewKeyManagerFromSigners([]keys.SignerSpec{
 		{Purpose: keys.AccessTokenSigning, Algorithm: fapi.ES256, Signer: keys.HoldSigner(es256), KeyID: kidES256},
 	})
 	if err != nil {
 		return nil, err
 	}
-	return &asKeys{es256: es256, es384: es384, tokens: tokens}, nil
+	return &asKeys{es256: es256, es384: es384, mldsa65: mldsa65, tokens: tokens}, nil
 }
 
 // hold sets which ID token algorithms the server has a key for.
@@ -311,6 +318,8 @@ func (k *asKeys) hold(algs ...fapi.SignatureAlgorithm) error {
 			specs = append(specs, keys.SignerSpec{Purpose: keys.IDTokenSigning, Algorithm: fapi.ES256, Signer: keys.HoldSigner(k.es256), KeyID: kidES256})
 		case fapi.ES384:
 			specs = append(specs, keys.SignerSpec{Purpose: keys.IDTokenSigning, Algorithm: fapi.ES384, Signer: keys.HoldSigner(k.es384), KeyID: kidES384})
+		case fapi.MLDSA65:
+			specs = append(specs, keys.SignerSpec{Purpose: keys.IDTokenSigning, Algorithm: fapi.MLDSA65, Signer: keys.HoldSigner(k.mldsa65), KeyID: kidMLDSA65})
 		default:
 			return fmt.Errorf("no key for %v", alg)
 		}
@@ -428,4 +437,10 @@ func (l *auditLog) lastExchange(client fapi.ClientID) (server.AuditEvent, bool) 
 		}
 	}
 	return server.AuditEvent{}, false
+}
+
+// anyExtension reports whether algs holds an algorithm outside FAPI 2.0's
+// list, which needs ExtensionAlgorithms. An unset algorithm is none.
+func anyExtension(algs []fapi.SignatureAlgorithm) bool {
+	return slices.ContainsFunc(algs, func(a fapi.SignatureAlgorithm) bool { return a.IsValid() && !a.InFAPIProfile() })
 }

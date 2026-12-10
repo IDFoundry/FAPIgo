@@ -2,14 +2,16 @@
 // parties through moving ID tokens and client assertions from ES256 to
 // ES384: the six-step migration in FAPIgo's crypto-agility guide
 // (docs/guides/crypto-agility.md). The standard relying party stays on
-// ES256, the migrating one moves, and the enforced one is held to ES384
-// throughout. At each step the walk-through changes the server's
-// configuration, its client records and the relying parties' own
-// configuration, then signs each relying party in for real, over HTTP,
-// and reports what each one got. It also shows the refusals that keep a
-// migration safe: a client naming no algorithm, a key gone missing, an
-// ID token or client assertion outside what was agreed, and an
-// algorithm retired too early.
+// ES256, the migrating one moves, and the enforced one is held to ES384.
+// Two more steps then move the enforced one to the post-quantum
+// ML-DSA-65, as the guide's ML-DSA-65 section describes: its client
+// assertions first, then its ID tokens. At each step the walk-through
+// changes the server's configuration, its client records and the
+// relying parties' own configuration, then signs each relying party in
+// for real, over HTTP, and reports what each one got. It also shows the
+// refusals that keep a migration safe: a client naming no algorithm, a
+// key gone missing, an ID token or client assertion outside what was
+// agreed, and an algorithm retired too early.
 package agility
 
 import (
@@ -75,9 +77,11 @@ type walk struct {
 }
 
 var (
-	onlyES256 = []fapi.SignatureAlgorithm{fapi.ES256}
-	both      = []fapi.SignatureAlgorithm{fapi.ES256, fapi.ES384}
-	onlyES384 = []fapi.SignatureAlgorithm{fapi.ES384}
+	onlyES256   = []fapi.SignatureAlgorithm{fapi.ES256}
+	both        = []fapi.SignatureAlgorithm{fapi.ES256, fapi.ES384}
+	onlyES384   = []fapi.SignatureAlgorithm{fapi.ES384}
+	withMLDSA65 = []fapi.SignatureAlgorithm{fapi.ES256, fapi.ES384, fapi.MLDSA65}
+	onlyMLDSA65 = []fapi.SignatureAlgorithm{fapi.MLDSA65}
 )
 
 // Run performs the walk-through and returns its steps.
@@ -106,7 +110,7 @@ func Run(ctx context.Context) ([]Step, error) {
 		standardRP: onES256(), migratingRP: onES256(), enforcedRP: onES384(),
 	}}
 	var steps []Step
-	for _, step := range []func() (Step, error){w.pin, w.prepare, w.transition, w.enforce, w.narrow, w.retire} {
+	for _, step := range []func() (Step, error){w.pin, w.prepare, w.transition, w.enforce, w.narrow, w.retire, w.postQuantumAssertions, w.postQuantumIDTokens} {
 		s, err := step()
 		if err != nil {
 			return steps, fmt.Errorf("step %d: %w", len(steps)+1, err)
@@ -211,20 +215,31 @@ func (w *walk) prepare() (Step, error) {
 	if err := w.apply(both, both); err != nil {
 		return step, err
 	}
+	notes, err := w.published()
+	if err != nil {
+		return step, err
+	}
+	step.Notes = append(step.Notes, notes...)
+	step.Outcomes, err = w.signInAll()
+	return step, err
+}
+
+// published describes what the server publishes: its JWKS's keys, and
+// the ID token algorithms discovery lists.
+func (w *walk) published() ([]string, error) {
 	srv := w.as.current()
 	set, err := srv.PublicJWKS(w.ctx)
 	if err != nil {
-		return step, err
+		return nil, err
 	}
 	var kids []string
 	for _, k := range set.Keys {
 		kids = append(kids, k.KeyID())
 	}
-	step.Notes = append(step.Notes,
+	return []string{
 		fmt.Sprintf("The JWKS publishes %s.", strings.Join(kids, ", ")),
-		fmt.Sprintf("Discovery lists id_token_signing_alg_values_supported %v.", srv.Metadata(w.ctx).IDTokenSigningAlgValuesSupported))
-	step.Outcomes, err = w.signInAll()
-	return step, err
+		fmt.Sprintf("Discovery lists id_token_signing_alg_values_supported %v.", srv.Metadata(w.ctx).IDTokenSigningAlgValuesSupported),
+	}, nil
 }
 
 // transition is step 3: the migrating relying party accepts either
@@ -341,6 +356,51 @@ func (w *walk) retire() (Step, error) {
 	if err := w.apply(onlyES384, both); err != nil {
 		return step, err
 	}
+	step.Outcomes, err = w.signInAll()
+	return step, err
+}
+
+// postQuantumAssertions is step 7: the enforced relying party signs its
+// client assertions with ML-DSA-65, which the server accepts, behind
+// ExtensionAlgorithms, for client assertions and request objects. Its ID
+// tokens stay ES384. ES256 goes back into the server's ID token
+// algorithms first: the standard relying party still names it (step 6).
+func (w *walk) postQuantumAssertions() (Step, error) {
+	step := Step{Number: 7, Name: "Post-quantum assertions", IDToken: both, ClientAssertion: withMLDSA65,
+		Summary: "The enforced relying party signs its client assertions with ML-DSA-65. Its ID tokens stay ES384.",
+		Notes:   []string{"ES256 is back in the server's ID token algorithms: the standard relying party still names it, so ES256 stays until that client moves (step 6)."}}
+	s := w.setups[enforcedRP]
+	s.RecordAssertions, s.SignsWith = onlyMLDSA65, fapi.MLDSA65
+	w.setups[enforcedRP] = s
+	if err := w.apply(both, withMLDSA65); err != nil {
+		return step, err
+	}
+	var err error
+	step.Outcomes, err = w.signInAll()
+	return step, err
+}
+
+// postQuantumIDTokens is step 8: the server adds an ML-DSA-65 key, which
+// its JWKS publishes as an AKP key beside the EC ones, and signs the
+// enforced relying party's ID tokens with it. The other relying parties
+// keep their algorithms. The relying parties here are FAPIgo clients
+// reading the server's keys directly; one that fetches the JWKS must
+// accept a set holding a key type it doesn't use (the guide's
+// "Post-quantum signatures" section).
+func (w *walk) postQuantumIDTokens() (Step, error) {
+	step := Step{Number: 8, Name: "Post-quantum ID tokens", IDToken: withMLDSA65, ClientAssertion: withMLDSA65,
+		Summary: "An ML-DSA-65 key is added, and the server signs the enforced relying party's ID tokens with it. The other relying parties are unaffected."}
+	s := w.setups[enforcedRP]
+	s.RecordIDToken, s.Expects, s.Accepts = fapi.MLDSA65, fapi.MLDSA65, onlyMLDSA65
+	w.setups[enforcedRP] = s
+	if err := w.apply(withMLDSA65, withMLDSA65); err != nil {
+		return step, err
+	}
+	notes, err := w.published()
+	if err != nil {
+		return step, err
+	}
+	step.Notes = append(step.Notes, notes...)
 	step.Outcomes, err = w.signInAll()
 	return step, err
 }

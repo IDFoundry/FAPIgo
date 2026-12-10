@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -128,7 +130,29 @@ func checkTokens(r run, tokens client.TokenSet, wantTokenType string) error {
 	if tokens.Subject != r.cfg.Subject {
 		return fmt.Errorf("ID token sub %q, want %q", tokens.Subject, r.cfg.Subject)
 	}
+	if want := r.leg.IDTokenSignedResponseAlg; want != "" {
+		if got, err := jwsAlgorithm(tokens.IDToken.Reveal()); err != nil || got != want {
+			return fmt.Errorf("ID token signed with %q (%v), want %s, the registered algorithm", got, err, want)
+		}
+	}
 	return nil
+}
+
+// jwsAlgorithm is the "alg" of compact, a JWS the client has already
+// verified.
+func jwsAlgorithm(compact string) (string, error) {
+	encoded, _, _ := strings.Cut(compact, ".")
+	header, err := base64.RawURLEncoding.DecodeString(encoded)
+	if err != nil {
+		return "", err
+	}
+	var h struct {
+		Alg string `json:"alg"`
+	}
+	if err := json.Unmarshal(header, &h); err != nil {
+		return "", err
+	}
+	return h.Alg, nil
 }
 
 // checkUserInfo calls the UserInfo endpoint with tokens' access token,

@@ -89,6 +89,13 @@ func newClient(ctx context.Context, rc runConfig, leg legConfig, shape clientSha
 	if err := registeredAlgorithms(leg, &cfg.Algorithms); err != nil {
 		return nil, err
 	}
+	// A registration naming an algorithm outside FAPI 2.0, such as an
+	// ES384 ID token, needs the switch, as an integrator's would.
+	for _, alg := range []fapi.SignatureAlgorithm{cfg.Algorithms.IDToken, cfg.Algorithms.UserInfo, cfg.Algorithms.JARM} {
+		if alg != 0 && !alg.InFAPIProfile() {
+			cfg.ExtensionAlgorithms = true
+		}
+	}
 	if shape.authMTLS {
 		method, err := tlsClientAuthMethod(leg.TLSClientAuth)
 		if err != nil {

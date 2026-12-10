@@ -201,6 +201,21 @@ ES384 in the server's set and in its own record, the way recipe 3 moves a client
 PS256 and ES256. No default allow-list (DPoP proofs, federation statements) includes either
 algorithm, and the presets never set the switch.
 
+Moving a client to ES384 follows the six steps below, for ID tokens and, the same way, for
+client assertions (the record's `ClientAssertionAlgorithms` goes from ES256, to both, to
+ES384, while the relying party's `ClientAuthentication` switches at step 4).
+[`examples/crypto-agility`](../../examples/crypto-agility/README.md) runs them against a real
+server and three relying parties, and shows each refusal:
+
+| Step | Server `Algorithms.IDToken` | Client record | Relying party `IDTokenAlgorithms` |
+|---|---|---|---|
+| 1. Pin | ES256 | ES256 | ES256 |
+| 2. Prepare: add a P-384 key, set `ExtensionAlgorithms` | ES256, ES384 | ES256 | ES256 |
+| 3. Transition | ES256, ES384 | ES256 | ES256, ES384 |
+| 4. Enforce: a missing P-384 key now fails issuance | ES256, ES384 | ES384 | ES256, ES384 |
+| 5. Narrow: an ES256 ID token is refused | ES256, ES384 | ES384 | ES384 |
+| 6. Retire, once `CheckClientRegistration` finds no client naming ES256 | ES384 | ES384 | ES384 |
+
 A P-384 or P-521 key in a JWK Set is only a candidate: no verifier tries it unless its
 allow-list names the algorithm. Verification is slower than ES256's: about 1 ms for ES384
 and 3 ms for ES512, against 0.1 ms. So list them where a client needs them, rather than in
@@ -359,7 +374,8 @@ The recipes and the failure table run as tests:
   unavailable client store.
 - **Beyond FAPI 2.0:** `fapitest/extension_algorithms_test.go` (a full flow under ES384 and
   under ES512), and `extension_algorithms_test.go` in `server`, `client`, `resource`,
-  `federation`, `keys` and `internal/jose`.
+  `federation`, `keys` and `internal/jose`. The six steps:
+  `examples/crypto-agility/agility/walkthrough_test.go`.
 - **ML-DSA-65:** `fapitest/extension_algorithms_test.go` (a full flow with ML-DSA-65 client
   assertions and request objects), `internal/jose/mldsa_test.go`, `federation/mldsa_test.go`,
   the ML-DSA-65 tests in `extension_algorithms_test.go` in `server`, `client`, `resource` and

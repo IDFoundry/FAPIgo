@@ -171,6 +171,11 @@ days and syncs with a refresh token, while the customer can revoke the
 whole grant from the bank's Connected apps page, with a demo clock and
 an attack lab.
 
+[examples/crypto-agility](examples/crypto-agility/README.md) is a
+scripted walk-through rather than a demo: it moves three relying
+parties' ID tokens and client assertions from ES256 to ES384 one step
+at a time, and prints what each one gets, refusals included.
+
 `storage/memstore` and `keys/ephemeral` provide in-memory, non-durable
 implementations of every interface `server` needs (client repository;
 transaction, grant, replay, revocation, access-token, CIBA and DPoP-nonce

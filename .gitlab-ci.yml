@@ -271,6 +271,7 @@ examples:
           - examples/payroll-run
           - examples/identity-check
           - examples/linked-accounts
+          - examples/crypto-agility
   script:
     - go vet ./...
     - |
@@ -325,6 +326,7 @@ govulncheck-examples:
           - examples/payroll-run
           - examples/identity-check
           - examples/linked-accounts
+          - examples/crypto-agility
   script:
     - go run "golang.org/x/vuln/cmd/govulncheck@${GOVULNCHECK_VERSION}" -test ./...
 

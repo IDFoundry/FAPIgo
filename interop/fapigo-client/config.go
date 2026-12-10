@@ -62,13 +62,18 @@ type legConfig struct {
 	ClientID    string `json:"client_id"`
 	RedirectURI string `json:"redirect_uri,omitempty"`
 
-	// SigningKeyFile is the PKCS #8 PEM ES256 private key whose public
-	// half is registered for this client (private_key_jwt, request
-	// objects, CIBA requests).
+	// SigningKeyFile is the PKCS #8 PEM private key whose public half
+	// is registered for this client (private_key_jwt, request objects,
+	// CIBA requests).
 	SigningKeyFile string `json:"signing_key_file,omitempty"`
 
 	// SigningKeyID is that key's registered kid.
 	SigningKeyID string `json:"signing_key_id,omitempty"`
+
+	// SigningAlg is the algorithm this client signs with that key:
+	// "ES256" (the default, a P-256 key) or "ML-DSA-65" (an ML-DSA-65
+	// key, beyond FAPI 2.0).
+	SigningAlg string `json:"signing_alg,omitempty"`
 
 	// TLSClient is the client certificate this client presents, for
 	// mutual-TLS client authentication or certificate-bound tokens.

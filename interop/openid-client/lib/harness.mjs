@@ -35,12 +35,15 @@ function tlsFetch(connect) {
 }
 
 // signingKey is the client's private key from clients.json, for its
-// JWK's alg: ES256 (P-256) or PS256 (RSA-PSS with SHA-256).
+// JWK's alg: ES256 (P-256), PS256 (RSA-PSS with SHA-256) or ML-DSA-65
+// (an AKP JWK).
 export async function signingKey(run, clientId) {
   const jwk = run.registry.clients[clientId].privateJwk
   const algorithm = jwk.alg === 'PS256'
     ? { name: 'RSA-PSS', hash: 'SHA-256' }
-    : { name: 'ECDSA', namedCurve: 'P-256' }
+    : jwk.kty === 'AKP'
+      ? { name: jwk.alg }
+      : { name: 'ECDSA', namedCurve: 'P-256' }
   const key = await webcrypto.subtle.importKey('jwk', jwk, algorithm, false, ['sign'])
   return { key, kid: jwk.kid }
 }

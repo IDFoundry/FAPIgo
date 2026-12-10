@@ -48,6 +48,8 @@ var legs = []leg{
 	{cibaPingLeg, "CIBA ping + private_key_jwt + certificate-bound tokens; UserInfo", cibaPing},
 	{"code-pkjwt-dpop-es384", "as code-pkjwt-dpop, with a client registered for ES384 ID tokens", codeDPoP},
 	{"code-pkjwt-dpop-es512", "as code-pkjwt-dpop, with a client registered for ES512 ID tokens", codeDPoP},
+	{"code-pkjwt-dpop-mldsa65", "as code-pkjwt-dpop, with a client registered for ML-DSA-65 ID tokens", codeDPoP},
+	{"message-signing-mldsa65", "as message-signing, with the client signing its client assertions and request object with ML-DSA-65", messageSigning},
 }
 
 func main() {

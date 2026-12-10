@@ -399,6 +399,10 @@ const driver = {
       ...responseAlgs(cibaPingPkjwt),
       scope: ['openid'],
     },
+    // Keycloak's nightly builds add an ML-DSA key provider; the pinned
+    // release has none.
+    'code-pkjwt-dpop-mldsa65': { skip: 'Keycloak 26.8.2 implements no ML-DSA' },
+    'message-signing-mldsa65': { skip: 'Keycloak 26.8.2 implements no ML-DSA' },
   },
 }
 

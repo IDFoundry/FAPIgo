@@ -29,6 +29,7 @@ Each leg is a separate `node:test` case and passes or fails on its own.
 | 8 | As leg 7, with ES512. | FAPI 2.0 Security Profile, extension ID tokens |
 | 9 | As leg 1's authorization code flow, with an ES256 ID token, against a server whose JWKS also holds an ML-DSA-65 key (an AKP JWK, RFC 9964) that nothing is signed with. This is the [crypto-agility gate](#the-crypto-agility-gate). | FAPI 2.0 Security Profile, unused AKP key |
 | 10 | As leg 7, with ML-DSA-65 ID tokens, which openid-client verifies with the server's AKP key. The leg also checks each ID token's `at_hash` itself, as the [OpenID Connect Token Hash Algorithm Implementer's Guide](https://openid.net/specs/openid-connect-token-hash-algorithms-1_0.html) defines it for ML-DSA (SHAKE256, 64 bytes, the left-most 32): openid-client doesn't check `at_hash` in the authorization code flow. It runs only on a Node.js whose WebCrypto has ML-DSA (24.7 or later), and is skipped with that reason otherwise. | FAPI 2.0 Security Profile, extension ID tokens |
+| 11 | Authorization code + a signed request object (JAR) pushed via PAR + `private_key_jwt` + DPoP, then a refresh, with the client signing with ML-DSA-65: openid-client signs the request object and every client assertion with the client's ML-DSA-65 key, and the server verifies them with the AKP JWK the client registered. The server requires a signed request object of this client, so the flow completes only if it accepted one, and the leg checks that each PAR and token request carried an ML-DSA-65 assertion. ID tokens and DPoP proofs stay ES256. Like leg 10, it needs Node.js 24.7 or later. | FAPI 2.0 Security Profile, extension ID tokens and client signatures |
 
 Users interact the way the conformance suite drives them: the harness
 submits `cmd/conformance-as`'s consent form (`POST /authorize/decision`)
@@ -47,11 +48,13 @@ both FAPI 2.0 signing algorithms clients commonly use.
 
 Client IDs follow the `fapigo-{family}-{axis1}-{axis2}` convention in
 [AGENTS.md](../AGENTS.md); leg 3's `fapigo-ms-pkjwt-dpop` uses `ms` for
-the Message Signing family. Legs 7 to 9 append what differs from leg 1's
+the Message Signing family. Legs 7 to 11 append what differs from leg 1's
 `fapigo-sp-pkjwt-dpop`, as `-pairwise` does: `-es384`, `-es512`,
-`-akp` and `-mldsa65`.
+`-akp` and `-mldsa65` for the algorithm the server signs ID tokens
+with, and `-mldsa65-signing` for leg 11's client, which signs with
+ML-DSA-65 itself.
 
-Legs 7 to 9 run against two more `cmd/conformance-as` instances, set up
+Legs 7 to 11 run against two more `cmd/conformance-as` instances, set up
 through the `interop` block of its config file, which only these suites
 use. The conformance runs leave it out, so they test FAPI 2.0's
 algorithms alone:
@@ -60,6 +63,12 @@ algorithms alone:
   ES256, ES384, ES512 and ML-DSA-65 ID tokens, with a P-256, P-384,
   P-521 and AKP key in the JWKS and `ExtensionAlgorithms` on. Each
   client names the one it is signed for (`id_token_signing_algorithm`).
+  The same instance also has **extension client signatures**
+  (`"extension_client_signatures": true`): ES384, ES512 and ML-DSA-65
+  client assertions and request objects are accepted beside FAPI 2.0's
+  algorithms, each client registering its own
+  (`client_assertion_algorithm`, `request_object_algorithm`). Leg 11's
+  client registers ML-DSA-65 for both, with an AKP key.
 - **Unused AKP key** (`"interop": {"unused_akp_key": true}`): the JWKS
   holds, beside the server's own keys, an ML-DSA-65 public key that
   nothing is signed with.
@@ -140,6 +149,7 @@ leg fails.
 | 8 | ES512 ID tokens, code and refresh | Skipped: huskarl-crypto-native 0.11.4 verifies ES256 and ES384 but not ES512. It has no P-521 support, and skips a JWK Set's P-521 key, so an ES512 ID token finds no key to verify with. ES512 is outside FAPI 2.0; the leg can be added when a release supports it. |
 | 9 | An unused ML-DSA-65 (AKP) key in the JWKS | Runs. As leg 7, against the unused AKP key instance, with an ES256 ID token. |
 | 10 | ML-DSA-65 ID tokens | Skipped: huskarl-crypto-native 0.11.4 implements no ML-DSA. |
+| 11 | ML-DSA-65 client assertions and request object | Skipped: huskarl-crypto-native 0.11.4 implements no ML-DSA. |
 | 5 | CIBA poll | Skipped: huskarl 0.11.10 has no CIBA grant. A poll-mode grant is merged upstream but not yet released; the leg can be added when a release carries it. |
 | 6 | CIBA ping | Skipped: huskarl implements no CIBA ping (or push) mode. |
 
@@ -218,13 +228,17 @@ request, mTLS (`self_signed_tls_client_auth` and certificate-bound
 tokens) with `mtls_endpoint_aliases` on a second listener that requires
 a client certificate, request objects and JARM, `client_credentials`,
 CIBA poll and ping, resource indicators, and ES256 and PS256 signing.
-ES384 and ES512 are also advertised for ID tokens, beyond FAPI 2.0, so
-`NewFromDiscovery` doesn't pick the ID token algorithm on its own. Each
-client registers one (`id_token_signed_response_alg`), and the driver
-is told it, as an integrator sets `Algorithms.IDToken` from their
-registration: PS256 for `code-mtls-mtls` and `ciba-ping`, ES384 and
-ES512 for legs 7 and 8, and ES256 for the others. For ES384 and ES512
-the driver also sets `ExtensionAlgorithms`, as an integrator must. It sends
+ES384, ES512 and ML-DSA-65 are also advertised for ID tokens, beyond
+FAPI 2.0, so `NewFromDiscovery` doesn't pick the ID token algorithm on
+its own. Each client registers one (`id_token_signed_response_alg`), and
+the driver is told it, as an integrator sets `Algorithms.IDToken` from
+their registration: PS256 for `code-mtls-mtls` and `ciba-ping`, ES384,
+ES512 and ML-DSA-65 for legs 7 to 9, and ES256 for the others.
+ML-DSA-65 client assertions and request objects are accepted too, which
+leg 10's client registers. For any of these the driver also sets
+`ExtensionAlgorithms`, as an integrator must. ML-DSA-65 needs a Node.js
+whose WebCrypto has it (24.7 or later): on an older one, the provider
+has no ML-DSA-65 key and legs 9 and 10 are skipped with that reason. It sends
 `iss` on every authorization response (RFC 9207) and says so in its
 metadata. It keeps oidc-provider's default for refresh tokens, its
 reading of OIDC Core §11: one only for `offline_access` requested with
@@ -247,6 +261,8 @@ the client's registered algorithm.
 | 6 | `ciba-ping`: as leg 5 in ping mode, with the driver serving the `client_notification_endpoint` over HTTPS (a certificate from the run's test CA), reading the ping with `client.ParseBackchannelNotification` and checking its bearer token against the session before redeeming the `auth_req_id`. | `fapigo-ciba-ping-pkjwt` |
 | 7 | `code-pkjwt-dpop-es384`: as leg 1, with a client registered for ES384 ID tokens, which the provider signs with a P-384 key, from the code exchange and the refresh. | `fapigo-sp-pkjwt-dpop-es384` |
 | 8 | `code-pkjwt-dpop-es512`: as leg 7, with ES512 and a P-521 key. | `fapigo-sp-pkjwt-dpop-es512` |
+| 9 | `code-pkjwt-dpop-mldsa65`: as leg 7, with ML-DSA-65 and the provider's AKP key. The provider's token endpoint puts no `at_hash` in its ID tokens (OIDC Core §3.1.3.6 makes it optional there), so the leg checks the signature alone. | `fapigo-sp-pkjwt-dpop-mldsa65` |
+| 10 | `message-signing-mldsa65`: as leg 3, with the client signing its client assertions and request object with ML-DSA-65, which it registers for both (`token_endpoint_auth_signing_alg`, `request_object_signing_alg`). The provider refuses either signed with another algorithm. | `fapigo-ms-pkjwt-dpop-mldsa65` |
 
 The user is a fixture. `server.mjs` serves oidc-provider's interaction
 routes: `GET /interaction/:uid` signs in the one test user
@@ -296,7 +312,8 @@ updates the table below and the version named in the top-level README.
 ```
 
 It needs Go (the version in `fapigo-client/go.mod`), Node.js 22.12 or
-later, npm, curl and openssl. The runner builds the driver, generates a
+later (24.7 or later for legs 9 and 10, which are skipped on an older
+one), npm, curl and openssl. The runner builds the driver, generates a
 fresh test CA, a localhost certificate and two self-signed client
 certificates in a temporary directory, has `setup.mjs` generate the
 clients' signing keys and write the provider's client registrations and
@@ -360,6 +377,8 @@ tokens instead, beyond FAPI 2.0, which the profiles' executors accept.
 | 6 | `ciba-ping` | Runs. Keycloak sends the ping to the driver's endpoint as `host.docker.internal`. |
 | 7 | `code-pkjwt-dpop-es384` | Runs. As leg 1, with the client registered for ES384 ID tokens (`id.token.signed.response.alg`), signed with the realm's P-384 key. |
 | 8 | `code-pkjwt-dpop-es512` | Runs. As leg 7, with ES512 and the realm's P-521 key. |
+| 9 | `code-pkjwt-dpop-mldsa65` | Skipped: Keycloak 26.8.2 implements no ML-DSA. Its nightly builds add an ML-DSA key provider. |
+| 10 | `message-signing-mldsa65` | Skipped, for the same reason. |
 
 The user signs in through Keycloak's own login page: the driver's
 configuration names the login form's fields (`login_form`), and its user

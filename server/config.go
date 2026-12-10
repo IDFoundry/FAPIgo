@@ -116,9 +116,9 @@ type AlgorithmPolicy struct {
 	// with, in the order discovery lists them
 	// (id_token_signing_alg_values_supported). It may list fapi.MLDSA65,
 	// with ExtensionAlgorithms: a client registered for it gets ML-DSA-65
-	// ID tokens, which carry no at_hash (OIDC Core defines none for
-	// ML-DSA, and §3.1.3.6 makes at_hash OPTIONAL there), and PublicJWKS
-	// publishes the key as an AKP JWK.
+	// ID tokens, whose at_hash is SHAKE256 (the OpenID Connect Token Hash
+	// Algorithm Implementer's Guide), and PublicJWKS publishes the key as
+	// an AKP JWK.
 	// Required unless Config.OAuthOnly is true, in which case this server
 	// never issues an ID token at all and this field is ignored.
 	//

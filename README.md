@@ -369,8 +369,9 @@ Where FAPIgo departs from a specification on purpose:
 - Behind the same switch, the post-quantum ML-DSA-65 (FIPS 204,
   RFC 9964) is accepted for client assertions and request objects, which
   a client signs and a server verifies, and for ID tokens, which a
-  server signs for a client registered for them (without `at_hash`,
-  which OIDC defines no hash for). Every role refuses it for anything
+  server signs for a client registered for them (with `at_hash` as
+  SHAKE256, per the OpenID Connect Token Hash Algorithm Implementer's
+  Guide). Every role refuses it for anything
   else, such as DPoP proofs, access tokens and federation statements.
 - A client attestation's `iat` is optional, for compatibility with draft
   07 of OAuth 2.0 Attestation-Based Client Authentication.

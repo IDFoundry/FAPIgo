@@ -73,8 +73,9 @@ func TestAuthorizationCodeFlowMLDSA65ClientSignatures(t *testing.T) {
 // algorithm the server signs ID tokens with, a real authorization_code
 // flow under ProfileFAPISecurityWithMessageSigning gets an ML-DSA-65 ID
 // token, from the code exchange and from a refresh, which the client
-// verifies with the server's AKP key. It carries no at_hash: OIDC Core
-// defines none for ML-DSA. Everything else stays ES256.
+// verifies with the server's AKP key, at_hash included (SHAKE256, by the
+// OpenID Connect Token Hash Algorithm Implementer's Guide). Everything
+// else stays ES256.
 func TestAuthorizationCodeFlowMLDSA65IDTokens(t *testing.T) {
 	h := fapitest.New(t, fapitest.Config{
 		Profile: server.ProfileFAPISecurityWithMessageSigning, IDTokenSignatureAlgorithm: fapi.MLDSA65,
@@ -101,7 +102,7 @@ func TestAuthorizationCodeFlowMLDSA65IDTokens(t *testing.T) {
 }
 
 // checkMLDSA65IDToken checks that idToken is signed with ML-DSA-65 and
-// carries no at_hash.
+// carries at_hash, which the client has checked.
 func checkMLDSA65IDToken(t *testing.T, idToken string) {
 	t.Helper()
 	if got := jwsAlgorithm(t, idToken); got != fapi.MLDSA65.String() {
@@ -115,7 +116,7 @@ func checkMLDSA65IDToken(t *testing.T, idToken string) {
 	if err := json.Unmarshal(payload, &claims); err != nil {
 		t.Fatalf("parse ID token payload: %v", err)
 	}
-	if _, ok := claims["at_hash"]; ok {
-		t.Fatalf("ML-DSA-65 ID token carries at_hash, want none")
+	if _, ok := claims["at_hash"]; !ok {
+		t.Fatalf("ML-DSA-65 ID token carries no at_hash, want one")
 	}
 }

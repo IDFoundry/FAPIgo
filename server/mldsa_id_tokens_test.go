@@ -32,8 +32,9 @@ func hasATHash(t *testing.T, idToken string) bool {
 // ML-DSA-65 for ID tokens, with ExtensionAlgorithms on, signs each
 // client's ID tokens, from the code flow and from CIBA, with the
 // algorithm it chose, verifiable with that algorithm's key, and
-// publishes both keys. The ML-DSA-65 ones carry no at_hash, which OIDC
-// Core defines no hash for; the ES256 ones carry it as before.
+// publishes both keys. Both carry at_hash, which checkIDTokenSignedWith
+// validates against the access token: SHA-256 for ES256 and SHAKE256 for
+// ML-DSA-65.
 func TestIDTokensSignedWithMLDSA65PerClient(t *testing.T) {
 	km := newRSKeyManager(t, fapi.ES256, fapi.MLDSA65)
 	h := newHarnessWithBackchannelOptions(t, memstore.NewBackchannelAuthenticationStore(), func(cfg *server.Config) {
@@ -43,15 +44,14 @@ func TestIDTokensSignedWithMLDSA65PerClient(t *testing.T) {
 
 	for id, alg := range map[fapi.ClientID]fapi.SignatureAlgorithm{rsClientES256: fapi.ES256, rsClientMLDSA65: fapi.MLDSA65} {
 		rsRegister(t, h, id, rsChoice{idToken: alg})
-		wantATHash := alg != fapi.MLDSA65
 		t.Run(id.String(), func(t *testing.T) {
 			result, err := rsExchange(t, h, id, rsCode(t, h, id))
 			if err != nil {
 				t.Fatalf("ExchangeAuthorizationCode: %v", err)
 			}
 			checkIDTokenSignedWith(t, h, id, km, alg, result)
-			if got := hasATHash(t, result.IDToken.Reveal()); got != wantATHash {
-				t.Errorf("code flow ID token carries at_hash: %v, want %v", got, wantATHash)
+			if !hasATHash(t, result.IDToken.Reveal()) {
+				t.Errorf("code flow ID token carries no at_hash")
 			}
 
 			required, ok := rsBeginCIBA(t, h, id).(server.BackchannelInteractionRequired)
@@ -63,8 +63,8 @@ func TestIDTokensSignedWithMLDSA65PerClient(t *testing.T) {
 				t.Fatalf("ExchangeBackchannelAuthentication: %v", err)
 			}
 			checkIDTokenSignedWith(t, h, id, km, alg, cibaResult)
-			if got := hasATHash(t, cibaResult.IDToken.Reveal()); got != wantATHash {
-				t.Errorf("CIBA ID token carries at_hash: %v, want %v", got, wantATHash)
+			if !hasATHash(t, cibaResult.IDToken.Reveal()) {
+				t.Errorf("CIBA ID token carries no at_hash")
 			}
 		})
 	}

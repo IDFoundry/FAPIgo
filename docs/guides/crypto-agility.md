@@ -225,7 +225,9 @@ the DPoP or federation allow-lists, which are checked far more often.
 
 ML-DSA-65 (FIPS 204, with JOSE's RFC 9964) is a post-quantum signature. FAPIgo accepts it,
 behind `ExtensionAlgorithms`, for client assertions and request objects, which a client signs
-and the server verifies, and for ID tokens, which the server signs.
+and the server verifies, and for ID tokens, which the server signs. Steps 7 and 8 of
+[`examples/crypto-agility`](../../examples/crypto-agility/README.md) move one relying party to
+it in that order, assertions first, while the others keep their algorithms.
 
 ### Client assertions and request objects
 
@@ -420,4 +422,6 @@ The recipes and the failure table run as tests:
   `server/mldsa_id_tokens_test.go` (ES256 and ML-DSA-65 clients of one server), the Token
   Hash Algorithm Implementer's Guide's test vectors in `internal/token`, `internal/token/mldsa_idtoken_test.go`, `internal/jose/mldsa_test.go`, `federation/mldsa_test.go`,
   the ML-DSA-65 tests in `extension_algorithms_test.go` in `server`, `client`, `resource` and
-  `keys`, and `server/mldsa_sizes_internal_test.go` for the sizes above.
+  `keys`, and `server/mldsa_sizes_internal_test.go` for the sizes above. Steps 7 and 8 of
+  `examples/crypto-agility/agility/walkthrough_test.go` run it over HTTP, beside ES256 and
+  ES384 clients.

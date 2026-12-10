@@ -174,7 +174,8 @@ an attack lab.
 [examples/crypto-agility](examples/crypto-agility/README.md) is a
 scripted walk-through rather than a demo: it moves three relying
 parties' ID tokens and client assertions from ES256 to ES384 one step
-at a time, and prints what each one gets, refusals included.
+at a time, then one of them to the post-quantum ML-DSA-65, and prints
+what each one gets, refusals included.
 
 `storage/memstore` and `keys/ephemeral` provide in-memory, non-durable
 implementations of every interface `server` needs (client repository;

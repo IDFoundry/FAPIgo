@@ -8134,5 +8134,317 @@
     ],
     "run": "^TestNewFromDiscoveryPicksAnIDTokenAlgorithmItAccepts$",
     "why": "NewFromDiscovery doesn't count an ID token algorithm the client can't accept when choosing the only one"
+  },
+  {
+    "id": "fed-choice-declared-in-its-list",
+    "file": "federation/automatic_registration_algorithms.go",
+    "old": "if declared != \"\" && supported != nil && !slices.Contains(supported, declared) {",
+    "new": "if false {",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^TestRegistrationChoosesSigningAlgorithms$",
+    "why": "a declared algorithm must be among the RP's own list beside it (RP Metadata Choices 1.0 §2)"
+  },
+  {
+    "id": "fed-choice-honours-declared",
+    "file": "federation/automatic_registration_algorithms.go",
+    "old": "if alg, err := fapi.ParseSignatureAlgorithm(declared); err == nil && c.permits(alg) {",
+    "new": "if alg, err := fapi.ParseSignatureAlgorithm(declared); false && err == nil && c.permits(alg) {",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^TestRegistrationChoosesSigningAlgorithms$",
+    "why": "an RP's declared algorithm is registered when the OP offers and permits it"
+  },
+  {
+    "id": "fed-choice-offered-only",
+    "file": "federation/automatic_registration_algorithms.go",
+    "old": "return slices.Contains(c.offered, alg) &&",
+    "new": "return true &&",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^TestRegistrationChoosesSigningAlgorithms$",
+    "why": "a declared algorithm the OP doesn't offer for the purpose is never registered"
+  },
+  {
+    "id": "fed-choice-within-requirements",
+    "file": "federation/automatic_registration_algorithms.go",
+    "old": "(len(c.required) == 0 || slices.Contains(c.required, alg)) &&",
+    "new": "true &&",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^TestEntityRequirementsNarrowTheChoice$",
+    "why": "EntityRequirements narrows the algorithm chosen, and the RP's metadata can't widen it"
+  },
+  {
+    "id": "fed-choice-within-policy",
+    "file": "federation/automatic_registration_algorithms.go",
+    "old": "c.permitted.allows(alg.String())",
+    "new": "true",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^TestMetadataPolicyBoundsSigningAlgorithmChoices$",
+    "why": "the metadata policy on the singular parameter bounds an algorithm chosen from the RP's list or the OP's own"
+  },
+  {
+    "id": "fed-choice-pins-absent",
+    "file": "federation/automatic_registration_algorithms.go",
+    "old": "if !pinAbsent {",
+    "new": "if true {",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^TestRegistrationChoosesSigningAlgorithms$",
+    "why": "an RP naming no ID token or JARM algorithm is registered with the first one the OP permits"
+  },
+  {
+    "id": "fed-choice-absent-none-permitted",
+    "file": "federation/automatic_registration_algorithms.go",
+    "old": "return 0, fmt.Errorf(\"%s is absent, and no algorithm this OP %s is permitted by the entity's requirements and the metadata policy\", c.single, c.what)",
+    "new": "return 0, nil",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^TestRegistrationRefusesWhenNothingIsPermitted$",
+    "why": "an RP naming no algorithm fails to register when none the OP offers is permitted, rather than getting none"
+  },
+  {
+    "id": "fed-choice-none-listed",
+    "file": "federation/automatic_registration_algorithms.go",
+    "old": "return 0, fmt.Errorf(\"no algorithm %s or %s names is one this OP %s, permitted by the entity's requirements and the metadata policy\", c.single, c.plural, c.what)",
+    "new": "return 0, nil",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^TestRegistrationChoosesSigningAlgorithms$",
+    "why": "an RP whose metadata names no algorithm the OP offers and permits fails to register (RP Metadata Choices 1.0 §4)"
+  },
+  {
+    "id": "fed-choice-unoffered-purpose-unread",
+    "file": "federation/automatic_registration_algorithms.go",
+    "old": "if len(p.choice.offered) == 0 {",
+    "new": "if false {",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^TestRegistrationLeavesUnofferedPurposesUnread$",
+    "why": "a purpose the OP has no algorithms for leaves the RP's parameters for it unread"
+  },
+  {
+    "id": "fed-choice-userinfo-unsigned-op",
+    "file": "federation/automatic_registration_algorithms.go",
+    "old": "if m.UserinfoSignedResponseAlg != \"\" && len(a.cfg.UserInfoSigningAlgorithms) == 0 {",
+    "new": "if false {",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^TestRegistrationLeavesUnofferedPurposesUnread$",
+    "why": "an RP asking for signed UserInfo responses from an OP signing none fails to register"
+  },
+  {
+    "id": "fed-requirements-hook-error",
+    "file": "federation/automatic_registration_algorithms.go",
+    "old": "return EntityRequirements{}, fmt.Errorf(\"entity requirements: %w\", err)",
+    "new": "return EntityRequirements{}, nil",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^TestEntityRequirementsErrorsFailTheRegistration$",
+    "why": "an EntityRequirements error fails the registration, with no fallback to the unnarrowed choice"
+  },
+  {
+    "id": "fed-requirements-valid-algorithms",
+    "file": "federation/automatic_registration_algorithms.go",
+    "old": "if !alg.IsValid() {",
+    "new": "if false {",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^TestEntityRequirementsErrorsFailTheRegistration$",
+    "why": "a requirement naming no algorithm this package implements fails the registration"
+  },
+  {
+    "id": "fed-requirements-declared-assertion",
+    "file": "federation/automatic_registration.go",
+    "old": "if len(required) > 0 && !slices.Contains(required, alg) {",
+    "new": "if false {",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^TestEntityRequirementsNarrowTheChoice$",
+    "why": "a declared client assertion algorithm outside the entity's requirements fails registration: the RP signs with it"
+  },
+  {
+    "id": "fed-requirements-listed-assertions",
+    "file": "federation/automatic_registration.go",
+    "old": "return (len(c.required) == 0 || slices.Contains(c.required, alg)) && c.permitted.allows(alg.String())",
+    "new": "return c.permitted.allows(alg.String())",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^TestEntityRequirementsNarrowTheChoice$",
+    "why": "EntityRequirements narrows the client assertion algorithms an RP lists, or the OP's defaults"
+  },
+  {
+    "id": "fed-policy-id-token-alg",
+    "file": "federation/automatic_registration.go",
+    "old": "{\"id_token_signed_response_alg\", intfed.PermittedStrings, &limits.idTokenAlgs},",
+    "new": "{\"id_token_signed_response_alg_unread\", intfed.PermittedStrings, &limits.idTokenAlgs},",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^TestAutomaticRegistrationHoldsSigningAlgorithmChoicesToPolicy$",
+    "why": "a superior's policy on id_token_signed_response_alg is read to bound the choice"
+  },
+  {
+    "id": "fed-remembered-failure-unavailable",
+    "file": "federation/automatic_registration.go",
+    "old": "\tif e.unavailable {\n\t\treturn storage.ErrStoreUnavailable\n\t}",
+    "new": "\tif false {\n\t\treturn storage.ErrStoreUnavailable\n\t}",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^TestAutomaticRegistrationRequirementsOutage$",
+    "why": "a remembered requirements-store outage is still answered as unavailable (server_error), not invalid_client"
+  },
+  {
+    "id": "fed-on-registered",
+    "file": "federation/automatic_registration.go",
+    "old": "a.cfg.OnRegistered(ctx, algs)",
+    "new": "_ = algs",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^TestAutomaticRegistrationReportsRegisteredAlgorithms$",
+    "why": "OnRegistered is told each registration"
+  },
+  {
+    "id": "fed-automatic-registration-extension-guard",
+    "file": "federation/automatic_registration.go",
+    "old": "if !resolver.cfg.ExtensionAlgorithms {",
+    "new": "if false {",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^TestNewAutomaticClientRepositoryGuardsExtensionAlgorithms$",
+    "why": "NewAutomaticClientRepository refuses an extension algorithm unless the resolver's ExtensionAlgorithms is on"
+  },
+  {
+    "id": "srv-auto-reg-entity-requirements",
+    "file": "server/server.go",
+    "old": "EntityRequirements:                     cfg.AutomaticRegistration.EntityRequirements,",
+    "new": "EntityRequirements:                     nil,",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestNewWiresAutomaticRegistrationAlgorithmHooks$",
+    "why": "server.New passes EntityRequirements to the federation repository"
+  },
+  {
+    "id": "srv-auto-reg-on-registered",
+    "file": "server/server.go",
+    "old": "OnRegistered:                           cfg.AutomaticRegistration.OnRegistered,",
+    "new": "OnRegistered:                           nil,",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestNewWiresAutomaticRegistrationAlgorithmHooks$",
+    "why": "server.New passes OnRegistered to the federation repository"
+  },
+  {
+    "id": "srv-auto-reg-request-object-algorithms",
+    "file": "server/server.go",
+    "old": "RequestObjectAlgorithms:                cfg.Algorithms.RequestObject,",
+    "new": "RequestObjectAlgorithms:                nil,",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestNewPassesAutomaticRegistrationSigningSets$",
+    "why": "automatic registration chooses a request object algorithm from the server's set"
+  },
+  {
+    "id": "srv-auto-reg-userinfo-algorithms",
+    "file": "server/server.go",
+    "old": "UserInfoSigningAlgorithms:              cfg.Algorithms.UserInfo,",
+    "new": "UserInfoSigningAlgorithms:              nil,",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestNewPassesAutomaticRegistrationSigningSets$",
+    "why": "automatic registration chooses a UserInfo algorithm from the server's set"
+  },
+  {
+    "id": "srv-auto-reg-id-token-algorithms",
+    "file": "server/server.go",
+    "old": "\tif cfg.OAuthOnly {\n\t\treturn nil\n\t}\n\treturn cfg.Algorithms.IDToken",
+    "new": "\treturn cfg.Algorithms.IDToken",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestNewPassesAutomaticRegistrationSigningSets$",
+    "why": "an OAuth-only server's automatic registration leaves id_token_signed_response_alg unread"
+  },
+  {
+    "id": "srv-auto-reg-id-token-set",
+    "file": "server/server.go",
+    "old": "return cfg.Algorithms.IDToken",
+    "new": "return nil",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestNewPassesAutomaticRegistrationSigningSets$",
+    "why": "automatic registration chooses an ID token algorithm from the server's set"
+  },
+  {
+    "id": "srv-auto-reg-jarm-profile",
+    "file": "server/server.go",
+    "old": "\tif cfg.Profile != ProfileFAPISecurityWithMessageSigning {\n\t\treturn nil\n\t}\n\treturn cfg.Algorithms.JARM",
+    "new": "\treturn cfg.Algorithms.JARM",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestNewPassesAutomaticRegistrationSigningSets$",
+    "why": "automatic registration chooses a JARM algorithm only under the message signing profile"
+  },
+  {
+    "id": "srv-auto-reg-jarm-set",
+    "file": "server/server.go",
+    "old": "return cfg.Algorithms.JARM",
+    "new": "return nil",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestNewPassesAutomaticRegistrationSigningSets$",
+    "why": "automatic registration chooses a JARM algorithm from the server's set under message signing"
   }
 ]

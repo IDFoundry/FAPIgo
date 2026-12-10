@@ -65,7 +65,8 @@ func FuzzRegisteredClientConfigFromMetadata(f *testing.F) {
 		cfg := fuzzAutomaticRegistrationConfig(flags)
 		repo := &AutomaticClientRepository{cfg: cfg}
 
-		got, jwks, err := repo.registeredClientConfigFromMetadata(context.Background(), id, json.RawMessage(raw), choiceLimits{})
+		reg, err := repo.registeredClientConfigFromMetadata(context.Background(), id, json.RawMessage(raw), choiceLimits{})
+		got, jwks := reg.cfg, reg.jwks
 
 		if err == nil {
 			checkNoCaseVariantMember(t, members, names)

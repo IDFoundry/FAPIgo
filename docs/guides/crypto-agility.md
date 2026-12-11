@@ -221,13 +221,22 @@ allow-list names the algorithm. Verification is slower than ES256's: about 1 ms 
 and 3 ms for ES512, against 0.1 ms. So list them where a client needs them, rather than in
 the DPoP or federation allow-lists, which are checked far more often.
 
-## Post-quantum signatures: ML-DSA-65
+## Post-quantum signatures: ML-DSA-65 and ML-DSA-87
 
 ML-DSA-65 (FIPS 204, with JOSE's RFC 9964) is a post-quantum signature. FAPIgo accepts it,
 behind `ExtensionAlgorithms`, for client assertions and request objects, which a client signs
 and the server verifies, and for ID tokens, which the server signs. Steps 7 and 8 of
 [`examples/crypto-agility`](../../examples/crypto-agility/README.md) move one relying party to
 it in that order, assertions first, while the others keep their algorithms.
+
+ML-DSA-87 is the same signature with FIPS 204's largest parameter set, NIST security category
+5 where ML-DSA-65 is category 3. CNSA 2.0 requires it, so a deployment that follows CNSA 2.0
+uses `fapi.MLDSA87` and `mldsa.MLDSA87()` wherever this section shows `fapi.MLDSA65` and
+`mldsa.MLDSA65()`. FAPIgo accepts it for exactly the same purposes, with the same `at_hash`,
+and refuses a key of one parameter set for the other. It costs more bytes: a 2,592-byte
+public key and a 4,627-byte signature, against ML-DSA-65's 1,952 and 3,309. Verifying one
+takes about 1.6 times as long as ML-DSA-65, still less than ES384, and signing takes about
+the same time.
 
 ### Client assertions and request objects
 
@@ -270,11 +279,12 @@ JWK Sets, check the response size limit of your `fapihttp` client. A signature i
 bytes, and verifying one takes about 0.3 ms, faster than ES384. Measured against the server's
 limits:
 
-| What | Size with ML-DSA-65 | Limit |
-|---|---|---|
-| Client assertion | 4.8 KB | 16 KiB for each signed token |
-| Request object, with a 1 KB `authorization_details` | 6.5 KB | 16 KiB |
-| PAR body carrying both | 11.4 KB | 1 MiB |
+| What | ML-DSA-65 | ML-DSA-87 | Limit |
+|---|---|---|---|
+| Client assertion | 4.8 KB | 6.5 KB | 16 KiB for each signed token |
+| Request object, with a 1 KB `authorization_details` | 6.5 KB | 8.2 KB | 16 KiB |
+| PAR body carrying both | 11.4 KB | 14.9 KB | 1 MiB |
+| AKP key in a JWK Set | 2.7 KB | 3.6 KB | |
 
 ### ID tokens
 
@@ -308,20 +318,22 @@ token's algorithm, and ML-DSA, which signs the message itself, has none of its o
 fills that gap: SHAKE256 with 64 bytes of output, of which `at_hash` is the left-most 32
 bytes. FAPIgo's server computes it that way and its relying party checks it that way, as
 `oauth4webapi` (openid-client) and `oidc-token-hash` do. The same guide confirms the hashes
-FAPIgo already used for EdDSA (SHA-512), ES384 (SHA-384) and ES512 (SHA-512). An ML-DSA-65
-ID token is about 5 KB, within the 16 KiB a FAPIgo relying party parses by default.
+FAPIgo already used for EdDSA (SHA-512), ES384 (SHA-384) and ES512 (SHA-512), and gives
+ML-DSA-87 the same SHAKE256. An ML-DSA-65 ID token is about 5 KB, and an ML-DSA-87 one about
+6.8 KB, within the 16 KiB a FAPIgo relying party parses by default.
 
 ### Everything else
 
-Everything else stays on FAPI 2.0's algorithms. `New` refuses ML-DSA-65 in any other field
+Everything else stays on FAPI 2.0's algorithms. `New` refuses ML-DSA-65 and ML-DSA-87 in any other field
 of any role's config, naming the field, whether or not `ExtensionAlgorithms` is set. That
 covers JARM and UserInfo responses, DPoP proofs, access tokens, CIBA requests, attestations
-and federation statements. DPoP proofs wait until header sizes through common proxies have
-been measured, since a proof would carry both the 1,952-byte key and the signature.
+and federation statements. A DPoP proof would carry both the public key and the signature:
+about 8.2 KB with ML-DSA-65 and 11 KB with ML-DSA-87, at or over the 8 KB that common
+proxies allow a request header by default, so DPoP proofs stay on their current algorithms.
 
 `crypto/mldsa` is unavailable in a build that selects version v1.0.0 of the FIPS 140-3 Go
 Cryptographic Module (`GOFIPS140=v1.0.0`), which predates ML-DSA. A server or relying party
-configured for ML-DSA-65 signs and verifies once when `New` runs, so such a build fails at
+configured for ML-DSA-65 or ML-DSA-87 signs and verifies once when `New` runs, so such a build fails at
 startup, naming the algorithm, rather than at the first request.
 
 ## Federated relying parties
@@ -417,11 +429,11 @@ The recipes and the failure table run as tests:
   under ES512), and `extension_algorithms_test.go` in `server`, `client`, `resource`,
   `federation`, `keys` and `internal/jose`. The six steps:
   `examples/crypto-agility/agility/walkthrough_test.go`.
-- **ML-DSA-65:** `fapitest/extension_algorithms_test.go` (full flows with ML-DSA-65 client
-  assertions and request objects, and with ML-DSA-65 ID tokens),
-  `server/mldsa_id_tokens_test.go` (ES256 and ML-DSA-65 clients of one server), the Token
+- **ML-DSA-65 and ML-DSA-87:** `fapitest/extension_algorithms_test.go` (full flows with
+  client assertions and request objects, and with ID tokens, under each),
+  `server/mldsa_id_tokens_test.go` (ES256, ML-DSA-65 and ML-DSA-87 clients of one server), the Token
   Hash Algorithm Implementer's Guide's test vectors in `internal/token`, `internal/token/mldsa_idtoken_test.go`, `internal/jose/mldsa_test.go`, `federation/mldsa_test.go`,
-  the ML-DSA-65 tests in `extension_algorithms_test.go` in `server`, `client`, `resource` and
+  the ML-DSA tests in `extension_algorithms_test.go` in `server`, `client`, `resource` and
   `keys`, and `server/mldsa_sizes_internal_test.go` for the sizes above. Steps 7 and 8 of
-  `examples/crypto-agility/agility/walkthrough_test.go` run it over HTTP, beside ES256 and
-  ES384 clients.
+  `examples/crypto-agility/agility/walkthrough_test.go` run ML-DSA-65 over HTTP, beside ES256
+  and ES384 clients.

@@ -267,8 +267,8 @@ type ResolvedConfig struct {
 // InteropConfig is Config.Interop: what an interop suite turns on that
 // FAPI 2.0, and so the conformance runs, leave out.
 type InteropConfig struct {
-	// ExtensionIDTokens offers ES384, ES512 and ML-DSA-65 ID tokens
-	// beside ES256, with a key for each (an AKP JWK for ML-DSA-65) and
+	// ExtensionIDTokens offers ES384, ES512, ML-DSA-65 and ML-DSA-87 ID
+	// tokens beside ES256, with a key for each (an AKP JWK for ML-DSA) and
 	// ExtensionAlgorithms on. Each client names the algorithm it's signed
 	// for (id_token_signing_algorithm): with several on offer, one naming
 	// none can't be served.
@@ -281,11 +281,11 @@ type InteropConfig struct {
 	// module's servers may publish one.
 	UnusedAKPKey bool `json:"unused_akp_key,omitempty"`
 
-	// ExtensionClientSignatures accepts ES384, ES512 and ML-DSA-65
-	// client assertions and request objects beside FAPI 2.0's
+	// ExtensionClientSignatures accepts ES384, ES512, ML-DSA-65 and
+	// ML-DSA-87 client assertions and request objects beside FAPI 2.0's
 	// algorithms, with ExtensionAlgorithms on. Each client names its own
 	// (client_assertion_algorithm, request_object_algorithm) and
-	// registers its key, an AKP JWK for ML-DSA-65.
+	// registers its key, an AKP JWK for ML-DSA.
 	ExtensionClientSignatures bool `json:"extension_client_signatures,omitempty"`
 }
 

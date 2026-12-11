@@ -8456,7 +8456,7 @@
     "packages": [
       "./internal/jose"
     ],
-    "run": "^TestSignMLDSA65RefusesTheWrongKey$",
+    "run": "^TestSignMLDSARefusesTheWrongKey$",
     "why": "a signature of the wrong length from the embedder's ML-DSA signer is refused, not issued"
   },
   {
@@ -8468,7 +8468,7 @@
     "packages": [
       "./internal/jose"
     ],
-    "run": "^TestMLDSA65Interoperates$",
+    "run": "^TestMLDSAInteroperates$",
     "why": "ML-DSA signs the JWS Signing Input with an empty context string (RFC 9964 §5)"
   },
   {
@@ -8480,8 +8480,44 @@
     "packages": [
       "./internal/jose"
     ],
-    "run": "^TestSignVerifyMLDSA65$",
+    "run": "^TestSignVerifyMLDSA$",
     "why": "an ML-DSA-65 signature is checked before a token is accepted"
+  },
+  {
+    "id": "jose-mldsa87-parameters",
+    "file": "internal/jose/mldsa.go",
+    "old": "\tcase fapi.MLDSA87:\n\t\treturn mldsa.MLDSA87(), true",
+    "new": "\tcase fapi.MLDSA87:\n\t\treturn mldsa.MLDSA65(), true",
+    "module": "root",
+    "packages": [
+      "./internal/jose"
+    ],
+    "run": "^TestSignVerifyMLDSA$",
+    "why": "ML-DSA-87 signs and verifies under its own parameter set, not ML-DSA-65's"
+  },
+  {
+    "id": "jose-mldsa87-sign",
+    "file": "internal/jose/compact.go",
+    "old": "\tcase fapi.MLDSA65, fapi.MLDSA87:\n\t\t// Pure ML-DSA over the signing input",
+    "new": "\tcase fapi.MLDSA65:\n\t\t// Pure ML-DSA over the signing input",
+    "module": "root",
+    "packages": [
+      "./internal/jose"
+    ],
+    "run": "^TestSignVerifyMLDSA$",
+    "why": "Sign signs ML-DSA-87 tokens"
+  },
+  {
+    "id": "jose-mldsa87-verify",
+    "file": "internal/jose/compact.go",
+    "old": "\tcase fapi.MLDSA65, fapi.MLDSA87:\n\t\tp, _ := mldsaParams(alg)\n\t\treturn verifyMLDSA(",
+    "new": "\tcase fapi.MLDSA65:\n\t\tp, _ := mldsaParams(alg)\n\t\treturn verifyMLDSA(",
+    "module": "root",
+    "packages": [
+      "./internal/jose"
+    ],
+    "run": "^TestSignVerifyMLDSA$",
+    "why": "Verify checks ML-DSA-87 signatures"
   },
   {
     "id": "jose-akp-alg-required",
@@ -8492,7 +8528,7 @@
     "packages": [
       "./internal/jose"
     ],
-    "run": "^TestMLDSA65JWK$",
+    "run": "^TestMLDSAJWK$",
     "why": "an AKP JWK must name the algorithm it is used for (RFC 9964 §3, §7.4)"
   },
   {
@@ -8504,7 +8540,7 @@
     "packages": [
       "./internal/jose"
     ],
-    "run": "^TestMLDSA65JWK$",
+    "run": "^TestMLDSAJWK$",
     "why": "an AKP JWK carrying its private seed (\"priv\") is refused as private key material"
   },
   {
@@ -8516,7 +8552,7 @@
     "packages": [
       "./internal/jose"
     ],
-    "run": "^TestMLDSA65JWK$",
+    "run": "^TestMLDSAJWK$",
     "why": "an AKP key's thumbprint covers alg, kty and pub in lexicographic order (RFC 9964 §6, RFC 7638)"
   },
   {
@@ -8528,7 +8564,7 @@
     "packages": [
       "./internal/jose"
     ],
-    "run": "^TestMLDSA65JWK$",
+    "run": "^TestMLDSAJWK$",
     "why": "a marshalled AKP JWK names its algorithm, which RFC 9964 §3 requires"
   },
   {
@@ -8540,20 +8576,32 @@
     "packages": [
       "./internal/jose"
     ],
-    "run": "^TestMLDSA65JWK$",
+    "run": "^TestMLDSAJWK$",
     "why": "an ML-DSA key of another parameter set is refused for ML-DSA-65"
+  },
+  {
+    "id": "jose-mldsa87-jwk-key",
+    "file": "internal/jose/jwk.go",
+    "old": "\tcase fapi.MLDSA65, fapi.MLDSA87:\n\t\tp, _ := mldsaParams(alg)\n\t\tkey, ok := pub.(*mldsa.PublicKey)",
+    "new": "\tcase fapi.MLDSA65:\n\t\tp, _ := mldsaParams(alg)\n\t\tkey, ok := pub.(*mldsa.PublicKey)",
+    "module": "root",
+    "packages": [
+      "./internal/jose"
+    ],
+    "run": "^TestMLDSAJWK$",
+    "why": "an ML-DSA-87 public key makes an AKP JWK for ML-DSA-87"
   },
   {
     "id": "keys-mldsa-parameters",
     "file": "keys/signer_keymanager.go",
-    "old": "if pub.Parameters() != mldsa.MLDSA65() {",
+    "old": "if pub.Parameters() != mldsaAlgorithms[algorithm] {",
     "new": "if false {",
     "module": "root",
     "packages": [
       "./keys"
     ],
-    "run": "^TestKeyManagersMLDSA65$",
-    "why": "NewKeyManagerFromSigners refuses an ML-DSA-44 key for ML-DSA-65"
+    "run": "^TestKeyManagersMLDSA$",
+    "why": "NewKeyManagerFromSigners refuses an ML-DSA key of another parameter set for ML-DSA-65 or ML-DSA-87"
   },
   {
     "id": "keys-mldsa-signs-the-input",
@@ -8564,20 +8612,20 @@
     "packages": [
       "./keys"
     ],
-    "run": "^TestKeyManagersMLDSA65$",
+    "run": "^TestKeyManagersMLDSA$",
     "why": "an ML-DSA-65 key manager signs the signing input itself, not a digest"
   },
   {
     "id": "keys-mldsa-signing-request",
     "file": "keys/signing.go",
-    "old": "case fapi.EdDSA, fapi.Ed25519, fapi.MLDSA65:",
+    "old": "case fapi.EdDSA, fapi.Ed25519, fapi.MLDSA65, fapi.MLDSA87:",
     "new": "case fapi.EdDSA, fapi.Ed25519:",
     "module": "root",
     "packages": [
       "./keys"
     ],
-    "run": "^TestKeyManagersMLDSA65$",
-    "why": "a SigningRequest for ML-DSA-65 carries the signing input, not a digest"
+    "run": "^TestKeyManagersMLDSA$",
+    "why": "a SigningRequest for ML-DSA-65 or ML-DSA-87 carries the signing input, not a digest"
   },
   {
     "id": "ephemeral-mldsa-empty-context",
@@ -8588,20 +8636,56 @@
     "packages": [
       "./keys"
     ],
-    "run": "^TestKeyManagersMLDSA65$",
+    "run": "^TestKeyManagersMLDSA$",
     "why": "keys/ephemeral signs ML-DSA-65 with an empty context (RFC 9964 §5)"
+  },
+  {
+    "id": "keys-mldsa87-parameters",
+    "file": "keys/signer_keymanager.go",
+    "old": "\tfapi.MLDSA87: mldsa.MLDSA87(),\n}",
+    "new": "\tfapi.MLDSA87: mldsa.MLDSA65(),\n}",
+    "module": "root",
+    "packages": [
+      "./keys"
+    ],
+    "run": "^TestKeyManagersMLDSA$",
+    "why": "NewKeyManagerFromSigners holds an ML-DSA-87 key for ML-DSA-87"
+  },
+  {
+    "id": "ephemeral-mldsa87-key",
+    "file": "keys/ephemeral/keymanager.go",
+    "old": "\tcase fapi.MLDSA87:\n\t\treturn mldsa.GenerateKey(mldsa.MLDSA87())",
+    "new": "\tcase fapi.MLDSA87:\n\t\treturn mldsa.GenerateKey(mldsa.MLDSA65())",
+    "module": "root",
+    "packages": [
+      "./keys"
+    ],
+    "run": "^TestKeyManagersMLDSA$",
+    "why": "GenerateSigner makes an ML-DSA-87 key for ML-DSA-87"
   },
   {
     "id": "extalg-restricted",
     "file": "internal/extalg/extalg.go",
-    "old": "return alg == fapi.MLDSA65",
+    "old": "return alg == fapi.MLDSA65 || alg == fapi.MLDSA87",
     "new": "return false",
     "module": "root",
     "packages": [
       "./server"
     ],
-    "run": "^TestNewAcceptsMLDSA65ForItsPurposesOnly$",
-    "why": "ML-DSA-65 is accepted for client assertions, request objects and ID tokens only"
+    "run": "^TestNewAcceptsMLDSAForItsPurposesOnly$",
+    "why": "ML-DSA-65 and ML-DSA-87 are accepted for client assertions, request objects and ID tokens only"
+  },
+  {
+    "id": "extalg-restricted-mldsa87",
+    "file": "internal/extalg/extalg.go",
+    "old": "return alg == fapi.MLDSA65 || alg == fapi.MLDSA87",
+    "new": "return alg == fapi.MLDSA65",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestNewAcceptsMLDSAForItsPurposesOnly$",
+    "why": "ML-DSA-87, like ML-DSA-65, is refused outside client assertions, request objects and ID tokens"
   },
   {
     "id": "extalg-restricted-allowed-fields",
@@ -8612,7 +8696,7 @@
     "packages": [
       "./server"
     ],
-    "run": "^TestNewAcceptsMLDSA65ForItsPurposesOnly$",
+    "run": "^TestNewAcceptsMLDSAForItsPurposesOnly$",
     "why": "ML-DSA-65 is accepted in the fields a role allows it in"
   },
   {
@@ -8624,7 +8708,7 @@
     "packages": [
       "./server"
     ],
-    "run": "^TestNewAcceptsMLDSA65ForItsPurposesOnly$",
+    "run": "^TestNewAcceptsMLDSAForItsPurposesOnly$",
     "why": "server.New refuses ML-DSA-65 outside client assertions, request objects and ID tokens"
   },
   {
@@ -8636,7 +8720,7 @@
     "packages": [
       "./server"
     ],
-    "run": "^TestNewAcceptsMLDSA65ForItsPurposesOnly$",
+    "run": "^TestNewAcceptsMLDSAForItsPurposesOnly$",
     "why": "the server accepts ML-DSA-65 for request objects as well as client assertions"
   },
   {
@@ -8648,7 +8732,7 @@
     "packages": [
       "./server"
     ],
-    "run": "^TestNewAcceptsMLDSA65ForItsPurposesOnly$",
+    "run": "^TestNewAcceptsMLDSAForItsPurposesOnly$",
     "why": "the server accepts ML-DSA-65 for ID tokens"
   },
   {
@@ -8660,7 +8744,7 @@
     "packages": [
       "./server"
     ],
-    "run": "^TestNewAcceptsMLDSA65ForItsPurposesOnly$",
+    "run": "^TestNewAcceptsMLDSAForItsPurposesOnly$",
     "why": "server.New refuses a JWTAccessTokens signing with ML-DSA-65"
   },
   {
@@ -8672,7 +8756,7 @@
     "packages": [
       "./client"
     ],
-    "run": "^TestNewAcceptsMLDSA65ForItsPurposesOnly$",
+    "run": "^TestNewAcceptsMLDSAForItsPurposesOnly$",
     "why": "client.New refuses ML-DSA-65 for anything but its assertions, request objects and ID tokens"
   },
   {
@@ -8684,7 +8768,7 @@
     "packages": [
       "./client"
     ],
-    "run": "^TestNewAcceptsMLDSA65ForItsPurposesOnly$",
+    "run": "^TestNewAcceptsMLDSAForItsPurposesOnly$",
     "why": "the client accepts ML-DSA-65 for the ID tokens it verifies"
   },
   {
@@ -8696,7 +8780,7 @@
     "packages": [
       "./resource"
     ],
-    "run": "^TestNewVerifierRefusesMLDSA65$",
+    "run": "^TestNewVerifierRefusesMLDSA$",
     "why": "NewVerifier refuses ML-DSA-65 among the DPoP proof algorithms"
   },
   {
@@ -8708,7 +8792,7 @@
     "packages": [
       "./resource"
     ],
-    "run": "^TestNewVerifierRefusesMLDSA65$",
+    "run": "^TestNewVerifierRefusesMLDSA$",
     "why": "NewVerifier refuses ML-DSA-65 as an access token algorithm"
   },
   {
@@ -8720,7 +8804,7 @@
     "packages": [
       "./federation"
     ],
-    "run": "^TestFederationRefusesMLDSA65OutsideItsPurposes$",
+    "run": "^TestFederationRefusesMLDSAOutsideItsPurposes$",
     "why": "NewResolver refuses ML-DSA-65 for federation statements"
   },
   {
@@ -8732,7 +8816,7 @@
     "packages": [
       "./federation"
     ],
-    "run": "^TestFederationRefusesMLDSA65OutsideItsPurposes$",
+    "run": "^TestFederationRefusesMLDSAOutsideItsPurposes$",
     "why": "NewAutomaticClientRepository refuses ML-DSA-65 for anything the server signs but ID tokens"
   },
   {
@@ -8744,7 +8828,7 @@
     "packages": [
       "./federation"
     ],
-    "run": "^TestFederationRefusesMLDSA65OutsideItsPurposes$",
+    "run": "^TestFederationRefusesMLDSAOutsideItsPurposes$",
     "why": "automatic registration accepts ML-DSA-65 among its ID token algorithms"
   },
   {
@@ -8756,7 +8840,19 @@
     "packages": [
       "./internal/token"
     ],
-    "run": "^(TestATHashFollowsTheTokenHashGuide|TestMLDSA65IDTokenATHash)$",
+    "run": "^(TestATHashFollowsTheTokenHashGuide|TestMLDSAIDTokenATHash)$",
     "why": "ML-DSA-65's at_hash is SHAKE256 with 64 bytes of output, per the OpenID Connect Token Hash Algorithm Implementer's Guide"
+  },
+  {
+    "id": "token-mldsa87-at-hash",
+    "file": "internal/token/validate.go",
+    "old": "\tcase fapi.MLDSA65, fapi.MLDSA87:\n\t\tsum = sha3.SumSHAKE256",
+    "new": "\tcase fapi.MLDSA65:\n\t\tsum = sha3.SumSHAKE256",
+    "module": "root",
+    "packages": [
+      "./internal/token"
+    ],
+    "run": "^(TestATHashFollowsTheTokenHashGuide|TestMLDSAIDTokenATHash)$",
+    "why": "ML-DSA-87's at_hash is SHAKE256 too, as the Token Hash Algorithm Implementer's Guide gives every ML-DSA parameter set"
   }
 ]

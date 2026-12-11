@@ -3,7 +3,7 @@ package fapi
 import "testing"
 
 func TestSignatureAlgorithmStringRoundTrip(t *testing.T) {
-	for _, alg := range []SignatureAlgorithm{ES256, PS256, EdDSA, Ed25519, ES384, ES512, MLDSA65} {
+	for _, alg := range []SignatureAlgorithm{ES256, PS256, EdDSA, Ed25519, ES384, ES512, MLDSA65, MLDSA87} {
 		s := alg.String()
 		if s == "" {
 			t.Fatalf("%v.String() = %q, want non-empty", alg, s)
@@ -22,7 +22,7 @@ func TestSignatureAlgorithmStringRoundTrip(t *testing.T) {
 }
 
 func TestParseSignatureAlgorithmRejectsUnsupported(t *testing.T) {
-	for _, s := range []string{"none", "HS256", "RS256", "", "es256", "es384", "ES521", "ES256K", "RS384", "PS384", "ML-DSA-44", "ML-DSA-87", "ml-dsa-65", "MLDSA65"} {
+	for _, s := range []string{"none", "HS256", "RS256", "", "es256", "es384", "ES521", "ES256K", "RS384", "PS384", "ML-DSA-44", "ml-dsa-65", "ml-dsa-87", "MLDSA65", "MLDSA87", "ML-DSA-87 "} {
 		if _, err := ParseSignatureAlgorithm(s); err == nil {
 			t.Fatalf("ParseSignatureAlgorithm(%q) = nil error, want error", s)
 		}
@@ -64,12 +64,12 @@ func TestEd25519IsItsOwnAlgorithm(t *testing.T) {
 }
 
 // TestInFAPIProfile: ES256, PS256, EdDSA and Ed25519 are FAPI 2.0's
-// algorithms; ES384, ES512 and ML-DSA-65 are extensions, and an unknown
+// algorithms; ES384, ES512, ML-DSA-65 and ML-DSA-87 are extensions, and an unknown
 // value is neither.
 func TestInFAPIProfile(t *testing.T) {
 	for alg, want := range map[SignatureAlgorithm]bool{
 		ES256: true, PS256: true, EdDSA: true, Ed25519: true,
-		ES384: false, ES512: false, MLDSA65: false, 0: false, 99: false,
+		ES384: false, ES512: false, MLDSA65: false, MLDSA87: false, 0: false, 99: false,
 	} {
 		if got := alg.InFAPIProfile(); got != want {
 			t.Errorf("%v.InFAPIProfile() = %v, want %v", alg, got, want)
@@ -77,10 +77,12 @@ func TestInFAPIProfile(t *testing.T) {
 	}
 }
 
-// TestMLDSA65Name: RFC 9964 registers ML-DSA-65's JOSE "alg" as
-// "ML-DSA-65", hyphens included.
-func TestMLDSA65Name(t *testing.T) {
-	if s := MLDSA65.String(); s != "ML-DSA-65" {
-		t.Fatalf("MLDSA65.String() = %q, want %q", s, "ML-DSA-65")
+// TestMLDSANames: RFC 9964 registers ML-DSA-65's and ML-DSA-87's JOSE
+// "alg" values as "ML-DSA-65" and "ML-DSA-87", hyphens included.
+func TestMLDSANames(t *testing.T) {
+	for alg, want := range map[SignatureAlgorithm]string{MLDSA65: "ML-DSA-65", MLDSA87: "ML-DSA-87"} {
+		if s := alg.String(); s != want {
+			t.Errorf("%d.String() = %q, want %q", alg, s, want)
+		}
 	}
 }

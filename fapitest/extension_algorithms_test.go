@@ -44,69 +44,78 @@ func TestAuthorizationCodeFlowExtensionAlgorithms(t *testing.T) {
 	}
 }
 
-// TestAuthorizationCodeFlowMLDSA65ClientSignatures: with ML-DSA-65 the
-// only algorithm the server accepts for client assertions and request
-// objects, and the client's registration naming it, a real
+// TestAuthorizationCodeFlowMLDSAClientSignatures: with ML-DSA-65, or
+// ML-DSA-87, the only algorithm the server accepts for client assertions
+// and request objects, and the client's registration naming it, a real
 // authorization_code flow under ProfileFAPISecurityWithMessageSigning
 // completes: the client signs its assertions (at PAR and the token
-// endpoint) and its request object with ML-DSA-65 over an AKP key, and
+// endpoint) and its request object with it over an AKP key, and
 // the server verifies them. Everything the server signs, and the DPoP
 // proofs, stay ES256.
-func TestAuthorizationCodeFlowMLDSA65ClientSignatures(t *testing.T) {
-	h := fapitest.New(t, fapitest.Config{
-		Profile: server.ProfileFAPISecurityWithMessageSigning, ClientSignatureAlgorithm: fapi.MLDSA65,
-	})
-	tokens, err := h.RunAuthorizationCodeFlow(context.Background(), []string{"openid", "accounts", "offline_access"})
-	if err != nil {
-		t.Fatalf("RunAuthorizationCodeFlow: %v", err)
+func TestAuthorizationCodeFlowMLDSAClientSignatures(t *testing.T) {
+	for _, ml := range []fapi.SignatureAlgorithm{fapi.MLDSA65, fapi.MLDSA87} {
+		t.Run(ml.String(), func(t *testing.T) {
+			h := fapitest.New(t, fapitest.Config{
+				Profile: server.ProfileFAPISecurityWithMessageSigning, ClientSignatureAlgorithm: ml,
+			})
+			tokens, err := h.RunAuthorizationCodeFlow(context.Background(), []string{"openid", "accounts", "offline_access"})
+			if err != nil {
+				t.Fatalf("RunAuthorizationCodeFlow: %v", err)
+			}
+			if !tokens.HasIDToken || tokens.Subject != fapitest.Subject {
+				t.Fatalf("HasIDToken=%v Subject=%q, want true/%q", tokens.HasIDToken, tokens.Subject, fapitest.Subject)
+			}
+			if got := jwsAlgorithm(t, tokens.IDToken.Reveal()); got != fapi.ES256.String() {
+				t.Fatalf("ID token alg = %q, want ES256", got)
+			}
+			verifyAccessToken(t, h, tokens)
+		})
 	}
-	if !tokens.HasIDToken || tokens.Subject != fapitest.Subject {
-		t.Fatalf("HasIDToken=%v Subject=%q, want true/%q", tokens.HasIDToken, tokens.Subject, fapitest.Subject)
-	}
-	if got := jwsAlgorithm(t, tokens.IDToken.Reveal()); got != fapi.ES256.String() {
-		t.Fatalf("ID token alg = %q, want ES256", got)
-	}
-	verifyAccessToken(t, h, tokens)
 }
 
-// TestAuthorizationCodeFlowMLDSA65IDTokens: with ML-DSA-65 the one
-// algorithm the server signs ID tokens with, a real authorization_code
-// flow under ProfileFAPISecurityWithMessageSigning gets an ML-DSA-65 ID
-// token, from the code exchange and from a refresh, which the client
+// TestAuthorizationCodeFlowMLDSAIDTokens: with ML-DSA-65, or ML-DSA-87,
+// the one algorithm the server signs ID tokens with, a real
+// authorization_code flow under ProfileFAPISecurityWithMessageSigning
+// gets an ID token signed with it, from the code exchange and from a
+// refresh, which the client
 // verifies with the server's AKP key, at_hash included (SHAKE256, by the
 // OpenID Connect Token Hash Algorithm Implementer's Guide). Everything
 // else stays ES256.
-func TestAuthorizationCodeFlowMLDSA65IDTokens(t *testing.T) {
-	h := fapitest.New(t, fapitest.Config{
-		Profile: server.ProfileFAPISecurityWithMessageSigning, IDTokenSignatureAlgorithm: fapi.MLDSA65,
-	})
-	ctx := context.Background()
-	tokens, err := h.RunAuthorizationCodeFlow(ctx, []string{"openid", "accounts", "offline_access"})
-	if err != nil {
-		t.Fatalf("RunAuthorizationCodeFlow: %v", err)
-	}
-	if !tokens.HasIDToken || tokens.Subject != fapitest.Subject {
-		t.Fatalf("HasIDToken=%v Subject=%q, want true/%q", tokens.HasIDToken, tokens.Subject, fapitest.Subject)
-	}
-	checkMLDSA65IDToken(t, tokens.IDToken.Reveal())
-	if got := jwsAlgorithm(t, tokens.AccessToken.Reveal()); got != fapi.ES256.String() {
-		t.Fatalf("access token alg = %q, want ES256", got)
-	}
-	verifyAccessToken(t, h, tokens)
+func TestAuthorizationCodeFlowMLDSAIDTokens(t *testing.T) {
+	for _, ml := range []fapi.SignatureAlgorithm{fapi.MLDSA65, fapi.MLDSA87} {
+		t.Run(ml.String(), func(t *testing.T) {
+			h := fapitest.New(t, fapitest.Config{
+				Profile: server.ProfileFAPISecurityWithMessageSigning, IDTokenSignatureAlgorithm: ml,
+			})
+			ctx := context.Background()
+			tokens, err := h.RunAuthorizationCodeFlow(ctx, []string{"openid", "accounts", "offline_access"})
+			if err != nil {
+				t.Fatalf("RunAuthorizationCodeFlow: %v", err)
+			}
+			if !tokens.HasIDToken || tokens.Subject != fapitest.Subject {
+				t.Fatalf("HasIDToken=%v Subject=%q, want true/%q", tokens.HasIDToken, tokens.Subject, fapitest.Subject)
+			}
+			checkMLDSAIDToken(t, ml, tokens.IDToken.Reveal())
+			if got := jwsAlgorithm(t, tokens.AccessToken.Reveal()); got != fapi.ES256.String() {
+				t.Fatalf("access token alg = %q, want ES256", got)
+			}
+			verifyAccessToken(t, h, tokens)
 
-	refreshed, err := h.Client.RefreshTokens(ctx, client.RefreshTokenRequest{Tokens: tokens})
-	if err != nil {
-		t.Fatalf("RefreshTokens: %v", err)
+			refreshed, err := h.Client.RefreshTokens(ctx, client.RefreshTokenRequest{Tokens: tokens})
+			if err != nil {
+				t.Fatalf("RefreshTokens: %v", err)
+			}
+			checkMLDSAIDToken(t, ml, refreshed.IDToken.Reveal())
+		})
 	}
-	checkMLDSA65IDToken(t, refreshed.IDToken.Reveal())
 }
 
-// checkMLDSA65IDToken checks that idToken is signed with ML-DSA-65 and
-// carries at_hash, which the client has checked.
-func checkMLDSA65IDToken(t *testing.T, idToken string) {
+// checkMLDSAIDToken checks that idToken is signed with alg, ML-DSA-65 or
+// ML-DSA-87, and carries at_hash, which the client has checked.
+func checkMLDSAIDToken(t *testing.T, alg fapi.SignatureAlgorithm, idToken string) {
 	t.Helper()
-	if got := jwsAlgorithm(t, idToken); got != fapi.MLDSA65.String() {
-		t.Fatalf("ID token alg = %q, want ML-DSA-65", got)
+	if got := jwsAlgorithm(t, idToken); got != alg.String() {
+		t.Fatalf("ID token alg = %q, want %v", got, alg)
 	}
 	payload, err := base64.RawURLEncoding.DecodeString(strings.Split(idToken, ".")[1])
 	if err != nil {
@@ -117,6 +126,6 @@ func checkMLDSA65IDToken(t *testing.T, idToken string) {
 		t.Fatalf("parse ID token payload: %v", err)
 	}
 	if _, ok := claims["at_hash"]; !ok {
-		t.Fatalf("ML-DSA-65 ID token carries no at_hash, want one")
+		t.Fatalf("%v ID token carries no at_hash, want one", alg)
 	}
 }

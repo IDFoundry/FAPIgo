@@ -403,6 +403,8 @@ const driver = {
     // release has none.
     'code-pkjwt-dpop-mldsa65': { skip: 'Keycloak 26.8.2 implements no ML-DSA' },
     'message-signing-mldsa65': { skip: 'Keycloak 26.8.2 implements no ML-DSA' },
+    'code-pkjwt-dpop-mldsa87': { skip: 'Keycloak 26.8.2 implements no ML-DSA' },
+    'message-signing-mldsa87': { skip: 'Keycloak 26.8.2 implements no ML-DSA' },
   },
 }
 

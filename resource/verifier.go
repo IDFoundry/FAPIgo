@@ -52,7 +52,7 @@ func NewVerifier(cfg Config, deps Dependencies) (*Verifier, error) {
 		}
 	}
 	// A resource server verifies access tokens and DPoP proofs, neither
-	// of which may be ML-DSA-65.
+	// of which may be ML-DSA.
 	if path, alg, found := extalg.FindRestricted(cfg); found {
 		return nil, extalg.RestrictedRefused("resource: config", path, alg)
 	}

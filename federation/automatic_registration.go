@@ -646,7 +646,8 @@ func NewAutomaticClientRepository(underlying storage.ClientRepository, resolver 
 		}
 	}
 	// A registered client's assertions, request objects and ID tokens
-	// may be ML-DSA-65; nothing else the server signs for it may.
+	// may be ML-DSA-65 or ML-DSA-87; nothing else the server signs for it
+	// may.
 	if path, alg, found := extalg.FindRestricted(cfg, "ClientAssertionAlgorithms", "RequestObjectAlgorithms", "IDTokenSigningAlgorithms"); found {
 		return nil, extalg.RestrictedRefused("federation: automatic registration config", path, alg)
 	}

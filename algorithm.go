@@ -79,12 +79,22 @@ const (
 	// allow-list or signing algorithm (JARM and UserInfo responses, DPoP
 	// proofs, access tokens, CIBA requests, federation statements).
 	MLDSA65
+
+	// MLDSA87 is ML-DSA-87 (FIPS 204), RFC 9964's "ML-DSA-87": the same
+	// construction as MLDSA65 with the parameter set of NIST security
+	// category 5, which CNSA 2.0 requires. Its AKP JWK's "pub" is 2,592
+	// bytes and a signature 4,627 bytes. It needs ExtensionAlgorithms and
+	// is accepted for exactly what MLDSA65 is (client assertions, request
+	// objects and ID tokens), with the same at_hash: the Token Hash
+	// Algorithm Implementer's Guide gives SHAKE256 with 64 bytes of output
+	// for every ML-DSA parameter set.
+	MLDSA87
 )
 
 // InFAPIProfile reports whether a is one FAPI 2.0 Security Profile
 // §5.4.1 permits: PS256, ES256, or EdDSA with Ed25519, under either
 // name (EdDSA or Ed25519). Any other algorithm this module implements
-// (ES384, ES512, MLDSA65) is an extension, accepted by a role only when its
+// (ES384, ES512, MLDSA65, MLDSA87) is an extension, accepted by a role only when its
 // config sets ExtensionAlgorithms.
 func (a SignatureAlgorithm) InFAPIProfile() bool {
 	switch a {
@@ -113,6 +123,8 @@ func (a SignatureAlgorithm) String() string {
 		return "ES512"
 	case MLDSA65:
 		return "ML-DSA-65"
+	case MLDSA87:
+		return "ML-DSA-87"
 	default:
 		return ""
 	}
@@ -122,7 +134,7 @@ func (a SignatureAlgorithm) String() string {
 // supports, inside FAPI 2.0 or not (see InFAPIProfile).
 func (a SignatureAlgorithm) IsValid() bool {
 	switch a {
-	case ES256, PS256, EdDSA, Ed25519, ES384, ES512, MLDSA65:
+	case ES256, PS256, EdDSA, Ed25519, ES384, ES512, MLDSA65, MLDSA87:
 		return true
 	default:
 		return false
@@ -151,6 +163,8 @@ func ParseSignatureAlgorithm(alg string) (SignatureAlgorithm, error) {
 		return ES512, nil
 	case "ML-DSA-65":
 		return MLDSA65, nil
+	case "ML-DSA-87":
+		return MLDSA87, nil
 	default:
 		return 0, fmt.Errorf("fapi: unsupported signature algorithm %q", alg)
 	}

@@ -100,9 +100,10 @@ type Algorithms struct {
 	// ClientAuthentication is the algorithm this client signs its
 	// private_key_jwt client assertions with. It, RequestObject, IDToken
 	// and IDTokenAlgorithms are the only fields that may name
-	// fapi.MLDSA65 (with ExtensionAlgorithms): New refuses it anywhere
-	// else. An ML-DSA-65 ID token's at_hash is checked with SHAKE256, as
-	// the OpenID Connect Token Hash Algorithm Implementer's Guide gives.
+	// fapi.MLDSA65 or fapi.MLDSA87 (with ExtensionAlgorithms): New
+	// refuses them anywhere else. An ML-DSA ID token's at_hash is checked
+	// with SHAKE256, as the OpenID Connect Token Hash Algorithm
+	// Implementer's Guide gives.
 	ClientAuthentication fapi.SignatureAlgorithm
 
 	// RequestObject is the algorithm this client signs pushed

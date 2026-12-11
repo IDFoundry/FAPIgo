@@ -214,15 +214,15 @@ func newServerMux(resolved ResolvedConfig, allowLoopbackHTTP, dpopNonceChallenge
 	}
 
 	algorithms := resolved.Algorithms
-	// Interop runs only (InteropConfig.ExtensionIDTokens): ES384 and
-	// ES512 beside the recommended algorithm, each client naming its
-	// own.
+	// Interop runs only (InteropConfig.ExtensionIDTokens): ES384, ES512,
+	// ML-DSA-65 and ML-DSA-87 beside the recommended algorithm, each
+	// client naming its own.
 	if resolved.Interop.ExtensionIDTokens {
 		algorithms.IDToken = append(server.AlgorithmSet{idTokenAlgorithm}, extensionIDTokenAlgorithms...)
 	}
 	// Interop runs only (InteropConfig.ExtensionClientSignatures): ES384,
-	// ES512 and ML-DSA-65 client assertions and request objects beside
-	// FAPI 2.0's, each client naming its own.
+	// ES512, ML-DSA-65 and ML-DSA-87 client assertions and request objects
+	// beside FAPI 2.0's, each client naming its own.
 	if resolved.Interop.ExtensionClientSignatures {
 		algorithms.ClientAssertion = append(slices.Clone(algorithms.ClientAssertion), extensionClientSignatureAlgorithms...)
 		algorithms.RequestObject = append(slices.Clone(algorithms.RequestObject), extensionClientSignatureAlgorithms...)

@@ -23,7 +23,8 @@ import (
 // EC key it accepts was spelled exactly as MarshalJSON spells it: an EC
 // key has one spelling. The extension algorithms are tried too: ES384
 // and ES512, whose P-384 and P-521 coordinates have one spelling as
-// well, and ML-DSA-65, whose AKP key re-encodes with "alg" added.
+// well, and ML-DSA-65 and ML-DSA-87, whose AKP keys re-encode with
+// "alg" added.
 func FuzzThumbprintSurvivesReencoding(f *testing.F) {
 	ec, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
@@ -59,11 +60,13 @@ func FuzzThumbprintSurvivesReencoding(f *testing.F) {
 		x, _ := base64.RawURLEncoding.DecodeString(k["x"])
 		f.Add([]byte(fmt.Sprintf(`{"kty":"EC","crv":%q,"x":%q,"y":%q}`, k["crv"], enc(append([]byte{0}, x...)), k["y"])))
 	}
-	mlData, mlPub := mldsaJWKSeed(f)
+	mlData, mlPub := mldsaJWKSeed(f, fapi.MLDSA65)
 	f.Add(mlData)
 	f.Add([]byte(`{"kty":"AKP","pub":"` + mlPub + `"}`))
+	ml87Data, _ := mldsaJWKSeed(f, fapi.MLDSA87)
+	f.Add(ml87Data)
 	f.Fuzz(func(t *testing.T, data []byte) {
-		for _, alg := range []fapi.SignatureAlgorithm{fapi.ES256, fapi.PS256, fapi.EdDSA, fapi.Ed25519, fapi.ES384, fapi.ES512, fapi.MLDSA65} {
+		for _, alg := range []fapi.SignatureAlgorithm{fapi.ES256, fapi.PS256, fapi.EdDSA, fapi.Ed25519, fapi.ES384, fapi.ES512, fapi.MLDSA65, fapi.MLDSA87} {
 			checkThumbprintSurvivesReencoding(t, data, alg)
 		}
 	})

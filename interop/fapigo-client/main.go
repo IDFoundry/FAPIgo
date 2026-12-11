@@ -50,6 +50,8 @@ var legs = []leg{
 	{"code-pkjwt-dpop-es512", "as code-pkjwt-dpop, with a client registered for ES512 ID tokens", codeDPoP},
 	{"code-pkjwt-dpop-mldsa65", "as code-pkjwt-dpop, with a client registered for ML-DSA-65 ID tokens", codeDPoP},
 	{"message-signing-mldsa65", "as message-signing, with the client signing its client assertions and request object with ML-DSA-65", messageSigning},
+	{"code-pkjwt-dpop-mldsa87", "as code-pkjwt-dpop, with a client registered for ML-DSA-87 ID tokens", codeDPoP},
+	{"message-signing-mldsa87", "as message-signing, with the client signing its client assertions and request object with ML-DSA-87", messageSigning},
 }
 
 func main() {

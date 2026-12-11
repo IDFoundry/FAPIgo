@@ -4,10 +4,10 @@
 //   node setup.mjs <work-dir>
 //
 // Every private_key_jwt client gets a fresh ES256 key pair, generated
-// here, or an ML-DSA-65 one for the client that signs with it: the
-// public half is registered with the provider, the private half goes to
-// the driver as a PKCS #8 PEM file. The two ML-DSA-65 legs are skipped
-// on a Node.js without ML-DSA, whose provider has none. The mTLS clients'
+// here, or an ML-DSA-65 or ML-DSA-87 one for the clients that sign with
+// them: the public half is registered with the provider, the private
+// half goes to the driver as a PKCS #8 PEM file. The four ML-DSA legs
+// are skipped on a Node.js without ML-DSA, whose provider has none. The mTLS clients'
 // certificates come from the runner's openssl step (<work-dir>/certs).
 // Nothing written here is committed: the work directory is a mktemp
 // directory the runner deletes on exit.
@@ -31,12 +31,14 @@ const spCcPkjwtDpop = 'fapigo-sp-cc-pkjwt-dpop'
 const cibaPollPkjwt = 'fapigo-ciba-poll-pkjwt'
 const cibaPingPkjwt = 'fapigo-ciba-ping-pkjwt'
 // Variants append what differs, as -pairwise does (AGENTS.md): ID tokens
-// signed with ES384, ES512 or ML-DSA-65, and a Message Signing client
-// signing with ML-DSA-65, beyond FAPI 2.0.
+// signed with ES384, ES512, ML-DSA-65 or ML-DSA-87, and Message Signing
+// clients signing with ML-DSA-65 or ML-DSA-87, beyond FAPI 2.0.
 const spPkjwtDpopES384 = 'fapigo-sp-pkjwt-dpop-es384'
 const spPkjwtDpopES512 = 'fapigo-sp-pkjwt-dpop-es512'
 const spPkjwtDpopMLDSA65 = 'fapigo-sp-pkjwt-dpop-mldsa65'
 const msPkjwtDpopMLDSA65 = 'fapigo-ms-pkjwt-dpop-mldsa65'
+const spPkjwtDpopMLDSA87 = 'fapigo-sp-pkjwt-dpop-mldsa87'
+const msPkjwtDpopMLDSA87 = 'fapigo-ms-pkjwt-dpop-mldsa87'
 const mldsaSkip = await mldsaUnsupported()
 
 // The redirect URI is never served: the driver stops following
@@ -45,11 +47,12 @@ const redirectURI = `${urls.driver}/cb`
 const notificationEndpoint = `${urls.driver}/ciba-notify`
 const cibaGrant = 'urn:openid:params:grant-type:ciba'
 
-// signingKey writes a fresh private key for alg, ES256 or ML-DSA-65,
-// for the driver and returns the client's JWKS for the provider.
+// signingKey writes a fresh private key for alg, ES256, ML-DSA-65 or
+// ML-DSA-87, for the driver and returns the client's JWKS for the
+// provider.
 function signingKey(clientId, alg = 'ES256') {
-  const { publicKey, privateKey } = alg === 'ML-DSA-65'
-    ? generateKeyPairSync('ml-dsa-65')
+  const { publicKey, privateKey } = alg.startsWith('ML-DSA-')
+    ? generateKeyPairSync(alg.toLowerCase())
     : generateKeyPairSync('ec', { namedCurve: 'P-256' })
   const file = join(keysDir, `${clientId}.key`)
   writeFileSync(file, privateKey.export({ format: 'pem', type: 'pkcs8' }), { mode: 0o600 })
@@ -72,15 +75,18 @@ function certificateJWKS(certFile) {
 // PS256, so NewFromDiscovery can't pick one on its own: the driver is
 // told the registered one, as an integrator configures it from their
 // registration. One authorization code leg and one CIBA leg take PS256,
-// and three more authorization code legs ES384, ES512 and ML-DSA-65.
+// and four more authorization code legs ES384, ES512, ML-DSA-65 and
+// ML-DSA-87.
 const idTokenAlg = {
   [spPkjwtDpop]: 'ES256',
   [spPkjwtDpopES384]: 'ES384',
   [spPkjwtDpopES512]: 'ES512',
   [spPkjwtDpopMLDSA65]: 'ML-DSA-65',
+  [spPkjwtDpopMLDSA87]: 'ML-DSA-87',
   [spMtlsMtls]: 'PS256',
   [msPkjwtDpop]: 'ES256',
   [msPkjwtDpopMLDSA65]: 'ES256',
+  [msPkjwtDpopMLDSA87]: 'ES256',
   [cibaPollPkjwt]: 'ES256',
   [cibaPingPkjwt]: 'PS256',
 }
@@ -91,10 +97,14 @@ const codeDpopKey = signingKey(spPkjwtDpop)
 const extensionKeys = {
   [spPkjwtDpopES384]: signingKey(spPkjwtDpopES384),
   [spPkjwtDpopES512]: signingKey(spPkjwtDpopES512),
-  ...(!mldsaSkip && { [spPkjwtDpopMLDSA65]: signingKey(spPkjwtDpopMLDSA65) }),
+  ...(!mldsaSkip && {
+    [spPkjwtDpopMLDSA65]: signingKey(spPkjwtDpopMLDSA65),
+    [spPkjwtDpopMLDSA87]: signingKey(spPkjwtDpopMLDSA87),
+  }),
 }
 const msKey = signingKey(msPkjwtDpop)
 const msMLDSA65Key = mldsaSkip ? undefined : signingKey(msPkjwtDpopMLDSA65, 'ML-DSA-65')
+const msMLDSA87Key = mldsaSkip ? undefined : signingKey(msPkjwtDpopMLDSA87, 'ML-DSA-87')
 const ccKey = signingKey(spCcPkjwtDpop)
 const cibaPollKey = signingKey(cibaPollPkjwt)
 const cibaPingKey = signingKey(cibaPingPkjwt)
@@ -146,6 +156,7 @@ const providerClients = [
   },
   messageSigningClient(msPkjwtDpop, msKey),
   ...(msMLDSA65Key ? [messageSigningClient(msPkjwtDpopMLDSA65, msMLDSA65Key)] : []),
+  ...(msMLDSA87Key ? [messageSigningClient(msPkjwtDpopMLDSA87, msMLDSA87Key)] : []),
   {
     client_id: spCcPkjwtDpop,
     grant_types: ['client_credentials'],
@@ -245,7 +256,22 @@ const driver = {
           prompt: ['consent'],
         }
       : { skip: mldsaSkip },
-    ...(mldsaSkip && { 'code-pkjwt-dpop-mldsa65': { skip: mldsaSkip } }),
+    'message-signing-mldsa87': msMLDSA87Key
+      ? {
+          client_id: msPkjwtDpopMLDSA87,
+          id_token_signed_response_alg: idTokenAlg[msPkjwtDpopMLDSA87],
+          redirect_uri: redirectURI,
+          signing_key_file: msMLDSA87Key.file,
+          signing_key_id: msMLDSA87Key.kid,
+          signing_alg: 'ML-DSA-87',
+          scope: ['openid', 'offline_access'],
+          prompt: ['consent'],
+        }
+      : { skip: mldsaSkip },
+    ...(mldsaSkip && {
+      'code-pkjwt-dpop-mldsa65': { skip: mldsaSkip },
+      'code-pkjwt-dpop-mldsa87': { skip: mldsaSkip },
+    }),
     'client-credentials': {
       client_id: spCcPkjwtDpop,
       signing_key_file: ccKey.file,

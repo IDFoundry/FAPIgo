@@ -367,13 +367,14 @@ Where FAPIgo departs from a specification on purpose:
   where an allow-list, or a client's registration, names them. The
   switch is off by default, the presets never set it, and no default
   allow-list includes either algorithm.
-- Behind the same switch, the post-quantum ML-DSA-65 (FIPS 204,
-  RFC 9964) is accepted for client assertions and request objects, which
-  a client signs and a server verifies, and for ID tokens, which a
-  server signs for a client registered for them (with `at_hash` as
-  SHAKE256, per the OpenID Connect Token Hash Algorithm Implementer's
-  Guide). Every role refuses it for anything
-  else, such as DPoP proofs, access tokens and federation statements.
+- Behind the same switch, the post-quantum ML-DSA-65 and ML-DSA-87
+  (FIPS 204, RFC 9964; CNSA 2.0 requires ML-DSA-87) are accepted for
+  client assertions and request objects, which a client signs and a
+  server verifies, and for ID tokens, which a server signs for a client
+  registered for them (with `at_hash` as SHAKE256, per the OpenID
+  Connect Token Hash Algorithm Implementer's Guide). Every role refuses
+  them for anything else, such as DPoP proofs, access tokens and
+  federation statements.
 - A client attestation's `iat` is optional, for compatibility with draft
   07 of OAuth 2.0 Attestation-Based Client Authentication.
 - A `claims` request parameter member spelled in another case than its

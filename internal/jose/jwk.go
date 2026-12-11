@@ -451,7 +451,7 @@ func validateKeyForAlgorithm(pub crypto.PublicKey, alg fapi.SignatureAlgorithm) 
 			return fmt.Errorf("jose: %v requires a %d-byte Ed25519 public key, got %d", alg, ed25519.PublicKeySize, len(key))
 		}
 		return nil
-	case fapi.MLDSA65:
+	case fapi.MLDSA65, fapi.MLDSA87:
 		p, _ := mldsaParams(alg)
 		key, ok := pub.(*mldsa.PublicKey)
 		if !ok {

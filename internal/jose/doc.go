@@ -24,8 +24,8 @@
 //     some implementations read such a coordinate and others refuse it.
 //   - An Ed25519 "x" must be 32 octets (RFC 8037 §2).
 //   - An AKP "pub" must be exactly its algorithm's public key size,
-//     1,952 octets for ML-DSA-65 (RFC 9964 §3), and the key must name
-//     that algorithm in its "alg".
+//     1,952 octets for ML-DSA-65 and 2,592 for ML-DSA-87 (RFC 9964
+//     §3), and the key must name that algorithm in its "alg".
 //   - An RSA "n" or "e" may carry leading zero octets, which are
 //     dropped. RFC 7518 §2 asks a producer to encode a Base64urlUInt
 //     minimally, but some write a modulus as 257 octets.

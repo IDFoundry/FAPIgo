@@ -13,10 +13,14 @@ import (
 // mldsaParams is the FIPS 204 parameter set of each ML-DSA algorithm
 // this package implements.
 func mldsaParams(alg fapi.SignatureAlgorithm) (mldsa.Parameters, bool) {
-	if alg == fapi.MLDSA65 {
+	switch alg {
+	case fapi.MLDSA65:
 		return mldsa.MLDSA65(), true
+	case fapi.MLDSA87:
+		return mldsa.MLDSA87(), true
+	default:
+		return mldsa.Parameters{}, false
 	}
-	return mldsa.Parameters{}, false
 }
 
 // signMLDSA signs message, the JWS Signing Input itself, with pure
@@ -70,17 +74,25 @@ func verifyMLDSA(pubKey crypto.PublicKey, p mldsa.Parameters, message, sig []byt
 // time it's asked. Every algorithm but ML-DSA is always available.
 // crypto/mldsa refuses every operation when the build selects version
 // v1.0.0 of the Go Cryptographic Module (GOFIPS140=v1.0.0), which
-// predates ML-DSA, so a role accepting ML-DSA-65 calls this from New and
-// fails at startup rather than on the first token.
+// predates ML-DSA, so a role accepting ML-DSA-65 or ML-DSA-87 calls this
+// from New and fails at startup rather than on the first token.
 func CheckAlgorithmAvailable(alg fapi.SignatureAlgorithm) error {
-	if alg == fapi.MLDSA65 {
+	switch alg {
+	case fapi.MLDSA65:
 		return mldsa65Available()
+	case fapi.MLDSA87:
+		return mldsa87Available()
+	default:
+		return nil
 	}
-	return nil
 }
 
-// mldsa65Available is checkMLDSA's answer for ML-DSA-65, worked out once.
-var mldsa65Available = sync.OnceValue(func() error { return checkMLDSA(mldsa.MLDSA65()) })
+// mldsa65Available and mldsa87Available are checkMLDSA's answers for
+// ML-DSA-65 and ML-DSA-87, each worked out once.
+var (
+	mldsa65Available = sync.OnceValue(func() error { return checkMLDSA(mldsa.MLDSA65()) })
+	mldsa87Available = sync.OnceValue(func() error { return checkMLDSA(mldsa.MLDSA87()) })
+)
 
 // checkMLDSA signs and verifies once under p with a fresh key.
 func checkMLDSA(p mldsa.Parameters) error {

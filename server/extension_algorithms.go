@@ -68,8 +68,9 @@ func refuseConfigExtensionAlgorithms(cfg any) error {
 	return nil
 }
 
-// refuseConfigRestrictedAlgorithms refuses ML-DSA-65 in any field of
-// cfg, a Config or a TokenRequestDPoPConfig, but the allowed ones.
+// refuseConfigRestrictedAlgorithms refuses ML-DSA-65 and ML-DSA-87 in
+// any field of cfg, a Config or a TokenRequestDPoPConfig, but the
+// allowed ones.
 func refuseConfigRestrictedAlgorithms(cfg any, allowed ...string) error {
 	if path, alg, found := extalg.FindRestricted(cfg, allowed...); found {
 		return extalg.RestrictedRefused("server: config", path, alg)

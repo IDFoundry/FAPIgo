@@ -403,6 +403,10 @@ func TestNewTokenRequestDPoPVerifier(t *testing.T) {
 			development(c)
 			c.DPoPProofAlgorithms, c.ExtensionAlgorithms = server.AlgorithmSet{fapi.MLDSA65}, true
 		}, "client assertions, request objects and ID tokens only"},
+		"ML-DSA-87": {func(c *server.TokenRequestDPoPConfig, _ *server.TokenRequestDPoPDependencies) {
+			development(c)
+			c.DPoPProofAlgorithms, c.ExtensionAlgorithms = server.AlgorithmSet{fapi.MLDSA87}, true
+		}, "client assertions, request objects and ID tokens only"},
 		"typed nil": {func(c *server.TokenRequestDPoPConfig, d *server.TokenRequestDPoPDependencies) {
 			development(c)
 			d.Replay = (*fakeReplayStore)(nil)

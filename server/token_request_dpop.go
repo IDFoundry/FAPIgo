@@ -62,8 +62,8 @@ type TokenRequestDPoPConfig struct {
 	// DPoPProofAlgorithms is every algorithm a proof may be signed with,
 	// as Config.Algorithms.DPoPProof: empty (the default) means ES256,
 	// PS256 and EdDSA. ES384 and ES512 need ExtensionAlgorithms.
-	// ML-DSA-65 is refused: this module accepts it for client
-	// assertions, request objects and ID tokens only.
+	// ML-DSA-65 and ML-DSA-87 are refused: this module accepts them for
+	// client assertions, request objects and ID tokens only.
 	DPoPProofAlgorithms AlgorithmSet
 
 	// ExtensionAlgorithms permits DPoPProofAlgorithms to list an

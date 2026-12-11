@@ -21,7 +21,9 @@ import (
 // Thumbprint, and whose MarshalJSON is unchanged. A DPoP jkt, a replay
 // key or a derived kid so never depends on how the key was written. An
 // EC key it accepts was spelled exactly as MarshalJSON spells it: an EC
-// key has one spelling.
+// key has one spelling. The extension algorithms are tried too: ES384
+// and ES512, whose P-384 and P-521 coordinates have one spelling as
+// well, and ML-DSA-65, whose AKP key re-encodes with "alg" added.
 func FuzzThumbprintSurvivesReencoding(f *testing.F) {
 	ec, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
@@ -45,8 +47,23 @@ func FuzzThumbprintSurvivesReencoding(f *testing.F) {
 	} {
 		f.Add([]byte(seed))
 	}
+	// P-384 and P-521 keys, each also with "x" one octet longer than the
+	// curve's size, and an ML-DSA-65 AKP key with and without "alg".
+	for _, alg := range []fapi.SignatureAlgorithm{fapi.ES384, fapi.ES512} {
+		data := extensionJWKSeed(f, alg)
+		f.Add(data)
+		var k map[string]string
+		if err := json.Unmarshal(data, &k); err != nil {
+			f.Fatalf("unmarshal %v seed: %v", alg, err)
+		}
+		x, _ := base64.RawURLEncoding.DecodeString(k["x"])
+		f.Add([]byte(fmt.Sprintf(`{"kty":"EC","crv":%q,"x":%q,"y":%q}`, k["crv"], enc(append([]byte{0}, x...)), k["y"])))
+	}
+	mlData, mlPub := mldsaJWKSeed(f)
+	f.Add(mlData)
+	f.Add([]byte(`{"kty":"AKP","pub":"` + mlPub + `"}`))
 	f.Fuzz(func(t *testing.T, data []byte) {
-		for _, alg := range []fapi.SignatureAlgorithm{fapi.ES256, fapi.PS256, fapi.EdDSA, fapi.Ed25519} {
+		for _, alg := range []fapi.SignatureAlgorithm{fapi.ES256, fapi.PS256, fapi.EdDSA, fapi.Ed25519, fapi.ES384, fapi.ES512, fapi.MLDSA65} {
 			checkThumbprintSurvivesReencoding(t, data, alg)
 		}
 	})

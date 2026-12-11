@@ -2,8 +2,14 @@ package keys
 
 import (
 	"crypto"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/mldsa"
+	"crypto/rand"
+	"strings"
 	"testing"
 
+	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/internal/jose"
 )
 
@@ -18,6 +24,28 @@ func FuzzParseJWKSDocument(f *testing.F) {
 	f.Add([]byte(`{"keys":[{"kty":"EC","crv":"P-256","x":"AQ","y":"AQ"},{"kty":"RSA","n":"AQ","e":"AQAB","use":"enc"}]}`))
 	f.Add([]byte(`{"keys":[]}`))
 	f.Add([]byte(`{"Keys":[]}`))
+	// The extension algorithms' keys: P-384, P-521 and ML-DSA-65 (an AKP
+	// key) as NewJWK writes them, and a P-521 coordinate one octet short
+	// of its 66, which both readings must skip.
+	p384, err := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
+	if err != nil {
+		f.Fatal(err)
+	}
+	p521, err := ecdsa.GenerateKey(elliptic.P521(), rand.Reader)
+	if err != nil {
+		f.Fatal(err)
+	}
+	ml, err := mldsa.GenerateKey(mldsa.MLDSA65())
+	if err != nil {
+		f.Fatal(err)
+	}
+	extension := []string{
+		jwksSeedKey(f, &p384.PublicKey, fapi.ES384, "p384"),
+		jwksSeedKey(f, &p521.PublicKey, fapi.ES512, "p521"),
+		jwksSeedKey(f, ml.Public(), fapi.MLDSA65, "ml"),
+	}
+	f.Add([]byte(`{"keys":[` + strings.Join(extension, ",") + `]}`))
+	f.Add([]byte(`{"keys":[{"kty":"EC","crv":"P-521","x":"` + strings.Repeat("A", 87) + `","y":"` + strings.Repeat("A", 88) + `"}]}`))
 	f.Fuzz(func(t *testing.T, body []byte) {
 		got, err := parseJWKSDocument(body)
 		want, wantErr := jose.ParseTrustedJWKSet(body)
@@ -31,4 +59,19 @@ func FuzzParseJWKSDocument(f *testing.F) {
 			}
 		}
 	})
+}
+
+// jwksSeedKey is pub as a JWK for alg with key ID kid, for a JWK Set
+// seed.
+func jwksSeedKey(f *testing.F, pub crypto.PublicKey, alg fapi.SignatureAlgorithm, kid string) string {
+	f.Helper()
+	jwk, err := jose.NewJWK(pub, alg)
+	if err != nil {
+		f.Fatalf("NewJWK(%v): %v", alg, err)
+	}
+	data, err := jwk.WithKeyID(kid).MarshalJSON()
+	if err != nil {
+		f.Fatalf("marshal %v JWK: %v", alg, err)
+	}
+	return string(data)
 }

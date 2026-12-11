@@ -72,11 +72,15 @@ func FuzzParseJWK(f *testing.F) {
 	// §6.2.1.2 requires the full width, so it must be refused.
 	f.Add([]byte(`{"kty":"EC","crv":"P-521","x":"` + strings.Repeat("A", 87) + `","y":"` + strings.Repeat("A", 88) + `"}`))
 	// An ML-DSA-65 AKP key, the same without "alg", and one with "pub" a
-	// byte short of its 1,952.
-	mlData, mlPub := mldsaJWKSeed(f)
+	// byte short of its 1,952; an ML-DSA-87 key, and one naming ML-DSA-87
+	// with the ML-DSA-65 key's "pub".
+	mlData, mlPub := mldsaJWKSeed(f, fapi.MLDSA65)
 	f.Add(mlData)
 	f.Add([]byte(`{"kty":"AKP","pub":"` + mlPub + `"}`))
 	f.Add([]byte(`{"kty":"AKP","alg":"ML-DSA-65","pub":"` + mlPub[:len(mlPub)-2] + `"}`))
+	ml87Data, _ := mldsaJWKSeed(f, fapi.MLDSA87)
+	f.Add(ml87Data)
+	f.Add([]byte(`{"kty":"AKP","alg":"ML-DSA-87","pub":"` + mlPub + `"}`))
 	f.Add([]byte(`{}`))
 	f.Add([]byte(`not json`))
 	f.Add([]byte(`{"kty":"EC","crv":"P-256","x":"","y":""}`))
@@ -87,26 +91,28 @@ func FuzzParseJWK(f *testing.F) {
 	f.Add([]byte(`{"kty":"RSA","n":"AQAB","e":"AQAB","d":"AQAB"}`))
 
 	f.Fuzz(func(t *testing.T, data []byte) {
-		for _, alg := range []fapi.SignatureAlgorithm{fapi.ES256, fapi.PS256, fapi.EdDSA, fapi.Ed25519, fapi.ES384, fapi.ES512, fapi.MLDSA65} {
+		for _, alg := range []fapi.SignatureAlgorithm{fapi.ES256, fapi.PS256, fapi.EdDSA, fapi.Ed25519, fapi.ES384, fapi.ES512, fapi.MLDSA65, fapi.MLDSA87} {
 			_, _ = ParseJWK(data, alg)
 		}
 	})
 }
 
-// mldsaJWKSeed is a fresh ML-DSA-65 key as an AKP JWK, and its "pub".
-func mldsaJWKSeed(f *testing.F) ([]byte, string) {
+// mldsaJWKSeed is a fresh key for alg (ML-DSA-65 or ML-DSA-87) as an
+// AKP JWK, and its "pub".
+func mldsaJWKSeed(f *testing.F, alg fapi.SignatureAlgorithm) ([]byte, string) {
 	f.Helper()
-	key, err := mldsa.GenerateKey(mldsa.MLDSA65())
+	p, _ := mldsaParams(alg)
+	key, err := mldsa.GenerateKey(p)
 	if err != nil {
-		f.Fatalf("generate ML-DSA-65 key: %v", err)
+		f.Fatalf("generate %v key: %v", alg, err)
 	}
-	jwk, err := NewJWK(key.Public(), fapi.MLDSA65)
+	jwk, err := NewJWK(key.Public(), alg)
 	if err != nil {
-		f.Fatalf("NewJWK(ML-DSA-65): %v", err)
+		f.Fatalf("NewJWK(%v): %v", alg, err)
 	}
 	data, err := jwk.MarshalJSON()
 	if err != nil {
-		f.Fatalf("marshal ML-DSA-65 jwk: %v", err)
+		f.Fatalf("marshal %v jwk: %v", alg, err)
 	}
 	return data, base64.RawURLEncoding.EncodeToString(key.PublicKey().Bytes())
 }

@@ -73,8 +73,8 @@ func New(cfg Config, deps Dependencies) (*Client, error) {
 			return nil, extalg.Refused("client: config", path, alg)
 		}
 	}
-	// ML-DSA-65 signs this client's assertions and request objects, and
-	// the ID tokens it accepts, only.
+	// ML-DSA-65 and ML-DSA-87 sign this client's assertions and request
+	// objects, and the ID tokens it accepts, only.
 	if path, alg, found := extalg.FindRestricted(cfg, "Algorithms.ClientAuthentication", "Algorithms.RequestObject", "Algorithms.IDToken", "Algorithms.IDTokenAlgorithms"); found {
 		return nil, extalg.RestrictedRefused("client: config", path, alg)
 	}
@@ -979,8 +979,8 @@ func validateRedirectURI(cfg Config) error {
 // checkAlgorithmsAvailable checks that this build can sign and verify
 // every algorithm algs names (jose.CheckAlgorithmAvailable): a build on
 // the FIPS 140-3 Go Cryptographic Module v1.0.0 has no ML-DSA, so a
-// client signing or accepting ML-DSA-65 fails here rather than at its
-// first request.
+// client signing or accepting ML-DSA-65 or ML-DSA-87 fails here rather
+// than at its first request.
 func checkAlgorithmsAvailable(algs Algorithms) error {
 	named := append([]fapi.SignatureAlgorithm{algs.ClientAuthentication, algs.RequestObject, algs.IDToken}, algs.IDTokenAlgorithms...)
 	for _, alg := range named {

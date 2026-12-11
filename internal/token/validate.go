@@ -556,8 +556,9 @@ func checkATHash(c IDTokenClaims, policy IDTokenValidatePolicy) error {
 //   - SHA-512 for EdDSA with an Ed25519 key and for Ed25519, RFC 9864's
 //     fully-specified name for it (the only EdDSA variant this module
 //     supports: see fapi.EdDSA's own doc comment);
-//   - SHAKE256 with 64 bytes of output for ML-DSA-65, which signs the
-//     message itself and has no hash of its own (RFC 9964 §5).
+//   - SHAKE256 with 64 bytes of output for ML-DSA-65 and ML-DSA-87, which
+//     sign the message itself and have no hash of their own (RFC 9964
+//     §5). The guide gives every ML-DSA parameter set the same one.
 //
 // The guide's test vectors are in TestATHashFollowsTheTokenHashGuide.
 func computeATHash(accessToken string, alg fapi.SignatureAlgorithm) (string, error) {
@@ -572,7 +573,7 @@ func computeATHash(accessToken string, alg fapi.SignatureAlgorithm) (string, err
 	case fapi.EdDSA, fapi.Ed25519, fapi.ES512:
 		digest := sha512.Sum512([]byte(accessToken))
 		sum = digest[:]
-	case fapi.MLDSA65:
+	case fapi.MLDSA65, fapi.MLDSA87:
 		sum = sha3.SumSHAKE256([]byte(accessToken), 64)
 	default:
 		return "", fmt.Errorf("at_hash: unsupported signature algorithm %v", alg)

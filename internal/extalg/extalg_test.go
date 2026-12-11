@@ -58,29 +58,32 @@ func TestFind(t *testing.T) {
 	}
 }
 
-// TestFindRestricted: ML-DSA-65 is found anywhere but the fields
-// allowed names, which cover everything under them; other extension
-// algorithms aren't restricted.
+// TestFindRestricted: ML-DSA-65 and ML-DSA-87 are found anywhere but the
+// fields allowed names, which cover everything under them; other
+// extension algorithms aren't restricted.
 func TestFindRestricted(t *testing.T) {
-	ml := fapi.MLDSA65
-	for name, tc := range map[string]struct {
-		cfg     any
-		allowed []string
-		path    string
-		found   bool
-	}{
-		"in an allowed set":             {config{Algorithms: inner{List: set{fapi.ES256, ml}}}, []string{"Algorithms.List"}, "", false},
-		"in an allowed field":           {config{Algorithms: inner{Algorithm: ml}}, []string{"Algorithms.Algorithm"}, "", false},
-		"under an allowed struct":       {config{Algorithms: inner{Algorithm: ml}}, []string{"Algorithms"}, "", false},
-		"beside an allowed field":       {config{Algorithms: inner{Algorithm: ml}}, []string{"Algorithms.List"}, "Algorithms.Algorithm", true},
-		"nothing allowed":               {config{Algorithms: inner{List: set{ml}}}, nil, "Algorithms.List[0]", true},
-		"an allowed name further down":  {config{Federation: &inner{Algorithm: ml}}, []string{"Algorithm"}, "Federation.Algorithm", true},
-		"other extensions aren't found": {config{Algorithms: inner{Algorithm: fapi.ES384, List: set{fapi.ES512}}}, nil, "", false},
-	} {
-		t.Run(name, func(t *testing.T) {
-			path, alg, found := FindRestricted(tc.cfg, tc.allowed...)
-			if path != tc.path || found != tc.found || (found && alg != ml) {
-				t.Errorf("FindRestricted = %q, %v, %v; want %q, %v", path, alg, found, tc.path, tc.found)
+	for _, ml := range []fapi.SignatureAlgorithm{fapi.MLDSA65, fapi.MLDSA87} {
+		t.Run(ml.String(), func(t *testing.T) {
+			for name, tc := range map[string]struct {
+				cfg     any
+				allowed []string
+				path    string
+				found   bool
+			}{
+				"in an allowed set":             {config{Algorithms: inner{List: set{fapi.ES256, ml}}}, []string{"Algorithms.List"}, "", false},
+				"in an allowed field":           {config{Algorithms: inner{Algorithm: ml}}, []string{"Algorithms.Algorithm"}, "", false},
+				"under an allowed struct":       {config{Algorithms: inner{Algorithm: ml}}, []string{"Algorithms"}, "", false},
+				"beside an allowed field":       {config{Algorithms: inner{Algorithm: ml}}, []string{"Algorithms.List"}, "Algorithms.Algorithm", true},
+				"nothing allowed":               {config{Algorithms: inner{List: set{ml}}}, nil, "Algorithms.List[0]", true},
+				"an allowed name further down":  {config{Federation: &inner{Algorithm: ml}}, []string{"Algorithm"}, "Federation.Algorithm", true},
+				"other extensions aren't found": {config{Algorithms: inner{Algorithm: fapi.ES384, List: set{fapi.ES512}}}, nil, "", false},
+			} {
+				t.Run(name, func(t *testing.T) {
+					path, alg, found := FindRestricted(tc.cfg, tc.allowed...)
+					if path != tc.path || found != tc.found || (found && alg != ml) {
+						t.Errorf("FindRestricted = %q, %v, %v; want %q, %v", path, alg, found, tc.path, tc.found)
+					}
+				})
 			}
 		})
 	}

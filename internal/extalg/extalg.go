@@ -36,15 +36,15 @@ func Find(v any) (path string, alg fapi.SignatureAlgorithm, found bool) {
 }
 
 // Restricted reports whether this module accepts alg for client
-// assertions, request objects and ID tokens only. ML-DSA-65 is, for now:
-// its signatures (3,309 bytes) and AKP public keys (1,952 bytes) are
-// measured to fit the POST bodies and token responses those travel in,
-// and the relying parties the interop suites run accept an AKP key in a
-// JWK Set. DPoP proofs wait on header sizes through proxies, access
+// assertions, request objects and ID tokens only. ML-DSA-65 and ML-DSA-87
+// are, for now: their signatures (3,309 and 4,627 bytes) and AKP public
+// keys (1,952 and 2,592 bytes) are measured to fit the POST bodies and
+// token responses those travel in, and the relying parties the interop
+// suites run accept an AKP key in a JWK Set. DPoP proofs wait on header sizes through proxies, access
 // tokens on resource servers, and JARM and UserInfo responses and
 // federation statements on a need for them.
 func Restricted(alg fapi.SignatureAlgorithm) bool {
-	return alg == fapi.MLDSA65
+	return alg == fapi.MLDSA65 || alg == fapi.MLDSA87
 }
 
 // FindRestricted returns the path and value of the first Restricted

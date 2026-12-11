@@ -16,101 +16,109 @@ import (
 	"go.idfoundry.dev/fapigo/internal/token"
 )
 
-// TestMLDSA65SizesFitTheLimits measures what ML-DSA-65 adds to a
-// pushed authorization request against the limits the server already
-// applies: a client assertion and a request object, each with its
-// 3,309-byte signature, must fit jose.DefaultMaxCompactBytes (16 KiB,
+// TestMLDSASizesFitTheLimits measures what ML-DSA-65 and ML-DSA-87 add
+// to a pushed authorization request against the limits the server
+// already applies: a client assertion and a request object, each with
+// its 3,309- or 4,627-byte signature, must fit jose.DefaultMaxCompactBytes (16 KiB,
 // the most a JWS this server parses may take), and a PAR body carrying
 // both must fit maxFormRequestBytes (1 MiB). The request object carries
-// a Rich Authorization Request of about 1 KB. An ML-DSA-65 ID token,
+// a Rich Authorization Request of about 1 KB. An ML-DSA ID token,
 // with the claims of a typical sign-in, must fit what a relying party
 // built with this module's recommended limits parses
 // (client.Limits.MaxJOSECompactBytes, 16 KiB). An AKP JWK is measured
 // too, for a JWK Set.
-func TestMLDSA65SizesFitTheLimits(t *testing.T) {
-	key, err := mldsa.GenerateKey(mldsa.MLDSA65())
-	if err != nil {
-		t.Fatalf("generate ML-DSA-65 key: %v", err)
-	}
-	jwk, err := jose.NewJWK(key.Public(), fapi.MLDSA65)
-	if err != nil {
-		t.Fatalf("NewJWK: %v", err)
-	}
-	thumbprint, err := jwk.Thumbprint()
-	if err != nil {
-		t.Fatalf("Thumbprint: %v", err)
-	}
-	kid := thumbprint.String()
-	const clientID = "https://rp.example.com/clients/payments-web"
-	now := time.Now()
+func TestMLDSASizesFitTheLimits(t *testing.T) {
+	for _, ml := range []fapi.SignatureAlgorithm{fapi.MLDSA65, fapi.MLDSA87} {
+		t.Run(ml.String(), func(t *testing.T) {
+			mlParams := mldsa.MLDSA65()
+			if ml == fapi.MLDSA87 {
+				mlParams = mldsa.MLDSA87()
+			}
+			key, err := mldsa.GenerateKey(mlParams)
+			if err != nil {
+				t.Fatalf("generate %v key: %v", ml, err)
+			}
+			jwk, err := jose.NewJWK(key.Public(), ml)
+			if err != nil {
+				t.Fatalf("NewJWK: %v", err)
+			}
+			thumbprint, err := jwk.Thumbprint()
+			if err != nil {
+				t.Fatalf("Thumbprint: %v", err)
+			}
+			kid := thumbprint.String()
+			const clientID = "https://rp.example.com/clients/payments-web"
+			now := time.Now()
 
-	assertion, err := clientassertion.CreateAssertion(clientassertion.AssertionRequest{
-		Signer: key, Algorithm: fapi.MLDSA65, KeyID: kid,
-		ClientID: clientID, Audience: "https://as.example.com", Now: now, Lifetime: time.Minute,
-	})
-	if err != nil {
-		t.Fatalf("CreateAssertion: %v", err)
-	}
+			assertion, err := clientassertion.CreateAssertion(clientassertion.AssertionRequest{
+				Signer: key, Algorithm: ml, KeyID: kid,
+				ClientID: clientID, Audience: "https://as.example.com", Now: now, Lifetime: time.Minute,
+			})
+			if err != nil {
+				t.Fatalf("CreateAssertion: %v", err)
+			}
 
-	details := `[{"type":"payment_initiation","locations":["https://api.example.com/payments"],` +
-		`"instructedAmount":{"currency":"EUR","amount":"123.50"},"creditorName":"Merchant A",` +
-		`"creditorAccount":{"iban":"DE02100100109307118603"},"remittanceInformationUnstructured":"` +
-		strings.Repeat("Ref Order 1234567890 ", 30) + `"}]`
-	params := map[string]json.RawMessage{}
-	for name, value := range map[string]string{
-		"response_type": "code", "client_id": clientID, "redirect_uri": "https://rp.example.com/callback",
-		"scope": "openid payments", "state": strings.Repeat("s", 43), "nonce": strings.Repeat("n", 43),
-		"code_challenge": strings.Repeat("c", 43), "code_challenge_method": "S256",
-	} {
-		params[name] = json.RawMessage(`"` + value + `"`)
-	}
-	params["authorization_details"] = json.RawMessage(details)
-	request, err := requestobject.Create(requestobject.CreateParams{
-		Signer: key, Algorithm: fapi.MLDSA65, KeyID: kid, ClientID: clientID,
-		Audience: "https://as.example.com", Now: now, Lifetime: time.Minute, Parameters: params,
-	})
-	if err != nil {
-		t.Fatalf("requestobject.Create: %v", err)
-	}
+			details := `[{"type":"payment_initiation","locations":["https://api.example.com/payments"],` +
+				`"instructedAmount":{"currency":"EUR","amount":"123.50"},"creditorName":"Merchant A",` +
+				`"creditorAccount":{"iban":"DE02100100109307118603"},"remittanceInformationUnstructured":"` +
+				strings.Repeat("Ref Order 1234567890 ", 30) + `"}]`
+			params := map[string]json.RawMessage{}
+			for name, value := range map[string]string{
+				"response_type": "code", "client_id": clientID, "redirect_uri": "https://rp.example.com/callback",
+				"scope": "openid payments", "state": strings.Repeat("s", 43), "nonce": strings.Repeat("n", 43),
+				"code_challenge": strings.Repeat("c", 43), "code_challenge_method": "S256",
+			} {
+				params[name] = json.RawMessage(`"` + value + `"`)
+			}
+			params["authorization_details"] = json.RawMessage(details)
+			request, err := requestobject.Create(requestobject.CreateParams{
+				Signer: key, Algorithm: ml, KeyID: kid, ClientID: clientID,
+				Audience: "https://as.example.com", Now: now, Lifetime: time.Minute, Parameters: params,
+			})
+			if err != nil {
+				t.Fatalf("requestobject.Create: %v", err)
+			}
 
-	body := url.Values{
-		"client_id":             {clientID},
-		"client_assertion_type": {"urn:ietf:params:oauth:client-assertion-type:jwt-bearer"},
-		"client_assertion":      {assertion},
-		"request":               {request},
-	}.Encode()
+			body := url.Values{
+				"client_id":             {clientID},
+				"client_assertion_type": {"urn:ietf:params:oauth:client-assertion-type:jwt-bearer"},
+				"client_assertion":      {assertion},
+				"request":               {request},
+			}.Encode()
 
-	published, err := json.Marshal(jwk.WithKeyID(kid))
-	if err != nil {
-		t.Fatalf("marshal JWK: %v", err)
-	}
-	idToken, err := token.IssueIDToken(token.IDTokenParams{
-		Signer: key, Algorithm: fapi.MLDSA65, KeyID: kid,
-		Issuer: "https://as.example.com", Subject: strings.Repeat("s", 36), Audience: clientID,
-		Nonce: strings.Repeat("n", 43), AuthTime: now, ACR: "urn:mace:incommon:iap:silver", AMR: []string{"pwd", "otp"},
-		AccessToken: "access-token", Now: now, Lifetime: 5 * time.Minute,
-		Parameters: map[string]json.RawMessage{
-			"name": json.RawMessage(`"Alex Example"`), "email": json.RawMessage(`"alex@example.com"`),
-			"email_verified": json.RawMessage(`true`),
-		},
-	})
-	if err != nil {
-		t.Fatalf("IssueIDToken: %v", err)
-	}
+			published, err := json.Marshal(jwk.WithKeyID(kid))
+			if err != nil {
+				t.Fatalf("marshal JWK: %v", err)
+			}
+			idToken, err := token.IssueIDToken(token.IDTokenParams{
+				Signer: key, Algorithm: ml, KeyID: kid,
+				Issuer: "https://as.example.com", Subject: strings.Repeat("s", 36), Audience: clientID,
+				Nonce: strings.Repeat("n", 43), AuthTime: now, ACR: "urn:mace:incommon:iap:silver", AMR: []string{"pwd", "otp"},
+				AccessToken: "access-token", Now: now, Lifetime: 5 * time.Minute,
+				Parameters: map[string]json.RawMessage{
+					"name": json.RawMessage(`"Alex Example"`), "email": json.RawMessage(`"alex@example.com"`),
+					"email_verified": json.RawMessage(`true`),
+				},
+			})
+			if err != nil {
+				t.Fatalf("IssueIDToken: %v", err)
+			}
 
-	for _, m := range []struct {
-		what        string
-		size, limit int
-	}{
-		{"client assertion", len(assertion), jose.DefaultMaxCompactBytes},
-		{"request object", len(request), jose.DefaultMaxCompactBytes},
-		{"PAR body", len(body), maxFormRequestBytes},
-		{"ID token", len(idToken), client.RecommendedLimits().MaxJOSECompactBytes},
-	} {
-		t.Logf("%s: %d bytes of %d", m.what, m.size, m.limit)
-		if m.size > m.limit {
-			t.Errorf("an ML-DSA-65 %s is %d bytes, over the %d-byte limit", m.what, m.size, m.limit)
-		}
+			for _, m := range []struct {
+				what        string
+				size, limit int
+			}{
+				{"client assertion", len(assertion), jose.DefaultMaxCompactBytes},
+				{"request object", len(request), jose.DefaultMaxCompactBytes},
+				{"PAR body", len(body), maxFormRequestBytes},
+				{"ID token", len(idToken), client.RecommendedLimits().MaxJOSECompactBytes},
+			} {
+				t.Logf("%s: %d bytes of %d", m.what, m.size, m.limit)
+				if m.size > m.limit {
+					t.Errorf("an %v %s is %d bytes, over the %d-byte limit", ml, m.what, m.size, m.limit)
+				}
+			}
+			t.Logf("AKP JWK: %d bytes", len(published))
+		})
 	}
-	t.Logf("AKP JWK: %d bytes", len(published))
 }

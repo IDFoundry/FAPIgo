@@ -63,8 +63,9 @@ func NewKeyManager(purposes map[keys.SigningPurpose]fapi.SignatureAlgorithm) (*K
 
 // GenerateSigner generates a fresh crypto.Signer sized for alg: ECDSA
 // P-256 for ES256, P-384 for ES384 and P-521 for ES512, RSA-2048 for
-// PS256, an Ed25519 key for EdDSA and Ed25519, and an ML-DSA-65 key for
-// ML-DSA-65 — every algorithm this module supports. Exported so a caller
+// PS256, an Ed25519 key for EdDSA and Ed25519, and an ML-DSA-65 or
+// ML-DSA-87 key for ML-DSA-65 or ML-DSA-87 — every algorithm this module
+// supports. Exported so a caller
 // needing an ephemeral key without a full KeyManager around it (e.g. a
 // conformance-testing driver generating one-off keys per run) doesn't
 // have to duplicate this switch itself.
@@ -83,6 +84,8 @@ func GenerateSigner(alg fapi.SignatureAlgorithm) (crypto.Signer, error) {
 		return priv, err
 	case fapi.MLDSA65:
 		return mldsa.GenerateKey(mldsa.MLDSA65())
+	case fapi.MLDSA87:
+		return mldsa.GenerateKey(mldsa.MLDSA87())
 	default:
 		return nil, fmt.Errorf("unsupported algorithm %v", alg)
 	}

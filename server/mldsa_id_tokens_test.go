@@ -11,7 +11,10 @@ import (
 	"go.idfoundry.dev/fapigo/storage/memstore"
 )
 
-const rsClientMLDSA65 fapi.ClientID = "client-ml-dsa-65"
+const (
+	rsClientMLDSA65 fapi.ClientID = "client-ml-dsa-65"
+	rsClientMLDSA87 fapi.ClientID = "client-ml-dsa-87"
+)
 
 // hasATHash reports whether the ID token idToken carries at_hash.
 func hasATHash(t *testing.T, idToken string) bool {
@@ -28,21 +31,21 @@ func hasATHash(t *testing.T, idToken string) bool {
 	return ok
 }
 
-// TestIDTokensSignedWithMLDSA65PerClient: a server offering ES256 and
-// ML-DSA-65 for ID tokens, with ExtensionAlgorithms on, signs each
-// client's ID tokens, from the code flow and from CIBA, with the
-// algorithm it chose, verifiable with that algorithm's key, and
-// publishes both keys. Both carry at_hash, which checkIDTokenSignedWith
-// validates against the access token: SHA-256 for ES256 and SHAKE256 for
-// ML-DSA-65.
-func TestIDTokensSignedWithMLDSA65PerClient(t *testing.T) {
-	km := newRSKeyManager(t, fapi.ES256, fapi.MLDSA65)
+// TestIDTokensSignedWithMLDSAPerClient: a server offering ES256,
+// ML-DSA-65 and ML-DSA-87 for ID tokens, with ExtensionAlgorithms on,
+// signs each client's ID tokens, from the code flow and from CIBA, with
+// the algorithm it chose, verifiable with that algorithm's key, and
+// publishes all three keys. Each carries at_hash, which
+// checkIDTokenSignedWith validates against the access token: SHA-256 for
+// ES256 and SHAKE256 for both ML-DSA algorithms.
+func TestIDTokensSignedWithMLDSAPerClient(t *testing.T) {
+	km := newRSKeyManager(t, fapi.ES256, fapi.MLDSA65, fapi.MLDSA87)
 	h := newHarnessWithBackchannelOptions(t, memstore.NewBackchannelAuthenticationStore(), func(cfg *server.Config) {
-		cfg.Algorithms.IDToken = server.AlgorithmSet{fapi.ES256, fapi.MLDSA65}
+		cfg.Algorithms.IDToken = server.AlgorithmSet{fapi.ES256, fapi.MLDSA65, fapi.MLDSA87}
 		cfg.ExtensionAlgorithms = true
 	}, func(deps *server.Dependencies) { deps.Keys = km })
 
-	for id, alg := range map[fapi.ClientID]fapi.SignatureAlgorithm{rsClientES256: fapi.ES256, rsClientMLDSA65: fapi.MLDSA65} {
+	for id, alg := range map[fapi.ClientID]fapi.SignatureAlgorithm{rsClientES256: fapi.ES256, rsClientMLDSA65: fapi.MLDSA65, rsClientMLDSA87: fapi.MLDSA87} {
 		rsRegister(t, h, id, rsChoice{idToken: alg})
 		t.Run(id.String(), func(t *testing.T) {
 			result, err := rsExchange(t, h, id, rsCode(t, h, id))
@@ -77,7 +80,9 @@ func TestIDTokensSignedWithMLDSA65PerClient(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(published), `"kty":"AKP"`) || !strings.Contains(string(published), `"alg":"ML-DSA-65"`) {
-		t.Errorf("JWKS %s lacks the ML-DSA-65 AKP key", published)
+	for _, alg := range []string{"ML-DSA-65", "ML-DSA-87"} {
+		if !strings.Contains(string(published), `"kty":"AKP"`) || !strings.Contains(string(published), `"alg":"`+alg+`"`) {
+			t.Errorf("JWKS %.200s lacks the %s AKP key", published, alg)
+		}
 	}
 }

@@ -33,7 +33,7 @@ func checkExtensionAlgorithms(cfg Config, deps Dependencies) error {
 // tokens from.
 var restrictedAlgorithmFields = []string{"Algorithms.ClientAssertion", "Algorithms.RequestObject", "Algorithms.IDToken"}
 
-// checkRestrictedAlgorithms refuses ML-DSA-65 in any field of cfg but
+// checkRestrictedAlgorithms refuses ML-DSA in any field of cfg but
 // Algorithms.ClientAssertion, Algorithms.RequestObject and
 // Algorithms.IDToken, and as the algorithm a JWTAccessTokens
 // deps.AccessTokens signs with. Where cfg does accept it, it checks this

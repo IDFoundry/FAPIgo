@@ -24,8 +24,8 @@ func FuzzParseJWKSDocument(f *testing.F) {
 	f.Add([]byte(`{"keys":[{"kty":"EC","crv":"P-256","x":"AQ","y":"AQ"},{"kty":"RSA","n":"AQ","e":"AQAB","use":"enc"}]}`))
 	f.Add([]byte(`{"keys":[]}`))
 	f.Add([]byte(`{"Keys":[]}`))
-	// The extension algorithms' keys: P-384, P-521 and ML-DSA-65 (an AKP
-	// key) as NewJWK writes them, and a P-521 coordinate one octet short
+	// The extension algorithms' keys: P-384, P-521, ML-DSA-65 and
+	// ML-DSA-87 (AKP keys) as NewJWK writes them, and a P-521 coordinate one octet short
 	// of its 66, which both readings must skip.
 	p384, err := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
 	if err != nil {
@@ -39,10 +39,15 @@ func FuzzParseJWKSDocument(f *testing.F) {
 	if err != nil {
 		f.Fatal(err)
 	}
+	ml87, err := mldsa.GenerateKey(mldsa.MLDSA87())
+	if err != nil {
+		f.Fatal(err)
+	}
 	extension := []string{
 		jwksSeedKey(f, &p384.PublicKey, fapi.ES384, "p384"),
 		jwksSeedKey(f, &p521.PublicKey, fapi.ES512, "p521"),
 		jwksSeedKey(f, ml.Public(), fapi.MLDSA65, "ml"),
+		jwksSeedKey(f, ml87.Public(), fapi.MLDSA87, "ml87"),
 	}
 	f.Add([]byte(`{"keys":[` + strings.Join(extension, ",") + `]}`))
 	f.Add([]byte(`{"keys":[{"kty":"EC","crv":"P-521","x":"` + strings.Repeat("A", 87) + `","y":"` + strings.Repeat("A", 88) + `"}]}`))

@@ -41,8 +41,9 @@ func FuzzParseJWKSet(f *testing.F) {
 	for _, alg := range []fapi.SignatureAlgorithm{fapi.ES384, fapi.ES512} {
 		f.Add([]byte(`{"keys":[` + string(extensionJWKSeed(f, alg)) + `]}`))
 	}
-	mlData, mlPub := mldsaJWKSeed(f)
-	f.Add([]byte(`{"keys":[` + string(mlData) + `,{"kty":"AKP","pub":"` + mlPub + `"}]}`))
+	mlData, mlPub := mldsaJWKSeed(f, fapi.MLDSA65)
+	ml87Data, _ := mldsaJWKSeed(f, fapi.MLDSA87)
+	f.Add([]byte(`{"keys":[` + string(mlData) + `,{"kty":"AKP","pub":"` + mlPub + `"},` + string(ml87Data) + `]}`))
 	f.Add([]byte(`{"keys":[]}`))
 	f.Add([]byte(`{}`))
 	f.Add([]byte(`not json`))

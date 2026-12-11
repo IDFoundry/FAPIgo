@@ -109,15 +109,15 @@ type Config struct {
 	// the server's ClientAssertion and RequestObject sets and the
 	// client's registration accept, in place of SignatureAlgorithm,
 	// which every other purpose keeps. It is how a flow exercises
-	// fapi.MLDSA65, which this module accepts for those two purposes
-	// only. One outside FAPI 2.0 sets ExtensionAlgorithms as
+	// fapi.MLDSA65 and fapi.MLDSA87, which this module accepts for those
+	// two purposes and ID tokens only. One outside FAPI 2.0 sets ExtensionAlgorithms as
 	// SignatureAlgorithm does.
 	ClientSignatureAlgorithm fapi.SignatureAlgorithm
 
 	// IDTokenSignatureAlgorithm, if set, is the algorithm the server
 	// signs ID tokens with and the client expects them signed with, in
 	// place of SignatureAlgorithm, which every other purpose keeps. It is
-	// how a flow exercises fapi.MLDSA65 ID tokens. One outside FAPI 2.0
+	// how a flow exercises ML-DSA ID tokens. One outside FAPI 2.0
 	// sets ExtensionAlgorithms as SignatureAlgorithm does.
 	IDTokenSignatureAlgorithm fapi.SignatureAlgorithm
 

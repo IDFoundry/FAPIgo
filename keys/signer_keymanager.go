@@ -266,6 +266,13 @@ var ecdsaAlgorithms = map[fapi.SignatureAlgorithm]struct {
 	fapi.ES512: {elliptic.P521(), crypto.SHA512},
 }
 
+// mldsaAlgorithms are the ML-DSA algorithms a SignerSpec may name, and
+// each one's FIPS 204 parameter set.
+var mldsaAlgorithms = map[fapi.SignatureAlgorithm]mldsa.Parameters{
+	fapi.MLDSA65: mldsa.MLDSA65(),
+	fapi.MLDSA87: mldsa.MLDSA87(),
+}
+
 func validatePublicKeyForAlgorithm(public crypto.PublicKey, algorithm fapi.SignatureAlgorithm) error {
 	switch algorithm {
 	case fapi.ES256, fapi.ES384, fapi.ES512:
@@ -288,13 +295,13 @@ func validatePublicKeyForAlgorithm(public crypto.PublicKey, algorithm fapi.Signa
 		if _, ok := public.(ed25519.PublicKey); !ok {
 			return fmt.Errorf("%v requires an ed25519.PublicKey, got %T", algorithm, public)
 		}
-	case fapi.MLDSA65:
+	case fapi.MLDSA65, fapi.MLDSA87:
 		pub, ok := public.(*mldsa.PublicKey)
 		if !ok {
 			return fmt.Errorf("%v requires an *mldsa.PublicKey, got %T", algorithm, public)
 		}
-		if pub.Parameters() != mldsa.MLDSA65() {
-			return fmt.Errorf("%v requires an ML-DSA-65 key, got %s", algorithm, pub.Parameters())
+		if pub.Parameters() != mldsaAlgorithms[algorithm] {
+			return fmt.Errorf("%v requires an %v key, got %s", algorithm, algorithm, pub.Parameters())
 		}
 	default:
 		return fmt.Errorf("unsupported signature algorithm %v", algorithm)
@@ -337,7 +344,7 @@ func (m *signerKeyManager) Sign(_ context.Context, req SigningRequest) (Signatur
 		}
 		return Signature{KeyID: backend.kid, Value: sig}, nil
 
-	case fapi.MLDSA65:
+	case fapi.MLDSA65, fapi.MLDSA87:
 		// crypto.Hash(0) has an *mldsa.PrivateKey sign the message
 		// itself with an empty context: pure ML-DSA over
 		// req.SigningInput (RFC 9964 §5).

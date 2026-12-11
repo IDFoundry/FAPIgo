@@ -46,7 +46,7 @@ const LEGS: [(&str, Leg); 6] = [
 ];
 
 /// Legs interop/openid-client runs that huskarl's released API can't.
-const SKIPPED: [(&str, &str); 5] = [
+const SKIPPED: [(&str, &str); 7] = [
     (
         "5 CIBA poll",
         "no CIBA grant in the pinned huskarl release (poll mode is unreleased upstream)",
@@ -62,6 +62,14 @@ const SKIPPED: [(&str, &str); 5] = [
     ),
     (
         "11 ML-DSA-65 client assertions and request object",
+        "huskarl-crypto-native implements no ML-DSA",
+    ),
+    (
+        "12 ML-DSA-87 ID tokens",
+        "huskarl-crypto-native implements no ML-DSA",
+    ),
+    (
+        "13 ML-DSA-87 client assertions and request object",
         "huskarl-crypto-native implements no ML-DSA",
     ),
 ];

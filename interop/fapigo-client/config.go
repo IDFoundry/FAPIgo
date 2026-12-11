@@ -71,8 +71,8 @@ type legConfig struct {
 	SigningKeyID string `json:"signing_key_id,omitempty"`
 
 	// SigningAlg is the algorithm this client signs with that key:
-	// "ES256" (the default, a P-256 key) or "ML-DSA-65" (an ML-DSA-65
-	// key, beyond FAPI 2.0).
+	// "ES256" (the default, a P-256 key), or "ML-DSA-65" or "ML-DSA-87"
+	// (a key of that parameter set, beyond FAPI 2.0).
 	SigningAlg string `json:"signing_alg,omitempty"`
 
 	// TLSClient is the client certificate this client presents, for

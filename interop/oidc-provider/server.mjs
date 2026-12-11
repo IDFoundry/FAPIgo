@@ -26,7 +26,7 @@ const clients = JSON.parse(readFileSync(join(workDir, 'op-clients.json'), 'utf8'
 
 // The provider's own signing keys: ES256 and PS256, the algorithms it
 // advertises for everything it signs, and ES384 and ES512 for ID tokens
-// only, beyond FAPI 2.0 (ML-DSA-65 is added below). Each client's registration picks one for its ID
+// only, beyond FAPI 2.0 (ML-DSA-65 and ML-DSA-87 are added below). Each client's registration picks one for its ID
 // tokens (id_token_signed_response_alg), as it would at a real provider
 // advertising several.
 const signingKeys = [
@@ -56,14 +56,14 @@ const signingKeys = [
   },
 ]
 
-// ML-DSA-65 (RFC 9964), beyond FAPI 2.0 too, on a Node.js whose
-// WebCrypto has it: a key for ID tokens, and client assertions and
-// request objects signed with it accepted.
-const mldsa = (await mldsaUnsupported()) === undefined ? ['ML-DSA-65'] : []
-if (mldsa.length) {
-  const pair = await globalThis.crypto.subtle.generateKey({ name: 'ML-DSA-65' }, true, ['sign', 'verify'])
+// ML-DSA-65 and ML-DSA-87 (RFC 9964), beyond FAPI 2.0 too, on a
+// Node.js whose WebCrypto has them: a key for ID tokens each, and client
+// assertions and request objects signed with either accepted.
+const mldsa = (await mldsaUnsupported()) === undefined ? ['ML-DSA-65', 'ML-DSA-87'] : []
+for (const alg of mldsa) {
+  const pair = await globalThis.crypto.subtle.generateKey({ name: alg }, true, ['sign', 'verify'])
   const { key_ops: _ops, ext: _ext, ...jwk } = await globalThis.crypto.subtle.exportKey('jwk', pair.privateKey)
-  signingKeys.push({ ...jwk, kid: 'op-ml-dsa-65', use: 'sig' })
+  signingKeys.push({ ...jwk, kid: `op-${alg.toLowerCase()}`, use: 'sig' })
 }
 
 const algorithms = ['ES256', 'PS256']

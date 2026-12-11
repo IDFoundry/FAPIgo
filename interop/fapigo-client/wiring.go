@@ -95,7 +95,7 @@ func newClient(ctx context.Context, rc runConfig, leg legConfig, shape clientSha
 		return nil, err
 	}
 	// A registration naming an algorithm outside FAPI 2.0, such as an
-	// ES384 ID token or an ML-DSA-65 client key, needs the switch, as an
+	// ES384 ID token or an ML-DSA client key, needs the switch, as an
 	// integrator's would.
 	for _, alg := range []fapi.SignatureAlgorithm{
 		cfg.Algorithms.IDToken, cfg.Algorithms.UserInfo, cfg.Algorithms.JARM,
@@ -177,7 +177,7 @@ func tlsClientAuthMethod(name string) (storage.ClientAuthMethod, error) {
 }
 
 // legSigningAlgorithm is the algorithm the leg's client signs with its
-// registered key: ES256 unless the leg names ML-DSA-65.
+// registered key: ES256 unless the leg names ML-DSA-65 or ML-DSA-87.
 func legSigningAlgorithm(leg legConfig) (fapi.SignatureAlgorithm, error) {
 	if leg.SigningAlg == "" {
 		return fapi.ES256, nil
@@ -186,8 +186,8 @@ func legSigningAlgorithm(leg legConfig) (fapi.SignatureAlgorithm, error) {
 	if err != nil {
 		return 0, fmt.Errorf("signing_alg: %w", err)
 	}
-	if alg != fapi.ES256 && alg != fapi.MLDSA65 {
-		return 0, fmt.Errorf("signing_alg %v: the driver signs with ES256 or ML-DSA-65", alg)
+	if alg != fapi.ES256 && alg != fapi.MLDSA65 && alg != fapi.MLDSA87 {
+		return 0, fmt.Errorf("signing_alg %v: the driver signs with ES256, ML-DSA-65 or ML-DSA-87", alg)
 	}
 	return alg, nil
 }
@@ -293,7 +293,8 @@ func newKeyManager(leg legConfig, shape clientShape, signingAlg fapi.SignatureAl
 }
 
 // loadSigningKey is the PKCS #8 PEM private key in file, which must be
-// a P-256 key for ES256 or an ML-DSA-65 key for ML-DSA-65.
+// a P-256 key for ES256, or an ML-DSA-65 or ML-DSA-87 key for that
+// algorithm.
 func loadSigningKey(file string, alg fapi.SignatureAlgorithm) (crypto.Signer, error) {
 	pemBytes, err := os.ReadFile(file) // #nosec G304 -- the runner's own key file
 	if err != nil {
@@ -313,7 +314,8 @@ func loadSigningKey(file string, alg fapi.SignatureAlgorithm) (crypto.Signer, er
 			return key, nil
 		}
 	case *mldsa.PrivateKey:
-		if alg == fapi.MLDSA65 && key.PublicKey().Parameters() == mldsa.MLDSA65() {
+		if (alg == fapi.MLDSA65 && key.PublicKey().Parameters() == mldsa.MLDSA65()) ||
+			(alg == fapi.MLDSA87 && key.PublicKey().Parameters() == mldsa.MLDSA87()) {
 			return key, nil
 		}
 	}

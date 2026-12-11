@@ -8,11 +8,12 @@
 // client authentication, request objects and DPoP proofs are exercised
 // too. Two more server instances try relying parties beyond FAPI 2.0's
 // algorithms (conformance-as's interop config): one signs ID tokens with
-// ES384 or ES512, each client naming its algorithm, and one publishes an
-// ML-DSA-65 (AKP) key it never signs with beside its own. The first
-// also accepts ML-DSA-65 client assertions and request objects, from a
-// client whose key is generated only on a Node.js whose WebCrypto has
-// ML-DSA (24.7 or later). The mTLS clients' certificates come from the
+// ES384, ES512, ML-DSA-65 or ML-DSA-87, each client naming its
+// algorithm, and one publishes an ML-DSA-65 (AKP) key it never signs
+// with beside its own. The first also accepts ML-DSA-65 and ML-DSA-87
+// client assertions and request objects, from clients whose keys are
+// generated only on a Node.js whose WebCrypto has ML-DSA (24.7 or
+// later). The mTLS clients' certificates come from the
 // runner's openssl step (<work-dir>/certs). Nothing written here is committed: the work
 // directory is a mktemp directory the runner deletes on exit.
 import { generateKeyPairSync, X509Certificate, createHash, webcrypto } from 'node:crypto'
@@ -35,12 +36,13 @@ function newSigningKey(kid, alg = 'ES256') {
   return { pub, priv }
 }
 
-// newMLDSA65Key generates an ML-DSA-65 key as AKP JWKs (RFC 9964), or
-// returns undefined on a Node.js whose WebCrypto has no ML-DSA.
-async function newMLDSA65Key(kid) {
+// newMLDSAKey generates an alg (ML-DSA-65 or ML-DSA-87) key as AKP JWKs
+// (RFC 9964), or returns undefined on a Node.js whose WebCrypto has no
+// ML-DSA.
+async function newMLDSAKey(kid, alg) {
   let pair
   try {
-    pair = await webcrypto.subtle.generateKey({ name: 'ML-DSA-65' }, true, ['sign', 'verify'])
+    pair = await webcrypto.subtle.generateKey({ name: alg }, true, ['sign', 'verify'])
   } catch {
     return undefined
   }
@@ -80,8 +82,10 @@ const msPkjwtDpop = 'fapigo-ms-pkjwt-dpop'
 const spPkjwtDpopES384 = 'fapigo-sp-pkjwt-dpop-es384'
 const spPkjwtDpopES512 = 'fapigo-sp-pkjwt-dpop-es512'
 const spPkjwtDpopMLDSA65 = 'fapigo-sp-pkjwt-dpop-mldsa65'
+const spPkjwtDpopMLDSA87 = 'fapigo-sp-pkjwt-dpop-mldsa87'
 const spPkjwtDpopAKP = 'fapigo-sp-pkjwt-dpop-akp'
 const spPkjwtDpopMLDSA65Signing = 'fapigo-sp-pkjwt-dpop-mldsa65-signing'
+const spPkjwtDpopMLDSA87Signing = 'fapigo-sp-pkjwt-dpop-mldsa87-signing'
 
 const baseline = {
   listen_addr: `127.0.0.1:${ports.as}`,
@@ -172,16 +176,17 @@ const pkjwtDpopClient = (id, idTokenAlg) => ({
 })
 
 // A client signing its client assertions and a request object, which
-// the server requires of it, with ML-DSA-65, its ID tokens ES256.
-async function mldsa65SigningClient(id) {
-  const key = await newMLDSA65Key(`${id}-key1`)
+// the server requires of it, with alg (ML-DSA-65 or ML-DSA-87), its ID
+// tokens ES256.
+async function mldsaSigningClient(id, alg) {
+  const key = await newMLDSAKey(`${id}-key1`, alg)
   if (!key) return []
   clients[id] = { id, privateJwk: key.priv }
   return [{
     id,
     redirect_uris: [redirectURI],
-    client_assertion_algorithm: 'ML-DSA-65',
-    request_object_algorithm: 'ML-DSA-65',
+    client_assertion_algorithm: alg,
+    request_object_algorithm: alg,
     require_signed_request_object: true,
     id_token_signing_algorithm: 'ES256',
     allowed_scopes: scopes,
@@ -189,8 +194,9 @@ async function mldsa65SigningClient(id) {
   }]
 }
 
-// ES256, ES384, ES512 and ML-DSA-65 ID tokens, each client naming one,
-// and ES384, ES512 and ML-DSA-65 client assertions and request objects.
+// ES256, ES384, ES512, ML-DSA-65 and ML-DSA-87 ID tokens, each client
+// naming one, and ES384, ES512, ML-DSA-65 and ML-DSA-87 client
+// assertions and request objects.
 const extension = {
   listen_addr: `127.0.0.1:${ports.asExtension}`,
   issuer: urls.asExtension,
@@ -202,7 +208,9 @@ const extension = {
     pkjwtDpopClient(spPkjwtDpopES384, 'ES384'),
     pkjwtDpopClient(spPkjwtDpopES512, 'ES512'),
     pkjwtDpopClient(spPkjwtDpopMLDSA65, 'ML-DSA-65'),
-    ...(await mldsa65SigningClient(spPkjwtDpopMLDSA65Signing)),
+    pkjwtDpopClient(spPkjwtDpopMLDSA87, 'ML-DSA-87'),
+    ...(await mldsaSigningClient(spPkjwtDpopMLDSA65Signing, 'ML-DSA-65')),
+    ...(await mldsaSigningClient(spPkjwtDpopMLDSA87Signing, 'ML-DSA-87')),
   ],
 }
 

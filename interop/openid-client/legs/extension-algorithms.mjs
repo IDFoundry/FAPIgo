@@ -8,7 +8,8 @@
 // signed the same way. openid-client is told the algorithm through the
 // client's id_token_signed_response_alg metadata.
 //
-// Leg 10: an ID token signed with ML-DSA-65 (RFC 9964), which
+// Legs 10 and 12: an ID token signed with ML-DSA-65 or ML-DSA-87 (RFC
+// 9964), which
 // openid-client verifies with the server's AKP key through WebCrypto, so
 // it runs only on a Node.js whose WebCrypto has ML-DSA (24.7 or later).
 // The leg also checks each ID token's at_hash itself, as the OpenID
@@ -16,7 +17,8 @@
 // (SHAKE256 with 64 bytes of output, the left-most 32 bytes): the
 // authorization code flow's at_hash is one openid-client doesn't check.
 //
-// Leg 11: the client signs with ML-DSA-65: its private_key_jwt client
+// Legs 11 and 13: the client signs with ML-DSA-65 or ML-DSA-87: its
+// private_key_jwt client
 // assertions, at the PAR and token endpoints, and a request object (JAR,
 // RFC 9101) pushed via PAR, which FAPIgo's server verifies with the AKP
 // key the client registered. The server requires a signed request object
@@ -94,27 +96,37 @@ function mldsaATHash(accessToken) {
   return createHash('shake256', { outputLength: 64 }).update(accessToken).digest().subarray(0, 32).toString('base64url')
 }
 
-// mldsaUnsupported is why this Node.js can't verify ML-DSA, or
-// undefined when it can.
-export async function mldsaUnsupported() {
+// mldsaUnsupported is why this Node.js can't verify alg (ML-DSA-65 or
+// ML-DSA-87), or undefined when it can.
+export async function mldsaUnsupported(alg = 'ML-DSA-65') {
   try {
-    await webcrypto.subtle.generateKey({ name: 'ML-DSA-65' }, false, ['sign', 'verify'])
+    await webcrypto.subtle.generateKey({ name: alg }, false, ['sign', 'verify'])
     return undefined
   } catch {
-    return `Node.js ${process.version} has no ML-DSA in WebCrypto (24.7 or later does)`
+    return `Node.js ${process.version} has no ${alg} in WebCrypto (24.7 or later does)`
   }
 }
 
-export async function idTokenMLDSA65(run) {
-  const { config, DPoP, tokens } = await signIn(run, urls.asExtension, 'fapigo-sp-pkjwt-dpop-mldsa65', { id_token_signed_response_alg: 'ML-DSA-65' })
-  assert.equal(header(tokens.id_token).alg, 'ML-DSA-65', 'ID token signed with ML-DSA-65')
-  assert.equal(claims(tokens.id_token).at_hash, mldsaATHash(tokens.access_token), 'at_hash is SHAKE256 of the access token')
-
-  const refreshed = await client.refreshTokenGrant(config, tokens.refresh_token, undefined, { DPoP })
-  assert.ok(refreshed.id_token, 'the refresh returned an ID token')
-  assert.equal(header(refreshed.id_token).alg, 'ML-DSA-65', 'refreshed ID token signed with ML-DSA-65')
-  assert.equal(claims(refreshed.id_token).at_hash, mldsaATHash(refreshed.access_token), 'refreshed at_hash is SHAKE256 of the new access token')
+// clientIDFor is the interop client registered for alg, with suffix.
+function clientIDFor(alg, suffix = '') {
+  return `fapigo-sp-pkjwt-dpop-${alg.toLowerCase().replaceAll('-', '')}${suffix}`
 }
+
+function idTokenMLDSA(alg) {
+  return async function mldsaIDTokenLeg(run) {
+    const { config, DPoP, tokens } = await signIn(run, urls.asExtension, clientIDFor(alg), { id_token_signed_response_alg: alg })
+    assert.equal(header(tokens.id_token).alg, alg, `ID token signed with ${alg}`)
+    assert.equal(claims(tokens.id_token).at_hash, mldsaATHash(tokens.access_token), 'at_hash is SHAKE256 of the access token')
+
+    const refreshed = await client.refreshTokenGrant(config, tokens.refresh_token, undefined, { DPoP })
+    assert.ok(refreshed.id_token, 'the refresh returned an ID token')
+    assert.equal(header(refreshed.id_token).alg, alg, `refreshed ID token signed with ${alg}`)
+    assert.equal(claims(refreshed.id_token).at_hash, mldsaATHash(refreshed.access_token), 'refreshed at_hash is SHAKE256 of the new access token')
+  }
+}
+
+export const idTokenMLDSA65 = idTokenMLDSA('ML-DSA-65')
+export const idTokenMLDSA87 = idTokenMLDSA('ML-DSA-87')
 
 // assertionAlgorithms wraps fetchFn, recording the path and the alg of
 // each client_assertion a request's form body carries.
@@ -130,46 +142,51 @@ function assertionAlgorithms(fetchFn) {
   return { seen, fetch: wrapped }
 }
 
-export async function clientSignsMLDSA65(run) {
-  const clientId = 'fapigo-sp-pkjwt-dpop-mldsa65-signing'
-  const key = await signingKey(run, clientId)
-  const recorded = assertionAlgorithms(run.fetch)
-  const config = await discover(urls.asExtension, clientId, undefined, client.PrivateKeyJwt(key), recorded.fetch)
-  const DPoP = client.getDPoPHandle(config, await client.randomDPoPKeyPair('ES256'))
+function clientSignsMLDSA(alg) {
+  return async function mldsaClientSigningLeg(run) {
+    const clientId = clientIDFor(alg, '-signing')
+    const key = await signingKey(run, clientId)
+    const recorded = assertionAlgorithms(run.fetch)
+    const config = await discover(urls.asExtension, clientId, undefined, client.PrivateKeyJwt(key), recorded.fetch)
+    const DPoP = client.getDPoPHandle(config, await client.randomDPoPKeyPair('ES256'))
 
-  const codeVerifier = client.randomPKCECodeVerifier()
-  const state = client.randomState()
-  const nonce = client.randomNonce()
-  const signed = await client.buildAuthorizationUrlWithJAR(config, {
-    redirect_uri: run.registry.redirectURI,
-    scope: 'openid offline_access accounts',
-    code_challenge: await client.calculatePKCECodeChallenge(codeVerifier),
-    code_challenge_method: 'S256',
-    state,
-    nonce,
-  }, key)
-  assert.equal(header(signed.searchParams.get('request')).alg, 'ML-DSA-65', 'request object signed with ML-DSA-65')
-  const authorizationURL = await client.buildAuthorizationUrlWithPAR(config, signed.searchParams, { DPoP })
+    const codeVerifier = client.randomPKCECodeVerifier()
+    const state = client.randomState()
+    const nonce = client.randomNonce()
+    const signed = await client.buildAuthorizationUrlWithJAR(config, {
+      redirect_uri: run.registry.redirectURI,
+      scope: 'openid offline_access accounts',
+      code_challenge: await client.calculatePKCECodeChallenge(codeVerifier),
+      code_challenge_method: 'S256',
+      state,
+      nonce,
+    }, key)
+    assert.equal(header(signed.searchParams.get('request')).alg, alg, `request object signed with ${alg}`)
+    const authorizationURL = await client.buildAuthorizationUrlWithPAR(config, signed.searchParams, { DPoP })
 
-  const callback = await approveConsent(run, urls.asExtension, authorizationURL)
-  const tokens = await client.authorizationCodeGrant(config, callback, {
-    pkceCodeVerifier: codeVerifier,
-    expectedState: state,
-    expectedNonce: nonce,
-    idTokenExpected: true,
-  }, undefined, { DPoP })
-  assert.ok(tokens.claims()?.sub, 'openid-client validated an ID token with a sub')
-  assert.equal(tokens.token_type.toLowerCase(), 'dpop')
+    const callback = await approveConsent(run, urls.asExtension, authorizationURL)
+    const tokens = await client.authorizationCodeGrant(config, callback, {
+      pkceCodeVerifier: codeVerifier,
+      expectedState: state,
+      expectedNonce: nonce,
+      idTokenExpected: true,
+    }, undefined, { DPoP })
+    assert.ok(tokens.claims()?.sub, 'openid-client validated an ID token with a sub')
+    assert.equal(tokens.token_type.toLowerCase(), 'dpop')
 
-  const refreshed = await client.refreshTokenGrant(config, tokens.refresh_token, undefined, { DPoP })
-  assert.ok(refreshed.access_token, 'the refresh returned an access token')
-  // Every request openid-client made carried an ML-DSA-65 client
-  // assertion, retries included (a DPoP nonce challenge repeats the
-  // pushed request), at both endpoints.
-  const paths = new Set(recorded.seen.map((entry) => entry.split(' ')[0]))
-  assert.deepEqual([...paths].sort(), ['/par', '/token'], `client assertions at PAR and the token endpoint: ${recorded.seen}`)
-  assert.ok(recorded.seen.every((entry) => entry.endsWith(' ML-DSA-65')), `every client assertion signed with ML-DSA-65: ${recorded.seen}`)
+    const refreshed = await client.refreshTokenGrant(config, tokens.refresh_token, undefined, { DPoP })
+    assert.ok(refreshed.access_token, 'the refresh returned an access token')
+    // Every request openid-client made carried a client assertion signed
+    // with alg, retries included (a DPoP nonce challenge repeats the
+    // pushed request), at both endpoints.
+    const paths = new Set(recorded.seen.map((entry) => entry.split(' ')[0]))
+    assert.deepEqual([...paths].sort(), ['/par', '/token'], `client assertions at PAR and the token endpoint: ${recorded.seen}`)
+    assert.ok(recorded.seen.every((entry) => entry.endsWith(` ${alg}`)), `every client assertion signed with ${alg}: ${recorded.seen}`)
+  }
 }
+
+export const clientSignsMLDSA65 = clientSignsMLDSA('ML-DSA-65')
+export const clientSignsMLDSA87 = clientSignsMLDSA('ML-DSA-87')
 
 export async function unusedAKPKey(run) {
   const res = await run.fetch(`${urls.asAKP}/jwks`)

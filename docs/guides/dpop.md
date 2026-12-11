@@ -56,6 +56,14 @@ are the ones RFC 9449 §4.3 lists, plus the ones that are easy to miss:
   can be used once (`Dependencies.Replay`);
 - a key committed at PAR must match the key at the token endpoint.
 
+A token endpoint no `server.Server` serves, such as a Credential
+Issuer's that serves only the pre-authorized code grant, checks its
+proofs with a `server.TokenRequestDPoPVerifier`
+(`server.NewTokenRequestDPoPVerifier`). It runs the same checks, from
+the token endpoint's URL, `DPoPProofAlgorithms`, the DPoP limits, a
+replay store, a nonce store and a clock. With a `Server`, use its
+`VerifyTokenRequestDPoP` instead.
+
 ### Server nonces: on in production, unless you decline
 
 Set `Dependencies.Nonces` and `Limits.DPoPNonceLifetime`, and the server

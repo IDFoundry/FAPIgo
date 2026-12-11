@@ -14,7 +14,6 @@ import (
 	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/extension"
 	"go.idfoundry.dev/fapigo/internal/clientassertion"
-	"go.idfoundry.dev/fapigo/internal/dpop"
 	"go.idfoundry.dev/fapigo/internal/par"
 	"go.idfoundry.dev/fapigo/internal/pkce"
 	"go.idfoundry.dev/fapigo/internal/redact"
@@ -338,13 +337,9 @@ func (s *Server) PushAuthorizationRequest(ctx context.Context, req PushAuthoriza
 // once nonces are configured, and audited as a success, recording
 // authenticatedWith, the key of the JWT the client authenticated with.
 func (s *Server) pushedResult(ctx context.Context, clientID fapi.ClientID, authenticatedWith signedKey, requestURI string, now time.Time) (PushAuthorizationResult, error) {
-	var nextNonce string
-	if s.deps.Nonces != nil {
-		nonce, err := s.issueDPoPNonce(ctx, now)
-		if err != nil {
-			return s.parFail(ctx, clientID, newError(ErrorServerError, 500, "failed to issue dpop nonce", err))
-		}
-		nextNonce = nonce
+	nextNonce, err := s.dpop.nextNonce(ctx, now)
+	if err != nil {
+		return s.parFail(ctx, clientID, err)
 	}
 
 	s.auditKeyed(ctx, AuditEventPushAuthorizationRequest, clientID, AuditOutcomeSuccess, "", auditKeys{client: authenticatedWith})
@@ -957,21 +952,9 @@ func (s *Server) verifyOptionalDPoPProof(ctx context.Context, proof string, endp
 	if proof == "" {
 		return "", nil
 	}
-	verified, err := s.verifyEndpointDPoP(ctx, dpop.VerifyRequest{
-		Proof:        proof,
-		Method:       "POST",
-		Now:          s.deps.Clock.Now(),
-		MaxProofAge:  s.cfg.Limits.MaxDPoPProofAge,
-		MaxClockSkew: s.cfg.Limits.MaxClockSkew,
-		Replay:       s.dpopReplayChecker(),
-	}, endpoint, mtlsAlias, route)
+	verified, err := s.dpop.verify(ctx, proof, endpoint, mtlsAlias, route)
 	if err != nil {
 		return "", err
-	}
-	if s.deps.Nonces != nil {
-		if challenge := s.checkDPoPNonce(ctx, verified.Nonce, s.deps.Clock.Now()); challenge != nil {
-			return "", challenge
-		}
 	}
 	return verified.Thumbprint.String(), nil
 }

@@ -17,8 +17,8 @@ func checkExtensionAlgorithms(cfg Config, deps Dependencies) error {
 	if cfg.ExtensionAlgorithms {
 		return nil
 	}
-	if path, alg, found := extalg.Find(cfg); found {
-		return extalg.Refused("server: config", path, alg)
+	if err := refuseConfigExtensionAlgorithms(cfg); err != nil {
+		return err
 	}
 	if path, alg, found := extalg.Find(deps.AccessTokens); found {
 		return extalg.Refused("server: dependencies", "access_tokens."+path, alg)
@@ -41,8 +41,8 @@ var restrictedAlgorithmFields = []string{"Algorithms.ClientAssertion", "Algorith
 // build on the FIPS 140-3 Go Cryptographic Module v1.0.0, which has no
 // ML-DSA, fails here rather than at the first request.
 func checkRestrictedAlgorithms(cfg Config, deps Dependencies) error {
-	if path, alg, found := extalg.FindRestricted(cfg, restrictedAlgorithmFields...); found {
-		return extalg.RestrictedRefused("server: config", path, alg)
+	if err := refuseConfigRestrictedAlgorithms(cfg, restrictedAlgorithmFields...); err != nil {
+		return err
 	}
 	if path, alg, found := extalg.FindRestricted(deps.AccessTokens); found {
 		return extalg.RestrictedRefused("server: dependencies", "access_tokens."+path, alg)
@@ -53,6 +53,26 @@ func checkRestrictedAlgorithms(cfg Config, deps Dependencies) error {
 				return fmt.Errorf("server: config: %w", err)
 			}
 		}
+	}
+	return nil
+}
+
+// refuseConfigExtensionAlgorithms refuses any signature algorithm
+// outside FAPI 2.0 that cfg, a Config or a TokenRequestDPoPConfig, names
+// in any field: New's and NewTokenRequestDPoPVerifier's check when
+// ExtensionAlgorithms is off.
+func refuseConfigExtensionAlgorithms(cfg any) error {
+	if path, alg, found := extalg.Find(cfg); found {
+		return extalg.Refused("server: config", path, alg)
+	}
+	return nil
+}
+
+// refuseConfigRestrictedAlgorithms refuses ML-DSA-65 in any field of
+// cfg, a Config or a TokenRequestDPoPConfig, but the allowed ones.
+func refuseConfigRestrictedAlgorithms(cfg any, allowed ...string) error {
+	if path, alg, found := extalg.FindRestricted(cfg, allowed...); found {
+		return extalg.RestrictedRefused("server: config", path, alg)
 	}
 	return nil
 }

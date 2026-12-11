@@ -23,11 +23,11 @@ func (s lookupFailingNonceStore) Lookup(context.Context, storage.NonceLookup) (s
 	return storage.NonceRecord{}, s.lookupErr
 }
 
-// TestCheckDPoPNonceAnswersALookupOutageWithServerError: a nonce Lookup
+// TestDPoPNonceCheckAnswersALookupOutageWithServerError: a nonce Lookup
 // the store couldn't answer is a 500 server_error, not a use_dpop_nonce
 // challenge the client would retry forever, while a nonce the store
 // doesn't know still gets the challenge with the current nonce.
-func TestCheckDPoPNonceAnswersALookupOutageWithServerError(t *testing.T) {
+func TestDPoPNonceCheckAnswersALookupOutageWithServerError(t *testing.T) {
 	ended, cancel := context.WithCancel(context.Background())
 	cancel()
 	for name, tc := range map[string]struct {
@@ -43,11 +43,10 @@ func TestCheckDPoPNonceAnswersALookupOutageWithServerError(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			store := lookupFailingNonceStore{NonceStore: memstore.NewNonceStore(), lookupErr: tc.lookupErr}
-			s := &Server{deps: Dependencies{Nonces: store, Random: rand.Reader}}
-			s.cfg.Limits.DPoPNonceLifetime = time.Minute
-			err := s.checkDPoPNonce(tc.ctx, "presented-nonce", time.Now())
+			nonces := newDPoPNonces(store, rand.Reader, time.Minute)
+			err := nonces.check(tc.ctx, "presented-nonce", time.Now())
 			if err == nil || err.Code() != tc.want || err.HTTPStatus() != tc.status {
-				t.Fatalf("checkDPoPNonce = %v, want %s (%d)", err, tc.want, tc.status)
+				t.Fatalf("check = %v, want %s (%d)", err, tc.want, tc.status)
 			}
 			if tc.want == ErrorUseDPoPNonce && err.Nonce() == "" {
 				t.Error("the challenge carries no nonce")

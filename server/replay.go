@@ -74,10 +74,6 @@ func (s *Server) clientSignedJWTReplayChecker(client fapi.ClientID) replayChecke
 	return replayChecker{store: s.deps.Replay, namespace: clientSignedJWTReplayNamespace, client: client}
 }
 
-func (s *Server) dpopReplayChecker() dpopReplayChecker {
-	return dpopReplayChecker{store: s.deps.Replay}
-}
-
 // clientAttestationPoPReplayChecker adapts storage.ReplayStore to
 // internal/clientattestation's ReplayChecker, recording a Client
 // Attestation PoP's jti scoped to the client and to the Client Instance

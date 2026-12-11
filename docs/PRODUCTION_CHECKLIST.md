@@ -134,6 +134,20 @@ are things no constructor can check.
   clients store any `sub`.
   [Pairwise subjects](../GETTING_STARTED.md#pairwise-subjects)
 
+### A token endpoint without a `Server` (`server.TokenRequestDPoPVerifier`)
+
+- [ ] **`AssuranceProduction`** with `Deployment` set. Under it,
+  `NewTokenRequestDPoPVerifier` applies `New`'s checks to the replay
+  store, the nonce choice (a store, or `server.NoDPoPNonces{}`), the
+  clock, `Random`, the audit sink, the DPoP limits and the token
+  endpoint URL, and nothing else.
+  [Serving a grant this package doesn't](../GETTING_STARTED.md#6-the-rest-of-the-http-surface)
+- [ ] *(yours)* **Publish `dpop_signing_alg_values_supported`** in your
+  own metadata, matching `DPoPProofAlgorithms` (ES256, PS256 and EdDSA
+  when empty): no `Server.Metadata` describes this endpoint.
+- [ ] *(yours)* **Never run one beside a `Server`** at the same token
+  endpoint: use that `Server`'s `VerifyTokenRequestDPoP`.
+
 ## Resource server (`resource`)
 
 - [ ] **`resource.AssuranceProduction`** with `Deployment` set, and

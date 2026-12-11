@@ -71,8 +71,11 @@ const (
 	AuditEventIssueAccessToken
 
 	// AuditEventVerifyTokenRequestDPoP records the outcome of a
-	// VerifyTokenRequestDPoP call. Its ClientID is always "": the
-	// request has no authenticated client.
+	// VerifyTokenRequestDPoP call, or of a TokenRequestDPoPVerifier's
+	// Verify. Its ClientID is always "": the request has no
+	// authenticated client. Its Algorithm, KeyID, ClientAlgorithm and
+	// ClientKeyID are zero: a DPoP proof neither carries a response this
+	// server signed nor authenticates a client.
 	AuditEventVerifyTokenRequestDPoP
 
 	// AuditEventRevokeReusedAuthorizationCode records the revocation of

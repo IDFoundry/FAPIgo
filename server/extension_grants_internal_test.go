@@ -61,11 +61,21 @@ func (failingNonceStore) Lookup(context.Context, storage.NonceLookup) (storage.N
 	return storage.NonceRecord{}, errors.New("nonce store unavailable")
 }
 
+// serverWithFailingNonces is a Server whose nonce store can't issue.
+// Only its DPoP nonces are set up: its dpopProofCheck has the nonce
+// store and a one-minute nonce lifetime, and nothing a proof is checked
+// against.
+func serverWithFailingNonces() *Server {
+	s := &Server{deps: Dependencies{Nonces: failingNonceStore{}, Random: rand.Reader}}
+	s.dpop = serverDPoPProofCheck(Config{Limits: Limits{DPoPNonceLifetime: time.Minute}}, s.deps)
+	return s
+}
+
 // TestNextDPoPNonceFailsWhenItCantIssue covers a nonce store that can't
 // issue: a DPoP-bound client's token response fails with server_error
 // rather than going out without the nonce it needs next.
 func TestNextDPoPNonceFailsWhenItCantIssue(t *testing.T) {
-	s := &Server{deps: Dependencies{Nonces: failingNonceStore{}, Random: rand.Reader}}
+	s := serverWithFailingNonces()
 	var dpopClient storage.RegisteredClient // the zero value is DPoP-bound
 	if _, err := s.nextDPoPNonce(context.Background(), dpopClient, time.Now()); err == nil || err.Code() != ErrorServerError {
 		t.Errorf("nextDPoPNonce = %v, want server_error", err)
@@ -76,12 +86,12 @@ func TestNextDPoPNonceFailsWhenItCantIssue(t *testing.T) {
 	}
 }
 
-// TestCheckDPoPNonceFailsWhenItCantIssue: a challenge that can't carry a
+// TestDPoPNonceCheckFailsWhenItCantIssue: a challenge that can't carry a
 // nonce is server_error, not a use_dpop_nonce the client can't answer.
-func TestCheckDPoPNonceFailsWhenItCantIssue(t *testing.T) {
-	s := &Server{deps: Dependencies{Nonces: failingNonceStore{}, Random: rand.Reader}}
-	if err := s.checkDPoPNonce(context.Background(), "", time.Now()); err == nil || err.Code() != ErrorServerError {
-		t.Errorf("checkDPoPNonce = %v, want server_error", err)
+func TestDPoPNonceCheckFailsWhenItCantIssue(t *testing.T) {
+	nonces := newDPoPNonces(failingNonceStore{}, rand.Reader, time.Minute)
+	if err := nonces.check(context.Background(), "", time.Now()); err == nil || err.Code() != ErrorServerError {
+		t.Errorf("check = %v, want server_error", err)
 	}
 }
 
@@ -89,7 +99,7 @@ func TestCheckDPoPNonceFailsWhenItCantIssue(t *testing.T) {
 // store that can't issue fails the request with server_error, and no
 // request_uri goes out without the nonce the client needs next.
 func TestPushedResultFailsWhenItCantIssue(t *testing.T) {
-	s := &Server{deps: Dependencies{Nonces: failingNonceStore{}, Random: rand.Reader}}
+	s := serverWithFailingNonces()
 	result, err := s.pushedResult(context.Background(), "client-1", signedKey{}, "urn:ietf:params:oauth:request_uri:pushed", time.Now())
 	var serverErr *Error
 	if !errors.As(err, &serverErr) || serverErr.Code() != ErrorServerError || result.RequestURI != (RequestURI{}) {

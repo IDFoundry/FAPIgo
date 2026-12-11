@@ -74,15 +74,27 @@ variables:
   # files, a go.mod edited by the sqlstore job).
   GIT_CLEAN_FLAGS: -ffdx
   # The runner's /cache volume outlives each job's container; Go's
-  # caches are safe to share between concurrent jobs.
-  GOMODCACHE: /cache/go/mod
-  GOCACHE: /cache/go/build
+  # caches are safe to share between concurrent jobs. It is outside
+  # GitLab's cache separation, so it is split here instead: jobs on
+  # protected refs (main, its schedules) don't read what a merge request's
+  # jobs wrote, since Go doesn't re-verify extracted modules or build
+  # results (cached test results included). Jobs running third-party
+  # code, and the jobs that publish, use caches of their own
+  # (.private-caches).
+  GOMODCACHE: /cache/protected-$CI_COMMIT_REF_PROTECTED/go/mod
+  GOCACHE: /cache/protected-$CI_COMMIT_REF_PROTECTED/go/build
   GOLANGCI_LINT_VERSION: v2.15.0
   # The scanner only (go run verifies it against the checksum database);
   # the vulnerability database it reads is always current. Raise by hand.
   GOVULNCHECK_VERSION: v1.9.0
 
 stages: [check, test, report, release, badges]
+
+# Go caches in the job's own container, discarded with it.
+.private-caches:
+  variables:
+    GOMODCACHE: /tmp/go/mod
+    GOCACHE: /tmp/go/build
 
 # Merge request and branch pipelines (and a manual one without
 # SCHEDULE), never a schedule or a SCHEDULE pipeline.
@@ -200,10 +212,12 @@ test:
 # The newest stable Go (the floating golang:bookworm tag, deliberately
 # unpinned), so a newer compiler or standard library breaking the module
 # shows up before a consumer reports it. GOTOOLCHAIN=local keeps the go
-# command from switching to go.mod's toolchain.
+# command from switching to go.mod's toolchain. An unpinned image, so its
+# caches are its own (.private-caches): it builds and tests from scratch
+# each run.
 test-latest-go:
   stage: test
-  extends: .mr
+  extends: [.mr, .private-caches]
   image: golang:bookworm
   variables:
     GOTOOLCHAIN: local
@@ -498,12 +512,22 @@ fuzz:
 # images pulled by an earlier job in the slot are reused. The image has
 # Go, Node.js 26, Rust (rustup), Python 3 with venv and Docker Compose;
 # see idfoundry/ci-images for how it's built and pinned.
+#
+# Every job here runs third-party code (an interop peer, the conformance
+# suite), so its Go and npm caches are its own (.private-caches), it runs
+# without the job token (before_script and script share one shell; the
+# registry, dependency proxy and clone URL variables carry it too), and
+# the checkout keeps no credentials.
 .dind:
+  extends: .private-caches
   tags: [idfoundry-linux-dind]
   image: registry.gitlab.com/idfoundry/ci-images/dind@sha256:c6d43449e8bba070c693df7dee9aa585282833b658ed852b860f2849ca01cf08
   variables:
-    npm_config_cache: /cache/npm
+    npm_config_cache: /tmp/npm
   before_script:
+    - unset CI_JOB_TOKEN CI_REGISTRY_PASSWORD CI_DEPENDENCY_PROXY_PASSWORD CI_REPOSITORY_URL
+    - git -C "$CI_PROJECT_DIR" remote set-url origin "$CI_PROJECT_URL.git"
+    - git -C "$CI_PROJECT_DIR" config --unset-all http.extraHeader || true
     - ci-dockerd-start
     # The image's Go can be older than go.mod's, and its golang base
     # image sets GOTOOLCHAIN=local.
@@ -553,8 +577,9 @@ interop-openid-client:
 
 # huskarl (Rust) against cmd/conformance-as. Rust is pinned here and the
 # crates by interop/huskarl's Cargo.lock (cargo build --locked). The
-# build directory sits outside the checkout, which is cleaned before
-# every job, so builds stay incremental.
+# build directory is the job's own, like .dind's caches: the crates'
+# build scripts run in it, and cargo doesn't re-verify what an earlier
+# build left there. So every run builds huskarl from scratch.
 interop-huskarl:
   extends: .interop
   variables:
@@ -584,7 +609,7 @@ interop-huskarl:
         - serverresource/**/*
         - storage/**/*
   script:
-    - export CARGO_TARGET_DIR=/cache/huskarl-target
+    - export CARGO_TARGET_DIR=/tmp/huskarl-target
     - rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
     - cargo --version
     - ./interop/run-huskarl.sh
@@ -760,8 +785,10 @@ conformance:
 # release merge request (from .gitlab/scripts/release-prep.sh) releases
 # it, once everything else in that main pipeline has passed. Runs on
 # every push to main and does nothing when there's nothing new.
-# Authenticates with CI_JOB_TOKEN only.
+# Authenticates with CI_JOB_TOKEN only, and builds with caches of its
+# own (.private-caches).
 release:
+  extends: .private-caches
   stage: release
   rules:
     - if: $CI_PIPELINE_SOURCE == "schedule" || $SCHEDULE
@@ -776,8 +803,10 @@ release:
 # for this pipeline: see .gitlab/scripts/badges. Last, however the pipeline
 # went (when: always), on main only; a merge request changing the script
 # runs it as a dry run. Reads the job list from the public API and
-# uploads with CI_JOB_TOKEN only.
+# uploads with CI_JOB_TOKEN only; builds with caches of its own
+# (.private-caches).
 badges:
+  extends: .private-caches
   stage: badges
   rules:
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH

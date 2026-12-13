@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.94.0](https://gitlab.com/idfoundry/fapigo/-/compare/v0.93.0...v0.94.0) (2026-12-13)
+
+
+### Features
+
+* accept ML-DSA-87 wherever ML-DSA-65 is accepted ([ab1451c](https://gitlab.com/idfoundry/fapigo/-/commit/ab1451c7b3f0d19e18aacffb95e678bd372c9f8f))
+* **server:** add a standalone token request DPoP verifier ([cae2f0c](https://gitlab.com/idfoundry/fapigo/-/commit/cae2f0c0513a699274a74ff9798cf0fef19cc59a))
+* **resource:** preserve verified challenges on invalid token errors ([7838618](https://gitlab.com/idfoundry/fapigo/-/commit/78386181e5162cf6582bc33269cdec3f4dc81778))
+
 ## [0.93.0](https://gitlab.com/idfoundry/fapigo/-/compare/v0.92.0...v0.93.0) (2026-12-10)
 
 

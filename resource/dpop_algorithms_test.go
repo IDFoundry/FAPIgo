@@ -83,6 +83,11 @@ func TestDPoPChallengesNameConfiguredAlgorithms(t *testing.T) {
 	if got, want := rec.Header().Get("WWW-Authenticate"), `DPoP error="insufficient_scope", algs="ES256"`; got != want {
 		t.Errorf("insufficient_scope WWW-Authenticate = %q, want %q", got, want)
 	}
+	rec = httptest.NewRecorder()
+	resource.NewInvalidTokenError(authz, "invalid token claim").WriteJSON(rec)
+	if got, want := rec.Header().Get("WWW-Authenticate"), `DPoP error="invalid_token", algs="ES256"`; got != want {
+		t.Errorf("invalid_token WWW-Authenticate = %q, want %q", got, want)
+	}
 }
 
 func TestNewVerifierRefusesInvalidDPoPProofAlgorithm(t *testing.T) {

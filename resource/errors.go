@@ -142,7 +142,20 @@ func NewError(code ErrorCode, httpStatus int, description string) *Error {
 // carries the nonce Verify currently hands out.
 // description follows NewError's rules.
 func NewInsufficientScopeError(authz AuthorizationContext, description string) *Error {
-	e := NewError(ErrorInsufficientScope, http.StatusForbidden, description)
+	return verifiedTokenError(authz, ErrorInsufficientScope, http.StatusForbidden, description)
+}
+
+// NewInvalidTokenError builds a 401 invalid_token response for a resource
+// server that rejects an access token after Verify, for example when a
+// resource-specific token claim is invalid. The response uses the verified
+// scheme, the verifier's accepted DPoP algorithms and authz.NextDPoPNonce.
+// Description follows NewError's rules.
+func NewInvalidTokenError(authz AuthorizationContext, description string) *Error {
+	return verifiedTokenError(authz, ErrorInvalidToken, http.StatusUnauthorized, description)
+}
+
+func verifiedTokenError(authz AuthorizationContext, code ErrorCode, status int, description string) *Error {
+	e := NewError(code, status, description)
 	e.dpopChallenge = authz.usedDPoP
 	e.dpopAlgs = authz.dpopAlgs
 	e.nonce = authz.NextDPoPNonce
@@ -195,8 +208,8 @@ func (e *Error) Unwrap() error { return e.cause }
 //   - An error for a request that used the DPoP scheme, and
 //     ErrorUseDPoPNonce and ErrorInvalidDPoPProof, gets a DPoP challenge
 //     with the error and algs.
-//   - NewInsufficientScopeError's error for a DPoP-bound token gets a
-//     DPoP challenge with the error and algs.
+//   - NewInsufficientScopeError and NewInvalidTokenError use the verified
+//     request’s scheme and accepted DPoP algorithms.
 //   - Anything else, including every error built with NewError, gets a
 //     Bearer challenge with the error.
 //

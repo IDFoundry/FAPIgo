@@ -283,6 +283,12 @@ func TestInsufficientScopeCarriesNextNonce(t *testing.T) {
 	if rec.Code != 403 {
 		t.Fatalf("status = %d, want 403", rec.Code)
 	}
+	invalid := resource.NewInvalidTokenError(authz, "invalid token claim")
+	rec = httptest.NewRecorder()
+	invalid.WriteJSON(rec)
+	if got := rec.Header().Get("DPoP-Nonce"); invalid.Nonce() != authz.NextDPoPNonce || got != authz.NextDPoPNonce {
+		t.Errorf("invalid_token nonce = %q, DPoP-Nonce = %q, want %q", invalid.Nonce(), got, authz.NextDPoPNonce)
+	}
 }
 
 // TestIssueDPoPNonce: a nonce IssueDPoPNonce hands out ahead of a

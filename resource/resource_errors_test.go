@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -47,6 +49,14 @@ func TestInsufficientScopeChallengeFollowsTokenScheme(t *testing.T) {
 		{"not from Verify", resource.AuthorizationContext{}, `Bearer error="insufficient_scope"`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			invalid := resource.NewInvalidTokenError(tc.authz, "invalid token claim")
+			recInvalid := httptest.NewRecorder()
+			invalid.WriteJSON(recInvalid)
+			wantInvalid := strings.Replace(tc.want, "insufficient_scope", "invalid_token", 1)
+			if invalid.Code() != resource.ErrorInvalidToken || invalid.HTTPStatus() != http.StatusUnauthorized ||
+				recInvalid.Code != http.StatusUnauthorized || recInvalid.Header().Get("WWW-Authenticate") != wantInvalid {
+				t.Errorf("invalid_token response = %s/%d, %d %q", invalid.Code(), invalid.HTTPStatus(), recInvalid.Code, recInvalid.Header().Get("WWW-Authenticate"))
+			}
 			e := resource.NewInsufficientScopeError(tc.authz, "payments need the payments scope")
 			if e.Code() != resource.ErrorInsufficientScope || e.HTTPStatus() != 403 {
 				t.Fatalf("NewInsufficientScopeError = %s/%d, want insufficient_scope/403", e.Code(), e.HTTPStatus())

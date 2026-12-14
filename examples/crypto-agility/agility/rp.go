@@ -2,6 +2,7 @@ package agility
 
 import (
 	"context"
+	"crypto"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/mldsa"
@@ -19,16 +20,16 @@ import (
 	"go.idfoundry.dev/fapigo/storage/memstore"
 )
 
-// rp is one relying party: its client ID and its keys, an ES256, a P-384
-// and an ML-DSA-65 key for client assertions and an ES256 key for DPoP
-// proofs.
+// rp is one relying party: its client ID and its keys, an ES256, a P-384,
+// an ML-DSA-65 and an ML-DSA-87 key for client assertions and request
+// objects, and an ES256 key for DPoP proofs.
 // What it's configured with changes from step to step (setup).
 type rp struct {
 	name string
 	id   fapi.ClientID
 	keys keys.KeyManager
 
-	assertionKeys []keys.VerificationKey
+	verificationKeys []keys.VerificationKey
 }
 
 // setup is one relying party's configuration at a step: the
@@ -39,11 +40,21 @@ type setup struct {
 	RecordIDToken    fapi.SignatureAlgorithm
 	RecordAssertions []fapi.SignatureAlgorithm
 
+	// RecordRequestObject is the record's RequestObjectAlgorithm, zero
+	// when it names none. A record naming one also requires its pushed
+	// requests to be signed request objects.
+	RecordRequestObject fapi.SignatureAlgorithm
+
 	// Expects is the relying party's Algorithms.IDToken, Accepts its
 	// IDTokenAlgorithms, and SignsWith its ClientAuthentication.
 	Expects   fapi.SignatureAlgorithm
 	Accepts   []fapi.SignatureAlgorithm
 	SignsWith fapi.SignatureAlgorithm
+
+	// SignsRequestsWith is the relying party's Algorithms.RequestObject:
+	// it pushes its authorization requests as request objects signed
+	// with it, or as plain form parameters when it is zero.
+	SignsRequestsWith fapi.SignatureAlgorithm
 }
 
 // onES256 is a setup on fapi.ES256 alone: the record names it for ID
@@ -53,9 +64,13 @@ func onES256() setup {
 	return setup{RecordIDToken: fapi.ES256, RecordAssertions: []fapi.SignatureAlgorithm{fapi.ES256}, Expects: fapi.ES256, SignsWith: fapi.ES256}
 }
 
-// onES384 is a setup on fapi.ES384 alone.
+// onES384 is a setup on fapi.ES384 alone, for ID tokens, client
+// assertions and request objects.
 func onES384() setup {
-	return setup{RecordIDToken: fapi.ES384, RecordAssertions: []fapi.SignatureAlgorithm{fapi.ES384}, Expects: fapi.ES384, Accepts: []fapi.SignatureAlgorithm{fapi.ES384}, SignsWith: fapi.ES384}
+	return setup{
+		RecordIDToken: fapi.ES384, RecordAssertions: []fapi.SignatureAlgorithm{fapi.ES384}, RecordRequestObject: fapi.ES384,
+		Expects: fapi.ES384, Accepts: []fapi.SignatureAlgorithm{fapi.ES384}, SignsWith: fapi.ES384, SignsRequestsWith: fapi.ES384,
+	}
 }
 
 func newRP(name string) (*rp, error) {
@@ -71,27 +86,40 @@ func newRP(name string) (*rp, error) {
 	if err != nil {
 		return nil, err
 	}
+	mldsa87, err := mldsa.GenerateKey(mldsa.MLDSA87())
+	if err != nil {
+		return nil, err
+	}
 	dpop, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		return nil, err
 	}
-	manager, err := keys.NewKeyManagerFromSigners([]keys.SignerSpec{
-		{Purpose: keys.ClientAuthentication, Algorithm: fapi.ES256, Signer: keys.HoldSigner(es256), KeyID: name + "-es256"},
-		{Purpose: keys.ClientAuthentication, Algorithm: fapi.ES384, Signer: keys.HoldSigner(es384), KeyID: name + "-es384"},
-		{Purpose: keys.ClientAuthentication, Algorithm: fapi.MLDSA65, Signer: keys.HoldSigner(mldsa65), KeyID: name + "-mldsa65"},
+	p := &rp{name: name, id: fapi.ClientID(name)}
+	specs := []keys.SignerSpec{
 		{Purpose: keys.DPoPProofSigning, Algorithm: fapi.ES256, Signer: keys.HoldSigner(dpop), KeyID: name + "-dpop"},
-	})
-	if err != nil {
+	}
+	// Each key signs both client assertions and request objects, under
+	// one key ID, and the server verifies both with its public key.
+	for _, k := range []struct {
+		alg    fapi.SignatureAlgorithm
+		kid    string
+		signer crypto.Signer
+	}{
+		{fapi.ES256, name + "-es256", es256},
+		{fapi.ES384, name + "-es384", es384},
+		{fapi.MLDSA65, name + "-mldsa65", mldsa65},
+		{fapi.MLDSA87, name + "-mldsa87", mldsa87},
+	} {
+		specs = append(specs,
+			keys.SignerSpec{Purpose: keys.ClientAuthentication, Algorithm: k.alg, Signer: keys.HoldSigner(k.signer), KeyID: k.kid},
+			keys.SignerSpec{Purpose: keys.RequestObjectSigning, Algorithm: k.alg, Signer: keys.HoldSigner(k.signer), KeyID: k.kid},
+		)
+		p.verificationKeys = append(p.verificationKeys, keys.VerificationKey{KeyID: k.kid, Algorithm: k.alg, PublicKey: k.signer.Public()})
+	}
+	if p.keys, err = keys.NewKeyManagerFromSigners(specs); err != nil {
 		return nil, err
 	}
-	return &rp{
-		name: name, id: fapi.ClientID(name), keys: manager,
-		assertionKeys: []keys.VerificationKey{
-			{KeyID: name + "-es256", Algorithm: fapi.ES256, PublicKey: &es256.PublicKey},
-			{KeyID: name + "-es384", Algorithm: fapi.ES384, PublicKey: &es384.PublicKey},
-			{KeyID: name + "-mldsa65", Algorithm: fapi.MLDSA65, PublicKey: mldsa65.PublicKey()},
-		},
-	}, nil
+	return p, nil
 }
 
 // redirectURI is where the authorization server sends the relying party
@@ -102,25 +130,31 @@ func (p *rp) redirectURI() string { return "https://" + p.name + ".example/callb
 // record is the authorization server's client record for p under s.
 func (p *rp) record(s setup) (storage.RegisteredClient, error) {
 	return storage.NewRegisteredClient(storage.RegisteredClientConfig{
-		ID:                        p.id,
-		RedirectURIs:              []fapi.RegisteredRedirectURI{fapi.RegisteredRedirectURI(p.redirectURI())},
-		ClientAuthMethod:          storage.ClientAuthMethodPrivateKeyJWT,
-		ClientAssertionAlgorithms: s.RecordAssertions,
-		IDTokenSigningAlgorithm:   s.RecordIDToken,
-		SenderConstrain:           storage.SenderConstrainDPoP,
-		AllowedScopes:             []string{"openid"},
+		ID:                         p.id,
+		RedirectURIs:               []fapi.RegisteredRedirectURI{fapi.RegisteredRedirectURI(p.redirectURI())},
+		ClientAuthMethod:           storage.ClientAuthMethodPrivateKeyJWT,
+		ClientAssertionAlgorithms:  s.RecordAssertions,
+		IDTokenSigningAlgorithm:    s.RecordIDToken,
+		RequestObjectAlgorithm:     s.RecordRequestObject,
+		RequireSignedRequestObject: s.RecordRequestObject != 0,
+		SenderConstrain:            storage.SenderConstrainDPoP,
+		AllowedScopes:              []string{"openid"},
 	})
 }
 
 // client is p's client.Client under s. Configuring an algorithm outside
-// FAPI 2.0's list (ES384, ML-DSA-65) anywhere sets its
+// FAPI 2.0's list (ES384, ML-DSA-65, ML-DSA-87) anywhere sets its
 // ExtensionAlgorithms, as the server's does.
 func (p *rp) client(as *authServer, s setup) (*client.Client, error) {
 	issuerKeys, err := keys.NewLocalIssuerKeys(as.issuer, as.keys)
 	if err != nil {
 		return nil, err
 	}
-	extensions := anyExtension(append([]fapi.SignatureAlgorithm{s.Expects, s.SignsWith}, s.Accepts...))
+	extensions := anyExtension(append([]fapi.SignatureAlgorithm{s.Expects, s.SignsWith, s.SignsRequestsWith}, s.Accepts...))
+	encoding, requestObjectLifetime := client.PushedRequestEncodingProfileDefault, time.Duration(0)
+	if s.SignsRequestsWith != 0 {
+		encoding, requestObjectLifetime = client.PushedRequestEncodingRequestObject, time.Minute
+	}
 	return client.New(client.Config{
 		Issuer:      as.issuer,
 		ClientID:    p.id,
@@ -132,8 +166,10 @@ func (p *rp) client(as *authServer, s setup) (*client.Client, error) {
 		Profile:                        client.ProfileFAPISecurity,
 		Assurance:                      client.AssuranceDevelopment,
 		AuthorizationResponseIssPolicy: client.RequireAuthorizationResponseIss,
+		PushedRequestEncoding:          encoding,
 		Algorithms: client.Algorithms{
 			ClientAuthentication: s.SignsWith,
+			RequestObject:        s.SignsRequestsWith,
 			DPoP:                 fapi.ES256,
 			IDToken:              s.Expects,
 			IDTokenAlgorithms:    s.Accepts,
@@ -141,6 +177,7 @@ func (p *rp) client(as *authServer, s setup) (*client.Client, error) {
 		ExtensionAlgorithms: extensions,
 		Limits: client.Limits{
 			ClientAssertionLifetime: time.Minute,
+			RequestObjectLifetime:   requestObjectLifetime,
 			SessionLifetime:         5 * time.Minute,
 			MaxIDTokenLifetime:      5 * time.Minute,
 			MaxClockSkew:            5 * time.Second,
@@ -197,6 +234,11 @@ func (p *rp) flow(ctx context.Context, as *authServer, c *client.Client, out *Ou
 		return errors.New("the server recorded no code exchange")
 	}
 	out.IDToken, out.IDTokenKeyID, out.Assertion = event.Algorithm, event.KeyID, event.ClientAlgorithm
+	// No audit event names a request object's algorithm. A record naming
+	// one requires every pushed request to be a request object signed
+	// with it, and one naming none refuses request objects, so a sign-in
+	// that got this far pushed what the setup signs with.
+	out.RequestObject = out.Setup.SignsRequestsWith
 	return nil
 }
 

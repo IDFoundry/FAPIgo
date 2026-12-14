@@ -95,17 +95,17 @@ func TestClientConfigRoundTrips(t *testing.T) {
 }
 
 // A client signing with, or registered for responses signed with, the
-// algorithms beyond FAPI 2.0 (ES384, ES512 and ML-DSA-65) is stored
-// under their JOSE names and comes back unchanged, through
+// algorithms beyond FAPI 2.0 (ES384, ES512, ML-DSA-65 and ML-DSA-87) is
+// stored under their JOSE names and comes back unchanged, through
 // MarshalClientConfig and ParseClientConfig, and Put and ResolveClient,
 // as FAPI 2.0's do.
 func TestClientConfigRoundTripsExtensionAlgorithms(t *testing.T) {
 	cfg := storage.RegisteredClientConfig{
 		ID:                                    "client-extension",
 		RedirectURIs:                          []fapi.RegisteredRedirectURI{"https://rp.example/cb"},
-		ClientAssertionAlgorithms:             []fapi.SignatureAlgorithm{fapi.MLDSA65, fapi.ES384, fapi.ES512},
+		ClientAssertionAlgorithms:             []fapi.SignatureAlgorithm{fapi.MLDSA65, fapi.MLDSA87, fapi.ES384, fapi.ES512},
 		RequestObjectAlgorithm:                fapi.MLDSA65,
-		IDTokenSigningAlgorithm:               fapi.MLDSA65,
+		IDTokenSigningAlgorithm:               fapi.MLDSA87,
 		AuthorizationResponseSigningAlgorithm: fapi.ES512,
 		UserInfoSigningAlgorithm:              fapi.ES384,
 		AllowedScopes:                         []string{"openid"},
@@ -117,7 +117,7 @@ func TestClientConfigRoundTripsExtensionAlgorithms(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{`"ML-DSA-65"`, `"ES384"`, `"ES512"`} {
+	for _, name := range []string{`"ML-DSA-65"`, `"ML-DSA-87"`, `"ES384"`, `"ES512"`} {
 		if !strings.Contains(string(data), name) {
 			t.Errorf("document %s doesn't name %s", data, name)
 		}

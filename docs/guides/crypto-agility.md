@@ -228,13 +228,15 @@ ML-DSA-65 (FIPS 204, with JOSE's RFC 9964) is a post-quantum signature. FAPIgo a
 behind `ExtensionAlgorithms`, for client assertions and request objects, which a client signs
 and the server verifies, and for ID tokens, which the server signs. Steps 7 and 8 of
 [`examples/crypto-agility`](../../examples/crypto-agility/README.md) move one relying party to
-it in that order, assertions first, while the others keep their algorithms.
+it in that order, client assertions and request objects first, while the others keep their
+algorithms.
 
 ML-DSA-87 is the same signature with FIPS 204's largest parameter set, NIST security category
 5 where ML-DSA-65 is category 3. CNSA 2.0 requires it, so a deployment that follows CNSA 2.0
 uses `fapi.MLDSA87` and `mldsa.MLDSA87()` wherever this section shows `fapi.MLDSA65` and
 `mldsa.MLDSA65()`. FAPIgo accepts it for exactly the same purposes, with the same `at_hash`,
-and refuses a key of one parameter set for the other. It costs more bytes: a 2,592-byte
+and refuses a key of one parameter set for the other, as step 9 of the example shows when it
+moves its relying party on to ML-DSA-87. It costs more bytes: a 2,592-byte
 public key and a 4,627-byte signature, against ML-DSA-65's 1,952 and 3,309. Verifying one
 takes about 1.6 times as long as ML-DSA-65, still less than ES384, and signing takes about
 the same time.
@@ -435,6 +437,6 @@ The recipes and the failure table run as tests:
   `server/mldsa_id_tokens_test.go` (ES256, ML-DSA-65 and ML-DSA-87 clients of one server), the Token
   Hash Algorithm Implementer's Guide's test vectors in `internal/token`, `internal/token/mldsa_idtoken_test.go`, `internal/jose/mldsa_test.go`, `federation/mldsa_test.go`,
   the ML-DSA tests in `extension_algorithms_test.go` in `server`, `client`, `resource` and
-  `keys`, and `server/mldsa_sizes_internal_test.go` for the sizes above. Steps 7 and 8 of
-  `examples/crypto-agility/agility/walkthrough_test.go` run ML-DSA-65 over HTTP, beside ES256
-  and ES384 clients.
+  `keys`, and `server/mldsa_sizes_internal_test.go` for the sizes above. Steps 7 to 9 of
+  `examples/crypto-agility/agility/walkthrough_test.go` run ML-DSA-65 and then ML-DSA-87 client
+  assertions, request objects and ID tokens over HTTP, beside ES256 and ES384 clients.

@@ -221,6 +221,9 @@ A P-384 or P-521 key in a JWK Set is only a candidate: no verifier tries it unle
 allow-list names the algorithm. Verification is slower than ES256's: about 1 ms for ES384
 and 3 ms for ES512, against 0.1 ms. So list them where a client needs them, rather than in
 the DPoP or federation allow-lists, which are checked far more often.
+[`examples/federated-union`](../../examples/federated-union/README.md) signs one service's ID
+tokens with ES512: an identity provider that also signs with ES256 holds that one service to
+ES512 through OpenID Federation automatic registration.
 
 ## Post-quantum signatures: ML-DSA-65 and ML-DSA-87
 

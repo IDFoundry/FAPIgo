@@ -113,9 +113,35 @@ type OpenIDRelyingPartyMetadata struct {
 	// a federation signing key it would rather reuse for this too.
 	SignedJWKSURI string `json:"signed_jwks_uri,omitempty"`
 
-	IDTokenSignedResponseAlg   string `json:"id_token_signed_response_alg,omitempty"`
-	RequireSignedRequestObject bool   `json:"require_signed_request_object,omitempty"`
-	RequestObjectSigningAlg    string `json:"request_object_signing_alg,omitempty"`
+	// IDTokenSignedResponseAlg, AuthorizationSignedResponseAlg and
+	// UserinfoSignedResponseAlg are the algorithms this RP asks the OP to
+	// sign its ID tokens, authorization responses (JARM §3) and UserInfo
+	// responses with, and RequestObjectSigningAlg the one it signs its
+	// request objects with (OpenID Connect Dynamic Client Registration
+	// 1.0 §2). Optional: AutomaticRegistrationConfig sets out what a
+	// FAPIgo OP registers an RP naming none with.
+	IDTokenSignedResponseAlg       string `json:"id_token_signed_response_alg,omitempty"`
+	AuthorizationSignedResponseAlg string `json:"authorization_signed_response_alg,omitempty"`
+	UserinfoSignedResponseAlg      string `json:"userinfo_signed_response_alg,omitempty"`
+	RequireSignedRequestObject     bool   `json:"require_signed_request_object,omitempty"`
+	RequestObjectSigningAlg        string `json:"request_object_signing_alg,omitempty"`
+
+	// IDTokenSigningAlgValuesSupported,
+	// AuthorizationSigningAlgValuesSupported,
+	// UserinfoSigningAlgValuesSupported and
+	// RequestObjectSigningAlgValuesSupported are OpenID Connect RP
+	// Metadata Choices 1.0's lists of every algorithm this RP supports
+	// for each; the matching single value, when also set, must be among
+	// them. An OP registering the RP automatically chooses one from each
+	// list and doesn't say which, so the RP must accept any it lists:
+	// for ID tokens, client.Algorithms.IDTokenAlgorithms. An RP listing
+	// several request object algorithms should name the one it signs
+	// with in RequestObjectSigningAlg too, as a FAPIgo OP then registers
+	// that one when it can.
+	IDTokenSigningAlgValuesSupported       []string `json:"id_token_signing_alg_values_supported,omitempty"`
+	AuthorizationSigningAlgValuesSupported []string `json:"authorization_signing_alg_values_supported,omitempty"`
+	UserinfoSigningAlgValuesSupported      []string `json:"userinfo_signing_alg_values_supported,omitempty"`
+	RequestObjectSigningAlgValuesSupported []string `json:"request_object_signing_alg_values_supported,omitempty"`
 
 	// SubjectType is the kind of sub this RP asks for (OpenID Connect
 	// Dynamic Client Registration 1.0 §2): "public" or "pairwise"

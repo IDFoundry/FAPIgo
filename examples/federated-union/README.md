@@ -129,6 +129,20 @@ service's sector is its own Entity Identifier's host, which its Trust
 Chain vouches for. Pairwise subs hide only the sub: two services that
 are both given the citizen's name can still link them by it.
 
+**6. A stronger algorithm for one service.** Eastmark's banking rules
+have ID tokens for a bank signed with ES512 (ECDSA on P-521), so EastID
+holds Southport Savings Bank to it. The bank lists ES256 and ES512 in
+its metadata (`id_token_signing_alg_values_supported`, from [OpenID
+Connect RP Metadata Choices 1.0](https://openid.net/specs/openid-connect-rp-metadata-choices-1_0.html)),
+so EastID registers it with ES512. Eastmark Telecom lists none and gets
+EastID's first choice, ES256, as the bank does from NorthID and SouthID,
+which sign with ES256 alone. Sign in with EastID at both services: each
+welcome page names the algorithm its ID token was signed with, and the
+console's **Automatic registrations** panel shows what each identity
+provider registered each service with. A service isn't told which of
+its listed algorithms it got, so the bank accepts both from every
+provider.
+
 Then the console's scenes:
 
 | Scene | What happens | What stops it |
@@ -137,6 +151,7 @@ Then the console's scenes:
 | **Suspend Eastmark** | The Union stops vouching for Eastmark's authority | Cross-border sign-ins with EastID fail; Eastmark Telecom, which also trusts Eastmark's authority directly, keeps working |
 | **Eastmark's authority is compromised** | Eastmark's authority vouches for an impostor claiming a Northland host | The Union's naming constraints confine Eastmark to `*.eastmark.localhost`: the impostor resolves through Eastmark alone, but not through the Union. That protects only parties relying on the Union: EastID, which trusts Eastmark's authority directly, would still accept the impostor |
 | **Eastmark Telecom claims the bank's sector** | The telecom publishes the bank's redirect URI as its own, hoping to be given the bank's pairwise subs and link its customers to the bank's | Identity providers refuse to register a pairwise federation service whose redirect URIs aren't all on its own Entity Identifier's host; sign-ins at the telecom fail with `invalid_client` |
+| **The bank stops accepting ES512** | A new release of the bank's service drops ES512 from the ID token algorithms it accepts and lists | The bank's metadata can narrow what EastID holds it to, never widen it: EastID refuses to register the bank rather than fall back to ES256, so its sign-ins with EastID fail with `invalid_client`, and the console shows why. NorthID and SouthID, which hold the bank to nothing, keep registering it with ES256 |
 
 Identity providers cache a service's registration for 10 seconds, and
 remember a registration that failed for 10 seconds too (FAPIgo's
@@ -160,8 +175,8 @@ Everything here uses FAPIgo's public API only.
 |---|---|
 | Union and national authorities | `federation.SelfIssuer` (with `TrustMarkIssuers`), `federation.SubordinateIssuer` with `MetadataPolicy` and `Constraints` |
 | Accreditation offices | `federation.TrustMarkIssuer` |
-| Identity providers | `server.Server` with `Config.AutomaticRegistration` and `Config.Federation`; pairwise subs by default (`Config.Subjects`, `pairwise.NewReversible`), which also offers federation services pairwise subs alone; `Server.EntityConfiguration` publishing the Trust Mark and the subject types federation services are offered; `GrantedAuthorization.ApprovedIdentityClaims` from the consent page; the pending sign-in's interaction handle kept in an encrypted cookie (`server/interactioncookie` with `Options.Lookup`) rather than in the process, as a provider running several instances would, and the request read back from the provider's store with `Server.LookupInteraction` (`Dependencies.InteractionLookup`) |
-| Services | `federation.OpenIDRelyingPartyMetadata.SubjectType` asking for pairwise subs, `client.DiscoverViaFederation`, `client.NewFromDiscovery`, `BeginAuthorizationRequest.Claims`, `Resolver.VerifyTrustMark` with `RequireFederationAccreditation` |
+| Identity providers | `server.Server` with `Config.AutomaticRegistration` and `Config.Federation`; EastID's `AutomaticRegistration.EntityRequirements` holding the bank to ES512 ID tokens, with an ES512 key beside its ES256 one in `Config.Algorithms.IDToken` and `Config.ExtensionAlgorithms` set; `AutomaticRegistration.OnRegistered` and `OnResolutionFailure` feeding the console; pairwise subs by default (`Config.Subjects`, `pairwise.NewReversible`), which also offers federation services pairwise subs alone; `Server.EntityConfiguration` publishing the Trust Mark and the subject types federation services are offered; `GrantedAuthorization.ApprovedIdentityClaims` from the consent page; the pending sign-in's interaction handle kept in an encrypted cookie (`server/interactioncookie` with `Options.Lookup`) rather than in the process, as a provider running several instances would, and the request read back from the provider's store with `Server.LookupInteraction` (`Dependencies.InteractionLookup`) |
+| Services | `federation.OpenIDRelyingPartyMetadata.SubjectType` asking for pairwise subs, `IDTokenSigningAlgValuesSupported` listing the ID token algorithms the bank accepts, which its client accepts too (`client.Algorithms.IDTokenAlgorithms`), `client.DiscoverViaFederation`, `client.NewFromDiscovery`, `BeginAuthorizationRequest.Claims`, `Resolver.VerifyTrustMark` with `RequireFederationAccreditation` |
 | Sign-in | PAR with a signed request object, PKCE, DPoP-bound tokens, and the session cookie binding (`client/sessioncookie`, carrying the identity provider too) |
 
 The code:

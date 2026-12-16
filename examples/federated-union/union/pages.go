@@ -31,6 +31,9 @@ type consolePage struct {
 	Tour     []tourStep
 	Log      []demokit.FetchEntry
 	Issued   []issuedSub
+	// Registrations is each identity provider's latest registration of
+	// each service.
+	Registrations []registration
 }
 
 type entityPage struct {
@@ -74,6 +77,8 @@ type welcomePage struct {
 	Provider, ProviderCountry, Subject, Issuer string
 	Claims                                     []sharedClaim
 	CrossBorder                                bool
+	// IDTokenAlgorithm is what the ID token was signed with.
+	IDTokenAlgorithm string
 }
 
 type errorPage struct {
@@ -152,6 +157,13 @@ var pageTemplates = map[string]string{
 {{range .Issued}}<tr><td>{{.Citizen}} <span class="muted">({{.CitizenSub}})</span></td><td>{{.Provider}}</td><td>{{.Service}}</td><td><code>{{.Sub}}</code></td></tr>{{else}}<tr><td colspan="4" class="muted">Nothing yet — sign in to a service.</td></tr>{{end}}
 </table></div>
 
+<h2>Automatic registrations</h2>
+<div class="card"><p class="muted">How each identity provider last registered each service, or why it refused to. A provider gives a service one of the ID token algorithms the service lists, within what the provider holds it to; a refused service sees only invalid_client. Each provider is told through its OnRegistered and OnResolutionFailure hooks.</p>
+<table><tr><th>Identity provider</th><th>Service</th><th>ID token algorithms the service lists</th><th>The provider requires</th><th>Registered with</th><th>Client assertions / request objects</th></tr>
+{{range .Registrations}}<tr><td>{{.Provider}}</td><td>{{.Service}}</td><td>{{or .Lists "none"}}</td><td>{{or .Requires "—"}}</td>{{if .Refused}}<td colspan="2"><span class="pill bad">refused</span> <span class="error">{{.Refused}}</span></td>{{else}}<td><strong>{{.Registered}}</strong></td><td>{{.Signs}}</td>{{end}}</tr>
+{{else}}<tr><td colspan="6" class="muted">Nothing yet — sign in to a service.</td></tr>{{end}}
+</table></div>
+
 <h2>Recent federation traffic</h2>
 <div class="card"><p class="muted">Every request one entity made to another: Entity Configurations, Subordinate Statements, keys. Newest first.</p>
 <table><tr><th>When</th><th>From</th><th>Request</th><th>Result</th></tr>
@@ -219,7 +231,7 @@ var pageTemplates = map[string]string{
 <p class="muted">That sub is pairwise: this service's own, for this citizen. Another service is given a different one.</p>
 <table><tr><th>Asked for</th><th>Received</th></tr>
 {{range .Claims}}<tr><td>{{.Label}}</td><td>{{if .Shared}}{{.Value}}{{else}}<span class="muted">not shared</span>{{end}}</td></tr>{{end}}</table>
-<p class="muted">From an ID token issued by <code>{{.Issuer}}</code>, over PAR, a signed request object, PKCE and a DPoP-bound access token.</p>
+<p class="muted">From an {{with .IDTokenAlgorithm}}<strong>{{.}}</strong> {{end}}ID token issued by <code>{{.Issuer}}</code>, over PAR, a signed request object, PKCE and a DPoP-bound access token.</p>
 <p><a class="button" href="/">Back</a></p></div>
 {{template "bottom" .}}`,
 

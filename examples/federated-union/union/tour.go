@@ -23,6 +23,8 @@ func (w *World) sceneList() []scene {
 			description: "Eastmark's authority vouches for an impostor at bank.northland.localhost. The Union's naming constraints confine Eastmark to *.eastmark.localhost, so the impostor fails to resolve through the Union — but not for anyone who trusts Eastmark's authority directly, like EastID: naming constraints protect only those who rely on the Union."},
 		{key: "sector", title: "Eastmark Telecom claims the bank's sector", flag: &s.ClaimBankSector,
 			description: "Eastmark Telecom publishes the bank's redirect URI as its own, hoping to be given the same pairwise subs as the bank and link its customers to the bank's. Identity providers give a federation service the sector of its own Entity Identifier's host, and refuse to register one whose redirect URIs are on another host, so sign-ins at the telco fail."},
+		{key: "downgrade", title: "The bank stops accepting ES512", flag: &s.BankDropsES512,
+			description: "A new release of the bank's service drops ES512 from the ID token algorithms it accepts and lists. The bank's metadata can narrow what EastID holds it to, never widen it, so EastID doesn't fall back to ES256: it refuses to register the bank, and the bank's sign-ins with EastID fail with invalid_client. NorthID and SouthID, which hold the bank to nothing, keep registering it with ES256."},
 	}
 }
 
@@ -95,6 +97,14 @@ func (c *console) tour() []tourStep {
 			Links:  []tourLink{{"EastID's trust chain", resolve(countryHost("id", "eastmark"), "union")}},
 		},
 		{
+			Title: "Hold one service to a stronger algorithm",
+			Do:    "Sign in with EastID at the bank and at Eastmark Telecom, then look at Automatic registrations below.",
+			Notice: "Eastmark's banking rules have ID tokens for a bank signed with ES512 (ECDSA on P-521), so EastID's operator holds the bank to it. " +
+				"The bank lists ES256 and ES512 in its metadata, so EastID registers it with ES512; the telecom lists none, and gets EastID's first choice, ES256. " +
+				"Each welcome page names the algorithm its ID token was signed with.",
+			Links: []tourLink{openBank, openTelecom},
+		},
+		{
 			Title:  "A provider forges its mark",
 			Do:     "Turn the scene on, then open the bank and EastID's Trust Chain again.",
 			Notice: "The bank refuses EastID: the forged mark's signature is valid, but EastID isn't accredited to issue it.",
@@ -124,6 +134,13 @@ func (c *console) tour() []tourStep {
 			Notice: "The telecom now publishes the bank's redirect URI, hoping to be given the bank's pairwise subs. EastID refuses to register it: a federation service's redirect URIs must be on its own Entity Identifier's host, which is its sector.",
 			Links:  []tourLink{openTelecom},
 			Scene:  scenes["sector"],
+		},
+		{
+			Title:  "Drop the stronger algorithm",
+			Do:     "Turn the scene on, then sign in at the bank with EastID, and with NorthID.",
+			Notice: "The bank no longer lists ES512. EastID refuses to register it rather than fall back to ES256, and Automatic registrations shows why; NorthID still signs the bank in, with ES256. A provider remembers a registration for 10 seconds, so the scene can take that long to apply.",
+			Links:  []tourLink{openBank},
+			Scene:  scenes["downgrade"],
 		},
 	}
 }

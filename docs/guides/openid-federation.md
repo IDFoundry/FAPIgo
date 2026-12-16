@@ -217,7 +217,8 @@ c, err := client.NewFromDiscovery(discovered, client.Config{
 Publish your own Entity Configuration with `Client.EntityConfiguration`
 (set `Config.Federation`), with an `openid_relying_party` object
 describing your redirect URIs, keys and authentication method
-(`federation.OpenIDRelyingPartyMetadata` is a typed form of it). To
+(`federation.OpenIDRelyingPartyMetadata` is a typed form of it, with a
+field for every parameter a FAPIgo provider reads from it). To
 let a provider choose an algorithm, list every one you accept, such as
 `IDTokenSigningAlgValuesSupported` for ID tokens, and accept them all in
 your client (`Algorithms.IDTokenAlgorithms`): a provider registering you

@@ -42,9 +42,8 @@ import "encoding/json"
 // FAPIgo OP accepts any of them the RP then uses); exactly one of JWKS
 // or JWKSURI (SignedJWKSURI alone isn't read); and whatever each method
 // depends on — an "x5c" certificate in the key set for
-// self_signed_tls_client_auth, the matching tls_client_auth_* parameter
-// for tls_client_auth and its SAN variants (not modelled here; add it to
-// the metadata JSON directly), and for private_key_jwt either a signing
+// self_signed_tls_client_auth, one of the TLSClientAuth* parameters for
+// tls_client_auth, and for private_key_jwt either a signing
 // algorithm or an OP that defaults to its own (a FAPIgo OP does). A
 // method only listed that its metadata can't support is skipped; if none
 // is usable, automatic registration fails — the RP only ever sees
@@ -55,10 +54,13 @@ import "encoding/json"
 // only if GrantTypes lists it (and the OP's operator allows it): left
 // out, GrantTypes means authorization_code alone (OpenID Connect Dynamic
 // Client Registration 1.0 §2). For CIBA the RP also publishes
-// backchannel_authentication_request_signing_alg, its opt-in, and the
-// backchannel_token_delivery_mode CIBA Core 1.0 §4 requires (neither
-// modelled here): where the operator allows CIBA, an RP listing the
-// grant and the algorithm without a delivery mode fails to register.
+// BackchannelAuthenticationRequestSigningAlg, its opt-in, and the
+// BackchannelTokenDeliveryMode CIBA Core 1.0 §4 requires: where the
+// operator allows CIBA, an RP listing the grant and the algorithm
+// without a delivery mode fails to register.
+//
+// Every parameter AutomaticClientRepository reads from an RP's metadata
+// has a field here.
 type OpenIDRelyingPartyMetadata struct {
 	// ClientRegistrationTypes is RECOMMENDED (OpenID Federation 1.0
 	// §5.2) — "automatic" and/or "explicit", or a federation-specific
@@ -69,6 +71,15 @@ type OpenIDRelyingPartyMetadata struct {
 	RedirectURIs  []string `json:"redirect_uris,omitempty"`
 	ResponseTypes []string `json:"response_types,omitempty"`
 	GrantTypes    []string `json:"grant_types,omitempty"`
+
+	// Scope is the space-separated scopes this RP uses (RFC 7591 §2),
+	// and AuthorizationDetailsTypes the Rich Authorization Requests
+	// types (RFC 9396 §10). An OP may use them to narrow what it grants
+	// the RP; a FAPIgo OP never grants more than its own
+	// AutomaticRegistrationConfig allows, whatever they list. Optional:
+	// left out, they narrow nothing.
+	Scope                     string   `json:"scope,omitempty"`
+	AuthorizationDetailsTypes []string `json:"authorization_details_types,omitempty"`
 
 	// ApplicationType is OpenID Connect Dynamic Client Registration
 	// 1.0 §2's own "web" or "native" — OPTIONAL, "web" if omitted.
@@ -100,6 +111,24 @@ type OpenIDRelyingPartyMetadata struct {
 	// TokenEndpointAuthSigningAlg, when also set, must be among them.
 	TokenEndpointAuthMethodsSupported          []string `json:"token_endpoint_auth_methods_supported,omitempty"`
 	TokenEndpointAuthSigningAlgValuesSupported []string `json:"token_endpoint_auth_signing_alg_values_supported,omitempty"`
+
+	// TLSClientAuthSubjectDN, TLSClientAuthSANDNS, TLSClientAuthSANURI,
+	// TLSClientAuthSANIP and TLSClientAuthSANEmail identify the
+	// certificate an RP authenticating with tls_client_auth presents
+	// (RFC 8705 §2.1.2): its subject DN, or one subject alternative name.
+	// Set exactly one. An RP using self_signed_tls_client_auth sets none:
+	// its certificate is an "x5c" in its key set instead (§2.2).
+	TLSClientAuthSubjectDN string `json:"tls_client_auth_subject_dn,omitempty"`
+	TLSClientAuthSANDNS    string `json:"tls_client_auth_san_dns,omitempty"`
+	TLSClientAuthSANURI    string `json:"tls_client_auth_san_uri,omitempty"`
+	TLSClientAuthSANIP     string `json:"tls_client_auth_san_ip,omitempty"`
+	TLSClientAuthSANEmail  string `json:"tls_client_auth_san_email,omitempty"`
+
+	// TLSClientCertificateBoundAccessTokens asks for access tokens bound
+	// to this RP's TLS client certificate (RFC 8705 §3.4). A FAPIgo OP
+	// binds an automatically registered RP's access tokens with DPoP
+	// unless it is set.
+	TLSClientCertificateBoundAccessTokens bool `json:"tls_client_certificate_bound_access_tokens,omitempty"`
 
 	// JWKS is this RP's own operational key set (client authentication,
 	// request-object signing, ...) — set directly, or via JWKSURI
@@ -143,6 +172,31 @@ type OpenIDRelyingPartyMetadata struct {
 	UserinfoSigningAlgValuesSupported      []string `json:"userinfo_signing_alg_values_supported,omitempty"`
 	RequestObjectSigningAlgValuesSupported []string `json:"request_object_signing_alg_values_supported,omitempty"`
 
+	// IDTokenEncryptedResponseAlg and IDTokenEncryptedResponseEnc ask
+	// for encrypted ID tokens, and UserinfoEncryptedResponseAlg and
+	// UserinfoEncryptedResponseEnc for encrypted UserInfo responses: the
+	// key management and content encryption algorithms (OpenID Connect
+	// Dynamic Client Registration 1.0 §2), such as "RSA-OAEP-256" and
+	// "A256GCM". Dynamic Client Registration lets the enc default, but a
+	// FAPIgo OP refuses one without the other, so set both or neither.
+	IDTokenEncryptedResponseAlg  string `json:"id_token_encrypted_response_alg,omitempty"`
+	IDTokenEncryptedResponseEnc  string `json:"id_token_encrypted_response_enc,omitempty"`
+	UserinfoEncryptedResponseAlg string `json:"userinfo_encrypted_response_alg,omitempty"`
+	UserinfoEncryptedResponseEnc string `json:"userinfo_encrypted_response_enc,omitempty"`
+
+	// BackchannelTokenDeliveryMode is how this RP gets its tokens from a
+	// CIBA authentication (CIBA Core 1.0 §4): "poll" or "ping", which
+	// FAPI-CIBA allows, or "push". BackchannelClientNotificationEndpoint
+	// is where a ping (or push) is sent, left out for poll, and
+	// BackchannelAuthenticationRequestSigningAlg the algorithm this RP
+	// signs its backchannel authentication requests with. A FAPIgo OP
+	// reads them only from an RP whose GrantTypes lists the CIBA grant,
+	// where its AutomaticRegistrationConfig allows CIBA, and registers
+	// poll and ping only.
+	BackchannelTokenDeliveryMode               string `json:"backchannel_token_delivery_mode,omitempty"`
+	BackchannelClientNotificationEndpoint      string `json:"backchannel_client_notification_endpoint,omitempty"`
+	BackchannelAuthenticationRequestSigningAlg string `json:"backchannel_authentication_request_signing_alg,omitempty"`
+
 	// SubjectType is the kind of sub this RP asks for (OpenID Connect
 	// Dynamic Client Registration 1.0 §2): "public" or "pairwise"
 	// (fapi.SubjectType's String). Optional: the OP's default otherwise.
@@ -156,6 +210,12 @@ type OpenIDRelyingPartyMetadata struct {
 	// sub for a user, as OpenID Connect Core §8.1 has clients on one host
 	// do.
 	SubjectType string `json:"subject_type,omitempty"`
+
+	// SectorIdentifierURI is the https URL of a JSON array of this RP's
+	// redirect URIs, naming the sector its pairwise subs are computed for
+	// when they span several hosts (OpenID Connect Core §8.1). A FAPIgo
+	// OP refuses it from a pairwise RP: see SubjectType.
+	SectorIdentifierURI string `json:"sector_identifier_uri,omitempty"`
 
 	// ClientName, LogoURI, PolicyURI and TOSURI are what an OP's
 	// consent screen shows about this RP (storage.ClientDisplay). Keep

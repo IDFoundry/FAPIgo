@@ -131,6 +131,9 @@ registration failure, it's remembered for `FailureCacheAge`.
 what the Relying Party advertised and what it was registered with. That
 shows which algorithms your federation's Relying Parties are ready for
 before you require one. It never changes a requirement itself.
+[federated-union](../../examples/federated-union/README.md) holds one
+service to ES512 ID tokens this way, and shows every registration in its
+console.
 
 What a client may do beyond the authorization code flow is your grant,
 never its own metadata's: `AllowedScopes`, `AuthorizationDetailsTypes`,
@@ -214,7 +217,11 @@ c, err := client.NewFromDiscovery(discovered, client.Config{
 Publish your own Entity Configuration with `Client.EntityConfiguration`
 (set `Config.Federation`), with an `openid_relying_party` object
 describing your redirect URIs, keys and authentication method
-(`federation.OpenIDRelyingPartyMetadata` is a typed form of it). A
+(`federation.OpenIDRelyingPartyMetadata` is a typed form of it). To
+let a provider choose an algorithm, list every one you accept, such as
+`IDTokenSigningAlgValuesSupported` for ID tokens, and accept them all in
+your client (`Algorithms.IDTokenAlgorithms`): a provider registering you
+automatically doesn't say which one it chose. A
 `grant_types` left out there means the authorization code flow alone
 (Dynamic Client Registration §2), so list any other grant you use, such
 as `client_credentials` or `urn:openid:params:grant-type:ciba`; for
@@ -332,8 +339,9 @@ each hop, and applies:
 
 - [federated-union](../../examples/federated-union/README.md): three
   countries under one Trust Anchor, identity providers registering
-  services automatically, Union and national policy combined, and a
-  suspended authority. The entities are in
+  services automatically, Union and national policy combined, a
+  suspended authority, and one service held to ES512 ID tokens. The
+  entities are in
   [`union/entity.go`](../../examples/federated-union/union/entity.go),
   the providers in [`union/idp.go`](../../examples/federated-union/union/idp.go),
   and the services in [`union/rp.go`](../../examples/federated-union/union/rp.go).

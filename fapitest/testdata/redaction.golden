@@ -189,11 +189,14 @@ federation.DelegationParams.TrustMarkType encoding,fallback,log
 federation.Error.code fallback,log
 federation.Error.description fallback,log
 federation.OpenIDRelyingPartyMetadata.ApplicationType encoding,fallback,log
+federation.OpenIDRelyingPartyMetadata.AuthorizationSignedResponseAlg encoding,fallback,log
+federation.OpenIDRelyingPartyMetadata.AuthorizationSigningAlgValuesSupported[0] encoding,fallback,log
 federation.OpenIDRelyingPartyMetadata.ClientName encoding,fallback,log
 federation.OpenIDRelyingPartyMetadata.ClientRegistrationTypes[0] encoding,fallback,log
 federation.OpenIDRelyingPartyMetadata.Contacts[0] encoding,fallback,log
 federation.OpenIDRelyingPartyMetadata.GrantTypes[0] encoding,fallback,log
 federation.OpenIDRelyingPartyMetadata.IDTokenSignedResponseAlg encoding,fallback,log
+federation.OpenIDRelyingPartyMetadata.IDTokenSigningAlgValuesSupported[0] encoding,fallback,log
 federation.OpenIDRelyingPartyMetadata.JWKS encoding,fallback,log
 federation.OpenIDRelyingPartyMetadata.JWKSURI encoding,fallback,log
 federation.OpenIDRelyingPartyMetadata.LogoURI encoding,fallback,log
@@ -201,6 +204,7 @@ federation.OpenIDRelyingPartyMetadata.OrganizationName encoding,fallback,log
 federation.OpenIDRelyingPartyMetadata.PolicyURI encoding,fallback,log
 federation.OpenIDRelyingPartyMetadata.RedirectURIs[0] encoding,fallback,log
 federation.OpenIDRelyingPartyMetadata.RequestObjectSigningAlg encoding,fallback,log
+federation.OpenIDRelyingPartyMetadata.RequestObjectSigningAlgValuesSupported[0] encoding,fallback,log
 federation.OpenIDRelyingPartyMetadata.ResponseTypes[0] encoding,fallback,log
 federation.OpenIDRelyingPartyMetadata.SignedJWKSURI encoding,fallback,log
 federation.OpenIDRelyingPartyMetadata.SubjectType encoding,fallback,log
@@ -209,6 +213,8 @@ federation.OpenIDRelyingPartyMetadata.TokenEndpointAuthMethod encoding,fallback,
 federation.OpenIDRelyingPartyMetadata.TokenEndpointAuthMethodsSupported[0] encoding,fallback,log
 federation.OpenIDRelyingPartyMetadata.TokenEndpointAuthSigningAlg encoding,fallback,log
 federation.OpenIDRelyingPartyMetadata.TokenEndpointAuthSigningAlgValuesSupported[0] encoding,fallback,log
+federation.OpenIDRelyingPartyMetadata.UserinfoSignedResponseAlg encoding,fallback,log
+federation.OpenIDRelyingPartyMetadata.UserinfoSigningAlgValuesSupported[0] encoding,fallback,log
 federation.RegisteredAlgorithms.ClientAssertion.Declared encoding,fallback,log
 federation.RegisteredAlgorithms.ClientAssertion.Supported[0] encoding,fallback,log
 federation.RegisteredAlgorithms.EntityID encoding,fallback,log

@@ -17,6 +17,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/examples/internal/demokit"
 	"go.idfoundry.dev/fapigo/fapihttp"
 	"go.idfoundry.dev/fapigo/federation"
@@ -30,6 +31,14 @@ type country struct {
 	idpName  string // NorthID
 	color    string // accent colour in the pages
 	citizens []citizen
+
+	// idTokenAlgorithms is what its identity provider signs ID tokens
+	// with, in its order of preference: ES256 alone when empty.
+	idTokenAlgorithms []fapi.SignatureAlgorithm
+	// requires is the ID token algorithm its identity provider holds a
+	// service to, by the service's host. A service not listed is held
+	// to nothing beyond the provider's own algorithms.
+	requires map[string]fapi.SignatureAlgorithm
 }
 
 var countries = []country{
@@ -43,16 +52,29 @@ var countries = []country{
 	{key: "eastmark", name: "Eastmark", idpName: "EastID", color: "#d97706", citizens: []citizen{
 		{sub: "em-3306", given: "Tomas", family: "Novak", birthdate: "1983-01-30", email: "tomas.novak@mail.eastmark.example", address: "7 Linden Square, Ostrava Nova"},
 		{sub: "em-5512", given: "Ilse", family: "Varga", birthdate: "1999-09-09", email: "ilse.varga@mail.eastmark.example", address: "21 River Walk, Marktel"},
-	}},
+	},
+		// Eastmark's banking rules have ID tokens for a bank signed with
+		// ES512 (ECDSA on P-521), so EastID's operator holds Southport
+		// Savings Bank to it. EastID still prefers ES256 for everyone
+		// else.
+		idTokenAlgorithms: []fapi.SignatureAlgorithm{fapi.ES256, fapi.ES512},
+		requires:          map[string]fapi.SignatureAlgorithm{bankHost: fapi.ES512},
+	},
 }
 
-// service is a relying party of the demo.
+// serviceSpec is a relying party of the demo.
 type serviceSpec struct {
 	host, name, country string
+
+	// idTokenAlgorithms is every algorithm the service accepts an ID
+	// token signed with, which its metadata lists
+	// (id_token_signing_alg_values_supported). Empty lists none, leaving
+	// the choice to each identity provider, and accepts ES256 alone.
+	idTokenAlgorithms []fapi.SignatureAlgorithm
 }
 
 var services = []serviceSpec{
-	{host: bankHost, name: "Southport Savings Bank", country: "southport"},
+	{host: bankHost, name: "Southport Savings Bank", country: "southport", idTokenAlgorithms: []fapi.SignatureAlgorithm{fapi.ES256, fapi.ES512}},
 	{host: telcoHost, name: "Eastmark Telecom", country: "eastmark"},
 }
 
@@ -84,6 +106,9 @@ type Scenes struct {
 	// ClaimBankSector: Eastmark Telecom publishes the bank's redirect URI
 	// as its own, to be given the bank's pairwise subs.
 	ClaimBankSector atomic.Bool
+	// BankDropsES512: the bank stops accepting ES512 ID tokens, and
+	// stops listing ES512 in its metadata, which EastID holds it to.
+	BankDropsES512 atomic.Bool
 }
 
 // World is the whole running federation.
@@ -103,6 +128,9 @@ type World struct {
 	router       demokit.HostRouter
 	consoleState *console
 	issued       issuedLog // the pairwise subs identity providers issued, for the console
+	// registrations is each identity provider's latest automatic
+	// registration of each service, or its refusal, for the console.
+	registrations registrationLog
 }
 
 // Hosts is every host name the demo serves, for its TLS certificate.

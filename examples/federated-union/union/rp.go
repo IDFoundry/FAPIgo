@@ -3,10 +3,13 @@ package union
 import (
 	"context"
 	"crypto/rand"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 	"sort"
+	"strings"
 	"time"
 
 	fapi "go.idfoundry.dev/fapigo"
@@ -36,6 +39,9 @@ type relyingParty struct {
 	authJWKS json.RawMessage
 	sessions storage.SessionStore
 	redirect string
+	// accepts is every algorithm it accepts an ID token signed with
+	// (serviceSpec.idTokenAlgorithms).
+	accepts []fapi.SignatureAlgorithm
 	// session binds a sign-in to the browser that began it: the session
 	// handle and the identity provider, in one encrypted cookie.
 	session *sessioncookie.Cookie
@@ -79,7 +85,7 @@ func (w *World) newRelyingParty(s serviceSpec) (*relyingParty, error) {
 	}
 	rp := &relyingParty{
 		country: c, w: w, keys: manager, authJWKS: authKey.jwks,
-		sessions: memstore.NewSessionStore(), session: session,
+		sessions: memstore.NewSessionStore(), session: session, accepts: s.idTokenAlgorithms,
 	}
 	rp.entity = &entity{
 		id: w.entityID(s.host), host: s.host, name: s.name, role: "service", country: c.key,
@@ -102,6 +108,16 @@ func (w *World) newRelyingParty(s serviceSpec) (*relyingParty, error) {
 	return rp, nil
 }
 
+// idTokenAlgorithms is every algorithm the service accepts an ID token
+// signed with, which its metadata lists: none means ES256 alone, listing
+// nothing.
+func (rp *relyingParty) idTokenAlgorithms() []fapi.SignatureAlgorithm {
+	if rp.entity.host == bankHost && rp.w.scenes.BankDropsES512.Load() {
+		return slices.DeleteFunc(slices.Clone(rp.accepts), func(alg fapi.SignatureAlgorithm) bool { return alg == fapi.ES512 })
+	}
+	return rp.accepts
+}
+
 // metadata is the service's openid_relying_party metadata. It declares
 // more grant types than the Union allows, so the console can show the
 // Union's policy narrowing them, and asks for pairwise subs.
@@ -122,10 +138,15 @@ func (rp *relyingParty) metadata(context.Context) (map[string]json.RawMessage, e
 		TokenEndpointAuthMethod:     "private_key_jwt",
 		TokenEndpointAuthSigningAlg: fapi.ES256.String(),
 		RequestObjectSigningAlg:     fapi.ES256.String(),
-		JWKS:                        rp.authJWKS,
-		ClientName:                  rp.entity.name,
-		Contacts:                    []string{"federation@" + rp.entity.host},
-		GrantTypes:                  []string{"authorization_code", "refresh_token", "client_credentials"},
+		// Every ID token algorithm it accepts (OpenID Connect RP Metadata
+		// Choices 1.0), naming none it prefers: each identity provider
+		// registers it with one of them, the provider's choice within
+		// what it holds the service to.
+		IDTokenSigningAlgValuesSupported: algorithmNames(rp.idTokenAlgorithms()),
+		JWKS:                             rp.authJWKS,
+		ClientName:                       rp.entity.name,
+		Contacts:                         []string{"federation@" + rp.entity.host},
+		GrantTypes:                       []string{"authorization_code", "refresh_token", "client_credentials"},
 	})
 	if err != nil {
 		return nil, err
@@ -209,6 +230,10 @@ func (rp *relyingParty) clientFor(provider string, discovered client.DiscoveredM
 	}
 	algorithms := client.RecommendedAlgorithms()
 	algorithms.IDToken, algorithms.RequestObject = fapi.ES256, fapi.ES256
+	// A provider doesn't tell a service it registered automatically
+	// which of its listed ID token algorithms it chose, so the service
+	// accepts all of them, from every provider.
+	algorithms.IDTokenAlgorithms = rp.idTokenAlgorithms()
 	limits := client.RecommendedLimits()
 	// No recommended value: it's how long this provider makes its ID
 	// tokens valid for (a FAPIgo server's recommendation is 10 minutes).
@@ -226,7 +251,10 @@ func (rp *relyingParty) clientFor(provider string, discovered client.DiscoveredM
 		// tell their responses apart.
 		AuthorizationResponseIssPolicy: client.RequireAuthorizationResponseIss,
 		Algorithms:                     algorithms,
-		Limits:                         limits,
+		// ES512 is outside FAPI 2.0's algorithms, so a service accepting
+		// it opts in.
+		ExtensionAlgorithms: slices.ContainsFunc(algorithms.IDTokenAlgorithms, func(alg fapi.SignatureAlgorithm) bool { return !alg.InFAPIProfile() }),
+		Limits:              limits,
 	}, client.Dependencies{
 		Sessions: rp.sessions, Keys: rp.keys, IssuerKeys: issuerKeys,
 		HTTP: rp.w.net.Client(rp.entity.host), Clock: client.SystemClock{}, Random: rand.Reader,
@@ -342,13 +370,31 @@ func (rp *relyingParty) callback(w http.ResponseWriter, r *http.Request) {
 		rp.w.render(w, "welcome", welcomePage{
 			Page: rp.w.page(rp.entity.name, rp.country), Provider: idp.country.idpName, ProviderCountry: idp.country.name,
 			Subject: res.Tokens.Subject, Issuer: claims.Issuer, Claims: shared,
-			CrossBorder: idp.country.key != rp.country.key,
+			CrossBorder: idp.country.key != rp.country.key, IDTokenAlgorithm: idTokenAlgorithm(res.Tokens.IDToken),
 		})
 	case client.CompletionDenied:
 		rp.w.renderError(w, http.StatusForbidden, "Sign-in declined", res.Code+": "+res.Description)
 	default:
 		rp.w.renderError(w, http.StatusBadGateway, signInFailed, fmt.Sprintf("unexpected result %T", result))
 	}
+}
+
+// idTokenAlgorithm is the alg in token's header, for the welcome page.
+// The client has already verified the token, refusing one signed with
+// an algorithm the service doesn't accept.
+func idTokenAlgorithm(token fapi.Secret) string {
+	header, _, _ := strings.Cut(token.Reveal(), ".")
+	raw, err := base64.RawURLEncoding.DecodeString(header)
+	if err != nil {
+		return ""
+	}
+	var h struct {
+		Alg string `json:"alg"`
+	}
+	if json.Unmarshal(raw, &h) != nil {
+		return ""
+	}
+	return h.Alg
 }
 
 // sharedClaim is one requested claim on the welcome page.

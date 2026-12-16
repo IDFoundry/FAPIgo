@@ -215,6 +215,80 @@ func TestServiceCantClaimAnothersSector(t *testing.T) {
 	}
 }
 
+// signedInWith is the algorithm a service's welcome page says its ID
+// token was signed with.
+func signedInWith(t *testing.T, body string) string {
+	t.Helper()
+	m := regexp.MustCompile(`From an <strong>([^<]+)</strong> ID token`).FindStringSubmatch(body)
+	if m == nil {
+		t.Fatalf("no ID token algorithm on the welcome page:\n%s", body)
+	}
+	return m[1]
+}
+
+// TestEastIDHoldsTheBankToES512 covers an identity provider's
+// requirement for one service: EastID registers the bank, which lists
+// ES256 and ES512, with ES512, and the telecom, which lists none, with
+// its first choice, ES256. NorthID, which signs with ES256 alone, signs
+// the bank in with ES256.
+func TestEastIDHoldsTheBankToES512(t *testing.T) {
+	w, n := startUnion(t)
+	b := newBrowser(t, n)
+	for _, tc := range []struct{ service, provider, citizen, want string }{
+		{"bank.southport.localhost", "id.eastmark.localhost", "em-3306", "ES512"},
+		{"telco.eastmark.localhost", "id.eastmark.localhost", "em-3306", "ES256"},
+		{"bank.southport.localhost", "id.northland.localhost", "nl-4417", "ES256"},
+	} {
+		status, body := signIn(t, w, b, tc.service, tc.provider, tc.citizen, "given_name")
+		if status != http.StatusOK {
+			t.Fatalf("sign-in at %s with %s = %d:\n%s", tc.service, tc.provider, status, body)
+		}
+		if got := signedInWith(t, body); got != tc.want {
+			t.Errorf("%s signed %s's ID token with %s, want %s", tc.provider, tc.service, got, tc.want)
+		}
+	}
+
+	_, body, _ := b.get(w.URL("console.localhost", "/"))
+	mustContain(t, body, "Automatic registrations",
+		"<td>EastID</td><td>Southport Savings Bank</td><td>ES256, ES512</td><td>ES512</td><td><strong>ES512</strong></td><td>ES256 / ES256</td>",
+		"<td>EastID</td><td>Eastmark Telecom</td><td>none</td><td>—</td><td><strong>ES256</strong></td>",
+		"<td>NorthID</td><td>Southport Savings Bank</td><td>ES256, ES512</td><td>—</td><td><strong>ES256</strong></td>")
+}
+
+// TestBankDroppingES512IsRefusedNotDowngraded covers the requirement
+// holding when the service's metadata stops meeting it: EastID refuses
+// to register the bank rather than give it ES256, while NorthID, which
+// holds it to nothing, still signs it in.
+func TestBankDroppingES512IsRefusedNotDowngraded(t *testing.T) {
+	var logged strings.Builder
+	log.SetOutput(&logged)
+	t.Cleanup(func() { log.SetOutput(os.Stderr) })
+
+	w, n := startUnion(t)
+	w.Scenes().BankDropsES512.Store(true)
+
+	status, body := signIn(t, w, newBrowser(t, n), "bank.southport.localhost", "id.eastmark.localhost", "em-3306", "given_name")
+	if status == http.StatusOK {
+		t.Fatalf("EastID signed the bank in with an algorithm it doesn't hold it to:\n%s", body)
+	}
+	mustContain(t, body, "invalid_client")
+	if !strings.Contains(logged.String(), "permitted by the entity's requirements") {
+		t.Fatalf("the bank wasn't refused for EastID's requirement; log:\n%s", logged.String())
+	}
+
+	b := newBrowser(t, n)
+	status, body = signIn(t, w, b, "bank.southport.localhost", "id.northland.localhost", "nl-4417", "given_name")
+	if status != http.StatusOK {
+		t.Fatalf("sign-in with NorthID = %d:\n%s", status, body)
+	}
+	if got := signedInWith(t, body); got != "ES256" {
+		t.Errorf("NorthID signed the bank's ID token with %s, want ES256", got)
+	}
+
+	_, body, _ = b.get(w.URL("console.localhost", "/"))
+	mustContain(t, body, "<td>EastID</td><td>Southport Savings Bank</td><td>ES256</td><td>ES512</td><td colspan=\"2\"><span class=\"pill bad\">refused</span>")
+}
+
 func TestForgedAssuranceMarkIsRejected(t *testing.T) {
 	w, n := startUnion(t)
 	w.Scenes().ForgeEastmarkMark.Store(true)
@@ -301,7 +375,7 @@ func TestTourAndSceneReset(t *testing.T) {
 		t.Fatalf("reset = %d:\n%s", status, body)
 	}
 	s := w.Scenes()
-	if s.ForgeEastmarkMark.Load() || s.SuspendEastmark.Load() || s.CompromiseEastmark.Load() || s.ClaimBankSector.Load() {
+	if s.ForgeEastmarkMark.Load() || s.SuspendEastmark.Load() || s.CompromiseEastmark.Load() || s.ClaimBankSector.Load() || s.BankDropsES512.Load() {
 		t.Fatal("reset left a scene on")
 	}
 	_, body, _ = b.get(w.URL("bank.southport.localhost", "/"))

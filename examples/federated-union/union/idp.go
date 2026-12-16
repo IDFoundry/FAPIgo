@@ -10,6 +10,7 @@ import (
 	"log"
 	"net/http"
 	"slices"
+	"strings"
 	"time"
 
 	fapi "go.idfoundry.dev/fapigo"
@@ -78,13 +79,28 @@ func (w *World) newIdentityProvider(c country, ta *entity) (*identityProvider, e
 	if err != nil {
 		return nil, err
 	}
-	manager, err := keys.NewKeyManagerFromSigners(
-		[]keys.SignerSpec{
-			{Purpose: keys.FederationEntitySigning, Algorithm: fapi.ES256, Signer: keys.HoldSigner(fedKey.signer), KeyID: fedKey.kid},
-			{Purpose: keys.IDTokenSigning, Algorithm: fapi.ES256, Signer: keys.HoldSigner(tokenSigner), KeyID: c.key + "-id-token-1"},
-			{Purpose: keys.AccessTokenSigning, Algorithm: fapi.ES256, Signer: keys.HoldSigner(tokenSigner), KeyID: c.key + "-id-token-1"},
-		},
-	)
+	specs := []keys.SignerSpec{
+		{Purpose: keys.FederationEntitySigning, Algorithm: fapi.ES256, Signer: keys.HoldSigner(fedKey.signer), KeyID: fedKey.kid},
+		{Purpose: keys.IDTokenSigning, Algorithm: fapi.ES256, Signer: keys.HoldSigner(tokenSigner), KeyID: c.key + "-id-token-1"},
+		{Purpose: keys.AccessTokenSigning, Algorithm: fapi.ES256, Signer: keys.HoldSigner(tokenSigner), KeyID: c.key + "-id-token-1"},
+	}
+	// A key for each other algorithm it signs ID tokens with: EastID's
+	// P-521 key for ES512.
+	idTokenAlgorithms := c.idTokenAlgorithms
+	if len(idTokenAlgorithms) == 0 {
+		idTokenAlgorithms = []fapi.SignatureAlgorithm{fapi.ES256}
+	}
+	for _, alg := range idTokenAlgorithms {
+		if alg == fapi.ES256 {
+			continue
+		}
+		signer, err := ephemeral.GenerateSigner(alg)
+		if err != nil {
+			return nil, err
+		}
+		specs = append(specs, keys.SignerSpec{Purpose: keys.IDTokenSigning, Algorithm: alg, Signer: keys.HoldSigner(signer), KeyID: c.key + "-id-token-" + strings.ToLower(alg.String())})
+	}
+	manager, err := keys.NewKeyManagerFromSigners(specs)
 	if err != nil {
 		return nil, err
 	}
@@ -114,6 +130,11 @@ func (w *World) newIdentityProvider(c country, ta *entity) (*identityProvider, e
 		return nil, err
 	}
 
+	algorithms := server.RecommendedAlgorithms()
+	// Each service registered automatically gets one of these, chosen
+	// from those its metadata lists: the first it lists, in this order,
+	// or ES256 when it lists none.
+	algorithms.IDToken = idTokenAlgorithms
 	cfg := server.Config{
 		// Pairwise by default, which also offers federation services
 		// pairwise subs alone: one asking for public is refused
@@ -122,9 +143,12 @@ func (w *World) newIdentityProvider(c country, ta *entity) (*identityProvider, e
 		Issuer:     issuer,
 		Endpoints:  endpoints,
 		Profile:    server.ProfileFAPISecurity,
-		Algorithms: server.RecommendedAlgorithms(),
-		Limits:     server.RecommendedLimits(),
-		Assurance:  server.AssuranceDevelopment,
+		Algorithms: algorithms,
+		// ES512 is outside FAPI 2.0's algorithms, so a provider signing
+		// with it opts in.
+		ExtensionAlgorithms: slices.ContainsFunc(idTokenAlgorithms, func(alg fapi.SignatureAlgorithm) bool { return !alg.InFAPIProfile() }),
+		Limits:              server.RecommendedLimits(),
+		Assurance:           server.AssuranceDevelopment,
 		Federation: server.FederationConfig{
 			EntityID: id, AuthorityHints: []string{ta.id}, Lifetime: statementLifetime, Algorithm: fapi.ES256,
 		},
@@ -138,10 +162,25 @@ func (w *World) newIdentityProvider(c country, ta *entity) (*identityProvider, e
 			// Short, so suspending a country takes effect within the
 			// demo rather than after a real deployment's caching period.
 			MaxCacheAge: 10 * time.Second,
+			// What this provider holds each service to, looked up by its
+			// Entity Identifier each time it is registered, so a
+			// requirement stays in force when a registration lapses and is
+			// made again. A service's metadata can narrow it, never widen
+			// it: one listing nothing it allows isn't registered.
+			EntityRequirements: func(_ context.Context, entityID string) (federation.EntityRequirements, error) {
+				return w.requirements(c, entityID), nil
+			},
+			// Which algorithms each service lists, and which it was
+			// registered with, for the console: how an operator sees a
+			// service is ready for an algorithm before requiring it.
+			OnRegistered: func(_ context.Context, algs federation.RegisteredAlgorithms) {
+				w.registrations.registered(w, c, algs)
+			},
 			// A refused service only sees invalid_client; the reason is
 			// for the identity provider's operator.
 			OnResolutionFailure: func(_ context.Context, clientID fapi.ClientID, err error) {
 				log.Printf("%s refused automatic registration of %q: %q", c.idpName, clientID, err)
+				w.registrations.refused(w, c, string(clientID), err)
 			},
 		},
 	}

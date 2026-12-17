@@ -44,8 +44,10 @@ func FuzzNumericDateParse(f *testing.F) {
 
 // checkAccepted checks a value Parse accepted that isn't an int64: it's
 // null, as 0, or a JSON number, floored to within a second of its
-// float64 value. JSON has no NaN, so the comparison with 1<<53 is
-// always defined.
+// float64 value. It compares n with got and got+1 rather than n-got
+// with 1: the subtraction rounds, and -1e-20 - (-1) is exactly 1 in
+// float64, while got+1 is exact below 2^53. JSON has no NaN, so the
+// comparisons are always defined.
 func checkAccepted(t *testing.T, raw []byte, got int64) {
 	t.Helper()
 	var v any
@@ -58,7 +60,7 @@ func checkAccepted(t *testing.T, raw []byte, got int64) {
 			t.Fatalf("Parse(null) = %d, want 0", got)
 		}
 	case float64:
-		if d := n - float64(got); d < 0 || d >= 1 && math.Abs(n) < 1<<53 {
+		if floor := float64(got); n < floor || n >= floor+1 && math.Abs(n) < 1<<53 {
 			t.Fatalf("Parse(%q) = %d, not the floor of %v", raw, got, n)
 		}
 	default:

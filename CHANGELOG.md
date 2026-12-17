@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.95.0](https://gitlab.com/idfoundry/fapigo/-/compare/v0.94.0...v0.95.0) (2026-12-17)
+
+
+### Features
+
+* give OpenIDRelyingPartyMetadata a field for every parameter automatic registration reads, including the signing-algorithm lists ([e541b8f](https://gitlab.com/idfoundry/fapigo/-/commit/e541b8fb9af893208beb4443c345cd72a30305bd), [bb77165](https://gitlab.com/idfoundry/fapigo/-/commit/bb77165c63d43659e58a1c413c623fa3503fd9e7))
+
 ## [0.94.0](https://gitlab.com/idfoundry/fapigo/-/compare/v0.93.0...v0.94.0) (2026-12-13)
 
 

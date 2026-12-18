@@ -45,6 +45,11 @@ type challengingAS struct {
 	// fresh Challenge, and "ok" as the endpoint succeeds.
 	script []string
 	nonces int
+	// seen, if set, sees each request before it's answered;
+	// tokenResponse, if set, answers the token endpoint's successful
+	// requests.
+	seen          func(r *http.Request)
+	tokenResponse func(w http.ResponseWriter)
 
 	requests   int
 	challenges []string // each request's PoP challenge claim, in order
@@ -65,6 +70,9 @@ func (a *challengingAS) handler(success func(w http.ResponseWriter)) http.Handle
 		challenge := popChallenge(a.t, r.Header.Get("OAuth-Client-Attestation-PoP"))
 		a.challenges = append(a.challenges, challenge)
 		a.dpopNonces = append(a.dpopNonces, proofNonce(a.t, r.Header.Get("DPoP")))
+		if a.seen != nil {
+			a.seen(r)
+		}
 		w.Header().Set("Content-Type", "application/json")
 		if len(a.script) > 0 {
 			a.answerScripted(w, success)
@@ -186,6 +194,9 @@ func newChallengedClient(t *testing.T, as *challengingAS, source client.Attestat
 	}
 	if as.pollPending {
 		tokenResponse = writePendingResponse
+	}
+	if as.tokenResponse != nil {
+		tokenResponse = as.tokenResponse
 	}
 	mux.HandleFunc("/token", as.handler(tokenResponse))
 	mux.HandleFunc("/par", as.handler(writePARResponse))

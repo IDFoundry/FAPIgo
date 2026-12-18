@@ -57,6 +57,13 @@
 // and holding mTLS-bound tokens signs nothing, and needs no
 // Dependencies.Keys.
 //
+// ExchangePreAuthorizedCode redeems an OpenID4VCI 1.0 pre-authorized
+// code (§6.1): a wallet's Credential Offer stands in for the browser
+// flow, so it too needs no BeginAuthorization or session. It
+// authenticates the client as the other token requests do — a Wallet
+// Attestation under HAIP 1.0 — and its TokenSet refreshes and revokes
+// like theirs.
+//
 // FetchUserInfo, VerifyIssuerJWS and ProtectedResource or
 // ClientCredentialsResource (via ResourceClient.Do) are the deliberate exceptions: a caller that
 // reaches a protected resource beyond token issuance (the UserInfo
@@ -73,10 +80,9 @@
 // hand-roll RFC 7517 JWK encoding for whatever it configured
 // Dependencies.Keys/Dependencies.Decryption with. ClientAttestationHeaders,
 // likewise, hands an embedder the attestation-based client
-// authentication headers for a request it sends itself — OpenID4VCI's
-// pre-authorized_code token request, say — built by the same code as
-// this package's own requests, rather than a second copy of the PoP
-// format.
+// authentication headers for a request it sends itself, built by the
+// same code as this package's own requests, rather than a second copy
+// of the PoP format.
 //
 // client must not import server. Where both roles need the same wire
 // format or cryptographic operation, that logic belongs in internal/ and

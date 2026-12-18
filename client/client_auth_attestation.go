@@ -310,8 +310,9 @@ func (c *Client) currentAttestationChallenge(ctx context.Context) (string, error
 // ClientAttestationHeaders returns the OAuth-Client-Attestation and a
 // fresh OAuth-Client-Attestation-PoP header values for a request this
 // client sends to the authorization server outside the flows it
-// implements — such as an OpenID4VCI pre-authorized_code token request —
-// built exactly as its own PAR and token requests build them: the
+// implements (an OpenID4VCI pre-authorized code is one of them:
+// ExchangePreAuthorizedCode) — built exactly as its own PAR and token
+// requests build them: the
 // attestation from Dependencies.Attestation, and a single-use PoP signed
 // with the Client Instance Key (keys.ClientAttestationPoPSigning) for
 // this client's issuer, carrying a Challenge as attestationHeaders does.

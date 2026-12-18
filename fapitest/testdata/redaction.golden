@@ -99,6 +99,7 @@ client.IDTokenClaims.Nonce encoding,fallback,log
 client.IDTokenClaims.Parameters[] encoding,fallback,log
 client.IDTokenClaims.Parameters{key} encoding,fallback,log
 client.IDTokenClaims.Subject encoding,fallback,log
+client.PreAuthorizedCodeRequest.Resource[0] fallback,log
 client.RefreshTokenRequest.Resource[0] fallback,log
 client.RefreshTokenRequest.Scope[0] fallback,log
 client.RefreshTokenRequest.Tokens.AuthorizationDetails fallback,log

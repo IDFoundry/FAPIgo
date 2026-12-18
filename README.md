@@ -333,7 +333,11 @@ The client is also interop-tested daily against Keycloak 26.8.2 (Java).
 Not implemented, by design:
 
 - the implicit and hybrid flows, `client_secret_basic`/`client_secret_post`
-  and public clients (FAPI 2.0 requires confidential clients);
+  and public clients (FAPI 2.0 requires confidential clients). The one
+  exception is outside FAPI 2.0 and HAIP 1.0: an OpenID4VCI wallet
+  redeeming a pre-authorized code anonymously, where the authorization
+  server allows that. `server.TokenRequestDPoPVerifier` checks such a
+  request's DPoP proof, and `client.PublicClient` sends it;
 - RS256: FAPI 2.0 permits only PS256, ES256 and EdDSA (using Ed25519),
   so RS256 is refused wherever an algorithm is chosen, although RFC 9068
   §2.1, OpenID Connect Core §15.1 and Discovery §3 make it the default

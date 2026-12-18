@@ -177,7 +177,14 @@ cannot skip callback validation before exchanging a code; then
 (`BeginBackchannelAuthentication` → `PollBackchannelAuthentication`),
 `RequestClientCredentialsToken` and `ExchangePreAuthorizedCode` (an
 OpenID4VCI pre-authorized code, which a Credential Offer hands the
-wallet in place of the browser flow) are the other flows. The
+wallet in place of the browser flow) are the other flows. `PublicClient`
+redeems a pre-authorized code with no client authentication, outside
+FAPI 2.0 and HAIP 1.0, where the authorization server allows that. It
+isn't a second client: it sends through a `Client` built from its own
+few settings (transport, DPoP proofs, nonces, retries), and offers only
+that redemption, refresh and revocation, so every FAPI 2.0 flow still
+authenticates its client. A Bearer access token, which a server without
+DPoP may issue, is taken only when its configuration says so. The
 intermediate `ValidatedAuthorizationResponse` is opaque, can only be
 constructed by `HandleAuthorizationResponse`, and is redeemed only by the
 client that validated it; a `BackchannelAuthenticationSession` is polled

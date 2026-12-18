@@ -64,6 +64,14 @@
 // Attestation under HAIP 1.0 — and its TokenSet refreshes and revokes
 // like theirs.
 //
+// PublicClient is the one client here that authenticates no one: an
+// OpenID4VCI wallet's, at an authorization server that redeems
+// pre-authorized codes anonymously, outside FAPI 2.0 and HAIP 1.0. It
+// redeems a code, refreshes and revokes, with DPoP proofs, over a
+// Client's own transport and nonce handling, and nothing else: no
+// browser flow, CIBA or client credentials. Whether it takes a Bearer
+// access token is a choice NewPublicClient requires (BearerTokens).
+//
 // FetchUserInfo, VerifyIssuerJWS and ProtectedResource or
 // ClientCredentialsResource (via ResourceClient.Do) are the deliberate exceptions: a caller that
 // reaches a protected resource beyond token issuance (the UserInfo

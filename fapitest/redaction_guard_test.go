@@ -256,6 +256,7 @@ const (
 // exemptTypes are the exported struct types the guard doesn't fill.
 var exemptTypes = map[string]string{
 	"client.Algorithms": configuration, "client.Config": configuration, "client.Dependencies": configuration,
+	"client.PublicClientConfig": configuration, "client.PublicClientDependencies": configuration,
 	"client.Endpoints": configuration, "client.FederationConfig": configuration, "client.Limits": configuration,
 	"client.MTLSEndpoints": configuration, "sessioncookie.Options": configuration, "fapitest.Config": configuration,
 	"resource.Config": configuration, "resource.Dependencies": configuration, "resource.Limits": configuration,
@@ -264,7 +265,7 @@ var exemptTypes = map[string]string{
 	"server.Limits": configuration, "server.MTLSEndpointAliases": configuration, "server.MTLSEndpoints": configuration,
 	"server.SubjectConfig": configuration, "interactioncookie.Options": configuration, "storage.RegisteredClientConfig": configuration,
 	"server.TokenRequestDPoPConfig": configuration, "server.TokenRequestDPoPDependencies": configuration, "server.TokenRequestDPoPLimits": configuration, "server.TokenRequestDPoPVerifier": engine,
-	"client.BackchannelSessionSealer": engine, "client.Client": engine, "client.DiscoveredMetadata": engine,
+	"client.BackchannelSessionSealer": engine, "client.Client": engine, "client.DiscoveredMetadata": engine, "client.PublicClient": engine,
 	"client.InMemoryDPoPNonceCache": engine, "client.SystemClock": engine, "client.TokenSetSealer": engine,
 	"sessioncookie.Cookie": engine, "extension.RARRegistry": engine, "extension.Registry": engine,
 	"fapitest.AutoApprove": engine, "fapitest.Harness": engine, "fapitest.EmbedderUI": keyMaterial, "fapitest.EmbedderUIOptions": configuration, "resource.JWTAccessTokens": engine,

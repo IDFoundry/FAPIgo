@@ -142,7 +142,11 @@ c, err := client.New(client.Config{
   client for the authorization server the Credential Issuer's metadata
   names. A wrong transaction code comes back as `invalid_grant` in the
   error's `ServerResponse`. The `TokenSet` refreshes and revokes like any
-  other.
+  other. A wallet whose authorization server redeems codes anonymously,
+  outside HAIP, uses `client.NewPublicClient` instead. It needs only the
+  issuer, token endpoint, a DPoP key and an explicit `BearerTokens`
+  choice, and redeems, refreshes and revokes with no client
+  authentication.
 - **Keys.** The Secure Enclave signs ES256 only. Keep each key until the
   tokens bound to it are discarded.
 - **Loopback.** A desktop app on a port the OS picks per flow sets

@@ -195,10 +195,12 @@ type dpopPost func(form []byte, nonce string, headers map[string]string) ([]byte
 // server's token, PAR or backchannel authentication endpoint, presenting
 // the cached nonce first and recording each response's
 // (recordASDPoPNonce). It retries once after a DPoP nonce challenge
-// (RFC 9449 §8) and once after an attestation challenge (draft-12 §6: "a
-// Client SHOULD retry the request once"), in either order, so it makes
-// at most three attempts: a server may ask for both, and asks for each
-// at most once when the client answers it. A second challenge of a kind
+// (RFC 9449 §8) and, for a client authenticating with a Wallet
+// Attestation, the only one that can answer it, once after an
+// attestation challenge (draft-12 §6: "a Client SHOULD retry the
+// request once"), in either order, so it makes at most three attempts:
+// a server may ask for both, and asks for each at most once when the
+// client answers it. A second challenge of a kind
 // already retried is returned as it is, as is any other response. form
 // and headers are the first attempt's; each retry calls build for new
 // ones, since a client assertion and an attestation PoP are as
@@ -222,7 +224,7 @@ func (c *Client) postWithASChallenges(ctx context.Context, form []byte, headers 
 		switch {
 		case kind == dpopNonceChallenge && !nonceRetried:
 			nonceRetried = true
-		case kind == attestationChallenge && !attestationRetried:
+		case kind == attestationChallenge && !attestationRetried && c.cfg.ClientAuthMethod == storage.ClientAuthMethodAttestation:
 			attestationRetried = true
 		default:
 			return body, status, header, nil

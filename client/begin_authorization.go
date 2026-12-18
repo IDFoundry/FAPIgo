@@ -458,7 +458,8 @@ func (c *Client) pushAuthorizationRequestWithJKT(ctx context.Context, params map
 // (the default): binds the authorization code to this client's DPoP key
 // by presenting an actual proof at PAR — the stronger binding of RFC
 // 9449 §10.1's two mechanisms — instead of the plain dpop_jkt parameter, retrying once on
-// a use_dpop_nonce or attestation challenge (see challengeRetry). This mirrors sendTokenRequest's identical
+// a use_dpop_nonce challenge and once on an attestation challenge
+// (postWithASChallenges). This mirrors sendTokenRequest's identical
 // mechanic for the token endpoint: an authorization server that
 // nonce-challenges DPoP proofs it verifies can now challenge this one
 // too, since PAR is presenting one for the first time. A client
@@ -484,29 +485,13 @@ func (c *Client) pushAuthorizationRequestWithDPoPProof(ctx context.Context, para
 		return nil, newError(ErrorInternal, "failed to build pushed authorization request", buildErr)
 	}
 
-	nonce := c.cachedDPoPNonce(ctx, c.asNonceScope())
-	body, status, header, err := c.postParRequestWithDPoP(ctx, dpopSigner, &parURL, form, nonce, headers)
-	if err != nil {
-		return nil, newError(ErrorInternal, errPushedAuthorizationRequestFailed, err)
+	body, status, header, sendErr := c.postWithASChallenges(ctx, form, headers, buildParForm,
+		func(form []byte, nonce string, headers map[string]string) ([]byte, int, http.Header, error) {
+			return c.postParRequestWithDPoP(ctx, dpopSigner, &parURL, form, nonce, headers)
+		}, errPushedAuthorizationRequestFailed, "failed to build pushed authorization request")
+	if sendErr != nil {
+		return nil, sendErr
 	}
-	c.recordASDPoPNonce(ctx, status, header, body)
-	if status == http.StatusCreated || status == http.StatusOK {
-		return body, nil
-	}
-
-	retryNonce, retry := challengeRetry(header, body, nonce)
-	if !retry {
-		return nil, parErrorFromResponse(status, header, body)
-	}
-	retryForm, retryHeaders, buildErr := buildParForm()
-	if buildErr != nil {
-		return nil, newError(ErrorInternal, "failed to build pushed authorization request", buildErr)
-	}
-	body, status, header, err = c.postParRequestWithDPoP(ctx, dpopSigner, &parURL, retryForm, retryNonce, retryHeaders)
-	if err != nil {
-		return nil, newError(ErrorInternal, errPushedAuthorizationRequestFailed, err)
-	}
-	c.recordASDPoPNonce(ctx, status, header, body)
 	if status != http.StatusCreated && status != http.StatusOK {
 		return nil, parErrorFromResponse(status, header, body)
 	}

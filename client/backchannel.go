@@ -391,7 +391,7 @@ func (c *Client) postBackchannelAuthenticationRequestWithDPoP(ctx context.Contex
 // sendBackchannelAuthenticationRequest posts form to the backchannel
 // authentication endpoint. Under SenderConstrainDPoP (the default), it
 // presents a DPoP-proofed request, retrying once on a use_dpop_nonce
-// or attestation challenge exactly like
+// challenge and once on an attestation challenge exactly like
 // pushAuthorizationRequestWithDPoPProof does for PAR. Under
 // SenderConstrainMTLS, dpopSigner is unused (pass nil) — a plain call,
 // no proof, retried only for an attestation challenge, mirroring
@@ -407,28 +407,13 @@ func (c *Client) sendBackchannelAuthenticationRequest(ctx context.Context, dpopS
 		}
 		return body, nil
 	}
-	nonce := c.cachedDPoPNonce(ctx, c.asNonceScope())
-	body, status, header, err := c.postBackchannelAuthenticationRequestWithDPoP(ctx, dpopSigner, endpointURL, form, nonce, headers)
-	if err != nil {
-		return nil, newError(ErrorInternal, errBackchannelAuthenticationRequestFailed, err)
+	body, status, header, sendErr := c.postWithASChallenges(ctx, form, headers, buildForm,
+		func(form []byte, nonce string, headers map[string]string) ([]byte, int, http.Header, error) {
+			return c.postBackchannelAuthenticationRequestWithDPoP(ctx, dpopSigner, endpointURL, form, nonce, headers)
+		}, errBackchannelAuthenticationRequestFailed, "failed to build backchannel authentication request")
+	if sendErr != nil {
+		return nil, sendErr
 	}
-	c.recordASDPoPNonce(ctx, status, header, body)
-	if status == http.StatusOK {
-		return body, nil
-	}
-	retryNonce, retry := challengeRetry(header, body, nonce)
-	if !retry {
-		return nil, parErrorFromResponse(status, header, body)
-	}
-	retryForm, retryHeaders, buildErr := buildForm()
-	if buildErr != nil {
-		return nil, newError(ErrorInternal, "failed to build backchannel authentication request", buildErr)
-	}
-	body, status, header, err = c.postBackchannelAuthenticationRequestWithDPoP(ctx, dpopSigner, endpointURL, retryForm, retryNonce, retryHeaders)
-	if err != nil {
-		return nil, newError(ErrorInternal, errBackchannelAuthenticationRequestFailed, err)
-	}
-	c.recordASDPoPNonce(ctx, status, header, body)
 	if status != http.StatusOK {
 		return nil, parErrorFromResponse(status, header, body)
 	}
@@ -660,8 +645,9 @@ func backchannelPollOutcome(session BackchannelAuthenticationSession, status int
 
 // pollBackchannelAuthenticationOnce sends one CIBA token-endpoint poll.
 // Under SenderConstrainDPoP (the default), it retries once on a
-// use_dpop_nonce challenge exactly like sendTokenRequest does for the
-// authorization-code flow (RFC 9449 §8); a non-200 response is
+// use_dpop_nonce challenge and once on an attestation challenge exactly
+// like sendTokenRequest does for the authorization-code flow
+// (postWithASChallenges); a non-200 response is
 // returned to the caller for inspection rather than immediately
 // converted to a terminal *Error: PollBackchannelAuthentication's own
 // non-200 branch needs the raw OAuth error code (authorization_pending,
@@ -678,26 +664,10 @@ func (c *Client) pollBackchannelAuthenticationOnce(ctx context.Context, dpopSign
 		}
 		return body, status, header, nil
 	}
-	nonce := c.cachedDPoPNonce(ctx, c.asNonceScope())
-	body, status, header, err := c.postTokenRequestWithDPoP(ctx, dpopSigner, tokenURL, form, nonce, headers)
-	if err != nil {
-		return nil, 0, nil, newError(ErrorInternal, errTokenRequestFailed, err)
-	}
-	c.recordASDPoPNonce(ctx, status, header, body)
-	retryNonce, retry := challengeRetry(header, body, nonce)
-	if status == http.StatusOK || !retry {
-		return body, status, header, nil
-	}
-	retryForm, retryHeaders, buildErr := buildForm()
-	if buildErr != nil {
-		return nil, 0, nil, newError(ErrorInternal, "failed to build client assertion", buildErr)
-	}
-	body, status, header, err = c.postTokenRequestWithDPoP(ctx, dpopSigner, tokenURL, retryForm, retryNonce, retryHeaders)
-	if err != nil {
-		return nil, 0, nil, newError(ErrorInternal, errTokenRequestFailed, err)
-	}
-	c.recordASDPoPNonce(ctx, status, header, body)
-	return body, status, header, nil
+	return c.postWithASChallenges(ctx, form, headers, buildForm,
+		func(form []byte, nonce string, headers map[string]string) ([]byte, int, http.Header, error) {
+			return c.postTokenRequestWithDPoP(ctx, dpopSigner, tokenURL, form, nonce, headers)
+		}, errTokenRequestFailed, "failed to build client assertion")
 }
 
 // resolveClientAuthAndDPoPSigners resolves the pair of signers

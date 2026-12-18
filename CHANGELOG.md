@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.96.0](https://gitlab.com/idfoundry/fapigo/-/compare/v0.95.0...v0.96.0) (2026-12-18)
+
+
+### Features
+
+* **client:** redeem an OpenID4VCI pre-authorized code ([2217d77](https://gitlab.com/idfoundry/fapigo/-/commit/2217d773a7c77e766fbe06c1da98de4e260c5f9b))
+* **client:** add a public client for anonymous pre-authorized code redemption ([05385c4](https://gitlab.com/idfoundry/fapigo/-/commit/05385c4110ef56fb0a88af6b46e1ea6e4f4dc227))
+
+
+### Bug Fixes
+
+* **client:** retry a DPoP nonce challenge and an attestation challenge once each ([068d1a3](https://gitlab.com/idfoundry/fapigo/-/commit/068d1a37cf3b009f789cf35e8f1161b956e37ea8))
+
 ## [0.95.0](https://gitlab.com/idfoundry/fapigo/-/compare/v0.94.0...v0.95.0) (2026-12-17)
 
 

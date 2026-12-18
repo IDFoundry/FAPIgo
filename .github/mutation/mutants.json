@@ -9034,5 +9034,29 @@
     ],
     "run": "^(TestATHashFollowsTheTokenHashGuide|TestMLDSAIDTokenATHash)$",
     "why": "ML-DSA-87's at_hash is SHAKE256 too, as the Token Hash Algorithm Implementer's Guide gives every ML-DSA parameter set"
+  },
+  {
+    "id": "client-public-client-bearer-refused",
+    "file": "client/public_client.go",
+    "old": "\tcase strings.EqualFold(raw.TokenType, \"Bearer\") && p.cfg.BearerTokens == BearerTokensAccepted:",
+    "new": "\tcase strings.EqualFold(raw.TokenType, \"Bearer\"):",
+    "module": "root",
+    "packages": [
+      "./client"
+    ],
+    "run": "^TestPublicClientBearerTokens$",
+    "why": "a public client takes a Bearer access token only under BearerTokensAccepted"
+  },
+  {
+    "id": "client-public-client-refresh-issuer",
+    "file": "client/public_client.go",
+    "old": "\tif issuerErr := p.core.checkTokenSetIssuer(req.Tokens); issuerErr != nil {",
+    "new": "\tif issuerErr := (*Error)(nil); issuerErr != nil {",
+    "module": "root",
+    "packages": [
+      "./client"
+    ],
+    "run": "^TestPublicClientRefusesAnotherIssuersTokens$",
+    "why": "a public client refuses to send another issuer's refresh token to its token endpoint"
   }
 ]

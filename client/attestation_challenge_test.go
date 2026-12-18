@@ -39,6 +39,12 @@ type challengingAS struct {
 	// pollPending answers the token endpoint authorization_pending, for
 	// a CIBA poll: its openid request would need an ID token otherwise.
 	pollPending bool
+	// script, if set, answers requests in turn, whatever they carry:
+	// "nonce" with a use_dpop_nonce challenge and a fresh DPoP-Nonce
+	// (RFC 9449 §8), "challenge" with a use_attestation_challenge and a
+	// fresh Challenge, and "ok" as the endpoint succeeds.
+	script []string
+	nonces int
 
 	requests   int
 	challenges []string // each request's PoP challenge claim, in order
@@ -60,6 +66,10 @@ func (a *challengingAS) handler(success func(w http.ResponseWriter)) http.Handle
 		a.challenges = append(a.challenges, challenge)
 		a.dpopNonces = append(a.dpopNonces, proofNonce(a.t, r.Header.Get("DPoP")))
 		w.Header().Set("Content-Type", "application/json")
+		if len(a.script) > 0 {
+			a.answerScripted(w, success)
+			return
+		}
 		if a.always || challenge == "" || challenge != a.current {
 			w.Header().Set("OAuth-Client-Attestation-Challenge", a.newChallenge())
 			if a.dpopNonce != "" {
@@ -73,6 +83,27 @@ func (a *challengingAS) handler(success func(w http.ResponseWriter)) http.Handle
 			w.Header().Set("OAuth-Client-Attestation-Challenge", a.newChallenge())
 		}
 		success(w)
+	}
+}
+
+// answerScripted answers a request with the script's next step.
+func (a *challengingAS) answerScripted(w http.ResponseWriter, success func(w http.ResponseWriter)) {
+	step := a.script[0]
+	a.script = a.script[1:]
+	switch step {
+	case "nonce":
+		a.nonces++
+		w.Header().Set("DPoP-Nonce", fmt.Sprintf("nonce-%d", a.nonces))
+		w.WriteHeader(http.StatusBadRequest)
+		_ = json.NewEncoder(w).Encode(map[string]string{"error": "use_dpop_nonce"})
+	case "challenge":
+		w.Header().Set("OAuth-Client-Attestation-Challenge", a.newChallenge())
+		w.WriteHeader(http.StatusBadRequest)
+		_ = json.NewEncoder(w).Encode(map[string]string{"error": "use_attestation_challenge"})
+	case "ok":
+		success(w)
+	default:
+		a.t.Fatalf("unknown script step %q", step)
 	}
 }
 

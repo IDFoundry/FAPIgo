@@ -131,7 +131,8 @@ c, err := client.New(client.Config{
   attestation and retry. Challenges an authorization server sends in
   `OAuth-Client-Attestation-Challenge` are followed for you: the latest
   goes in every PoP, and a `use_attestation_challenge` error is retried
-  once. For a request you send yourself with
+  once. A `use_dpop_nonce` challenge to the same request is retried once
+  too, in either order. For a request you send yourself with
   `ClientAttestationHeaders`, pass its response headers to
   `ObserveAttestationChallenge`.
 - **Keys.** The Secure Enclave signs ES256 only. Keep each key until the

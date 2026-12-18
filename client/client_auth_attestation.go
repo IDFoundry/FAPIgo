@@ -159,23 +159,80 @@ func isAttestationChallengeError(header http.Header, body []byte) bool {
 	return err == nil && errResp.Code == "use_attestation_challenge"
 }
 
-// challengeRetry reports whether a failed response from a DPoP-proofed
-// request is a challenge the request is retried once for (RFC 9449 §8,
-// draft-12 §6: "a Client SHOULD retry the request once"), and the DPoP
-// nonce the retry carries: the one a use_dpop_nonce error supplies, or,
-// for an attestation challenge, the server's newest or else nonce, the
-// one the failed request carried.
-func challengeRetry(header http.Header, body []byte, nonce string) (string, bool) {
+// asChallenge is the challenge a failed response from the authorization
+// server makes, if any.
+type asChallenge int
+
+const (
+	noChallenge          asChallenge = iota
+	dpopNonceChallenge               // use_dpop_nonce (RFC 9449 §8)
+	attestationChallenge             // use_attestation_challenge (draft-12 §6.1)
+)
+
+// challengeOf reports the challenge a failed response from a
+// DPoP-proofed request makes, and the DPoP nonce a retry carries: the
+// one a use_dpop_nonce error supplies, or, for an attestation
+// challenge, the server's newest or else nonce, the one the failed
+// request carried.
+func challengeOf(header http.Header, body []byte, nonce string) (asChallenge, string) {
 	if isASDPoPNonceChallenge(header, body) {
-		return header.Get(dpopNonceHeader), true
+		return dpopNonceChallenge, header.Get(dpopNonceHeader)
 	}
 	if !isAttestationChallengeError(header, body) {
-		return "", false
+		return noChallenge, ""
 	}
 	if next := header.Get(dpopNonceHeader); validDPoPNonce(next) {
-		return next, true
+		return attestationChallenge, next
 	}
-	return nonce, true
+	return attestationChallenge, nonce
+}
+
+// dpopPost sends one attempt of a DPoP-proofed request: form, with
+// headers and a fresh proof carrying nonce ("" for none).
+type dpopPost func(form []byte, nonce string, headers map[string]string) ([]byte, int, http.Header, error)
+
+// postWithASChallenges sends a DPoP-proofed request to the authorization
+// server's token, PAR or backchannel authentication endpoint, presenting
+// the cached nonce first and recording each response's
+// (recordASDPoPNonce). It retries once after a DPoP nonce challenge
+// (RFC 9449 §8) and once after an attestation challenge (draft-12 §6: "a
+// Client SHOULD retry the request once"), in either order, so it makes
+// at most three attempts: a server may ask for both, and asks for each
+// at most once when the client answers it. A second challenge of a kind
+// already retried is returned as it is, as is any other response. form
+// and headers are the first attempt's; each retry calls build for new
+// ones, since a client assertion and an attestation PoP are as
+// single-use as the proof post signs. sendFailed and buildFailed
+// describe a failure to send an attempt and to build a retry.
+func (c *Client) postWithASChallenges(ctx context.Context, form []byte, headers map[string]string,
+	build func() ([]byte, map[string]string, error), post dpopPost, sendFailed, buildFailed string,
+) ([]byte, int, http.Header, *Error) {
+	nonce := c.cachedDPoPNonce(ctx, c.asNonceScope())
+	var nonceRetried, attestationRetried bool
+	for {
+		body, status, header, err := post(form, nonce, headers)
+		if err != nil {
+			return nil, 0, nil, newError(ErrorInternal, sendFailed, err)
+		}
+		c.recordASDPoPNonce(ctx, status, header, body)
+		if status >= 200 && status < 300 {
+			return body, status, header, nil
+		}
+		kind, next := challengeOf(header, body, nonce)
+		switch {
+		case kind == dpopNonceChallenge && !nonceRetried:
+			nonceRetried = true
+		case kind == attestationChallenge && !attestationRetried:
+			attestationRetried = true
+		default:
+			return body, status, header, nil
+		}
+		nonce = next
+		var buildErr error
+		if form, headers, buildErr = build(); buildErr != nil {
+			return nil, 0, nil, newError(ErrorInternal, buildFailed, buildErr)
+		}
+	}
 }
 
 // postFormWithAttestationChallenge posts form, and once more as rebuild

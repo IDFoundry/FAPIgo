@@ -66,11 +66,11 @@ func TestRecordASDPoPNonce(t *testing.T) {
 			t.Fatalf("%s: cached nonce = %q, want %q", step.name, got, step.want)
 		}
 	}
-	if _, retry := challengeRetry(withNonce(huge), challenge, "old"); retry {
-		t.Error("challengeRetry retried with an oversized nonce")
+	if kind, _ := challengeOf(withNonce(huge), challenge, "old"); kind != noChallenge {
+		t.Error("challengeOf took an oversized nonce for a challenge")
 	}
-	if next, retry := challengeRetry(withNonce("fresh"), challenge, "old"); !retry || next != "fresh" {
-		t.Errorf("challengeRetry = %q, %v; want fresh, true", next, retry)
+	if kind, next := challengeOf(withNonce("fresh"), challenge, "old"); kind != dpopNonceChallenge || next != "fresh" {
+		t.Errorf("challengeOf = %v, %q; want a nonce challenge with fresh", kind, next)
 	}
 }
 

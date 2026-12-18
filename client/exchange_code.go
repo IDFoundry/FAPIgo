@@ -386,17 +386,17 @@ func (c *Client) tokenSetFromResponse(ctx context.Context, body []byte, nonce st
 
 // sendTokenRequest posts form to the token endpoint. Under
 // SenderConstrainDPoP (the default), it presents a DPoP-proofed
-// request, retrying once with a freshly-built form if the server
+// request, retrying with a freshly-built form once if the server
 // challenges for a DPoP nonce (RFC 9449 §8: a server requiring one
 // rejects a proof lacking it — or carrying a stale one — with
 // use_dpop_nonce and a DPoP-Nonce response header naming the value to
-// use; the client is expected to retry once with a fresh proof
-// carrying it, not treat this as a terminal failure), or for an
-// attestation Challenge (see challengeRetry) — factored out of
-// ExchangeCode purely to keep that function's own branching manageable.
-// buildTokenForm is called again for the retry, not reused, since a
-// client assertion is exactly as single-use as a DPoP proof is (see
-// ExchangeCode's own comment on buildTokenForm). Under
+// use; the client is expected to retry with a fresh proof carrying it,
+// not treat this as a terminal failure), and once if it challenges for
+// an attestation Challenge, in either order (postWithASChallenges) —
+// factored out of ExchangeCode purely to keep that function's own
+// branching manageable. buildTokenForm is called again for each retry,
+// not reused, since a client assertion is exactly as single-use as a
+// DPoP proof is (see ExchangeCode's own comment on buildTokenForm). Under
 // SenderConstrainMTLS, dpopSigner is unused (pass nil) — this is a
 // plain call relying entirely on Dependencies.HTTP's own configured
 // transport to present this client's certificate; mTLS has no
@@ -413,29 +413,13 @@ func (c *Client) sendTokenRequest(ctx context.Context, dpopSigner crypto.Signer,
 		}
 		return body, nil
 	}
-	nonce := c.cachedDPoPNonce(ctx, c.asNonceScope())
-	body, status, header, err := c.postTokenRequestWithDPoP(ctx, dpopSigner, tokenURL, form, nonce, headers)
-	if err != nil {
-		return nil, newError(ErrorInternal, errTokenRequestFailed, err)
+	body, status, header, sendErr := c.postWithASChallenges(ctx, form, headers, buildTokenForm,
+		func(form []byte, nonce string, headers map[string]string) ([]byte, int, http.Header, error) {
+			return c.postTokenRequestWithDPoP(ctx, dpopSigner, tokenURL, form, nonce, headers)
+		}, errTokenRequestFailed, "failed to build client assertion")
+	if sendErr != nil {
+		return nil, sendErr
 	}
-	c.recordASDPoPNonce(ctx, status, header, body)
-	if status == http.StatusOK {
-		return body, nil
-	}
-
-	retryNonce, retry := challengeRetry(header, body, nonce)
-	if !retry {
-		return nil, parErrorFromResponse(status, header, body)
-	}
-	retryForm, retryHeaders, buildErr := buildTokenForm()
-	if buildErr != nil {
-		return nil, newError(ErrorInternal, "failed to build client assertion", buildErr)
-	}
-	body, status, header, err = c.postTokenRequestWithDPoP(ctx, dpopSigner, tokenURL, retryForm, retryNonce, retryHeaders)
-	if err != nil {
-		return nil, newError(ErrorInternal, errTokenRequestFailed, err)
-	}
-	c.recordASDPoPNonce(ctx, status, header, body)
 	if status != http.StatusOK {
 		return nil, parErrorFromResponse(status, header, body)
 	}

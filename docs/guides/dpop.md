@@ -16,7 +16,10 @@ DPoP-bound unless you choose mTLS. Give `client.Dependencies.Keys` a key
 for `keys.DPoPProofSigning` and the client:
 
 - signs a proof for every pushed authorization request, token request and
-  CIBA request, and retries once when the server answers `use_dpop_nonce`;
+  CIBA request, and retries once when the server answers `use_dpop_nonce`.
+  With attestation-based client authentication it also retries once for a
+  `use_attestation_challenge`, in either order, so a request takes at most
+  three attempts;
 - commits to the key at PAR time, with a DPoP header (the default,
   `client.PARDPoPBindingProof`) or a `dpop_jkt` parameter
   (`client.PARDPoPBindingJKT`), so the authorization code can only be

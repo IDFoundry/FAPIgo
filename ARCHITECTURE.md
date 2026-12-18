@@ -174,8 +174,10 @@ authorization URL and a session handle) → `HandleAuthorizationResponse`
 cannot skip callback validation before exchanging a code; then
 `RefreshTokens` for a new access token from the same grant, and
 `RevokeToken` to tell the server it's no longer needed (RFC 7009). CIBA
-(`BeginBackchannelAuthentication` → `PollBackchannelAuthentication`)
-and `RequestClientCredentialsToken` are the other two flows. The
+(`BeginBackchannelAuthentication` → `PollBackchannelAuthentication`),
+`RequestClientCredentialsToken` and `ExchangePreAuthorizedCode` (an
+OpenID4VCI pre-authorized code, which a Credential Offer hands the
+wallet in place of the browser flow) are the other flows. The
 intermediate `ValidatedAuthorizationResponse` is opaque, can only be
 constructed by `HandleAuthorizationResponse`, and is redeemed only by the
 client that validated it; a `BackchannelAuthenticationSession` is polled

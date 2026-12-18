@@ -135,6 +135,14 @@ c, err := client.New(client.Config{
   too, in either order. For a request you send yourself with
   `ClientAttestationHeaders`, pass its response headers to
   `ObserveAttestationChallenge`.
+- **Pre-authorized codes.** `ExchangePreAuthorizedCode` redeems the
+  code from an OpenID4VCI Credential Offer, with the transaction code the
+  holder entered (`HasTxCode` when the offer asked for one), using the
+  same Wallet Attestation, DPoP key and challenge retries. Configure the
+  client for the authorization server the Credential Issuer's metadata
+  names. A wrong transaction code comes back as `invalid_grant` in the
+  error's `ServerResponse`. The `TokenSet` refreshes and revokes like any
+  other.
 - **Keys.** The Secure Enclave signs ES256 only. Keep each key until the
   tokens bound to it are discarded.
 - **Loopback.** A desktop app on a port the OS picks per flow sets

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"testing"
 
+	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/client"
 )
 
@@ -73,6 +74,10 @@ func TestBothChallengesAtEveryDPoPEndpoint(t *testing.T) {
 			return err
 		}},
 		"CIBA request": {call: beginBackchannel},
+		"pre-authorized code": {call: func(c *client.Client) error {
+			_, err := c.ExchangePreAuthorizedCode(ctx, client.PreAuthorizedCodeRequest{PreAuthorizedCode: fapi.NewSecret("code")})
+			return err
+		}},
 		"CIBA poll": {before: []string{"ok"}, pollPending: true, call: func(c *client.Client) error {
 			session, err := c.BeginBackchannelAuthentication(ctx, client.BeginBackchannelAuthenticationRequest{
 				Scope: []string{"openid", "accounts"}, LoginHint: "user@example.com",

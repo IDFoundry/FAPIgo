@@ -91,6 +91,7 @@ var guardedTypes = map[string]reflect.Type{
 	"client.CompletionSuccess":                              reflect.TypeFor[client.CompletionSuccess](),
 	"client.Error":                                          reflect.TypeFor[client.Error](),
 	"client.IDTokenClaims":                                  reflect.TypeFor[client.IDTokenClaims](),
+	"client.PreAuthorizedCodeRequest":                       reflect.TypeFor[client.PreAuthorizedCodeRequest](),
 	"client.RefreshTokenRequest":                            reflect.TypeFor[client.RefreshTokenRequest](),
 	"client.RequestedClaims":                                reflect.TypeFor[client.RequestedClaims](),
 	"client.ResourceClient":                                 reflect.TypeFor[client.ResourceClient](),

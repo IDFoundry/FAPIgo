@@ -9058,5 +9058,29 @@
     ],
     "run": "^TestPublicClientRefusesAnotherIssuersTokens$",
     "why": "a public client refuses to send another issuer's refresh token to its token endpoint"
+  },
+  {
+    "id": "srv-refresh-offline-access-withdrawn",
+    "file": "server/refresh.go",
+    "old": "if containsScope(grant.Scope, \"offline_access\") && !s.clientAllowsScope(client, \"offline_access\") {",
+    "new": "if false {",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^(TestRefreshRefusedOnceOfflineAccessIsWithdrawn|TestCIBARefreshRefusedOnceOfflineAccessIsWithdrawn)$",
+    "why": "a refresh token from a grant that included offline_access is refused once the client may no longer use offline_access, however the request narrows the scope"
+  },
+  {
+    "id": "srv-refresh-offline-access-grant-scoped",
+    "file": "server/refresh.go",
+    "old": "if containsScope(grant.Scope, \"offline_access\") && !s.clientAllowsScope(client, \"offline_access\") {",
+    "new": "if !s.clientAllowsScope(client, \"offline_access\") {",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestEmbedderRefreshNeedsNoOfflineAccess$",
+    "why": "only a grant that included offline_access needs the client registered for it to refresh; an IssueRefreshToken grant without it still refreshes"
   }
 ]

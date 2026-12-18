@@ -86,6 +86,17 @@ type RefreshTokenRequest struct {
 // never recorded (see checkGrantTypeStillAllowed) is refused with
 // invalid_grant.
 //
+// offline_access is the exception to narrowing: once it is removed from
+// the client's AllowedScopes, a refresh token from a grant that
+// included it is refused with invalid_grant whatever scope the request
+// asks for, so withdrawing offline_access stops the client's
+// refreshes. The token itself is left as it is: allowed offline_access
+// again, the client can refresh it again, as it can once registered
+// again for a grant type. To end a grant's refresh tokens for good,
+// revoke the grant (RevokeGrant, RevokeListedGrant or
+// RevokeSubjectGrants). A grant without offline_access (one from
+// IssueRefreshToken needn't include it) is unaffected.
+//
 // The client assertion's aud must be the issuer identifier. Only under
 // Config.CIBAEndpointURLAudiences may a CIBA client name the token
 // endpoint URL instead, and only to refresh a grant CIBA issued: for
@@ -208,11 +219,12 @@ func (s *Server) RefreshAccessToken(ctx context.Context, req RefreshTokenRequest
 
 // redeemRefreshGrantFor is redeemRefreshGrant for a refresh by client,
 // authenticated as authn, which also refuses an assertion aud the grant
-// doesn't accept (checkRefreshAssertionAudience), and a grant from a
-// grant type client is no longer registered for
-// (checkGrantTypeStillAllowed). RevokeToken redeems without them: its
-// assertion names the issuer alone, and a client may still revoke what
-// it can no longer refresh.
+// doesn't accept (checkRefreshAssertionAudience), a grant from a grant
+// type client is no longer registered for (checkGrantTypeStillAllowed),
+// and a grant made with offline_access once client may no longer use it
+// (checkOfflineAccessStillAllowed). RevokeToken redeems without them:
+// its assertion names the issuer alone, and a client may still revoke
+// what it can no longer refresh.
 func (s *Server) redeemRefreshGrantFor(ctx context.Context, client storage.RegisteredClient, authn clientassertion.VerifiedAssertion, rawToken string) (grantRecord, time.Time, *Error) {
 	grant, now, err := s.redeemRefreshGrant(ctx, client.ID(), authn.InstanceKey, rawToken)
 	if err != nil {
@@ -224,7 +236,33 @@ func (s *Server) redeemRefreshGrantFor(ctx context.Context, client storage.Regis
 	if typeErr := s.checkGrantTypeStillAllowed(client, grant); typeErr != nil {
 		return grantRecord{}, time.Time{}, typeErr
 	}
+	if offlineErr := s.checkOfflineAccessStillAllowed(client, grant); offlineErr != nil {
+		return grantRecord{}, time.Time{}, offlineErr
+	}
 	return grant, now, nil
+}
+
+// checkOfflineAccessStillAllowed refuses, with invalid_grant, a refresh
+// of a grant made with offline_access once the client's current
+// registration no longer allows that scope (removed from AllowedScopes,
+// or narrowed away by a federation policy). offline_access is what let
+// the client hold a refresh token for the grant (OpenID Connect Core
+// §11), so withdrawing it withdraws the client's refreshes, whatever
+// scope the request narrows to: unlike any other scope the client may
+// no longer use, which a narrower refresh leaves out (see
+// checkGrantStillAllowed).
+//
+// Like checkGrantTypeStillAllowed, it refuses without writing to the
+// store: allowed offline_access again, the client can refresh again, so
+// a transient registration or policy change doesn't destroy refresh
+// tokens; revoking the grant ends them for good. A grant whose scope
+// has no offline_access (one from IssueRefreshToken needn't include it)
+// isn't checked.
+func (s *Server) checkOfflineAccessStillAllowed(client storage.RegisteredClient, grant grantRecord) *Error {
+	if containsScope(grant.Scope, "offline_access") && !s.clientAllowsScope(client, "offline_access") {
+		return newError(ErrorInvalidGrant, 400, "the client is no longer registered for offline_access: authorize again", nil)
+	}
+	return nil
 }
 
 // checkRefreshAssertionAudience refuses, with invalid_client, a refresh
@@ -389,7 +427,9 @@ func checkRefreshInstance(grant grantRecord, instanceKey string) *Error {
 //
 // It refuses rather than narrowing silently. A scope fails with
 // invalid_scope, and the client can still refresh by asking for a
-// narrower scope that leaves it out. Authorization details have no
+// narrower scope that leaves it out, except offline_access, whose
+// removal a refresh can't narrow around (checkOfflineAccessStillAllowed
+// refuses it first). Authorization details have no
 // refresh-time narrowing, so a type the client may no longer request
 // fails with invalid_grant, and the client must authorize again. So
 // does a grant issued with a public sub at a server that now issues only

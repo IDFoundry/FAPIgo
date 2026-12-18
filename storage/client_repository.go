@@ -499,6 +499,16 @@ type RegisteredClientConfig struct {
 	// must be left unset for poll mode, since nothing would ever use it.
 	BackchannelClientNotificationEndpoint fapi.URL
 
+	// AllowedScopes are the scopes this client may request. The server
+	// checks a grant's scope against the client's current registration
+	// again whenever it issues tokens from it, refresh included: after a
+	// scope is removed, a refresh asking for it is refused, and the
+	// client can still refresh with a narrower scope that leaves it out.
+	// Removing "offline_access" instead stops the client refreshing any
+	// grant that included it, whatever scope it asks for; the refresh
+	// tokens work again if it is restored. To end a grant's refresh
+	// tokens for good, revoke it (the server's RevokeGrant,
+	// RevokeListedGrant or RevokeSubjectGrants).
 	AllowedScopes []string
 
 	// AuthorizationDetailsTypes are the Rich Authorization Request types

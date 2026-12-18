@@ -62,6 +62,11 @@ are things no constructor can check.
   or by a v0.9 instance during the deploy that applies it, this way:
   they aren't indexed by their grants.
   [Step 5](../GETTING_STARTED.md#5-the-one-piece-thats-genuinely-yours-the-login-flow)
+- [ ] *(yours)* **A way to end a client's refresh tokens:** removing
+  `offline_access` from its `AllowedScopes` stops its refreshes only
+  while it stays removed. To end them for good, revoke the grants
+  (`RevokeGrant`, `RevokeListedGrant`, `RevokeSubjectGrants`).
+  [Step 5](../GETTING_STARTED.md#5-the-one-piece-thats-genuinely-yours-the-login-flow)
 - [ ] **A DPoP nonce choice:** a nonce store every instance shares
   (`Dependencies.Nonces`, with `Limits.DPoPNonceLifetime` of at most 15
   minutes), so a DPoP proof generated ahead of time or captured is

@@ -63,6 +63,41 @@ err := srv.RevokeGrant(ctx, grantID)
 n, err := srv.RevokeSubjectGrants(ctx, subject)
 ```
 
+### `NewPublicClient` checks the issuer, endpoints and `MaxClockSkew` as `New` does (client)
+
+**Affects:** a `client.PublicClientConfig` with
+
+- under `AssuranceProduction`, an `Issuer`, `TokenEndpoint` or
+  `RevocationEndpoint` parsed with `fapi.AllowLoopbackHTTP`;
+- under `AssuranceProduction`, a `Limits.MaxClockSkew` outside 10 to 60
+  seconds;
+- a negative `Limits.MaxClockSkew`, at either assurance level;
+- an `Issuer` containing a query, at either assurance level.
+
+**Why:** `client.New` refuses each of these for a `Client`, and
+`AssuranceProduction` promises https and FAPI 2.0's clock-skew window,
+but `NewPublicClient` (new in v0.96.0) checked only its dependencies.
+A loopback http endpoint failed at the first request instead, when the
+hardened transport refused to dial it. An issuer with a query, which
+RFC 8414 §2 rules out, became every `TokenSet.Issuer`. A zero
+`MaxClockSkew` under production was reported as the clock reading too
+far from the system's time, and a 10-minute one was accepted.
+
+**What fails:** `NewPublicClient`, with an error naming the field, such
+as "client: public client config: token_endpoint was parsed with
+fapi.AllowLoopbackHTTP, which is not permitted under
+AssuranceProduction", "client: public client config: issuer must not
+contain a query (RFC 8414 §2)" or "client: public client config:
+limits.max_clock_skew must be between 10s and 1m0s under
+AssuranceProduction".
+
+**What to change:** in production, use the authorization server's https
+URLs; a loopback test server belongs under `AssuranceDevelopment`.
+Parse the issuer with `fapi.ParseIssuerURL`, which refuses a query.
+Set `Limits.MaxClockSkew` from 10 to 60 seconds under
+`AssuranceProduction` and to zero or more under `AssuranceDevelopment`;
+`RecommendedLimits()` sets 10 seconds.
+
 ## v0.93.0
 
 ### Automatic registration chooses each Relying Party's signing algorithms from its metadata (federation, server)

@@ -194,6 +194,7 @@ are things no constructor can check.
 - [ ] **`client.AssuranceProduction`**, with `Dependencies.HTTP` from
   `fapihttp.NewClient` and any client certificate or private roots given
   when it's built.
+  `client.NewPublicClient` applies the same checks to what it uses.
   [Step 10](../GETTING_STARTED.md#10-the-client-side-calling-a-fapi-20-authorization-server)
 - [ ] **A durable session store** that passes
   `storage.TestSessionStoreContract` (`sqlstore`'s `Sessions()` does;

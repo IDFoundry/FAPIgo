@@ -291,8 +291,8 @@ func validateRequiredConfig(cfg Config) error {
 	if cfg.Issuer.IsZero() {
 		return fmt.Errorf("client: config: issuer is required")
 	}
-	if u := cfg.Issuer.URL(); u.RawQuery != "" || u.ForceQuery {
-		return fmt.Errorf("client: config: issuer must not contain a query (RFC 8414 §2): parse it with fapi.ParseIssuerURL")
+	if err := checkIssuerHasNoQuery("config", cfg.Issuer); err != nil {
+		return err
 	}
 	if cfg.ClientID == "" {
 		return fmt.Errorf("client: config: client ID is required")
@@ -302,6 +302,17 @@ func validateRequiredConfig(cfg Config) error {
 	}
 	if cfg.Assurance != AssuranceDevelopment && cfg.Assurance != AssuranceProduction {
 		return fmt.Errorf("client: config: assurance is invalid")
+	}
+	return nil
+}
+
+// checkIssuerHasNoQuery refuses an issuer with a query, which RFC 8414
+// §2 rules out: fapi.ParseIssuerURL refuses one, but
+// fapi.ParseEndpointURL doesn't. scope names the configuration in the
+// error, as checkProductionScheme's name does.
+func checkIssuerHasNoQuery(scope string, issuer fapi.URL) error {
+	if u := issuer.URL(); u.RawQuery != "" || u.ForceQuery {
+		return fmt.Errorf("client: %s: issuer must not contain a query (RFC 8414 §2): parse it with fapi.ParseIssuerURL", scope)
 	}
 	return nil
 }
@@ -517,8 +528,8 @@ func validateClientLimits(cfg Config) error {
 	if idTokensPossible(cfg) && cfg.Limits.MaxIDTokenLifetime <= 0 {
 		return fmt.Errorf("client: config: limits.max_id_token_lifetime must be positive when endpoints.authorization or endpoints.backchannel_authentication is set, unless oauth_only is set")
 	}
-	if cfg.Limits.MaxClockSkew < 0 {
-		return fmt.Errorf("client: config: limits.max_clock_skew must not be negative")
+	if err := negativeClockSkewError("config", cfg.Limits.MaxClockSkew); err != nil {
+		return err
 	}
 	if cfg.Limits.HTTPTimeout <= 0 {
 		return fmt.Errorf("client: config: limits.http_timeout must be positive")
@@ -566,8 +577,8 @@ const (
 // reporting every one exceeded.
 func productionLimitErrors(l Limits) []error {
 	var errs []error
-	if l.MaxClockSkew < productionMinClockSkew || l.MaxClockSkew > productionMaxClockSkew {
-		errs = append(errs, fmt.Errorf("client: config: limits.max_clock_skew must be between %v and %v under AssuranceProduction (FAPI 2.0 §5.3.2.1)", productionMinClockSkew, productionMaxClockSkew))
+	if err := productionClockSkewError("config", l.MaxClockSkew); err != nil {
+		errs = append(errs, err)
 	}
 	for _, bound := range []struct {
 		name         string
@@ -583,6 +594,24 @@ func productionLimitErrors(l Limits) []error {
 		}
 	}
 	return errs
+}
+
+// negativeClockSkewError is Limits.MaxClockSkew's rule at every
+// assurance level, and productionClockSkewError AssuranceProduction's
+// bound on it: each nil when skew keeps to it. scope names the
+// configuration in the error.
+func negativeClockSkewError(scope string, skew time.Duration) error {
+	if skew < 0 {
+		return fmt.Errorf("client: %s: limits.max_clock_skew must not be negative", scope)
+	}
+	return nil
+}
+
+func productionClockSkewError(scope string, skew time.Duration) error {
+	if skew < productionMinClockSkew || skew > productionMaxClockSkew {
+		return fmt.Errorf("client: %s: limits.max_clock_skew must be between %v and %v under AssuranceProduction (FAPI 2.0 §5.3.2.1)", scope, productionMinClockSkew, productionMaxClockSkew)
+	}
+	return nil
 }
 
 func validateMessageSigningProfile(cfg Config) error {

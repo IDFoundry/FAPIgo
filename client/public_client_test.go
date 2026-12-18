@@ -17,6 +17,7 @@ import (
 
 	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/client"
+	"go.idfoundry.dev/fapigo/fapihttp"
 	"go.idfoundry.dev/fapigo/keys"
 	"go.idfoundry.dev/fapigo/server"
 	"go.idfoundry.dev/fapigo/storage/memstore"
@@ -285,13 +286,169 @@ func TestNewPublicClientRefusesIncompleteConfigs(t *testing.T) {
 		}, "dpop_nonce_cache"},
 		"production, no hardening": {func(c *client.PublicClientConfig, _ *client.PublicClientDependencies) {
 			c.Assurance = client.AssuranceProduction
-		}, "http"},
+			c.TokenEndpoint, c.RevocationEndpoint = mustParseEndpointURL(t, testIssuer+"/token"), fapi.URL{}
+		}, "dependencies: http"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			cfg, deps := publicClientSetup(t, ts)
 			tc.tweak(&cfg, &deps)
 			if _, err := client.NewPublicClient(cfg, deps); err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("NewPublicClient = %v, want an error naming %q", err, tc.want)
+			}
+		})
+	}
+}
+
+// productionPublicClientSetup is a PublicClient configuration
+// AssuranceProduction accepts: https URLs, RecommendedLimits, durable
+// key custody, fapihttp.NewClient's transport, SystemClock and
+// crypto/rand.Reader.
+func productionPublicClientSetup(t *testing.T) (client.PublicClientConfig, client.PublicClientDependencies) {
+	t.Helper()
+	issuer, err := fapi.ParseIssuerURL(testIssuer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := client.PublicClientConfig{
+		Issuer:             issuer,
+		TokenEndpoint:      mustParseEndpointURL(t, testIssuer+"/token"),
+		RevocationEndpoint: mustParseEndpointURL(t, testIssuer+"/revoke"),
+		DPoPAlgorithm:      fapi.ES256,
+		BearerTokens:       client.BearerTokensRefused,
+		Limits:             client.RecommendedLimits(),
+		Assurance:          client.AssuranceProduction,
+	}
+	deps := client.PublicClientDependencies{
+		Keys:   newFakeKeyManager(t, keys.DPoPProofSigning),
+		HTTP:   hardenedHTTPClient(t, fapihttp.RecommendedTransportConfig()),
+		Clock:  client.SystemClock{},
+		Random: rand.Reader,
+	}
+	return cfg, deps
+}
+
+// TestNewPublicClientRefusesLoopbackHTTPUnderProduction: under
+// AssuranceProduction an issuer, token endpoint or revocation endpoint
+// parsed with fapi.AllowLoopbackHTTP is refused by name, as New refuses
+// a Client's, rather than failing at the first request, where the
+// hardened transport won't dial it. AssuranceDevelopment accepts them.
+func TestNewPublicClientRefusesLoopbackHTTPUnderProduction(t *testing.T) {
+	issuer, err := fapi.ParseIssuerURL("http://127.0.0.1:9999", fapi.AllowLoopbackHTTP())
+	if err != nil {
+		t.Fatal(err)
+	}
+	endpoint := mustLoopbackEndpoint(t, "http://127.0.0.1:9999/ep")
+	for name, mutate := range map[string]func(*client.PublicClientConfig){
+		"issuer":              func(c *client.PublicClientConfig) { c.Issuer = issuer },
+		"token_endpoint":      func(c *client.PublicClientConfig) { c.TokenEndpoint = endpoint },
+		"revocation_endpoint": func(c *client.PublicClientConfig) { c.RevocationEndpoint = endpoint },
+	} {
+		t.Run(name, func(t *testing.T) {
+			cfg, deps := productionPublicClientSetup(t)
+			mutate(&cfg)
+			_, err := client.NewPublicClient(cfg, deps)
+			if err == nil || !strings.Contains(err.Error(), "public client config: "+name+" was parsed with fapi.AllowLoopbackHTTP") {
+				t.Fatalf("NewPublicClient(production, loopback %s) = %v, want it refused by name", name, err)
+			}
+		})
+	}
+	t.Run("development accepts loopback", func(t *testing.T) {
+		cfg, deps := productionPublicClientSetup(t)
+		cfg.Assurance = client.AssuranceDevelopment
+		cfg.Issuer, cfg.TokenEndpoint, cfg.RevocationEndpoint = issuer, endpoint, endpoint
+		if _, err := client.NewPublicClient(cfg, deps); err != nil {
+			t.Fatalf("NewPublicClient(development, loopback): %v", err)
+		}
+	})
+}
+
+// TestNewPublicClientRefusesAnIssuerWithAQuery: RFC 8414 §2 gives an
+// issuer no query, and fapi.ParseIssuerURL and New refuse one. A
+// PublicClient's, parsed as an endpoint, is refused under either
+// assurance level, rather than becoming the TokenSet.Issuer its tokens
+// are checked against.
+func TestNewPublicClientRefusesAnIssuerWithAQuery(t *testing.T) {
+	for name, level := range map[string]client.AssuranceLevel{
+		"development": client.AssuranceDevelopment, "production": client.AssuranceProduction,
+	} {
+		t.Run(name, func(t *testing.T) {
+			cfg, deps := productionPublicClientSetup(t)
+			cfg.Assurance = level
+			cfg.Issuer = mustParseEndpointURL(t, testIssuer+"/?tenant=1")
+			_, err := client.NewPublicClient(cfg, deps)
+			if err == nil || !strings.Contains(err.Error(), "public client config: issuer must not contain a query (RFC 8414 §2)") {
+				t.Fatalf("NewPublicClient(%s, issuer with a query) = %v, want it refused", name, err)
+			}
+		})
+	}
+}
+
+// TestNewPublicClientChecksMaxClockSkew: Limits.MaxClockSkew keeps to
+// New's bounds: never negative, and from 10 to 60 seconds under
+// AssuranceProduction (FAPI 2.0 §5.3.2.1), refused as a limit before
+// the clock is compared with it.
+func TestNewPublicClientChecksMaxClockSkew(t *testing.T) {
+	const (
+		negative = "public client config: limits.max_clock_skew must not be negative"
+		window   = "public client config: limits.max_clock_skew must be between 10s and 1m0s under AssuranceProduction"
+	)
+	for _, tc := range []struct {
+		name      string
+		assurance client.AssuranceLevel
+		skew      time.Duration
+		want      string // empty when accepted
+	}{
+		{"production 10s", client.AssuranceProduction, 10 * time.Second, ""},
+		{"production 60s", client.AssuranceProduction, time.Minute, ""},
+		{"production 0", client.AssuranceProduction, 0, window},
+		{"production 9s", client.AssuranceProduction, 9 * time.Second, window},
+		{"production 61s", client.AssuranceProduction, 61 * time.Second, window},
+		{"production 10m", client.AssuranceProduction, 10 * time.Minute, window},
+		{"production -1s", client.AssuranceProduction, -time.Second, negative},
+		{"development 0", client.AssuranceDevelopment, 0, ""},
+		{"development 10m", client.AssuranceDevelopment, 10 * time.Minute, ""},
+		{"development -1s", client.AssuranceDevelopment, -time.Second, negative},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg, deps := productionPublicClientSetup(t)
+			cfg.Assurance, cfg.Limits.MaxClockSkew = tc.assurance, tc.skew
+			_, err := client.NewPublicClient(cfg, deps)
+			if tc.want == "" && err != nil {
+				t.Fatalf("NewPublicClient = %v, want it accepted", err)
+			}
+			if tc.want != "" && (err == nil || !strings.Contains(err.Error(), tc.want)) {
+				t.Fatalf("NewPublicClient = %v, want %q", err, tc.want)
+			}
+		})
+	}
+}
+
+// TestNewPublicClientAcceptsAWalletConfiguration: the configuration a
+// wallet builds from the authorization server metadata it discovered,
+// an https issuer and token endpoint, with only the limits a
+// PublicClient uses, is accepted at either assurance level.
+func TestNewPublicClientAcceptsAWalletConfiguration(t *testing.T) {
+	for name, level := range map[string]client.AssuranceLevel{
+		"development": client.AssuranceDevelopment, "production": client.AssuranceProduction,
+	} {
+		t.Run(name, func(t *testing.T) {
+			issuer, err := fapi.ParseIssuerURL(testIssuer)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, deps := productionPublicClientSetup(t)
+			cfg := client.PublicClientConfig{
+				Issuer:        issuer,
+				TokenEndpoint: mustParseEndpointURL(t, testIssuer+"/token"),
+				DPoPAlgorithm: fapi.ES256,
+				BearerTokens:  client.BearerTokensRefused,
+				Limits: client.Limits{
+					MaxClockSkew: 10 * time.Second, HTTPTimeout: 30 * time.Second, MaxHTTPResponseBytes: 1 << 20,
+				},
+				Assurance: level,
+			}
+			if _, err := client.NewPublicClient(cfg, deps); err != nil {
+				t.Fatalf("NewPublicClient(%s): %v", name, err)
 			}
 		})
 	}

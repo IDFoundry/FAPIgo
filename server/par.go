@@ -600,14 +600,16 @@ func clientAssertionFailureDescription(err error, audiences []string) string {
 // (BackchannelAuthenticationRequestAlgorithm set) may also name the URLs
 // endpoints lists, and, when it is registered SenderConstrainMTLS, their
 // RFC 8705 §5 mTLS aliases (mtlsEndpoints, matched by position to
-// endpoints): CIBA Core 1.0 §7.1 says "the OP MUST accept its Issuer
-// Identifier, Token Endpoint URL, or Backchannel Authentication Endpoint
-// URL as values that identify it as an intended audience". The OIDF
-// FAPI-CIBA-ID1 suite names the backchannel authentication endpoint URL
-// at that endpoint (the issuer, or the token endpoint URL, in
-// fapi-ciba-id1 and fapi-ciba-id1-refresh-token), and the token
-// endpoint URL, or its mTLS alias, in its token requests, refresh
-// included. Only CIBA's endpoints pass endpoints: the backchannel
+// endpoints). At the backchannel authentication endpoint, CIBA Core 1.0
+// §7.1 says "the OP MUST accept its Issuer Identifier, Token Endpoint
+// URL, or Backchannel Authentication Endpoint URL as values that
+// identify it as an intended audience". The OIDF FAPI-CIBA-ID1 suite
+// names the backchannel authentication endpoint URL at that endpoint
+// (the issuer, or the token endpoint URL, in fapi-ciba-id1 and
+// fapi-ciba-id1-refresh-token), and the token endpoint URL, or its mTLS
+// alias, in its token requests, refresh included. §7.1 doesn't cover
+// the token endpoint: the token endpoint URL is accepted there for the
+// suite. Only CIBA's endpoints pass endpoints: the backchannel
 // authentication endpoint, and the token endpoint for the CIBA grant
 // and the refresh grant. A refresh can't tell a CIBA grant from another
 // before the client is authenticated, so RefreshAccessToken checks the

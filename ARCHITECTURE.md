@@ -1225,11 +1225,12 @@ claim received in client authentication assertions", overriding RFC
 `ensure-invalid-client-assertions-fail` module began enforcing it at the
 token endpoint for the client-credentials variant. Endpoint-URL
 audiences were then accepted only for a client registered for CIBA
-(`BackchannelAuthenticationRequestAlgorithm` set), which kept CIBA Core
-1.0 §7.1's widened set at the token and backchannel authentication
-endpoints — the FAPI-CIBA-ID1 suite signs every token-endpoint
-assertion, refresh included, with the token endpoint URL or its mTLS
-alias. Every other client was issuer-only at every endpoint.
+(`BackchannelAuthenticationRequestAlgorithm` set), which kept the
+widened set at the backchannel authentication endpoint, where CIBA Core
+1.0 §7.1 requires it, and at the token endpoint, which §7.1 doesn't
+cover but where the FAPI-CIBA-ID1 suite signs every assertion, refresh
+included, with the token endpoint URL or its mTLS alias. Every other
+client was issuer-only at every endpoint.
 
 RFC 10070 §4 (November 2026) then made the issuer identifier the only
 `aud` a client assertion may carry ("the token endpoint URL ... MUST

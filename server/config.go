@@ -674,10 +674,13 @@ type Config struct {
 	// server accept, and the token endpoint URL in the CIBA token
 	// request and when refreshing a grant recorded as a CIBA grant (one
 	// from before v0.61.0 recorded no grant type, so refreshing it needs
-	// the issuer identifier). Whether a client is registered for CIBA is
-	// read from its registration when it makes the request. Some CIBA
-	// clients sign with these URLs, among them the OpenID Foundation's
-	// FAPI-CIBA conformance suite. For a client registered
+	// the issuer identifier). §7.1 covers only the backchannel
+	// authentication endpoint: the token endpoint URL is accepted at the
+	// token endpoint because the OpenID Foundation's FAPI-CIBA
+	// conformance suite signs its token requests with it, refreshes
+	// included. Whether a client is registered for CIBA is read from its
+	// registration when it makes the request. Some CIBA clients sign
+	// with these URLs, among them that suite. For a client registered
 	// SenderConstrainMTLS, each URL's MTLSEndpoints alias is accepted
 	// too.
 	//

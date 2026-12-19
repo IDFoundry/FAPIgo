@@ -116,8 +116,11 @@ CIBA clients may then name either URL at the backchannel
 authentication endpoint, and the token endpoint URL in the CIBA token
 request and to refresh a CIBA grant (each with its mTLS alias, for a
 client registered `SenderConstrainMTLS`), but nowhere else, and not in
-an assertion typed `client-authentication+jwt`. An endpoint URL in
-`aud` is what audience injection exploits, so leave it off unless your
+an assertion typed `client-authentication+jwt`. §7.1 covers only the
+backchannel authentication endpoint: the token endpoint URL is
+accepted at the token endpoint because the conformance suite signs its
+token requests with it, refreshes included. An endpoint URL in `aud`
+is what audience injection exploits, so leave it off unless your
 clients need it.
 
 ```go
@@ -167,9 +170,16 @@ func backchannelAuthentication(w http.ResponseWriter, r *http.Request) {
    `access_denied`, `expired_token` after
    `Limits.BackchannelAuthenticationRequestLifetime`, and on approval
    sender-constrained tokens, issued exactly once. Another client
-   presenting the `auth_req_id` is refused without spending the
-   approval, as long as the store honours the poll's `ClientID` (the
-   bundled `memstore` does).
+   presenting the `auth_req_id` is refused by the server itself,
+   whatever the store does. The store decides only whether that poll
+   spends the approval: one that honours
+   `storage.PollBackchannelAuthentication.ClientID`, as `memstore` and
+   `sqlstore` do, refuses the poll without changing the request, so the
+   client it was issued to can still redeem it; one that ignores the
+   field spends an approval that poll observes, and that client's own
+   poll then gets `invalid_grant`.
+   `storage.TestBackchannelAuthenticationStoreContract` skips its check
+   of the field, rather than failing, for a store that ignores it.
 
 Set `Dependencies.Backchannel` (`memstore.NewBackchannelAuthenticationStore()`
 to start) and `Dependencies.BackchannelNotifier`: `backchannelhttp.New`
@@ -337,7 +347,11 @@ RFC 9864's name for the same algorithm, isn't in that set: list it to
 accept it.) A deployment
 that must match §7.10 exactly sets both allow-lists to
 `server.AlgorithmSet{fapi.PS256, fapi.ES256}`; the metadata then
-advertises only those.
+advertises only those. §7.10 binds what the server signs too, and a
+CIBA client's ID tokens are signed with the algorithm its registration
+(`IDTokenSigningAlgorithm`) chooses from `Config.Algorithms.IDToken`,
+so such a deployment also limits that set to PS256 and ES256, or
+registers each CIBA client for one of them.
 
 `server.FAPIRWTLSCipherSuites` and `fapihttp`'s client transport offer
 the ECDHE AES-GCM TLS 1.2 suites. FAPI-CIBA §7.9 lists the RSA ones;

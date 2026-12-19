@@ -273,10 +273,10 @@ func (s *Server) checkOfflineAccessStillAllowed(client storage.RegisteredClient,
 // of grant whose client assertion named aud, an endpoint URL, rather
 // than the issuer identifier, unless grant is a CIBA one. Client
 // authentication accepted the token endpoint URL only as a candidate
-// (acceptableClientAssertionAudiences): CIBA Core 1.0 §7.1's audiences
-// are CIBA's, so every other grant's assertion names the issuer alone
-// (RFC 10070 §4), whether it is an authorization code grant (FAPI 2.0
-// Security Profile §5.3.2.1), one the embedder served
+// (acceptableClientAssertionAudiences): Config.CIBAEndpointURLAudiences
+// widens CIBA's audiences alone, so every other grant's assertion names
+// the issuer alone (RFC 10070 §4), whether it is an authorization code
+// grant (FAPI 2.0 Security Profile §5.3.2.1), one the embedder served
 // (IssueRefreshToken), or one whose grant type was never recorded,
 // which may be either kind. aud is empty for a client authenticated
 // without an assertion.

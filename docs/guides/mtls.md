@@ -20,10 +20,26 @@ get certificate-bound tokens.
 
 ## Client: a certificate on the HTTP client
 
-FAPIgo never holds the certificate's private key. It's configured on
-the `*http.Client` you pass as `Dependencies.HTTP`:
+FAPIgo never holds the certificate's private key. Give the certificate
+to `fapihttp.NewClient` when you build the transport you pass as
+`Dependencies.HTTP`, as `TransportConfig.Certificates` (or
+`GetClientCertificate`, to pick one per handshake). That transport
+refuses private, loopback and link-local addresses when it dials, so
+endpoints taken from fetched metadata can't aim the client at internal
+hosts; a plain `*http.Client` has no such guard. Under
+`AssuranceProduction`, `client.New` refuses a `Dependencies.HTTP` that
+isn't `NewClient`'s client (or a copy of it whose transport is still as
+`NewClient` built it: no proxy, other dialer or weaker TLS), and, for a
+client doing mutual TLS, one presenting no certificate:
 
 ```go
+tc := fapihttp.RecommendedTransportConfig()
+tc.Certificates = []tls.Certificate{clientCert} // or tc.GetClientCertificate
+transport, err := fapihttp.NewClient(tc)
+if err != nil {
+	return err
+}
+
 // RFC 8705 §5: requests that do mutual TLS go to the server's mTLS
 // aliases. With Endpoints left zero, NewFromDiscovery applies them:
 // at every request that authenticates the client (PAR, token, CIBA,
@@ -37,12 +53,11 @@ the `*http.Client` you pass as `Dependencies.HTTP`:
 // §5.2.2.1).
 c, err := client.NewFromDiscovery(discovered, client.Config{
 	// ClientID, Profile, Limits ...
+	Assurance:        client.AssuranceProduction,
 	ClientAuthMethod: storage.ClientAuthMethodTLSClientAuth,
 	SenderConstrain:  storage.SenderConstrainMTLS,
 }, client.Dependencies{
-	HTTP: &http.Client{Transport: &http.Transport{
-		TLSClientConfig: &tls.Config{Certificates: []tls.Certificate{clientCert}},
-	}},
+	HTTP: transport,
 	// Clock, Random ...
 })
 ```
@@ -189,6 +204,9 @@ short.
   [`payroll/bank.go`](../../examples/payroll-run/payroll/bank.go), the
   client's in
   [`payroll/ledgerline.go`](../../examples/payroll-run/payroll/ledgerline.go).
+  Both run under `AssuranceDevelopment`, and the client's transport is
+  the demo's own, which sends every host to the demo's local listener,
+  so build a production client's transport as shown above instead.
 - [GETTING_STARTED](../../GETTING_STARTED.md): wiring all three roles.
 
 [RFC 8705]: https://www.rfc-editor.org/rfc/rfc8705

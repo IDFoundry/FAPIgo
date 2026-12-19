@@ -74,6 +74,51 @@ func TestPushAuthorizationRequestRefusesADPoPProofWithoutIssuedAt(t *testing.T) 
 	}
 }
 
+// TestTokenRequestDPoPRefusesAProofWithoutIssuedAt: at the token
+// endpoint, through a Server's VerifyTokenRequestDPoP and a standalone
+// TokenRequestDPoPVerifier alike, a proof with no iat is refused
+// whatever the maximum age, as a 400 invalid_dpop_proof, "DPoP proof
+// verification failed", caused by dpop.ErrMalformedClaims and not
+// dpop.ErrExpired, and its jti isn't recorded.
+func TestTokenRequestDPoPRefusesAProofWithoutIssuedAt(t *testing.T) {
+	for name, age := range map[string]time.Duration{"a minute": time.Minute, "a century": 100 * 365 * 24 * time.Hour} {
+		t.Run(name, func(t *testing.T) {
+			h := newHarness(t, server.ProfileFAPISecurity, true)
+			cfg, deps := h.cfg, h.deps
+			cfg.Limits.MaxDPoPProofAge = age
+			replay := &countingReplayStore{fakeReplayStore: &fakeReplayStore{}}
+			deps.Replay = replay
+			srv, err := server.New(cfg, deps)
+			if err != nil {
+				t.Fatalf("New: %v", err)
+			}
+			standalone, _ := newTokenRequestDPoPVerifier(t, replay, h.now, func(cfg *server.TokenRequestDPoPConfig, _ *server.TokenRequestDPoPDependencies) {
+				cfg.Limits.MaxDPoPProofAge = age
+			})
+			for verifier, verify := range map[string]func(server.TokenEndpointRequest) (server.DPoPProofBinding, error){
+				"Server.VerifyTokenRequestDPoP": func(r server.TokenEndpointRequest) (server.DPoPProofBinding, error) {
+					return srv.VerifyTokenRequestDPoP(context.Background(), r)
+				},
+				"TokenRequestDPoPVerifier.Verify": func(r server.TokenEndpointRequest) (server.DPoPProofBinding, error) {
+					return standalone.Verify(context.Background(), r)
+				},
+			} {
+				_, err := verify(clientlessTokenRequest(t, dpopProofWithoutIssuedAt(t, testTokenEndpoint)))
+				var serr *server.Error
+				if !errors.As(err, &serr) || serr.Code() != server.ErrorInvalidDPoPProof || serr.HTTPStatus() != 400 || serr.PublicDescription() != "DPoP proof verification failed" {
+					t.Fatalf("%s = %v, want a 400 invalid_dpop_proof, %q", verifier, err, "DPoP proof verification failed")
+				}
+				if !errors.Is(err, dpop.ErrMalformedClaims) || errors.Is(err, dpop.ErrExpired) {
+					t.Fatalf("%s = %v, want it caused by dpop.ErrMalformedClaims, not dpop.ErrExpired", verifier, err)
+				}
+			}
+			if got := replay.uses.Load(); got != 0 {
+				t.Errorf("replay writes = %d, want 0", got)
+			}
+		})
+	}
+}
+
 // dpopProofWithoutIssuedAt is a DPoP proof for POST at htu, signed with
 // a fresh key, carrying every required claim but iat.
 func dpopProofWithoutIssuedAt(t *testing.T, htu string) string {

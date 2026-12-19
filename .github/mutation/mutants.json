@@ -9863,5 +9863,41 @@
     ],
     "run": "^TestResolveViaEndpointReportsTheTrustAnchor$",
     "why": "ResolveResponseClaims.TrustAnchor is the issuer of the trust_chain's last entry, also when the chain leaves the Trust Anchor's Entity Configuration out"
+  },
+  {
+    "id": "srv-revocation-opaque-access-token-expiry",
+    "file": "server/token_revocation.go",
+    "old": "s.ownsAccessTokenRecord(looked.Claims) &&\n\t\ts.deps.Clock.Now().Before(looked.ExpiresAt.Add(s.cfg.Limits.MaxClockSkew)), nil",
+    "new": "s.ownsAccessTokenRecord(looked.Claims), nil",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^(TestIsOwnOpaqueAccessTokenOnlyWhileLive|TestRevokeTokenAnswersExpiredOwnAccessTokensWith200)$",
+    "why": "revocation answers the client's own expired opaque access token 200, as an expired JWT one, not unsupported_token_type"
+  },
+  {
+    "id": "srv-revocation-opaque-access-token-expiry-skew",
+    "file": "server/token_revocation.go",
+    "old": "s.deps.Clock.Now().Before(looked.ExpiresAt.Add(s.cfg.Limits.MaxClockSkew))",
+    "new": "s.deps.Clock.Now().Before(looked.ExpiresAt)",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^(TestIsOwnOpaqueAccessTokenOnlyWhileLive|TestRevokeTokenAnswersExpiredOwnAccessTokensWith200)$",
+    "why": "revocation still answers the client's own opaque access token unsupported_token_type within MaxClockSkew of its expiry"
+  },
+  {
+    "id": "srv-revocation-opaque-access-token-expiry-boundary",
+    "file": "server/token_revocation.go",
+    "old": "s.deps.Clock.Now().Before(looked.ExpiresAt.Add(s.cfg.Limits.MaxClockSkew))",
+    "new": "!s.deps.Clock.Now().After(looked.ExpiresAt.Add(s.cfg.Limits.MaxClockSkew))",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^(TestIsOwnOpaqueAccessTokenOnlyWhileLive|TestRevokeTokenAnswersExpiredOwnAccessTokensWith200)$",
+    "why": "the client's own opaque access token is expired for revocation from its expiry plus MaxClockSkew, as a JWT one is"
   }
 ]

@@ -527,14 +527,20 @@ clientKeys, err := keys.NewStaticClientKeys(map[fapi.ClientID]keys.ClientKeyMate
 // and wired identically either way.
 accessTokens, err := server.NewJWTAccessTokens(keyManager, fapi.ES256)
 
+transactions := memstore.NewTransactionStore()
+
 deps := server.Dependencies{
 	Clients:      memstore.NewClientRepository([]storage.RegisteredClient{client}),
-	Transactions: memstore.NewTransactionStore(),
-	Grants:       memstore.NewGrantStore(),
-	Replay:       memstore.NewReplayStore(),
-	ClientKeys:   clientKeys,
-	Keys:         keyManager,
-	AccessTokens: accessTokens,
+	Transactions: transactions,
+	// Read before /authorize writes anything, so a request_uri that is
+	// unknown, expired, already used or another client's is refused
+	// without leaving a record in Replay (docs/guides/par.md).
+	PushedRequestLookup: memstore.NewPushedRequestLookup(transactions),
+	Grants:              memstore.NewGrantStore(),
+	Replay:              memstore.NewReplayStore(),
+	ClientKeys:          clientKeys,
+	Keys:                keyManager,
+	AccessTokens:        accessTokens,
 	// Lets this server revoke a token it already issued when it later
 	// detects the authorization code that produced it being reused
 	// (RFC 6749 §4.1.2), and revoke a whole grant with RevokeGrant
@@ -698,7 +704,8 @@ mapping, err := pairwise.NewMapping(db.PairwiseSubjects())          // only for 
 deps := server.Dependencies{
 	Clients:                db.Clients(),
 	Transactions:           db.Transactions(),
-	Grants:                 db.BatchingGrants(), // batching: one statement where a few would do
+	PushedRequestLookup:    db.PushedRequestLookup(), // as in step 4
+	Grants:                 db.BatchingGrants(),      // batching: one statement where a few would do
 	Replay:                 db.Replay(),
 	Nonces:                 db.Nonces(),
 	Revocation:             db.BatchingRevocation(),
@@ -1191,13 +1198,15 @@ It's no CSRF defence: the form still needs one. The demos under
 of the request's personal data (its login hint, authorization details,
 the claims asked for), and no interaction is too large for it. Set
 `Dependencies.InteractionLookup` to the lookup built on your
-`Transactions` storage, and give the cookie the server's
-`LookupInteraction`:
+`Transactions` storage, beside the `PushedRequestLookup` step 4 builds
+on it (see [PAR](docs/guides/par.md#authorization-server-the-endpoint-and-the-authorization-step)),
+and give the cookie the server's `LookupInteraction`:
 
 ```go
-transactions := memstore.NewTransactionStore() // or db.Transactions() with sqlstore
-deps.Transactions = transactions
-deps.InteractionLookup = memstore.NewInteractionLookup(transactions) // or db.InteractionLookup()
+// transactions is step 4's TransactionStore (db.Transactions() with
+// sqlstore): both lookups read the storage it writes.
+deps.PushedRequestLookup = memstore.NewPushedRequestLookup(transactions) // as in step 4, or db.PushedRequestLookup()
+deps.InteractionLookup = memstore.NewInteractionLookup(transactions)     // or db.InteractionLookup()
 // ...srv, err := server.New(cfg, deps)
 
 cookie, err := interactioncookie.New(cookieKeys, interactioncookie.Options{Lookup: srv.LookupInteraction})

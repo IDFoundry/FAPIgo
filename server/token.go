@@ -728,7 +728,15 @@ func (s *Server) revokeReusedCodeTokens(ctx context.Context, reused *storage.Aut
 // rather than after. A reuse that reads the code before the record
 // can't revoke these tokens by their own keys, but each token carries
 // the code grant ID, which the reuse revokes whenever it comes, so both
-// are refused regardless.
+// are refused regardless. If the access token or the ID token then
+// fails to issue, the stored refresh token, which won't be delivered,
+// is withdrawn (withdrawRefreshToken), so the failed exchange leaves no
+// refresh token behind in the store or the GrantRegistry; one the store
+// fails to revoke still carries the code grant ID, which a retry of the
+// code revokes as a reuse. Signing the ID token before the refresh
+// token is stored instead would put the signing, and an encrypted ID
+// token's key resolution, between issuing the access token and
+// recording it.
 //
 // Otherwise the access token is issued and recorded with
 // RecordIssuedAccessToken first, then the ID token and the refresh
@@ -760,15 +768,21 @@ func (s *Server) issueCodeExchangeTokens(ctx context.Context, client storage.Reg
 		return signedKey{}, refreshTokenIssueFailure(err)
 	}
 	accessToken, accessKey, issueErr := s.issueAccessToken(ctx, params)
+	refreshHash := refreshTokenHash(s.cfg.Issuer.String(), refreshToken)
 	if issueErr != nil {
+		_ = s.withdrawRefreshToken(ctx, refreshHash, nil)
 		return signedKey{}, issueErr
 	}
 	_ = recorder.RecordIssuedTokens(ctx, codeHash, accessKey, params.Now.Add(s.cfg.Limits.AccessTokenLifetime),
-		refreshTokenHash(s.cfg.Issuer.String(), refreshToken), params.Now.Add(s.cfg.Limits.RefreshTokenLifetime))
+		refreshHash, params.Now.Add(s.cfg.Limits.RefreshTokenLifetime))
 	result.AccessToken = fapi.NewSecret(accessToken)
 	result.RefreshToken = fapi.NewSecret(refreshToken)
 	result.HasRefreshToken = true
-	return s.issueOptionalIDToken(ctx, client, grant, accessToken, result)
+	signed, idErr := s.issueOptionalIDToken(ctx, client, grant, accessToken, result)
+	if idErr != nil {
+		_ = s.withdrawRefreshToken(ctx, refreshHash, nil)
+	}
+	return signed, idErr
 }
 
 // issueOptionalIDToken issues an ID token and records it onto result

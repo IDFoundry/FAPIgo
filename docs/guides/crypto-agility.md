@@ -399,8 +399,10 @@ func (s *sink) Record(ctx context.Context, e server.AuditEvent) error {
 
 | Failure | On the wire | Recovery |
 |---|---|---|
-| A client record names an algorithm the server's set leaves out | `server_error` at PAR and CIBA, before the end user is asked, and at issuance | Fix the record, or add the algorithm (and its key) to the set. `CheckClientRegistration` finds such clients in advance |
+| A client record names an algorithm the server's set leaves out | `server_error` at PAR and CIBA for an ID token or JARM response, before the end user is asked, and when the response is signed (a UserInfo response's only then) | Fix the record, or add the algorithm (and its key) to the set. `CheckClientRegistration` finds such clients in advance |
 | The server's set holds several algorithms and a client record names none | `server_error`, as above | Pin the client (recipe 1) |
+| A client record names an ID token or UserInfo encryption algorithm the server's encryption sets leave out | `server_error` at PAR and CIBA for an ID token, before the end user is asked, and when the response is encrypted (a UserInfo response's only then). Never an unencrypted response | Fix the record, or add the algorithm to the set. `CheckClientRegistration` finds such clients in advance |
+| No encryption key resolves for a client's encryption algorithm | `server_error` when the response is encrypted: for an ID token, at the token endpoint, once the code or `auth_req_id` is spent | Fix the key in `ClientEncryptionKeys`. `CheckClientRegistration` doesn't resolve keys, so it doesn't find this |
 | The key for a client's algorithm is missing | At startup, `New` fails. Later, `server_error` at issuance for that client only, with no fallback | Restore the key. Other clients are unaffected |
 | The signer fails (a KMS outage, say) | `server_error` for responses signed with that key | Restore the signer, then the client retries |
 | The client store is unavailable | `server_error` (500), never `invalid_client` | Restore the store, then the client retries |
@@ -416,7 +418,8 @@ The recipes and the failure table run as tests:
 
 - **Recipe 1 and the per-client rules:** `server/response_signing_test.go`. It covers the
   choice at PAR and CIBA, no fallback, a key for every algorithm, and
-  `CheckClientRegistration`.
+  `CheckClientRegistration`. `server/response_encryption_test.go` covers the encryption
+  pairs the same way.
 - **Recipe 2:** `rsa_floor_test.go` in `server`, `client`, `resource` and `serverresource`.
 - **Recipe 3:**
   - `client/accepted_algorithms_test.go` for the relying party's lists;

@@ -462,11 +462,14 @@ type RegisteredClientConfig struct {
 	// algorithms — the local record of this client's own
 	// id_token_encrypted_response_alg/enc registration. Leave both zero
 	// if the client did not register for encrypted ID tokens. Checked
-	// against server.Config.Algorithms' own allow-list at issuance time,
-	// not here: this type validates internal consistency only, not
-	// server-wide policy, the same way ClientAssertionAlgorithm/
-	// RequestObjectAlgorithm are validated for shape here and checked
-	// against server-wide policy elsewhere.
+	// against server.Config.Algorithms' own allow-list by the server —
+	// at the pushed authorization or CIBA request, before the end user
+	// is asked anything, again at issuance, and by
+	// server.Server.CheckClientRegistration — not here: this type
+	// validates internal consistency only, not server-wide policy, the
+	// same way ClientAssertionAlgorithm/RequestObjectAlgorithm are
+	// validated for shape here and checked against server-wide policy
+	// elsewhere.
 	IDTokenEncryptionKeyManagement     fapi.KeyManagementAlgorithm
 	IDTokenEncryptionContentEncryption fapi.ContentEncryptionAlgorithm
 

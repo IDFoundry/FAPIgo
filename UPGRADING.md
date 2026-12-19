@@ -251,6 +251,50 @@ federation.Limits{
 A longer bound lets a slow federation hold each `MaxConcurrentResolutions`
 place for that much longer.
 
+### CheckClientRegistration, PAR and CIBA check a client's encryption algorithms (server)
+
+**Affects:**
+
+- A deployment that refuses to start, or to register a client, on any
+  `Server.CheckClientRegistration` error. It now also reports a
+  client's ID token encryption pair
+  (`storage.RegisteredClientConfig.IDTokenEncryptionKeyManagement` and
+  `IDTokenEncryptionContentEncryption`), for a client that may ask for
+  `openid`, and its UserInfo encryption pair, when either algorithm
+  isn't in `Config.Algorithms`' matching set. A client it used to
+  accept can now stop it starting: a statically registered client with
+  a UserInfo pair the server doesn't encrypt with, say, unnoticed
+  because your UserInfo handler never signs a response for it.
+- A client registered for an ID token encryption pair outside those
+  sets. Its pushed authorization request asking for `openid`, and its
+  CIBA request, now fail with `server_error` before the end user is
+  asked anything.
+
+**Why:** the pair was checked only when the ID token was issued, after
+the end user had authenticated and consented. The token endpoint then
+answered `server_error` once the authorization code or `auth_req_id`
+was spent, and the client's retry was audited as reuse of the code.
+Nothing reported such a client in advance, although the crypto-agility
+guide said `CheckClientRegistration` would.
+
+**What fails:** `CheckClientRegistration` returns an error naming the
+client's field and the server's set, such as `its ID tokens can't be
+encrypted as it registered: the client's IDTokenEncryptionKeyManagement
+RSA-OAEP-256 isn't in Config.Algorithms.IDTokenEncryptionKeyManagement
+[]`. The pushed authorization request and the CIBA request answer
+`server_error` ("the client's ID token encryption algorithms are not
+ones this server encrypts with"), where the token endpoint used to fail
+after the code was spent. A client whose pair the sets hold is
+unaffected: `CheckClientRegistration` still doesn't resolve its
+encryption key, so a key `Dependencies.ClientEncryptionKeys` can't find
+still fails only when the response is encrypted.
+
+**What to change:** fix the client's registration (a pair the server
+encrypts with, or none for unencrypted responses), or add its
+algorithms to `Config.Algorithms.IDTokenEncryptionKeyManagement` and
+`IDTokenEncryptionContentEncryption`, or the UserInfo sets, with a
+`Dependencies.ClientEncryptionKeys` that resolves its key.
+
 ## v0.93.0
 
 ### Automatic registration chooses each Relying Party's signing algorithms from its metadata (federation, server)

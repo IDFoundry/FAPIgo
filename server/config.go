@@ -157,9 +157,21 @@ type AlgorithmPolicy struct {
 	// checked against this operator-controlled set. Unlike JARM/IDToken/
 	// UserInfo, a client that chose no algorithm here isn't given the
 	// set's only entry: it gets its ID tokens unencrypted. Both empty
-	// (the default) means this server never encrypts ID tokens,
-	// regardless of what any individual RegisteredClient's own fields
-	// say.
+	// (the default) means this server encrypts no ID tokens.
+	//
+	// A client that chose a pair
+	// (storage.RegisteredClientConfig.IDTokenEncryptionKeyManagement and
+	// IDTokenEncryptionContentEncryption) outside these sets is never
+	// given an unencrypted ID token in its place: a request that would
+	// lead to one fails with server_error — at the pushed authorization
+	// request or CIBA backchannel authentication request, before the end
+	// user is asked anything, and again when the ID token is issued,
+	// since the client's registration may have changed in between.
+	// Server.CheckClientRegistration reports such a client in advance.
+	// The client's encryption key (Dependencies.ClientEncryptionKeys) is
+	// resolved only when the ID token is issued, so a key that doesn't
+	// resolve fails that token request with server_error, once its
+	// authorization code or auth_req_id has been spent.
 	IDTokenEncryptionKeyManagement     KeyManagementAlgorithmSet
 	IDTokenEncryptionContentEncryption ContentEncryptionAlgorithmSet
 
@@ -182,7 +194,10 @@ type AlgorithmPolicy struct {
 	// preference is its own separate OIDC registration
 	// (userinfo_encrypted_response_alg/enc), not a reuse of its ID token
 	// one. Both empty (the default) means this server never encrypts
-	// UserInfo responses.
+	// UserInfo responses. SignUserInfoResponse fails with server_error,
+	// rather than leave the response unencrypted, for a client that
+	// chose a pair outside them, which Server.CheckClientRegistration
+	// reports in advance.
 	UserInfoEncryptionKeyManagement     KeyManagementAlgorithmSet
 	UserInfoEncryptionContentEncryption ContentEncryptionAlgorithmSet
 

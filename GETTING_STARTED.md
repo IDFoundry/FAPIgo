@@ -194,6 +194,13 @@ cfg.Subjects = server.SubjectConfig{
 deps.PairwiseSubjects = pairwiseSubjects
 ```
 
+`Prefix` is required whenever a client can be pairwise: under a
+pairwise `Default`, and under a public one too once
+`Dependencies.PairwiseSubjects` is set, since a client registered with
+`SubjectType: fapi.SubjectTypePairwise` then gets pairwise `sub`s.
+`PublicSubjects()` sets none, so `server.New` refuses it beside a
+deriver.
+
 A non-empty prefix is what tells a pairwise `sub` from an internal
 subject, so choose one none of your internal subjects begins with. At a
 pairwise client, a grant for a user whose internal subject begins with
@@ -684,7 +691,6 @@ import (
 
 	_ "github.com/jackc/pgx/v5/stdlib"
 
-	"go.idfoundry.dev/fapigo/pairwise"
 	"go.idfoundry.dev/fapigo/server"
 	"go.idfoundry.dev/fapigo/sqlstore"
 )
@@ -699,7 +705,6 @@ if err := db.Migrate(ctx); err != nil { // or db.CheckSchema(ctx): see below
 }
 
 accessTokens, err := server.NewOpaqueAccessTokens(db.AccessTokens()) // or JWTs, which need no store
-mapping, err := pairwise.NewMapping(db.PairwiseSubjects())          // only for pairwise subjects
 
 deps := server.Dependencies{
 	Clients:                db.Clients(),
@@ -710,8 +715,6 @@ deps := server.Dependencies{
 	Nonces:                 db.Nonces(),
 	Revocation:             db.BatchingRevocation(),
 	AccessTokens:           accessTokens,
-	Backchannel:            db.Backchannel(), // only for CIBA
-	PairwiseSubjects:       mapping,
 	ClientKeys:             clientKeys, // db.ClientKeys(fetcher): each client's jwks or jwks_uri in its clients row
 	Keys:                   keyManager, // keys.NewKeyManagerFromSigners, with keys.DeclareCustody
 	Audit:                  auditSink,
@@ -730,6 +733,15 @@ go func() {
 	}
 }()
 ```
+
+Here `cfg` is step 2's under `AssuranceProduction`, with its
+`Deployment` set (see below). A feature that needs a store of its own
+adds it: `Backchannel: db.Backchannel()` for
+[CIBA](docs/guides/ciba.md), and for pairwise subjects
+`PairwiseSubjects` (`pairwise.NewMapping(db.PairwiseSubjects())`, say)
+together with a `cfg.Subjects` that has a `Prefix`
+([Pairwise subjects](#pairwise-subjects)), since `server.New` refuses a
+deriver beside step 2's `PublicSubjects()`, which has none.
 
 What to decide when you deploy it:
 

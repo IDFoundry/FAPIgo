@@ -116,8 +116,11 @@ CIBA clients may then name either URL at the backchannel
 authentication endpoint, and the token endpoint URL in the CIBA token
 request and to refresh a CIBA grant (each with its mTLS alias, for a
 client registered `SenderConstrainMTLS`), but nowhere else, and not in
-an assertion typed `client-authentication+jwt`. An endpoint URL in
-`aud` is what audience injection exploits, so leave it off unless your
+an assertion typed `client-authentication+jwt`. §7.1 covers only the
+backchannel authentication endpoint: the token endpoint URL is
+accepted at the token endpoint because the conformance suite signs its
+token requests with it, refreshes included. An endpoint URL in `aud`
+is what audience injection exploits, so leave it off unless your
 clients need it.
 
 ```go

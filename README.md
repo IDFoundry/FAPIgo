@@ -361,7 +361,10 @@ Where FAPIgo departs from a specification on purpose:
   endpoint.
   `Config.CIBAEndpointURLAudiences` accepts those there from CIBA
   clients, and the token endpoint URL in the CIBA token request and to
-  refresh a CIBA grant, which RFC 10070 forbids.
+  refresh a CIBA grant, which RFC 10070 forbids. §7.1 doesn't cover
+  the token endpoint: its URL is accepted there because the OpenID
+  Foundation's FAPI-CIBA conformance suite signs its token requests
+  with it.
 - FAPI-CIBA §7.10 allows only PS256 and ES256. FAPIgo also allows EdDSA
   for CIBA, since FAPI 2.0 permits it and FAPI-CIBA (Implementer's Draft
   1) predates FAPI 2.0.

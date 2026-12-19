@@ -285,15 +285,16 @@ func newServerMux(resolved ResolvedConfig, allowLoopbackHTTP, dpopNonceChallenge
 		// above.
 		ClientCredentialsGrant: clientCredentialsGrant,
 		// With -ciba, a CIBA client's assertion may name an endpoint URL
-		// where CIBA uses client authentication, as CIBA Core 1.0 §7.1
-		// allows, since the OIDF FAPI-CIBA suite's assertions do, with no
-		// typ: the backchannel authentication endpoint URL at that
-		// endpoint (the issuer for the first client, and the token
-		// endpoint URL for the second, in fapi-ciba-id1 and
-		// fapi-ciba-id1-refresh-token), and the token endpoint's mTLS
+		// where CIBA uses client authentication, since the OIDF
+		// FAPI-CIBA suite's assertions do, with no typ: the backchannel
+		// authentication endpoint URL at that endpoint (the issuer for
+		// the first client, and the token endpoint URL for the second,
+		// in fapi-ciba-id1 and fapi-ciba-id1-refresh-token), as CIBA
+		// Core 1.0 §7.1 allows there, and the token endpoint's mTLS
 		// alias, or its URL where none is published, in every token
-		// request, refresh included. Every other assertion must still
-		// name the issuer alone (RFC 10070 §4).
+		// request, refresh included, which §7.1 doesn't cover. Every
+		// other assertion must still name the issuer alone (RFC 10070
+		// §4).
 		CIBAEndpointURLAudiences: ciba,
 	}
 	// autoRegLimits/autoRegCfg carry the values that would normally go

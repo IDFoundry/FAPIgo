@@ -163,13 +163,15 @@ func (s *Server) RefreshAccessToken(ctx context.Context, req RefreshTokenRequest
 	if err != nil {
 		return s.tokenFail(ctx, AuditEventRefreshAccessToken, client.ID(), newError(ErrorServerError, 500, "failed to encode requested userinfo claims", err))
 	}
-	// Revocation-lookup key discarded — refresh-token redemption is
-	// deliberately not single-use (FAPI2-SP-FINAL 5.3.2.1-11), so
-	// there's no "reuse" event on this path to revoke an access token
-	// against; that tracking is specific to authorization-code reuse
-	// (see ExchangeAuthorizationCode).
+	// The revocation-lookup key isn't recorded: refresh-token
+	// redemption is deliberately not single-use (FAPI2-SP-FINAL
+	// 5.3.2.1-11), so there's no "reuse" event on this path to revoke an
+	// access token against; that tracking is specific to
+	// authorization-code reuse (see ExchangeAuthorizationCode). It's
+	// kept only to revoke the token if this response is refused after
+	// all (failIssued).
 	sub, internal := grant.accessTokenSubjects()
-	accessToken, _, issueErr := s.issueAccessToken(ctx, AccessTokenParams{
+	accessToken, accessKey, issueErr := s.issueAccessToken(ctx, AccessTokenParams{
 		ClientID: client.ID(), Subject: sub, InternalSubject: internal, Scope: scope,
 		Thumbprint: thumbprint, SenderConstrain: client.SenderConstrain(), Claims: accessTokenClaims,
 		Issuer: s.cfg.Issuer.String(), Audience: audience, Audiences: audiences,
@@ -211,8 +213,10 @@ func (s *Server) RefreshAccessToken(ctx context.Context, req RefreshTokenRequest
 		return s.tokenFail(ctx, AuditEventRefreshAccessToken, client.ID(), nonceErr)
 	}
 
+	// Only the access token is revoked: the refresh token is the one
+	// the client presented, and its grant goes on.
 	if auditErr := s.auditRequiredKeyed(ctx, AuditEventRefreshAccessToken, client.ID(), AuditOutcomeSuccess, "", auditKeys{issued: idTokenKey, client: clientKey(authn)}); auditErr != nil {
-		return s.tokenFail(ctx, AuditEventRefreshAccessToken, client.ID(), auditErr)
+		return TokenResult{}, s.failIssued(ctx, AuditEventRefreshAccessToken, client.ID(), issuedTokens{accessTokenKey: accessKey}, auditErr)
 	}
 	return result, nil
 }

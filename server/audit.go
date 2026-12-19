@@ -100,7 +100,10 @@ const (
 
 // AuditEvent is a structured, security-significant event. Description is
 // a short, safe summary (e.g. an ErrorCode) — never a raw internal error
-// or anything that could carry a token, key or assertion value.
+// or anything that could carry a token, key or assertion value. The
+// failure event recorded in place of a success a FailClosedAuditSink
+// couldn't record is described "server_error" followed by the outcome,
+// such as "server_error: issued and revoked" (see FailClosedAuditSink).
 //
 // The two key fields show which algorithm and key each signature behind
 // the event used, which is what a migration from one algorithm to
@@ -178,25 +181,49 @@ type AuditSink interface {
 // The event is recorded after the state change it describes, just before
 // the result is returned, so failing closed guarantees that no token
 // reaches the client, and no revocation is acknowledged, without its
-// event having been accepted by Record. It can't undo the state change:
+// event having been accepted by Record. What the refused request issued
+// is then revoked before it answers:
 //
-//   - An authorization code or CIBA approval is already spent, so the
-//     client must start over (presenting the code again is a reuse, and
-//     revokes what it issued). A refresh token presented to
-//     RefreshAccessToken stays usable, since it isn't rotated; for
+//   - The access token, under its own revocation key, and a new refresh
+//     token, whose Dependencies.GrantRegistry entry is deleted with it,
+//     so ListGrants doesn't list a grant the client never received. An
+//     authorization code or CIBA exchange also revokes the grant of its
+//     code or CIBA request, as a reused code does, when
+//     Dependencies.Revocation can be read. An ID token can't be revoked.
+//     None of them is returned, and the stores keep only digests, so
+//     nobody holds them; under NoRevocation, the access token can't be
+//     revoked, and lasts until it expires.
+//   - Nothing else is: not a GrantID the application named, which
+//     IssueAccessToken and IssueRefreshToken share for one grant, nor
+//     the refresh token presented to RefreshAccessToken, which stays
+//     usable, since it isn't rotated.
+//   - The state change itself stands. An authorization code or CIBA
+//     approval is spent, so the client must start over (presenting the
+//     code again is a reuse, and revokes what it issued); for
 //     IssueAccessToken and IssueRefreshToken, whatever the embedder
-//     itself spent before calling stays spent.
-//   - A token minted for the failed response — an access token, an ID
-//     token, a new refresh token — may already be recorded in the
-//     deployment's stores (and a JWT access token is valid until it
-//     expires to whoever holds it), but it is never returned, and the
-//     stores keep only digests, so nobody holds it.
-//   - A revocation has already been written; the client retries, and
-//     revoking again succeeds as before.
+//     itself spent before calling stays spent. A revocation RevokeToken
+//     wrote stays written: the client retries, and finds nothing left
+//     to revoke.
 //
 // A failed success event is followed by a best-effort failure event for
-// the same operation (outcome AuditOutcomeFailure, description
-// "server_error"), as every other failure is. Record returning an error
+// the same operation (outcome AuditOutcomeFailure), as every other
+// failure is. Its description begins "server_error", followed by what
+// the operation did. For a token response that is "server_error: issued
+// and revoked", followed, when a revocation failed, by "except" and what
+// wasn't revoked ("code grant", "refresh token", "grant registry entry",
+// "access token"): the returned error's cause then carries each failure,
+// and a refresh token that wasn't revoked stays listed, for
+// RevokeListedGrant or RevokeSubjectGrants. For RevokeToken it is
+// "server_error: revoked" or "server_error: not revoked". A store
+// answers a revoked refresh token as it does an unknown one, so a
+// retried revocation can't tell it was made before: its event, like that
+// of every RevokeToken call that revoked nothing, is described "not
+// revoked".
+//
+// The revocations and the failure event go on once the request's
+// context has ended (a Record that failed on the request's deadline has
+// ended it), for a bounded time: Record gets a context with the
+// request's values but not its cancellation. Record returning an error
 // for an event it did in fact persist (a timeout after a write, say)
 // fails the request all the same: the log then holds a success the
 // client never saw.

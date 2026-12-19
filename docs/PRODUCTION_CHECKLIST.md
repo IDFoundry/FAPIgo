@@ -41,7 +41,9 @@ are things no constructor can check.
   `server.FailClosedAuditSink` (returning true): token issuance,
   revocation and a revoking code reuse then fail with `server_error`
   when their event can't be recorded, after the state change, so a
-  spent code or `auth_req_id` stays spent.
+  spent code or `auth_req_id` stays spent, and a revocation made. The
+  tokens issued for a refused response are revoked, and its failure
+  event says so, or names what couldn't be.
   [Step 4](../GETTING_STARTED.md#4-wire-dependencies-and-construct-the-server)
 - [ ] **A revocation choice:** a revocation store the resource servers
   share, or `server.NoRevocation{}` with short access token lifetimes,

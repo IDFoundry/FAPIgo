@@ -169,9 +169,27 @@ func (s *Server) RevokeToken(ctx context.Context, req TokenRevocationRequest) (T
 		description = "not revoked"
 	}
 	if auditErr := s.auditRequiredKeyed(ctx, AuditEventRevokeToken, client.ID(), AuditOutcomeSuccess, description, auditKeys{client: clientKey(authn)}); auditErr != nil {
-		return TokenRevocationResult{}, s.revocationFail(ctx, client.ID(), auditErr)
+		return TokenRevocationResult{}, s.revocationUnrecorded(ctx, client.ID(), result, auditErr)
 	}
 	return result, nil
+}
+
+// revocationUnrecorded is RevokeToken's answer when auditErr, the
+// failure to record its AuditEventRevokeToken under a
+// FailClosedAuditSink, refuses a call that settled on result. A
+// revocation made stands, so the failure event it records says what the
+// call did: "server_error: revoked", or "server_error: not revoked". It
+// records it on a detachedContext, so a Record that failed because the
+// request's context ended doesn't lose this event too.
+func (s *Server) revocationUnrecorded(ctx context.Context, clientID fapi.ClientID, result TokenRevocationResult, auditErr *Error) error {
+	description := string(ErrorServerError) + ": not revoked"
+	if result.Revoked {
+		description = string(ErrorServerError) + ": revoked"
+	}
+	detached, cancel := detachedContext(ctx)
+	defer cancel()
+	s.audit(detached, AuditEventRevokeToken, clientID, AuditOutcomeFailure, description)
+	return auditErr
 }
 
 // isOwnAccessToken reports whether rawToken is a live access token this

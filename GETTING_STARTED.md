@@ -592,10 +592,15 @@ a token response (code, refresh, CIBA and client credentials grants,
 `IssueAccessToken`, `IssueRefreshToken`), a revocation endpoint answer
 and a revoking authorization code reuse then fail with `server_error`
 when their event can't be recorded. The event is recorded after the
-state change, so a failure can't undo it: the code or `auth_req_id` is
-spent and the client starts over, and the tokens minted for the failed
-response may already be in your stores but are never returned. Other
-events stay best-effort. See `FailClosedAuditSink`'s doc comment.
+state change, which a failure doesn't undo: the code or `auth_req_id`
+is spent and the client starts over, and a revocation stays made.
+What was issued for the failed response is never returned, and is
+revoked before the `server_error` is returned: its access token, its
+new refresh token (which `ListGrants` then doesn't list) and its code
+or CIBA grant. The failure event says so (`server_error: issued and
+revoked`, or `server_error: revoked` for a revocation), and names what
+couldn't be revoked. Other events stay best-effort. See
+`FailClosedAuditSink`'s doc comment.
 
 An event also records the signatures behind it, so you can see which
 algorithm each client actually uses before you change its

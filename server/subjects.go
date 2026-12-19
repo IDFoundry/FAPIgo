@@ -57,7 +57,12 @@ func (e SubjectTypeEnforcement) IsValid() bool {
 //     otherwise it must be left zero. It is put in front of every
 //     pairwise sub, and must be built with pairwise.NewPrefix. It may be
 //     empty when the deriver is reversible, but not when it is one-way.
-//     With pairwise.NewReversible, internal subjects are limited to
+//     A non-empty Prefix is what tells a pairwise sub from an internal
+//     subject, so internal subjects must not begin with it: a user whose
+//     internal subject does can't complete an authorization at a
+//     pairwise client (server_error), and ClientSubject refuses it there.
+//     A grant made before this rule keeps its sub. With
+//     pairwise.NewReversible, internal subjects are limited to
 //     pairwise.MaxReversibleSubjectLength (151) bytes: a user with a
 //     longer one can't complete an authorization at a pairwise client.
 //
@@ -194,7 +199,8 @@ func validateSubjectTypes(subjects SubjectConfig) error {
 // no resolver: nothing could then tell a pairwise sub from a public one,
 // and the server's own checks (a signed UserInfo response's sub, say)
 // couldn't catch the internal subject passed where the pairwise one
-// belongs.
+// belongs. A non-empty one tells them apart because clientSubjectFor
+// gives no internal subject beginning with it a pairwise sub.
 func validatePairwiseSubjects(subjects SubjectConfig, deriver pairwise.Deriver, resolver pairwise.SubjectResolver) error {
 	switch {
 	case deriver == nil:

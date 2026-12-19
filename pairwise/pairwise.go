@@ -48,13 +48,20 @@ const MaxBodyLength = 255 - MaxPrefixLength
 // set explicitly: the zero Prefix is unset, and a configuration that can
 // issue pairwise subjects refuses it. Changing a deployment's Prefix
 // changes every pairwise sub it issues afterwards.
+//
+// A non-empty Prefix is what tells a pairwise sub from an end user's
+// internal subject, so no internal subject may begin with it: choose one
+// your internal subjects can't start with ("ppid:" when they are, say,
+// numeric account IDs). The server refuses to give a pairwise sub to an
+// internal subject that begins with it.
 type Prefix struct {
 	value string
 	set   bool
 }
 
 // NewPrefix returns s as a Prefix: at most MaxPrefixLength printable
-// ASCII characters (0x21 to 0x7E), or empty.
+// ASCII characters (0x21 to 0x7E), or empty. A non-empty s must be text
+// no internal subject of the deployment begins with (see Prefix).
 func NewPrefix(s string) (Prefix, error) {
 	if len(s) > MaxPrefixLength {
 		return Prefix{}, fmt.Errorf("pairwise: prefix is %d bytes, more than %d", len(s), MaxPrefixLength)

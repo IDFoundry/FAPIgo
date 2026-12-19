@@ -66,13 +66,23 @@ import (
 // gets pairwise subs, claims' "sub" must be the one
 // the client was given (resource.AuthorizationContext.ClientSubject),
 // never the user's internal subject (AuthorizationContext.InternalSubject): it
-// must carry Config.Subjects' Prefix and a well-formed body. With an
-// empty Prefix, which can't tell the two apart, it must also be one
+// must carry Config.Subjects' Prefix and a well-formed body. A non-empty
+// Prefix is what tells the two apart, since no internal subject beginning
+// with it gets a grant at a pairwise client (see SubjectConfig). For a
+// grant made before that rule, the sub is also refused when
+// Dependencies.PairwiseSubjects is pairwise.NewHMAC's or
+// pairwise.NewReversible's deriver and the body isn't the length that
+// deriver always derives (so is a grant's sub from an earlier deriver
+// whose bodies have another length). With a deriver that has no fixed
+// body length (pairwise.NewMapping, or one of your own), such an earlier
+// grant's internal subject is not caught here. A prefixed sub is never
+// required to map back, so signed UserInfo keeps working for a grant
+// issued before its client's sector changed. With an empty Prefix, which
+// can't tell the two apart, the sub must be one
 // Dependencies.PairwiseSubjects (or the resolver) maps back under the
 // client's current sector, so after a client's sector changes, signed
 // UserInfo for a grant issued under the old one fails closed until the
-// client authorizes again; a non-empty Prefix doesn't have this
-// limitation. Anything else fails with ErrorServerError.
+// client authorizes again. Anything else fails with ErrorServerError.
 // This is a backstop: compare the sub with the access token's
 // ClientSubject before calling it, as serverresource.SignUserInfoResponse
 // does.
@@ -173,11 +183,11 @@ func (s *Server) encryptUserInfoResponse(ctx context.Context, clientID fapi.Clie
 }
 
 // checkUserInfoSubject refuses a UserInfo "sub" (raw, nil when absent)
-// that is missing or not a non-empty string, and one that isn't a
-// pairwise sub this server issued to client, when client gets pairwise
-// subs: signing the user's internal subject to a pairwise client would
-// give away exactly what its pairwise sub hides. A public client's sub
-// isn't checked further.
+// that is missing or not a non-empty string, and, when client gets
+// pairwise subs, one that can't be a pairwise sub this server issued to
+// client (see SignUserInfoResponse): signing the user's internal subject
+// to a pairwise client would give away exactly what its pairwise sub
+// hides. A public client's sub isn't checked further.
 func (s *Server) checkUserInfoSubject(ctx context.Context, client storage.RegisteredClient, raw json.RawMessage) *Error {
 	// OIDC Core §5.3.2: "The sub (subject) Claim MUST always be returned
 	// in the UserInfo Response", for every subject type.
@@ -192,31 +202,67 @@ func (s *Server) checkUserInfoSubject(ctx context.Context, client storage.Regist
 	if subjectType != fapi.SubjectTypePairwise {
 		return nil
 	}
-	notIssued := func(cause error) *Error {
-		return newError(ErrorServerError, 500, "userinfo sub must be the client's pairwise sub (resource.AuthorizationContext.ClientSubject), not the user's internal subject", cause)
-	}
 	var sub string
 	if err := json.Unmarshal(raw, &sub); err != nil || sub == "" {
-		return notIssued(err)
+		return userInfoSubNotIssued(err)
 	}
 	body, hasPrefix := strings.CutPrefix(sub, effectiveSubjects(s.cfg).Prefix.String())
 	if !hasPrefix {
-		return notIssued(nil)
+		return userInfoSubNotIssued(nil)
 	}
 	if err := pairwise.CheckBody(body); err != nil {
-		return notIssued(err)
+		return userInfoSubNotIssued(err)
 	}
 	if effectiveSubjects(s.cfg).Prefix.String() != "" {
-		// The prefix already tells a pairwise sub from an internal one. A
-		// grant's sub was derived for the sector its client had then, so
-		// it can't be required to resolve under the client's current one.
-		return nil
+		// The prefix tells a pairwise sub from an internal one, since
+		// clientSubjectFor gives no internal subject beginning with it a
+		// pairwise sub. A grant's sub was derived for the sector its
+		// client had then, so it can't be required to resolve under the
+		// client's current one.
+		return s.checkPairwiseBodyLength(body)
 	}
 	// With an empty prefix (allowed only when subs can be mapped back),
 	// only a lookup can tell; it uses the client's current sector, so
 	// after a sector change a grant's earlier sub fails here.
 	if _, err := s.internalSubjectFor(ctx, client, sub); err != nil && !errors.Is(err, ErrNoPairwiseSubjectLookup) {
-		return notIssued(err)
+		return userInfoSubNotIssued(err)
 	}
 	return nil
+}
+
+// checkPairwiseBodyLength refuses body, the body of a pairwise client's
+// sub after Config.Subjects' non-empty Prefix, when
+// Dependencies.PairwiseSubjects is one of package pairwise's fixed-length
+// derivers and body isn't the length it always derives. That catches the
+// internal subject of a grant made before clientSubjectFor refused one
+// beginning with the Prefix. A deriver with no fixed body length
+// (pairwise.NewMapping, or the embedder's own) isn't checked, so such an
+// earlier grant's internal subject isn't caught with it; clientSubjectFor
+// stops new ones.
+func (s *Server) checkPairwiseBodyLength(body string) *Error {
+	if want := pairwiseBodyLength(s.deps.PairwiseSubjects); want != 0 && len(body) != want {
+		return userInfoSubNotIssued(fmt.Errorf("the body is %d bytes, and %T derives %d", len(body), s.deps.PairwiseSubjects, want))
+	}
+	return nil
+}
+
+// pairwiseBodyLength is the length of every body deriver derives when it
+// is one of package pairwise's fixed-length derivers (NewHMAC's and
+// NewReversible's, with their With variants), or 0: a mapping deriver's
+// store, or a deriver of the embedder's own, may hold bodies of any
+// length.
+func pairwiseBodyLength(deriver pairwise.Deriver) int {
+	switch deriver.(type) {
+	case *pairwise.HMACDeriver:
+		return pairwise.HMACBodyLength
+	case *pairwise.ReversibleDeriver:
+		return pairwise.ReversibleBodyLength
+	}
+	return 0
+}
+
+// userInfoSubNotIssued is checkUserInfoSubject's refusal of a pairwise
+// client's sub that can't be one this server issued to it.
+func userInfoSubNotIssued(cause error) *Error {
+	return newError(ErrorServerError, 500, "userinfo sub must be the client's pairwise sub (resource.AuthorizationContext.ClientSubject), not the user's internal subject", cause)
 }

@@ -21,7 +21,8 @@ import (
 // interaction when the server can't map a pairwise sub back to a user
 // (a one-way deriver, no resolver), or the sub of an ID token VerifyIDTokenHint
 // returned. Errors are *Error: an unknown client, a zero subject, or a
-// pairwise subject that couldn't be derived.
+// pairwise subject that couldn't be derived, as for a subject beginning
+// with Config.Subjects' non-empty Prefix at a pairwise client.
 func (s *Server) ClientSubject(ctx context.Context, clientID fapi.ClientID, subject AuthenticatedSubject) (string, error) {
 	if subject.id.value == "" {
 		return "", newError(ErrorServerError, 500, "subject is zero (use NewAuthenticatedSubject)", nil)
@@ -110,7 +111,11 @@ func (s *Server) subjectTypeFor(client storage.RegisteredClient) (fapi.SubjectTy
 // client, otherwise Config.Subjects' Prefix followed by what
 // Dependencies.PairwiseSubjects derives for the client's sector, and
 // that sector. It fails closed: a pairwise client never falls back to
-// the internal subject.
+// the internal subject. An internal subject beginning with a non-empty
+// Prefix gets no pairwise sub, so no grant at a pairwise client holds an
+// internal subject that reads as a pairwise sub (see
+// SignUserInfoResponse). A grant made before keeps its sub: a grant's
+// sub is never derived again.
 func (s *Server) clientSubjectFor(ctx context.Context, client storage.RegisteredClient, internal string) (string, string, *Error) {
 	subjectType, typeErr := s.subjectTypeFor(client)
 	if typeErr != nil {
@@ -121,6 +126,9 @@ func (s *Server) clientSubjectFor(ctx context.Context, client storage.Registered
 	}
 	if s.deps.PairwiseSubjects == nil {
 		return "", "", newError(ErrorServerError, 500, "the client is registered for pairwise subjects, but dependencies.pairwise_subjects is nil", nil)
+	}
+	if prefix := effectiveSubjects(s.cfg).Prefix.String(); prefix != "" && strings.HasPrefix(internal, prefix) {
+		return "", "", newError(ErrorServerError, 500, "the end user's internal subject begins with subjects.prefix, so it would read as a pairwise sub: internal subjects must not begin with the prefix", nil)
 	}
 	sector := client.Sector()
 	in, err := pairwise.NewInput(s.cfg.Issuer.String(), sector, internal)

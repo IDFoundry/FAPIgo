@@ -163,6 +163,16 @@ func (s *Server) RefreshAccessToken(ctx context.Context, req RefreshTokenRequest
 	if err != nil {
 		return s.tokenFail(ctx, AuditEventRefreshAccessToken, client.ID(), newError(ErrorServerError, 500, "failed to encode requested userinfo claims", err))
 	}
+	result := TokenResult{
+		TokenType:            tokenTypeFor(client.SenderConstrain()),
+		ExpiresIn:            s.cfg.Limits.AccessTokenLifetime,
+		Scope:                strings.Join(scope, " "),
+		AuthorizationDetails: accessGrant.AuthorizationDetails,
+	}
+	// Before any token is issued: see addNextDPoPNonce.
+	if nonceErr := s.addNextDPoPNonce(ctx, client, now, &result); nonceErr != nil {
+		return s.tokenFail(ctx, AuditEventRefreshAccessToken, client.ID(), nonceErr)
+	}
 	// The revocation-lookup key isn't recorded: refresh-token
 	// redemption is deliberately not single-use (FAPI2-SP-FINAL
 	// 5.3.2.1-11), so there's no "reuse" event on this path to revoke an
@@ -180,14 +190,7 @@ func (s *Server) RefreshAccessToken(ctx context.Context, req RefreshTokenRequest
 	if issueErr != nil {
 		return s.tokenFail(ctx, AuditEventRefreshAccessToken, client.ID(), issueErr)
 	}
-
-	result := TokenResult{
-		AccessToken:          fapi.NewSecret(accessToken),
-		TokenType:            tokenTypeFor(client.SenderConstrain()),
-		ExpiresIn:            s.cfg.Limits.AccessTokenLifetime,
-		Scope:                strings.Join(scope, " "),
-		AuthorizationDetails: accessGrant.AuthorizationDetails,
-	}
+	result.AccessToken = fapi.NewSecret(accessToken)
 
 	var idTokenKey signedKey
 	if containsScope(scope, "openid") {
@@ -208,10 +211,6 @@ func (s *Server) RefreshAccessToken(ctx context.Context, req RefreshTokenRequest
 	// client presented, rather than minting and persisting a new one.
 	result.RefreshToken = fapi.NewSecret(rawToken)
 	result.HasRefreshToken = true
-
-	if nonceErr := s.addNextDPoPNonce(ctx, client, now, &result); nonceErr != nil {
-		return s.tokenFail(ctx, AuditEventRefreshAccessToken, client.ID(), nonceErr)
-	}
 
 	// Only the access token is revoked: the refresh token is the one
 	// the client presented, and its grant goes on.

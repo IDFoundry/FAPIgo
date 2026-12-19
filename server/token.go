@@ -274,6 +274,10 @@ func (s *Server) ExchangeAuthorizationCode(ctx context.Context, req Authorizatio
 		Scope:                strings.Join(grant.Scope, " "),
 		AuthorizationDetails: accessGrant.AuthorizationDetails,
 	}
+	// Before any token is issued: see addNextDPoPNonce.
+	if nonceErr := s.addNextDPoPNonce(ctx, client, now, &result); nonceErr != nil {
+		return s.tokenFail(ctx, AuditEventExchangeAuthorizationCode, client.ID(), nonceErr)
+	}
 	issuing := issuingResult{TokenResult: &result}
 	idTokenKey, issueErr := s.issueCodeExchangeTokens(ctx, client, grant, AccessTokenParams{
 		ClientID: client.ID(), Subject: sub, InternalSubject: internal, Scope: grant.Scope,
@@ -283,10 +287,6 @@ func (s *Server) ExchangeAuthorizationCode(ctx context.Context, req Authorizatio
 	}, refreshBinding{Thumbprint: thumbprint, InstanceKey: authn.InstanceKey}, codeHash, &issuing)
 	if issueErr != nil {
 		return s.tokenFail(ctx, AuditEventExchangeAuthorizationCode, client.ID(), issueErr)
-	}
-
-	if nonceErr := s.addNextDPoPNonce(ctx, client, now, &result); nonceErr != nil {
-		return s.tokenFail(ctx, AuditEventExchangeAuthorizationCode, client.ID(), nonceErr)
 	}
 
 	if auditErr := s.auditRequiredKeyed(ctx, AuditEventExchangeAuthorizationCode, client.ID(), AuditOutcomeSuccess, "", auditKeys{issued: idTokenKey, client: clientKey(authn)}); auditErr != nil {
@@ -848,6 +848,15 @@ func (s *Server) issueOptionalRefreshToken(ctx context.Context, client storage.R
 // addNextDPoPNonce issues the DPoP-Nonce a DPoP-bound client should use
 // next and records it onto result, when the server issues nonces — a
 // no-op otherwise.
+//
+// Each grant calls it just before issuing its first token, so a nonce
+// the store can't issue fails the request with nothing issued. Called
+// once the tokens were issued, it would leave them behind a response
+// never delivered: an authorization code's or CIBA request's refresh
+// token stored, live and listed in the GrantRegistry, and an
+// OpaqueAccessTokens access token's record. The nonce is the server's
+// current one (dpopNonces.current), whatever the request issues, so
+// issuing it first changes nothing in the response.
 func (s *Server) addNextDPoPNonce(ctx context.Context, client storage.RegisteredClient, now time.Time, result *TokenResult) *Error {
 	nextNonce, err := s.nextDPoPNonce(ctx, client, now)
 	if err != nil {

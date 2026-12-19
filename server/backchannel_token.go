@@ -139,6 +139,16 @@ func (s *Server) ExchangeBackchannelAuthentication(ctx context.Context, req Back
 	if err != nil {
 		return s.tokenFail(ctx, AuditEventExchangeBackchannelAuthentication, client.ID(), newError(ErrorServerError, 500, "failed to encode requested userinfo claims", err))
 	}
+	result := TokenResult{
+		TokenType:            tokenTypeFor(client.SenderConstrain()),
+		ExpiresIn:            s.cfg.Limits.AccessTokenLifetime,
+		Scope:                strings.Join(grant.Scope, " "),
+		AuthorizationDetails: accessGrant.AuthorizationDetails,
+	}
+	// Before any token is issued: see addNextDPoPNonce.
+	if nonceErr := s.addNextDPoPNonce(ctx, client, now, &result); nonceErr != nil {
+		return s.tokenFail(ctx, AuditEventExchangeBackchannelAuthentication, client.ID(), nonceErr)
+	}
 	sub, internal := grant.accessTokenSubjects()
 	accessToken, accessKey, issueErr := s.issueAccessToken(ctx, AccessTokenParams{
 		ClientID: client.ID(), Subject: sub, InternalSubject: internal, Scope: grant.Scope,
@@ -149,22 +159,11 @@ func (s *Server) ExchangeBackchannelAuthentication(ctx context.Context, req Back
 	if issueErr != nil {
 		return s.tokenFail(ctx, AuditEventExchangeBackchannelAuthentication, client.ID(), issueErr)
 	}
-
-	result := TokenResult{
-		AccessToken:          fapi.NewSecret(accessToken),
-		TokenType:            tokenTypeFor(client.SenderConstrain()),
-		ExpiresIn:            s.cfg.Limits.AccessTokenLifetime,
-		Scope:                strings.Join(grant.Scope, " "),
-		AuthorizationDetails: accessGrant.AuthorizationDetails,
-	}
+	result.AccessToken = fapi.NewSecret(accessToken)
 
 	idTokenKey, issueErr := s.issueBackchannelOptionalTokens(ctx, client, grant, accessToken, refreshBinding{Thumbprint: thumbprint, InstanceKey: authn.InstanceKey}, &result)
 	if issueErr != nil {
 		return s.tokenFail(ctx, AuditEventExchangeBackchannelAuthentication, client.ID(), issueErr)
-	}
-
-	if nonceErr := s.addNextDPoPNonce(ctx, client, now, &result); nonceErr != nil {
-		return s.tokenFail(ctx, AuditEventExchangeBackchannelAuthentication, client.ID(), nonceErr)
 	}
 
 	if auditErr := s.auditRequiredKeyed(ctx, AuditEventExchangeBackchannelAuthentication, client.ID(), AuditOutcomeSuccess, "", auditKeys{issued: idTokenKey, client: clientKey(authn)}); auditErr != nil {

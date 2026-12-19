@@ -131,13 +131,16 @@
 // "establish trust in the issuer before trusting its signature" pattern
 // VerifyTrustMark/CheckTrustMarkStatus already use — then verifying the
 // signature against that issuer's own vouched-for key, never a key the
-// response itself merely claims to hold. The producer side is covered
-// too: ResolveIssuer.Response signs a Resolve Response for an
-// already-resolved ResolvedEntity (a caller's own Resolve result,
-// exposed via ResolvedEntity.Tokens — the raw compact-serialized Entity
-// Statement tokens that composed the chain, OpenID Federation 1.0 §4's
-// own ES[0..i] sequence, excluding every Intermediate's own self-signed
-// Entity Configuration fetched purely for routing) rather than
+// response itself merely claims to hold. A response whose trust_chain
+// doesn't end at the requested Trust Anchor is refused too, and
+// ResolveResponseClaims.TrustAnchor names the one it ends at. The
+// producer side is covered too: ResolveIssuer.Response signs a Resolve
+// Response for an already-resolved ResolvedEntity (a caller's own
+// Resolve result, exposed via ResolvedEntity.Tokens — the raw
+// compact-serialized Entity Statement tokens that composed the chain,
+// OpenID Federation 1.0 §4's own ES[0..i] sequence, excluding every
+// Intermediate's own self-signed Entity Configuration fetched purely
+// for routing) rather than
 // performing a resolution of its own — the resolution work is identical
 // to what Resolve already does for any other caller. Response itself
 // checks the resolved Trust Anchor is one of the request's own (possibly

@@ -296,7 +296,8 @@ resolves the subject, and `ResolveIssuer.Response` signs the answer. To
 use someone's resolve endpoint, call `Resolver.ResolveViaEndpoint` with
 `ExpectedIssuer` naming the resolver you trust, typically the Trust
 Anchor (§17.3): a response issued by anyone else is refused before any
-fetch.
+fetch. The response's `trust_chain` must end at the `TrustAnchor` you
+asked for, or it is refused; the result's `TrustAnchor` names it.
 
 ## Key rollover: historical keys
 

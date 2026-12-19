@@ -56,7 +56,9 @@ func selfAnchoredResolveEndpointRecording(t *testing.T, subject string, metadata
 		Signer: key, Algorithm: fapi.ES256, KeyID: "resolver-key",
 		Issuer: entityID, Subject: subject,
 		Now: time.Now(), Lifetime: time.Hour,
-		Metadata: metadata, TrustChain: []string{"placeholder-chain-entry"},
+		// A self-anchored chain ends with the Trust Anchor's own Entity
+		// Configuration, which is all ResolveViaEndpoint reads of it.
+		Metadata: metadata, TrustChain: []string{ecToken},
 	})
 	if err != nil {
 		t.Fatalf("intfed.CreateResolveResponse: %v", err)
@@ -101,6 +103,9 @@ func TestResolveViaEndpoint(t *testing.T) {
 	}
 	if _, ok := claims.Metadata["openid_provider"]; !ok {
 		t.Errorf("Metadata missing openid_provider: %v", claims.Metadata)
+	}
+	if claims.TrustAnchor != entityID {
+		t.Errorf("TrustAnchor = %q, want %q", claims.TrustAnchor, entityID)
 	}
 }
 
@@ -234,7 +239,7 @@ func TestResolveViaEndpointRejectsSignatureMismatch(t *testing.T) {
 		Issuer: entityID, Subject: "https://op.example.org",
 		Now: time.Now(), Lifetime: time.Hour,
 		Metadata:   map[string]json.RawMessage{"openid_provider": json.RawMessage(`{}`)},
-		TrustChain: []string{"placeholder-chain-entry"},
+		TrustChain: []string{ecToken},
 	})
 	if err != nil {
 		t.Fatalf("intfed.CreateResolveResponse: %v", err)

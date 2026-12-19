@@ -526,6 +526,13 @@ func (b *bank) decide(w http.ResponseWriter, r *http.Request) {
 	}
 	c, signedIn := customerByName(r.PostForm.Get("username"))
 	method := r.PostForm.Get("method")
+	// A demo shortcut, not a way to authenticate anyone: "remembered"
+	// stands in for a session the bank would keep from an earlier sign-in
+	// in its app. The demo keeps none, so it signs in whichever username
+	// was typed, with no PIN, as an app sign-in three hours old
+	// (authorizeAs). Fernway's max_age refuses it; Brightline asks for
+	// none, so it accepts it. A real bank would only resume its own
+	// session for the customer it authenticated.
 	signedIn = signedIn && (method == "remembered" || hmac.Equal([]byte(c.pin), []byte(r.PostForm.Get("pin"))))
 	// A customer who cancels before signing in isn't sent back to the
 	// app: the bank redirects only once it knows who it's talking to

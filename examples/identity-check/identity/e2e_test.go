@@ -216,6 +216,25 @@ func TestVerifyWithBrightline(t *testing.T) {
 	}
 }
 
+// TestBrightlineAcceptsTheEarlierSignIn pins down the demo's shortcut:
+// "Use my earlier sign-in" signs in the username typed, with no PIN, in
+// place of a session the bank would keep. Fernway's max_age refuses it
+// (TestWeakOrOldSignInIsRefused); Brightline asks for no max_age or acr,
+// so its check completes.
+func TestBrightlineAcceptsTheEarlierSignIn(t *testing.T) {
+	d := start(t)
+	consent, at := d.post("brightline.localhost", "/start", url.Values{"scenario": {"normal"}})
+	if !strings.Contains(at, "bank.localhost") {
+		t.Fatalf("the check landed on %s, want Alder Bank; page:\n%s", at, consent)
+	}
+	page, _ := d.post("bank.localhost", "/authorize", url.Values{
+		"decision": {"approve"}, "username": {"sam"}, "method": {"remembered"},
+		"claim": {"given_name", "family_name", "birthdate", "address", "email"},
+	})
+	mustContain(t, "Brightline's check", page, `pill ok">verified`,
+		"Rivera", "1991-04-12", "14 Quay Street", "sam.rivera@example.com", "acr urn:alder-bank:acr:app")
+}
+
 // subOn is the pairwise sub a verified check page shows.
 var subOn = regexp.MustCompile(`knows you here as <code>(ppid:[^<]+)</code>`)
 

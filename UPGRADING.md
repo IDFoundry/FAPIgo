@@ -307,6 +307,7 @@ federation.AutomaticRegistrationConfig{
 	UserInfoEncryptionContentEncryptionAlgorithms: srvCfg.Algorithms.UserInfoEncryptionContentEncryption,
 }
 ```
+
 ### CheckClientRegistration, PAR and CIBA check a client's encryption algorithms (server)
 
 **Affects:**
@@ -507,6 +508,7 @@ federation.AutomaticRegistrationConfig{
 	// ...
 	ClientAssertionAlgorithms: srvCfg.Algorithms.ClientAssertion,
 }
+```
 
 ### `IssueAccessToken` and `IssueRefreshToken` check and issue for the client as it authenticated (server)
 

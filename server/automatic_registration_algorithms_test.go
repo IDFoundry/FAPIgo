@@ -2,14 +2,22 @@ package server_test
 
 import (
 	"context"
+	"crypto"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/mldsa"
+	"crypto/rand"
+	"encoding/json"
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
 	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/federation"
 	"go.idfoundry.dev/fapigo/internal/clientassertion"
+	"go.idfoundry.dev/fapigo/internal/jose"
 	"go.idfoundry.dev/fapigo/server"
 	"go.idfoundry.dev/fapigo/storage"
 )
@@ -160,4 +168,110 @@ func TestNewPassesAutomaticRegistrationSigningSets(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestAutomaticRegistrationRefusesAssertionAlgorithmNotOffered: New
+// passes the server's Algorithms.ClientAssertion to automatic
+// registration, so a federated Relying Party declaring a
+// token_endpoint_auth_signing_alg outside it (ES512 or ML-DSA-87 here,
+// which the server can't offer without ExtensionAlgorithms) fails to
+// register: its pushed authorization request is answered
+// invalid_client, OnResolutionFailure names the parameter, and the
+// failure is remembered, so a retry is refused without another report.
+// It used to be registered, with OnRegistered reporting success, and
+// then have every assertion it signed refused. One declaring ES256
+// registers and is served.
+func TestAutomaticRegistrationRefusesAssertionAlgorithmNotOffered(t *testing.T) {
+	for _, alg := range []fapi.SignatureAlgorithm{fapi.ES512, fapi.MLDSA87, fapi.ES256} {
+		t.Run(alg.String(), func(t *testing.T) {
+			signer, jwks := assertionKey(t, alg)
+			f := setupAutomaticRegistrationFixture(t, testRedirectURI, map[string]any{
+				"token_endpoint_auth_signing_alg": alg.String(),
+				"jwks":                            jwks,
+			})
+			var registered []federation.RegisteredAlgorithms
+			var failures []error
+			srv := newAutomaticRegistrationTestServer(t, f, func(cfg *server.Config, _ *server.Dependencies) {
+				cfg.Algorithms.ClientAssertion = server.AlgorithmSet{fapi.ES256}
+				cfg.AutomaticRegistration.OnRegistered = func(_ context.Context, algs federation.RegisteredAlgorithms) {
+					registered = append(registered, algs)
+				}
+				cfg.AutomaticRegistration.OnResolutionFailure = func(_ context.Context, _ fapi.ClientID, err error) {
+					failures = append(failures, err)
+				}
+			})
+			push := func() error {
+				t.Helper()
+				assertion, err := clientassertion.CreateAssertion(clientassertion.AssertionRequest{
+					Signer: signer, Algorithm: alg, KeyID: "rp-oidc",
+					ClientID: f.rpID, Audience: testIssuer,
+					Now: f.now, Lifetime: 30 * time.Second,
+				})
+				if err != nil {
+					t.Fatalf("CreateAssertion(%v): %v", alg, err)
+				}
+				_, err = srv.PushAuthorizationRequest(context.Background(), server.PushAuthorizationRequest{
+					HTTP: server.FormRequest{Parameters: plainFormParameters(t, assertion, nil)},
+				})
+				return err
+			}
+
+			err := push()
+			if alg == fapi.ES256 {
+				if err != nil {
+					t.Fatalf("PushAuthorizationRequest: %v (resolution failures: %v)", err, failures)
+				}
+				if len(registered) != 1 || !slices.Equal(registered[0].ClientAssertion.Registered, []fapi.SignatureAlgorithm{fapi.ES256}) {
+					t.Errorf("OnRegistered = %+v, want one registration with ES256 client assertions", registered)
+				}
+				return
+			}
+			if code := serverErrorCode(t, err); code != server.ErrorInvalidClient {
+				t.Fatalf("PushAuthorizationRequest = %q, want invalid_client", code)
+			}
+			if len(registered) != 0 {
+				t.Errorf("OnRegistered called for a refused registration: %+v", registered)
+			}
+			want := `token_endpoint_auth_signing_alg "` + alg.String() + `" is not one this OP accepts`
+			if len(failures) != 1 || !strings.Contains(failures[0].Error(), want) {
+				t.Fatalf("OnResolutionFailure = %v, want one error containing %q", failures, want)
+			}
+			if code := serverErrorCode(t, push()); code != server.ErrorInvalidClient {
+				t.Fatalf("retried PushAuthorizationRequest = %q, want invalid_client", code)
+			}
+			if len(failures) != 1 {
+				t.Errorf("OnResolutionFailure called %d times, want once: the failure is remembered for FailureCacheAge", len(failures))
+			}
+		})
+	}
+}
+
+// assertionKey returns a new key for alg, and a JWK Set publishing it
+// for alg as "rp-oidc", the fixture Relying Party's assertion key ID.
+func assertionKey(t *testing.T, alg fapi.SignatureAlgorithm) (crypto.Signer, json.RawMessage) {
+	t.Helper()
+	var signer crypto.Signer
+	var err error
+	switch alg {
+	case fapi.ES256:
+		signer, err = ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	case fapi.ES512:
+		signer, err = ecdsa.GenerateKey(elliptic.P521(), rand.Reader)
+	case fapi.MLDSA87:
+		signer, err = mldsa.GenerateKey(mldsa.MLDSA87())
+	default:
+		t.Fatalf("assertionKey: no key for %v", alg)
+	}
+	if err != nil {
+		t.Fatalf("generate %v key: %v", alg, err)
+	}
+	jwk, err := jose.NewJWK(signer.Public(), alg)
+	if err != nil {
+		t.Fatalf("jose.NewJWK(%v): %v", alg, err)
+	}
+	set, err := json.Marshal(map[string]any{"keys": []any{jwk.WithKeyID("rp-oidc")}})
+	if err != nil {
+		t.Fatalf("marshal JWK Set: %v", err)
+	}
+	return signer, set
 }

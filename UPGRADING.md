@@ -458,6 +458,57 @@ maximum still counts the whole token, padding included.
 random bytes are 22 characters in unpadded base64url, or 22 and `==` in
 padded base64.
 
+### Automatic registration refuses a client assertion algorithm the server doesn't accept (federation, server)
+
+**Affects:**
+
+- A server with automatic registration whose federated Relying Parties
+  name a `token_endpoint_auth_signing_alg` its
+  `Algorithms.ClientAssertion` leaves out (ES512 or ML-DSA-87 on a
+  server without `ExtensionAlgorithms`, say), or list none of that set
+  in `token_endpoint_auth_signing_alg_values_supported`.
+- Code that builds a `federation.AutomaticClientRepository` itself with
+  `AutomaticRegistrationConfig.ClientAssertionAlgorithms` set: the same
+  applies against that set. Left empty, it still leaves the algorithms
+  a Relying Party names unchecked.
+
+**Why:** automatic registration held each Relying Party's request
+object, ID token, JARM and UserInfo algorithms to the server's set for
+that purpose, but not its client assertion algorithms. Such a Relying
+Party was registered with the algorithm it named, and `OnRegistered`
+reported it, but every request it then authenticated was refused with
+`invalid_client` ("client assertion algorithm is not permitted"), the
+reason reaching neither `OnResolutionFailure` nor the audit event. A
+list was registered whole, algorithms the server refuses included.
+
+**What fails:** the Relying Party's registration. The request is
+answered `invalid_client`, `OnResolutionFailure` receives an error
+naming the parameter, such as `token_endpoint_auth_signing_alg "ES512"
+is not one this OP accepts client assertions signed with`, and the
+failure is remembered for `FailureCacheAge`. The Relying Party isn't
+given another algorithm from its list instead: it signs with the one
+it named. No such Relying Party could authenticate before: it now
+fails at registration rather than at every request. One listing its
+algorithms in `token_endpoint_auth_signing_alg_values_supported` alone
+is registered with those of them the server accepts, and authenticates
+as before;
+`OnRegistered` now reports only those. One listing `private_key_jwt`
+only in `token_endpoint_auth_methods_supported`, beside another method
+it can use, is now registered for that method alone.
+
+**What to change:** nothing, to refuse these Relying Parties at
+registration. To serve one, have it name an algorithm in your
+`Algorithms.ClientAssertion`, or add its algorithm there (ES512 and
+the ML-DSA algorithms need `ExtensionAlgorithms`). An embedder building
+the repository itself passes the server's set, as `New` does:
+
+```go
+federation.AutomaticRegistrationConfig{
+	// ...
+	ClientAssertionAlgorithms: srvCfg.Algorithms.ClientAssertion,
+}
+```
+
 ## v0.93.0
 
 ### Automatic registration chooses each Relying Party's signing algorithms from its metadata (federation, server)

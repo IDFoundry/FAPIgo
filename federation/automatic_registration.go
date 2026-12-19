@@ -193,20 +193,31 @@ type AutomaticRegistrationConfig struct {
 	// certificate chains (see server.AutomaticRegistrationConfig).
 	AllowedClientAuthMethods []storage.ClientAuthMethod
 
-	// ClientAssertionAlgorithms is what an automatically registered
-	// client using private_key_jwt may sign its assertions with when its
-	// metadata names no token_endpoint_auth_signing_alg (or
-	// token_endpoint_auth_signing_alg_values_supported) — OpenID Connect
-	// Dynamic Client Registration 1.0: "The default, if omitted, is that
-	// any algorithm supported by the OP and the RP MAY be used". Typically
-	// the server's own allowed client assertion algorithms (server.New
-	// sets it so). Empty means an RP must name its algorithm to register
-	// for private_key_jwt. A superior's metadata policy restricting
+	// ClientAssertionAlgorithms is the algorithms the server accepts an
+	// automatically registered client's private_key_jwt client
+	// assertions signed with (server.New sets it from
+	// Config.Algorithms.ClientAssertion). A client naming a
+	// token_endpoint_auth_signing_alg is registered with that one, which
+	// must be among them: the Relying Party signs with it (OpenID Connect
+	// Dynamic Client Registration 1.0 §2), so one outside them fails to
+	// register, rather than being replaced, or registered only to have
+	// every assertion it signs refused. Naming no
+	// token_endpoint_auth_signing_alg, it is registered with those of
+	// them its token_endpoint_auth_signing_alg_values_supported lists,
+	// and fails to register when that lists none of them (RP Metadata
+	// Choices 1.0 §4). Naming neither, it is registered with all of them
+	// — Dynamic Client Registration 1.0: "The default, if omitted, is
+	// that any algorithm supported by the OP and the RP MAY be used".
+	// Empty means an RP must name its algorithm to register for
+	// private_key_jwt, and registration doesn't check what it names
+	// against the server's.
+	//
+	// A superior's metadata policy restricting
 	// token_endpoint_auth_signing_alg (one_of or value) restricts these
-	// defaults too, as it does token_endpoint_auth_signing_alg_values_supported.
+	// too, as it does token_endpoint_auth_signing_alg_values_supported.
 	// So does EntityRequirements.ClientAssertion, which also bounds a
-	// declared token_endpoint_auth_signing_alg: the Relying Party signs
-	// with that one, so one outside the requirement fails to register.
+	// declared token_endpoint_auth_signing_alg: one outside the
+	// requirement fails to register too.
 	ClientAssertionAlgorithms []fapi.SignatureAlgorithm
 
 	// RequestObjectAlgorithms is the algorithms the server accepts an
@@ -1920,8 +1931,10 @@ func (a *AutomaticClientRepository) applyClientAuthMethods(cfg *storage.Register
 }
 
 // assertionChoice is what bounds the algorithms an RP using
-// private_key_jwt is registered with: the OP's defaults for an RP naming
-// none (AutomaticRegistrationConfig.ClientAssertionAlgorithms), what the
+// private_key_jwt is registered with: the algorithms the OP accepts
+// client assertions signed with, which are also its defaults for an RP
+// naming none (AutomaticRegistrationConfig.ClientAssertionAlgorithms;
+// empty when unknown, leaving a named algorithm unchecked), what the
 // metadata policy allows token_endpoint_auth_signing_alg to be
 // (permitted), and EntityRequirements.ClientAssertion (required, empty
 // when unbounded).
@@ -1931,34 +1944,45 @@ type assertionChoice struct {
 	required  []fapi.SignatureAlgorithm
 }
 
-// allows reports whether c's requirements and metadata policy allow alg.
+// offers reports whether the OP accepts client assertions signed with
+// alg: whether c.defaults holds it, when it is set.
+func (c assertionChoice) offers(alg fapi.SignatureAlgorithm) bool {
+	return len(c.defaults) == 0 || slices.Contains(c.defaults, alg)
+}
+
+// allows reports whether the OP accepts alg and c's requirements and
+// metadata policy allow it.
 func (c assertionChoice) allows(alg fapi.SignatureAlgorithm) bool {
-	return (len(c.required) == 0 || slices.Contains(c.required, alg)) && c.permitted.allows(alg.String())
+	return c.offers(alg) && (len(c.required) == 0 || slices.Contains(c.required, alg)) && c.permitted.allows(alg.String())
 }
 
 // assertionAlgorithms is what an RP using private_key_jwt may sign its
 // assertions with: its token_endpoint_auth_signing_alg if declared (which
-// Dynamic Client Registration makes the only one), else its
-// token_endpoint_auth_signing_alg_values_supported (skipping algorithms
-// this package doesn't implement), else c.defaults — "any algorithm
-// supported by the OP and the RP".
+// Dynamic Client Registration makes the only one), else those of its
+// token_endpoint_auth_signing_alg_values_supported the OP accepts
+// (skipping algorithms this package doesn't implement), else c.defaults
+// — "any algorithm supported by the OP and the RP".
 //
-// c.permitted, when set, is what the metadata policy allows
+// c.defaults, the OP's own algorithms when set, bounds all three
+// sources: an RP declaring an algorithm the OP doesn't accept, or
+// listing none it does, is refused here (RP Metadata Choices 1.0 §4:
+// use a choice that is supported, or reject the registration when none
+// is), rather than registered only to have every assertion it signs
+// refused. c.permitted, when set, is what the metadata policy allows
 // token_endpoint_auth_signing_alg to be. The policy already holds a
 // declared token_endpoint_auth_signing_alg to it, but not the other two
 // sources, so algorithms outside it are left out of those, and an RP left
-// with none is refused (RP Metadata Choices 1.0 §4: use a choice that is
-// supported, or reject the registration when none is). A superior's
-// one_of on token_endpoint_auth_signing_alg then means the algorithms
-// the RP registers, however it declares them. c.required, the entity's
-// requirements, bounds all three sources: the RP signs with a declared
-// token_endpoint_auth_signing_alg, so one outside them is refused rather
-// than replaced.
+// with none is refused. A superior's one_of on
+// token_endpoint_auth_signing_alg then means the algorithms the RP
+// registers, however it declares them. c.required, the entity's
+// requirements, bounds all three sources. The RP signs with a declared
+// token_endpoint_auth_signing_alg, so one outside the OP's algorithms or
+// the requirements is refused rather than replaced.
 func assertionAlgorithms(m relyingPartyMetadata, c assertionChoice) ([]fapi.SignatureAlgorithm, error) {
 	single := m.TokenEndpointAuthSigningAlg
 	list := m.TokenEndpointAuthSigningAlgValuesSupported
 	if single != "" {
-		return declaredAssertionAlgorithm(single, list, c.required)
+		return declaredAssertionAlgorithm(single, list, c)
 	}
 	if list != nil {
 		return supportedAssertionAlgorithms(list, c)
@@ -1978,8 +2002,9 @@ func assertionAlgorithms(m relyingPartyMetadata, c assertionChoice) ([]fapi.Sign
 // declaredAssertionAlgorithm is assertionAlgorithms' answer when the RP
 // declared token_endpoint_auth_signing_alg: that one algorithm, which
 // must be among list, its declared supported algorithms, when it
-// declared any, and among required, when that is set.
-func declaredAssertionAlgorithm(single string, list []string, required []fapi.SignatureAlgorithm) ([]fapi.SignatureAlgorithm, error) {
+// declared any, one the OP accepts (c.offers), and among c.required,
+// when that is set.
+func declaredAssertionAlgorithm(single string, list []string, c assertionChoice) ([]fapi.SignatureAlgorithm, error) {
 	if list != nil && !slices.Contains(list, single) {
 		return nil, fmt.Errorf("token_endpoint_auth_signing_alg %q is not among token_endpoint_auth_signing_alg_values_supported", single)
 	}
@@ -1987,16 +2012,20 @@ func declaredAssertionAlgorithm(single string, list []string, required []fapi.Si
 	if err != nil {
 		return nil, fmt.Errorf("token_endpoint_auth_signing_alg: %w", err)
 	}
-	if len(required) > 0 && !slices.Contains(required, alg) {
+	if !c.offers(alg) {
+		return nil, fmt.Errorf("token_endpoint_auth_signing_alg %q is not one this OP accepts client assertions signed with", single)
+	}
+	if len(c.required) > 0 && !slices.Contains(c.required, alg) {
 		return nil, fmt.Errorf("token_endpoint_auth_signing_alg %q is not among the algorithms the entity's requirements permit", single)
 	}
 	return []fapi.SignatureAlgorithm{alg}, nil
 }
 
 // supportedAssertionAlgorithms is list's algorithms this package
-// implements and c allows, once each, in list's order. An empty list
-// (which a superior's subset_of can leave) declares no algorithm, so it
-// is refused like one with none usable, never read as absent.
+// implements and c allows (the OP's among them), once each, in list's
+// order. An empty list (which a superior's subset_of can leave) declares
+// no algorithm, so it is refused like one with none usable, never read
+// as absent.
 func supportedAssertionAlgorithms(list []string, c assertionChoice) ([]fapi.SignatureAlgorithm, error) {
 	var algs []fapi.SignatureAlgorithm
 	for _, name := range list {
@@ -2005,7 +2034,7 @@ func supportedAssertionAlgorithms(list []string, c assertionChoice) ([]fapi.Sign
 		}
 	}
 	if len(algs) == 0 {
-		return nil, fmt.Errorf("none of token_endpoint_auth_signing_alg_values_supported %q is supported and permitted by the entity's requirements and the metadata policy", list)
+		return nil, fmt.Errorf("none of token_endpoint_auth_signing_alg_values_supported %q is one this OP accepts client assertions signed with, permitted by the entity's requirements and the metadata policy", list)
 	}
 	return algs, nil
 }

@@ -103,6 +103,60 @@ func TestRegistrationChoosesSigningAlgorithms(t *testing.T) {
 	}
 }
 
+// TestRegistrationHoldsClientAssertionsToTheOPsAlgorithms: the
+// algorithms an RP is registered to sign its client assertions with are
+// held to the OP's ClientAssertionAlgorithms, as every other purpose's
+// are to the OP's set for it. A declared token_endpoint_auth_signing_alg
+// outside them fails the registration, naming the parameter, rather than
+// registering a client whose every assertion the server then refuses;
+// it isn't replaced by another algorithm from the RP's list either,
+// since the RP signs with the one it declared. A list is narrowed to the
+// OP's algorithms, and one naming none of them fails the registration.
+// An OP with no ClientAssertionAlgorithms leaves what the RP names
+// unchecked.
+func TestRegistrationHoldsClientAssertionsToTheOPsAlgorithms(t *testing.T) {
+	es, ps := fapi.ES256, fapi.PS256
+	noDefaults := offersES256AndPS256
+	noDefaults.ClientAssertionAlgorithms = nil
+	for _, tc := range []struct {
+		name    string
+		cfg     AutomaticRegistrationConfig
+		members string
+		want    []fapi.SignatureAlgorithm
+		wantErr string
+	}{
+		{"declared, offered", offersES256AndPS256, `"token_endpoint_auth_signing_alg":"PS256",`, []fapi.SignatureAlgorithm{ps}, ""},
+		{"declared ES512, not offered", offersES256AndPS256, `"token_endpoint_auth_signing_alg":"ES512",`, nil, `token_endpoint_auth_signing_alg "ES512" is not one this OP accepts`},
+		{"declared ML-DSA-87, not offered", offersES256AndPS256, `"token_endpoint_auth_signing_alg":"ML-DSA-87",`, nil, `token_endpoint_auth_signing_alg "ML-DSA-87" is not one this OP accepts`},
+		{"declared, not offered, offered alternative listed", offersES256AndPS256, `"token_endpoint_auth_signing_alg":"ES512","token_endpoint_auth_signing_alg_values_supported":["ES512","ES256"],`, nil, `token_endpoint_auth_signing_alg "ES512" is not one this OP accepts`},
+		{"list narrowed to the OP's", offersES256AndPS256, `"token_endpoint_auth_signing_alg_values_supported":["ES512","ES256"],`, []fapi.SignatureAlgorithm{es}, ""},
+		{"list narrowed, in its order", offersES256AndPS256, `"token_endpoint_auth_signing_alg_values_supported":["ML-DSA-87","PS256","ES384","ES256"],`, []fapi.SignatureAlgorithm{ps, es}, ""},
+		{"list naming none of the OP's", offersES256AndPS256, `"token_endpoint_auth_signing_alg_values_supported":["ES512","ML-DSA-87"],`, nil, "token_endpoint_auth_signing_alg_values_supported"},
+		{"nothing named", offersES256AndPS256, ``, []fapi.SignatureAlgorithm{es, ps}, ""},
+		{"no OP algorithms: declared", noDefaults, `"token_endpoint_auth_signing_alg":"ES512",`, []fapi.SignatureAlgorithm{fapi.ES512}, ""},
+		{"no OP algorithms: list", noDefaults, `"token_endpoint_auth_signing_alg_values_supported":["ES512","ES256"],`, []fapi.SignatureAlgorithm{fapi.ES512, es}, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			reg, err := registerWithMetadata(t, newTestAutomaticClientRepository(tc.cfg), tc.members, choiceLimits{})
+			if tc.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+					t.Fatalf("registration = %v, %v; want an error naming %s", reg.cfg.ClientAssertionAlgorithms, err, tc.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("registration: %v", err)
+			}
+			if !slices.Equal(reg.cfg.ClientAssertionAlgorithms, tc.want) {
+				t.Errorf("ClientAssertionAlgorithms = %v, want %v", reg.cfg.ClientAssertionAlgorithms, tc.want)
+			}
+			if !slices.Equal(reg.algorithms.ClientAssertion.Registered, tc.want) {
+				t.Errorf("OnRegistered's ClientAssertion.Registered = %v, want %v", reg.algorithms.ClientAssertion.Registered, tc.want)
+			}
+		})
+	}
+}
+
 // TestRegistrationLeavesUnofferedPurposesUnread: an OP with no
 // algorithms for a purpose (no ID tokens, no JARM, no request objects)
 // registers none and doesn't read the RP's parameters for it, so an RP

@@ -101,10 +101,18 @@ even when the Relying Party leaves the singular parameter out. Because
 the Relying Party never learns which request object algorithm it was
 given, one listing several should also name its preference in
 `request_object_signing_alg`. RP Metadata Choices §4 recommends the
-same. Client assertions work as they did before. A Relying Party may
-sign them with any algorithm in its
-`token_endpoint_auth_signing_alg_values_supported`, or with your
-`Algorithms.ClientAssertion` when it names none.
+same.
+
+Client assertions are bounded by your `Algorithms.ClientAssertion` the
+same way, but a Relying Party may sign them with several algorithms
+rather than one. If it names `token_endpoint_auth_signing_alg`, it
+signs with that algorithm alone, which must be in your set and
+permitted. If it isn't, the Relying Party fails to register: it's never
+given another. If it names only
+`token_endpoint_auth_signing_alg_values_supported`, it may sign with
+every algorithm in that list that your set has and that is permitted,
+and it fails to register when there's none. If it names neither, it
+may sign with every permitted algorithm in your set.
 
 `EntityRequirements` holds individual Relying Parties to the
 algorithms you choose, by Entity Identifier, across every

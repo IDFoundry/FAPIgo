@@ -98,17 +98,21 @@ type OpenIDRelyingPartyMetadata struct {
 
 	// TokenEndpointAuthSigningAlg is the JWS algorithm this RP signs its
 	// private_key_jwt client assertions with (e.g. fapi.ES256.String()).
-	// When set, it's the only one an OP accepts from this RP. Optional:
-	// Dynamic Client Registration's default is any algorithm the OP and
-	// RP both support (a FAPIgo OP uses its own allowed set).
+	// When set, it's the only one an OP accepts from this RP, and it must
+	// be one the OP supports: a FAPIgo OP refuses to register an RP
+	// naming one outside its own allowed set. Optional: Dynamic Client
+	// Registration's default is any algorithm the OP and RP both support
+	// (a FAPIgo OP uses its own allowed set).
 	TokenEndpointAuthSigningAlg string `json:"token_endpoint_auth_signing_alg,omitempty"`
 
 	// TokenEndpointAuthMethodsSupported and
 	// TokenEndpointAuthSigningAlgValuesSupported are OpenID Connect RP
 	// Metadata Choices 1.0's lists of every client authentication method
 	// and assertion signing algorithm this RP supports — an OP may then
-	// accept any of them. TokenEndpointAuthMethod and
-	// TokenEndpointAuthSigningAlg, when also set, must be among them.
+	// accept any of them it supports itself (a FAPIgo OP accepts those
+	// it allows, and refuses to register an RP listing none of them).
+	// TokenEndpointAuthMethod and TokenEndpointAuthSigningAlg, when also
+	// set, must be among them.
 	TokenEndpointAuthMethodsSupported          []string `json:"token_endpoint_auth_methods_supported,omitempty"`
 	TokenEndpointAuthSigningAlgValuesSupported []string `json:"token_endpoint_auth_signing_alg_values_supported,omitempty"`
 

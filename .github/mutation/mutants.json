@@ -9767,5 +9767,53 @@
     ],
     "run": "^TestFailClosedAuditKeepsAnUnrecordedRevocation$",
     "why": "a revocation whose audit event couldn't be recorded is recorded as made in its failure event"
+  },
+  {
+    "id": "client-attestation-challenge-answered-without-attestation",
+    "file": "client/client_auth_attestation.go",
+    "old": "return c.cfg.ClientAuthMethod == storage.ClientAuthMethodAttestation",
+    "new": "return c.cfg.ClientAuthMethod == storage.ClientAuthMethodAttestation || true",
+    "module": "root",
+    "packages": [
+      "./client"
+    ],
+    "run": "^(TestAttestationChallengeRetriedOnlyWithAttestation|TestPublicClientChallenges)$",
+    "why": "only a client authenticating with a Client Attestation answers an attestation challenge"
+  },
+  {
+    "id": "client-attestation-challenge-unanswered-with-attestation",
+    "file": "client/client_auth_attestation.go",
+    "old": "return c.cfg.ClientAuthMethod == storage.ClientAuthMethodAttestation",
+    "new": "return c.cfg.ClientAuthMethod == storage.ClientAuthMethodAttestation && false",
+    "module": "root",
+    "packages": [
+      "./client"
+    ],
+    "run": "^(TestAttestationChallengeRetriedOnlyWithAttestation|TestAttestationChallengeAtEveryEndpoint)$",
+    "why": "a client authenticating with a Client Attestation still answers an attestation challenge, with a DPoP proof and without"
+  },
+  {
+    "id": "client-attestation-challenge-retry-ungated-without-dpop",
+    "file": "client/client_auth_attestation.go",
+    "old": "if err != nil || !c.answersAttestationChallenges() || !isAttestationChallengeError(header, body) {",
+    "new": "if err != nil || !isAttestationChallengeError(header, body) {",
+    "module": "root",
+    "packages": [
+      "./client"
+    ],
+    "run": "^TestAttestationChallengeRetriedOnlyWithAttestation$",
+    "why": "a request without a DPoP proof is retried for an attestation challenge only by a client authenticating with a Client Attestation"
+  },
+  {
+    "id": "client-attestation-challenge-retry-ungated-with-dpop",
+    "file": "client/client_auth_attestation.go",
+    "old": "case kind == attestationChallenge && !attestationRetried && c.answersAttestationChallenges():",
+    "new": "case kind == attestationChallenge && !attestationRetried:",
+    "module": "root",
+    "packages": [
+      "./client"
+    ],
+    "run": "^(TestAttestationChallengeRetriedOnlyWithAttestation|TestPublicClientChallenges)$",
+    "why": "a DPoP-proofed request is retried for an attestation challenge only by a client authenticating with a Client Attestation"
   }
 ]

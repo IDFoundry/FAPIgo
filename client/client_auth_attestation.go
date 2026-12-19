@@ -159,6 +159,19 @@ func isAttestationChallengeError(header http.Header, body []byte) bool {
 	return err == nil && errResp.Code == "use_attestation_challenge"
 }
 
+// answersAttestationChallenges reports whether this client retries a
+// request the authorization server answers with an attestation
+// challenge (draft-12 §6.1): only when it authenticates with a Client
+// Attestation, since the Challenge goes in its PoP ("This mechanism
+// applies only to the Client Attestation PoP JWT"). Any other client
+// has nothing to put the Challenge in, so a retry would only resend the
+// same request; it gets the error instead. Both senders that retry for
+// an attestation challenge, postWithASChallenges and
+// postFormWithAttestationChallenge, ask this.
+func (c *Client) answersAttestationChallenges() bool {
+	return c.cfg.ClientAuthMethod == storage.ClientAuthMethodAttestation
+}
+
 // asChallenge is the challenge a failed response from the authorization
 // server makes, if any.
 type asChallenge int
@@ -224,7 +237,7 @@ func (c *Client) postWithASChallenges(ctx context.Context, form []byte, headers 
 		switch {
 		case kind == dpopNonceChallenge && !nonceRetried:
 			nonceRetried = true
-		case kind == attestationChallenge && !attestationRetried && c.cfg.ClientAuthMethod == storage.ClientAuthMethodAttestation:
+		case kind == attestationChallenge && !attestationRetried && c.answersAttestationChallenges():
 			attestationRetried = true
 		default:
 			return body, status, header, nil
@@ -239,11 +252,13 @@ func (c *Client) postWithASChallenges(ctx context.Context, form []byte, headers 
 
 // postFormWithAttestationChallenge posts form, and once more as rebuild
 // builds it if the response is an attestation challenge (draft-12 §6.1)
-// — for the senders that present no DPoP proof, and so have no nonce
-// challenge to retry for.
+// and this client authenticates with a Client Attestation, the only one
+// that can answer it (answersAttestationChallenges) — for the senders
+// that present no DPoP proof, and so have no nonce challenge to retry
+// for. Any other client gets the challenge as the response it is.
 func (c *Client) postFormWithAttestationChallenge(ctx context.Context, url string, form []byte, headers map[string]string, rebuild func() ([]byte, map[string]string, error)) ([]byte, int, http.Header, error) {
 	body, status, header, err := c.postForm(ctx, url, form, headers)
-	if err != nil || !isAttestationChallengeError(header, body) {
+	if err != nil || !c.answersAttestationChallenges() || !isAttestationChallengeError(header, body) {
 		return body, status, header, err
 	}
 	retryForm, retryHeaders, buildErr := rebuild()

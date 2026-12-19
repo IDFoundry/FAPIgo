@@ -415,7 +415,8 @@ func (c *Client) pushAuthorizationRequestPlain(ctx context.Context, params map[s
 
 // postPushedRequestWithoutProof builds and posts a pushed authorization
 // request that carries no DPoP proof, building and posting it once more
-// if the response is an attestation challenge (see
+// if the response is an attestation challenge and this client
+// authenticates with a Client Attestation (see
 // postFormWithAttestationChallenge).
 func (c *Client) postPushedRequestWithoutProof(ctx context.Context, params map[string]string, extensions extension.Values, authorizationDetails []json.RawMessage) ([]byte, *Error) {
 	formParams, headers, buildErr := c.buildPushedRequestForm(ctx, c.deps.Clock.Now(), params, extensions, authorizationDetails)

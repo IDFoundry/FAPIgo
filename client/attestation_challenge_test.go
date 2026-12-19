@@ -115,10 +115,13 @@ func (a *challengingAS) answerScripted(w http.ResponseWriter, success func(w htt
 	}
 }
 
-// popChallenge returns the challenge claim of the PoP compact, "" if it
-// has none.
+// popChallenge returns the challenge claim of the PoP compact, "" for
+// none or no PoP.
 func popChallenge(t *testing.T, compact string) string {
 	t.Helper()
+	if compact == "" {
+		return ""
+	}
 	parsed, err := jose.ParseCompact(compact)
 	if err != nil {
 		t.Fatalf("PoP: %v", err)
@@ -183,12 +186,65 @@ func writePARResponse(w http.ResponseWriter) {
 // adjusting its configuration.
 func newChallengedClient(t *testing.T, as *challengingAS, source client.AttestationSource, tweak func(*client.Config)) *client.Client {
 	t.Helper()
-	mux := http.NewServeMux()
-	tokenResponse := writeTokenResponse
 	cfg := validConfig(t)
 	if tweak != nil {
 		tweak(&cfg)
 	}
+	httpClient := serveChallengingAS(t, as, &cfg)
+	cfg.ClientAuthMethod = storage.ClientAuthMethodAttestation
+	cfg.Algorithms.ClientAuthentication = 0
+	cfg.Limits.ClientAssertionLifetime = 0
+	cfg.Algorithms.ClientAttestationPoP = fapi.ES256
+	cfg.Algorithms.BackchannelAuthenticationRequest = fapi.ES256
+	cfg.Limits.BackchannelAuthenticationRequestLifetime = time.Minute
+	deps := validDependencies(t)
+	deps.HTTP = httpClient
+	deps.Keys = newFakeKeyManager(t, keys.ClientAttestationPoPSigning, keys.DPoPProofSigning, keys.BackchannelAuthenticationRequestSigning)
+	deps.Attestation = source
+	c, err := client.New(cfg, deps)
+	if err != nil {
+		t.Fatalf("client.New: %v", err)
+	}
+	return c
+}
+
+// newChallengedClientAuthenticating is a client against as
+// authenticating with method: by attestation, as newChallengedClient
+// builds one, or with a client assertion or a TLS client certificate.
+// tweak, if non-nil, adjusts its configuration.
+func newChallengedClientAuthenticating(t *testing.T, as *challengingAS, method storage.ClientAuthMethod, tweak func(*client.Config)) *client.Client {
+	t.Helper()
+	if method == storage.ClientAuthMethodAttestation {
+		return newChallengedClient(t, as, fakeAttestationSource{attestation: testAttestationJWT}, tweak)
+	}
+	cfg := validConfig(t)
+	if tweak != nil {
+		tweak(&cfg)
+	}
+	httpClient := serveChallengingAS(t, as, &cfg)
+	cfg.ClientAuthMethod = method
+	if method != storage.ClientAuthMethodPrivateKeyJWT {
+		cfg.Algorithms.ClientAuthentication = 0
+		cfg.Limits.ClientAssertionLifetime = 0
+	}
+	cfg.Algorithms.BackchannelAuthenticationRequest = fapi.ES256
+	cfg.Limits.BackchannelAuthenticationRequestLifetime = time.Minute
+	deps := validDependencies(t)
+	deps.HTTP = httpClient
+	c, err := client.New(cfg, deps)
+	if err != nil {
+		t.Fatalf("client.New: %v", err)
+	}
+	return c
+}
+
+// serveChallengingAS serves as's token, PAR, revocation and backchannel
+// authentication endpoints, points cfg's at them, and returns the HTTP
+// client that reaches them. The token endpoint answers as cfg's sender
+// constraint, or as.pollPending or as.tokenResponse, asks.
+func serveChallengingAS(t *testing.T, as *challengingAS, cfg *client.Config) *http.Client {
+	t.Helper()
+	tokenResponse := writeTokenResponse
 	if cfg.SenderConstrain == storage.SenderConstrainMTLS {
 		tokenResponse = writeMTLSTokenResponse
 	}
@@ -198,19 +254,13 @@ func newChallengedClient(t *testing.T, as *challengingAS, source client.Attestat
 	if as.tokenResponse != nil {
 		tokenResponse = as.tokenResponse
 	}
+	mux := http.NewServeMux()
 	mux.HandleFunc("/token", as.handler(tokenResponse))
 	mux.HandleFunc("/par", as.handler(writePARResponse))
 	mux.HandleFunc("/revoke", as.handler(func(w http.ResponseWriter) { w.WriteHeader(http.StatusOK) }))
 	mux.HandleFunc("/backchannel-authenticate", as.handler(writeBackchannelResponse))
 	ts := httptest.NewServer(mux)
 	t.Cleanup(ts.Close)
-
-	cfg.ClientAuthMethod = storage.ClientAuthMethodAttestation
-	cfg.Algorithms.ClientAuthentication = 0
-	cfg.Limits.ClientAssertionLifetime = 0
-	cfg.Algorithms.ClientAttestationPoP = fapi.ES256
-	cfg.Algorithms.BackchannelAuthenticationRequest = fapi.ES256
-	cfg.Limits.BackchannelAuthenticationRequestLifetime = time.Minute
 	for path, target := range map[string]*fapi.URL{
 		"/token": &cfg.Endpoints.Token, "/par": &cfg.Endpoints.PushedAuthorizationRequest, "/revoke": &cfg.Endpoints.Revocation,
 		"/backchannel-authenticate": &cfg.Endpoints.BackchannelAuthentication,
@@ -221,15 +271,7 @@ func newChallengedClient(t *testing.T, as *challengingAS, source client.Attestat
 		}
 		*target = u
 	}
-	deps := validDependencies(t)
-	deps.HTTP = ts.Client()
-	deps.Keys = newFakeKeyManager(t, keys.ClientAttestationPoPSigning, keys.DPoPProofSigning, keys.BackchannelAuthenticationRequestSigning)
-	deps.Attestation = source
-	c, err := client.New(cfg, deps)
-	if err != nil {
-		t.Fatalf("client.New: %v", err)
-	}
-	return c
+	return ts.Client()
 }
 
 func requestToken(c *client.Client) error {
@@ -351,6 +393,101 @@ func beginBackchannel(c *client.Client) error {
 		Scope: []string{"openid", "accounts"}, LoginHint: "user@example.com",
 	})
 	return err
+}
+
+// TestAttestationChallengeRetriedOnlyWithAttestation: only a client
+// authenticating with a Client Attestation retries a request answered
+// use_attestation_challenge, since only its PoP can carry the Challenge
+// (draft-12 §6: "This mechanism applies only to the Client Attestation
+// PoP JWT"). A private_key_jwt or mTLS-authenticated client gets the
+// server's error after one request, signing no second client assertion
+// for a retry, whether the request carries a DPoP proof or not:
+// revocation, and the token, PAR and CIBA requests under mTLS sender
+// constraint or with dpop_jkt, as well as with a DPoP proof.
+func TestAttestationChallengeRetriedOnlyWithAttestation(t *testing.T) {
+	ctx := context.Background()
+	mtls := func(cfg *client.Config) { cfg.SenderConstrain = storage.SenderConstrainMTLS }
+	beginAuthorization := func(c *client.Client) error {
+		_, err := c.BeginAuthorization(ctx, client.BeginAuthorizationRequest{Scope: []string{"accounts"}})
+		return err
+	}
+	revoke := func(c *client.Client) error { return c.RevokeToken(ctx, refreshTokenSet("refresh-token")) }
+	preAuthorizedCode := func(c *client.Client) error {
+		_, err := c.ExchangePreAuthorizedCode(ctx, client.PreAuthorizedCodeRequest{PreAuthorizedCode: fapi.NewSecret("code")})
+		return err
+	}
+	poll := func(c *client.Client) error {
+		session, err := c.BeginBackchannelAuthentication(ctx, client.BeginBackchannelAuthenticationRequest{
+			Scope: []string{"openid", "accounts"}, LoginHint: "user@example.com",
+		})
+		if err != nil {
+			return fmt.Errorf("BeginBackchannelAuthentication: %w", err)
+		}
+		_, err = c.PollBackchannelAuthentication(ctx, session)
+		return err
+	}
+	for name, tc := range map[string]struct {
+		tweak  func(*client.Config)
+		before []string // what an earlier request the call makes takes
+		call   func(*client.Client) error
+	}{
+		"revocation":                      {call: revoke},
+		"revocation under mTLS":           {tweak: mtls, call: revoke},
+		"mTLS token request":              {tweak: mtls, call: requestToken},
+		"mTLS pre-authorized code":        {tweak: mtls, call: preAuthorizedCode},
+		"mTLS PAR":                        {tweak: mtls, call: beginAuthorization},
+		"PAR with dpop_jkt":               {tweak: func(cfg *client.Config) { cfg.PARDPoPBinding = client.PARDPoPBindingJKT }, call: beginAuthorization},
+		"mTLS CIBA request":               {tweak: mtls, call: beginBackchannel},
+		"mTLS CIBA poll":                  {tweak: mtls, before: []string{"ok"}, call: poll},
+		"token request with a DPoP proof": {call: requestToken},
+		"PAR with a DPoP proof":           {call: beginAuthorization},
+		"CIBA request with a DPoP proof":  {call: beginBackchannel},
+	} {
+		for _, method := range []storage.ClientAuthMethod{
+			storage.ClientAuthMethodAttestation, storage.ClientAuthMethodPrivateKeyJWT, storage.ClientAuthMethodSelfSignedTLSClientAuth,
+		} {
+			t.Run(fmt.Sprint(name, "/", method), func(t *testing.T) {
+				as := &challengingAS{t: t, script: append(append([]string{}, tc.before...), "challenge", "ok"), pollPending: len(tc.before) > 0}
+				assertions := 0
+				as.seen = func(r *http.Request) {
+					if err := r.ParseForm(); err != nil {
+						t.Errorf("parse form: %v", err)
+					}
+					if r.PostForm.Get("client_assertion") != "" {
+						assertions++
+					}
+				}
+				c := newChallengedClientAuthenticating(t, as, method, tc.tweak)
+				err := tc.call(c)
+				if method == storage.ClientAuthMethodAttestation {
+					if err != nil {
+						t.Fatalf("call: %v", err)
+					}
+					if want := len(tc.before) + 2; as.requests != want {
+						t.Fatalf("requests = %d, want %d: the challenge retried once", as.requests, want)
+					}
+					return
+				}
+				var clientErr *client.Error
+				if !errors.As(err, &clientErr) {
+					t.Fatalf("err = %v, want a *client.Error", err)
+				}
+				if resp, ok := clientErr.ServerResponse(); !ok || resp.Code != "use_attestation_challenge" {
+					t.Fatalf("err = %v, want the server's use_attestation_challenge", err)
+				}
+				if want := len(tc.before) + 1; as.requests != want {
+					t.Fatalf("requests = %d, want %d: no retry", as.requests, want)
+				}
+				wantAssertions := 0
+				if method == storage.ClientAuthMethodPrivateKeyJWT {
+					wantAssertions = as.requests
+				}
+				if assertions != wantAssertions {
+					t.Fatalf("client assertions sent = %d, want %d", assertions, wantAssertions)
+				}
+			})
+		}
+	}
 }
 
 // TestAttestationChallengeAtCIBAPoll: a CIBA poll is retried once for a

@@ -391,7 +391,8 @@ func (c *Client) tokenSetFromResponse(ctx context.Context, body []byte, nonce st
 // rejects a proof lacking it — or carrying a stale one — with
 // use_dpop_nonce and a DPoP-Nonce response header naming the value to
 // use; the client is expected to retry with a fresh proof carrying it,
-// not treat this as a terminal failure), and once if it challenges for
+// not treat this as a terminal failure), and, for a client
+// authenticating with a Client Attestation, once if it challenges for
 // an attestation Challenge, in either order (postWithASChallenges) —
 // factored out of ExchangeCode purely to keep that function's own
 // branching manageable. buildTokenForm is called again for each retry,
@@ -401,7 +402,8 @@ func (c *Client) tokenSetFromResponse(ctx context.Context, body []byte, nonce st
 // plain call relying entirely on Dependencies.HTTP's own configured
 // transport to present this client's certificate; mTLS has no
 // equivalent nonce-challenge concept, so it's retried only for an
-// attestation Challenge.
+// attestation Challenge, and only by a client authenticating with a
+// Client Attestation (postFormWithAttestationChallenge).
 func (c *Client) sendTokenRequest(ctx context.Context, dpopSigner crypto.Signer, tokenURL *url.URL, buildTokenForm func() ([]byte, map[string]string, error), form []byte, headers map[string]string) ([]byte, *Error) {
 	if c.cfg.SenderConstrain == storage.SenderConstrainMTLS {
 		body, status, header, err := c.postFormWithAttestationChallenge(ctx, tokenURL.String(), form, headers, buildTokenForm)

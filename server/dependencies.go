@@ -322,7 +322,10 @@ type Dependencies struct {
 	// Entity Identifier's statements choose before any is trusted (see
 	// federation.Resolver.Resolve), so every host this fetcher can reach,
 	// any in its fapihttp.Config.AllowedPrivateHosts included, can be
-	// sent a GET by an unauthenticated caller.
+	// sent a GET by an unauthenticated caller. Its
+	// fapihttp.Config.RequestTimeout bounds each of those fetches, and
+	// Config.AutomaticRegistration.MaxResolutionDuration all of one
+	// client_id's together.
 	FederationHTTP *fapihttp.Client
 
 	// ClientCertificateTrust decides how chain-of-trust for a client

@@ -195,6 +195,62 @@ every pairwise grant at its next use (`invalid_grant`); giving only the
 affected users new internal subjects changes only their `sub`s. Plan
 either as an identity migration.
 
+### A Trust Chain resolution stops after 30 seconds (federation, server)
+
+**Affects:** a server using automatic registration
+(`Config.AutomaticRegistration`), or code calling
+`federation.Resolver.Resolve` (directly, or through `VerifyTrustMark`,
+`CheckTrustMarkStatus`, `FetchHistoricalKeys` or `ResolveViaEndpoint`),
+whose Trust Chains legitimately take longer than 30 seconds to resolve:
+deep chains, or several authority hints, fetched over slow federation
+endpoints.
+
+**Why:** `Limits.MaxPathLength` and `Limits.MaxAuthorityHints` bound
+how many fetches a resolution makes, and `fapihttp.Config.RequestTimeout`
+how long each may take, but nothing bounded their sum. A federation
+answering each fetch just within `RequestTimeout` could keep one
+resolution going for (2 × `MaxPathLength` × `MaxAuthorityHints` + 1) ×
+`RequestTimeout`, over eight minutes at 5, 5 and 10 seconds. Under
+automatic registration it held one of the `MaxConcurrentResolutions`
+places all that time, whether or not any request still waited on it,
+so an unauthenticated caller naming slow Entity Identifiers could keep
+every place held, and every new Relying Party was answered
+`server_error` meanwhile.
+
+The new `federation.Limits.MaxResolutionDuration`
+(`server.AutomaticRegistrationConfig.MaxResolutionDuration`) bounds
+each resolution. Zero means `federation.DefaultMaxResolutionDuration`,
+30 seconds. Automatic registration holds a client's whole registration
+to it, its `jwks_uri` fetch included, and a `client_id` that isn't an
+Entity Identifier no longer takes a place at all.
+
+**What fails:** a resolution still running 30 seconds after it started
+returns an error wrapping `context.DeadlineExceeded` ("resolving ...
+took longer than the max resolution duration"). For automatic
+registration, the requests waiting on it get `invalid_client`, as for
+any other `client_id` that doesn't resolve, and the failure is reported
+to `OnResolutionFailure` and remembered for `FailureCacheAge`. The
+hook's `ctx` has then already ended: a hook doing I/O with it should
+detach it with `context.WithoutCancel`. `federation.NewResolver`, and so
+`server.New`, refuses a negative `MaxResolutionDuration`.
+
+**What to change:** nothing, unless such failures show up in
+`OnResolutionFailure`. Then raise the bound:
+
+```go
+// server.New
+cfg.AutomaticRegistration.MaxResolutionDuration = time.Minute
+
+// federation.NewResolver
+federation.Limits{
+	// ...
+	MaxResolutionDuration: time.Minute,
+}
+```
+
+A longer bound lets a slow federation hold each `MaxConcurrentResolutions`
+place for that much longer.
+
 ## v0.93.0
 
 ### Automatic registration chooses each Relying Party's signing algorithms from its metadata (federation, server)

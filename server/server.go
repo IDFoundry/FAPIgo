@@ -140,10 +140,11 @@ func withAutomaticRegistration(cfg Config, deps Dependencies) (Dependencies, err
 	resolver, err := federation.NewResolver(federation.Config{
 		TrustAnchors: cfg.AutomaticRegistration.TrustAnchors,
 		Limits: federation.Limits{
-			MaxPathLength:        cfg.AutomaticRegistration.MaxPathLength,
-			MaxAuthorityHints:    cfg.AutomaticRegistration.MaxAuthorityHints,
-			MaxStatementLifetime: cfg.AutomaticRegistration.MaxStatementLifetime,
-			MaxClockSkew:         cfg.AutomaticRegistration.MaxClockSkew,
+			MaxPathLength:         cfg.AutomaticRegistration.MaxPathLength,
+			MaxAuthorityHints:     cfg.AutomaticRegistration.MaxAuthorityHints,
+			MaxStatementLifetime:  cfg.AutomaticRegistration.MaxStatementLifetime,
+			MaxClockSkew:          cfg.AutomaticRegistration.MaxClockSkew,
+			MaxResolutionDuration: cfg.AutomaticRegistration.MaxResolutionDuration,
 		},
 		Algorithms:          cfg.AutomaticRegistration.FederationAlgorithms,
 		ExtensionAlgorithms: cfg.ExtensionAlgorithms,

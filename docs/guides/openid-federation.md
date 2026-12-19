@@ -57,8 +57,11 @@ Outbound fetches go through `Dependencies.FederationHTTP`, which `New`
 requires once trust anchors are set: build it with `fapihttp.New` over
 `fapihttp.NewClient`'s client, since the Entity Identifiers it fetches
 come from Relying Parties. Under `AssuranceProduction` `New` refuses one
-that isn't `HardenedForProduction`. Statically registered clients
-always take priority.
+that isn't `HardenedForProduction`. Its `fapihttp.Config.RequestTimeout`
+bounds each fetch, and `AutomaticRegistration.MaxResolutionDuration`
+(30 seconds by default) a client's whole resolution: see
+[What's checked for you](#whats-checked-for-you). Statically registered
+clients always take priority.
 
 An automatically registered Relying Party gets no registration
 response, so it can't be told which algorithms it was given. Its
@@ -315,10 +318,26 @@ each hop, and applies:
 - **Constraints**: each statement's `max_path_length`,
   `naming_constraints` and `allowed_entity_types`.
 - **Bounded fetching**: `Limits.MaxPathLength` and
-  `Limits.MaxAuthorityHints` cap one resolution at a fixed number of
-  outbound fetches, since automatic registration resolves a `client_id`
-  chosen by an unauthenticated caller. What isn't bounded is where they
-  go: a chain is fetched before it can be verified, so the
+  `Limits.MaxAuthorityHints` cap one resolution at
+  2 × `MaxPathLength` × `MaxAuthorityHints` + 1 outbound fetches, since
+  automatic registration resolves a `client_id` chosen by an
+  unauthenticated caller. The fetcher's `fapihttp.Config.RequestTimeout`
+  bounds each fetch, but they run one after another, so a federation
+  answering each just within it could stretch one resolution to that
+  many times `RequestTimeout`: over eight minutes at 5, 5 and 10
+  seconds. `Limits.MaxResolutionDuration`
+  (`AutomaticRegistration.MaxResolutionDuration`, 30 seconds by default)
+  bounds the whole, an automatic registration's `jwks_uri` fetch
+  included: past it the resolution stops with an error wrapping
+  `context.DeadlineExceeded`, and the requests waiting on a registration
+  get `invalid_client`, as for any `client_id` that doesn't resolve.
+  That is also the longest a resolution holds one of the
+  `MaxConcurrentResolutions` places every new `client_id` needs, whether
+  or not its requests still wait. Those places are a count, not a rate:
+  while slow federations hold every one, a new Relying Party gets
+  `server_error`, but each place frees within that bound. What isn't
+  bounded is where the fetches go: a chain is fetched before it can be
+  verified, so the
   `federation_fetch_endpoint` URLs of its not-yet-trusted superiors
   (host, port, path and query) are the caller's choice. The fetcher's
   address checks are what limit them; a host you list in

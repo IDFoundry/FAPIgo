@@ -211,6 +211,9 @@ func TestNewRejectsInvalidAutomaticRegistrationConfig(t *testing.T) {
 		"negative failure cache age": func(c *server.Config, d *server.Dependencies) {
 			c.AutomaticRegistration.FailureCacheAge = -time.Second
 		},
+		"negative max resolution duration": func(c *server.Config, d *server.Dependencies) {
+			c.AutomaticRegistration.MaxResolutionDuration = -time.Second
+		},
 		"zero max path length":     func(c *server.Config, d *server.Dependencies) { c.AutomaticRegistration.MaxPathLength = 0 },
 		"zero max authority hints": func(c *server.Config, d *server.Dependencies) { c.AutomaticRegistration.MaxAuthorityHints = 0 },
 		"nil federation http":      func(c *server.Config, d *server.Dependencies) { d.FederationHTTP = nil },

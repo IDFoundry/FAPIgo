@@ -9250,5 +9250,66 @@
     ],
     "run": "^(TestSignUserInfoResponseRefusesPrefixedInternalSubject|TestPrefixedInternalSubjectGrantIssuedBefore)$",
     "why": "with NewHMAC's or NewReversible's deriver, a signed UserInfo sub whose body isn't that deriver's length is refused, so a Prefix-colliding internal subject isn't signed to a pairwise client"
+  },
+  {
+    "id": "fed-resolve-max-resolution-duration",
+    "file": "federation/resolver.go",
+    "old": "ctx, cancel := r.withResolutionDeadline(ctx)",
+    "new": "ctx, cancel := context.WithCancel(ctx)",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^TestResolveStopsAtMaxResolutionDuration$",
+    "why": "Resolve stops at Limits.MaxResolutionDuration, however many fetches a federation answers just within RequestTimeout"
+  },
+  {
+    "id": "fed-registration-max-resolution-duration",
+    "file": "federation/automatic_registration.go",
+    "old": "resolveCtx, cancel := a.resolver.withResolutionDeadline(context.WithoutCancel(ctx))",
+    "new": "resolveCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^TestAutomaticRegistrationEndsAtMaxResolutionDuration$",
+    "why": "an automatic registration frees its MaxConcurrentResolutions place at Limits.MaxResolutionDuration, jwks_uri fetch included, though its caller never hangs up"
+  },
+  {
+    "id": "fed-max-resolution-duration-not-negative",
+    "file": "federation/resolver.go",
+    "old": "if cfg.Limits.MaxResolutionDuration < 0 {",
+    "new": "if cfg.Limits.MaxResolutionDuration < 0 && false {",
+    "module": "root",
+    "packages": [
+      "./federation",
+      "./server"
+    ],
+    "run": "^(TestNewResolverRejectsInvalidConfig|TestNewRejectsInvalidAutomaticRegistrationConfig)$",
+    "why": "NewResolver, and so server.New, refuses a negative MaxResolutionDuration"
+  },
+  {
+    "id": "fed-resolution-deadline-failure-remembered",
+    "file": "federation/automatic_registration.go",
+    "old": "if errors.Is(ctx.Err(), context.Canceled) {",
+    "new": "if ctx.Err() != nil {",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^TestAutomaticRegistrationEndsAtMaxResolutionDuration$",
+    "why": "a registration stopped at MaxResolutionDuration is remembered and reported, so repeated requests don't each start another"
+  },
+  {
+    "id": "fed-non-entity-id-takes-no-place",
+    "file": "federation/automatic_registration.go",
+    "old": "if err := ValidEntityID(string(id)); err != nil {",
+    "new": "if err := ValidEntityID(string(id)); err != nil && false {",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^(TestAutomaticRegistrationRefusesNonEntityIDWithoutAPlace|TestAutomaticClientRepositoryDoesNotReportNonFederationFailures)$",
+    "why": "a client_id that isn't an Entity Identifier is refused before it takes a MaxConcurrentResolutions place"
   }
 ]

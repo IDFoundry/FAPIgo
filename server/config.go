@@ -879,6 +879,14 @@ type AutomaticRegistrationConfig struct {
 	MaxStatementLifetime time.Duration
 	MaxClockSkew         time.Duration
 
+	// MaxResolutionDuration is federation.Limits.MaxResolutionDuration:
+	// how long one client_id's resolution and registration may take in
+	// all. Past it the requests waiting on it are answered
+	// invalid_client, as for any client_id that doesn't resolve, and its
+	// place under MaxConcurrentResolutions frees. Zero means
+	// federation.DefaultMaxResolutionDuration; negative is invalid.
+	MaxResolutionDuration time.Duration
+
 	// FederationAlgorithms is federation.Config.Algorithms for the Trust
 	// Chains this server resolves: the algorithms an Entity Statement, a
 	// Trust Mark or another signed federation JWT may use. Empty (the
@@ -902,8 +910,9 @@ type AutomaticRegistrationConfig struct {
 	// for distinct client_ids run at once; past it a request needing a new
 	// one is answered with 500 server_error — see
 	// federation.AutomaticRegistrationConfig.MaxConcurrentResolutions.
-	// Zero means federation.DefaultMaxConcurrentResolutions; negative is
-	// invalid.
+	// It is a count: each resolution holds its place until it ends, at
+	// the latest after MaxResolutionDuration. Zero means
+	// federation.DefaultMaxConcurrentResolutions; negative is invalid.
 	MaxConcurrentResolutions int
 
 	// AllowsClientCredentialsGrant permits automatically-registered

@@ -27,7 +27,8 @@ const interactionSlotReplayNamespace storage.ReplayNamespace = "server:authoriza
 // it's set, whether clientID can begin an interaction for the pushed
 // request referenceKey (a parReferenceKey) names, before
 // claimInteractionSlot writes anything (see its doc comment). A
-// request_uri that is unknown, already used, expired or presented with
+// request_uri that is unknown (as is one a server of another issuer
+// sharing the store issued), already used, expired or presented with
 // another client_id is refused with the invalid_request_uri the store
 // would refuse it with, and leaves nothing behind. The answer is
 // advisory: a request_uri it finds usable still has to claim a slot,
@@ -61,7 +62,10 @@ func (s *Server) refuseUnusableRequestURI(ctx context.Context, clientID fapi.Cli
 // every instance and its UseOnce is atomic, so the bound holds across a
 // fleet without changing storage.TransactionStore. A slot is kept as
 // long as the pushed request can be redeemed: PushedRequestLifetime
-// from now, plus twice MaxClockSkew as for every replay record.
+// from now, plus twice MaxClockSkew as for every replay record. Keyed
+// by referenceKey, which covers this server's issuer, a request_uri
+// presented to a server of another issuer sharing the replay store
+// claims none of the slots its own server counts.
 //
 // A slot is claimed before anyone has authenticated. Every other replay
 // record this server writes follows an authentication, the clientless

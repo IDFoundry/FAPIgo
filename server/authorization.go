@@ -141,7 +141,7 @@ func (s *Server) BeginAuthorization(ctx context.Context, req BeginAuthorizationR
 
 	now := s.deps.Clock.Now()
 	handleExpiresAt := now.Add(s.cfg.Limits.InteractionLifetime)
-	referenceKey := parReferenceKey(req.ClientID, reference)
+	referenceKey := parReferenceKey(s.cfg.Issuer.String(), req.ClientID, reference)
 	if unusable := s.refuseUnusableRequestURI(ctx, req.ClientID, referenceKey, now); unusable != nil {
 		return s.beginFail(ctx, "", unusable), nil
 	}
@@ -154,13 +154,14 @@ func (s *Server) BeginAuthorization(ctx context.Context, req BeginAuthorizationR
 	if slotErr := s.claimInteractionSlot(ctx, referenceKey, now); slotErr != nil {
 		return s.beginFail(ctx, "", slotErr), nil
 	}
-	// Keyed by the client_id presented with it (parReferenceKey), a
-	// request_uri presented with another is unknown to the store, and
-	// one the store finds expired at now is refused there: neither
-	// mints an interaction record.
+	// Keyed by this server's issuer and the client_id presented with it
+	// (parReferenceKey), a request_uri presented with another client_id,
+	// or pushed to a server of another issuer sharing the store, is
+	// unknown to the store, and one the store finds expired at now is
+	// refused there: none mints an interaction record.
 	pushed, err := s.deps.Transactions.BeginAuthorization(ctx, storage.BeginAuthorizationTransaction{
 		Reference:       referenceKey,
-		Handle:          interactionHandleKey(handle),
+		Handle:          interactionHandleKey(s.cfg.Issuer.String(), handle),
 		HandleExpiresAt: handleExpiresAt,
 		Now:             now,
 	})

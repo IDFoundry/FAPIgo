@@ -700,6 +700,75 @@ other's values, which is how instances share them, so a different
 issuer, client registration or tenant still needs its own keys, or at
 least its own name.
 
+### Pushed requests and interactions are stored under digests covering the issuer (server, storage)
+
+**Affects:** every server, once, at deploy: an authorization in
+progress across the upgrade fails. No code changes.
+
+**Why:** the digests a pushed authorization request and an interaction
+are stored under (`NewPARRecord.Reference`, which
+`BeginAuthorizationTransaction.Reference` and
+`LookupPushedRequestTransaction.Reference` name, and
+`BeginAuthorizationTransaction.Handle`, which
+`CompleteAuthorizationTransaction.Handle` and
+`LookupAuthorizationTransaction.Handle` name) didn't include the
+server's issuer, as those of codes, refresh tokens and `auth_req_id`s
+didn't before v0.85.0. Two servers of different issuers sharing one
+`TransactionStore` and `ReplayStore` found each other's records, and
+changed them before refusing them as another issuer's:
+
+- one server's `request_uri` presented to the other's
+  `BeginAuthorization` claimed one of the `request_uri`'s eight
+  interaction slots and stored a copy of the pushed request under a
+  handle nobody held, so after eight such requests the server that
+  issued it refused its own end user with `invalid_request_uri`
+  ("request_uri has begun too many interactions");
+- one server's interaction handle presented to the other's
+  `CompleteAuthorization` spent the interaction and its `request_uri`,
+  so the server that began it could no longer complete it, complete
+  another interaction begun for the same `request_uri`, or begin a new
+  one.
+
+Each digest now also covers the issuer, length-prefixed, behind a new
+domain-separation prefix: a `request_uri` or interaction handle
+presented to a server of another issuer is unknown to the store, and
+nothing is claimed, stored or spent.
+
+**What fails:** a pushed request or interaction stored before the
+upgrade is under a digest the upgraded server no longer computes, so
+each authorization in progress at deploy fails once:
+
+- A `request_uri` pushed before the upgrade (live for
+  `Limits.PushedRequestLifetime`) is unknown: `BeginAuthorization`
+  answers a `LocalErrorResponse` with `invalid_request_uri`
+  ("request_uri is invalid, expired, or already used"), as for one
+  never pushed. The end user sees your local error page instead of the
+  login page, and nothing is sent back to the client.
+- An interaction begun before the upgrade (live for
+  `Limits.InteractionLifetime`) is unknown: `CompleteAuthorization`
+  answers an `AuthorizationLocalError` with `invalid_request`
+  ("interaction handle is invalid, expired, or already used"), and
+  `LookupInteraction` refuses it with the same error. The end user
+  signing in sees your local error page instead of being redirected to
+  the client.
+- In either case the end user starts again from the client, which
+  pushes a new request. During a rolling deploy this lasts until every
+  instance is upgraded: upgraded instances and the others don't find
+  each other's pushed requests or interactions.
+- Rows a `TransactionStore` holds for the old digests, and their
+  interaction slots in the `ReplayStore`, are no longer reachable
+  through the server and expire as usual. Codes already issued, refresh
+  tokens and CIBA requests are unaffected.
+
+**What to change:** nothing in code, and no store migration: `memstore`,
+`sqlstore` and any custom `TransactionStore`, `PushedRequestLookup` or
+`InteractionLookup` key records by whatever digest the server hands
+them. To fail as few authorizations as possible, deploy when few are in
+progress. Servers of different issuers sharing one store need nothing
+more; each now sees only its own pushed requests and interactions,
+though keeping each issuer's records apart, as the `storage` package
+documentation advises, is still the better setup.
+
 ## v0.93.0
 
 ### Automatic registration chooses each Relying Party's signing algorithms from its metadata (federation, server)

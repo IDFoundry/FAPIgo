@@ -104,8 +104,11 @@ type CompleteAuthorizationRequest struct {
 // Redirect with 303 See Other after a form POST, never 307 (see
 // AuthorizationRedirect.Destination).
 func (s *Server) CompleteAuthorization(ctx context.Context, req CompleteAuthorizationRequest) (AuthorizationResult, error) {
+	// Keyed by this server's issuer (interactionHandleKey), a handle a
+	// server of another issuer sharing the store began is unknown to the
+	// store, so neither it nor its request_uri is spent here.
 	completed, err := s.deps.Transactions.CompleteAuthorization(ctx, storage.CompleteAuthorizationTransaction{
-		Handle: interactionHandleKey(req.Handle.String()),
+		Handle: interactionHandleKey(s.cfg.Issuer.String(), req.Handle.String()),
 	})
 	if err != nil {
 		return s.completeLocalFail(ctx, "", storeFailure(ctx, err, "failed to complete the interaction", newError(ErrorInvalidRequest, 400, "interaction handle is invalid, expired, or already used", err))), nil

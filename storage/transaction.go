@@ -12,10 +12,11 @@ import (
 // request.
 type NewPARRecord struct {
 	// Reference is the lookup key: a digest the server derives from the
-	// request_uri's reference component and ClientID (base64url, at most
-	// 64 bytes), never the request_uri or its reference themselves, so
-	// a read of the store yields no live request_uri. Opaque to the
-	// store.
+	// request_uri's reference component, ClientID and its own issuer
+	// (base64url, at most 64 bytes), never the request_uri or its
+	// reference themselves, so a read of the store yields no live
+	// request_uri, and a server of another issuer sharing the store
+	// finds no record. Opaque to the store.
 	Reference string
 
 	ClientID fapi.ClientID
@@ -41,15 +42,17 @@ type PushedAuthorizationRequest struct {
 // TransactionStore.BeginAuthorization.
 type BeginAuthorizationTransaction struct {
 	// Reference is the key NewPARRecord.Reference was stored under, as
-	// the server derives it from the request_uri presented and the
-	// client_id presented with it: one presented with another
-	// client_id is simply unknown.
+	// the server derives it from the request_uri presented, the
+	// client_id presented with it and its own issuer: one presented
+	// with another client_id, or to a server of another issuer, is
+	// simply unknown.
 	Reference string
 
 	// Handle is the key of the newly generated interaction to associate
 	// with this pushed authorization request's data, for retrieval when
 	// the interaction later completes: a digest of the interaction
-	// handle (base64url, at most 64 bytes), never the handle itself.
+	// handle and the server's issuer (base64url, at most 64 bytes),
+	// never the handle itself.
 	Handle string
 
 	// HandleExpiresAt bounds how long Handle remains valid.
@@ -74,7 +77,8 @@ type CompletedInteraction struct {
 type CompleteAuthorizationTransaction struct {
 	// Handle is the key BeginAuthorizationTransaction.Handle was minted
 	// under, as the server derives it from the interaction handle
-	// presented.
+	// presented and its own issuer: one presented to a server of another
+	// issuer is simply unknown.
 	Handle string
 }
 
@@ -129,7 +133,8 @@ type TransactionStore interface {
 type LookupAuthorizationTransaction struct {
 	// Handle is the key BeginAuthorizationTransaction.Handle was minted
 	// under, as the server derives it from the interaction handle
-	// presented.
+	// presented and its own issuer: one presented to a server of another
+	// issuer is simply unknown.
 	Handle string
 
 	// Now is the server's current time (server.Dependencies.Clock): an
@@ -179,8 +184,9 @@ type InteractionLookup interface {
 type LookupPushedRequestTransaction struct {
 	// Reference is the key NewPARRecord.Reference was stored under, as
 	// the server derives it for BeginAuthorizationTransaction.Reference:
-	// from the request_uri presented and the client_id presented with
-	// it, so one presented with another client_id is simply unknown.
+	// from the request_uri presented, the client_id presented with it
+	// and its own issuer, so one presented with another client_id, or
+	// to a server of another issuer, is simply unknown.
 	Reference string
 
 	// Now is the server's current time (server.Dependencies.Clock): a

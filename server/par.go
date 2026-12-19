@@ -334,7 +334,7 @@ func (s *Server) PushAuthorizationRequest(ctx context.Context, req PushAuthoriza
 		return s.parFail(ctx, client.ID(), newError(ErrorServerError, 500, "failed to encode pushed authorization request", err))
 	}
 	if err := s.deps.Transactions.CreatePAR(ctx, storage.NewPARRecord{
-		Reference: parReferenceKey(client.ID(), reference),
+		Reference: parReferenceKey(s.cfg.Issuer.String(), client.ID(), reference),
 		ClientID:  client.ID(),
 		Request:   request,
 		ExpiresAt: expiresAt,

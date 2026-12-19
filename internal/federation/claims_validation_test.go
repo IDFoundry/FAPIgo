@@ -57,6 +57,16 @@ func TestParseRefusesStatementsSection32Rejects(t *testing.T) {
 		"member names differing only in case":          {ec, `"metadata":{"openid_relying_party":{"x_ext":1,"X_EXT":2}}`, true},
 		"nesting at MaxNestingDepth":                   {ec, `"metadata":{"openid_relying_party":{"x":` + nestedArrays(strictjson.MaxNestingDepth-2) + `}}`, true},
 		"nesting just under MaxNestingDepth":           {ec, `"metadata":{"openid_relying_party":{"x":` + nestedArrays(strictjson.MaxNestingDepth-3) + `}}`, false},
+		// A null list is refused where reading it as empty, or as
+		// absent, would loosen what the statement restricts; a null
+		// excluded list loosens nothing.
+		"§3.1.2 trust_mark_issuers type null":       {ec, `"trust_mark_issuers":{"https://tm.example.org/t":null}`, true},
+		"§3.1.2 trust_mark_issuers type empty":      {ec, `"trust_mark_issuers":{"https://tm.example.org/t":[]}`, false},
+		"§6.2.3 allowed_entity_types null":          {ss, `"constraints":{"allowed_entity_types":null}`, true},
+		"§6.2.3 allowed_entity_types empty":         {ss, `"constraints":{"allowed_entity_types":[]}`, false},
+		"§6.2.2 naming_constraints permitted null":  {ss, `"constraints":{"naming_constraints":{"permitted":null}}`, true},
+		"§6.2.2 naming_constraints permitted empty": {ss, `"constraints":{"naming_constraints":{"permitted":[]}}`, false},
+		"§6.2.2 naming_constraints excluded null":   {ss, `"constraints":{"naming_constraints":{"excluded":null}}`, false},
 	} {
 		payload := fmt.Sprintf(`{"iss":"https://a.example.org","sub":%q,"iat":%d,"exp":%d,"jwks":%s,%s}`, tc.sub, time.Now().Unix(), time.Now().Unix()+60, string(testJWKS(t, key)), tc.extra)
 		_, err := Parse(signTestStatement(t, key, `{"alg":"ES256","typ":"entity-statement+jwt","kid":"test-kid"}`, payload))

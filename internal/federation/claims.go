@@ -126,7 +126,8 @@ type Claims struct {
 	// TrustMarkIssuers is an Entity Configuration's own
 	// "trust_mark_issuers" claim (OpenID Federation 1.0 §3.1.2), keyed by
 	// trust_mark_type, each value the Entity Identifiers accredited to
-	// issue Trust Marks of that type — an empty list meaning anyone may.
+	// issue Trust Marks of that type — an empty list meaning anyone may
+	// (never a nil one: Parse refuses a type whose value is null).
 	// Only meaningful for a Trust Anchor; nil when the claim is absent.
 	TrustMarkIssuers map[string][]string
 }
@@ -255,10 +256,8 @@ func parseClaims(payload []byte) (Claims, error) {
 	if err := parseTrustMarkOwners(raw, &c); err != nil {
 		return Claims{}, err
 	}
-	if issuersRaw, ok := raw["trust_mark_issuers"]; ok {
-		if err := json.Unmarshal(issuersRaw, &c.TrustMarkIssuers); err != nil {
-			return Claims{}, fmt.Errorf("%w: trust_mark_issuers: %v", ErrMalformedClaims, err)
-		}
+	if err := parseTrustMarkIssuers(raw, &c); err != nil {
+		return Claims{}, err
 	}
 
 	return c, nil
@@ -397,19 +396,45 @@ func parseTrustMarkOwners(raw map[string]json.RawMessage, c *Claims) error {
 	return nil
 }
 
+// parseTrustMarkIssuers parses raw's "trust_mark_issuers" claim into c,
+// if present. Each type's value is an array, an empty one meaning anyone
+// may issue the type (OpenID Federation 1.0 §3.1.2), so a type whose
+// value is null is refused: encoding/json decodes it to a nil list,
+// which would read as empty, accrediting every issuer of a type the
+// Trust Anchor named without naming any.
+func parseTrustMarkIssuers(raw map[string]json.RawMessage, c *Claims) error {
+	issuersRaw, ok := raw["trust_mark_issuers"]
+	if !ok {
+		return nil
+	}
+	if err := json.Unmarshal(issuersRaw, &c.TrustMarkIssuers); err != nil {
+		return fmt.Errorf("%w: trust_mark_issuers: %v", ErrMalformedClaims, err)
+	}
+	for trustMarkType, issuers := range c.TrustMarkIssuers {
+		if issuers == nil { // null: [] decodes to an empty list that isn't nil
+			return fmt.Errorf("%w: trust_mark_issuers[%q] is null, not an array", ErrMalformedClaims, trustMarkType)
+		}
+	}
+	return nil
+}
+
 func parseConstraints(payload json.RawMessage) (Constraints, error) {
 	var raw struct {
 		MaxPathLength     *int `json:"max_path_length"`
 		NamingConstraints *struct {
-			Permitted []string `json:"permitted"`
-			Excluded  []string `json:"excluded"`
+			Permitted json.RawMessage `json:"permitted"`
+			Excluded  []string        `json:"excluded"`
 		} `json:"naming_constraints"`
-		AllowedEntityTypes []string `json:"allowed_entity_types"`
+		AllowedEntityTypes json.RawMessage `json:"allowed_entity_types"`
 	}
 	if err := json.Unmarshal(payload, &raw); err != nil {
 		return Constraints{}, err
 	}
-	c := Constraints{AllowedEntityTypes: raw.AllowedEntityTypes}
+	allowed, err := parseRestrictingList(raw.AllowedEntityTypes, "allowed_entity_types")
+	if err != nil {
+		return Constraints{}, err
+	}
+	c := Constraints{AllowedEntityTypes: allowed}
 	if raw.MaxPathLength != nil {
 		if *raw.MaxPathLength < 0 {
 			return Constraints{}, fmt.Errorf("max_path_length must not be negative")
@@ -418,9 +443,35 @@ func parseConstraints(payload json.RawMessage) (Constraints, error) {
 		c.HasMaxPathLength = true
 	}
 	if raw.NamingConstraints != nil {
-		c.NamingConstraints = &NamingConstraints{Permitted: raw.NamingConstraints.Permitted, Excluded: raw.NamingConstraints.Excluded}
+		permitted, err := parseRestrictingList(raw.NamingConstraints.Permitted, "naming_constraints.permitted")
+		if err != nil {
+			return Constraints{}, err
+		}
+		c.NamingConstraints = &NamingConstraints{Permitted: permitted, Excluded: raw.NamingConstraints.Excluded}
 	}
 	return c, nil
+}
+
+// parseRestrictingList parses one of the constraints lists that restrict
+// even when empty: allowed_entity_types (an empty one allows only
+// federation_entity) and naming_constraints' permitted (an empty one
+// permits no name). Absent (raw nil), the list restricts nothing and is
+// returned nil. A null in its place is refused: encoding/json would read
+// it as absent, lifting a restriction the superior may have meant as an
+// empty list. A null excluded list needs no such care: read as absent,
+// it excludes nothing, as an empty one does.
+func parseRestrictingList(raw json.RawMessage, name string) ([]string, error) {
+	if raw == nil {
+		return nil, nil
+	}
+	var list []string
+	if err := json.Unmarshal(raw, &list); err != nil {
+		return nil, fmt.Errorf("%s: %v", name, err)
+	}
+	if list == nil {
+		return nil, fmt.Errorf("%s is null, not an array", name)
+	}
+	return list, nil
 }
 
 func popRequiredString(m map[string]json.RawMessage, key string) (string, error) {

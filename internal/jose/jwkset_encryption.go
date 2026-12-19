@@ -1,11 +1,8 @@
 package jose
 
 import (
-	"bytes"
 	"crypto"
 	"crypto/ecdsa"
-	"encoding/json"
-	"fmt"
 
 	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/internal/strictjson"
@@ -30,22 +27,20 @@ type ParsedEncryptionJWK struct {
 // keys ECDHESA256KW. An entry with "use":"sig", a "key_ops" (RFC 7517
 // §4.3) listing operations but none of "encrypt", "wrapKey",
 // "deriveKey" or "deriveBits", a signature "alg", no "alg" and no
-// "use", or key material that doesn't fit its algorithm is
-// skipped, as ParseJWKSet skips entries it can't use: one unusable entry
-// doesn't invalidate the rest of the set. As with ParseJWKSet, the keys
-// are treated as caller-supplied (a client's own), so an RSA entry over
-// 4096 bits is skipped too.
+// "use", key material that doesn't fit its algorithm, or a repeated
+// member name (RFC 7517 §4) is skipped, as ParseJWKSet skips entries it
+// can't use: one unusable entry doesn't invalidate the rest of the set.
+// A set repeating a member name outside its entries is refused, as
+// ParseJWKSet refuses it. As with ParseJWKSet, the keys are treated as
+// caller-supplied (a client's own), so an RSA entry over 4096 bits is
+// skipped too.
 func ParseEncryptionJWKSet(body []byte) ([]ParsedEncryptionJWK, error) {
-	dec := json.NewDecoder(bytes.NewReader(body))
-	var set rawJWKSet
-	if err := strictjson.CheckFieldCase(body, &set); err != nil {
-		return nil, fmt.Errorf("malformed jwks: %w", err)
-	}
-	if err := dec.Decode(&set); err != nil {
-		return nil, fmt.Errorf("malformed jwks: %w", err)
+	entries, err := decodeJWKSet(body)
+	if err != nil {
+		return nil, err
 	}
 	var out []ParsedEncryptionJWK
-	for _, raw := range set.Keys {
+	for _, raw := range entries {
 		key, ok := parseEncryptionEntry(raw)
 		if ok {
 			out = append(out, key)
@@ -58,7 +53,7 @@ func ParseEncryptionJWKSet(body []byte) ([]ParsedEncryptionJWK, error) {
 // reporting false for one that isn't a usable encryption key.
 func parseEncryptionEntry(data []byte) (ParsedEncryptionJWK, bool) {
 	var raw rawJWK
-	if strictjson.CheckFieldCase(data, &raw) != nil || json.Unmarshal(data, &raw) != nil {
+	if strictjson.UnmarshalNoRepeats(data, &raw) != nil {
 		return ParsedEncryptionJWK{}, false
 	}
 	var ops keyOpsMember

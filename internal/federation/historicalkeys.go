@@ -210,8 +210,9 @@ func (r HistoricalKeysResponse) Verify(pub crypto.PublicKey, policy HistoricalKe
 // merge the copies of a repeated "revoked" into one struct, taking
 // revoked_at from one and reason from another. parseHistoricalKeysClaims
 // refuses a repeated member whose copies differ, anywhere in the claims
-// set, before any of them is decoded, so a merge or a last copy is only
-// ever of identical copies, and reads as each of them does.
+// set, before any of them is decoded, and parseHistoricalKeyEntry's
+// jose.ParseJWKSet skips an entry repeating a member at all, identical
+// copies included, so neither a merge nor a last copy is ever read.
 type rawHistoricalKey struct {
 	IAT     *numericdate.Value `json:"iat"`
 	EXP     *numericdate.Value `json:"exp"`

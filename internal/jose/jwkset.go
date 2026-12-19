@@ -67,11 +67,13 @@ type jwkSetAlgHint struct {
 
 // ParseJWKSet parses a JWK Set (RFC 7517 §5)'s signature verification
 // keys into this module's closed algorithm set, skipping any entry whose
-// algorithm isn't supported, whose shape doesn't parse, that is marked
-// "use":"enc", or whose "key_ops" (RFC 7517 §4.3) lists operations but
-// not "verify" — one malformed or unsupported entry does not invalidate
-// an otherwise usable key set. An entry with no "key_ops", or an empty
-// one, isn't restricted by it.
+// algorithm isn't supported, whose shape doesn't parse, that repeats a
+// member name (RFC 7517 §4), that is marked "use":"enc", or whose
+// "key_ops" (RFC 7517 §4.3) lists operations but not "verify" — one
+// malformed or unsupported entry does not invalidate an otherwise usable
+// key set. An entry with no "key_ops", or an empty one, isn't restricted
+// by it. A set that repeats a member name outside its entries ("keys"
+// twice, say) is refused (see decodeJWKSet).
 //
 // Its keys are treated as ones a caller supplied, like ParseJWK's: an
 // RSA entry over 4096 bits (maxCallerRSAModulusBits) is skipped. Use
@@ -83,10 +85,10 @@ func ParseJWKSet(body []byte) ([]ParsedJWK, error) {
 }
 
 // SkippedJWK is a JWK Set entry ParseJWKSet skipped, and why: its "kid"
-// (empty when it has none or it didn't decode) and the reason, the
-// error ParseJWK gave or a description of what made it unusable. An
-// entry marked "use":"enc" isn't one: it is a key for another purpose,
-// not an unusable one.
+// (empty when it has none, it didn't decode or the entry repeats a
+// member name) and the reason, the error ParseJWK gave or a description
+// of what made it unusable. An entry marked "use":"enc" isn't one: it
+// is a key for another purpose, not an unusable one.
 type SkippedJWK struct {
 	KeyID  string
 	Reason error
@@ -173,20 +175,16 @@ func ParseTrustedJWKSet(body []byte) ([]ParsedJWK, error) {
 }
 
 func parseJWKSet(body []byte, maxRSABits int) ([]ParsedJWK, []SkippedJWK, error) {
-	dec := json.NewDecoder(bytes.NewReader(body))
-	var set rawJWKSet
-	if err := strictjson.CheckFieldCase(body, &set); err != nil {
-		return nil, nil, fmt.Errorf("malformed jwks: %w", err)
-	}
-	if err := dec.Decode(&set); err != nil {
-		return nil, nil, fmt.Errorf("malformed jwks: %w", err)
+	entries, err := decodeJWKSet(body)
+	if err != nil {
+		return nil, nil, err
 	}
 
 	var (
 		out     []ParsedJWK
 		skipped []SkippedJWK
 	)
-	for _, raw := range set.Keys {
+	for _, raw := range entries {
 		key, skip, ok := parseJWKSetEntry(raw, maxRSABits)
 		switch {
 		case ok:
@@ -198,17 +196,77 @@ func parseJWKSet(body []byte, maxRSABits int) ([]ParsedJWK, []SkippedJWK, error)
 	return out, skipped, nil
 }
 
+// decodeJWKSet decodes body, a JWK Set, into its "keys" entries, each
+// left raw for its own parse (parseJWKSetEntry, parseEncryptionEntry).
+// It refuses body if it repeats a member name anywhere outside its
+// entries (checkJWKSetMembers), spells "keys" in another case, has
+// anything after its JSON value, or doesn't decode. Each entry's own
+// members are checked when it is parsed, and an entry repeating one is
+// skipped, as an entry that doesn't parse is: RFC 7517 §4 has a parser
+// reject such a JWK, and §5 such a JWK Set.
+func decodeJWKSet(body []byte) ([]json.RawMessage, error) {
+	var set rawJWKSet
+	if err := checkJWKSetMembers(body); err != nil {
+		return nil, fmt.Errorf("malformed jwks: %w", err)
+	}
+	if err := strictjson.CheckFieldCase(body, &set); err != nil {
+		return nil, fmt.Errorf("malformed jwks: %w", err)
+	}
+	if err := json.NewDecoder(bytes.NewReader(body)).Decode(&set); err != nil {
+		return nil, fmt.Errorf("malformed jwks: %w", err)
+	}
+	return set.Keys, nil
+}
+
+// checkJWKSetMembers is strictjson.CheckDuplicateMembers for body, a JWK
+// Set, except inside the entries of its "keys": it refuses the set if
+// its object repeats a member name, "keys" included, exactly or as a
+// case variant, or if a member other than "keys" repeats one at any
+// depth. It runs CheckDuplicateMembers on the set's shell, body's
+// object with its members as they came but "keys" emptied. JSON that
+// isn't an object, or doesn't parse, is left for the decode that
+// follows to refuse.
+func checkJWKSetMembers(body []byte) error {
+	dec := json.NewDecoder(bytes.NewReader(body))
+	if tok, err := dec.Token(); err != nil || tok != json.Delim('{') {
+		return nil
+	}
+	shell := []byte{'{'}
+	for dec.More() {
+		tok, err := dec.Token()
+		if err != nil {
+			return nil
+		}
+		var value json.RawMessage
+		if err := dec.Decode(&value); err != nil {
+			return nil
+		}
+		if tok == "keys" {
+			value = json.RawMessage(`[]`)
+		}
+		name, _ := json.Marshal(tok) // a member name, a string: it marshals
+		if len(shell) > 1 {
+			shell = append(shell, ',')
+		}
+		shell = append(append(append(shell, name...), ':'), value...)
+	}
+	return strictjson.CheckDuplicateMembers(append(shell, '}'))
+}
+
 // parseJWKSetEntry parses one JWK Set entry as a verification key. When
 // it can't be used, ok is false and skip says why, except for an entry
 // marked "use":"enc", which is skipped with no reason: it is a key for
 // another purpose (RFC 7517 §4.2; see ParseEncryptionJWKSet). An entry
 // whose "key_ops" (RFC 7517 §4.3) doesn't list "verify" is skipped with
-// its reason (see checkKeyOps).
+// its reason (see checkKeyOps). An entry repeating a member name is
+// skipped with no kid, before any member is read: which copy of "use",
+// "key_ops" or "kid" to believe is exactly what it leaves open.
 func parseJWKSetEntry(raw json.RawMessage, maxRSABits int) (key ParsedJWK, skip SkippedJWK, ok bool) {
 	// Strictly, like ParseJWK: rawJWK doesn't model "x5c", so a case
-	// variant ("X5C") would otherwise reach Certificates.
+	// variant ("X5C") would otherwise reach Certificates. parseJWK
+	// checks for a repeated member again, as it does for every JWK.
 	var hint jwkSetAlgHint
-	if err := strictjson.Unmarshal(raw, &hint); err != nil {
+	if err := strictjson.UnmarshalNoRepeats(raw, &hint); err != nil {
 		return ParsedJWK{}, SkippedJWK{Reason: err}, false
 	}
 	if hint.Use == string(jwkUseEncryption) {

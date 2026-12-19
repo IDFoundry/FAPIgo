@@ -22,9 +22,11 @@ type ClientKeyMaterial struct {
 	// ResolveEncryptionKeys. An entry this module can't use — an
 	// unsupported algorithm or key type, malformed key material (an EC
 	// coordinate that isn't its curve's full size among it: see JWK
-	// encoding in the package doc), or an RSA key over 4096 bits — is
+	// encoding in the package doc), a repeated member name (see
+	// Repeated members there), or an RSA key over 4096 bits — is
 	// skipped, as it is in a JWK Set the server fetches; a JWKS with no
-	// usable entry at all is refused.
+	// usable entry at all, or repeating a member outside its entries, is
+	// refused.
 	JWKS []byte
 
 	// VerificationKeys are signature verification keys given directly.

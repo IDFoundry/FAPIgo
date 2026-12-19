@@ -380,7 +380,10 @@ Where FAPIgo departs from a specification on purpose:
   them for anything else, such as DPoP proofs, access tokens and
   federation statements.
 - A client attestation's `iat` is optional, for compatibility with draft
-  07 of OAuth 2.0 Attestation-Based Client Authentication.
+  07 of OAuth 2.0 Attestation-Based Client Authentication, though draft
+  12 requires it. Without it, the attestation's freshness is bounded by
+  its `exp`, which may be no further ahead than
+  `Limits.MaxClientAttestationLifetime` plus `MaxClockSkew`.
 - A `claims` request parameter member spelled in another case than its
   defined name (`ID_TOKEN`, `Essential`) is refused rather than ignored.
 - RFC 7009 revocation of a token issued to another client is answered

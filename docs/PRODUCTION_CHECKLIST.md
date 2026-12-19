@@ -96,6 +96,22 @@ are things no constructor can check.
   change name an endpoint URL as `aud`: an endpoint URL is what
   audience injection exploits.
   [CIBA](guides/ciba.md#authorization-server-three-calls-around-your-users-decision)
+- [ ] **Client attestation, if wallets authenticate with it**
+  (`Config.AttestationBasedClientAuthentication`, for HAIP and
+  OpenID4VCI wallets: it isn't a FAPI 2.0 method).
+  `Dependencies.AttesterTrust`: `X5CAttesterChain` with its
+  `IssuerBinding` and `Revocation`, or `RegisteredAttesterKeys`.
+  `Dependencies.ClientAttestationStatus`: a checker of your attesters'
+  status lists, or `NoClientAttestationStatusCheck{}` if they publish
+  none. And the two limits `RecommendedLimits()` leaves zero:
+  `MaxClientAttestationPoPAge` (at most 5 minutes) and
+  `MaxClientAttestationLifetime`. An attestation's freshness rests on
+  its `exp`, which `MaxClientAttestationLifetime` (plus `MaxClockSkew`)
+  bounds: `iat` is optional, as in draft 07, and refused only when it's
+  further in the future than `MaxClockSkew`. Production puts no ceiling
+  on that lifetime, so set it
+  no longer than your attesters' attestations are meant to last.
+  [Wallet attestation status](../GETTING_STARTED.md#wallet-attestation-status)
 - [ ] *(yours)* **Authenticate before redirecting.** Before a user has
   authenticated, end with `DenyLocally`, never `Deny` or
   `AuthenticationFailed`.

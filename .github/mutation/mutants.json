@@ -6876,8 +6876,8 @@
   {
     "id": "srv-ciba-early-signing-check",
     "file": "server/backchannel_authentication.go",
-    "old": "if _, signingErr := s.signingAlgorithm(idTokenSigning, client); signingErr != nil {",
-    "new": "if _, signingErr := s.signingAlgorithm(idTokenSigning, client); signingErr != nil && false {",
+    "old": "if idTokenErr := s.checkIDTokenAlgorithms(client); idTokenErr != nil {",
+    "new": "if idTokenErr := s.checkIDTokenAlgorithms(client); idTokenErr != nil && false {",
     "module": "root",
     "packages": [
       "./server"
@@ -9311,5 +9311,197 @@
     ],
     "run": "^(TestAutomaticRegistrationRefusesNonEntityIDWithoutAPlace|TestAutomaticClientRepositoryDoesNotReportNonFederationFailures)$",
     "why": "a client_id that isn't an Entity Identifier is refused before it takes a MaxConcurrentResolutions place"
+  },
+  {
+    "id": "srv-encryption-pair-key-management",
+    "file": "server/response_encryption.go",
+    "old": "if set := kind.keyManagement(s.cfg.Algorithms); !set.Contains(keyManagement) {",
+    "new": "if set := kind.keyManagement(s.cfg.Algorithms); false {",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^(TestIDTokenEncryptionPairCheckedBeforeTheEndUser|TestCheckClientRegistrationReportsEncryptionPairs)$",
+    "why": "a client's encryption pair whose key management algorithm the server's set leaves out is refused before its end user is asked, and reported by CheckClientRegistration"
+  },
+  {
+    "id": "srv-encryption-pair-content-encryption",
+    "file": "server/response_encryption.go",
+    "old": "if set := kind.contentEncryption(s.cfg.Algorithms); !set.Contains(contentEncryption) {",
+    "new": "if set := kind.contentEncryption(s.cfg.Algorithms); false {",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^(TestIDTokenEncryptionPairCheckedBeforeTheEndUser|TestCheckClientRegistrationReportsEncryptionPairs)$",
+    "why": "a client's encryption pair whose content encryption algorithm the server's set leaves out is refused before its end user is asked, and reported by CheckClientRegistration"
+  },
+  {
+    "id": "srv-id-token-encryption-precheck",
+    "file": "server/response_encryption.go",
+    "old": "if err := s.encryptionPairProblem(idTokenEncryption, client); err != nil {",
+    "new": "if err := s.encryptionPairProblem(idTokenEncryption, client); err != nil && false {",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestIDTokenEncryptionPairCheckedBeforeTheEndUser$",
+    "why": "a request leading to an ID token is refused before its end user is asked when the server doesn't encrypt with the client's ID token encryption pair"
+  },
+  {
+    "id": "srv-par-id-token-encryption-precheck",
+    "file": "server/response_signing.go",
+    "old": "return s.checkIDTokenAlgorithms(client)",
+    "new": "_, err := s.signingAlgorithm(idTokenSigning, client)\n\t\treturn err",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestIDTokenEncryptionPairCheckedBeforeTheEndUser$",
+    "why": "a pushed authorization request asking for openid checks the client's ID token encryption pair, not only its signing algorithm"
+  },
+  {
+    "id": "srv-ciba-id-token-encryption-precheck",
+    "file": "server/backchannel_authentication.go",
+    "old": "if idTokenErr := s.checkIDTokenAlgorithms(client); idTokenErr != nil {",
+    "new": "if _, idTokenErr := s.signingAlgorithm(idTokenSigning, client); idTokenErr != nil {",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestIDTokenEncryptionPairCheckedBeforeTheEndUser$",
+    "why": "a CIBA request checks the client's ID token encryption pair, not only its signing algorithm"
+  },
+  {
+    "id": "srv-check-client-registration-encryption",
+    "file": "server/rar.go",
+    "old": "if err := s.clientEncryptionPairProblem(client); err != nil {",
+    "new": "if err := s.clientEncryptionPairProblem(client); err != nil && false {",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestCheckClientRegistrationReportsEncryptionPairs$",
+    "why": "CheckClientRegistration reports an ID token or UserInfo encryption pair the server doesn't encrypt with"
+  },
+  {
+    "id": "srv-check-client-registration-id-token-encryption-unused",
+    "file": "server/response_encryption.go",
+    "old": "{idTokenEncryption, s.clientAllowsScope(client, \"openid\")},",
+    "new": "{idTokenEncryption, true},",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestCheckClientRegistrationReportsEncryptionPairs$",
+    "why": "CheckClientRegistration doesn't report the ID token encryption pair of a client never given ID tokens"
+  },
+  {
+    "id": "srv-code-exchange-withdraws-refresh-token-id-token",
+    "file": "server/token.go",
+    "old": "if idErr != nil {\n\t\t_ = s.withdrawRefreshToken(ctx, refreshHash, nil)\n\t}",
+    "new": "if idErr != nil && false {\n\t\t_ = s.withdrawRefreshToken(ctx, refreshHash, nil)\n\t}",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestExchangeAuthorizationCodeWithdrawsTheRefreshTokenWhenIssuanceFails$",
+    "why": "a code exchange whose ID token fails to issue withdraws the refresh token it stored and won't deliver"
+  },
+  {
+    "id": "srv-code-exchange-withdraws-refresh-token-access-token",
+    "file": "server/token.go",
+    "old": "\t\t_ = s.withdrawRefreshToken(ctx, refreshHash, nil)\n\t\treturn signedKey{}, issueErr",
+    "new": "\t\treturn signedKey{}, issueErr",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestExchangeAuthorizationCodeWithdrawsTheRefreshTokenWhenIssuanceFails$",
+    "why": "a code exchange whose access token fails to issue withdraws the refresh token it stored and won't deliver"
+  },
+  {
+    "id": "fed-encryption-key-management-offered",
+    "file": "federation/automatic_registration.go",
+    "old": "if !slices.Contains(o.keyManagement, alg) {",
+    "new": "if false {",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^TestRegisteredClientConfigFromMetadataRefusesEncryptionNotOffered$",
+    "why": "automatic registration refuses a Relying Party asking for encryption with a key management algorithm the OP doesn't encrypt with"
+  },
+  {
+    "id": "fed-encryption-content-encryption-offered",
+    "file": "federation/automatic_registration.go",
+    "old": "if !slices.Contains(o.contentEncryption, enc) {",
+    "new": "if false {",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^TestRegisteredClientConfigFromMetadataRefusesEncryptionNotOffered$",
+    "why": "automatic registration refuses a Relying Party asking for encryption with a content encryption algorithm the OP doesn't encrypt with"
+  },
+  {
+    "id": "fed-encryption-id-token-unchecked-without-id-tokens",
+    "file": "federation/automatic_registration.go",
+    "old": "checked: len(a.cfg.IDTokenSigningAlgorithms) > 0,",
+    "new": "checked: true,",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^TestRegisteredClientConfigFromMetadataRefusesEncryptionNotOffered$",
+    "why": "an OP issuing no ID tokens leaves a Relying Party's ID token encryption pair unchecked, as it does its ID token signing algorithm"
+  },
+  {
+    "id": "srv-automatic-registration-id-token-encryption-wiring",
+    "file": "server/server.go",
+    "old": "\t\tIDTokenEncryptionKeyManagementAlgorithms:      cfg.Algorithms.IDTokenEncryptionKeyManagement,",
+    "new": "\t\tIDTokenEncryptionKeyManagementAlgorithms:      nil,",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestAutomaticRegistrationRefusesEncryptionNotOffered$",
+    "why": "New passes the server's ID token key management algorithms to automatic registration"
+  },
+  {
+    "id": "srv-automatic-registration-id-token-content-encryption-wiring",
+    "file": "server/server.go",
+    "old": "\t\tIDTokenEncryptionContentEncryptionAlgorithms:  cfg.Algorithms.IDTokenEncryptionContentEncryption,",
+    "new": "\t\tIDTokenEncryptionContentEncryptionAlgorithms:  nil,",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestAutomaticRegistrationRefusesEncryptionNotOffered$",
+    "why": "New passes the server's ID token content encryption algorithms to automatic registration"
+  },
+  {
+    "id": "srv-automatic-registration-userinfo-encryption-wiring",
+    "file": "server/server.go",
+    "old": "\t\tUserInfoEncryptionKeyManagementAlgorithms:     cfg.Algorithms.UserInfoEncryptionKeyManagement,",
+    "new": "\t\tUserInfoEncryptionKeyManagementAlgorithms:     nil,",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestAutomaticRegistrationRefusesEncryptionNotOffered$",
+    "why": "New passes the server's UserInfo key management algorithms to automatic registration"
+  },
+  {
+    "id": "srv-automatic-registration-userinfo-content-encryption-wiring",
+    "file": "server/server.go",
+    "old": "\t\tUserInfoEncryptionContentEncryptionAlgorithms: cfg.Algorithms.UserInfoEncryptionContentEncryption,",
+    "new": "\t\tUserInfoEncryptionContentEncryptionAlgorithms: nil,",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestAutomaticRegistrationRefusesEncryptionNotOffered$",
+    "why": "New passes the server's UserInfo content encryption algorithms to automatic registration"
   }
 ]

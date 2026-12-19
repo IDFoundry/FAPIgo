@@ -2,9 +2,10 @@
 // it again, for server/interactioncookie and client/sessioncookie:
 // AES-256-GCM under a key ring (the first key seals, every key opens,
 // each sealed value naming its key), the expiry sealed in with the
-// value, and the cookie's name and the format bound in as additional
-// data, so a value sealed for one cookie doesn't open as another. The
-// cookie is HttpOnly, Secure and SameSite=Lax.
+// value, and the format, the package sealing it and the cookie's name
+// bound in as additional data, so a value sealed for one cookie, or by
+// one package, doesn't open as another. The cookie is HttpOnly, Secure
+// and SameSite=Lax.
 //
 // Each value is sealed under a random 96-bit nonce, which bounds how
 // many values one key may seal: NIST SP 800-38D (§8.3) allows at most
@@ -18,6 +19,7 @@ import (
 	"crypto/cipher"
 	"crypto/sha256"
 	"encoding/base64"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -29,8 +31,11 @@ import (
 )
 
 // version prefixes every sealed value, so a later format can be told
-// apart.
-const version byte = 1
+// apart, and is bound into its additional data. Version 1 (FAPIgo
+// v0.96.0 and earlier) bound only the cookie's name, so a value one
+// package sealed opened in another's Jar under the same key and name;
+// Open refuses it.
+const version byte = 2
 
 // MaxValueBytes bounds a sealed cookie value. A browser stores about
 // 4096 bytes per cookie, its name and attributes included.
@@ -52,7 +57,10 @@ type key struct {
 
 // New returns a Jar for the cookie name at path ("/" if empty), sealing
 // with keys[0] and opening with any of keys, each 32 bytes, as
-// sealkeys.Check requires. pkg prefixes its errors.
+// sealkeys.Check requires. pkg names the package using the Jar: it
+// prefixes the Jar's errors, and is bound into every value the Jar
+// seals, so another package's Jar doesn't open them even under the same
+// key and name. Give each package its own.
 func New(pkg string, keys [][]byte, name, path string) (*Jar, error) {
 	if err := sealkeys.Check(pkg, keys); err != nil {
 		return nil, err
@@ -146,7 +154,15 @@ func (j *Jar) cookie(value string, maxAge int) *http.Cookie {
 	return &http.Cookie{Name: j.name, Value: value, Path: j.path, MaxAge: maxAge, HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode}
 }
 
-// additionalData binds a sealed value to this cookie's name and format.
+// additionalData binds a sealed value to the format, the package that
+// sealed it and this cookie's name: a domain, version, and then pkg and
+// name, each length-prefixed, so no two bindings differ only in where
+// pkg ends and name begins.
 func (j *Jar) additionalData() []byte {
-	return append([]byte(j.name), version)
+	ad := append([]byte("fapigo sealed cookie"), version)
+	for _, part := range []string{j.pkg, j.name} {
+		ad = binary.BigEndian.AppendUint32(ad, uint32(len(part))) //nolint:gosec // G115: lengths of in-memory strings
+		ad = append(ad, part...)
+	}
+	return ad
 }

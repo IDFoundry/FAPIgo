@@ -73,16 +73,16 @@ type Cookie struct {
 //
 // Give the session cookie its own keys, distinct from any other
 // sealer's (interactioncookie, client.TokenSetSealer and the like), and
-// keep its name distinct too: sealed values under a shared key differ
-// only in their name binding, so a separate key keeps one sealer's
-// output from ever being offered to another. The same goes for two
-// Cookies of this kind serving clients for different issuers, client
-// registrations or tenants: give each its own keys, or at least its
-// own name. A sealed value binds only the cookie's name and format,
-// not which client set it, so one Cookie opens a cookie another
-// sealed under the same name and key. New refuses an all-zero or
-// single-repeated-byte key and the same key twice, which are never
-// random.
+// keep its name distinct too, so one sealer's output is never offered
+// to another. A sealed value binds the cookie's name, the format and
+// this package, so a session cookie and an interactioncookie don't
+// open each other's values even under the same key and name. It
+// doesn't bind which client set it, though: one Cookie opens a cookie
+// another sealed under the same name and key, so give two Cookies
+// serving clients for different issuers, client registrations or
+// tenants their own keys too, or at least their own names. New refuses
+// an all-zero or single-repeated-byte key and the same key twice, which
+// are never random.
 //
 // Each Set seals with keys[0], one AES-256-GCM encryption under a
 // random 96-bit nonce, and NIST SP 800-38D (§8.3) allows at most 2^32

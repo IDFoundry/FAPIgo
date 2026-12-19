@@ -662,6 +662,44 @@ with `RootCAs` for its certificate's issuer: see [Reaching a server on
 a private interface](docs/PRODUCTION_CHECKLIST.md#reaching-a-server-on-a-private-interface).
 A loopback test server belongs under `AssuranceDevelopment`.
 
+### Cookies sealed by an earlier version no longer open (client/sessioncookie, server/interactioncookie)
+
+**Affects:** a client using `client/sessioncookie`, and an
+authorization server using `server/interactioncookie`, for the flows
+in progress while it upgrades.
+
+**Why:** a sealed cookie's AEAD additional data bound the cookie's name
+and the format, but not which of the two packages sealed it. A
+`sessioncookie.Cookie` and an `interactioncookie.Cookie` given the same
+key and cookie name, which both packages' docs already forbid, opened
+each other's values: `sessioncookie`'s `Read` returned an interaction
+cookie's `InteractionHandle` as its `SessionHandle`, with a nil error.
+That handle names no authorization session, so the callback was still
+refused, but the binding now holds by construction: a sealed value
+binds the package too, in a new format (version 2).
+
+**What fails:** nothing at startup. A cookie sealed by an earlier
+version doesn't open: `sessioncookie`'s `Read` answers `ErrNoSession`
+for it, and `interactioncookie`'s `Read` answers `ErrNoInteraction`, as
+for any cookie that doesn't open. Neither cookie outlives the flow it
+binds: a session cookie expires with its `AuthorizationSession`
+(`Limits.SessionLifetime`), an interaction cookie with its
+`InteractionHandle` (`Limits.InteractionLifetime`). So only a flow
+begun before the upgrade and finished after it fails: a callback
+arriving after the client upgrades, or a consent form submitted after
+the authorization server upgrades. The user starts again, once. Nobody
+already signed in is affected, since neither cookie holds a sign-in.
+During a rolling upgrade, a flow begun on an instance of one version
+and finished on an instance of the other fails the same way, in either
+direction.
+
+**What to change:** nothing, in code or configuration. Keep giving
+each package its own keys and cookie name, as their docs say. Two
+`Cookie`s of one package under one key and name still open each
+other's values, which is how instances share them, so a different
+issuer, client registration or tenant still needs its own keys, or at
+least its own name.
+
 ## v0.93.0
 
 ### Automatic registration chooses each Relying Party's signing algorithms from its metadata (federation, server)

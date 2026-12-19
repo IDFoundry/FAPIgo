@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"runtime"
+	"runtime/debug"
 	"strings"
 	"testing"
 	"time"
@@ -51,9 +53,75 @@ func TestUnionAndIntersectArrays(t *testing.T) {
 // TestPolicySetOperationsAreNotQuadratic covers policies with large
 // arrays. A Trust Chain's superiors choose them, and chains are resolved
 // before a client authenticates, so comparing every pair of values let
-// one ~300 KB policy take minutes (and one of this test's 5000-value checks over 8 seconds) to validate, merge or apply.
+// one ~300 KB policy take minutes to validate, merge or apply.
+//
+// Rather than time the work, which takes as long as the machine's load
+// makes it, the test checks how its cost per value grows with the number
+// of values. Linear work costs about the same per value at any size;
+// comparing every pair of values costs per value in proportion to the
+// size, so up to twelve times as much at twelve times the size once the
+// pairs dominate. The test allows twice as much. Allocations are counted
+// exactly, and catch a comparison that decodes the values it compares,
+// as the quadratic version did. CPU time catches one that allocates
+// nothing (canonical forms or decoded values compared pairwise): it
+// doesn't count the time other processes have the CPU, no garbage
+// collection runs while it is measured, and the lower of two runs at
+// each size discounts what load still does to it (a busy sibling
+// hyperthread, a lower clock speed).
 func TestPolicySetOperationsAreNotQuadratic(t *testing.T) {
-	const n = 5000
+	// maxGrowth is how many times the cost per value may grow from the
+	// smaller size to the larger. Measured with and without the race
+	// detector, on an idle machine and a heavily loaded one, the linear
+	// code's grows by at most about 1.2, while comparing canonical forms
+	// pairwise instead grows it more than 3 times (more than 7 without
+	// the race detector).
+	const maxGrowth = 2
+
+	// Allocations first, at sizes small enough for a version decoding
+	// both values of every pair it compares to fail in seconds: at the
+	// sizes below it would run for many minutes.
+	small, large := measurePolicySetWork(t, 25), measurePolicySetWork(t, 200)
+	if large.allocs > maxGrowth*small.allocs {
+		t.Fatalf("merging and applying 200-value policies allocates %.0f times per value, %.1f times the %.0f per value with 25 values",
+			large.allocs, large.allocs/small.allocs, small.allocs)
+	}
+
+	const smallN, largeN = 250, 3000
+	small, large = measurePolicySetWork(t, smallN), measurePolicySetWork(t, largeN)
+	small, large = small.lower(measurePolicySetWork(t, smallN)), large.lower(measurePolicySetWork(t, largeN))
+	t.Logf("per value: %.0f allocations and %v of CPU time with %d values, %.0f and %v with %d",
+		small.allocs, small.cpu, smallN, large.allocs, large.cpu, largeN)
+	if large.allocs > maxGrowth*small.allocs {
+		t.Errorf("merging and applying %d-value policies allocates %.0f times per value, %.1f times the %.0f per value with %d values",
+			largeN, large.allocs, large.allocs/small.allocs, small.allocs, smallN)
+	}
+	if large.cpu > maxGrowth*small.cpu {
+		t.Errorf("merging and applying %d-value policies takes %v of CPU time per value, %.1f times the %v per value with %d values",
+			largeN, large.cpu, float64(large.cpu)/float64(small.cpu), small.cpu, smallN)
+	}
+}
+
+// policySetWork is what merging and applying the policies of
+// TestPolicySetOperationsAreNotQuadratic costs per value of their
+// arrays: heap allocations, and CPU time (see cpuTime).
+type policySetWork struct {
+	allocs float64
+	cpu    time.Duration
+}
+
+// lower is the lower of w's and other's costs, each kind on its own.
+func (w policySetWork) lower(other policySetWork) policySetWork {
+	return policySetWork{allocs: min(w.allocs, other.allocs), cpu: min(w.cpu, other.cpu)}
+}
+
+// measurePolicySetWork merges a policy whose redirect_uris has value,
+// subset_of and superset_of arrays of n values with one whose
+// redirect_uris has subset_of and superset_of arrays and whose contacts
+// has a one_of array of those same n values, each with n
+// metadata_policy_crit names, and applies the result to metadata whose
+// redirect_uris holds them all, returning what that costs per value.
+func measurePolicySetWork(t *testing.T, n int) policySetWork {
+	t.Helper()
 	values := make([]string, n)
 	for i := range values {
 		values[i] = fmt.Sprintf(`"https://rp.example/cb/%d"`, i)
@@ -65,20 +133,34 @@ func TestPolicySetOperationsAreNotQuadratic(t *testing.T) {
 	for i := range crit {
 		crit[i] = fmt.Sprintf("op_%d", i)
 	}
-
-	start := time.Now()
-	merged, err := MergePolicy(policy, crit, next, crit)
-	if err != nil {
-		t.Fatalf("MergePolicy: %v", err)
-	}
-	if _, err := ApplyPolicy(merged, crit, map[string]json.RawMessage{
+	metadata := map[string]json.RawMessage{
 		"openid_relying_party": json.RawMessage(`{"redirect_uris":` + arr + `,"contacts":` + values[n-1] + `}`),
-	}); err != nil {
-		t.Fatalf("ApplyPolicy: %v", err)
 	}
-	// Linear work takes well under a second; the quadratic version took minutes.
-	if elapsed := time.Since(start); elapsed > 10*time.Second {
-		t.Errorf("merging and applying %d-value policies took %v", n, elapsed)
+
+	// No garbage collection runs while the work is measured: which
+	// collections a run pays for depends on when they fall and on how
+	// many idle CPUs help mark, not on the run's own work.
+	runtime.GC()
+	defer debug.SetGCPercent(debug.SetGCPercent(-1))
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	cpuBefore := cpuTime(t)
+	merged, mergeErr := MergePolicy(policy, crit, next, crit)
+	var applyErr error
+	if mergeErr == nil {
+		_, applyErr = ApplyPolicy(merged, crit, metadata)
+	}
+	cpu := cpuTime(t) - cpuBefore
+	runtime.ReadMemStats(&after)
+	if mergeErr != nil {
+		t.Fatalf("MergePolicy: %v", mergeErr)
+	}
+	if applyErr != nil {
+		t.Fatalf("ApplyPolicy: %v", applyErr)
+	}
+	return policySetWork{
+		allocs: float64(after.Mallocs-before.Mallocs) / float64(n),
+		cpu:    cpu / time.Duration(n),
 	}
 }
 

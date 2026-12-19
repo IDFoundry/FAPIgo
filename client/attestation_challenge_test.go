@@ -42,7 +42,9 @@ type challengingAS struct {
 	// script, if set, answers requests in turn, whatever they carry:
 	// "nonce" with a use_dpop_nonce challenge and a fresh DPoP-Nonce
 	// (RFC 9449 §8), "challenge" with a use_attestation_challenge and a
-	// fresh Challenge, and "ok" as the endpoint succeeds.
+	// fresh Challenge, "ok" as the endpoint succeeds, "error:<code>"
+	// with a 400 <code> error, and "431" with an empty 431. A step
+	// ending "+nonce" also sends a fresh DPoP-Nonce.
 	script []string
 	nonces int
 	// seen, if set, sees each request before it's answered;
@@ -96,19 +98,29 @@ func (a *challengingAS) handler(success func(w http.ResponseWriter)) http.Handle
 
 // answerScripted answers a request with the script's next step.
 func (a *challengingAS) answerScripted(w http.ResponseWriter, success func(w http.ResponseWriter)) {
-	step := a.script[0]
+	step, withNonce := strings.CutSuffix(a.script[0], "+nonce")
 	a.script = a.script[1:]
-	switch step {
-	case "nonce":
+	if withNonce {
+		a.nonces++
+		w.Header().Set("DPoP-Nonce", fmt.Sprintf("nonce-%d", a.nonces))
+	}
+	code, isError := strings.CutPrefix(step, "error:")
+	switch {
+	case isError:
+		w.WriteHeader(http.StatusBadRequest)
+		_ = json.NewEncoder(w).Encode(map[string]string{"error": code})
+	case step == "431":
+		w.WriteHeader(http.StatusRequestHeaderFieldsTooLarge)
+	case step == "nonce":
 		a.nonces++
 		w.Header().Set("DPoP-Nonce", fmt.Sprintf("nonce-%d", a.nonces))
 		w.WriteHeader(http.StatusBadRequest)
 		_ = json.NewEncoder(w).Encode(map[string]string{"error": "use_dpop_nonce"})
-	case "challenge":
+	case step == "challenge":
 		w.Header().Set("OAuth-Client-Attestation-Challenge", a.newChallenge())
 		w.WriteHeader(http.StatusBadRequest)
 		_ = json.NewEncoder(w).Encode(map[string]string{"error": "use_attestation_challenge"})
-	case "ok":
+	case step == "ok":
 		success(w)
 	default:
 		a.t.Fatalf("unknown script step %q", step)

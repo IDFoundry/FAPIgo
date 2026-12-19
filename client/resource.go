@@ -128,7 +128,11 @@ func (rc *ResourceClient) UseDPoPNonce(ctx context.Context, resource *url.URL, n
 // retry, the DPoP-Nonce header alone is not sufficient grounds to
 // retry: a resource server may send it unprompted to pre-seed a
 // caller's next request, so the retry is gated on the
-// WWW-Authenticate challenge itself too.
+// WWW-Authenticate challenge itself too. A nonce on any other success
+// or 4xx response (a 403 insufficient_scope, say) is cached the same
+// way; an error without one leaves the cached nonce in place, unless
+// it's a 431 or a DPoP challenge refusing the proof or its nonce
+// (invalid_dpop_proof, use_dpop_nonce), which forget it.
 //
 // Under SenderConstrainMTLS, it sets "Authorization: Bearer <token>"
 // and nothing else — no proof, no nonce challenge/retry (RFC 8705
@@ -196,7 +200,7 @@ func (rc *ResourceClient) Do(ctx context.Context, req *http.Request) (*http.Resp
 			// that succeeds usually carries none, and every later request
 			// must still use this one (RFC 9449 §8.2, applied to resource
 			// servers by §9).
-			c.recordDPoPNonce(ctx, scope, res.StatusCode, res.Header, true)
+			c.cacheDPoPNonce(ctx, scope, nonce)
 			_ = res.Body.Close()
 			retryReq, retryErr := rebuildRequestBody(req)
 			if retryErr != nil {
@@ -207,7 +211,7 @@ func (rc *ResourceClient) Do(ctx context.Context, req *http.Request) (*http.Resp
 				return nil, newError(ErrorInternal, errProtectedResourceRequestFailed, err)
 			}
 		}
-		c.recordDPoPNonce(ctx, scope, res.StatusCode, res.Header, isResourceDPoPNonceChallenge(res.StatusCode, res.Header))
+		c.recordDPoPNonce(ctx, scope, res.StatusCode, res.Header, isResourceDPoPRefusal(res.Header))
 	}
 
 	bounded, err := boundResponseBody(res, c.cfg.Limits.MaxHTTPResponseBytes)
@@ -320,6 +324,19 @@ func isResourceDPoPNonceChallenge(status int, header http.Header) bool {
 	}
 	challenge, ok, err := authchallenge.Find(header.Values("WWW-Authenticate"), "DPoP")
 	return err == nil && ok && challenge.Params["error"] == "use_dpop_nonce"
+}
+
+// isResourceDPoPRefusal reports whether a protected resource's response
+// refuses the request's DPoP proof or its nonce: a WWW-Authenticate: DPoP
+// challenge naming invalid_dpop_proof (RFC 9449 §7.1) or use_dpop_nonce
+// (§9).
+func isResourceDPoPRefusal(header http.Header) bool {
+	challenge, ok, err := authchallenge.Find(header.Values("WWW-Authenticate"), "DPoP")
+	if err != nil || !ok {
+		return false
+	}
+	code := challenge.Params["error"]
+	return code == "invalid_dpop_proof" || code == "use_dpop_nonce"
 }
 
 // rebuildRequestBody returns a copy of req with a fresh, unconsumed

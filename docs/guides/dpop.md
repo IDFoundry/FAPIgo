@@ -85,7 +85,11 @@ A nonce the server picked can't be known in advance. The cost is one
 extra round trip per client per endpoint on first use (the `400
 use_dpop_nonce` challenge and the retry), and again each time the nonce
 rotates; a response's `DPoP-Nonce` header otherwise keeps the client
-current.
+current. FAPIgo's client takes that header from an error as well as a
+success, keeps the nonce it holds across an error that supplies none
+(an `invalid_grant`, a CIBA `authorization_pending`), as RFC 9449 §8.2
+has it do, and forgets the nonce only after a `431` or an error refusing
+its proof or nonce (`invalid_dpop_proof`, `use_dpop_nonce`).
 
 `AssuranceProduction` requires the choice to be made:
 

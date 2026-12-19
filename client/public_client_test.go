@@ -589,11 +589,13 @@ func TestPublicClientAgainstATokenRequestDPoPVerifier(t *testing.T) {
 	if !slices.Equal(revoked, []string{refreshed.RefreshToken.Reveal()}) {
 		t.Fatalf("revoked = %q", revoked)
 	}
-	// Challenged: each redemption, since a refused one forgets the
-	// nonce, and the other client's refresh; not the refresh, which
-	// presents the nonce the redemption's response carried.
-	if nonceChallenges != 3 {
-		t.Fatalf("nonce challenges = %d, want 3", nonceChallenges)
+	// Challenged: the first redemption, and the other client's refresh,
+	// from a cache of its own; not the second redemption, which keeps
+	// the nonce across the first's invalid_grant (RFC 9449 §8.2), nor
+	// the refresh, which presents the nonce the redemption's response
+	// carried.
+	if nonceChallenges != 2 {
+		t.Fatalf("nonce challenges = %d, want 2", nonceChallenges)
 	}
 }
 

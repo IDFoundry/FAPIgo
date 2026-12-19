@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"strings"
 	"testing"
 
@@ -126,8 +127,8 @@ func TestSignVerifyMLDSA(t *testing.T) {
 // pre-hash, the wrong parameter set) would pass: a token this package
 // signs verifies under mldsa.Verify over its signing input with no
 // context, and a signature crypto/mldsa makes that way verifies here.
-// One made with a context string doesn't: RFC 9964 §5 requires the
-// empty one.
+// One made with a context string doesn't, a single zero octet included:
+// RFC 9964 §5 requires the empty one.
 func TestMLDSAInteroperates(t *testing.T) {
 	for _, alg := range mldsaAlgorithms {
 		t.Run(alg.String(), func(t *testing.T) {
@@ -147,6 +148,7 @@ func TestMLDSAInteroperates(t *testing.T) {
 			}{
 				"empty context": {nil, true},
 				"a context":     {&mldsa.Options{Context: "jose"}, false},
+				"a zero octet":  {&mldsa.Options{Context: "\x00"}, false},
 			} {
 				t.Run(name, func(t *testing.T) {
 					theirs, err := key.Sign(rand.Reader, []byte(input), tc.opts)
@@ -377,4 +379,162 @@ func TestCheckAlgorithmAvailable(t *testing.T) {
 			t.Errorf("CheckAlgorithmAvailable(%v) = %v, want nil", alg, err)
 		}
 	}
+}
+
+// mldsaHintShape is where an ML-DSA signature's hint h sits (FIPS 204
+// Algorithm 26, sigEncode): its last omega+k octets, omega index octets
+// then one cumulative count per row of k.
+var mldsaHintShape = map[fapi.SignatureAlgorithm]struct{ omega, k int }{
+	fapi.MLDSA65: {omega: 55, k: 6},
+	fapi.MLDSA87: {omega: 75, k: 8},
+}
+
+// TestMLDSARefusesMalformedHints: FIPS 204's HintBitUnpack (Algorithm
+// 21) refuses a hint whose indices within a row aren't strictly
+// increasing, or whose unused index octets aren't zero. Each case here
+// re-encodes a valid signature's own hint so that it names the same
+// hint vector (a lax decoder accepts it, and the signature then
+// verifies), making a second signature over the same message: nonzero
+// padding after the last index, the last index repeated, and a row's
+// first two indices swapped. Every one is refused with
+// ErrInvalidSignature, as is a last count past omega; the signature
+// they came from verifies.
+func TestMLDSARefusesMalformedHints(t *testing.T) {
+	for _, alg := range mldsaAlgorithms {
+		t.Run(alg.String(), func(t *testing.T) {
+			key := mldsaKey(t, alg)
+			shape := mldsaHintShape[alg]
+			// A signature with at least one hint, room for one more,
+			// and a row holding two: nearly every one.
+			var token string
+			var sig []byte
+			var hint []byte
+			pairRow := -1
+			for range 32 {
+				var err error
+				token, err = Sign(key, Header{Algorithm: alg}, []byte(`{"sub":"hints"}`))
+				if err != nil {
+					t.Fatalf("Sign: %v", err)
+				}
+				_, sig = splitCompact(t, token)
+				hint = sig[len(sig)-shape.omega-shape.k:]
+				total := int(hint[shape.omega+shape.k-1])
+				pairRow = -1
+				for row, start := 0, 0; row < shape.k; row++ {
+					end := int(hint[shape.omega+row])
+					if end-start >= 2 {
+						pairRow = row
+						break
+					}
+					start = end
+				}
+				if total >= 1 && total < shape.omega && pairRow >= 0 {
+					break
+				}
+			}
+			total := int(hint[shape.omega+shape.k-1])
+			if total < 1 || total >= shape.omega || pairRow < 0 {
+				t.Fatalf("no signature in 32 with a hint, room for another and a row of two")
+			}
+			if err := checkMLDSAHint(hint, shape.omega, shape.k); err != nil {
+				t.Fatalf("the signature's last %d octets aren't a well-formed hint: %v", shape.omega+shape.k, err)
+			}
+			c, err := ParseCompact(token)
+			if err != nil {
+				t.Fatalf("ParseCompact: %v", err)
+			}
+			if err := c.Verify(key.Public(), alg); err != nil {
+				t.Fatalf("Verify of the signature: %v", err)
+			}
+
+			hintAt := len(sig) - shape.omega - shape.k
+			edit := func(change func(h []byte)) []byte {
+				out := append([]byte(nil), sig...)
+				change(out[hintAt:])
+				return out
+			}
+			for name, tc := range map[string]struct {
+				sig []byte
+				// sameHint says a lax decoder reads the same hint
+				// vector from sig as from the signature it came from.
+				sameHint bool
+			}{
+				"nonzero padding after the last index": {edit(func(h []byte) { h[shape.omega-1] = 1 }), true},
+				"the last index repeated": {edit(func(h []byte) {
+					h[total] = h[total-1]
+					// Every row from the one holding that index on
+					// counts one more.
+					for row := 0; row < shape.k; row++ {
+						if int(h[shape.omega+row]) == total {
+							h[shape.omega+row]++
+						}
+					}
+				}), true},
+				"a row's first two indices swapped": {edit(func(h []byte) {
+					start := 0
+					if pairRow > 0 {
+						start = int(h[shape.omega+pairRow-1])
+					}
+					h[start], h[start+1] = h[start+1], h[start]
+				}), true},
+				"a last count past omega": {edit(func(h []byte) { h[shape.omega+shape.k-1] = byte(shape.omega + 1) }), false},
+			} {
+				t.Run(name, func(t *testing.T) {
+					edited := tc.sig[hintAt:]
+					if checkMLDSAHint(edited, shape.omega, shape.k) == nil {
+						t.Fatalf("the edited hint is well-formed")
+					}
+					if tc.sameHint && !maps.Equal(laxMLDSAHint(edited, shape.omega, shape.k), laxMLDSAHint(hint, shape.omega, shape.k)) {
+						t.Fatalf("a lax decoder reads another hint vector from the edited hint")
+					}
+					c, err := ParseCompact(withSignature(token, tc.sig))
+					if err != nil {
+						t.Fatalf("ParseCompact: %v", err)
+					}
+					if err := c.Verify(key.Public(), alg); !errors.Is(err, ErrInvalidSignature) {
+						t.Errorf("Verify = %v, want ErrInvalidSignature", err)
+					}
+				})
+			}
+		})
+	}
+}
+
+// checkMLDSAHint is HintBitUnpack's (FIPS 204 Algorithm 21) checks on
+// hint, a signature's last omega+k octets, which TestMLDSARefusesMalformedHints
+// runs on the signature it edits, so its edits are known to land on
+// the hint.
+func checkMLDSAHint(hint []byte, omega, k int) error {
+	index := 0
+	for row := 0; row < k; row++ {
+		end := int(hint[omega+row])
+		if end < index || end > omega {
+			return fmt.Errorf("row %d counts to %d, after %d", row, end, index)
+		}
+		for first := index; index < end; index++ {
+			if index > first && hint[index-1] >= hint[index] {
+				return fmt.Errorf("row %d: index %d not above the one before it", row, index)
+			}
+		}
+	}
+	for ; index < omega; index++ {
+		if hint[index] != 0 {
+			return fmt.Errorf("padding octet %d is %d", index, hint[index])
+		}
+	}
+	return nil
+}
+
+// laxMLDSAHint decodes hint as a decoder skipping HintBitUnpack's checks
+// would: the set of (row, coefficient) positions it marks, whatever
+// their order, repeats or padding.
+func laxMLDSAHint(hint []byte, omega, k int) map[[2]int]bool {
+	set := map[[2]int]bool{}
+	index := 0
+	for row := 0; row < k; row++ {
+		for end := min(int(hint[omega+row]), omega); index < end; index++ {
+			set[[2]int{row, int(hint[index])}] = true
+		}
+	}
+	return set
 }

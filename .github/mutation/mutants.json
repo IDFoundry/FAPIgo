@@ -10247,5 +10247,89 @@
     ],
     "run": "^TestEmbedderGrantFailureNamesTheClientAsAuthenticated$",
     "why": "IssueRefreshToken records a refusal for the client AttestedClient.Client names rather than the one authenticated"
+  },
+  {
+    "id": "srv-mtls-client-dpop-proof-ignored",
+    "file": "server/par.go",
+    "old": "if proof == \"\" || client.SenderConstrain() == storage.SenderConstrainMTLS {",
+    "new": "if proof == \"\" {",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^(TestMTLSClientDPoPHeaderPolicyMatchesTokenEndpoint|TestPushAuthorizationRequestIgnoresMTLSClientDPoPProof|TestBackchannelAuthenticationIgnoresMTLSClientDPoPProof)$",
+    "why": "PAR and the backchannel authentication endpoint ignore an mTLS-bound client's DPoP proof, as the token endpoint does, never binding its code or auth_req_id to the proof's key"
+  },
+  {
+    "id": "srv-mtls-client-dpop-proof-ignored-mtls-only",
+    "file": "server/par.go",
+    "old": "if proof == \"\" || client.SenderConstrain() == storage.SenderConstrainMTLS {",
+    "new": "if true {",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^(TestPushAuthorizationRequestBindsDPoPClientCode|TestBackchannelAuthenticationBindsDPoPClientRequest)$",
+    "why": "a DPoP-bound client's proof at PAR or the backchannel authentication endpoint is still verified and binds its code or auth_req_id"
+  },
+  {
+    "id": "srv-mtls-client-dpop-jkt-refused",
+    "file": "server/par.go",
+    "old": "if _, declared := params[\"dpop_jkt\"]; declared && client.SenderConstrain() == storage.SenderConstrainMTLS {",
+    "new": "if _, declared := params[\"dpop_jkt\"]; declared && client.SenderConstrain() == storage.SenderConstrainMTLS && false {",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^(TestPushAuthorizationRequestRefusesMTLSClientDPoPJKT|TestBackchannelAuthenticationRefusesMTLSClientDPoPJKT)$",
+    "why": "an mTLS-bound client's dpop_jkt at PAR or the backchannel authentication endpoint is refused with invalid_request"
+  },
+  {
+    "id": "srv-mtls-client-dpop-jkt-refused-mtls-only",
+    "file": "server/par.go",
+    "old": "if _, declared := params[\"dpop_jkt\"]; declared && client.SenderConstrain() == storage.SenderConstrainMTLS {",
+    "new": "if _, declared := params[\"dpop_jkt\"]; declared {",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^(TestPushAuthorizationRequestBindsDPoPClientCode|TestBackchannelAuthenticationRefusesMTLSClientDPoPJKT)$",
+    "why": "a DPoP-bound client's dpop_jkt is still accepted at PAR and the backchannel authentication endpoint"
+  },
+  {
+    "id": "srv-mtls-client-dpop-jkt-refused-only-when-declared",
+    "file": "server/par.go",
+    "old": "if _, declared := params[\"dpop_jkt\"]; declared && client.SenderConstrain() == storage.SenderConstrainMTLS {",
+    "new": "if client.SenderConstrain() == storage.SenderConstrainMTLS {",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^(TestPushAuthorizationRequestIgnoresMTLSClientDPoPProof|TestBackchannelAuthenticationIgnoresMTLSClientDPoPProof)$",
+    "why": "an mTLS-bound client's request without a dpop_jkt is accepted"
+  },
+  {
+    "id": "srv-par-refuses-mtls-client-dpop-jkt",
+    "file": "server/par.go",
+    "old": "if jktErr := refuseDPoPJKTFromMTLSClient(client, validated); jktErr != nil {",
+    "new": "if jktErr := refuseDPoPJKTFromMTLSClient(client, validated); jktErr != nil && false {",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestPushAuthorizationRequestRefusesMTLSClientDPoPJKT$",
+    "why": "PAR refuses an mTLS-bound client's dpop_jkt"
+  },
+  {
+    "id": "srv-ciba-refuses-mtls-client-dpop-jkt",
+    "file": "server/backchannel_authentication.go",
+    "old": "if jktErr := refuseDPoPJKTFromMTLSClient(client, validated.params); jktErr != nil {",
+    "new": "if jktErr := refuseDPoPJKTFromMTLSClient(client, validated.params); jktErr != nil && false {",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestBackchannelAuthenticationRefusesMTLSClientDPoPJKT$",
+    "why": "the backchannel authentication endpoint refuses an mTLS-bound client's dpop_jkt"
   }
 ]

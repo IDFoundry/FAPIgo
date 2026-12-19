@@ -44,9 +44,10 @@ to the URL you gave.
 ## Authorization server: verified for you
 
 Register the client with `storage.SenderConstrainDPoP` (the default).
-`server.Server` then verifies each DPoP proof at the PAR and token
-endpoints, and binds the access token to the key (`cnf.jkt`). The checks
-are the ones RFC 9449 §4.3 lists, plus the ones that are easy to miss:
+`server.Server` then verifies each DPoP proof at the PAR, backchannel
+authentication and token endpoints, and binds the access token to the
+key (`cnf.jkt`). The checks are the ones RFC 9449 §4.3 lists, plus the
+ones that are easy to miss:
 
 - the proof's `htu` is checked against one configured endpoint URL,
   never against the request's `Host` header: the `Config.Endpoints` URL,
@@ -58,6 +59,13 @@ are the ones RFC 9449 §4.3 lists, plus the ones that are easy to miss:
 - `iat` must fall within `Limits.MaxDPoPProofAge`, and a proof's `jti`
   can be used once (`Dependencies.Replay`);
 - a key committed at PAR must match the key at the token endpoint.
+
+Only a DPoP-bound client's proofs are verified. A client registered
+`storage.SenderConstrainMTLS` gets tokens bound to its certificate
+instead (see the [mutual TLS guide](mtls.md)): a `DPoP` header it sends
+is ignored at all three endpoints, never binding its authorization code
+or `auth_req_id` to a key, and a `dpop_jkt` parameter from it is refused
+with `invalid_request`.
 
 A token endpoint no `server.Server` serves, such as a Credential
 Issuer's that serves only the pre-authorized code grant, checks its

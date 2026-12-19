@@ -81,6 +81,17 @@ srv, err := server.New(server.Config{
   remove a retired certificate's thumbprint from the registration
   rather than waiting for it to expire. Set
   `SenderConstrain: storage.SenderConstrainMTLS` for bound tokens.
+- **No DPoP binding for a certificate-bound client.** Every token a
+  `SenderConstrainMTLS` client gets is bound to its certificate, so
+  nothing it does is bound to a DPoP key. A `DPoP` header it sends to
+  PAR, the backchannel authentication endpoint or the token endpoint is
+  ignored, not verified (more than one is still refused with
+  `invalid_dpop_proof`), so a client that attaches one to every request
+  keeps working. A `dpop_jkt` in its pushed authorization or CIBA
+  request is refused with `invalid_request`: the authorization code or
+  `auth_req_id` it named a key for could never be redeemed over mTLS.
+  A client that wants DPoP-bound tokens, however it authenticates, is
+  registered `SenderConstrainDPoP`.
 - **Chain trust is required.** `Dependencies.ClientCertificateTrust` has
   no default: `TrustedClientCAs` verifies the chain and asks its
   `Revocation` (CRLs, your own OCSP check, or an explicit

@@ -251,6 +251,62 @@ federation.Limits{
 A longer bound lets a slow federation hold each `MaxConcurrentResolutions`
 place for that much longer.
 
+### Automatic registration refuses encryption the server doesn't offer (federation, server)
+
+**Affects:**
+
+- A server with automatic registration whose federated Relying Parties
+  ask for encrypted ID tokens (`id_token_encrypted_response_alg` and
+  `id_token_encrypted_response_enc`) or UserInfo responses
+  (`userinfo_encrypted_response_alg` and
+  `userinfo_encrypted_response_enc`) with an algorithm its
+  `Algorithms.IDTokenEncryptionKeyManagement`,
+  `IDTokenEncryptionContentEncryption`,
+  `UserInfoEncryptionKeyManagement` or
+  `UserInfoEncryptionContentEncryption` leaves out. With those sets
+  empty, the default, that's every Relying Party asking for encryption.
+- Code that builds a `federation.AutomaticClientRepository` itself.
+  `federation.AutomaticRegistrationConfig` has four new sets, which
+  `New` fills from the server's: left empty, they refuse every Relying
+  Party asking for encryption.
+
+**Why:** such a Relying Party used to be registered with its pair
+copied unchecked. The server never sends an unencrypted response in
+place of an encrypted one, so its token requests failed with
+`server_error` after the end user had authenticated and consented,
+once the authorization code or `auth_req_id` was spent, and its retry
+was audited as reuse of the code. OpenID Federation 1.0 §12.1.1.1.2
+says the OP should verify the Relying Party's resolved metadata, and
+automatic registration already refused a `subject_type` the server
+doesn't issue.
+
+**What fails:** the Relying Party's registration. The request is
+answered `invalid_client`, and `OnResolutionFailure` receives an error
+naming the parameter, such as `id_token_encrypted_response_alg
+RSA-OAEP-256 is not one this OP encrypts ID tokens with`. Most such
+Relying Parties couldn't sign anyone in before. One that never asked
+for `openid`, or whose UserInfo responses your handler never signed,
+did work, and is now refused too. A server issuing no ID tokens
+(`OAuthOnly`) still leaves the ID token pair unchecked.
+
+**What to change:** nothing, to refuse these Relying Parties at
+registration. To serve one encrypted responses, add its algorithms to
+the sets, and give `Dependencies.ClientEncryptionKeys` a key source
+that resolves its encryption keys by its Entity Identifier: FAPIgo
+doesn't provide one for federated Relying Parties yet, so without it
+the Relying Party registers and then gets `server_error` at the token
+endpoint. An embedder building the repository itself passes the
+server's sets:
+
+```go
+federation.AutomaticRegistrationConfig{
+	// ...
+	IDTokenEncryptionKeyManagementAlgorithms:      srvCfg.Algorithms.IDTokenEncryptionKeyManagement,
+	IDTokenEncryptionContentEncryptionAlgorithms:  srvCfg.Algorithms.IDTokenEncryptionContentEncryption,
+	UserInfoEncryptionKeyManagementAlgorithms:     srvCfg.Algorithms.UserInfoEncryptionKeyManagement,
+	UserInfoEncryptionContentEncryptionAlgorithms: srvCfg.Algorithms.UserInfoEncryptionContentEncryption,
+}
+```
 ### CheckClientRegistration, PAR and CIBA check a client's encryption algorithms (server)
 
 **Affects:**

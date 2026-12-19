@@ -407,6 +407,7 @@ func (s *sink) Record(ctx context.Context, e server.AuditEvent) error {
 | The signer fails (a KMS outage, say) | `server_error` for responses signed with that key | Restore the signer, then the client retries |
 | The client store is unavailable | `server_error` (500), never `invalid_client` | Restore the store, then the client retries |
 | A federated relying party lists no algorithm that the server's set and its `EntityRequirements` permit | `invalid_client`. `OnResolutionFailure` names the parameter | Have it list a permitted algorithm, or relax its requirement |
+| A federated relying party asks for ID tokens or UserInfo responses encrypted with an algorithm the server's encryption sets leave out | `invalid_client`. `OnResolutionFailure` names the parameter | Have it ask for algorithms in the sets, or add its algorithms, and a key source resolving its keys ([federation guide](openid-federation.md)) |
 | `EntityRequirements` returns an error wrapping `storage.ErrStoreUnavailable` | `server_error` (500) until `FailureCacheAge` passes | Restore your requirements store |
 | A token is signed with an algorithm the verifier doesn't list | `invalid_client` for an assertion, `invalid_request_object` for a request object, `invalid_dpop_proof` for a DPoP proof (a resource server's challenge lists the algorithms it accepts), and `client.ErrorInvalidResponse` for an ID token or JARM response at a relying party | Align the signer with the verifier's list, or widen the list during a migration (recipe 3) |
 | An RSA key is under `MinRSAModulusBits` | `invalid_client`, `invalid_request_object` or `invalid_dpop_proof` for the client's key. `client.ErrorInvalidResponse` for an authorization server's key at a relying party. `server_error` for an encryption key. `New` fails for the role's own key. The error wraps `jose.ErrRSAKeyTooSmall` | Replace the key with a longer one, or lower the floor |
@@ -431,7 +432,8 @@ The recipes and the failure table run as tests:
 - **Federated relying parties:** `automatic_registration_algorithms_internal_test.go` and
   `automatic_registration_algorithms_test.go` in `federation` for the choice, requirements,
   metadata policy and `OnRegistered`, and `server/automatic_registration_algorithms_test.go`
-  for the server's wiring.
+  for the server's wiring. `server/automatic_registration_encryption_test.go` covers
+  encryption algorithms.
 - **The failure table:** the tests above, and `server/client_store_outage_test.go` for an
   unavailable client store.
 - **Beyond FAPI 2.0:** `fapitest/extension_algorithms_test.go` (a full flow under ES384 and

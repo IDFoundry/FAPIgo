@@ -178,7 +178,11 @@ type OpenIDRelyingPartyMetadata struct {
 	// key management and content encryption algorithms (OpenID Connect
 	// Dynamic Client Registration 1.0 §2), such as "RSA-OAEP-256" and
 	// "A256GCM". Dynamic Client Registration lets the enc default, but a
-	// FAPIgo OP refuses one without the other, so set both or neither.
+	// FAPIgo OP refuses one without the other, so set both or neither. A
+	// FAPIgo OP refuses to register this RP unless it encrypts that
+	// response with both algorithms, and encrypts only to keys its own
+	// key source resolves for the RP, which for a federated RP it may
+	// not yet do (see the OpenID Federation guide).
 	IDTokenEncryptedResponseAlg  string `json:"id_token_encrypted_response_alg,omitempty"`
 	IDTokenEncryptedResponseEnc  string `json:"id_token_encrypted_response_enc,omitempty"`
 	UserinfoEncryptedResponseAlg string `json:"userinfo_encrypted_response_alg,omitempty"`

@@ -104,12 +104,22 @@ type Dependencies struct {
 	ClientKeys keys.ClientKeySource
 
 	// ClientEncryptionKeys resolves a registered client's encryption
-	// keys, for issuing it an encrypted ID token (OIDC Core §2).
+	// keys, for issuing it an encrypted ID token (OIDC Core §2) or
+	// UserInfo response (§5.3.2).
 	// Required exactly when Config.Algorithms.IDTokenEncryptionKeyManagement/
-	// IDTokenEncryptionContentEncryption are non-empty; nil otherwise —
+	// IDTokenEncryptionContentEncryption, or their UserInfo counterparts,
+	// are non-empty; nil otherwise —
 	// most deployments never enable this, so it stays an opt-in
 	// dependency rather than a mandatory one every embedder has to wire
 	// up.
+	//
+	// It must resolve every client registered for encryption, an
+	// automatically registered (federated) one included, by its Entity
+	// Identifier: automatic registration registers a Relying Party
+	// asking for a pair the encryption sets hold, but FAPIgo doesn't yet
+	// provide a source resolving a federated Relying Party's encryption
+	// keys from its metadata, so one this source can't resolve gets
+	// server_error when its ID token is issued.
 	ClientEncryptionKeys keys.ClientEncryptionKeySource
 
 	// Keys performs this server's own signing operations: JARM response

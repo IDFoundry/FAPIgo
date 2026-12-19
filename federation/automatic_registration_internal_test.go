@@ -702,6 +702,21 @@ func TestRegisteredClientConfigFromMetadataRejectsInvalidCIBANotificationEndpoin
 	}
 }
 
+// encryptingOPConfig is an OP issuing ES256 ID tokens that encrypts ID
+// tokens and UserInfo responses with ECDH-ES+A256KW and A256GCM only.
+func encryptingOPConfig() AutomaticRegistrationConfig {
+	keyManagement := []fapi.KeyManagementAlgorithm{fapi.ECDHESA256KW}
+	contentEncryption := []fapi.ContentEncryptionAlgorithm{fapi.A256GCM}
+	return AutomaticRegistrationConfig{
+		AllowedScopes:                                 []string{"openid"},
+		IDTokenSigningAlgorithms:                      []fapi.SignatureAlgorithm{fapi.ES256},
+		IDTokenEncryptionKeyManagementAlgorithms:      keyManagement,
+		IDTokenEncryptionContentEncryptionAlgorithms:  contentEncryption,
+		UserInfoEncryptionKeyManagementAlgorithms:     keyManagement,
+		UserInfoEncryptionContentEncryptionAlgorithms: contentEncryption,
+	}
+}
+
 func TestRegisteredClientConfigFromMetadataMapsIDTokenEncryption(t *testing.T) {
 	raw := `{
 		"redirect_uris": ["https://rp.example.org/cb"],
@@ -711,13 +726,12 @@ func TestRegisteredClientConfigFromMetadataMapsIDTokenEncryption(t *testing.T) {
 		"id_token_encrypted_response_enc": "A256GCM",
 		"jwks": ` + testRPJWKS + `
 	}`
-	cfg, _, err := call(t, newTestAutomaticClientRepository(AutomaticRegistrationConfig{AllowedScopes: []string{"openid"}}), raw)
+	cfg, _, err := call(t, newTestAutomaticClientRepository(encryptingOPConfig()), raw)
 	if err != nil {
 		t.Fatalf("registeredClientConfigFromMetadata: %v", err)
 	}
-	km, ce, enabled := cfg.IDTokenEncryptionKeyManagement, cfg.IDTokenEncryptionContentEncryption, cfg.IDTokenEncryptionKeyManagement != 0
-	if !enabled || km == 0 || ce == 0 {
-		t.Errorf("IDTokenEncryption = %v/%v/%v, want a non-zero pair", km, ce, enabled)
+	if km, ce := cfg.IDTokenEncryptionKeyManagement, cfg.IDTokenEncryptionContentEncryption; km != fapi.ECDHESA256KW || ce != fapi.A256GCM {
+		t.Errorf("IDTokenEncryption = %v/%v, want ECDH-ES+A256KW/A256GCM", km, ce)
 	}
 }
 
@@ -771,14 +785,62 @@ func TestRegisteredClientConfigFromMetadataMapsUserInfoEncryption(t *testing.T) 
 		"userinfo_encrypted_response_enc": "A256GCM",
 		"jwks": ` + testRPJWKS + `
 	}`
-	cfg, _, err := call(t, newTestAutomaticClientRepository(AutomaticRegistrationConfig{AllowedScopes: []string{"openid"}}), raw)
+	cfg, _, err := call(t, newTestAutomaticClientRepository(encryptingOPConfig()), raw)
 	if err != nil {
 		t.Fatalf("registeredClientConfigFromMetadata: %v", err)
 	}
-	km, ce, enabled := cfg.UserInfoEncryptionKeyManagement, cfg.UserInfoEncryptionContentEncryption, cfg.UserInfoEncryptionKeyManagement != 0
-	if !enabled || km == 0 || ce == 0 {
-		t.Errorf("UserInfoEncryption = %v/%v/%v, want a non-zero pair", km, ce, enabled)
+	if km, ce := cfg.UserInfoEncryptionKeyManagement, cfg.UserInfoEncryptionContentEncryption; km != fapi.ECDHESA256KW || ce != fapi.A256GCM {
+		t.Errorf("UserInfoEncryption = %v/%v, want ECDH-ES+A256KW/A256GCM", km, ce)
 	}
+}
+
+// TestRegisteredClientConfigFromMetadataRefusesEncryptionNotOffered: a
+// Relying Party asking for ID tokens or UserInfo responses encrypted
+// with an algorithm the OP doesn't encrypt them with fails to register,
+// the error naming the parameter, rather than registering and having
+// every token request refused once its code is spent. An OP encrypting
+// none refuses every pair; one issuing no ID tokens leaves the ID token
+// pair unchecked.
+func TestRegisteredClientConfigFromMetadataRefusesEncryptionNotOffered(t *testing.T) {
+	metadata := func(param, alg, enc string) string {
+		return `{
+			"redirect_uris": ["https://rp.example.org/cb"],
+			"token_endpoint_auth_method": "private_key_jwt",
+			"token_endpoint_auth_signing_alg": "ES256",
+			"` + param + `_encrypted_response_alg": "` + alg + `",
+			"` + param + `_encrypted_response_enc": "` + enc + `",
+			"jwks": ` + testRPJWKS + `
+		}`
+	}
+	none := AutomaticRegistrationConfig{AllowedScopes: []string{"openid"}, IDTokenSigningAlgorithms: []fapi.SignatureAlgorithm{fapi.ES256}}
+	for _, tc := range []struct {
+		name, param, alg, enc string
+		cfg                   AutomaticRegistrationConfig
+		want                  string
+	}{
+		{"ID token key management", "id_token", "RSA-OAEP-256", "A256GCM", encryptingOPConfig(), "id_token_encrypted_response_alg RSA-OAEP-256 is not one"},
+		{"ID token content encryption", "id_token", "ECDH-ES+A256KW", "A256CBC-HS512", encryptingOPConfig(), "id_token_encrypted_response_enc A256CBC-HS512 is not one"},
+		{"ID tokens never encrypted", "id_token", "RSA-OAEP-256", "A256GCM", none, "id_token_encrypted_response_alg RSA-OAEP-256 is not one"},
+		{"UserInfo key management", "userinfo", "RSA-OAEP-256", "A256GCM", encryptingOPConfig(), "userinfo_encrypted_response_alg RSA-OAEP-256 is not one"},
+		{"UserInfo content encryption", "userinfo", "ECDH-ES+A256KW", "A256CBC-HS512", encryptingOPConfig(), "userinfo_encrypted_response_enc A256CBC-HS512 is not one"},
+		{"UserInfo responses never encrypted", "userinfo", "ECDH-ES+A256KW", "A256GCM", none, "userinfo_encrypted_response_alg ECDH-ES+A256KW is not one"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, _, err := call(t, newTestAutomaticClientRepository(tc.cfg), metadata(tc.param, tc.alg, tc.enc))
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("registeredClientConfigFromMetadata = %v, want an error containing %q", err, tc.want)
+			}
+		})
+	}
+	t.Run("no ID tokens issued", func(t *testing.T) {
+		cfg, _, err := call(t, newTestAutomaticClientRepository(AutomaticRegistrationConfig{AllowedScopes: []string{"openid"}}), metadata("id_token", "RSA-OAEP-256", "A256GCM"))
+		if err != nil {
+			t.Fatalf("registeredClientConfigFromMetadata: %v", err)
+		}
+		if cfg.IDTokenEncryptionKeyManagement != fapi.RSAOAEP256 {
+			t.Errorf("IDTokenEncryptionKeyManagement = %v, want RSA-OAEP-256 registered unchecked", cfg.IDTokenEncryptionKeyManagement)
+		}
+	})
 }
 
 func TestRegisteredClientConfigFromMetadataRejectsInvalidUserInfoEncryptionKeyManagement(t *testing.T) {

@@ -11083,5 +11083,53 @@
     ],
     "run": "^TestTrustedClientCAsDescribesCAOutsideValidityPeriod$",
     "why": "an intermediate or root outside its validity period is described as a CA certificate in the chain, not as the client certificate"
+  },
+  {
+    "id": "srv-next-nonce-before-code-exchange-tokens",
+    "file": "server/token.go",
+    "old": "if nonceErr := s.addNextDPoPNonce(ctx, client, now, &result); nonceErr != nil {\n\t\treturn s.tokenFail(ctx, AuditEventExchangeAuthorizationCode, client.ID(), nonceErr)\n\t}",
+    "new": "if nonceErr := s.addNextDPoPNonce(ctx, client, now, &result); nonceErr != nil {\n\t\tdefer func() { retErr = nonceErr }()\n\t}",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestExchangeIssuesNothingWhenTheNextNonceFails$",
+    "why": "a code exchange whose next DPoP nonce can't be issued fails before issuing any token, leaving no refresh token stored"
+  },
+  {
+    "id": "srv-next-nonce-before-ciba-tokens",
+    "file": "server/backchannel_token.go",
+    "old": "if nonceErr := s.addNextDPoPNonce(ctx, client, now, &result); nonceErr != nil {\n\t\treturn s.tokenFail(ctx, AuditEventExchangeBackchannelAuthentication, client.ID(), nonceErr)\n\t}",
+    "new": "if nonceErr := s.addNextDPoPNonce(ctx, client, now, &result); nonceErr != nil {\n\t\tdefer func() { retErr = nonceErr }()\n\t}",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestBackchannelExchangeIssuesNothingWhenTheNextNonceFails$",
+    "why": "a CIBA token request whose next DPoP nonce can't be issued fails before issuing any token, leaving no refresh token stored"
+  },
+  {
+    "id": "srv-next-nonce-before-refresh-token",
+    "file": "server/refresh.go",
+    "old": "if nonceErr := s.addNextDPoPNonce(ctx, client, now, &result); nonceErr != nil {\n\t\treturn s.tokenFail(ctx, AuditEventRefreshAccessToken, client.ID(), nonceErr)\n\t}",
+    "new": "if nonceErr := s.addNextDPoPNonce(ctx, client, now, &result); nonceErr != nil {\n\t\tdefer func() { retErr = nonceErr }()\n\t}",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestRefreshIssuesNothingWhenTheNextNonceFails$",
+    "why": "a refresh whose next DPoP nonce can't be issued fails before issuing an access token"
+  },
+  {
+    "id": "srv-next-nonce-before-client-credentials-token",
+    "file": "server/client_credentials.go",
+    "old": "if nonceErr := s.addNextDPoPNonce(ctx, client, now, &result); nonceErr != nil {\n\t\treturn s.tokenFail(ctx, AuditEventRequestClientCredentialsToken, client.ID(), nonceErr)\n\t}",
+    "new": "if nonceErr := s.addNextDPoPNonce(ctx, client, now, &result); nonceErr != nil {\n\t\tdefer func() { retErr = nonceErr }()\n\t}",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestClientCredentialsIssueNothingWhenTheNextNonceFails$",
+    "why": "a client_credentials request whose next DPoP nonce can't be issued fails before issuing an access token"
   }
 ]

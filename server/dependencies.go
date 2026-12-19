@@ -113,13 +113,15 @@ type Dependencies struct {
 	// dependency rather than a mandatory one every embedder has to wire
 	// up.
 	//
-	// It must resolve every client registered for encryption, an
-	// automatically registered (federated) one included, by its Entity
-	// Identifier: automatic registration registers a Relying Party
-	// asking for a pair the encryption sets hold, but FAPIgo doesn't yet
-	// provide a source resolving a federated Relying Party's encryption
-	// keys from its metadata, so one this source can't resolve gets
-	// server_error when its ID token is issued.
+	// It resolves the statically registered clients' keys. With
+	// automatic registration configured (Config.AutomaticRegistration),
+	// New wraps it in a federation.AutomaticClientEncryptionKeySource:
+	// an automatically registered (federated) Relying Party is encrypted
+	// to a key of its own Trust Chain-resolved metadata (its jwks or
+	// jwks_uri), and this source is never asked for one, while every
+	// client Clients registers statically is still resolved here alone.
+	// A client, of either kind, with no key for its registered
+	// algorithm gets server_error when its response is encrypted.
 	ClientEncryptionKeys keys.ClientEncryptionKeySource
 
 	// Keys performs this server's own signing operations: JARM response

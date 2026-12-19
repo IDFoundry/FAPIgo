@@ -135,8 +135,9 @@ type OpenIDRelyingPartyMetadata struct {
 	TLSClientCertificateBoundAccessTokens bool `json:"tls_client_certificate_bound_access_tokens,omitempty"`
 
 	// JWKS is this RP's own operational key set (client authentication,
-	// request-object signing, ...) — set directly, or via JWKSURI
-	// below, never both.
+	// request-object signing, the keys an OP encrypts its ID tokens and
+	// UserInfo responses to, ...) — set directly, or via JWKSURI below,
+	// never both.
 	JWKS    json.RawMessage `json:"jwks,omitempty"`
 	JWKSURI string          `json:"jwks_uri,omitempty"`
 
@@ -184,9 +185,12 @@ type OpenIDRelyingPartyMetadata struct {
 	// "A256GCM". Dynamic Client Registration lets the enc default, but a
 	// FAPIgo OP refuses one without the other, so set both or neither. A
 	// FAPIgo OP refuses to register this RP unless it encrypts that
-	// response with both algorithms, and encrypts only to keys its own
-	// key source resolves for the RP, which for a federated RP it may
-	// not yet do (see the OpenID Federation guide).
+	// response with both algorithms, and encrypts it to a key in JWKS
+	// (or the set at JWKSURI) for the key management algorithm: one
+	// whose "alg" names it, or with no "alg" but "use":"enc" and a key
+	// of its type (RSA for RSA-OAEP-256, P-256 for ECDH-ES+A256KW).
+	// Without such a key the RP is registered, but every request for a
+	// response it asked to have encrypted fails with server_error.
 	IDTokenEncryptedResponseAlg  string `json:"id_token_encrypted_response_alg,omitempty"`
 	IDTokenEncryptedResponseEnc  string `json:"id_token_encrypted_response_enc,omitempty"`
 	UserinfoEncryptedResponseAlg string `json:"userinfo_encrypted_response_alg,omitempty"`

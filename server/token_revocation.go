@@ -91,8 +91,9 @@ type TokenRevocationResult struct {
 // For another client's token this deliberately departs from RFC 7009
 // §2.1, which has the server refuse a token not issued to the
 // requesting client with an error: that error too would tell the
-// requester the token is live. The audit record (below) still tells the
-// cases apart for the operator.
+// requester the token is live. The audit record (below) says only
+// whether the call revoked anything: it records every one of these
+// cases alike, as "not revoked".
 //
 // Only refresh tokens can be revoked. A live access token this server
 // issued to the client (a JWT one it signed, or an opaque one in its
@@ -167,8 +168,10 @@ func (s *Server) RevokeToken(ctx context.Context, req TokenRevocationRequest) (T
 		}
 	}
 	// The client gets the same 200 either way; the audit record says
-	// whether anything was revoked, so an operator can see requests for
-	// tokens that are unknown or not the client's.
+	// whether anything was revoked, so an operator can see the requests
+	// that revoked nothing, though not why: a token that is unknown,
+	// expired, already revoked or not the client's is "not revoked"
+	// alike.
 	description := ""
 	if !result.Revoked {
 		description = "not revoked"

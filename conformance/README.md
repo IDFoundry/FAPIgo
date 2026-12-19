@@ -33,9 +33,18 @@ specifically for how certification evidence itself is captured and
 submitted.
 
 What the certified 0.25.0 configuration was, and wasn't:
-`cmd/conformance-as` ran under `server.AssuranceDevelopment` (its
-in-memory stores don't pass production's checks), and every mTLS
-client-authentication profile used `self_signed_tls_client_auth`: the
+`cmd/conformance-as` ran under `server.AssuranceDevelopment`. In 0.25.0,
+`server.AssuranceProduction` refused only a missing audit sink, a
+client registry, transaction, grant, replay or CIBA store that doesn't
+declare `storage.StoreAssurance`, and an issuer or endpoint parsed with
+`fapi.AllowLoopbackHTTP`; the binary had no audit sink and used
+`memstore`'s in-memory stores. `client` had no assurance levels until
+0.28.0. Production refuses much more today, and both conformance
+binaries still run under development assurance: see [How the
+conformance binaries differ from a production
+deployment](#how-the-conformance-binaries-differ-from-a-production-deployment)
+below. Every mTLS client-authentication profile used
+`self_signed_tls_client_auth`: the
 PKI-based `tls_client_auth` method (`server.TrustedClientCAs`, CRLs,
 subject DN and SAN matching) was outside that certification. The local
 `client-auth-pki` plan now exercises CA validation and subject DN matching.
@@ -100,6 +109,119 @@ behaviour and negative-test expectations differ. See
   Grant](#client-credentials-grant) below) — both satisfy that AS-plan
   requirement as a side effect of already needing to exist for real,
   not as resource-role certification in their own right.
+
+## How the conformance binaries differ from a production deployment
+
+`cmd/conformance-as`, the authorization server every AS leg (and the
+openid-client and huskarl interop suites) runs against, is a test
+server: it runs under `server.AssuranceDevelopment` (`wiring.go`).
+Under `server.AssuranceProduction`, `server.New` would refuse it first
+for setting no `Config.Deployment` (production requires
+`server.DeploymentSingleInstance` or
+`server.DeploymentHorizontallyScaled`), and with one set, for each of
+these at once:
+
+- no audit sink (`Dependencies.Audit`);
+- `memstore`'s stores, none of which declares `storage.StoreAssurance`:
+  the client registry, transactions and the pushed request lookup,
+  grants, replay, revocation, DPoP nonces (`-dpop-nonce-challenge`, on
+  by default), opaque access tokens (`-access-token-format=opaque`)
+  and, with `-ciba`, backchannel authentication requests;
+- its signing keys (for ID tokens, JWT access tokens, JARM and the
+  rest) from `keys/ephemeral`'s `NewKeyManager`, generated at startup
+  and held only in memory, which don't implement
+  `keys.KeyCustodyAssurance`;
+- client keys from `ephemeral.NewClientKeySource`, which doesn't
+  implement `keys.KeySourceAssurance` (production takes
+  `keys.StaticClientKeys`, or `keys.NewClientJWKSSource` over a
+  hardened fetcher);
+- `server.NoClientCertificateChainTrust{}`, which lets any certificate
+  whose subject or SAN matches a `tls_client_auth` client authenticate
+  as it. Only the `conformance-as-client-auth-pki` service (the
+  `client-auth-pki`, `rar` and `plain-oauth` legs), whose configuration
+  sets `client_ca_pem`, uses `server.TrustedClientCAs` instead, with
+  `server.NoClientCertificateRevocationCheck{}` (which production
+  accepts);
+- with `-ciba`, a ping notifier of its own (`backchannel_notify.go`)
+  that trusts any TLS certificate and doesn't implement
+  `server.BackchannelNotifierAssurance` (production takes
+  `backchannelhttp.Notifier`);
+- with `-pairwise-subjects`, a `pairwise.NewReversible` deriver under
+  keys generated at startup, with no durable custody declared;
+- with a `federation` configuration, federation fetches through a
+  plain `*http.Client` that trusts the run's self-signed certificates,
+  where production requires `Dependencies.FederationHTTP` to be built
+  over `fapihttp.NewClient`'s.
+
+The protected resource it hosts (`serverresource.NewVerifier`) follows
+the server's assurance level, and would be refused for the same
+in-memory stores and keys. Its limits and algorithms are within
+production's bounds
+(`server.RecommendedLimits()` and `server.RecommendedAlgorithms()`,
+with CIBA request lifetimes of 5 and 10 minutes and a one-minute DPoP
+nonce lifetime), and its clock and random source are the ones
+production requires.
+
+One difference changes what the suite sees. `server.BeginAuthorization`
+answers a request it can't begin — one sent without PAR, or whose
+`request_uri` is unknown, expired, already used or presented with
+another `client_id` — with a `LocalErrorResponse`: nobody has
+authenticated, and nothing establishes a redirect URI it can trust. A
+production server renders that as a page in the browser.
+`cmd/conformance-as` (`authorize.go`) redirects the error to the
+request's `redirect_uri` instead, once it has checked that the URI is
+registered for the `client_id`, using
+`server.BuildAuthorizationErrorRedirect`: the suite checks a redirected
+error automatically, but for an error page it can only ask for a
+screenshot. Under `AssuranceProduction` that method refuses (RFC 9700
+§4.11.2: authenticate the user before redirecting), and the binary
+renders its local page. So under production, the modules that send
+such requests — `par-attempt-reuse-request_uri`,
+`par-attempt-to-use-expired-request_uri`,
+`par-attempt-to-use-request_uri-for-different-client`,
+`ensure-unsigned-authorization-request-without-using-par-fails` and
+their kind — would each wait for an uploaded screenshot and finish as
+REVIEW, for a person to check, rather than PASSED. The 0.25.0
+certification ran with these redirects; production has refused them
+since v0.64.0.
+
+Several parts of the binary stand in for what a deployment provides
+itself, and aren't a model for it:
+
+- The consent page authenticates nobody: the subject is a free-text
+  form field, the authentication context is a fixed placeholder (`acr`
+  `urn:mace:incommon:iap:silver`, `amr` `pwd`), and the interaction
+  handle travels in a hidden field with no cookie binding it to the
+  browser and no CSRF protection (see `server.InteractionHandle`).
+- CIBA decisions come from `POST /backchannel-approve`, the local
+  suite's automated approval (allowed only for the TLS client
+  certificates `ciba_approval_certificate_thumbprints` pins), or, with
+  `-ciba-approval-ui-token`, a token-gated page; an approval always
+  names the configured `default_subject`.
+- Every requested Rich Authorization Requests detail is granted, at
+  request time (`sampleRARPolicy`) and at consent
+  (`approvedAuthorizationDetails`), both in `rar.go`.
+- Identity claims are fixed values for that one subject
+  (`identity_claims.go`).
+- With `-ciba`, `Config.CIBAEndpointURLAudiences` is set, so a CIBA
+  client's assertion may name an endpoint URL rather than the issuer
+  alone, as the suite's do. Production permits this; the default,
+  issuer only, is what RFC 10070 §4 requires.
+- `-federation-trust-anchor-admin` lets a holder of its bearer token add
+  a Trust Anchor at runtime, for the suite's per-test federation.
+
+`cmd/conformance-client`, which drives `client` through the RP legs,
+likewise runs under `client.AssuranceDevelopment`. Under
+`client.AssuranceProduction`, `client.New` would refuse its HTTP
+client, which trusts any TLS certificate and isn't built by
+`fapihttp.NewClient` (its issuer key source fetches through it, with a
+loopback exception for the suite's host); its `memstore` session
+store; its keys, from `keys/ephemeral` or, with `-client-jwks`, loaded
+with no custody declared; the `TolerateAbsentAuthorizationResponseIss`
+policy it starts from, which `client.NewFromDiscovery` raises only when
+the suite's metadata advertises `iss` support; and, under message
+signing, its 15-minute `MaxJARMResponseLifetime`, where production
+allows 10 minutes.
 
 ## CIBA
 

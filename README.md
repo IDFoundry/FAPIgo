@@ -249,13 +249,20 @@ The client is also interop-tested daily against Keycloak 26.8.2 (Java).
 > `fapi-ciba-id1` plan) — see [conformance/](conformance/README.md) for
 > the full breakdown and pass counts per plan. The PKI-based
 > `tls_client_auth` method — `server.TrustedClientCAs`, CRL checking,
-> subject DN and SAN matching, certificates verified upstream — is not
-> exercised by any conformance run (`cmd/conformance-as` registers only
-> self-signed clients, with `server.NoClientCertificateChainTrust{}`):
-> it's covered by this repo's unit and integration tests only. The
-> conformance runs use `server.AssuranceDevelopment` (their in-memory
-> stores wouldn't pass production's checks), and the Message Signing
-> runs, including the 0.25.0 certification, used a
+> subject DN and SAN matching, certificates verified upstream — was
+> outside the 0.25.0 certification. The local `client-auth-pki` run
+> exercises CA validation and subject DN matching, without CRL
+> checking; the rest is covered by this repo's unit and integration
+> tests only, and the other conformance servers use
+> `server.NoClientCertificateChainTrust{}`. The conformance runs use
+> `server.AssuranceDevelopment`, which `server.AssuranceProduction`
+> would refuse on several counts (in-memory stores and keys, no audit
+> sink, no certificate chain trust), and under which
+> `cmd/conformance-as` redirects a pre-authentication `request_uri`
+> failure that a production server renders as a local page: see [how
+> the conformance binaries differ from a production
+> deployment](conformance/README.md#how-the-conformance-binaries-differ-from-a-production-deployment).
+> The Message Signing runs, including the 0.25.0 certification, used a
 > `MaxRequestObjectLifetime` of 600 seconds, above the suite's
 > 300-second request objects; that is now `server.RecommendedLimits()`'s
 > own value. The CIBA runs set `server.Config.CIBAEndpointURLAudiences`

@@ -564,37 +564,54 @@ func validateClientNotificationToken(params map[string]json.RawMessage, client s
 			return newError(ErrorInvalidRequest, 400, "client_notification_token must be a string", err)
 		}
 		if !isClientNotificationToken(notificationToken) {
-			return newError(ErrorInvalidRequest, 400, "client_notification_token must be a bearer token of 22 to 1024 characters", nil)
+			return newError(ErrorInvalidRequest, 400, "client_notification_token must be a bearer token of at most 1024 characters, with at least 22 before its '=' padding and at most two '='", nil)
 		}
 	}
 	return nil
 }
 
 // maxClientNotificationTokenLength is CIBA §7.1's limit on
-// client_notification_token.
+// client_notification_token. It counts the whole token, padding
+// included.
 const maxClientNotificationTokenLength = 1024
 
-// minClientNotificationTokenLength is the fewest characters that can
-// hold the 128 bits of entropy CIBA §7.1 requires of a
-// client_notification_token: 22 base64 characters carry 132 bits, and
-// a b64token character at most about 6.1. A shorter token can't meet
+// minClientNotificationTokenLength is the fewest characters a
+// client_notification_token may have before its '=' padding. It is a
+// length floor, not an entropy measurement: CIBA §7.1 makes the client
+// responsible for the token's 128 bits of entropy, which this server
+// can't measure. What it can do is refuse a token too short to hold
+// them: a b64token character carries at most about 6.1 bits, so 21
+// carry less than 128, while 22 base64 characters carry 132. Padding
+// carries none, so it doesn't count. A token that passes may still be
+// weak (22 hex digits carry 88 bits), but one that fails can't meet
 // §7.1, and the ping callback is authenticated by nothing else, so a
-// guessable one would let anyone send the client pings.
+// guessable token would let anyone send the client pings.
 const minClientNotificationTokenLength = 22
 
+// maxClientNotificationTokenPadding is the most '=' a
+// client_notification_token may end with. Base64 pads with at most two;
+// RFC 6750 §2.1's syntax allows any number, but more than two pad
+// nothing.
+const maxClientNotificationTokenPadding = 2
+
 // isClientNotificationToken reports whether token is a
-// client_notification_token CIBA §7.1 allows: from
-// minClientNotificationTokenLength to 1024 characters, with the syntax
-// of a Bearer credential (RFC 6750 §2.1, b64token:
-// 1*( ALPHA / DIGIT / "-" / "." / "_" / "~" / "+" / "/" ) *"="). The
-// server sends it back as an Authorization header at ping time, so a
-// token outside that syntax could inject into the notification request.
+// client_notification_token this server accepts: at most CIBA §7.1's
+// 1024 characters in all, at least minClientNotificationTokenLength of
+// them before its '=' padding, at most maxClientNotificationTokenPadding
+// '=', and with the syntax of a Bearer credential (RFC 6750 §2.1,
+// b64token: 1*( ALPHA / DIGIT / "-" / "." / "_" / "~" / "+" / "/" )
+// *"="). The server sends it back as an Authorization header at ping
+// time, so a token outside that syntax could inject into the
+// notification request.
 func isClientNotificationToken(token string) bool {
-	if len(token) < minClientNotificationTokenLength || len(token) > maxClientNotificationTokenLength {
+	if len(token) > maxClientNotificationTokenLength {
 		return false
 	}
 	body := strings.TrimRight(token, "=")
-	if body == "" {
+	if len(token)-len(body) > maxClientNotificationTokenPadding {
+		return false
+	}
+	if len(body) < minClientNotificationTokenLength {
 		return false
 	}
 	for i := 0; i < len(body); i++ {

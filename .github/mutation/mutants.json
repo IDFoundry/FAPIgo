@@ -4118,14 +4118,14 @@
   {
     "id": "server-notification-token-min-length",
     "file": "server/backchannel_authentication.go",
-    "old": "len(token) < minClientNotificationTokenLength ||",
-    "new": "len(token) < 1 ||",
+    "old": "if len(body) < minClientNotificationTokenLength {",
+    "new": "if len(body) < 1 {",
     "module": "root",
     "packages": [
       "./server"
     ],
-    "run": "^TestBeginBackchannelAuthenticationRefusesMalformedNotificationToken$",
-    "why": "a client_notification_token shorter than 22 characters can't hold CIBA §7.1's 128 bits and is refused"
+    "run": "^(TestBeginBackchannelAuthenticationRefusesMalformedNotificationToken|TestNotificationTokenFloorExcludesPadding)$",
+    "why": "a client_notification_token with fewer than 22 characters before its '=' padding can't hold CIBA §7.1's 128 bits and is refused"
   },
   {
     "id": "server-ciba-pending-lifetime-ceiling",
@@ -10043,5 +10043,65 @@
     ],
     "run": "^TestProtectedResourceDoCachesChallengeNonce$",
     "why": "a resource server's use_dpop_nonce challenge nonce is cached for later requests, though the retry's response repeats none"
+  },
+  {
+    "id": "server-notification-token-floor-excludes-padding",
+    "file": "server/backchannel_authentication.go",
+    "old": "if len(body) < minClientNotificationTokenLength {",
+    "new": "if len(token) < minClientNotificationTokenLength || body == \"\" {",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestNotificationTokenFloorExcludesPadding$",
+    "why": "the 22-character floor on a client_notification_token doesn't count its '=' padding, which carries no entropy"
+  },
+  {
+    "id": "server-notification-token-padding-limit",
+    "file": "server/backchannel_authentication.go",
+    "old": "if len(token)-len(body) > maxClientNotificationTokenPadding {",
+    "new": "if false && len(token)-len(body) > maxClientNotificationTokenPadding {",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestNotificationTokenFloorExcludesPadding$",
+    "why": "a client_notification_token ending with more than two '=' is refused: no base64 padding is longer"
+  },
+  {
+    "id": "server-notification-token-padding-limit-boundary",
+    "file": "server/backchannel_authentication.go",
+    "old": "if len(token)-len(body) > maxClientNotificationTokenPadding {",
+    "new": "if len(token)-len(body) >= maxClientNotificationTokenPadding {",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestNotificationTokenFloorExcludesPadding$",
+    "why": "a client_notification_token ending with two '=' of base64 padding is accepted"
+  },
+  {
+    "id": "server-notification-token-max-length",
+    "file": "server/backchannel_authentication.go",
+    "old": "if len(token) > maxClientNotificationTokenLength {",
+    "new": "if false && len(token) > maxClientNotificationTokenLength {",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^(TestBeginBackchannelAuthenticationRefusesMalformedNotificationToken|TestNotificationTokenFloorExcludesPadding)$",
+    "why": "a client_notification_token longer than CIBA §7.1's 1024 characters is refused"
+  },
+  {
+    "id": "server-notification-token-max-counts-padding",
+    "file": "server/backchannel_authentication.go",
+    "old": "if len(token) > maxClientNotificationTokenLength {",
+    "new": "if len(strings.TrimRight(token, \"=\")) > maxClientNotificationTokenLength {",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestNotificationTokenFloorExcludesPadding$",
+    "why": "CIBA §7.1's 1024-character maximum on a client_notification_token counts its '=' padding"
   }
 ]

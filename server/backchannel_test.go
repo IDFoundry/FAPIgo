@@ -1015,13 +1015,15 @@ func TestBeginBackchannelAuthenticationRequiresOpenIDScope(t *testing.T) {
 
 // TestBeginBackchannelAuthenticationRefusesMalformedNotificationToken
 // covers CIBA §7.1's client_notification_token rules: at most 1024
-// characters, with RFC 6750 §2.1 Bearer credential syntax.
+// characters, with RFC 6750 §2.1 Bearer credential syntax, and this
+// server's floor of 22 characters before any '=' padding
+// (TestNotificationTokenFloorExcludesPadding covers the padding).
 func TestBeginBackchannelAuthenticationRefusesMalformedNotificationToken(t *testing.T) {
 	for name, tc := range map[string]struct {
 		token any
 		ok    bool
 	}{
-		"b64token":        {"aZ09-._~+/aZ09-._~+/a==", true},
+		"b64token":        {"aZ09-._~+/aZ09-._~+/aZ==", true},
 		"21 characters":   {strings.Repeat("a", 21), false},
 		"22 characters":   {strings.Repeat("a", 22), true},
 		"1024 characters": {strings.Repeat("a", 1024), true},

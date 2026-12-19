@@ -429,6 +429,35 @@ supplies none. A 5xx still changes nothing.
 **What to change:** nothing. A custom `DPoPNonceCache` now sees `Set`
 with nonces from error responses, and `Set` with `""` less often.
 
+### A `client_notification_token` needs 22 characters before its `=` padding (server)
+
+**Affects:** a CIBA client registered for ping delivery whose
+`client_notification_token` has fewer than 22 characters before its
+trailing `=`, such as `a` followed by 21 `=`, or ends with more than
+two `=`. Tokens from FAPIgo's own `client` (43 characters, unpadded)
+and base64 encodings of 16 or more random bytes are unaffected.
+
+**Why:** the 22-character floor, added in v0.82.3, refuses a token too
+short to hold the 128 bits of entropy CIBA §7.1 requires, but it
+counted the `=` padding, which carries none. A token of one character
+and 21 `=`, about 6 bits, passed, and the server later presented it as
+the bearer token authenticating its ping to the client. The floor now
+counts only the characters before the padding. More than two `=` pads
+nothing in base64, so a token ending with more is refused too, though
+RFC 6750's Bearer syntax allows it. The floor is a length check, not an
+entropy measurement: generating the token randomly is still the
+client's job.
+
+**What fails:** nothing at startup. The backchannel authentication
+request is refused with 400 `invalid_request` ("client_notification_token
+must be a bearer token of at most 1024 characters, with at least 22
+before its '=' padding and at most two '='"). The 1024-character
+maximum still counts the whole token, padding included.
+
+**What to change:** have the client send at least 128 random bits: 16
+random bytes are 22 characters in unpadded base64url, or 22 and `==` in
+padded base64.
+
 ## v0.93.0
 
 ### Automatic registration chooses each Relying Party's signing algorithms from its metadata (federation, server)

@@ -3,7 +3,9 @@ package storage
 // StoreAssurance is a self-asserted declaration of a storage backend's
 // operational guarantees. A storage implementation (ClientRepository,
 // TransactionStore, GrantStore, ReplayStore, SessionStore, NonceStore,
-// AccessTokenStore, BackchannelAuthenticationStore, PairwiseSubjectStore) optionally
+// AccessTokenStore, RevocationStore, BackchannelAuthenticationStore,
+// PairwiseSubjectStore, and the optional InteractionLookup,
+// PushedRequestLookup, GrantRegistry and BackchannelInbox) optionally
 // implements it by exposing a Capabilities method; server, client and
 // resource each check the stores they're given under their production
 // assurance level rather than trusting that a store meant for a quick
@@ -17,7 +19,9 @@ package storage
 // TestSessionStoreContract, TestNonceStoreContract,
 // TestAccessTokenStoreContract, TestBackchannelAuthenticationStoreContract,
 // TestRevocationStoreContract, TestClientRepositoryContract,
-// TestPairwiseSubjectStoreContract)
+// TestPairwiseSubjectStoreContract, TestInteractionLookupContract,
+// TestPushedRequestLookupContract, TestGrantRegistryContract,
+// TestBackchannelInboxContract, TestPairwiseSubjectEraserContract)
 // — against its own factory, rather than
 // relying on the capability declaration alone. The contract suite
 // verifies what's observable through the public interface (the

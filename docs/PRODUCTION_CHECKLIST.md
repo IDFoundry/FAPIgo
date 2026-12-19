@@ -18,14 +18,20 @@ are things no constructor can check.
   `TestTransactionStoreContract`, `TestGrantStoreContract`,
   `TestReplayStoreContract`, `TestRevocationStoreContract`, plus
   `TestAccessTokenStoreContract` (opaque access tokens),
-  `TestNonceStoreContract` (DPoP nonces) and
-  `TestBackchannelAuthenticationStoreContract` (CIBA). With
+  `TestNonceStoreContract` (DPoP nonces),
+  `TestBackchannelAuthenticationStoreContract` (CIBA) and
+  `TestPairwiseSubjectStoreContract` (`pairwise.NewMapping`). The
+  optional stores have theirs: `TestInteractionLookupContract`,
+  `TestPushedRequestLookupContract`, `TestGrantRegistryContract`,
+  `TestBackchannelInboxContract` and
+  `TestPairwiseSubjectEraserContract`. With
   `DeploymentHorizontallyScaled`, every instance must share them.
   The [`sqlstore`](../sqlstore) module provides the client repository,
   transaction, grant, replay, nonce, revocation, opaque access token,
-  CIBA and pairwise subject stores on PostgreSQL (any deployment) or
-  SQLite (`DeploymentSingleInstance` only), already passing those
-  contracts: see [Storage with `sqlstore`](#storage-with-sqlstore).
+  CIBA and pairwise subject stores, and every optional one, on
+  PostgreSQL (any deployment) or SQLite (`DeploymentSingleInstance`
+  only), already passing those contracts: see
+  [Storage with `sqlstore`](#storage-with-sqlstore).
   [Step 1](../GETTING_STARTED.md#1-dependencies-use-the-reference-implementations-to-start)
 - [ ] **Durable signing keys** that declare `keys.KeyCustodyAssurance`
   (`keys.NewKeyManagerFromSigners` with `keys.DeclareCustody`), and a
@@ -90,6 +96,22 @@ are things no constructor can check.
   change name an endpoint URL as `aud`: an endpoint URL is what
   audience injection exploits.
   [CIBA](guides/ciba.md#authorization-server-three-calls-around-your-users-decision)
+- [ ] **Client attestation, if wallets authenticate with it**
+  (`Config.AttestationBasedClientAuthentication`, for HAIP and
+  OpenID4VCI wallets: it isn't a FAPI 2.0 method).
+  `Dependencies.AttesterTrust`: `X5CAttesterChain` with its
+  `IssuerBinding` and `Revocation`, or `RegisteredAttesterKeys`.
+  `Dependencies.ClientAttestationStatus`: a checker of your attesters'
+  status lists, or `NoClientAttestationStatusCheck{}` if they publish
+  none. And the two limits `RecommendedLimits()` leaves zero:
+  `MaxClientAttestationPoPAge` (at most 5 minutes) and
+  `MaxClientAttestationLifetime`. An attestation's freshness rests on
+  its `exp`, which `MaxClientAttestationLifetime` (plus `MaxClockSkew`)
+  bounds: `iat` is optional, as in draft 07, and refused only when it's
+  further in the future than `MaxClockSkew`. Production puts no ceiling
+  on that lifetime, so set it no longer than your attesters'
+  attestations are meant to last.
+  [Wallet attestation status](../GETTING_STARTED.md#wallet-attestation-status)
 - [ ] *(yours)* **Authenticate before redirecting.** Before a user has
   authenticated, end with `DenyLocally`, never `Deny` or
   `AuthenticationFailed`.
@@ -176,6 +198,13 @@ are things no constructor can check.
   authorization server writes to, since there is no introspection
   endpoint.
   [Wire `Dependencies`](../GETTING_STARTED.md#wire-dependencies)
+- [ ] **An authorization server on a private network address**, when
+  `JWTAccessTokens.IssuerKeys` fetches its JWKS: list it on both
+  `fapihttp` layers, as
+  [Reaching a server on a private interface](#reaching-a-server-on-a-private-interface)
+  describes; production refuses a source whose fetcher allows loopback.
+  Opaque access tokens, and `keys.NewLocalIssuerKeys` in the
+  authorization server's own process, fetch nothing and need none of it.
 - [ ] **The same revocation store as the authorization server**, or
   `resource.NoRevocationUntilExpiry{MaxTokenLifetime: ...}` (at most 15
   minutes) to decline checking it; production refuses `NoRevocation{}`.
@@ -205,6 +234,11 @@ are things no constructor can check.
   when it's built.
   `client.NewPublicClient` applies the same checks to what it uses.
   [Step 10](../GETTING_STARTED.md#10-the-client-side-calling-a-fapi-20-authorization-server)
+- [ ] **A server on a private network address** listed in
+  `AllowedPrivateHosts` on both the transport and any fetcher built over
+  it, as
+  [Reaching a server on a private interface](#reaching-a-server-on-a-private-interface)
+  describes. A production client never reaches a server on loopback.
 - [ ] **A durable session store** that passes
   `storage.TestSessionStoreContract` (`sqlstore`'s `Sessions()` does;
   for a native app with `CallbackBindingDeviceLocalStore`, on SQLite),
@@ -225,6 +259,109 @@ are things no constructor can check.
 - [ ] *(yours)* **Seal stored tokens** with `client.TokenSetSealer` if you
   keep them past the request.
   [Step 10](../GETTING_STARTED.md#10-the-client-side-calling-a-fapi-20-authorization-server)
+
+### A wallet redeeming pre-authorized codes
+
+For a wallet redeeming OpenID4VCI pre-authorized codes: a `Client` with
+a Wallet Attestation (`ExchangePreAuthorizedCode`), held to the checks
+above, or a `client.PublicClient`, which redeems them with no client
+authentication where the authorization server allows that, outside
+FAPI 2.0 and HAIP 1.0.
+[Native wallet](guides/native-wallet.md#client-keys-from-the-platform-attestation-and-the-redirect)
+
+- [ ] **`client.AssuranceProduction` for a `PublicClient` too.**
+  `NewPublicClient` then checks what it uses, and nothing else:
+  `PublicClientDependencies.HTTP` from `fapihttp.NewClient` with no
+  loopback exception, `crypto/rand.Reader` itself, `client.SystemClock{}`
+  (or a clock declaring `client.ClockAssurance`), a DPoP key declaring
+  durable custody (`keys.DeclareCustody`), `Limits.MaxClockSkew` from 10
+  to 60 seconds (`client.RecommendedLimits()` sets it, with the two
+  other limits a `PublicClient` uses), and https for the issuer, token
+  endpoint and revocation endpoint.
+- [ ] **`BearerTokens: client.BearerTokensRefused`** for a
+  `PublicClient`, unless the one authorization server you need doesn't
+  support DPoP. A Bearer access token works for whoever holds it, and an
+  authorization server serving several Credential Issuers that doesn't
+  restrict it to one lets any of them use the token the wallet sends it
+  at another.
+- [ ] *(yours)* **Send each code to the authorization server the
+  Credential Issuer's metadata names** (`authorization_servers`), never
+  one the offer alone suggests: configure a client for that server, and
+  name the Credential Issuer in `PreAuthorizedCodeRequest.Resource`.
+- [ ] *(yours)* **Never resend a code after a lost response:** the
+  server may have redeemed it. A wrong transaction code comes back as
+  `invalid_grant` in the error's `ServerResponse`: ask the End-User
+  again.
+- [ ] *(yours)* **Keep the DPoP key as long as the tokens bound to it**,
+  the refresh token included, which a server binds to the DPoP key of a
+  public client (RFC 9449 §5). Revoke the refresh token with
+  `RevokeToken` before discarding the key.
+- [ ] *(yours)* **Seal stored tokens.** `client.TokenSetSealer` takes a
+  `Client`, so it doesn't seal a `PublicClient`'s: keep those in storage
+  the platform encrypts, and restore the `TokenSet` with its `Issuer`,
+  which `RefreshTokens` and `RevokeToken` check.
+
+## Reaching a server on a private interface
+
+Under production assurance, a client, and every key source that fetches
+keys live, reaches only public addresses and the private hosts you list.
+A local or private-network deployment, a test of the production wiring
+included, composes this way:
+
+- [ ] **The server listens on a private interface address, not
+  loopback:** an RFC 1918 IPv4 address (`10.0.0.0/8`, `172.16.0.0/12`,
+  `192.168.0.0/16`) or an IPv6 unique local address (`fc00::/7`), or a
+  hostname resolving only to such addresses, such as a Docker Compose
+  service's. Listing a host lifts only the block on these ranges:
+  link-local, carrier-grade NAT (`100.64.0.0/10`) and the other reserved
+  ranges stay refused.
+- [ ] **Its issuer and endpoints are https URLs naming that host**, with
+  a certificate for it from a CA in `fapihttp.TransportConfig.RootCAs`
+  (a private CA, say). Set `RootCAs` there, not on the transport
+  afterwards, which `fapihttp.HardeningOf` then no longer recognises.
+- [ ] **The host is listed on both layers**, spelled as the URLs spell
+  it (the lists match exactly, ignoring case):
+  `fapihttp.TransportConfig.AllowedPrivateHosts`, which the transport
+  checks at every dial, and `fapihttp.Config.AllowedPrivateHosts`, which
+  a fetcher checks before it connects. On the transport alone, a
+  client's own requests through `Dependencies.HTTP` (PAR, token,
+  UserInfo, resource calls) go through, but a fetch (discovery, a JWKS)
+  is refused before it connects with `fapihttp.ErrSSRFBlocked`; on the
+  fetcher alone, the transport refuses the dial.
+
+```go
+tc := fapihttp.RecommendedTransportConfig()
+tc.RootCAs = privateCAs                          // the CA that issued the server's certificate
+tc.AllowedPrivateHosts = []string{"as.internal"} // the host as the URLs spell it
+transport, err := fapihttp.NewClient(tc)         // client.Dependencies.HTTP
+
+fc := fapihttp.RecommendedConfig()
+fc.AllowedPrivateHosts = tc.AllowedPrivateHosts
+fetcher, err := fapihttp.New(transport, fc) // client.Discover, keys.NewJWKSIssuerKeySource
+```
+
+`AllowedPrivateHosts`, on either layer, leaves a fetcher
+`HardenedForProduction`, so a `keys.JWKSIssuerKeySource` or
+`keys.ClientJWKSSource` over it still declares `LiveFetchHardened`, and
+`server.New` still accepts it as `Dependencies.FederationHTTP`. A
+loopback exception (`AllowLoopbackHosts`, `AllowLoopbackHTTP` or
+`AllowedLoopbackHosts`) on either layer makes `HardenedForProduction`
+false, and production refuses the source.
+
+Loopback is never reachable under production. `client.New` and
+`client.NewPublicClient` refuse a transport with a loopback exception,
+production refuses a key source over a fetcher with one, and without one
+the transport and the fetcher refuse every loopback address, even one
+listed in `AllowedPrivateHosts`. The URLs these fetch can come from
+other parties (discovered metadata, a client's registered `jwks_uri`, a
+Trust Chain's statements), and loopback is where a machine's own
+services listen. A host with no private interface address can't run a
+production composition: keep its tests under development assurance.
+
+A listed host is reachable through every URL the fetcher is given,
+including ones others choose: a federation resolver's fetcher should
+list it only if anyone may send it a GET (see
+`fapihttp.Config.AllowedPrivateHosts`).
 
 ## Storage with `sqlstore`
 
@@ -309,7 +446,26 @@ content encryption uses the same service. Existing ciphertexts remain
 readable. Enforce each sealer's per-key encryption limit across all replicas.
 
 A FIPS assessment also covers the toolchain, key management and every
-algorithm the deployment enables. In particular, the ECDH-ES JWE path
-uses a Go implementation of the JOSE Concat KDF outside the validated
-module. Follow the [Go FIPS documentation](https://go.dev/doc/security/fips140)
-for the supported build and runtime settings.
+algorithm the deployment enables. Three constructions are assembled in
+FAPIgo's own code, outside the validated module, though the primitives
+they call are the module's:
+
+- **ECDH-ES+A256KW** JWE key management. After the ECDH, FAPIgo's own
+  JOSE Concat KDF (NIST SP 800-56A, over the module's SHA-256) derives
+  the key-wrapping key, and its own AES Key Wrap (RFC 3394, which NIST
+  SP 800-38F specifies as KW, over the module's AES block cipher) wraps
+  or unwraps the content encryption key. Both run in FAPIgo even when an
+  HSM performs the ECDH (`keys.ECDHAgreer`).
+- **A256CBC-HS512** JWE content encryption: an encrypt-then-MAC
+  composition of the module's AES-256-CBC and HMAC-SHA-512 (RFC 7518
+  §5.2).
+- **`pairwise.NewReversible`**: an SIV composition of the module's
+  HMAC-SHA-256 and AES-256-CTR. `pairwise.NewReversibleWith` takes
+  those two operations from your HSM or KMS, and composes them in FAPIgo
+  too.
+
+RSA-OAEP-256 with A256GCM is the JWE pairing with nothing assembled
+outside the module: `crypto/rsa`'s OAEP (or your HSM's, through
+`keys.KeyDecrypter`) and AES-GCM with a module-generated nonce. Follow
+the [Go FIPS documentation](https://go.dev/doc/security/fips140) for the
+supported build and runtime settings.

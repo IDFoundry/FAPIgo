@@ -632,3 +632,75 @@ func TestRequireClientAttestationIssuers(t *testing.T) {
 		})
 	}
 }
+
+// TestAttestationWithoutIatIsBoundedByExp pins the documented deviation
+// from draft-12 §4, which requires iat: an attestation without one, as
+// draft-07 allowed, authenticates, and its freshness then rests on exp,
+// which must be present, not have passed, and be no further ahead than
+// Limits.MaxClientAttestationLifetime (an hour here) plus MaxClockSkew
+// (5 seconds).
+func TestAttestationWithoutIatIsBoundedByExp(t *testing.T) {
+	attesterKey := generateKey(t)
+	h := newHarnessWithAttestationClientCredentials(t, attesterKey)
+	for name, tc := range map[string]struct {
+		exp      time.Time // zero: no exp claim
+		wantCode server.ErrorCode
+		wantErr  error
+	}{
+		"exp an hour ahead": {exp: h.now.Add(time.Hour)},
+		"exp past the lifetime": {
+			exp: h.now.Add(time.Hour + time.Minute), wantCode: server.ErrorInvalidClient,
+			wantErr: clientattestation.ErrLifetimeExceeded,
+		},
+		"exp passed": {
+			exp: h.now.Add(-time.Minute), wantCode: server.ErrorUseFreshAttestation,
+			wantErr: clientattestation.ErrExpired,
+		},
+		"no exp either": {wantCode: server.ErrorInvalidClient, wantErr: clientattestation.ErrMalformedClaims},
+	} {
+		t.Run(name, func(t *testing.T) {
+			instance := generateKey(t)
+			attestation := attestationWithoutIat(t, attesterKey, &instance.PublicKey, tc.exp)
+			err := attestedClientCredentials(t, h, attestation, draft12PoP(t, instance, testIssuer, h.now, nil))
+			if tc.wantCode == "" {
+				if err != nil {
+					t.Fatalf("an attestation without iat: %v", err)
+				}
+				return
+			}
+			if code := serverErrorCode(t, err); code != tc.wantCode {
+				t.Fatalf("code %q (%v), want %q", code, err, tc.wantCode)
+			}
+			if !errors.Is(err, tc.wantErr) {
+				t.Fatalf("error %v, want one wrapping %v", err, tc.wantErr)
+			}
+		})
+	}
+}
+
+// attestationWithoutIat signs a Client Attestation for testClientID
+// with sub, cnf and, unless exp is zero, exp: no iat, iss or nbf.
+func attestationWithoutIat(t *testing.T, signer crypto.Signer, instancePub *ecdsa.PublicKey, exp time.Time) string {
+	t.Helper()
+	jwk, err := jose.NewJWK(instancePub, fapi.ES256)
+	if err != nil {
+		t.Fatalf("NewJWK: %v", err)
+	}
+	jwkJSON, err := jwk.MarshalJSON()
+	if err != nil {
+		t.Fatalf("MarshalJSON: %v", err)
+	}
+	claims := map[string]any{"sub": testClientID.String(), "cnf": map[string]any{"jwk": json.RawMessage(jwkJSON)}}
+	if !exp.IsZero() {
+		claims["exp"] = exp.Unix()
+	}
+	payload, err := json.Marshal(claims)
+	if err != nil {
+		t.Fatalf("marshal payload: %v", err)
+	}
+	compact, err := jose.Sign(signer, jose.Header{Algorithm: fapi.ES256, Type: clientattestation.TypHeader}, payload)
+	if err != nil {
+		t.Fatalf("jose.Sign: %v", err)
+	}
+	return compact
+}

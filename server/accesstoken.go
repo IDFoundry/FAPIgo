@@ -81,6 +81,19 @@ type AccessTokenParams struct {
 	Random   io.Reader
 }
 
+// GrantIDClaim is the access token claim carrying a grant's ID
+// (GrantedAuthorization.GrantID, IssueAccessTokenRequest.GrantID,
+// IssueRefreshTokenRequest.GrantID) as a JSON string: "grant_id", the
+// name the FAPI working group's Grant Management draft uses for a
+// grant's ID. This server sets it on every access token it issues for
+// a grant with an ID, and RevokeGrant ends those tokens by it: a
+// resource.Verifier reading the same revocation store refuses a token
+// whose grant ID was revoked, and reports the ID as
+// resource.AuthorizationContext.GrantID. Set it yourself only on an
+// access token you issue through Dependencies.AccessTokens directly
+// (see AccessTokenIssuer), for RevokeGrant to end that token too.
+const GrantIDClaim = "grant_id"
+
 // AccessTokenIssuer lets this server mint an access token. Required,
 // like every Dependencies field — JWTAccessTokens is the default,
 // exported, ship-in-the-box implementation; pass it, or

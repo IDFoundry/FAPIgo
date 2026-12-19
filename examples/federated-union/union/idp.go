@@ -200,12 +200,16 @@ func (w *World) newIdentityProvider(c country, ta *entity) (*identityProvider, e
 		// browser's cookie carries only the interaction handle, not the
 		// claims a service asked for.
 		InteractionLookup: memstore.NewInteractionLookup(transactions),
-		Grants:            memstore.NewGrantStore(),
-		Replay:            memstore.NewReplayStore(),
-		ClientKeys:        clientKeys,
-		Keys:              manager,
-		AccessTokens:      accessTokens,
-		Revocation:        memstore.NewRevocationStore(),
+		// Read before /authorize writes anything, so a request_uri that's
+		// unknown, expired, used or another client's leaves no record in
+		// Replay (docs/guides/par.md).
+		PushedRequestLookup: memstore.NewPushedRequestLookup(transactions),
+		Grants:              memstore.NewGrantStore(),
+		Replay:              memstore.NewReplayStore(),
+		ClientKeys:          clientKeys,
+		Keys:                manager,
+		AccessTokens:        accessTokens,
+		Revocation:          memstore.NewRevocationStore(),
 		// DPoP server nonces (RFC 9449 §8): a service's DPoP proof at
 		// PAR or the token endpoint must carry a nonce this identity
 		// provider handed out, so a proof made ahead of time, or

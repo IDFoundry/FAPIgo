@@ -128,12 +128,16 @@ func (w *World) newBank(shop clientKeys) (*bank, error) {
 		// store (Server.LookupInteraction), so the browser's cookie
 		// carries only the interaction handle, not the payment.
 		InteractionLookup: memstore.NewInteractionLookup(transactions),
-		Grants:            memstore.NewGrantStore(),
-		Replay:            memstore.NewReplayStore(),
-		ClientKeys:        clientKeySource,
-		Keys:              manager,
-		AccessTokens:      accessTokens,
-		Revocation:        memstore.NewRevocationStore(),
+		// Read before /authorize writes anything, so a request_uri that's
+		// unknown, expired, used or another client's leaves no record in
+		// Replay (docs/guides/par.md).
+		PushedRequestLookup: memstore.NewPushedRequestLookup(transactions),
+		Grants:              memstore.NewGrantStore(),
+		Replay:              memstore.NewReplayStore(),
+		ClientKeys:          clientKeySource,
+		Keys:                manager,
+		AccessTokens:        accessTokens,
+		Revocation:          memstore.NewRevocationStore(),
 		// DPoP server nonces (RFC 9449 §8): a DPoP proof at PAR or the
 		// token endpoint must carry a nonce the bank handed out, so a
 		// proof made ahead of time, or captured, is refused. The shop's

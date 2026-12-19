@@ -142,8 +142,12 @@ func (a *authServer) build(cfg server.Config) (*server.Server, error) {
 		return nil, err
 	}
 	return server.New(cfg, server.Dependencies{
-		Clients:                a.records,
-		Transactions:           a.transactions,
+		Clients:      a.records,
+		Transactions: a.transactions,
+		// Read before /authorize writes anything, so a request_uri that's
+		// unknown, expired, used or another client's leaves no record in
+		// Replay (docs/guides/par.md).
+		PushedRequestLookup:    memstore.NewPushedRequestLookup(a.transactions),
 		Grants:                 a.grants,
 		Replay:                 a.replay,
 		ClientKeys:             a.clientKeys,

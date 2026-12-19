@@ -138,6 +138,10 @@ func (w *World) newBank(ctx context.Context, apps apps) (*bank, error) {
 		// only the interaction handle, and any instance sharing the
 		// database can show it.
 		InteractionLookup: store.InteractionLookup(),
+		// Read before /authorize writes anything, so a request_uri that's
+		// unknown, expired, used or another client's leaves no record in
+		// Replay (docs/guides/par.md).
+		PushedRequestLookup: store.PushedRequestLookup(),
 		// Authorization codes and the 90-day refresh tokens.
 		Grants: store.BatchingGrants(),
 		// Each grant a customer approved, by customer, in the database:

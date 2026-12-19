@@ -215,8 +215,12 @@ func (w *World) newBank(rps ...*relyingParty) (*bank, error) {
 		// carries only the interaction handle, not the login hint or the
 		// claims asked for.
 		InteractionLookup: memstore.NewInteractionLookup(transactions),
-		Grants:            memstore.NewGrantStore(),
-		Replay:            memstore.NewReplayStore(),
+		// Read before /authorize writes anything, so a request_uri that's
+		// unknown, expired, used or another client's leaves no record in
+		// Replay (docs/guides/par.md).
+		PushedRequestLookup: memstore.NewPushedRequestLookup(transactions),
+		Grants:              memstore.NewGrantStore(),
+		Replay:              memstore.NewReplayStore(),
 		// Each client's registered JWK Set: the keys that verify its
 		// client assertions, and the keys to encrypt its ID tokens and
 		// UserInfo responses to.

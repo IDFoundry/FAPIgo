@@ -132,7 +132,7 @@ attack at the token endpoint is refused with `invalid_client`:
 | Ask for a token without a certificate | `tls_client_auth` needs one |
 | Present a self-signed certificate naming Ledgerline | Anyone can make one: it doesn't chain to the bank's root CA |
 | Present a certificate naming Ledgerline from another CA | That CA calls itself "Alder Bank client CA 2", but the bank trusts its own CAs' keys, not their names |
-| Present Ledgerline's expired certificate | Validity is checked at the server's clock |
+| Present Ledgerline's expired certificate | It ran out a day before the demo started, and the bank checks each client certificate's validity period at its own clock: `client certificate is outside its validity period`. The attempt's trace shows the expiry date |
 | Present Ledgerline's leaked, revoked certificate | A real certificate from the bank's client CA, but its key leaked and the CA revoked it: it's on the CA's revocation list (`server.ClientCertificateCRLs`) |
 | Present a certificate from Alder Bank's retired, revoked client CA | The bank's previous issuing CA leaked its key, and the attacker mints a fresh certificate naming Ledgerline with it. The certificate itself was never revoked, and it chains to the root — but the root has revoked the CA that issued it, and that CA is checked too because it's in `Intermediates`, not `Roots` |
 | Claim to be Ledgerline with Copperfield's certificate | A valid certificate from the bank's client CA, but its subject isn't the one registered for Ledgerline |

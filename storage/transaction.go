@@ -156,7 +156,8 @@ type PendingInteraction struct {
 // for a memstore TransactionStore, sqlstore's DB.InteractionLookup for
 // sqlstore's. A
 // TransactionStore wrapper that changes how handles are keyed needs a
-// lookup that keys them the same way, or every lookup misses.
+// lookup that keys them the same way, or every lookup misses. Run
+// TestInteractionLookupContract against an implementation.
 type InteractionLookup interface {
 	// LookupAuthorization returns the interaction Handle identifies,
 	// with the Request, ClientID and expiry BeginAuthorization stored for
@@ -204,9 +205,11 @@ type PendingPushedRequest struct {
 // leaving a record behind. It's optional, and separate from
 // TransactionStore so adding it changes no existing store: give the one
 // built on the same storage as Dependencies.Transactions:
-// memstore.NewPushedRequestLookup for a memstore TransactionStore. A
+// memstore.NewPushedRequestLookup for a memstore TransactionStore,
+// sqlstore's DB.PushedRequestLookup for sqlstore's. A
 // TransactionStore wrapper that changes how references are keyed needs
 // a lookup that keys them the same way, or every request_uri is refused.
+// Run TestPushedRequestLookupContract against an implementation.
 type PushedRequestLookup interface {
 	// LookupPushedRequest returns the ClientID and expiry CreatePAR
 	// stored for the pushed request Reference identifies, if

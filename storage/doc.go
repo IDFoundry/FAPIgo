@@ -103,7 +103,11 @@
 // TestBackchannelAuthenticationStoreContract, TestRevocationStoreContract
 // (for the revocation store server.RevocationSink and
 // resource.RevocationChecker share — see RevocationStore),
-// TestClientRepositoryContract and TestPairwiseSubjectStoreContract. The suite runs one store instance in one
+// TestClientRepositoryContract and TestPairwiseSubjectStoreContract, and
+// for the optional stores TestInteractionLookupContract,
+// TestPushedRequestLookupContract, TestGrantRegistryContract,
+// TestBackchannelInboxContract and TestPairwiseSubjectEraserContract.
+// The suite runs one store instance in one
 // process against context.Background(); it deliberately does not
 // verify cross-instance/cross-connection atomicity, ExpiresAt-driven
 // eviction, context-cancellation, or that the store deep-copies

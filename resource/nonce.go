@@ -80,8 +80,9 @@ func (v *Verifier) issueDPoPNonce(ctx context.Context, now time.Time) (string, e
 // valid until it expires, for any number of proofs; each proof's "jti"
 // is what refuses a replay. A missing, unknown or expired nonce is
 // rejected with the current nonce attached (via *Error's own Nonce
-// method) for the caller to retry with; a valid one returns nil,
-// letting Verify proceed.
+// method) for the caller to retry with, as is one outside §8.1's
+// syntax (1*NQCHAR) or over 1024 bytes, which is never looked up
+// (dpopnonce.Valid); a valid one returns nil, letting Verify proceed.
 //
 // Called only when v.deps.Nonces != nil (NewVerifier has turned
 // NoDPoPNonces into nil) — Verify itself guards that,

@@ -81,12 +81,13 @@ func (n *dpopNonces) current(ctx context.Context, now time.Time) (string, error)
 // proofs (§8.2: the client uses it "until the server supplies a new
 // nonce"); each proof's "jti" is what refuses a replay. A missing,
 // unknown or expired nonce is rejected with the current nonce attached
-// (via *Error's own Nonce method) for the caller to retry with; a valid
-// one returns nil, letting the caller proceed. A Lookup the store
-// couldn't answer (storeOutage) is a 500 server_error, not a challenge:
-// a fresh nonce wouldn't pass the next Lookup either, so the client
-// would only retry, and RFC 6749 §5.2 has no error for a store that is
-// down.
+// (via *Error's own Nonce method) for the caller to retry with, as is
+// one outside §8.1's syntax (1*NQCHAR) or over 1024 bytes, which is
+// never looked up (dpopnonce.Valid); a valid one returns nil, letting
+// the caller proceed. A Lookup the store couldn't answer (storeOutage)
+// is a 500 server_error, not a challenge: a fresh nonce wouldn't pass
+// the next Lookup either, so the client would only retry, and RFC 6749
+// §5.2 has no error for a store that is down.
 func (n *dpopNonces) check(ctx context.Context, presented string, now time.Time) *Error {
 	valid, err := dpopnonce.Valid(ctx, n.store, presented, now)
 	if err != nil && storeOutage(ctx, err) {

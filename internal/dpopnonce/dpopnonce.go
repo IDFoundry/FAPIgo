@@ -64,12 +64,23 @@ func (r *Rotator) Current(ctx context.Context, store storage.NonceStore, random 
 	return nonce, nil
 }
 
+// maxLength bounds a nonce Valid looks up: package client caches and
+// presents none longer (its maxDPoPNonceLength). Rotator issues 43
+// bytes.
+const maxLength = 1024
+
 // Valid reports whether presented names a nonce store holds that hasn't
 // expired at now. err is store's own error for a nonce it couldn't find,
 // for a caller that tells an unavailable store apart from an unknown
 // nonce; valid is false whenever err is non-nil.
+//
+// A presented nonce outside RFC 9449 §8.1's syntax, or longer than
+// maxLength (wellFormed), is no nonce Rotator issued: it is not valid,
+// with a nil err, and store is never asked for it. A proof's nonce
+// claim is bounded only by the proof's own size, so without this any
+// caller could hand store a key of up to that size, of any bytes.
 func Valid(ctx context.Context, store storage.NonceStore, presented string, now time.Time) (valid bool, err error) {
-	if presented == "" {
+	if !wellFormed(presented) {
 		return false, nil
 	}
 	record, err := store.Lookup(ctx, storage.NonceLookup{Nonce: presented})
@@ -77,6 +88,21 @@ func Valid(ctx context.Context, store storage.NonceStore, presented string, now 
 		return false, err
 	}
 	return !now.After(record.ExpiresAt), nil
+}
+
+// wellFormed reports whether nonce has RFC 9449 §8.1's syntax,
+// 1*NQCHAR (NQCHAR = %x21 / %x23-5B / %x5D-7E), and is at most
+// maxLength bytes.
+func wellFormed(nonce string) bool {
+	if nonce == "" || len(nonce) > maxLength {
+		return false
+	}
+	for i := 0; i < len(nonce); i++ {
+		if c := nonce[i]; c < 0x21 || c > 0x7e || c == '"' || c == '\\' {
+			return false
+		}
+	}
+	return true
 }
 
 func generate(random io.Reader) (string, error) {

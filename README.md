@@ -249,13 +249,20 @@ The client is also interop-tested daily against Keycloak 26.8.2 (Java).
 > `fapi-ciba-id1` plan) — see [conformance/](conformance/README.md) for
 > the full breakdown and pass counts per plan. The PKI-based
 > `tls_client_auth` method — `server.TrustedClientCAs`, CRL checking,
-> subject DN and SAN matching, certificates verified upstream — is not
-> exercised by any conformance run (`cmd/conformance-as` registers only
-> self-signed clients, with `server.NoClientCertificateChainTrust{}`):
-> it's covered by this repo's unit and integration tests only. The
-> conformance runs use `server.AssuranceDevelopment` (their in-memory
-> stores wouldn't pass production's checks), and the Message Signing
-> runs, including the 0.25.0 certification, used a
+> subject DN and SAN matching, certificates verified upstream — was
+> outside the 0.25.0 certification. The local `client-auth-pki` run
+> exercises CA validation and subject DN matching, without CRL
+> checking; the rest is covered by this repo's unit and integration
+> tests only, and the other conformance servers use
+> `server.NoClientCertificateChainTrust{}`. The conformance runs use
+> `server.AssuranceDevelopment`, which `server.AssuranceProduction`
+> would refuse on several counts (in-memory stores and keys, no audit
+> sink, no certificate chain trust), and under which
+> `cmd/conformance-as` redirects a pre-authentication `request_uri`
+> failure that a production server renders as a local page: see [how
+> the conformance binaries differ from a production
+> deployment](conformance/README.md#how-the-conformance-binaries-differ-from-a-production-deployment).
+> The Message Signing runs, including the 0.25.0 certification, used a
 > `MaxRequestObjectLifetime` of 600 seconds, above the suite's
 > 300-second request objects; that is now `server.RecommendedLimits()`'s
 > own value. The CIBA runs set `server.Config.CIBAEndpointURLAudiences`
@@ -265,9 +272,11 @@ The client is also interop-tested daily against Keycloak 26.8.2 (Java).
 > authorization-code flow, CIBA, and the client_credentials grant (RFC
 > 9396 §6), including a per-type narrowing hook so a resource owner can
 > grant less than what a client requested on the first two. The OIDF
-> FAPI 2.0 plans have an `authorization_request_type=rar` variant, but
-> this repo's conformance runs don't select it yet, so this is validated
-> by this repo's own unit, integration and end-to-end tests instead — see
+> FAPI 2.0 plans have an `authorization_request_type=rar` variant, which
+> the local AS `rar` run selects for the authorization-code flow,
+> pushing a `transaction_approval` detail; RAR under CIBA and the
+> client_credentials grant, narrowing and refusal are validated by this
+> repo's own unit, integration and end-to-end tests instead — see
 > [conformance/](conformance/README.md#rar). The opaque access-token
 > alternative is covered by unit/integration tests and
 > `cmd/conformance-as`'s own smoke test under both formats, not by a
@@ -291,9 +300,12 @@ The client is also interop-tested daily against Keycloak 26.8.2 (Java).
 > ID token is ever issued, and `Metadata` omits every OIDC-only field
 > (`subject_types_supported`, `id_token_signing_alg_values_supported`)
 > — covered by unit tests and a real-HTTP `fapitest` round trip. The
-> OIDF FAPI 2.0 plans have an `openid=plain_oauth` variant, but this
-> repo's runs select it only for the client_credentials legs, not for an
-> `OAuthOnly` authorization-code flow.
+> OIDF FAPI 2.0 plans have an `openid=plain_oauth` variant, which this
+> repo's runs select for the client_credentials legs and for the local
+> AS `plain-oauth` run's authorization-code flow (scope `accounts
+> offline_access`, against the `/accounts` resource). That run's server
+> doesn't set `OAuthOnly`, so no `OAuthOnly` server is run against the
+> suite.
 >
 > The `federation` package adds OpenID Federation 1.0 (Final) support:
 > Trust Chain resolution (`Resolver`, §10, enforcing every `constraints`

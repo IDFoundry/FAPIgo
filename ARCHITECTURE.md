@@ -1092,8 +1092,9 @@ both share internal JOSE code — protocol behaviour and negative-test
 expectations differ per role.
 
 **Current results.** `conformance/scripts/run-all.sh` runs 24 test
-configurations, and the daily `conformance.yml` run executes all of
-them. The 24th, AS pairwise (added for v0.55.0), runs the baseline plan
+configurations, and the `conformance` job in `.gitlab-ci.yml`, run
+nightly by the `SCHEDULE=conformance` pipeline schedule, executes all
+of them. The 24th, AS pairwise (added for v0.55.0), runs the baseline plan
 against an AS that gives every client pairwise subject identifiers. As
 of the 2026-10-13 run (v0.55.0), all 15 AS configurations (baseline,
 message-signing, mtls, message-signing-mtls, client-auth-mtls,
@@ -1195,7 +1196,9 @@ had no acceptability check at all, so an AS-side rejection option CIBA
 also covers the DPoP-only config's manual (non-automated) setup.
 
 The `aud` widening above was itself corrected later, caught by the
-daily `conformance.yml` run rather than anything CIBA-specific:
+daily CI conformance run (GitHub Actions' `conformance.yml` then, the
+`SCHEDULE=conformance` pipeline's `conformance` job today) rather than
+anything CIBA-specific:
 `acceptableClientAssertionAudiences` had widened to accept *any* of
 this server's own endpoint URLs (Token, PAR, BackchannelAuthentication)
 at *every* endpoint, but FAPI2 Security Profile Final's own
@@ -1214,7 +1217,7 @@ legs before this was caught by a second full local conformance run
 and corrected. Confirmed live: all nine test configurations clean after both fixes.
 
 The token endpoint's own URL-audience allowance was narrowed further
-later still, again caught by the daily `conformance.yml` run: FAPI 2.0
+later still, again caught by the daily CI conformance run: FAPI 2.0
 Security Profile Final §5.3.2.1 says the authorization server "shall
 only accept its issuer identifier value ... as a string in the aud
 claim received in client authentication assertions", overriding RFC
@@ -1312,9 +1315,9 @@ governs `exp`, applied symmetrically to the past. Full breakdown in
 covers running this driver (with or without `-mtls`) for exploratory
 use. Both CIBA directions — AS (34/34) and client (22/22) — are now
 wired into `conformance/scripts/run-all.sh`'s own automated gate
-("AS ciba-mtls"/"RP ciba-mtls" legs) and the daily
-`.github/workflows/conformance.yml` run, alongside baseline and
-message-signing on both sides.
+("AS ciba-mtls"/"RP ciba-mtls" legs) and the nightly `conformance`
+job in `.gitlab-ci.yml` (`SCHEDULE=conformance`), alongside baseline
+and message-signing on both sides.
 
 CIBA §10.2 ping delivery mode (`storage.BackchannelTokenDeliveryModePing`,
 `server.BackchannelNotifier`) followed the same library-then-conformance

@@ -8,13 +8,13 @@ Profile Final or RFC requirement it comes from, or that it doesn't),
 and its real correctness bar is the OpenID Foundation conformance
 suite, not just this repo's own unit tests.
 
-**Open an issue before writing a PR**, for anything beyond a trivial
+**Open an issue before writing a merge request**, for anything beyond a trivial
 fix (a typo, an obviously-wrong comment). This isn't process for its
 own sake: a change that looks reasonable in isolation can conflict
 with a spec requirement, an existing design rule (see
 [ARCHITECTURE.md](ARCHITECTURE.md)), or conformance-suite behavior
 that isn't obvious from the code alone — discussing the approach first
-avoids a PR, and the work behind it, being reworked or rejected after
+avoids a merge request, and the work behind it, being reworked or rejected after
 the fact.
 
 ## What "conformance-first" means here
@@ -30,34 +30,33 @@ the fact.
   [conformance/README.md](conformance/README.md) and
   [GETTING_STARTED.md](GETTING_STARTED.md). "It passes the Go test
   suite" isn't the same claim as "it's still FAPI 2.0 conformant."
-  CI runs the full suite (`.github/workflows/conformance.yml`) daily on
-  `main`, and a maintainer can run it against a PR's branch
-  (`gh workflow run conformance.yml --ref <branch>`).
+  The suite doesn't run on merge requests: the `conformance` job runs
+  it nightly on `main`, and a maintainer can run it against a merge
+  request's branch (see [CI](#ci) below).
 - [`interop/`](interop/README.md) runs independent clients,
   openid-client (Node.js) and huskarl (Rust), through complete flows against
   `cmd/conformance-as` (`./interop/run-openid-client.sh`,
-  `./interop/run-huskarl.sh`; daily in
-  `.github/workflows/interop-openid-client.yml` and
-  `interop-huskarl.yml`, and on a PR touching the suite or the server
-  it drives). When a leg fails, first establish with a
+  `./interop/run-huskarl.sh`; the `interop-openid-client` and
+  `interop-huskarl` jobs, nightly and on a merge request touching the
+  suite or the server it drives). When a leg fails, first establish with a
   spec citation whose interpretation is wrong before changing FAPIgo;
   if it's the other implementation's, report it upstream generically
   and note it in `interop/README.md`.
 - `./interop/run-oidc-provider.sh` runs the other direction: FAPIgo's
   client package (`interop/fapigo-client`) through the same kinds of
-  flows against oidc-provider (Node.js), daily in
-  `interop-oidc-provider.yml`, and on a PR touching the suite, the
-  client package or what it imports. The same triage
-  rule applies.
+  flows against oidc-provider (Node.js): the `interop-oidc-provider`
+  job, nightly and on a merge request touching the suite, the client
+  package or what it imports. The same triage rule applies.
 - `./interop/run-keycloak.sh` runs FAPIgo's client package through the
-  same flows against Keycloak (Java, in Docker), daily in
-  `interop-keycloak.yml`, and on the same kinds of PRs. The same triage rule applies.
+  same flows against Keycloak (Java, in Docker): the `interop-keycloak`
+  job, nightly and on the same kinds of merge requests. The same triage
+  rule applies.
 
 ## Commit messages
 
-This repo merges PRs as regular merge commits, not squash — every
-commit lands in history exactly as written, so **every commit message,
-not just the PR title,** must follow
+This repo merges merge requests as regular merge commits, not squash —
+every commit lands in history exactly as written, so **every commit
+message, not just the merge request's title,** must follow
 [Conventional Commits](https://www.conventionalcommits.org/):
 `fix: …`, `feat: …`, `feat!: …`/`fix!: …` for a breaking change, or
 another standard type (`docs:`, `chore:`, `test:`, `refactor:`, `ci:`)
@@ -80,44 +79,50 @@ a change that needs new library API lands in the library first, and
 `sqlstore` raises its requirement once that's released. Its tests need
 PostgreSQL as well as SQLite: see [sqlstore/README.md](sqlstore/README.md).
 
-## Before you open a PR
+## Before you open a merge request
 
 - `gofmt -l .`, `go vet ./...`, `go build ./...`, `go test -race ./...`,
   `golangci-lint run ./...` (config in `.golangci.yml`), and
-  `govulncheck ./...` all need to be clean — this is what `ci.yml` and
-  `govulncheck.yml` enforce on every PR. Run `govulncheck` under the Go
-  version in `go.mod` (`GOTOOLCHAIN=go<version from go.mod> govulncheck
-  ./...`), as CI does: that's the oldest Go this module may be built
+  `govulncheck ./...` all need to be clean — the `lint`, `test` and
+  `govulncheck` jobs check them on every merge request. Run
+  `govulncheck` under the Go version in `go.mod`
+  (`GOTOOLCHAIN=go<version from go.mod> govulncheck ./...`), as CI
+  does: that's the oldest Go this module may be built
   with. This module has no third-party dependencies, so a finding is
   almost always a standard-library CVE fixed in a newer Go patch
   release, not something to fix in this repo's own code — raise the
   `go` directive in `go.mod`, `sqlstore/go.mod` and every
   `examples/*/go.mod` instead.
-- CI runs the tests under the minimum Go version in `go.mod` and again
-  under the latest stable release, and the standard library can behave
+- CI runs the tests under the minimum Go version in `go.mod` (the
+  `test` job) and again under the latest stable release
+  (`test-latest-go`), and the standard library can behave
   differently between them. If your local toolchain is newer than
   `go.mod`'s, also run the tests under the minimum:
   `GOTOOLCHAIN=go<version from go.mod> go test ./...`.
 - CI also builds for 32-bit platforms, where `int` is 32 bits, so code
   that assumes a 64-bit `int` (comparing one with `math.MaxUint32`,
-  say) doesn't compile: it vets every package, tests included, for
-  `GOARCH=arm`, and runs the tests for `GOARCH=386`. Check the first
-  anywhere with `GOOS=linux GOARCH=arm go vet ./...`; the second,
-  `GOARCH=386 go test ./...`, runs only on an x86 Linux or Windows
+  say) doesn't compile: the `test-32-bit` job vets every package, tests
+  included, for `GOARCH=arm` and `GOARCH=386`. Run the same checks
+  anywhere with `GOOS=linux GOARCH=arm go vet ./...` and
+  `GOOS=linux GOARCH=386 go vet ./...`. CI doesn't run the tests on a
+  32-bit platform (its runner is arm64, which can't execute that code);
+  `GOARCH=386 go test ./...` runs them on an x86 Linux or Windows
   machine.
 - Each demo under `examples/` (and `examples/internal/demokit`) is its
   own Go module, so the commands above, run at the repository root,
   don't cover them. The demos build against this checkout (a `replace`
-  to the root module), so a change to the library can break one. CI
-  vets, tests (`-race`) and lints every one; run `go vet ./...` and
-  `go test -race ./...` in each demo your change could affect.
+  to the root module), so a change to the library can break one. The
+  `examples` job vets, tests (`-race`) and lints every one; run
+  `go vet ./...` and `go test -race ./...` in each demo your change
+  could affect.
 - [`.github/mutation/mutants.json`](.github/mutation/mutants.json)
   lists security checks together with a mutation of each (the check
   deleted, inverted or moved by one) and the tests that must fail
-  under it. `mutation.yml` re-applies them weekly and fails if one
-  survives. Each entry finds its check by a literal snippet of the
-  source, so a change that moves or rewrites an anchored check updates
-  its entry in the same PR. Run them locally from the repository root
+  under it. The `mutation` job re-applies them weekly, and on a merge
+  request changing the list or its runner, and fails if one survives.
+  Each entry finds its check by a literal snippet of the source, so a
+  change that moves or rewrites an anchored check updates its entry in
+  the same merge request. Run them locally from the repository root
   with `go run .github/scripts/mutation-check.go [mutant-id ...]`.
 - A breaking change (`feat!:`/`fix!:`) adds its own section to
   [UPGRADING.md](UPGRADING.md), under the version it will ship in:
@@ -126,6 +131,88 @@ PostgreSQL as well as SQLite: see [sqlstore/README.md](sqlstore/README.md).
   path — this codebase leans on tests as part of the actual
   specification (see e.g. `storage/contract.go`'s reusable contract
   test suite).
+
+## CI
+
+CI runs on GitLab, from [`.gitlab-ci.yml`](.gitlab-ci.yml); its
+header comment describes the runners. A merge request's pipeline runs:
+
+- `lint`: `gofmt -l`, golangci-lint, and two checks of files under
+  `.github/` (see below);
+- `test`: `go vet`, `go build` and `go test -race` with coverage, and
+  the sealing and certificate tests again in FIPS 140-3 only mode;
+- `test-latest-go`: `go vet` and `go test -race` under the newest
+  stable Go;
+- `test-32-bit`: `go vet` for `GOARCH=arm` and `GOARCH=386`;
+- `sqlstore`: `sqlstore`'s tests against SQLite and PostgreSQL, then
+  again against the FAPIgo release its `go.mod` requires;
+- `examples`: vet, `go test -race` and golangci-lint in each example
+  module;
+- `govulncheck`, `govulncheck-sqlstore` and `govulncheck-examples`;
+- `codecov`, the Codecov coverage upload;
+- `mutation`, when the merge request changes
+  `.github/mutation/mutants.json` or `.github/scripts/mutation-check.go`;
+- an interop job (`interop-openid-client`, `interop-huskarl`,
+  `interop-oidc-provider`, `interop-keycloak`), when the merge request
+  changes that suite or the FAPIgo packages it exercises.
+
+`codecov` and the interop jobs are allowed to fail: a failure shows as
+a warning and doesn't block the merge. Anything else failing does, as
+a merge request can only be merged once its pipeline passes. A push to
+`main` runs the same jobs except `mutation` and the interop jobs, plus
+`sonar` (the SonarCloud analysis), `release` (see
+[Releasing](#releasing)) and `badges` (which publishes the README's
+status badges).
+
+Pipeline schedules on `main` run the slower suites. Each sets a
+`SCHEDULE` variable, and a pipeline with `SCHEDULE` set runs only the
+jobs that value selects:
+
+| `SCHEDULE` | Jobs | When |
+| --- | --- | --- |
+| `conformance` | `conformance` (the OIDF suite, see [conformance/README.md](conformance/README.md)) and `conformance-newer-suite` | nightly |
+| `interop` | `interop-openid-client`, `interop-huskarl`, `interop-oidc-provider`, `interop-keycloak` | nightly |
+| `nightly` | `govulncheck`, `govulncheck-sqlstore`, `govulncheck-examples` | nightly |
+| `fuzz` | `fuzz`: every `FuzzXxx` target outside `examples/`, five minutes each, in five shards | nightly |
+| `weekly` | `mutation` | Sundays |
+
+To run one of these on another branch (the conformance suite against a
+merge request's branch before it's merged, say), start a pipeline for
+that branch with the variable set: **Build > Pipelines > Run
+pipeline** in GitLab, or
+`glab ci run -b <branch> --variables SCHEDULE:conformance`. A pipeline
+started without `SCHEDULE` runs the jobs a push to that branch would. A
+failing `fuzz` shard keeps the failing input as a job artifact under
+`fuzz-failures/`; replay it with `go test <pkg> -run '<Target>/<file>'`
+and commit it with the fix.
+
+### What's left in `.github/`
+
+GitLab reads only `.gitlab-ci.yml`. The GitHub Actions workflows in
+`.github/workflows/` are what CI ran before the move to GitLab
+(v0.91.0): GitLab doesn't run them, and the GitHub repository they
+ran in isn't updated from here. `.github/dependabot.yml` configured
+Dependabot there, so nothing proposes dependency updates any more.
+The rest of `.github/` is still used:
+
+- `mutation/mutants.json` and `scripts/mutation-check.go` are the
+  `mutation` job's list and runner.
+- `postgres/Dockerfile` pins the PostgreSQL image the `sqlstore` and
+  `mutation` jobs start.
+- `scripts/fuzz-target.sh` runs each target in the `fuzz` job, and
+  `scripts/test-sqlstore-tenant-pools.sh` is part of the `sqlstore`
+  job.
+- `scripts/check-fuzz-matrix.sh` and `scripts/check-postgres-pin.sh`,
+  which the `lint` job runs, still read two of the old workflows: the
+  first fails unless `.github/workflows/fuzz.yml`'s matrix lists
+  exactly the fuzz targets outside `examples/`, and the second unless
+  the PostgreSQL images in `.github/workflows/ci.yml` and
+  `mutation.yml` match `postgres/Dockerfile`. So a new `FuzzXxx`
+  target still needs an entry in `fuzz.yml`, although the `fuzz` job
+  finds targets itself, and a new PostgreSQL pin goes into both
+  workflows as well as the Dockerfile.
+- `scripts/fuzz-alert.sh` opened a GitHub issue when a nightly fuzz run
+  failed. No job runs it.
 
 ## Reporting a security issue
 

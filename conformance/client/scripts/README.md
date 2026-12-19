@@ -24,9 +24,10 @@ own driver drives requests at the suite's mock AS.
 Pass counts quoted per profile below ("Confirmed live: N/N", "Result of
 a live run") record that profile's first live confirmation; the suite
 adds modules over time, so later runs can run more. For current counts,
-see the latest run's summary (the `report.md` that
-[`conformance/scripts/run-all.sh`](../../scripts/run-all.sh) writes, and
-the GitHub Actions job summary).
+see the latest run's summary: the `report.md` that
+[`conformance/scripts/run-all.sh`](../../scripts/run-all.sh) writes,
+which in CI is printed at the end of the `conformance` job's log and
+kept in its `conformance-results/` artifacts.
 
 ## Running it
 
@@ -427,8 +428,8 @@ Two things the driver does specifically for this plan:
 - **`host.docker.internal` on Linux.** The suite's server container
   fetches the driver's Entity Configuration from
   `https://host.docker.internal:<port>`. Docker Desktop resolves that
-  name; Linux Docker Engine doesn't, so
-  `.github/workflows/conformance.yml` brings the suite up with
+  name; Linux Docker Engine doesn't, so the `conformance` job in
+  `.gitlab-ci.yml` brings the suite up with
   `conformance/scripts/suite-host-gateway.override.yml`, which maps it
   to `host-gateway`. For a local run on Linux, pass the same override.
 
@@ -568,8 +569,8 @@ The `DRIVER` line is exactly the same text this driver has always
 produced for negative-test modules (e.g. "complete authorization: jarm:
 signature verification failed") — this flag just gives each one its own
 named file instead of interleaving all of them into one shared stdout
-log. `-evidence-dir` is opt-in and unused by daily CI (`conformance.yml`
-only runs against a local suite instance, never
+log. `-evidence-dir` is opt-in and unused by daily CI (the
+`conformance` job only runs against a local suite instance, never
 `certification.openid.net` — see below), so it adds no new artifacts to
 the automated daily run.
 

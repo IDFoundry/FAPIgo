@@ -97,7 +97,8 @@ use) each validate the ES256 ID token beside the ML-DSA-65 key.
 
 `openid-client/package.json` pins every direct dependency to an exact
 version and `package-lock.json` pins the whole tree; the runner installs
-with `npm ci`. Dependabot proposes updates weekly; a bump of
+with `npm ci`. Updates are made by hand: Dependabot proposed them
+weekly on GitHub, and nothing does on GitLab. A bump of
 `openid-client` also updates the table below and the version named in
 the top-level README.
 
@@ -125,10 +126,13 @@ the legs, and always stops the servers and deletes the directory. Set
 to move a port, and `INTEROP_KEEP_WORK_DIR=1` to keep the directory
 (configurations, keys, server logs) after the run.
 
-`.github/workflows/interop-openid-client.yml` runs it daily, on
-demand, and on a pull request that changes this suite, the workflow,
-or `cmd/conformance-as` and the packages it builds from. It is not a
-required check.
+The `interop-openid-client` job in
+[`../.gitlab-ci.yml`](../.gitlab-ci.yml) runs it nightly (a pipeline
+with `SCHEDULE=interop`), on demand (a pipeline started with that
+variable, see [CONTRIBUTING.md](../CONTRIBUTING.md#ci)), and on a merge
+request that changes this suite or `cmd/conformance-as` and the
+packages it builds from. It is allowed to fail: a failure shows as a
+warning and doesn't block a merge.
 
 ## huskarl (Rust)
 
@@ -165,11 +169,14 @@ suite. The harness trusts only the run's test CA
 
 `huskarl/Cargo.toml` pins every direct dependency to an exact version
 (`=x.y.z`) and `huskarl/Cargo.lock` pins the whole tree; the runner
-builds with `cargo build --locked`, and
-`.github/workflows/interop-huskarl.yml` pins the Rust toolchain; it
-runs the suite daily, on demand, and on a pull request that changes
-the suite or the server it drives. It is not a required check. Dependabot proposes crate updates weekly; a bump of `huskarl`
-also updates this table and the version named in the top-level README.
+builds with `cargo build --locked`, and the `interop-huskarl` job in
+[`../.gitlab-ci.yml`](../.gitlab-ci.yml) pins the Rust toolchain
+(`RUSTUP_TOOLCHAIN`); it runs the suite nightly, on demand, and on a
+merge request that changes the suite or the server it drives, and is
+allowed to fail like the job above. Crate updates are made by hand:
+Dependabot proposed them weekly on GitHub, and nothing does on GitLab.
+A bump of `huskarl` also updates this table and the version named in
+the top-level README.
 
 | Crate | Version |
 |-------|---------|
@@ -196,7 +203,7 @@ conformance suite and a red interop leg mean one of the two
 implementations reads a requirement differently, and either could be
 the one at fault.
 
-- If FAPIgo is wrong, fix it in a separate pull request with its own
+- If FAPIgo is wrong, fix it in a separate merge request with its own
   test, and keep the leg as the end-to-end check.
 - If the other implementation is wrong, report it upstream in generic
   terms (the request, the response, the specification text), and note it
@@ -225,7 +232,8 @@ The second suite runs the other direction. The server is
 FAPIgo's `client` package, driven by
 [`fapigo-client`](fapigo-client), a Go program in a module of its own
 (building against this checkout through a `replace` directive, and
-limited to FAPIgo's public API, which interop-oidc-provider.yml checks). Only positive
+limited to FAPIgo's public API, which the `interop-oidc-provider` job
+checks). Only positive
 flows are run, for the same reason as above.
 
 The provider runs with oidc-provider's `fapi` profile `'2.0'`, PAR
@@ -307,8 +315,9 @@ leg can be marked skipped there with a reason.
 `oidc-provider/package.json` pins `oidc-provider` exactly and
 `package-lock.json` pins the whole tree; the runner installs with
 `npm ci --ignore-scripts`. The driver has no dependency besides FAPIgo.
-Dependabot proposes updates weekly; a bump of `oidc-provider` also
-updates the table below and the version named in the top-level README.
+Updates are made by hand: Dependabot proposed them weekly on GitHub,
+and nothing does on GitLab. A bump of `oidc-provider` also updates the
+table below and the version named in the top-level README.
 
 | Package | Version |
 |---------|---------|
@@ -335,9 +344,11 @@ the provider and deletes the directory. Set `INTEROP_OP_PORT`,
 the provider's log) after the run. `fapigo-client -leg <name>` runs one
 leg.
 
-`.github/workflows/interop-oidc-provider.yml` runs it daily, on
-demand, and on a pull request that changes this directory, the driver,
-the workflow, or the packages FAPIgo's client builds from. It is not a required check.
+The `interop-oidc-provider` job in
+[`../.gitlab-ci.yml`](../.gitlab-ci.yml) runs it nightly, on demand,
+and on a merge request that changes this directory, the driver, or the
+packages FAPIgo's client builds from. It is allowed to fail: a failure
+shows as a warning and doesn't block a merge.
 
 ## Keycloak: FAPIgo's client against a second independent server
 
@@ -418,7 +429,8 @@ the ID token's only when one is advertised.
 
 [`keycloak/Dockerfile`](keycloak/Dockerfile) is never built: its `FROM`
 line is the image the runner pulls and runs, pinned by tag and digest,
-and Dependabot proposes updates weekly. A bump also updates the table
+and updates are made by hand: Dependabot proposed them weekly on
+GitHub, and nothing does on GitLab. A bump also updates the table
 below and the version named in the top-level README. `setup.mjs` and
 `harness.mjs` use Node.js's standard library only.
 
@@ -448,7 +460,8 @@ Desktop) on the loopback address. Set `INTEROP_KC_PORT`,
 `INTEROP_KEEP_WORK_DIR=1` to keep the directory (configuration, keys,
 Keycloak's and the harness's logs) after the run.
 
-`.github/workflows/interop-keycloak.yml` runs it daily, on demand,
-and on a pull request that changes this directory, the driver, the
-workflow, or the packages FAPIgo's client builds from. It is
-not a required check.
+The `interop-keycloak` job in [`../.gitlab-ci.yml`](../.gitlab-ci.yml)
+runs it nightly, on demand, and on a merge request that changes this
+directory, the driver, or the packages FAPIgo's client builds from. It
+is allowed to fail: a failure shows as a warning and doesn't block a
+merge.

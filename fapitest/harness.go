@@ -147,7 +147,9 @@ type Config struct {
 	// connection — proving a real client.Client and real server.Server
 	// authenticate each other over an actual TLS connection, rather than
 	// with one side faked (server/client_auth_mtls_test.go) or via the
-	// live OIDF suite.
+	// live OIDF suite. That certificate is valid for an hour from New:
+	// advance Harness.Clock further and the server refuses it for client
+	// authentication with invalid_client.
 	ClientAuthMethod storage.ClientAuthMethod
 
 	// ClientCredentialsGrant, if set, enables the RFC 6749 §4.4

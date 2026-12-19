@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net"
 	"slices"
+	"time"
 
 	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/internal/clientassertion"
@@ -242,12 +243,33 @@ func (s *Server) authenticateClientViaCertificate(ctx context.Context, clientID 
 	if err := checkCertificateEncoding(peerCert); err != nil {
 		return storage.RegisteredClient{}, clientassertion.VerifiedAssertion{}, err
 	}
+	if err := checkCertificateValidity(peerCert, s.deps.Clock.Now(), s.cfg.Limits.MaxClockSkew); err != nil {
+		return storage.RegisteredClient{}, clientassertion.VerifiedAssertion{}, err
+	}
 
 	if verifyErr := s.verifyClientCertificate(ctx, client, peerCert); verifyErr != nil {
 		return storage.RegisteredClient{}, clientassertion.VerifiedAssertion{}, verifyErr
 	}
 
 	return client, clientassertion.VerifiedAssertion{ClientID: clientID.String()}, nil
+}
+
+// checkCertificateValidity refuses a client certificate outside its
+// validity period, notBefore through notAfter inclusive (RFC 5280
+// §4.1.2.5), at now, Dependencies.Clock's current time, allowing skew,
+// Limits.MaxClockSkew, on both ends. It runs for every certificate-based
+// method. Under TrustedClientCAs, crypto/x509's chain verification
+// refuses such a certificate too, at now with no allowance; nothing else
+// in this package does for ClientAuthMethodSelfSignedTLSClientAuth,
+// whose thumbprint match verifies no chain (and whose TLS listener
+// can't verify one either), or under
+// ClientCertificateChainVerifiedUpstream and
+// NoClientCertificateChainTrust.
+func checkCertificateValidity(cert *x509.Certificate, now time.Time, skew time.Duration) *Error {
+	if now.Before(cert.NotBefore.Add(-skew)) || now.After(cert.NotAfter.Add(skew)) {
+		return newError(ErrorInvalidClient, 401, "client certificate is outside its validity period", nil)
+	}
+	return nil
 }
 
 // verifyClientCertificate dispatches to client's own registered

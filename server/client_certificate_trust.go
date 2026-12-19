@@ -333,13 +333,16 @@ type ClientCertificateRevocationCheck struct {
 }
 
 // NoClientCertificateRevocationCheck explicitly declines checking
-// whether a client certificate (or, for X5CAttesterChain, an attester
-// certificate) has been revoked: a certificate stays accepted until it
-// expires, even if its key is compromised. Right for
-// a development or test deployment, or a PKI whose certificates are so
-// short-lived that expiry stands in for revocation. Exists so declining
-// is a conscious, visible line of code, the same reason
-// NoClientCertificateChainTrust exists.
+// whether a CA-issued client certificate (or, for X5CAttesterChain, an
+// attester certificate) has been revoked: a certificate stays accepted
+// until it expires at Dependencies.Clock's time, even if its key is
+// compromised. Right for a development or test deployment, or a PKI
+// whose certificates are so short-lived that expiry stands in for
+// revocation. A ClientAuthMethodSelfSignedTLSClientAuth certificate is
+// never checked for revocation, whichever Revocation is chosen: removing
+// its thumbprint from the client's registration is what revokes it.
+// Exists so declining is a conscious, visible line of code, the same
+// reason NoClientCertificateChainTrust exists.
 type NoClientCertificateRevocationCheck struct{}
 
 // CheckRevocation implements ClientCertificateRevocation by accepting

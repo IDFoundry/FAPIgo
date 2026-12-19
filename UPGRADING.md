@@ -98,6 +98,54 @@ Set `Limits.MaxClockSkew` from 10 to 60 seconds under
 `AssuranceProduction` and to zero or more under `AssuranceDevelopment`;
 `RecommendedLimits()` sets 10 seconds.
 
+### A client certificate outside its validity period no longer authenticates its client (server)
+
+**Affects:** an authorization server whose clients authenticate with a
+TLS client certificate that has expired, or isn't valid yet, at the
+server's clock. Most likely a `self_signed_tls_client_auth` client
+still presenting a registered certificate past its `notAfter`, since
+nothing checked a self-signed certificate's validity period before;
+an automatically registered (federation) Relying Party whose RP JWK
+Set `x5c` certificate has expired is one too. A `tls_client_auth`
+client, or one of its SAN siblings, is affected the same way under
+`ClientCertificateChainVerifiedUpstream{}`, when the TLS termination
+didn't already refuse the certificate, and under
+`NoClientCertificateChainTrust{}`. Under `TrustedClientCAs` such a
+certificate was already refused; only the error description changes.
+In tests, a `fapitest` harness whose `Config.ClientAuthMethod` is a
+certificate method fails once its `Clock` is advanced more than an
+hour: its client certificate is valid for an hour from `New`.
+
+**Why:** a `self_signed_tls_client_auth` client was authenticated by
+its certificate's thumbprint alone (RFC 8705 §2.2 leaves validity
+unspecified), so a registered certificate kept authenticating its
+client for as long as its thumbprint stayed registered, years past its
+expiry. Whoever held a retired certificate's key could still
+authenticate as the client and obtain tokens bound to that certificate.
+A certificate's own lifetime now bounds it, as `TrustedClientCAs`
+already bounded a CA-issued one.
+
+**What fails:** client authentication with such a certificate, at every
+endpoint that authenticates a client (PAR, token, backchannel
+authentication and revocation), is refused with 401 `invalid_client`
+("client certificate is outside its validity period"). The period is
+judged at `Dependencies.Clock`'s time, allowing `Limits.MaxClockSkew`
+at both ends. Under `TrustedClientCAs`, an expired certificate now gets
+this description instead of "client certificate does not chain to a
+trusted root". A client that authenticates with `private_key_jwt` or a
+Client Attestation and has its tokens bound to its certificate
+(`SenderConstrainMTLS`) is unaffected: binding a token doesn't check
+the certificate's validity period.
+
+**What to change:** give each affected client a certificate within its
+validity period. For a self-signed one, register the new certificate's
+thumbprint in place of the old one's; from then on, remove a retired
+certificate's thumbprint rather than waiting for it to expire, since
+nothing else retires it sooner. A federated Relying Party publishes
+its new certificate in its RP JWK Set. Make sure `Dependencies.Clock`
+keeps accurate time: a clock wrong by more than `Limits.MaxClockSkew`
+now refuses valid certificates too.
+
 ## v0.93.0
 
 ### Automatic registration chooses each Relying Party's signing algorithms from its metadata (federation, server)

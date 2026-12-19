@@ -83,7 +83,11 @@ const (
 	// match of the presented TLS client certificate's RFC 8705 §3.1
 	// x5t#S256 thumbprint against ExpectedCertificateThumbprint (RFC
 	// 8705 §2.2) — no CA trust required; the certificate need only be
-	// the one previously registered out of band.
+	// the one previously registered out of band, presented within its
+	// validity period at the server's clock (allowing
+	// server.Limits.MaxClockSkew). Nothing else revokes a registered
+	// certificate: remove a retired certificate's thumbprint from the
+	// registration rather than waiting for it to expire.
 	ClientAuthMethodSelfSignedTLSClientAuth
 
 	// ClientAuthMethodTLSClientAuth authenticates by exact string match
@@ -317,7 +321,8 @@ type RegisteredClientConfig struct {
 	// AdditionalCertificateThumbprints are further x5t#S256 values, in
 	// ExpectedCertificateThumbprint's shape, any one of which this
 	// client's self-signed certificate may match instead: every
-	// certificate a client publishes while it rolls its keys over, say.
+	// certificate a client publishes while it rolls its keys over, say,
+	// removing the old certificate's once the rollover is done.
 	// Optional; ExpectedCertificateThumbprint is still required.
 	AdditionalCertificateThumbprints []string
 

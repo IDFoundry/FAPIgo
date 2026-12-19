@@ -71,9 +71,13 @@ var (
 // headers, isn't RFC 9440's encoding and is refused: configure the proxy
 // to send Client-Cert instead.
 //
-// Nothing here checks the certificate's chain or validity: that is the
-// proxy's (RFC 9440 §2.4) and then the server's own ClientCertificateTrust,
-// exactly as for a certificate read from the connection.
+// Nothing here checks the certificate's chain or validity period: the
+// proxy may (RFC 9440 §2.4), and then, exactly as for a certificate read
+// from the connection, server refuses one outside its validity period
+// when it authenticates a client with it, and its ClientCertificateTrust
+// decides a CA-issued one's chain. A certificate an access token is
+// bound to (RFC 8705 §3) is checked only for matching the binding, by
+// server and resource alike.
 func ForwardedClientCertificate(r *http.Request, header string, trusted func(*http.Request) bool) (*x509.Certificate, error) {
 	if trusted == nil || !trusted(r) {
 		return nil, ErrUntrustedForwarder

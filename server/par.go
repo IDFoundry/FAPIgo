@@ -173,7 +173,17 @@ type PushAuthorizationRequest struct {
 	// receipt order — see AuthorizationCodeExchangeRequest.DPoPProofs'
 	// own doc comment for why this is a slice, not a single string. A
 	// DPoP proof at the PAR endpoint is optional (RFC 9449 §10) — empty
-	// means the client didn't send one.
+	// means the client didn't send one. From a DPoP-bound client
+	// (storage.SenderConstrainDPoP) a proof is verified and binds the
+	// authorization code to its key.
+	//
+	// From a client registered storage.SenderConstrainMTLS, whose tokens
+	// are bound to its certificate, a proof is ignored, as the token
+	// endpoint ignores one: it isn't verified, and the code isn't bound
+	// to its key. Such a client's dpop_jkt parameter is refused with
+	// invalid_request: the token endpoint never looks for its codes under
+	// a DPoP key, so a code bound to one could never be redeemed. More
+	// than one value is refused from any client.
 	DPoPProofs []string
 
 	// ClientAttestations/ClientAttestationPoPs are every
@@ -270,7 +280,7 @@ func (s *Server) PushAuthorizationRequest(ctx context.Context, req PushAuthoriza
 	}
 	// Before the request object, which records its jti: see
 	// verifyOptionalDPoPProof.
-	dpopThumbprint, dpopErr := s.verifyOptionalDPoPProof(ctx, dpopProof, s.cfg.Endpoints.PushedAuthorizationRequest, s.cfg.MTLSEndpoints.PushedAuthorizationRequest, req.HTTP.EndpointRoute)
+	dpopThumbprint, dpopErr := s.verifyOptionalDPoPProof(ctx, client, dpopProof, s.cfg.Endpoints.PushedAuthorizationRequest, s.cfg.MTLSEndpoints.PushedAuthorizationRequest, req.HTTP.EndpointRoute)
 	if dpopErr != nil {
 		return s.parFail(ctx, client.ID(), dpopErr)
 	}
@@ -297,6 +307,9 @@ func (s *Server) PushAuthorizationRequest(ctx context.Context, req PushAuthoriza
 		return s.parFail(ctx, client.ID(), mapErr)
 	}
 
+	if jktErr := refuseDPoPJKTFromMTLSClient(client, validated); jktErr != nil {
+		return s.parFail(ctx, client.ID(), jktErr)
+	}
 	validated, bindErr := reconcileParDPoPBinding(dpopThumbprint, validated)
 	if bindErr != nil {
 		return s.parFail(ctx, client.ID(), bindErr)
@@ -936,11 +949,21 @@ func validatePKCEParameters(params map[string]json.RawMessage) *Error {
 	return nil
 }
 
-// verifyOptionalDPoPProof verifies the optional DPoP proof presented
-// to the PAR or backchannel authentication endpoint (RFC 9449 §10) —
-// proof of possession of the key, matching htm/htu, its own jti replay
-// record — and, when Dependencies.Nonces is set, its nonce (§8). It
-// returns the proof key's thumbprint, or "" when no proof was sent.
+// verifyOptionalDPoPProof verifies the optional DPoP proof client
+// presented to the PAR or backchannel authentication endpoint (RFC 9449
+// §10) — proof of possession of the key, matching htm/htu, its own jti
+// replay record — and, when Dependencies.Nonces is set, its nonce (§8).
+// It returns the proof key's thumbprint, or "" when no proof was sent.
+//
+// A client registered storage.SenderConstrainMTLS gets "" whatever it
+// sent, and its proof isn't looked at: the token endpoint ignores such
+// a client's DPoP proofs (verifyTokenRequestBinding) and looks its
+// codes and auth_req_ids up under no DPoP key (redeemAuthorizationCode,
+// pollBackchannelAuthentication), so a request bound to the proof's key
+// could never be redeemed. Ignoring the proof, rather than refusing
+// it, is the token endpoint's own policy for such a client, and keeps
+// one that attaches a DPoP header to every request it sends the
+// authorization server (RFC 9449 §10.1) working.
 //
 // Both endpoints call it straight after client authentication, before
 // the request object (or signed authentication request) is verified:
@@ -948,8 +971,8 @@ func validatePKCEParameters(params map[string]json.RawMessage) *Error {
 // issued after it would make the client's legitimate retry of the same
 // signed request fail as a replay (§8 asks the client only to retry with
 // the nonce, not to re-sign its request).
-func (s *Server) verifyOptionalDPoPProof(ctx context.Context, proof string, endpoint, mtlsAlias fapi.URL, route EndpointRoute) (string, *Error) {
-	if proof == "" {
+func (s *Server) verifyOptionalDPoPProof(ctx context.Context, client storage.RegisteredClient, proof string, endpoint, mtlsAlias fapi.URL, route EndpointRoute) (string, *Error) {
+	if proof == "" || client.SenderConstrain() == storage.SenderConstrainMTLS {
 		return "", nil
 	}
 	verified, err := s.dpop.verify(ctx, proof, endpoint, mtlsAlias, route)
@@ -959,11 +982,33 @@ func (s *Server) verifyOptionalDPoPProof(ctx context.Context, proof string, endp
 	return verified.Thumbprint.String(), nil
 }
 
+// mtlsClientDPoPJKTDescription is the error_description of the
+// invalid_request refusing a dpop_jkt parameter from a client
+// registered storage.SenderConstrainMTLS.
+const mtlsClientDPoPJKTDescription = "dpop_jkt is not accepted from a client whose tokens are bound to its TLS client certificate"
+
+// refuseDPoPJKTFromMTLSClient refuses, with invalid_request, a dpop_jkt
+// parameter (RFC 9449 §10) in the validated parameters of client's
+// pushed authorization or backchannel authentication request when
+// client is registered storage.SenderConstrainMTLS. Its tokens are
+// bound to its certificate, and the token endpoint looks its codes and
+// auth_req_ids up under no DPoP key, so a request bound to the key
+// dpop_jkt names could never be redeemed: the user would authenticate
+// and consent for nothing.
+func refuseDPoPJKTFromMTLSClient(client storage.RegisteredClient, params map[string]json.RawMessage) *Error {
+	if _, declared := params["dpop_jkt"]; declared && client.SenderConstrain() == storage.SenderConstrainMTLS {
+		return newError(ErrorInvalidRequest, 400, mtlsClientDPoPJKTDescription, nil)
+	}
+	return nil
+}
+
 // reconcileParDPoPBinding binds the pushed authorization request to the
 // key of the optional DPoP proof presented alongside it (RFC 9449 §10),
 // already verified by verifyOptionalDPoPProof — thumbprint is that
-// proof's key thumbprint, or "" when the client sent no proof. With a
-// proof, this server:
+// proof's key thumbprint, or "" when the client sent no proof or is
+// registered storage.SenderConstrainMTLS (whose dpop_jkt
+// refuseDPoPJKTFromMTLSClient has already refused). With a proof, this
+// server:
 //   - rejects the request outright if an explicit dpop_jkt parameter
 //     was also given and doesn't match the proof's key thumbprint, and
 //   - otherwise derives an implicit dpop_jkt from the proof's own key

@@ -567,6 +567,55 @@ result, err := srv.IssueAccessToken(ctx, server.IssueAccessTokenRequest{
 })
 ```
 
+### PAR and CIBA refuse a certificate-bound client's `dpop_jkt` and ignore its DPoP header (server)
+
+**Affects:** a client registered `storage.SenderConstrainMTLS` (its
+tokens bound to its TLS client certificate) that sends a `dpop_jkt`
+parameter, or a `DPoP` header, with its pushed authorization request
+or its CIBA backchannel authentication request. An automatically
+registered (federation) Relying Party declaring
+`tls_client_certificate_bound_access_tokens` is registered that way.
+FAPIgo's own `client` package sends neither for such a client.
+
+**Why:** both endpoints bound the authorization code or `auth_req_id`
+to the key the `dpop_jkt` named, or to the DPoP proof's key, whatever
+the client was registered for. The token endpoint ignores an mTLS-bound
+client's DPoP proofs and looks its codes and `auth_req_id`s up under no
+DPoP key, so it never found one bound to a key: once the end user had
+authenticated and consented, every exchange or poll answered
+`invalid_grant` ("code is invalid, expired, or already used", or
+"auth_req_id is invalid or unknown") until the code or request
+expired, with nothing in the audit trail but `invalid_grant`. Both
+endpoints now apply the token endpoint's policy for such a client.
+
+**What fails:** a pushed authorization or CIBA request from such a
+client carrying `dpop_jkt`, as a plain parameter or inside its signed
+request, is refused with 400 `invalid_request` ("dpop_jkt is not
+accepted from a client whose tokens are bound to its TLS client
+certificate") before anything is stored or the end user is asked
+anything. No flow that used to complete fails: such a request was
+accepted, but its code or `auth_req_id` could never be redeemed.
+
+A single `DPoP` header from such a client is now ignored, as the token
+endpoint ignores it: it isn't verified, so a proof that used to be
+refused (`invalid_dpop_proof`, or `use_dpop_nonce` without the server's
+nonce) no longer is, and the code or `auth_req_id` redeems over mTLS
+with a certificate-bound token. More than one `DPoP` header is still
+refused with `invalid_dpop_proof`, from any client. A client registered
+`SenderConstrainDPoP` is unaffected, whichever way it authenticates.
+
+**What to change:** nothing on the server. A client registered for
+certificate-bound tokens stops sending `dpop_jkt`; its `DPoP` header
+may stay. A client that wants DPoP-bound tokens is registered
+`SenderConstrainDPoP`:
+
+```go
+storage.RegisteredClientConfig{
+	// ...
+	SenderConstrain: storage.SenderConstrainDPoP, // the zero value
+}
+```
+
 ## v0.93.0
 
 ### Automatic registration chooses each Relying Party's signing algorithms from its metadata (federation, server)

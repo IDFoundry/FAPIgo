@@ -122,7 +122,10 @@ type BeginBackchannelAuthenticationRequest struct {
 	// receipt order — see AuthorizationCodeExchangeRequest.DPoPProofs'
 	// own doc comment for why this is a slice, not a single string.
 	// Optional, mirroring PushAuthorizationRequest.DPoPProofs — see
-	// reconcileBackchannelDPoPBinding.
+	// reconcileBackchannelDPoPBinding. As there, a proof from a client
+	// registered storage.SenderConstrainMTLS is ignored, never binding the
+	// auth_req_id to its key, and such a client's dpop_jkt parameter is
+	// refused with invalid_request.
 	DPoPProofs []string
 
 	// ClientAttestations/ClientAttestationPoPs mirror
@@ -184,7 +187,7 @@ func (s *Server) BeginBackchannelAuthentication(ctx context.Context, req BeginBa
 	// certificate calls the mTLS alias (RFC 8705 §5), and its proof names
 	// that URL, as at PAR and the token endpoint: req.HTTP.EndpointRoute
 	// says which of the two received it.
-	dpopThumbprint, dpopErr := s.verifyOptionalDPoPProof(ctx, dpopProof, s.cfg.Endpoints.BackchannelAuthentication, s.cfg.MTLSEndpoints.BackchannelAuthentication, req.HTTP.EndpointRoute)
+	dpopThumbprint, dpopErr := s.verifyOptionalDPoPProof(ctx, client, dpopProof, s.cfg.Endpoints.BackchannelAuthentication, s.cfg.MTLSEndpoints.BackchannelAuthentication, req.HTTP.EndpointRoute)
 	if dpopErr != nil {
 		return s.backchannelBeginFail(ctx, client.ID(), dpopErr), nil
 	}
@@ -214,6 +217,9 @@ func (s *Server) BeginBackchannelAuthentication(ctx context.Context, req BeginBa
 		return s.backchannelBeginFail(ctx, client.ID(), subjectErr), nil
 	}
 
+	if jktErr := refuseDPoPJKTFromMTLSClient(client, validated.params); jktErr != nil {
+		return s.backchannelBeginFail(ctx, client.ID(), jktErr), nil
+	}
 	dpopJKT, bindErr := reconcileBackchannelDPoPBinding(dpopThumbprint, validated.params)
 	if bindErr != nil {
 		return s.backchannelBeginFail(ctx, client.ID(), bindErr), nil
@@ -692,7 +698,9 @@ func hasVisibleContent(msg string) bool {
 // is optional, exactly like PAR — see Open Question 1 in this feature's
 // design plan for why this mirrors PAR rather than the token endpoint's
 // always-required proof. thumbprint is the key thumbprint of the proof
-// verifyOptionalDPoPProof already verified, or "" when there was none.
+// verifyOptionalDPoPProof already verified, or "" when there was none or
+// the client is registered storage.SenderConstrainMTLS, whose dpop_jkt
+// refuseDPoPJKTFromMTLSClient has already refused.
 // It returns the key thumbprint the request is bound to, which the token
 // exchange then requires its DPoP proof's key to match: the proof's key,
 // or an explicit dpop_jkt parameter (RFC 9449 §10, applied here as at

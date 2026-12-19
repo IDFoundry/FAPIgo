@@ -36,7 +36,11 @@ type AuthorizationCodeExchangeRequest struct {
 	// (RFC 9449 §4.3 check 1: a request must never carry more than one). Empty
 	// is a valid "no proof presented" when the authenticated client's
 	// storage.RegisteredClient.SenderConstrain() isn't SenderConstrainDPoP
-	// (the default); a required proof is otherwise exactly one value.
+	// (the default); a required proof is otherwise exactly one value. A
+	// single proof from a client registered SenderConstrainMTLS is
+	// ignored, not verified: its tokens are bound to PeerCertificate, and
+	// its codes are never bound to a DPoP key, as
+	// PushAuthorizationRequest.DPoPProofs describes.
 	DPoPProofs []string
 
 	// ClientAttestations/ClientAttestationPoPs are every

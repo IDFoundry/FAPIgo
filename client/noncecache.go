@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"net/url"
 	"sync"
+
+	"go.idfoundry.dev/fapigo/internal/par"
 )
 
 // asNonceScope is the DPoPNonceCache key shared by the token endpoint,
@@ -50,12 +52,17 @@ type DPoPNonceCache interface {
 	// Set replaces the cached nonce for scope, or, given "", forgets
 	// it. It's called with the "DPoP-Nonce" header of a successful
 	// response, which a server may send to pre-seed the caller's next
-	// request, or of a use_dpop_nonce challenge, and with a nonce passed
-	// to ResourceClient.UseDPoPNonce: only ever one of RFC 9449 §8.1's
-	// syntax (1*NQCHAR), at most 1024 bytes. It's called with "" after
-	// an error response that wasn't a challenge, so a nonce the server
-	// refused, or one that made the request too large to accept, isn't
-	// presented again.
+	// request, or of a 4xx error, a use_dpop_nonce challenge or any
+	// other (RFC 9449 §8 lets a server supply a new nonce on an error),
+	// and with a nonce passed to ResourceClient.UseDPoPNonce: only ever
+	// one of RFC 9449 §8.1's syntax (1*NQCHAR), at most 1024 bytes. It's
+	// called with "" after a 4xx error that supplies no such nonce and
+	// refuses the request as too large (431) or refuses its DPoP proof
+	// or nonce (invalid_dpop_proof, use_dpop_nonce), so a nonce that made
+	// the request too large to accept, or that the server refused, isn't
+	// presented again. Any other error leaves the cached nonce in place:
+	// RFC 9449 §8.2 has the client keep using it until the server
+	// supplies a new one.
 	Set(ctx context.Context, scope, nonce string)
 }
 
@@ -156,31 +163,47 @@ func (c *Client) cacheDPoPNonce(ctx context.Context, scope, nonce string) {
 	c.deps.DPoPNonceCache.Set(ctx, scope, nonce)
 }
 
-// recordDPoPNonce updates scope's cached nonce from a response: it
-// caches the response's nonce when the response succeeded (2xx) or is a
-// use_dpop_nonce challenge, and forgets scope's nonce after any other
-// 4xx, so a nonce that got a request refused — too large (431), or one
-// the server no longer accepts — isn't presented again. Any other
-// response, a challenge-less error from another path on the same origin
-// included, can't plant a nonce.
-func (c *Client) recordDPoPNonce(ctx context.Context, scope string, status int, header http.Header, challenge bool) {
-	if c.deps.DPoPNonceCache == nil {
+// recordDPoPNonce updates scope's cached nonce from a response. A
+// success (2xx) or a 4xx error carrying a valid nonce has it cached:
+// RFC 9449 §8.2 has the client use the nonce the server last supplied,
+// and §8 lets a server supply one on an error, a use_dpop_nonce
+// challenge or any other (an invalid_grant, an authorization_pending, a
+// resource server's insufficient_scope). A 4xx without one leaves the
+// cached nonce alone, since an error unrelated to the nonce says nothing
+// against it (§8.2: use it "until the authorization server supplies a
+// new nonce"), except that it's forgotten after a 431, which a nonce too
+// large to send may have caused, and after an error refusing the
+// request's DPoP proof or nonce (refused), so neither is presented
+// again. Any other response (1xx, 3xx, 5xx) changes nothing.
+func (c *Client) recordDPoPNonce(ctx context.Context, scope string, status int, header http.Header, refused bool) {
+	success, clientError := status >= 200 && status < 300, status >= 400 && status < 500
+	if c.deps.DPoPNonceCache == nil || !success && !clientError {
 		return
 	}
-	switch {
-	case challenge || (status >= 200 && status < 300):
-		c.cacheDPoPNonce(ctx, scope, header.Get(dpopNonceHeader))
-	case status >= 400 && status < 500:
+	if nonce := header.Get(dpopNonceHeader); validDPoPNonce(nonce) {
+		c.deps.DPoPNonceCache.Set(ctx, scope, nonce)
+		return
+	}
+	if clientError && (status == http.StatusRequestHeaderFieldsTooLarge || refused) {
 		c.deps.DPoPNonceCache.Set(ctx, scope, "")
 	}
 }
 
 // recordASDPoPNonce is recordDPoPNonce for a response from the
 // authorization server's token, PAR or backchannel authentication
-// endpoint, whose nonce challenge is a use_dpop_nonce error (RFC 9449
-// §8).
+// endpoint, which refuses a DPoP proof or its nonce with an
+// invalid_dpop_proof or use_dpop_nonce error (RFC 9449 §5, §8).
 func (c *Client) recordASDPoPNonce(ctx context.Context, status int, header http.Header, body []byte) {
-	c.recordDPoPNonce(ctx, c.asNonceScope(), status, header, isASDPoPNonceChallenge(header, body))
+	refused := status >= 400 && status < 500 && isASDPoPRefusal(body)
+	c.recordDPoPNonce(ctx, c.asNonceScope(), status, header, refused)
+}
+
+// isASDPoPRefusal reports whether body is an authorization server's
+// error refusing the request's DPoP proof (invalid_dpop_proof, RFC 9449
+// §5) or its nonce (use_dpop_nonce, §8).
+func isASDPoPRefusal(body []byte) bool {
+	errResp, err := par.DecodeErrorResponse(body)
+	return err == nil && (errResp.Code == "invalid_dpop_proof" || errResp.Code == "use_dpop_nonce")
 }
 
 // isASDPoPNonceChallenge reports whether an authorization server's

@@ -27,9 +27,12 @@ func TestValidDPoPNonce(t *testing.T) {
 	}
 }
 
-// TestRecordASDPoPNonce: an authorization server's nonce is cached from a
-// success or a use_dpop_nonce challenge only, is forgotten after any
-// other 4xx, and a malformed one is never cached nor retried with.
+// TestRecordASDPoPNonce: an authorization server's nonce is cached from
+// a success or any 4xx that carries one, a use_dpop_nonce challenge or
+// not (RFC 9449 §8); a 4xx without one keeps the cached nonce, unless
+// it's a 431 or refuses the DPoP proof or nonce (invalid_dpop_proof,
+// use_dpop_nonce), which forget it; a malformed nonce is never cached
+// nor retried with.
 func TestRecordASDPoPNonce(t *testing.T) {
 	iss, err := fapi.ParseIssuerURL("https://as.example.com")
 	if err != nil {
@@ -43,6 +46,7 @@ func TestRecordASDPoPNonce(t *testing.T) {
 	}
 	challenge := []byte(`{"error":"use_dpop_nonce"}`)
 	invalidGrant := []byte(`{"error":"invalid_grant"}`)
+	invalidProof := []byte(`{"error":"invalid_dpop_proof"}`)
 	huge := strings.Repeat("n", maxDPoPNonceLength+1)
 	for _, step := range []struct {
 		name   string
@@ -54,12 +58,21 @@ func TestRecordASDPoPNonce(t *testing.T) {
 		{"success", http.StatusOK, withNonce("n1"), nil, "n1"},
 		{"challenge", http.StatusBadRequest, withNonce("n2"), challenge, "n2"},
 		{"5xx leaves it", http.StatusBadGateway, withNonce("n3"), nil, "n2"},
+		{"3xx leaves it", http.StatusFound, withNonce("n3"), nil, "n2"},
 		{"oversized on success", http.StatusOK, withNonce(huge), nil, "n2"},
 		{"malformed on challenge", http.StatusBadRequest, withNonce("a b"), challenge, ""},
 		{"success again", http.StatusOK, withNonce("n4"), nil, "n4"},
-		{"other 4xx forgets it", http.StatusBadRequest, withNonce("n5"), invalidGrant, ""},
+		{"other 4xx without one keeps it", http.StatusBadRequest, http.Header{}, invalidGrant, "n4"},
+		{"other 4xx adopts its nonce", http.StatusBadRequest, withNonce("n5"), invalidGrant, "n5"},
+		{"oversized on other 4xx", http.StatusBadRequest, withNonce(huge), invalidGrant, "n5"},
+		{"401 without one keeps it", http.StatusUnauthorized, http.Header{}, []byte(`{"error":"invalid_client"}`), "n5"},
+		{"invalid_dpop_proof forgets it", http.StatusBadRequest, http.Header{}, invalidProof, ""},
 		{"success after", http.StatusCreated, withNonce("n6"), nil, "n6"},
+		{"invalid_dpop_proof adopts its nonce", http.StatusBadRequest, withNonce("n7"), invalidProof, "n7"},
+		{"non-JSON 4xx keeps it", http.StatusBadRequest, http.Header{}, []byte("bad request"), "n7"},
 		{"431 forgets it", http.StatusRequestHeaderFieldsTooLarge, http.Header{}, nil, ""},
+		{"success once more", http.StatusOK, withNonce("n8"), nil, "n8"},
+		{"refusal on success ignored", http.StatusOK, http.Header{}, invalidProof, "n8"},
 	} {
 		c.recordASDPoPNonce(t.Context(), step.status, step.header, step.body)
 		if got := c.cachedDPoPNonce(t.Context(), c.asNonceScope()); got != step.want {

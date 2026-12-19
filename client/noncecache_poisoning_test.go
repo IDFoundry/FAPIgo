@@ -18,8 +18,7 @@ import (
 // co-tenant path) could hand out one that every later request to the
 // origin carries. An oversized one would make an honest resource server
 // answer 431, never a challenge, forever. A nonce that isn't 1*NQCHAR of
-// at most 1024 bytes is never cached, and a non-challenge 4xx forgets
-// whatever was.
+// at most 1024 bytes is never cached, from a success or an error.
 func TestProtectedResourceNonceCacheResistsPoisoning(t *testing.T) {
 	ctx := context.Background()
 	huge := strings.Repeat("n", 1100*1024)
@@ -34,7 +33,7 @@ func TestProtectedResourceNonceCacheResistsPoisoning(t *testing.T) {
 		w.WriteHeader(http.StatusOK)
 	})
 	mux.HandleFunc("/tenant-evil/forbidden", func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("DPoP-Nonce", "planted-on-error")
+		w.Header().Set("DPoP-Nonce", huge)
 		w.WriteHeader(http.StatusForbidden)
 	})
 	mux.HandleFunc("/tenant-good/api", func(w http.ResponseWriter, r *http.Request) {

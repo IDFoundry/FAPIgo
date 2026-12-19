@@ -399,6 +399,36 @@ if err != nil {
 // claims.TrustAnchor == taID
 ```
 
+### The client keeps its DPoP nonce across unrelated errors (client)
+
+Not a breaking change: it's here for a custom `DPoPNonceCache`, and for
+anyone counting the client's requests.
+
+**Affects:** a `Client`, `PublicClient` or `ResourceClient` under
+`SenderConstrainDPoP` (the default) talking to a server that requires
+DPoP nonces, and a `DPoPNonceCache` of your own.
+
+**Why:** after any 4xx that wasn't a `use_dpop_nonce` challenge, the
+client forgot the nonce it held and ignored the error's `DPoP-Nonce`
+header. RFC 9449 §8.2 has a client use the nonce the server last
+supplied "until the authorization server supplies a new nonce", and §8
+lets a server supply one on an error. So the request after an
+`invalid_grant`, a CIBA `authorization_pending` or a resource server's
+`403 insufficient_scope` was challenged and retried, an extra round
+trip, even when the error carried the current nonce, as FAPIgo's own
+server's errors do.
+
+**What fails:** nothing that worked before. A 4xx carrying a valid
+`DPoP-Nonce` (`1*NQCHAR`, at most 1024 bytes) now has it cached, as a
+success does, and a 4xx without one leaves the cached nonce alone. The
+client forgets it, calling `DPoPNonceCache.Set` with `""`, only after a
+`431` or an error refusing the request's proof or nonce
+(`invalid_dpop_proof`, or a `use_dpop_nonce` with no usable nonce) that
+supplies none. A 5xx still changes nothing.
+
+**What to change:** nothing. A custom `DPoPNonceCache` now sees `Set`
+with nonces from error responses, and `Set` with `""` less often.
+
 ## v0.93.0
 
 ### Automatic registration chooses each Relying Party's signing algorithms from its metadata (federation, server)

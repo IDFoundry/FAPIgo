@@ -9899,5 +9899,149 @@
     ],
     "run": "^(TestIsOwnOpaqueAccessTokenOnlyWhileLive|TestRevokeTokenAnswersExpiredOwnAccessTokensWith200)$",
     "why": "the client's own opaque access token is expired for revocation from its expiry plus MaxClockSkew, as a JWT one is"
+  },
+  {
+    "id": "client-dpop-nonce-kept-across-unrelated-error",
+    "file": "client/noncecache.go",
+    "old": "if clientError && (status == http.StatusRequestHeaderFieldsTooLarge || refused) {",
+    "new": "if clientError {",
+    "module": "root",
+    "packages": [
+      "./client"
+    ],
+    "run": "^TestDPoPNonceKeptUntilTheServerSuppliesAnother$",
+    "why": "a 4xx that neither supplies a nonce nor refuses the proof, nonce or request size keeps the cached DPoP nonce (RFC 9449 §8.2)"
+  },
+  {
+    "id": "client-dpop-nonce-forgotten-after-431",
+    "file": "client/noncecache.go",
+    "old": "if clientError && (status == http.StatusRequestHeaderFieldsTooLarge || refused) {",
+    "new": "if clientError && (refused) {",
+    "module": "root",
+    "packages": [
+      "./client"
+    ],
+    "run": "^TestDPoPNonceKeptUntilTheServerSuppliesAnother$",
+    "why": "a 431 supplying no nonce forgets the cached DPoP nonce, which may have made the request too large"
+  },
+  {
+    "id": "client-dpop-nonce-forgotten-after-refusal",
+    "file": "client/noncecache.go",
+    "old": "if clientError && (status == http.StatusRequestHeaderFieldsTooLarge || refused) {",
+    "new": "if clientError && (status == http.StatusRequestHeaderFieldsTooLarge) {",
+    "module": "root",
+    "packages": [
+      "./client"
+    ],
+    "run": "^TestDPoPNonceKeptUntilTheServerSuppliesAnother$",
+    "why": "an error refusing the DPoP proof and supplying no nonce forgets the cached DPoP nonce"
+  },
+  {
+    "id": "client-dpop-nonce-adopted-from-error",
+    "file": "client/noncecache.go",
+    "old": "if nonce := header.Get(dpopNonceHeader); validDPoPNonce(nonce) {",
+    "new": "if nonce := header.Get(dpopNonceHeader); success && validDPoPNonce(nonce) {",
+    "module": "root",
+    "packages": [
+      "./client"
+    ],
+    "run": "^TestDPoPNonceKeptUntilTheServerSuppliesAnother$",
+    "why": "a nonce a 4xx error supplies is cached for the next request (RFC 9449 §8, §8.2)"
+  },
+  {
+    "id": "client-dpop-nonce-cached-only-when-valid",
+    "file": "client/noncecache.go",
+    "old": "if nonce := header.Get(dpopNonceHeader); validDPoPNonce(nonce) {",
+    "new": "if nonce := header.Get(dpopNonceHeader); nonce != \"\" {",
+    "module": "root",
+    "packages": [
+      "./client"
+    ],
+    "run": "^TestRecordASDPoPNonce$",
+    "why": "a DPoP-Nonce that isn't 1*NQCHAR of at most 1024 bytes is never cached, from a success or an error"
+  },
+  {
+    "id": "client-dpop-nonce-ignores-other-statuses",
+    "file": "client/noncecache.go",
+    "old": "if c.deps.DPoPNonceCache == nil || !success && !clientError {",
+    "new": "if c.deps.DPoPNonceCache == nil || !success && !clientError && false {",
+    "module": "root",
+    "packages": [
+      "./client"
+    ],
+    "run": "^TestRecordASDPoPNonce$",
+    "why": "a 3xx or 5xx response neither caches nor forgets a DPoP nonce"
+  },
+  {
+    "id": "client-dpop-nonce-as-refusal-invalid-proof",
+    "file": "client/noncecache.go",
+    "old": "return err == nil && (errResp.Code == \"invalid_dpop_proof\" || errResp.Code == \"use_dpop_nonce\")",
+    "new": "return err == nil && errResp.Code == \"use_dpop_nonce\"",
+    "module": "root",
+    "packages": [
+      "./client"
+    ],
+    "run": "^TestDPoPNonceKeptUntilTheServerSuppliesAnother$",
+    "why": "an authorization server's invalid_dpop_proof counts as refusing the proof, forgetting the cached nonce"
+  },
+  {
+    "id": "client-dpop-nonce-as-refusal-use-dpop-nonce",
+    "file": "client/noncecache.go",
+    "old": "return err == nil && (errResp.Code == \"invalid_dpop_proof\" || errResp.Code == \"use_dpop_nonce\")",
+    "new": "return err == nil && errResp.Code == \"invalid_dpop_proof\"",
+    "module": "root",
+    "packages": [
+      "./client"
+    ],
+    "run": "^TestRecordASDPoPNonce$",
+    "why": "an authorization server's use_dpop_nonce without a valid nonce counts as refusing the nonce, forgetting it"
+  },
+  {
+    "id": "client-resource-dpop-nonce-refusal-forgets",
+    "file": "client/resource.go",
+    "old": "c.recordDPoPNonce(ctx, scope, res.StatusCode, res.Header, isResourceDPoPRefusal(res.Header))",
+    "new": "c.recordDPoPNonce(ctx, scope, res.StatusCode, res.Header, false)",
+    "module": "root",
+    "packages": [
+      "./client"
+    ],
+    "run": "^TestProtectedResourceAdoptsAndKeepsDPoPNonces$",
+    "why": "a resource server's DPoP challenge refusing the proof or nonce, supplying none, forgets the origin's cached nonce"
+  },
+  {
+    "id": "client-resource-dpop-nonce-refusal-invalid-proof",
+    "file": "client/resource.go",
+    "old": "return code == \"invalid_dpop_proof\" || code == \"use_dpop_nonce\"",
+    "new": "return code == \"use_dpop_nonce\"",
+    "module": "root",
+    "packages": [
+      "./client"
+    ],
+    "run": "^TestProtectedResourceAdoptsAndKeepsDPoPNonces$",
+    "why": "a resource server's invalid_dpop_proof challenge counts as refusing the proof"
+  },
+  {
+    "id": "client-resource-dpop-nonce-refusal-use-dpop-nonce",
+    "file": "client/resource.go",
+    "old": "return code == \"invalid_dpop_proof\" || code == \"use_dpop_nonce\"",
+    "new": "return code == \"invalid_dpop_proof\"",
+    "module": "root",
+    "packages": [
+      "./client"
+    ],
+    "run": "^TestProtectedResourceAdoptsAndKeepsDPoPNonces$",
+    "why": "a resource server's use_dpop_nonce challenge without a valid nonce counts as refusing the nonce"
+  },
+  {
+    "id": "client-resource-dpop-nonce-challenge-cached",
+    "file": "client/resource.go",
+    "old": "c.cacheDPoPNonce(ctx, scope, nonce)",
+    "new": "_ = nonce",
+    "module": "root",
+    "packages": [
+      "./client"
+    ],
+    "run": "^TestProtectedResourceDoCachesChallengeNonce$",
+    "why": "a resource server's use_dpop_nonce challenge nonce is cached for later requests, though the retry's response repeats none"
   }
 ]

@@ -43,17 +43,7 @@ func newHarnessWithIDTokenEncryption(t *testing.T, serverKeyManagement server.Ke
 	key := generateKey(t)
 	serverKey := generateKey(t)
 
-	client, err := storage.NewRegisteredClient(storage.RegisteredClientConfig{
-		ID:                                 testClientID,
-		RedirectURIs:                       []fapi.RegisteredRedirectURI{testRedirectURI},
-		ClientAssertionAlgorithm:           fapi.ES256,
-		AllowedScopes:                      []string{"openid", "accounts", "offline_access"},
-		IDTokenEncryptionKeyManagement:     fapi.RSAOAEP256,
-		IDTokenEncryptionContentEncryption: fapi.A256GCM,
-	})
-	if err != nil {
-		t.Fatalf("NewRegisteredClient: %v", err)
-	}
+	client := idTokenEncryptionClient(t, fapi.RSAOAEP256, fapi.A256GCM)
 
 	issuer, err := fapi.ParseIssuerURL(testIssuer)
 	if err != nil {
@@ -92,10 +82,12 @@ func newHarnessWithIDTokenEncryption(t *testing.T, serverKeyManagement server.Ke
 	}
 	serverKeyManager := &fakeKeyManager{key: serverKey, keyID: "as-key-1"}
 	audit := &fakeAuditSink{}
+	clients := &fakeClientRepository{clients: map[fapi.ClientID]storage.RegisteredClient{testClientID: client}}
+	grants := &fakeGrantStore{}
 	deps := server.Dependencies{
-		Clients:      &fakeClientRepository{clients: map[fapi.ClientID]storage.RegisteredClient{testClientID: client}},
+		Clients:      clients,
 		Transactions: &fakeTransactionStore{},
-		Grants:       &fakeGrantStore{},
+		Grants:       grants,
 		Replay:       &fakeReplayStore{},
 		ClientKeys: &fakeClientKeySource{keysByClient: map[fapi.ClientID][]keys.VerificationKey{
 			testClientID: {{Algorithm: fapi.ES256, PublicKey: &key.PublicKey}},
@@ -116,7 +108,41 @@ func newHarnessWithIDTokenEncryption(t *testing.T, serverKeyManagement server.Ke
 	if err != nil {
 		t.Fatalf("server.New: %v", err)
 	}
-	return harness{server: srv, key: key, serverKey: serverKey, now: now, audit: audit}
+	return harness{server: srv, clients: clients, grants: grants, key: key, serverKey: serverKey, now: now, audit: audit, cfg: cfg, deps: deps}
+}
+
+// idTokenEncryptionClient is newHarnessWithIDTokenEncryption's client,
+// registered for ID tokens encrypted with keyManagement and
+// contentEncryption — or, both zero, for unencrypted ones.
+func idTokenEncryptionClient(t *testing.T, keyManagement fapi.KeyManagementAlgorithm, contentEncryption fapi.ContentEncryptionAlgorithm) storage.RegisteredClient {
+	t.Helper()
+	client, err := storage.NewRegisteredClient(storage.RegisteredClientConfig{
+		ID:                                 testClientID,
+		RedirectURIs:                       []fapi.RegisteredRedirectURI{testRedirectURI},
+		ClientAssertionAlgorithm:           fapi.ES256,
+		AllowedScopes:                      []string{"openid", "accounts", "offline_access"},
+		IDTokenEncryptionKeyManagement:     keyManagement,
+		IDTokenEncryptionContentEncryption: contentEncryption,
+	})
+	if err != nil {
+		t.Fatalf("NewRegisteredClient: %v", err)
+	}
+	return client
+}
+
+// authorizeBeforeIDTokenEncryption authorizes h's client for scope while
+// it's registered for unencrypted ID tokens, which the pushed
+// authorization request's own check of its encryption pair passes, then
+// registers it again for its harness's pair, RSA-OAEP-256 with A256GCM,
+// as a change of registration between the request and the token
+// request would: only the check made when the ID token is issued can
+// then find a pair the server doesn't encrypt with.
+func authorizeBeforeIDTokenEncryption(t *testing.T, h harness, scope []string) string {
+	t.Helper()
+	h.clients.clients[testClientID] = idTokenEncryptionClient(t, 0, 0)
+	code := completeSuccessfulAuthorization(t, h, scope)
+	h.clients.clients[testClientID] = idTokenEncryptionClient(t, fapi.RSAOAEP256, fapi.A256GCM)
+	return code
 }
 
 // TestExchangeAuthorizationCodeIssuesEncryptedIDToken confirms that,
@@ -272,12 +298,14 @@ func TestRefreshAccessTokenIssuesEncryptedIDToken(t *testing.T) {
 // covers the downgrade-relevant misconfiguration case: a client
 // registered for encrypted ID tokens, but the operator's server-wide
 // allow-list doesn't include the algorithm — encryptIDToken must fail
-// the exchange rather than silently falling back to a bare signed JWT
-// (see storage.RegisteredClientConfig's own doc comment: the two are
-// cross-checked at issuance time, not at registration).
+// the exchange rather than silently falling back to a bare signed JWT.
+// The pushed authorization request refuses such a client up front
+// (TestIDTokenEncryptionPairCheckedBeforeTheEndUser); this one registers
+// for the pair only after its request, so only the check made at
+// issuance can find it.
 func TestExchangeAuthorizationCodeRejectsIDTokenEncryptionNotPermittedByServer(t *testing.T) {
 	h := newHarnessWithIDTokenEncryption(t, nil, nil, nil)
-	code := completeSuccessfulAuthorization(t, h, []string{"openid", "accounts"})
+	code := authorizeBeforeIDTokenEncryption(t, h, []string{"openid", "accounts"})
 
 	_, err := h.server.ExchangeAuthorizationCode(context.Background(), server.AuthorizationCodeExchangeRequest{
 		HTTP:       server.FormRequest{Parameters: exchangeFormParams(h.clientAssertion(t), code, testRedirectURI, testCodeVerifier)},
@@ -295,7 +323,8 @@ func TestExchangeAuthorizationCodeRejectsIDTokenEncryptionNotPermittedByServer(t
 // is the content-encryption half of the case above: the client's
 // key-management algorithm is enabled and its key resolves, but its
 // registered "enc" (A256GCM) isn't in the server-wide allow-list, so
-// the exchange fails rather than encrypting with it.
+// the exchange fails rather than encrypting with it. As above, the
+// client registers for the pair after its request.
 func TestExchangeAuthorizationCodeRejectsIDTokenContentEncryptionNotPermittedByServer(t *testing.T) {
 	rsaKey, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
@@ -309,7 +338,7 @@ func TestExchangeAuthorizationCodeRejectsIDTokenContentEncryptionNotPermittedByS
 		server.ContentEncryptionAlgorithmSet{fapi.A256CBCHS512},
 		encKeys,
 	)
-	code := completeSuccessfulAuthorization(t, h, []string{"openid", "accounts"})
+	code := authorizeBeforeIDTokenEncryption(t, h, []string{"openid", "accounts"})
 
 	_, err = h.server.ExchangeAuthorizationCode(context.Background(), server.AuthorizationCodeExchangeRequest{
 		HTTP:       server.FormRequest{Parameters: exchangeFormParams(h.clientAssertion(t), code, testRedirectURI, testCodeVerifier)},

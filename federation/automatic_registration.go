@@ -274,6 +274,46 @@ type AutomaticRegistrationConfig struct {
 	// for signed responses it can't have.
 	UserInfoSigningAlgorithms []fapi.SignatureAlgorithm
 
+	// IDTokenEncryptionKeyManagementAlgorithms and
+	// IDTokenEncryptionContentEncryptionAlgorithms are the algorithms the
+	// server may encrypt an automatically registered client's ID tokens
+	// with (server.New sets them from
+	// Config.Algorithms.IDTokenEncryptionKeyManagement and
+	// IDTokenEncryptionContentEncryption). A Relying Party whose
+	// id_token_encrypted_response_alg or id_token_encrypted_response_enc
+	// is outside them fails to register, as one asking for a subject_type
+	// outside SubjectTypes does: the server never sends it an unencrypted
+	// ID token instead, so it would otherwise be registered only to fail
+	// at every token request, once its end user had signed in and its
+	// code was spent. Empty means the server encrypts no ID tokens, so a
+	// Relying Party naming either parameter fails to register. Both
+	// parameters are left unchecked when IDTokenSigningAlgorithms is
+	// empty, for a server issuing no ID tokens.
+	//
+	// The server encrypts to a key its
+	// server.Dependencies.ClientEncryptionKeys resolves for the client by
+	// its Entity Identifier. This package doesn't yet provide a
+	// keys.ClientEncryptionKeySource resolving a Relying Party's keys
+	// from its metadata, as AutomaticClientKeySource does its
+	// verification keys: unless the source you supply resolves them some
+	// other way, a Relying Party registered for encrypted ID tokens gets
+	// server_error at the token endpoint, once its code or auth_req_id is
+	// spent.
+	IDTokenEncryptionKeyManagementAlgorithms     []fapi.KeyManagementAlgorithm
+	IDTokenEncryptionContentEncryptionAlgorithms []fapi.ContentEncryptionAlgorithm
+
+	// UserInfoEncryptionKeyManagementAlgorithms and
+	// UserInfoEncryptionContentEncryptionAlgorithms are the same for
+	// encrypted UserInfo responses, from the Relying Party's
+	// userinfo_encrypted_response_alg and userinfo_encrypted_response_enc
+	// (server.New sets them from
+	// Config.Algorithms.UserInfoEncryptionKeyManagement and
+	// UserInfoEncryptionContentEncryption). Empty means the server
+	// encrypts no UserInfo responses, so a Relying Party naming either
+	// parameter fails to register. The key caveat above applies as well.
+	UserInfoEncryptionKeyManagementAlgorithms     []fapi.KeyManagementAlgorithm
+	UserInfoEncryptionContentEncryptionAlgorithms []fapi.ContentEncryptionAlgorithm
+
 	// EntityRequirements, if set, returns the algorithms the Relying
 	// Party entityID is held to, each time it is registered or
 	// registered again: after its Trust Chain resolves, and before its
@@ -702,6 +742,10 @@ func (c AutomaticRegistrationConfig) clone() AutomaticRegistrationConfig {
 	c.IDTokenSigningAlgorithms = slices.Clone(c.IDTokenSigningAlgorithms)
 	c.AuthorizationResponseSigningAlgorithms = slices.Clone(c.AuthorizationResponseSigningAlgorithms)
 	c.UserInfoSigningAlgorithms = slices.Clone(c.UserInfoSigningAlgorithms)
+	c.IDTokenEncryptionKeyManagementAlgorithms = slices.Clone(c.IDTokenEncryptionKeyManagementAlgorithms)
+	c.IDTokenEncryptionContentEncryptionAlgorithms = slices.Clone(c.IDTokenEncryptionContentEncryptionAlgorithms)
+	c.UserInfoEncryptionKeyManagementAlgorithms = slices.Clone(c.UserInfoEncryptionKeyManagementAlgorithms)
+	c.UserInfoEncryptionContentEncryptionAlgorithms = slices.Clone(c.UserInfoEncryptionContentEncryptionAlgorithms)
 	c.SubjectTypes = slices.Clone(c.SubjectTypes)
 	return c
 }
@@ -1536,21 +1580,71 @@ func (a *AutomaticClientRepository) registeredClientConfigFromMetadata(ctx conte
 		Registered: slices.Clone(cfg.ClientAssertionAlgorithms),
 	}
 
-	cfg.IDTokenEncryptionKeyManagement, cfg.IDTokenEncryptionContentEncryption, err = parseEncryptionAlgorithmPair(
-		m.IDTokenEncryptedResponseAlg, m.IDTokenEncryptedResponseEnc,
-		"id_token_encrypted_response_alg", "id_token_encrypted_response_enc")
-	if err != nil {
-		return registration{}, err
-	}
-
-	cfg.UserInfoEncryptionKeyManagement, cfg.UserInfoEncryptionContentEncryption, err = parseEncryptionAlgorithmPair(
-		m.UserinfoEncryptedResponseAlg, m.UserinfoEncryptedResponseEnc,
-		"userinfo_encrypted_response_alg", "userinfo_encrypted_response_enc")
-	if err != nil {
+	if err := a.applyEncryptionPairs(&cfg, m); err != nil {
 		return registration{}, err
 	}
 
 	return registration{cfg: cfg, jwks: jwks, algorithms: algs}, nil
+}
+
+// applyEncryptionPairs sets cfg's ID token and UserInfo encryption
+// pairs from the Relying Party's metadata m, refusing one this OP
+// doesn't encrypt with (see
+// AutomaticRegistrationConfig.IDTokenEncryptionKeyManagementAlgorithms).
+func (a *AutomaticClientRepository) applyEncryptionPairs(cfg *storage.RegisteredClientConfig, m relyingPartyMetadata) error {
+	idToken := encryptionOffer{
+		algParam: "id_token_encrypted_response_alg", encParam: "id_token_encrypted_response_enc", what: "ID tokens",
+		keyManagement:     a.cfg.IDTokenEncryptionKeyManagementAlgorithms,
+		contentEncryption: a.cfg.IDTokenEncryptionContentEncryptionAlgorithms,
+		// A server issuing no ID tokens never encrypts one.
+		checked: len(a.cfg.IDTokenSigningAlgorithms) > 0,
+	}
+	userInfo := encryptionOffer{
+		algParam: "userinfo_encrypted_response_alg", encParam: "userinfo_encrypted_response_enc", what: "UserInfo responses",
+		keyManagement:     a.cfg.UserInfoEncryptionKeyManagementAlgorithms,
+		contentEncryption: a.cfg.UserInfoEncryptionContentEncryptionAlgorithms,
+		checked:           true,
+	}
+	var err error
+	cfg.IDTokenEncryptionKeyManagement, cfg.IDTokenEncryptionContentEncryption, err = idToken.pair(m.IDTokenEncryptedResponseAlg, m.IDTokenEncryptedResponseEnc)
+	if err != nil {
+		return err
+	}
+	cfg.UserInfoEncryptionKeyManagement, cfg.UserInfoEncryptionContentEncryption, err = userInfo.pair(m.UserinfoEncryptedResponseAlg, m.UserinfoEncryptedResponseEnc)
+	return err
+}
+
+// encryptionOffer is what this OP encrypts one kind of response with,
+// for a Relying Party asking for it encrypted: the Relying Party's two
+// parameters, for errors; what the response is called; the OP's key
+// management and content encryption algorithms for it; and whether a
+// pair is checked against them at all.
+type encryptionOffer struct {
+	algParam, encParam string
+	what               string
+	keyManagement      []fapi.KeyManagementAlgorithm
+	contentEncryption  []fapi.ContentEncryptionAlgorithm
+	checked            bool
+}
+
+// pair parses the Relying Party's pair from algValue and encValue, its
+// two parameters' values (parseEncryptionAlgorithmPair), and refuses
+// one o doesn't hold, as subjectTypeFromMetadata refuses a subject_type
+// this OP doesn't issue: an OP that can't encrypt the response the way
+// the Relying Party asked never sends it unencrypted instead, so the
+// Relying Party would never get the response.
+func (o encryptionOffer) pair(algValue, encValue *string) (fapi.KeyManagementAlgorithm, fapi.ContentEncryptionAlgorithm, error) {
+	alg, enc, err := parseEncryptionAlgorithmPair(algValue, encValue, o.algParam, o.encParam)
+	if err != nil || alg == 0 || !o.checked {
+		return alg, enc, err
+	}
+	if !slices.Contains(o.keyManagement, alg) {
+		return 0, 0, fmt.Errorf("%s %v is not one this OP encrypts %s with", o.algParam, alg, o.what)
+	}
+	if !slices.Contains(o.contentEncryption, enc) {
+		return 0, 0, fmt.Errorf("%s %v is not one this OP encrypts %s with", o.encParam, enc, o.what)
+	}
+	return alg, enc, nil
 }
 
 // registration is what registeredClientConfigFromMetadata builds from a

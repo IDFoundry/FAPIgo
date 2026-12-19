@@ -352,6 +352,17 @@ func unknownRARTypes(registry *extension.RARRegistry, types []string) []string {
 // authorization response, a UserInfo response — that no algorithm can
 // be chosen for (see AlgorithmPolicy.IDToken): one the client chose
 // outside the server's set, or none chosen while the set holds several.
+// It also reports an encryption pair the client registered that the
+// server doesn't encrypt with: an ID token pair
+// (storage.RegisteredClientConfig.IDTokenEncryptionKeyManagement and
+// IDTokenEncryptionContentEncryption), when the client may ask for
+// openid, or a UserInfo pair, whose key management or content
+// encryption algorithm is outside AlgorithmPolicy's matching set (empty
+// by default). That's a comparison of the registration with Config
+// alone: it doesn't resolve the client's encryption key, so a key
+// Dependencies.ClientEncryptionKeys can't find for the client still
+// shows only when a response is encrypted for it, failing that request
+// with server_error.
 // Nothing else reports any of these before a request is refused, since
 // clients live in the ClientRepository, out of New's sight. Call it
 // when registering a client, or over every client at startup — before
@@ -367,6 +378,9 @@ func (s *Server) CheckClientRegistration(client storage.RegisteredClient) error 
 		return fmt.Errorf("server: client %q: backchannel_token_delivery_mode ping needs a BackchannelNotifier, not NoBackchannelNotifications", client.ID())
 	}
 	if err := s.clientSigningAlgorithmProblem(client); err != nil {
+		return fmt.Errorf("server: client %q: %w", client.ID(), err)
+	}
+	if err := s.clientEncryptionPairProblem(client); err != nil {
 		return fmt.Errorf("server: client %q: %w", client.ID(), err)
 	}
 	return nil

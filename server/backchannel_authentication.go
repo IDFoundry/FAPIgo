@@ -200,11 +200,12 @@ func (s *Server) BeginBackchannelAuthentication(ctx context.Context, req BeginBa
 	}
 	// validateBackchannelAuthenticationParameters requires the openid
 	// scope, so the request leads to an ID token: a client that no
-	// algorithm can be chosen for is refused before its end user is asked
-	// anything. It's chosen again when the ID token is signed, as the
-	// client's registration may change in between.
-	if _, signingErr := s.signingAlgorithm(idTokenSigning, client); signingErr != nil {
-		return s.backchannelBeginFail(ctx, client.ID(), signingErr), nil
+	// signing algorithm can be chosen for, or whose encryption pair the
+	// server doesn't encrypt with, is refused before its end user is
+	// asked anything. Both are checked again when the ID token is issued,
+	// as the client's registration may change in between.
+	if idTokenErr := s.checkIDTokenAlgorithms(client); idTokenErr != nil {
+		return s.backchannelBeginFail(ctx, client.ID(), idTokenErr), nil
 	}
 
 	subjects, subjectErr := s.backchannelSubjects(ctx, client, validated.params)

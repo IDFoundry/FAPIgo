@@ -179,6 +179,26 @@ authorization code flow whatever its Relying Parties list, have its
 superior publish a `grant_types` policy, such as a `subset_of` of
 `authorization_code` and `refresh_token`.
 
+A Relying Party asking for encrypted ID tokens
+(`id_token_encrypted_response_alg` and `id_token_encrypted_response_enc`)
+or UserInfo responses (`userinfo_encrypted_response_alg` and
+`userinfo_encrypted_response_enc`) is registered only when your
+`Algorithms.IDTokenEncryptionKeyManagement` and
+`IDTokenEncryptionContentEncryption` (or their UserInfo counterparts)
+hold both of its algorithms. Otherwise it fails to register, as a
+`subject_type` you don't issue does: the server never sends an
+unencrypted response in place of the encrypted one it asked for, so it
+would register only to fail at its first token request, once its end
+user had signed in. With no encryption sets configured,
+every Relying Party asking for encryption is refused this way.
+Registering isn't enough on its own, though. The server encrypts to a
+key `Dependencies.ClientEncryptionKeys` resolves for the Relying
+Party's Entity Identifier, and FAPIgo doesn't yet provide a key source
+that resolves a federated Relying Party's encryption keys from its
+metadata, as `AutomaticClientKeySource` does its signing keys. Until
+it does, a Relying Party registered for encryption gets `server_error`
+at the token endpoint unless your own key source resolves its keys.
+
 A Relying Party's `subject_type` is
 honoured within `AutomaticRegistration.SubjectTypes` (pairwise alone by
 default when `Config.Subjects.Default` is pairwise). One that names none

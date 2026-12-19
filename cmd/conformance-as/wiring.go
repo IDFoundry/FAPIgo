@@ -327,6 +327,11 @@ func newServerMux(resolved ResolvedConfig, allowLoopbackHTTP, dpopNonceChallenge
 			RequestObjectAlgorithms:   srvCfg.Algorithms.RequestObject,
 			IDTokenSigningAlgorithms:  srvCfg.Algorithms.IDToken,
 			UserInfoSigningAlgorithms: srvCfg.Algorithms.UserInfo,
+
+			IDTokenEncryptionKeyManagementAlgorithms:      srvCfg.Algorithms.IDTokenEncryptionKeyManagement,
+			IDTokenEncryptionContentEncryptionAlgorithms:  srvCfg.Algorithms.IDTokenEncryptionContentEncryption,
+			UserInfoEncryptionKeyManagementAlgorithms:     srvCfg.Algorithms.UserInfoEncryptionKeyManagement,
+			UserInfoEncryptionContentEncryptionAlgorithms: srvCfg.Algorithms.UserInfoEncryptionContentEncryption,
 		}
 		if resolved.Profile == server.ProfileFAPISecurityWithMessageSigning {
 			autoRegCfg.AuthorizationResponseSigningAlgorithms = srvCfg.Algorithms.JARM

@@ -178,6 +178,11 @@ func withAutomaticRegistration(cfg Config, deps Dependencies) (Dependencies, err
 		UserInfoSigningAlgorithms:              cfg.Algorithms.UserInfo,
 		SubjectTypes:                           automaticSubjectTypes,
 		DefaultSubjectType:                     automaticDefaultSubjectType,
+
+		IDTokenEncryptionKeyManagementAlgorithms:      cfg.Algorithms.IDTokenEncryptionKeyManagement,
+		IDTokenEncryptionContentEncryptionAlgorithms:  cfg.Algorithms.IDTokenEncryptionContentEncryption,
+		UserInfoEncryptionKeyManagementAlgorithms:     cfg.Algorithms.UserInfoEncryptionKeyManagement,
+		UserInfoEncryptionContentEncryptionAlgorithms: cfg.Algorithms.UserInfoEncryptionContentEncryption,
 	}, deps.Clock)
 	if err != nil {
 		return Dependencies{}, err

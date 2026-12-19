@@ -333,6 +333,58 @@ func TestExchangeAuthorizationCodeRecordsNothingWhenIssuanceFails(t *testing.T) 
 	}
 }
 
+// TestExchangeAuthorizationCodeWithdrawsTheRefreshTokenWhenIssuanceFails:
+// with a storage.IssuedTokensRecorder the refresh token is stored first,
+// so an exchange whose access token or ID token then fails to issue
+// answers server_error and revokes the stored refresh token, which it
+// never delivers, rather than leaving it in the store until a retry of
+// the code revokes it as a reuse, or it expires.
+func TestExchangeAuthorizationCodeWithdrawsTheRefreshTokenWhenIssuanceFails(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		// fail makes the exchange's issuance fail, once its code is
+		// issued.
+		fail  func(t *testing.T, h *harness)
+		calls []string
+	}{
+		{"AccessToken", func(t *testing.T, h *harness) {
+			deps := h.deps
+			deps.AccessTokens = failingAccessTokenIssuer{}
+			srv, err := server.New(h.cfg, deps)
+			if err != nil {
+				t.Fatalf("server.New: %v", err)
+			}
+			h.server = srv
+		}, []string{"CreateRefreshToken"}},
+		// Registered after its request for an encryption pair the server
+		// doesn't encrypt with, the client can't be issued its ID token.
+		{"IDToken", func(t *testing.T, h *harness) {
+			h.clients.clients[testClientID] = idTokenEncryptionClient(t, fapi.RSAOAEP256, fapi.A256GCM)
+		}, []string{"CreateRefreshToken", "RecordIssuedTokens"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h, store := newRecordingHarness(t)
+			code := completeSuccessfulAuthorization(t, h, []string{"openid", "accounts", "offline_access"})
+			tc.fail(t, &h)
+			_, err := exchangeCode(t, h, code, generateKey(t))
+			if c := serverErrorCode(t, err); c != server.ErrorServerError {
+				t.Fatalf("ExchangeAuthorizationCode = %q, want server_error", c)
+			}
+			if got := store.loggedCalls(); !slices.Equal(got, tc.calls) {
+				t.Fatalf("grant store calls = %v, want %v", got, tc.calls)
+			}
+			h.grants.mu.Lock()
+			defer h.grants.mu.Unlock()
+			if n := len(h.grants.refreshTokens); n != 1 {
+				t.Fatalf("%d refresh tokens stored, want 1", n)
+			}
+			if !h.grants.refreshRevoked[h.grants.refreshTokens[0].TokenHash] {
+				t.Fatal("the undelivered refresh token wasn't revoked")
+			}
+		})
+	}
+}
+
 // loggingWriteOnlySink is a Dependencies.Revocation the server can only
 // write to — it has Revoke and no IsRevoked, so no code grant ID is
 // issued — logging what it's told to revoke in sink.

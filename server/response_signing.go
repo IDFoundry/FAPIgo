@@ -91,7 +91,9 @@ func (s *Server) signingAlgorithm(kind responseSigning, client storage.Registere
 // under ProfileFAPISecurityWithMessageSigning, and the ID token, when its
 // scope asks for one (signingAlgorithm) — so a client none can be
 // chosen for is refused here, before its end user is asked anything,
-// rather than once they have been. Each is chosen again when it's
+// rather than once they have been. For the ID token it also checks the
+// encryption pair the client registered, if any, against the server's
+// sets (checkIDTokenAlgorithms). Each is checked again when it's
 // signed: the client's registration may change in between.
 func (s *Server) checkPARSigningAlgorithms(client storage.RegisteredClient, params map[string]json.RawMessage) *Error {
 	if s.cfg.Profile == ProfileFAPISecurityWithMessageSigning {
@@ -103,9 +105,7 @@ func (s *Server) checkPARSigningAlgorithms(client storage.RegisteredClient, para
 	// that it asks for openid only when this server issues ID tokens.
 	scope, _ := optionalJSONString(params, "scope")
 	if !s.cfg.OAuthOnly && containsScope(strings.Fields(scope), "openid") {
-		if _, err := s.signingAlgorithm(idTokenSigning, client); err != nil {
-			return err
-		}
+		return s.checkIDTokenAlgorithms(client)
 	}
 	return nil
 }

@@ -37,7 +37,9 @@ const (
 	ErrorUnsupportedResponseType ErrorCode = "unsupported_response_type"
 
 	// ErrorUnsupportedTokenType is RFC 7009 §2.2.1's error code for a
-	// token RevokeToken can't revoke: an access token.
+	// token RevokeToken can't revoke: a live access token issued to the
+	// requesting client. An expired one is answered 200, as an invalid
+	// token (RFC 7009 §2.2).
 	ErrorUnsupportedTokenType ErrorCode = "unsupported_token_type"
 
 	// ErrorInvalidRequestURI is RFC 9101 §7's error code for

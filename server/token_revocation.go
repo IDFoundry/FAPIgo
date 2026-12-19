@@ -96,15 +96,20 @@ type TokenRevocationResult struct {
 //
 // Only refresh tokens can be revoked. A live access token this server
 // issued to the client (a JWT one it signed, or an opaque one in its
-// store) is refused with unsupported_token_type (RFC 7009 §2.2.1, "the
-// client tried to revoke an access token on a server not supporting this
-// feature"): access tokens are short-lived, and revoking one would need
-// every resource server to check a per-token record. Revoke the grant
-// instead (RevokeGrant). Any other token — one in JWT form this server
-// didn't sign for the client, or one sent with token_type_hint
-// "access_token" that's no token of the client's — is an invalid token
-// and answered 200, as §2.2 says: the hint "does not influence the
-// revocation response". It's only a hint (§2.1): a refresh token sent as
+// store), one not yet expired (allowing Limits.MaxClockSkew), is refused
+// with unsupported_token_type (RFC 7009 §2.2.1, "the client tried to
+// revoke an access token on a server not supporting this feature"):
+// access tokens are short-lived, and revoking one would need every
+// resource server to check a per-token record. Revoke the grant instead
+// (RevokeGrant). Any other token is an invalid token and answered 200,
+// as §2.2 says: an expired access token of the client's, in either
+// format; one in JWT form this server didn't sign for the client; or one
+// sent with token_type_hint "access_token" that's no token of the
+// client's, since the hint "does not influence the revocation response".
+// RFC 7009 leaves open whether an expired access token is §2.2's invalid
+// token or §2.2.1's unsupported one; this server reads it as invalid,
+// with nothing left to revoke, and answers JWT and opaque tokens alike.
+// The hint is only a hint (§2.1): a refresh token sent as
 // "access_token" is still revoked.
 //
 // A grant is revoked before its refresh token is deleted, so a failure
@@ -146,12 +151,12 @@ func (s *Server) RevokeToken(ctx context.Context, req TokenRevocationRequest) (T
 	// RFC 7009 §2.2.1: unsupported_token_type is for "the client tried to
 	// revoke an access token on a server not supporting this feature",
 	// so it answers only a live access token this server issued to the
-	// client. Anything else — a JWT-shaped string that isn't one, a
-	// token sent with token_type_hint "access_token" that's neither —
-	// is an invalid token, answered 200 (§2.2): the hint "does not
-	// influence the revocation response", and only orders the search
-	// (§2.1), so a refresh token sent as "access_token" is still revoked
-	// above.
+	// client. Anything else — the client's own access token once expired,
+	// JWT or opaque; a JWT-shaped string that isn't one; a token sent
+	// with token_type_hint "access_token" that's neither — is an invalid
+	// token, answered 200 (§2.2): the hint "does not influence the
+	// revocation response", and only orders the search (§2.1), so a
+	// refresh token sent as "access_token" is still revoked above.
 	if !result.Revoked {
 		own, ownErr := s.isOwnAccessToken(ctx, client.ID(), token)
 		if ownErr != nil {
@@ -193,8 +198,9 @@ func (s *Server) revocationUnrecorded(ctx context.Context, clientID fapi.ClientI
 }
 
 // isOwnAccessToken reports whether rawToken is a live access token this
-// server issued to clientID: an opaque one (isOwnOpaqueAccessToken) or
-// a JWT one (isOwnJWTAccessToken).
+// server issued to clientID, one not expired (allowing
+// Limits.MaxClockSkew): an opaque one (isOwnOpaqueAccessToken) or a JWT
+// one (isOwnJWTAccessToken).
 func (s *Server) isOwnAccessToken(ctx context.Context, clientID fapi.ClientID, rawToken string) (bool, *Error) {
 	if strings.Contains(rawToken, ".") {
 		return s.isOwnJWTAccessToken(ctx, clientID, rawToken)
@@ -261,12 +267,17 @@ func accessTokenVerificationKeys(ctx context.Context, signing keys.SigningKeyUse
 
 // isOwnOpaqueAccessToken reports whether rawToken is an opaque access
 // token this server (not another issuer sharing its store; see
-// ownsRecord) issued to clientID. RFC 7009 §2.2.1 has a server
-// that can't revoke a token's type answer unsupported_token_type, rather
-// than the 200 that says it was revoked. Only the client's own tokens
-// are reported, so the answer reveals nothing about another's. A store
-// that couldn't answer (storeUnavailable) is a 500 server_error, not a
-// no: that 200 would tell the client the token was revoked.
+// ownsRecord) issued to clientID, and not expired (allowing
+// Limits.MaxClockSkew), as isOwnJWTAccessToken requires of a JWT one.
+// RFC 7009 §2.2.1 has a server that can't revoke a token's type answer
+// unsupported_token_type, rather than the 200 that says it was revoked.
+// An expired token gets that 200 in either format, as RevokeToken
+// documents: the store can still hold its record (LookupAccessToken
+// leaves expiry to its caller), but there's nothing left to revoke. Only
+// the client's own tokens are reported, so the answer reveals nothing
+// about another's. A store that couldn't answer (storeUnavailable) is a
+// 500 server_error, not a no: that 200 would tell the client the token
+// was revoked.
 func (s *Server) isOwnOpaqueAccessToken(ctx context.Context, clientID fapi.ClientID, rawToken string) (bool, *Error) {
 	var store storage.AccessTokenStore
 	switch t := s.deps.AccessTokens.(type) {
@@ -284,7 +295,8 @@ func (s *Server) isOwnOpaqueAccessToken(ctx context.Context, clientID fapi.Clien
 	if err != nil {
 		return false, storeFailure(ctx, err, "failed to look up the access token", nil)
 	}
-	return looked.ClientID == clientID && s.ownsAccessTokenRecord(looked.Claims), nil
+	return looked.ClientID == clientID && s.ownsAccessTokenRecord(looked.Claims) &&
+		s.deps.Clock.Now().Before(looked.ExpiresAt.Add(s.cfg.Limits.MaxClockSkew)), nil
 }
 
 // revokeRefreshToken revokes rawToken if it is a live refresh token

@@ -2224,7 +2224,10 @@ Under `AssuranceProduction`, `New` also refuses any `Dependencies.HTTP` but
 `fapihttp.NewClient`'s client (or a copy of it): one with a proxy,
 another dialer or weaker TLS settings swapped into its transport, a
 cloned or wrapped transport, or one allowing loopback addresses, is
-refused. For mutual TLS (`storage.SenderConstrainMTLS`, or
+refused. The transport also refuses to dial private addresses: if your
+authorization server is reached on a private network, see [Reaching a
+server on a private interface](docs/PRODUCTION_CHECKLIST.md#reaching-a-server-on-a-private-interface).
+For mutual TLS (`storage.SenderConstrainMTLS`, or
 certificate-based client authentication), give the client certificate
 when you build it, and likewise a private CA's roots or a certificate
 pin, rather than changing the transport afterwards:

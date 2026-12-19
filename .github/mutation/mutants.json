@@ -10863,5 +10863,29 @@
     ],
     "run": "^TestResourceVerifierHookNonces$",
     "why": "the harness's UserInfo endpoint challenges for a DPoP nonce without sending one, so no client can answer it"
+  },
+  {
+    "id": "server-par-reference-key-covers-issuer",
+    "file": "server/transaction_keys.go",
+    "old": "parReferenceKeyPrefix + lengthPrefixed(issuer) +",
+    "new": "parReferenceKeyPrefix + lengthPrefixed(\"\") +",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^(TestRecordsFromAnotherIssuerLeaveNoTrace|TestRecordsFromAnotherIssuerLeaveNoTraceInMemstore|TestTransactionKeys)$",
+    "why": "a pushed request's digest covers the issuer, so another issuer's server sharing the stores neither claims its interaction slots nor stores an interaction for its request_uri"
+  },
+  {
+    "id": "server-interaction-handle-key-covers-issuer",
+    "file": "server/transaction_keys.go",
+    "old": "interactionHandleKeyPrefix + lengthPrefixed(issuer) +",
+    "new": "interactionHandleKeyPrefix + lengthPrefixed(\"\") +",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^(TestRecordsFromAnotherIssuerLeaveNoTrace|TestRecordsFromAnotherIssuerLeaveNoTraceInMemstore|TestTransactionKeys)$",
+    "why": "an interaction's digest covers the issuer, so another issuer's server sharing the store neither completes it nor spends its request_uri"
   }
 ]

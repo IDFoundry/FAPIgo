@@ -120,6 +120,9 @@ type fakeAS struct {
 	// verify path end to end, not just validateIDToken in isolation.
 	encryptIDTokenTo  crypto.PublicKey
 	encryptIDTokenAlg fapi.KeyManagementAlgorithm
+	// encryptIDTokenEnc is the content encryption it uses: A256GCM if
+	// zero.
+	encryptIDTokenEnc fapi.ContentEncryptionAlgorithm
 
 	// omitIDToken drops id_token from the token response and "openid"
 	// from its scope — an OAuth-only authorization server.
@@ -362,8 +365,12 @@ func (a *fakeAS) writeTokenIssued(w http.ResponseWriter) {
 		idToken = a.multiAudienceIDToken()
 	}
 	if a.encryptIDTokenTo != nil {
+		enc := a.encryptIDTokenEnc
+		if enc == 0 {
+			enc = fapi.A256GCM
+		}
 		idToken, err = jwe.Encrypt(jwe.EncryptRequest{
-			Algorithm: a.encryptIDTokenAlg, Encryption: fapi.A256GCM,
+			Algorithm: a.encryptIDTokenAlg, Encryption: enc,
 			RecipientKey: a.encryptIDTokenTo, ContentType: "JWT", Plaintext: []byte(idToken),
 		})
 		if err != nil {

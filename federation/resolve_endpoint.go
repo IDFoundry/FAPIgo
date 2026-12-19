@@ -50,7 +50,8 @@ type ResolveRequest struct {
 	// (see ResolveViaEndpoint's own doc comment), so a Trust Anchor this
 	// Resolver doesn't itself trust could never produce a response
 	// ResolveViaEndpoint would accept regardless of what this field
-	// names.
+	// names. The response's "trust_chain" must end at this Trust Anchor,
+	// or ResolveViaEndpoint refuses it.
 	TrustAnchor string
 
 	// EntityTypes is zero or more "entity_type" query parameters — which
@@ -81,6 +82,22 @@ type ResolveRequest struct {
 // all, which exists precisely so a caller doesn't have to perform that
 // walk itself. The entries stay available raw, in TrustChain, for a
 // caller that wants to audit them with its own JWT handling.
+//
+// The resolver is trusted for an authentic result (§8.3.3), but its
+// answer must still be one to the question asked: the response's
+// TrustChain must not be empty, and its last entry must be an Entity
+// Statement issued by req.TrustAnchor, the Trust Anchor the resolver
+// MUST use (§8.3.1), or the response is refused. That entry is
+// req.TrustAnchor's own Entity Configuration, or, where the chain
+// leaves that out as §4 allows, its Subordinate Statement about the
+// next entity down. A resolver that ignored "trust_anchor" and
+// resolved under another Trust Anchor, even another one of
+// Config.TrustAnchors, would otherwise have its metadata taken as
+// resolved under the one asked for. This is a consistency check, not a
+// verification: only that entry is parsed, and its signature isn't
+// checked, the resolver's signature on the response already covering
+// it. The returned ResolveResponseClaims.TrustAnchor names that Trust
+// Anchor.
 //
 // Only the no-client-authentication GET-request shape (§8.3.1) is
 // covered — the POST-with-client-authentication variant is not
@@ -151,5 +168,34 @@ func (r *Resolver) ResolveViaEndpoint(ctx context.Context, req ResolveRequest) (
 	if err != nil {
 		return ResolveResponseClaims{}, fmt.Errorf("federation: resolve response: %w", err)
 	}
+	claims.TrustAnchor, err = resolveResponseTrustAnchor(claims.TrustChain, req.TrustAnchor)
+	if err != nil {
+		return ResolveResponseClaims{}, err
+	}
 	return claims, nil
+}
+
+// resolveResponseTrustAnchor returns the Trust Anchor a verified
+// Resolve Response's trust_chain ends at, refusing the chain unless that
+// is requested. The chain's last entry, parsed but not signature-checked
+// (the response's signature covers it), names it as its issuer: it is
+// the Trust Anchor's own Entity Configuration, or its Subordinate
+// Statement about the next entity down when the chain leaves the Entity
+// Configuration out (OpenID Federation 1.0 §4: the chain "logically
+// always ends with the Entity Configuration of the Trust Anchor, even
+// though it MAY be omitted from the JSON array"; §10.2 checks ES[i]'s
+// issuer against the Trust Anchor).
+func resolveResponseTrustAnchor(trustChain []string, requested string) (string, error) {
+	if len(trustChain) == 0 {
+		return "", fmt.Errorf("federation: resolve response's trust_chain is empty")
+	}
+	last, err := intfed.Parse(trustChain[len(trustChain)-1])
+	if err != nil {
+		return "", fmt.Errorf("federation: resolve response's trust_chain does not end with an Entity Statement: %w", err)
+	}
+	if last.ClaimedIssuer() != requested {
+		return "", fmt.Errorf("federation: resolve response's trust_chain ends at %s, not the requested trust anchor %q",
+			quoteEntityID(last.ClaimedIssuer()), requested)
+	}
+	return last.ClaimedIssuer(), nil
 }

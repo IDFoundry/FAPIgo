@@ -39,11 +39,23 @@ type ResolveResponseClaims struct {
 	// response already rests on Verify's own signature check against a
 	// key established independently of anything the response itself
 	// claims (see federation.Resolver.ResolveViaEndpoint, this
-	// package's own caller for the "how" of that). A caller wanting to
-	// independently confirm which Trust Anchor was actually used, or
-	// perform its own deeper audit, can still parse these entries
-	// itself with Parse.
+	// package's own caller for the "how" of that). That caller refuses
+	// an empty chain, or one whose last entry isn't issued by the Trust
+	// Anchor it asked for, which it reports as TrustAnchor; it reads no
+	// other entry. A caller wanting a deeper audit parses and verifies
+	// the entries with its own JWT handling.
 	TrustChain []string
+
+	// TrustAnchor is the Entity Identifier of the Trust Anchor the
+	// subject's metadata was resolved under: the issuer of TrustChain's
+	// last entry, that Trust Anchor's own Entity Configuration, or its
+	// Subordinate Statement where the chain leaves the Entity
+	// Configuration out (OpenID Federation 1.0 §4). It is not a claim of
+	// the response: federation.Resolver.ResolveViaEndpoint sets it once
+	// it has checked it is the Trust Anchor the request named, the
+	// counterpart of federation.ResolvedEntity.TrustAnchor. Verify
+	// leaves it empty.
+	TrustAnchor string
 
 	// TrustMarks is the "trust_marks" claim, if present — Trust Marks
 	// the resolver already verified as valid and issued by an issuer the

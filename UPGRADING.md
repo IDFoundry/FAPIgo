@@ -351,6 +351,54 @@ algorithms to `Config.Algorithms.IDTokenEncryptionKeyManagement` and
 `IDTokenEncryptionContentEncryption`, or the UserInfo sets, with a
 `Dependencies.ClientEncryptionKeys` that resolves its key.
 
+### `ResolveViaEndpoint` checks the Trust Anchor the response's `trust_chain` ends at (federation)
+
+**Affects:** code calling `federation.Resolver.ResolveViaEndpoint`
+whose resolver answers with an empty or `null` `trust_chain`, one whose
+last entry isn't an Entity Statement, or one ending at a Trust Anchor
+other than the request's `TrustAnchor`.
+
+**Why:** `ResolveViaEndpoint` read the `trust_chain` claim only as an
+array of strings. A resolver that ignored the `trust_anchor` parameter
+and resolved the subject under another Trust Anchor, even another one
+the `Resolver` trusts with a laxer metadata policy, had its metadata
+returned as if resolved under the one asked for, with nothing in the
+result saying otherwise. OpenID Federation 1.0 §8.3.1 says the resolver
+MUST use the requested Trust Anchor, and §8.3.2 requires the chain from
+the subject to it. The resolver is still trusted for an authentic
+answer (§8.3.3): this is a consistency check, not a verification of the
+chain.
+
+**What fails:** after the response's signature is verified, a
+`trust_chain` that is empty or `null` ("resolve response's trust_chain
+is empty"), whose last entry isn't an Entity Statement JWT ("does not
+end with an Entity Statement"), or whose last entry isn't issued by the
+requested Trust Anchor ("trust_chain ends at ..., not the requested
+trust anchor ...") is refused. That last entry is the Trust Anchor's
+own Entity Configuration, or its Subordinate Statement about the next
+entity down when the chain leaves the Entity Configuration out, as §4
+allows; either is accepted. Only that entry is parsed, and its
+signature isn't checked. A resolve endpoint built on
+`ResolveIssuer.Response` already answers this way.
+
+**What to change:** nothing if your resolver follows §8.3. One that
+doesn't has to resolve under the `trust_anchor` it is sent and return
+that chain; until it does, resolve the subject yourself with
+`Resolver.Resolve`. The new `ResolveResponseClaims.TrustAnchor` field
+names the Trust Anchor the response was resolved under, as
+`ResolvedEntity.TrustAnchor` does for `Resolve`:
+
+```go
+claims, err := resolver.ResolveViaEndpoint(ctx, federation.ResolveRequest{
+	Endpoint: taID + "/resolve", ExpectedIssuer: taID,
+	Subject: opID, TrustAnchor: taID,
+})
+if err != nil {
+	return err
+}
+// claims.TrustAnchor == taID
+```
+
 ## v0.93.0
 
 ### Automatic registration chooses each Relying Party's signing algorithms from its metadata (federation, server)

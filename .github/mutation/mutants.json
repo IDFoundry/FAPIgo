@@ -9082,5 +9082,77 @@
     ],
     "run": "^TestEmbedderRefreshNeedsNoOfflineAccess$",
     "why": "only a grant that included offline_access needs the client registered for it to refresh; an IssueRefreshToken grant without it still refreshes"
+  },
+  {
+    "id": "client-public-client-issuer-query",
+    "file": "client/public_client.go",
+    "old": "\tif err := checkIssuerHasNoQuery(scope, core.Issuer); err != nil {",
+    "new": "\tif err := error(nil); err != nil {",
+    "module": "root",
+    "packages": [
+      "./client"
+    ],
+    "run": "^TestNewPublicClientRefusesAnIssuerWithAQuery$",
+    "why": "a public client refuses an issuer with a query (RFC 8414 §2) at either assurance level, as New does"
+  },
+  {
+    "id": "client-public-client-production-issuer-scheme",
+    "file": "client/public_client.go",
+    "old": "\t\t{\"issuer\", core.Issuer},",
+    "new": "\t\t{\"issuer\", fapi.URL{}},",
+    "module": "root",
+    "packages": [
+      "./client"
+    ],
+    "run": "^TestNewPublicClientRefusesLoopbackHTTPUnderProduction$",
+    "why": "a public client under AssuranceProduction refuses an issuer parsed with fapi.AllowLoopbackHTTP"
+  },
+  {
+    "id": "client-public-client-production-token-endpoint-scheme",
+    "file": "client/public_client.go",
+    "old": "\t\t{\"token_endpoint\", core.Endpoints.Token},",
+    "new": "\t\t{\"token_endpoint\", fapi.URL{}},",
+    "module": "root",
+    "packages": [
+      "./client"
+    ],
+    "run": "^TestNewPublicClientRefusesLoopbackHTTPUnderProduction$",
+    "why": "a public client under AssuranceProduction refuses a token endpoint parsed with fapi.AllowLoopbackHTTP"
+  },
+  {
+    "id": "client-public-client-production-revocation-endpoint-scheme",
+    "file": "client/public_client.go",
+    "old": "\t\t{\"revocation_endpoint\", core.Endpoints.Revocation},",
+    "new": "\t\t{\"revocation_endpoint\", fapi.URL{}},",
+    "module": "root",
+    "packages": [
+      "./client"
+    ],
+    "run": "^TestNewPublicClientRefusesLoopbackHTTPUnderProduction$",
+    "why": "a public client under AssuranceProduction refuses a revocation endpoint parsed with fapi.AllowLoopbackHTTP"
+  },
+  {
+    "id": "client-public-client-negative-clock-skew",
+    "file": "client/public_client.go",
+    "old": "\tif err := negativeClockSkewError(scope, core.Limits.MaxClockSkew); err != nil {",
+    "new": "\tif err := error(nil); err != nil {",
+    "module": "root",
+    "packages": [
+      "./client"
+    ],
+    "run": "^TestNewPublicClientChecksMaxClockSkew$",
+    "why": "a public client refuses a negative MaxClockSkew at either assurance level, as New does"
+  },
+  {
+    "id": "client-public-client-production-clock-skew",
+    "file": "client/public_client.go",
+    "old": "\t\treturn productionClockSkewError(scope, core.Limits.MaxClockSkew)",
+    "new": "\t\treturn nil",
+    "module": "root",
+    "packages": [
+      "./client"
+    ],
+    "run": "^TestNewPublicClientChecksMaxClockSkew$",
+    "why": "a public client under AssuranceProduction holds MaxClockSkew to FAPI 2.0's 10 to 60 seconds before the clock is checked against it"
   }
 ]

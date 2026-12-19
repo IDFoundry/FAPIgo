@@ -51,9 +51,10 @@ const (
 type PublicClientConfig struct {
 	// Issuer is the authorization server's issuer identifier, as the
 	// Credential Issuer's metadata names it (authorization_servers).
-	// Required. The tokens record it (TokenSet.Issuer), and RefreshTokens
-	// and RevokeToken refuse a TokenSet from another, so one server's
-	// refresh token never reaches another's endpoints.
+	// Required, with no query (RFC 8414 §2): parse it with
+	// fapi.ParseIssuerURL. The tokens record it (TokenSet.Issuer), and
+	// RefreshTokens and RevokeToken refuse a TokenSet from another, so
+	// one server's refresh token never reaches another's endpoints.
 	Issuer fapi.URL
 
 	// TokenEndpoint is that authorization server's token endpoint.
@@ -74,9 +75,11 @@ type PublicClientConfig struct {
 	BearerTokens BearerTokens
 
 	// Limits bounds each call: HTTPTimeout and MaxHTTPResponseBytes are
-	// required, and AssuranceProduction checks Dependencies.Clock against
-	// MaxClockSkew. RecommendedLimits() sets all three; a PublicClient
-	// uses no other field.
+	// required. MaxClockSkew must not be negative; under
+	// AssuranceProduction it must be from 10 to 60 seconds, as for a
+	// Client, and Dependencies.Clock must read within it of the system's
+	// time. RecommendedLimits() sets all three; a PublicClient uses no
+	// other field.
 	Limits Limits
 
 	// ExtensionAlgorithms allows an extension algorithm as DPoPAlgorithm,
@@ -84,9 +87,11 @@ type PublicClientConfig struct {
 	ExtensionAlgorithms bool
 
 	// Assurance is required. AssuranceProduction applies Config's
-	// production checks to what a PublicClient uses: crypto/rand,
-	// Dependencies.Keys' custody, Dependencies.HTTP's hardening and the
-	// clock.
+	// production checks to what a PublicClient uses: https for Issuer,
+	// TokenEndpoint and RevocationEndpoint (one parsed with
+	// fapi.AllowLoopbackHTTP is refused), Limits.MaxClockSkew's bounds,
+	// crypto/rand, Dependencies.Keys' custody, Dependencies.HTTP's
+	// hardening and the clock.
 	Assurance AssuranceLevel
 }
 
@@ -154,6 +159,9 @@ func publicClientCore(cfg PublicClientConfig, deps PublicClientDependencies) (*C
 		Assurance:           cfg.Assurance,
 		OAuthOnly:           true,
 	}
+	if err := validatePublicClientCore(core); err != nil {
+		return nil, err
+	}
 	if !cfg.ExtensionAlgorithms {
 		if path, alg, found := extalg.Find(core); found {
 			return nil, extalg.Refused("client: public client config", path, alg)
@@ -196,6 +204,37 @@ func validatePublicClientConfig(cfg PublicClientConfig) error {
 		return errors.New("client: public client config: limits.max_http_response_bytes must be positive")
 	case cfg.Assurance != AssuranceDevelopment && cfg.Assurance != AssuranceProduction:
 		return errors.New("client: public client config: assurance must be AssuranceDevelopment or AssuranceProduction")
+	}
+	return nil
+}
+
+// validatePublicClientCore makes New's checks of the Config fields a
+// PublicClient sets: an issuer without a query, AssuranceProduction's
+// https rule for the issuer and endpoints, and MaxClockSkew's bounds,
+// before checkClock compares the clock with it. Its errors name
+// PublicClientConfig's fields.
+func validatePublicClientCore(core Config) error {
+	const scope = "public client config"
+	if err := checkIssuerHasNoQuery(scope, core.Issuer); err != nil {
+		return err
+	}
+	for _, e := range []struct {
+		name string
+		u    fapi.URL
+	}{
+		{"issuer", core.Issuer},
+		{"token_endpoint", core.Endpoints.Token},
+		{"revocation_endpoint", core.Endpoints.Revocation},
+	} {
+		if err := checkProductionScheme(core.Assurance, scope+": "+e.name, e.u.URL()); err != nil {
+			return err
+		}
+	}
+	if err := negativeClockSkewError(scope, core.Limits.MaxClockSkew); err != nil {
+		return err
+	}
+	if core.Assurance == AssuranceProduction {
+		return productionClockSkewError(scope, core.Limits.MaxClockSkew)
 	}
 	return nil
 }

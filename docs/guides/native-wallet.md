@@ -163,7 +163,11 @@ c, err := client.New(client.Config{
   `CallbackBindingDeviceLocalStore` is accepted only with a native app's
   redirect URI — a private-use scheme, or loopback http to `127.0.0.1`
   or `[::1]` — and a session store that doesn't declare
-  `CrossInstanceConsistent`.
+  `CrossInstanceConsistent`. `client.NewPublicClient` applies the same
+  rules to what a `PublicClient` uses: the DPoP key's custody, `Random`,
+  `Clock`, `HTTP` from `fapihttp.NewClient`, `Limits.MaxClockSkew` from
+  10 to 60 seconds, and an https issuer, token endpoint and revocation
+  endpoint.
 
 ## Completing after a relaunch
 

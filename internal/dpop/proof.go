@@ -42,5 +42,13 @@ func parseClaims(payload []byte) (claims, error) {
 	if c.JTI == "" || c.HTM == "" || c.HTU == "" {
 		return claims{}, ErrMalformedClaims
 	}
+	// iat is required too (RFC 9449 §4.2). Absent, it would read as the
+	// Unix epoch, and the proof be refused only by its age: as expired
+	// under any MaxProofAge short of 56 years, but accepted under a
+	// longer one. A zero or null iat is refused with it: neither can be
+	// told apart from an absent one here, and no proof dates from 1970.
+	if c.IAT == 0 {
+		return claims{}, fmt.Errorf("%w: iat is absent or zero", ErrMalformedClaims)
+	}
 	return c, nil
 }

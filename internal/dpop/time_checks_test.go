@@ -16,6 +16,13 @@ import (
 // at now with a 60s maximum age and 10s clock skew.
 func verifyProofClaimsAt(t *testing.T, now time.Time, claims map[string]any) error {
 	t.Helper()
+	return verifyProofClaimsWithin(t, now, time.Minute, claims)
+}
+
+// verifyProofClaimsWithin is verifyProofClaimsAt with maxAge as the
+// maximum age.
+func verifyProofClaimsWithin(t *testing.T, now time.Time, maxAge time.Duration, claims map[string]any) error {
+	t.Helper()
 	key := generateKey(t)
 	jwk, err := jose.NewJWK(&key.PublicKey, fapi.ES256)
 	if err != nil {
@@ -36,7 +43,7 @@ func verifyProofClaimsAt(t *testing.T, now time.Time, claims map[string]any) err
 	_, err = Verify(context.Background(), VerifyRequest{
 		Algorithms: allAlgorithms,
 		Proof:      proof, Method: "POST", URL: mustURL(t, "https://as.example/token"),
-		Now: now, MaxProofAge: time.Minute, MaxClockSkew: 10 * time.Second,
+		Now: now, MaxProofAge: maxAge, MaxClockSkew: 10 * time.Second,
 	})
 	return err
 }
@@ -81,5 +88,37 @@ func TestVerifyRefusesNonNumericProofTimes(t *testing.T) {
 		if err := verifyProofClaimsAt(t, now, claims); !errors.Is(err, ErrMalformedClaims) {
 			t.Errorf("Verify(%v) = %v, want ErrMalformedClaims", claims, err)
 		}
+	}
+}
+
+// RFC 9449 §4.2 requires iat. A proof without one used to read as
+// issued at the Unix epoch, refused as expired under a sane maximum age
+// but accepted under one of 56 years or more; it is malformed whatever
+// the age, as is one whose iat is zero or null, which read the same.
+// An iat that is present, however old, is still held to the age alone.
+func TestVerifyRefusesAProofWithoutIssuedAt(t *testing.T) {
+	now := time.Unix(1_800_000_000, 0)
+	century := 100 * 365 * 24 * time.Hour
+	for _, tc := range []struct {
+		name   string
+		claims map[string]any
+	}{
+		{"absent", map[string]any{}},
+		{"zero", map[string]any{"iat": 0}},
+		{"null", map[string]any{"iat": nil}},
+		{"absent, with nbf and exp", map[string]any{"nbf": now.Unix(), "exp": now.Add(time.Minute).Unix()}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			err := verifyProofClaimsWithin(t, now, century, tc.claims)
+			if !errors.Is(err, ErrMalformedClaims) || errors.Is(err, ErrExpired) {
+				t.Errorf("Verify = %v, want ErrMalformedClaims and not ErrExpired", err)
+			}
+		})
+	}
+	if err := verifyProofClaimsWithin(t, now, century, map[string]any{"iat": 1}); err != nil {
+		t.Errorf("Verify(iat one second after the epoch, a century's maximum age) = %v, want it accepted", err)
+	}
+	if err := verifyProofClaimsAt(t, now, map[string]any{"iat": 1}); !errors.Is(err, ErrExpired) {
+		t.Errorf("Verify(iat one second after the epoch, a minute's maximum age) = %v, want ErrExpired", err)
 	}
 }

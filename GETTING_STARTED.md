@@ -462,7 +462,7 @@ keys and their own (`serverresource.NewVerifier` copies the server's).
 ## 3. Register at least one client
 
 ```go
-client, err := storage.NewRegisteredClient(storage.RegisteredClientConfig{
+registered, err := storage.NewRegisteredClient(storage.RegisteredClientConfig{
 	ID:                       "demo-client",
 	RedirectURIs:             []fapi.RegisteredRedirectURI{"https://rp.example.com/callback"},
 	ClientAssertionAlgorithm: fapi.ES256,
@@ -537,7 +537,7 @@ accessTokens, err := server.NewJWTAccessTokens(keyManager, fapi.ES256)
 transactions := memstore.NewTransactionStore()
 
 deps := server.Dependencies{
-	Clients:      memstore.NewClientRepository([]storage.RegisteredClient{client}),
+	Clients:      memstore.NewClientRepository([]storage.RegisteredClient{registered}),
 	Transactions: transactions,
 	// Read before /authorize writes anything, so a request_uri that is
 	// unknown, expired, already used or another client's is refused
@@ -2185,8 +2185,8 @@ c, err := client.NewFromDiscovery(discovered, client.Config{
 	SenderConstrain:                storage.SenderConstrainDPoP,
 	ClientAuthMethod:               storage.ClientAuthMethodPrivateKeyJWT,
 }, client.Dependencies{
-	Sessions:   sessions,   // storage.SessionStore
-	Keys:       clientKeys, // keys.KeyManager: client authentication and DPoP keys
+	Sessions:   sessions, // storage.SessionStore
+	Keys:       rpKeys,   // keys.KeyManager: client authentication and DPoP keys
 	IssuerKeys: issuerKeys,
 	HTTP:       transport,
 	Clock:      client.SystemClock{},

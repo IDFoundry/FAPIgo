@@ -198,6 +198,13 @@ are things no constructor can check.
   authorization server writes to, since there is no introspection
   endpoint.
   [Wire `Dependencies`](../GETTING_STARTED.md#wire-dependencies)
+- [ ] **An authorization server on a private network address**, when
+  `JWTAccessTokens.IssuerKeys` fetches its JWKS: list it on both
+  `fapihttp` layers, as
+  [Reaching a server on a private interface](#reaching-a-server-on-a-private-interface)
+  describes; production refuses a source whose fetcher allows loopback.
+  Opaque access tokens, and `keys.NewLocalIssuerKeys` in the
+  authorization server's own process, fetch nothing and need none of it.
 - [ ] **The same revocation store as the authorization server**, or
   `resource.NoRevocationUntilExpiry{MaxTokenLifetime: ...}` (at most 15
   minutes) to decline checking it; production refuses `NoRevocation{}`.
@@ -227,6 +234,11 @@ are things no constructor can check.
   when it's built.
   `client.NewPublicClient` applies the same checks to what it uses.
   [Step 10](../GETTING_STARTED.md#10-the-client-side-calling-a-fapi-20-authorization-server)
+- [ ] **A server on a private network address** listed in
+  `AllowedPrivateHosts` on both the transport and any fetcher built over
+  it, as
+  [Reaching a server on a private interface](#reaching-a-server-on-a-private-interface)
+  describes. A production client never reaches a server on loopback.
 - [ ] **A durable session store** that passes
   `storage.TestSessionStoreContract` (`sqlstore`'s `Sessions()` does;
   for a native app with `CallbackBindingDeviceLocalStore`, on SQLite),
@@ -288,6 +300,68 @@ FAPI 2.0 and HAIP 1.0.
   `Client`, so it doesn't seal a `PublicClient`'s: keep those in storage
   the platform encrypts, and restore the `TokenSet` with its `Issuer`,
   which `RefreshTokens` and `RevokeToken` check.
+
+## Reaching a server on a private interface
+
+Under production assurance, a client, and every key source that fetches
+keys live, reaches only public addresses and the private hosts you list.
+A local or private-network deployment, a test of the production wiring
+included, composes this way:
+
+- [ ] **The server listens on a private interface address, not
+  loopback:** an RFC 1918 IPv4 address (`10.0.0.0/8`, `172.16.0.0/12`,
+  `192.168.0.0/16`) or an IPv6 unique local address (`fc00::/7`), or a
+  hostname resolving only to such addresses, such as a Docker Compose
+  service's. Listing a host lifts only the block on these ranges:
+  link-local, carrier-grade NAT (`100.64.0.0/10`) and the other reserved
+  ranges stay refused.
+- [ ] **Its issuer and endpoints are https URLs naming that host**, with
+  a certificate for it from a CA in `fapihttp.TransportConfig.RootCAs`
+  (a private CA, say). Set `RootCAs` there, not on the transport
+  afterwards, which `fapihttp.HardeningOf` then no longer recognises.
+- [ ] **The host is listed on both layers**, spelled as the URLs spell
+  it (the lists match exactly, ignoring case):
+  `fapihttp.TransportConfig.AllowedPrivateHosts`, which the transport
+  checks at every dial, and `fapihttp.Config.AllowedPrivateHosts`, which
+  a fetcher checks before it connects. On the transport alone, a
+  client's own requests through `Dependencies.HTTP` (PAR, token,
+  UserInfo, resource calls) go through, but a fetch (discovery, a JWKS)
+  is refused before it connects with `fapihttp.ErrSSRFBlocked`; on the
+  fetcher alone, the transport refuses the dial.
+
+```go
+tc := fapihttp.RecommendedTransportConfig()
+tc.RootCAs = privateCAs                          // the CA that issued the server's certificate
+tc.AllowedPrivateHosts = []string{"as.internal"} // the host as the URLs spell it
+transport, err := fapihttp.NewClient(tc)         // client.Dependencies.HTTP
+
+fc := fapihttp.RecommendedConfig()
+fc.AllowedPrivateHosts = tc.AllowedPrivateHosts
+fetcher, err := fapihttp.New(transport, fc) // client.Discover, keys.NewJWKSIssuerKeySource
+```
+
+`AllowedPrivateHosts`, on either layer, leaves a fetcher
+`HardenedForProduction`, so a `keys.JWKSIssuerKeySource` or
+`keys.ClientJWKSSource` over it still declares `LiveFetchHardened`, and
+`server.New` still accepts it as `Dependencies.FederationHTTP`. A
+loopback exception (`AllowLoopbackHosts`, `AllowLoopbackHTTP` or
+`AllowedLoopbackHosts`) on either layer makes `HardenedForProduction`
+false, and production refuses the source.
+
+Loopback is never reachable under production. `client.New` and
+`client.NewPublicClient` refuse a transport with a loopback exception,
+production refuses a key source over a fetcher with one, and without one
+the transport and the fetcher refuse every loopback address, even one
+listed in `AllowedPrivateHosts`. The URLs these fetch can come from
+other parties (discovered metadata, a client's registered `jwks_uri`, a
+Trust Chain's statements), and loopback is where a machine's own
+services listen. A host with no private interface address can't run a
+production composition: keep its tests under development assurance.
+
+A listed host is reachable through every URL the fetcher is given,
+including ones others choose: a federation resolver's fetcher should
+list it only if anyone may send it a GET (see
+`fapihttp.Config.AllowedPrivateHosts`).
 
 ## Storage with `sqlstore`
 

@@ -398,10 +398,13 @@ type Limits struct {
 	MaxDPoPProofAge time.Duration
 
 	// MaxClockSkew bounds how far in the future an iat/nbf claim may be,
-	// and extends how long past exp an artifact is still accepted. Zero
-	// means no tolerance. Under AssuranceProduction it must be from 10
-	// to 60 seconds (FAPI 2.0 Security Profile §5.3.2.1: accept up to 10
-	// seconds in the future, refuse more than 60).
+	// and extends how long past exp an artifact is still accepted.
+	// Certificate client authentication allows it at both ends of a
+	// certificate's validity period too, though TrustedClientCAs's own
+	// chain verification allows none. Zero means no tolerance. Under
+	// AssuranceProduction it must be from 10 to 60 seconds (FAPI 2.0
+	// Security Profile §5.3.2.1: accept up to 10 seconds in the future,
+	// refuse more than 60).
 	//
 	// Replay records, and the access token revocation a reused
 	// authorization code records, are kept 2×MaxClockSkew past the

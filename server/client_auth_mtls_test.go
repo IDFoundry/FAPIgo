@@ -31,9 +31,16 @@ import (
 // registered as this client's identity.
 func newHarnessWithClientAuthSelfSignedTLS(t *testing.T) (harness, *x509.Certificate) {
 	t.Helper()
-	now := time.Now()
-	serverKey := generateKey(t)
 	cert := selfSignedTestClientCert(t)
+	return newHarnessWithClientAuthSelfSignedTLSAt(t, cert, time.Now()), cert
+}
+
+// newHarnessWithClientAuthSelfSignedTLSAt is
+// newHarnessWithClientAuthSelfSignedTLS registering cert, on a server
+// whose Dependencies.Clock reads now.
+func newHarnessWithClientAuthSelfSignedTLSAt(t *testing.T, cert *x509.Certificate, now time.Time) harness {
+	t.Helper()
+	serverKey := generateKey(t)
 
 	client, err := storage.NewRegisteredClient(storage.RegisteredClientConfig{
 		ID:                            testClientID,
@@ -100,7 +107,7 @@ func newHarnessWithClientAuthSelfSignedTLS(t *testing.T) (harness, *x509.Certifi
 	if err != nil {
 		t.Fatalf("server.New: %v", err)
 	}
-	return harness{server: srv, clients: clients, serverKey: serverKey, now: now}, cert
+	return harness{server: srv, clients: clients, serverKey: serverKey, now: now}
 }
 
 // newHarnessWithClientAuthTLSSubjectDN mirrors

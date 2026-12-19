@@ -74,7 +74,12 @@ srv, err := server.New(server.Config{
   `ExpectedSubjectDN`; its siblings `ClientAuthMethodTLSClientAuthSANDNS`,
   `...SANURI`, `...SANIP` and `...SANEmail` match a subject alternative
   name instead. `ClientAuthMethodSelfSignedTLSClientAuth` matches
-  `ExpectedCertificateThumbprint` and needs no chain trust. Set
+  `ExpectedCertificateThumbprint` and needs no chain trust. Every
+  method refuses a certificate outside its validity period at
+  `Dependencies.Clock`'s time, allowing `Limits.MaxClockSkew`, with
+  `invalid_client`. Nothing else retires a self-signed certificate:
+  remove a retired certificate's thumbprint from the registration
+  rather than waiting for it to expire. Set
   `SenderConstrain: storage.SenderConstrainMTLS` for bound tokens.
 - **Chain trust is required.** `Dependencies.ClientCertificateTrust` has
   no default: `TrustedClientCAs` verifies the chain and asks its
@@ -158,8 +163,9 @@ the token's `cnf.x5t#S256`. `resource.VerifyRequestFromHTTP` reads it
 from the connection; behind a proxy, set `VerifyRequest.PeerCertificate`,
 under the same rule: only from your own proxy's forwarding
 (`fapihttp.ForwardedClientCertificate` again).
-The resource server checks the binding, not revocation, so keep
-`Limits.AccessTokenLifetime` short.
+The resource server checks the binding, not revocation or the
+certificate's validity period, so keep `Limits.AccessTokenLifetime`
+short.
 
 ## See it running
 

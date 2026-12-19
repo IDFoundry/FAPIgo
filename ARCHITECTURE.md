@@ -457,7 +457,12 @@ termination verifies the chain; and `server.NoClientCertificateChainTrust{}`
 accepts them with no chain trust anywhere, which `server.New` refuses
 under `AssuranceProduction` — the same "conscious, visible choice, not
 a silent default" pattern `NoRevocation{}` uses for
-`Dependencies.Revocation`.
+`Dependencies.Revocation`. Before any method's own check,
+`authenticateClientViaCertificate` refuses a certificate outside its
+validity period at `Dependencies.Clock`'s time, allowing
+`Limits.MaxClockSkew`: for `ClientAuthMethodSelfSignedTLSClientAuth`,
+whose listener can't verify a chain and whose thumbprint match verifies
+none, nothing else would.
 `TrustedClientCAs` verifies at `Dependencies.Clock`'s time and then
 asks its required `Revocation` whether the verified chain has been
 revoked: `server.ClientCertificateCRLs{...}` checks it against

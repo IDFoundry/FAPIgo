@@ -118,7 +118,7 @@ func TestTokenEndpointAttacks(t *testing.T) {
 		{"no-cert", "client certificate is required"},
 		{"self-signed", "does not chain to a trusted root"},
 		{"impostor", "does not chain to a trusted root"},
-		{"expired", "does not chain to a trusted root"},
+		{"expired", "outside its validity period"},
 		{"revoked", "revoked"},
 		{"retired-ca", "revoked"},
 		{"copperfield", "does not match the registered subject"},

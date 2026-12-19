@@ -101,6 +101,52 @@ func TestVerifyTokenRequestDPoPAtTheMTLSAlias(t *testing.T) {
 	}
 }
 
+// TestSplitInstancesAcceptAProofAtOneRouteOnly: a deployment serving
+// the token endpoint's URL and its mTLS alias from separate Server
+// instances, each over its own replay store, still accepts a proof
+// once: a proof names one of the two URLs, and only the instance
+// serving that route accepts it, whether the other instance sees it
+// first or after. Neither instance writes a record for a proof naming
+// the other's URL.
+func TestSplitInstancesAcceptAProofAtOneRouteOnly(t *testing.T) {
+	primary := newRouteHarness(t, withTokenAlias(testTokenAlias))
+	alias := newRouteHarness(t, withTokenAlias(testTokenAlias))
+	verifyAt := func(h harness, route server.EndpointRoute, proof string) error {
+		t.Helper()
+		req := clientlessTokenRequest(t, proof)
+		req.SetEndpointRoute(route)
+		_, err := h.server.VerifyTokenRequestDPoP(context.Background(), req)
+		return err
+	}
+	refused := func(what string, err error) {
+		t.Helper()
+		wantRouteError(t, what, err, server.ErrorInvalidDPoPProof, 400, "DPoP proof verification failed")
+	}
+
+	toPrimary := dpopProofAt(t, generateKey(t), testTokenEndpoint, "", primary.now)
+	refused("primary proof at the alias instance, first", verifyAt(alias, server.MTLSEndpointAlias, toPrimary))
+	if err := verifyAt(primary, 0, toPrimary); err != nil {
+		t.Fatalf("primary proof at the primary instance: %v", err)
+	}
+	refused("primary proof at the alias instance, after", verifyAt(alias, server.MTLSEndpointAlias, toPrimary))
+	refused("primary proof at the primary instance, again", verifyAt(primary, server.PrimaryEndpoint, toPrimary))
+
+	toAlias := dpopProofAt(t, generateKey(t), testTokenAlias, "", alias.now)
+	refused("alias proof at the primary instance, first", verifyAt(primary, server.PrimaryEndpoint, toAlias))
+	refused("alias proof at the primary instance, unrouted", verifyAt(primary, 0, toAlias))
+	if err := verifyAt(alias, server.MTLSEndpointAlias, toAlias); err != nil {
+		t.Fatalf("alias proof at the alias instance: %v", err)
+	}
+	refused("alias proof at the primary instance, after", verifyAt(primary, 0, toAlias))
+	refused("alias proof at the alias instance, again", verifyAt(alias, server.MTLSEndpointAlias, toAlias))
+
+	for name, h := range map[string]harness{"primary": primary, "alias": alias} {
+		if records := len(h.deps.Replay.(*fakeReplayStore).seen); records != 1 {
+			t.Errorf("%s instance's replay records = %d, want 1: its own route's proof", name, records)
+		}
+	}
+}
+
 // TestUnroutedAliasProofNamesTheRouteSetters: a proof naming another
 // URL, on a request with no route at an endpoint with a distinct mTLS
 // alias, is refused with a cause naming the route setters, for the

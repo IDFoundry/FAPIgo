@@ -50,6 +50,14 @@ func stallingEntityServer(t *testing.T) (ts *httptest.Server, holding *atomic.In
 
 func stallingRepository(t *testing.T, ts *httptest.Server, cfg federation.AutomaticRegistrationConfig) *federation.AutomaticClientRepository {
 	t.Helper()
+	return stallingRepositoryWithClock(t, ts, cfg, federation.SystemClock{})
+}
+
+// stallingRepositoryWithClock is stallingRepository with clock as the
+// repository's own clock, the one its caches expire by; the resolver
+// keeps the system clock.
+func stallingRepositoryWithClock(t *testing.T, ts *httptest.Server, cfg federation.AutomaticRegistrationConfig, clock federation.Clock) *federation.AutomaticClientRepository {
+	t.Helper()
 	resolver, err := federation.NewResolver(federation.Config{
 		TrustAnchors: []federation.TrustAnchor{{EntityID: "https://ta.example.org", JWKS: jwksFor(t, "a", generateKey(t))}},
 		Limits:       federation.Limits{MaxPathLength: 5, MaxAuthorityHints: 5, MaxStatementLifetime: 2 * time.Hour, MaxClockSkew: 5 * time.Second},
@@ -57,7 +65,7 @@ func stallingRepository(t *testing.T, ts *httptest.Server, cfg federation.Automa
 	if err != nil {
 		t.Fatalf("NewResolver: %v", err)
 	}
-	repo, err := federation.NewAutomaticClientRepository(alwaysFailsRepository{}, resolver, fetcherFor(t, ts), cfg, federation.SystemClock{})
+	repo, err := federation.NewAutomaticClientRepository(alwaysFailsRepository{}, resolver, fetcherFor(t, ts), cfg, clock)
 	if err != nil {
 		t.Fatalf("NewAutomaticClientRepository: %v", err)
 	}

@@ -13,10 +13,13 @@ import (
 	"go.idfoundry.dev/fapigo/federation"
 )
 
-// reentrantGuard is how long a test in this file waits for a
-// ResolveClient whose OnResolutionFailure calls ResolveClient again
-// before calling it stuck.
-const reentrantGuard = 5 * time.Second
+// reentrantBackstop bounds how long awaitReentrantHook waits for a
+// ResolveClient stuck some way other than the one it watches for, so
+// that such a hang fails the test rather than lasting until go test's
+// -timeout. It is far longer than resolving a client_id against a local
+// server takes, even on a heavily loaded machine, and nothing the tests
+// in this file check depends on it.
+const reentrantBackstop = time.Minute
 
 // TestReentrantResolutionFailureHookReturns: an OnResolutionFailure
 // hook that calls ResolveClient, with no deadline, for the client_id
@@ -74,7 +77,9 @@ func checkReentrantHook(t *testing.T, hookTakes time.Duration, hookCtx bool) {
 // TestReentrantResolutionFailureHookReturnsWhenMemoryFull is
 // TestReentrantResolutionFailureHookReturns with the failure not
 // remembered because maxFailedResolutions others, which any caller
-// can have resolved, fill the memory.
+// can have resolved, fill the memory. The repository's clock stands
+// still, so however long resolving them all takes, none of those
+// failures expires and makes room for the target's.
 func TestReentrantResolutionFailureHookReturnsWhenMemoryFull(t *testing.T) {
 	ts := httptest.NewTLSServer(http.NotFoundHandler())
 	t.Cleanup(ts.Close)
@@ -89,7 +94,7 @@ func TestReentrantResolutionFailureHookReturnsWhenMemoryFull(t *testing.T) {
 			inner <- err
 		}
 	}
-	repo = stallingRepository(t, ts, cfg)
+	repo = stallingRepositoryWithClock(t, ts, cfg, fixedClock{now: time.Now()})
 	for i := range federation.MaxFailedResolutions {
 		if _, err := repo.ResolveClient(context.Background(), fapi.ClientID(fmt.Sprintf("%s/rp%d", ts.URL, i))); err == nil {
 			t.Fatalf("ResolveClient(rp%d) = nil error, want the fetch failure", i)
@@ -103,8 +108,15 @@ func TestReentrantResolutionFailureHookReturnsWhenMemoryFull(t *testing.T) {
 
 // awaitReentrantHook resolves id, whose resolution fails and whose
 // OnResolutionFailure calls ResolveClient for id and sends what that
-// returns on inner, and checks both return the failure, within
-// reentrantGuard, leaving no resolution running.
+// returns on inner, and checks both return the failure, leaving no
+// resolution running.
+//
+// The hook's call must get the failure at once rather than join the
+// resolution calling the hook, which can't finish before the hook
+// returns. Joining it would make the hook's call a second caller
+// waiting on id's resolution, beside the one made here, so that is
+// watched for while the resolution runs, and fails the test as soon as
+// it is seen rather than after a deadline a slow machine could overrun.
 func awaitReentrantHook(t *testing.T, repo *federation.AutomaticClientRepository, id fapi.ClientID, inner <-chan error) {
 	t.Helper()
 	outer := make(chan error, 1)
@@ -112,14 +124,30 @@ func awaitReentrantHook(t *testing.T, repo *federation.AutomaticClientRepository
 		_, err := repo.ResolveClient(context.Background(), id)
 		outer <- err
 	}()
-	select {
-	case err := <-outer:
-		if err == nil || errors.Is(err, federation.ErrTooManyResolutions) {
-			t.Fatalf("ResolveClient = %v, want the registration failure", err)
-		}
-	case <-time.After(reentrantGuard):
+	stuck := func(how string) {
+		t.Helper()
 		_, otherErr := repo.ResolveClient(context.Background(), "https://other.example.invalid")
-		t.Fatalf("ResolveClient whose hook calls ResolveClient for the same client_id still waiting after %v; an unrelated resolution meanwhile = %v", reentrantGuard, otherErr)
+		t.Fatalf("ResolveClient whose hook calls ResolveClient for the same client_id %s; an unrelated resolution meanwhile = %v", how, otherErr)
+	}
+	watch := time.NewTicker(time.Millisecond)
+	defer watch.Stop()
+	backstop := time.After(reentrantBackstop)
+	var err error
+wait:
+	for {
+		select {
+		case err = <-outer:
+			break wait
+		case <-watch.C:
+			if _, _, waiters, _ := federation.ResolutionState(repo, id); waiters > 1 {
+				stuck(fmt.Sprintf("is stuck: the hook's call joined the resolution calling the hook (%d callers waiting on it)", waiters))
+			}
+		case <-backstop:
+			stuck(fmt.Sprintf("still waiting after %v", reentrantBackstop))
+		}
+	}
+	if err == nil || errors.Is(err, federation.ErrTooManyResolutions) {
+		t.Fatalf("ResolveClient = %v, want the registration failure", err)
 	}
 	if err := <-inner; err == nil || errors.Is(err, federation.ErrTooManyResolutions) {
 		t.Fatalf("the hook's own ResolveClient = %v, want the registration failure", err)

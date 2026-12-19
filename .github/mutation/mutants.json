@@ -10973,5 +10973,67 @@
     ],
     "run": "^(TestFAPICIBAAlgorithmSetIsFAPICIBAsTwoNames|TestFAPICIBAAlgorithmSetHoldsCIBARequestsToIt)$",
     "why": "FAPICIBAAlgorithmSet stays FAPI-CIBA's PS256 and ES256: a CIBA client registered for EdDSA is refused under it"
+  },
+  {
+    "id": "clientattestation-require-iat",
+    "file": "internal/clientattestation/attestation.go",
+    "old": "if policy.RequireIssuedAt && c.IssuedAt == 0 {",
+    "new": "if false {",
+    "module": "root",
+    "packages": [
+      "./internal/clientattestation",
+      "./server"
+    ],
+    "run": "^(TestAttestation_VerifyRequireIssuedAt|TestRequireClientAttestationIssuedAt)$",
+    "why": "with RequireIssuedAt, a client attestation without iat is refused as malformed, expired or not"
+  },
+  {
+    "id": "clientattestation-require-iat-only-when-asked",
+    "file": "internal/clientattestation/attestation.go",
+    "old": "if policy.RequireIssuedAt && c.IssuedAt == 0 {",
+    "new": "if c.IssuedAt == 0 {",
+    "module": "root",
+    "packages": [
+      "./internal/clientattestation",
+      "./server"
+    ],
+    "run": "^(TestAttestation_VerifyRequireIssuedAt|TestAttestation_VerifyWithoutIat|TestRequireClientAttestationIssuedAt)$",
+    "why": "without RequireIssuedAt, a client attestation without iat still verifies, as draft-07 allowed"
+  },
+  {
+    "id": "srv-attestation-require-iat-wired",
+    "file": "server/client_auth_attestation.go",
+    "old": "RequireIssuedAt: s.cfg.RequireClientAttestationIssuedAt,",
+    "new": "RequireIssuedAt: false,",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestRequireClientAttestationIssuedAt$",
+    "why": "Config.RequireClientAttestationIssuedAt reaches the attestation's verification"
+  },
+  {
+    "id": "srv-attestation-malformed-claims-description",
+    "file": "server/client_auth_attestation.go",
+    "old": "case errors.Is(err, clientattestation.ErrMalformedClaims):",
+    "new": "case false:",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestRequireClientAttestationIssuedAt$",
+    "why": "a client attestation refused for a missing iat is described as a malformed one is"
+  },
+  {
+    "id": "srv-attestation-require-iat-needs-attestation",
+    "file": "server/server.go",
+    "old": "if cfg.RequireClientAttestationIssuedAt {",
+    "new": "if false {",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestNewRefusesClientAttestationRequirementsWithoutAttestation$",
+    "why": "New refuses RequireClientAttestationIssuedAt without attestation-based client authentication"
   }
 ]

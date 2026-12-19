@@ -248,6 +248,47 @@ are things no constructor can check.
   keep them past the request.
   [Step 10](../GETTING_STARTED.md#10-the-client-side-calling-a-fapi-20-authorization-server)
 
+### A wallet redeeming pre-authorized codes
+
+For a wallet redeeming OpenID4VCI pre-authorized codes: a `Client` with
+a Wallet Attestation (`ExchangePreAuthorizedCode`), held to the checks
+above, or a `client.PublicClient`, which redeems them with no client
+authentication where the authorization server allows that, outside
+FAPI 2.0 and HAIP 1.0.
+[Native wallet](guides/native-wallet.md#client-keys-from-the-platform-attestation-and-the-redirect)
+
+- [ ] **`client.AssuranceProduction` for a `PublicClient` too.**
+  `NewPublicClient` then checks what it uses, and nothing else:
+  `PublicClientDependencies.HTTP` from `fapihttp.NewClient` with no
+  loopback exception, `crypto/rand.Reader` itself, `client.SystemClock{}`
+  (or a clock declaring `client.ClockAssurance`), a DPoP key declaring
+  durable custody (`keys.DeclareCustody`), `Limits.MaxClockSkew` from 10
+  to 60 seconds (`client.RecommendedLimits()` sets it, with the two
+  other limits a `PublicClient` uses), and https for the issuer, token
+  endpoint and revocation endpoint.
+- [ ] **`BearerTokens: client.BearerTokensRefused`** for a
+  `PublicClient`, unless the one authorization server you need doesn't
+  support DPoP. A Bearer access token works for whoever holds it, and an
+  authorization server serving several Credential Issuers that doesn't
+  restrict it to one lets any of them use the token the wallet sends it
+  at another.
+- [ ] *(yours)* **Send each code to the authorization server the
+  Credential Issuer's metadata names** (`authorization_servers`), never
+  one the offer alone suggests: configure a client for that server, and
+  name the Credential Issuer in `PreAuthorizedCodeRequest.Resource`.
+- [ ] *(yours)* **Never resend a code after a lost response:** the
+  server may have redeemed it. A wrong transaction code comes back as
+  `invalid_grant` in the error's `ServerResponse`: ask the End-User
+  again.
+- [ ] *(yours)* **Keep the DPoP key as long as the tokens bound to it**,
+  the refresh token included, which a server binds to the DPoP key of a
+  public client (RFC 9449 §5). Revoke the refresh token with
+  `RevokeToken` before discarding the key.
+- [ ] *(yours)* **Seal stored tokens.** `client.TokenSetSealer` takes a
+  `Client`, so it doesn't seal a `PublicClient`'s: keep those in storage
+  the platform encrypts, and restore the `TokenSet` with its `Issuer`,
+  which `RefreshTokens` and `RevokeToken` check.
+
 ## Storage with `sqlstore`
 
 For a deployment keeping its stores in the

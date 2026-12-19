@@ -167,7 +167,12 @@ c, err := client.New(client.Config{
   rules to what a `PublicClient` uses: the DPoP key's custody, `Random`,
   `Clock`, `HTTP` from `fapihttp.NewClient`, `Limits.MaxClockSkew` from
   10 to 60 seconds, and an https issuer, token endpoint and revocation
-  endpoint.
+  endpoint. It checks nothing else: refusing Bearer tokens
+  (`BearerTokensRefused`), the authorization server each code goes to,
+  and keeping the DPoP key as long as its tokens are yours, as the
+  production checklist's
+  [wallet items](../PRODUCTION_CHECKLIST.md#a-wallet-redeeming-pre-authorized-codes)
+  list.
 
 ## Completing after a relaunch
 

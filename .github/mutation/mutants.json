@@ -10151,5 +10151,101 @@
     ],
     "run": "^TestAutomaticRegistrationRefusesAssertionAlgorithmNotOffered$",
     "why": "New passes the server's client assertion algorithms to automatic registration, so an RP declaring one outside them fails to register"
+  },
+  {
+    "id": "srv-attested-client-names-the-authenticated-client",
+    "file": "server/embedder_refresh.go",
+    "old": "req.Client.Client.ID() != client.ID()",
+    "new": "false",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^(TestIssueAccessTokenRefusals|TestIssueRefreshTokenRefusals|TestEmbedderGrantFailureNamesTheClientAsAuthenticated)$",
+    "why": "IssueAccessToken and IssueRefreshToken issue for an AttestedClient whose Client names another client than the one authenticated"
+  },
+  {
+    "id": "srv-attested-client-scope-from-authenticated",
+    "file": "server/embedder_refresh.go",
+    "old": "s.clientAllowsScope(client, scope)",
+    "new": "s.clientAllowsScope(req.Client.Client, scope)",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestEmbedderGrantChecksTheClientAsAuthenticated$",
+    "why": "an embedder grant's scope is checked against a registration put in AttestedClient.Client after authentication"
+  },
+  {
+    "id": "srv-attested-client-rar-types-from-authenticated",
+    "file": "server/embedder_refresh.go",
+    "old": "checkAuthorizationDetailsTypes(req.Client.client, req.AuthorizationDetails)",
+    "new": "checkAuthorizationDetailsTypes(req.Client.Client, req.AuthorizationDetails)",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestEmbedderGrantChecksTheClientAsAuthenticated$",
+    "why": "an embedder grant's authorization details types are checked against a registration put in AttestedClient.Client after authentication"
+  },
+  {
+    "id": "srv-attested-client-resources-from-authenticated",
+    "file": "server/embedder_refresh.go",
+    "old": "s.checkRequestedResources(ctx, client, req.Resources)",
+    "new": "s.checkRequestedResources(ctx, req.Client.Client, req.Resources)",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestEmbedderGrantChecksTheClientAsAuthenticated$",
+    "why": "an embedder grant's resources, and its default audience, follow a registration put in AttestedClient.Client after authentication"
+  },
+  {
+    "id": "srv-attested-client-sender-constraint-from-authenticated",
+    "file": "server/embedder_refresh.go",
+    "old": "req.Binding.SenderConstrain != client.SenderConstrain()",
+    "new": "req.Binding.SenderConstrain != req.Client.Client.SenderConstrain()",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestEmbedderGrantChecksTheClientAsAuthenticated$",
+    "why": "an embedder grant accepts a binding of the sender constraint of a registration put in AttestedClient.Client after authentication"
+  },
+  {
+    "id": "srv-attested-client-subject-from-authenticated",
+    "file": "server/embedder_refresh.go",
+    "old": "s.clientSubjectFor(ctx, client, req.Subject.String())",
+    "new": "s.clientSubjectFor(ctx, req.Client.Client, req.Subject.String())",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestEmbedderGrantDerivesSubForTheClientAsAuthenticated$",
+    "why": "an embedder grant's sub is derived for the subject type and sector of a registration put in AttestedClient.Client after authentication"
+  },
+  {
+    "id": "srv-attested-client-access-token-audit-client",
+    "file": "server/embedder_access_token.go",
+    "old": "client := req.Client.client",
+    "new": "client := req.Client.Client",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestEmbedderGrantFailureNamesTheClientAsAuthenticated$",
+    "why": "IssueAccessToken records a refusal for the client AttestedClient.Client names rather than the one authenticated"
+  },
+  {
+    "id": "srv-attested-client-refresh-token-audit-client",
+    "file": "server/embedder_refresh.go",
+    "old": "client := req.Client.client\n\tgrant, err := s.embedderGrant(",
+    "new": "client := req.Client.Client\n\tgrant, err := s.embedderGrant(",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestEmbedderGrantFailureNamesTheClientAsAuthenticated$",
+    "why": "IssueRefreshToken records a refusal for the client AttestedClient.Client names rather than the one authenticated"
   }
 ]

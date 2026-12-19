@@ -10645,5 +10645,113 @@
     ],
     "run": "^TestPublicClientProtectedResourceBearer$",
     "why": "a Bearer token's request path, which no proof names, need not be in the normal form a DPoP proof's htu needs"
+  },
+  {
+    "id": "client-production-loopback-host-new",
+    "file": "client/client.go",
+    "old": "\t\tif err := checkProductionURL(cfg.Assurance, \"config: \"+e.name, e.u.URL()); err != nil {",
+    "new": "\t\tif err := checkProductionScheme(cfg.Assurance, \"config: \"+e.name, e.u.URL()); err != nil {",
+    "module": "root",
+    "packages": [
+      "./client"
+    ],
+    "run": "^TestNewRefusesLoopbackHostsUnderProduction$",
+    "why": "New under AssuranceProduction refuses an https issuer or endpoint on a loopback host, which the hardened transport never dials"
+  },
+  {
+    "id": "client-production-loopback-host-public-client",
+    "file": "client/public_client.go",
+    "old": "\t\tif err := checkProductionURL(core.Assurance, scope+\": \"+e.name, e.u.URL()); err != nil {",
+    "new": "\t\tif err := checkProductionScheme(core.Assurance, scope+\": \"+e.name, e.u.URL()); err != nil {",
+    "module": "root",
+    "packages": [
+      "./client"
+    ],
+    "run": "^TestNewPublicClientRefusesLoopbackHostsUnderProduction$",
+    "why": "NewPublicClient under AssuranceProduction refuses an https issuer, token endpoint or revocation endpoint on a loopback host, as New does"
+  },
+  {
+    "id": "client-production-loopback-host-development",
+    "file": "client/client.go",
+    "old": "\tif assurance == AssuranceProduction && isLoopbackHost(u.Hostname()) {",
+    "new": "\tif isLoopbackHost(u.Hostname()) {",
+    "module": "root",
+    "packages": [
+      "./client"
+    ],
+    "run": "^TestNewAcceptsLoopbackHostsUnderDevelopment$",
+    "why": "only AssuranceProduction refuses a loopback host; AssuranceDevelopment, whose transport may allow loopback, accepts one"
+  },
+  {
+    "id": "client-loopback-host-localhost",
+    "file": "client/client.go",
+    "old": "\tif name == \"localhost\" || strings.HasSuffix(name, \".localhost\") {",
+    "new": "\tif strings.HasSuffix(name, \".localhost\") {",
+    "module": "root",
+    "packages": [
+      "./client"
+    ],
+    "run": "^TestNewRefusesLoopbackHostsUnderProduction$",
+    "why": "localhost itself is a loopback host"
+  },
+  {
+    "id": "client-loopback-host-under-localhost",
+    "file": "client/client.go",
+    "old": "\tif name == \"localhost\" || strings.HasSuffix(name, \".localhost\") {",
+    "new": "\tif name == \"localhost\" {",
+    "module": "root",
+    "packages": [
+      "./client"
+    ],
+    "run": "^TestNewRefusesLoopbackHostsUnderProduction$",
+    "why": "every name under .localhost is a loopback host (RFC 6761 section 6.3), as fapihttp's loopback exceptions treat it"
+  },
+  {
+    "id": "client-loopback-host-label-boundary",
+    "file": "client/client.go",
+    "old": "\tif name == \"localhost\" || strings.HasSuffix(name, \".localhost\") {",
+    "new": "\tif name == \"localhost\" || strings.HasSuffix(name, \"localhost\") {",
+    "module": "root",
+    "packages": [
+      "./client"
+    ],
+    "run": "^TestNewAcceptsNonLoopbackHostsUnderProduction$",
+    "why": "a name merely ending in localhost (mylocalhost) is not under .localhost, and production accepts it"
+  },
+  {
+    "id": "client-loopback-host-trailing-dot",
+    "file": "client/client.go",
+    "old": "\tname := strings.TrimSuffix(canonical.LowerASCII(hostname), \".\")",
+    "new": "\tname := canonical.LowerASCII(hostname)",
+    "module": "root",
+    "packages": [
+      "./client"
+    ],
+    "run": "^TestNewRefusesLoopbackHostsUnderProduction$",
+    "why": "localhost. and names under .localhost. with a trailing dot are the same loopback names"
+  },
+  {
+    "id": "client-loopback-host-ip-literal",
+    "file": "client/client.go",
+    "old": "\treturn err == nil && addr.IsLoopback()",
+    "new": "\treturn err == nil && addr.IsLoopback() && false",
+    "module": "root",
+    "packages": [
+      "./client"
+    ],
+    "run": "^TestNewRefusesLoopbackHostsUnderProduction$",
+    "why": "a loopback IP literal (127.0.0.0/8, ::1, IPv4-mapped or zoned) is a loopback host"
+  },
+  {
+    "id": "client-loopback-host-any-ip-literal",
+    "file": "client/client.go",
+    "old": "\treturn err == nil && addr.IsLoopback()",
+    "new": "\treturn err == nil && addr.IsValid()",
+    "module": "root",
+    "packages": [
+      "./client"
+    ],
+    "run": "^TestNewAcceptsNonLoopbackHostsUnderProduction$",
+    "why": "only a loopback IP literal is refused; a private address, which the transport dials once listed in AllowedPrivateHosts, passes construction"
   }
 ]

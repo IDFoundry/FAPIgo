@@ -422,6 +422,9 @@ func validateAttestationAlgorithms(cfg Config) error {
 		if cfg.RequireClientAttestationIssuers {
 			return errors.New("server: requiring client attestation issuers requires attestation-based client authentication")
 		}
+		if cfg.RequireClientAttestationIssuedAt {
+			return errors.New("server: requiring a client attestation's iat requires attestation-based client authentication")
+		}
 		return nil
 	}
 	if len(cfg.Algorithms.ClientAttestation) == 0 {

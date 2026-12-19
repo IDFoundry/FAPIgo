@@ -126,6 +126,7 @@ func (s *Server) verifyClientAttestation(ctx context.Context, client storage.Reg
 	}
 	verified, err := attestation.Verify(signer.key, clientattestation.VerifyPolicy{
 		RequireIssuer:   s.cfg.RequireClientAttestationIssuers,
+		RequireIssuedAt: s.cfg.RequireClientAttestationIssuedAt,
 		ExpectedIssuer:  client.ExpectedAttesterIssuer(),
 		ExpectedSubject: client.ID().String(),
 		Algorithm:       client.ClientAttestationAlgorithm(),
@@ -136,6 +137,10 @@ func (s *Server) verifyClientAttestation(ctx context.Context, client storage.Reg
 	switch {
 	case errors.Is(err, clientattestation.ErrExpired):
 		return clientattestation.VerifiedAttestation{}, attesterSigner{}, newError(ErrorUseFreshAttestation, 400, "client attestation has expired", err)
+	case errors.Is(err, clientattestation.ErrMalformedClaims):
+		// A required claim missing (iat, under
+		// RequireClientAttestationIssuedAt) is described as Parse's are.
+		return clientattestation.VerifiedAttestation{}, attesterSigner{}, newError(ErrorInvalidClient, 401, "malformed client attestation", err)
 	case err != nil:
 		return clientattestation.VerifiedAttestation{}, attesterSigner{}, newError(ErrorInvalidClient, 401, "client attestation verification failed", err)
 	}

@@ -792,6 +792,20 @@ type Config struct {
 	// these claims. A nonempty issuer must match in either mode.
 	RequireClientAttestationIssuers bool
 
+	// RequireClientAttestationIssuedAt refuses a Client Attestation
+	// without iat, which draft-12 §4 makes REQUIRED, with invalid_client
+	// (401) and the description one missing sub, exp or cnf gets,
+	// "malformed client attestation". False (the default) accepts one
+	// without it, as draft-07 did; exp then bounds its freshness alone,
+	// held to Limits.MaxClientAttestationLifetime, a check draft-12 §7.1
+	// rule 6 also accepts ("by checking the iat or exp claims"). Either
+	// way an iat that's present may be no further in the future than
+	// Limits.MaxClockSkew, and the PoP's own iat is always required. Set
+	// it only once every attester your clients trust issues iat: one
+	// following draft-07 may not. New refuses it without
+	// AttestationBasedClientAuthentication.
+	RequireClientAttestationIssuedAt bool
+
 	// OAuthOnly, if set, makes this server a pure OAuth 2.0 + FAPI 2.0
 	// authorization server: it never issues an ID token and never
 	// advertises OIDC-only Metadata fields (subject_types_supported,

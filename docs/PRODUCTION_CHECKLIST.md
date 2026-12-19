@@ -309,7 +309,26 @@ content encryption uses the same service. Existing ciphertexts remain
 readable. Enforce each sealer's per-key encryption limit across all replicas.
 
 A FIPS assessment also covers the toolchain, key management and every
-algorithm the deployment enables. In particular, the ECDH-ES JWE path
-uses a Go implementation of the JOSE Concat KDF outside the validated
-module. Follow the [Go FIPS documentation](https://go.dev/doc/security/fips140)
-for the supported build and runtime settings.
+algorithm the deployment enables. Three constructions are assembled in
+FAPIgo's own code, outside the validated module, though the primitives
+they call are the module's:
+
+- **ECDH-ES+A256KW** JWE key management. After the ECDH, FAPIgo's own
+  JOSE Concat KDF (NIST SP 800-56A, over the module's SHA-256) derives
+  the key-wrapping key, and its own AES Key Wrap (RFC 3394, which NIST
+  SP 800-38F specifies as KW, over the module's AES block cipher) wraps
+  or unwraps the content encryption key. Both run in FAPIgo even when an
+  HSM performs the ECDH (`keys.ECDHAgreer`).
+- **A256CBC-HS512** JWE content encryption: an encrypt-then-MAC
+  composition of the module's AES-256-CBC and HMAC-SHA-512 (RFC 7518
+  §5.2).
+- **`pairwise.NewReversible`**: an SIV composition of the module's
+  HMAC-SHA-256 and AES-256-CTR. `pairwise.NewReversibleWith` takes
+  those two operations from your HSM or KMS, and composes them in FAPIgo
+  too.
+
+RSA-OAEP-256 with A256GCM is the JWE pairing with nothing assembled
+outside the module: `crypto/rsa`'s OAEP (or your HSM's, through
+`keys.KeyDecrypter`) and AES-GCM with a module-generated nonce. Follow
+the [Go FIPS documentation](https://go.dev/doc/security/fips140) for the
+supported build and runtime settings.

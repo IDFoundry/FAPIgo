@@ -215,7 +215,11 @@ type AutomaticRegistrationConfig struct {
 	// A superior's metadata policy restricting
 	// token_endpoint_auth_signing_alg (one_of or value) restricts these
 	// too, as it does token_endpoint_auth_signing_alg_values_supported.
-	// So does EntityRequirements.ClientAssertion, which also bounds a
+	// One restricting token_endpoint_auth_signing_alg_values_supported
+	// (subset_of, say) restricts these and a declared
+	// token_endpoint_auth_signing_alg too, even when the Relying Party
+	// lists none: a declared algorithm outside it fails to register. So
+	// does EntityRequirements.ClientAssertion, which also bounds a
 	// declared token_endpoint_auth_signing_alg: one outside the
 	// requirement fails to register too.
 	ClientAssertionAlgorithms []fapi.SignatureAlgorithm
@@ -251,8 +255,10 @@ type AutomaticRegistrationConfig struct {
 	//  3. when it names neither, the first of these that is permitted.
 	//
 	// Permitted means allowed by EntityRequirements and by a superior's
-	// metadata policy on id_token_signed_response_alg. A Relying Party
-	// whose id_token_signed_response_alg isn't among its
+	// metadata policy on id_token_signed_response_alg and on
+	// id_token_signing_alg_values_supported, whose subset_of bounds the
+	// singular too, even when the Relying Party lists none. A Relying
+	// Party whose id_token_signed_response_alg isn't among its
 	// id_token_signing_alg_values_supported (§2), or that is left with
 	// no algorithm, fails to register: OpenID Connect Core §10.1 has the
 	// ID token signed with the algorithm the Relying Party registered,
@@ -1515,7 +1521,8 @@ func narrowedAuthorizationDetailsTypes(allowed, resolved []string, permitted *pe
 // parameters registration takes values of from somewhere the policy
 // doesn't act on (see choiceLimits): the choices taken from
 // token_endpoint_auth_methods_supported, the *_alg_values_supported
-// lists and the OP's own algorithms, and the Rich
+// lists and the OP's own algorithms, a singular parameter a policy on
+// its plural sibling bounds, and the Rich
 // Authorization Request types an RP leaving authorization_details_types
 // out would otherwise get. It bounds the grants grant_types lists too.
 //
@@ -1868,9 +1875,11 @@ type declaredMethod struct {
 // token_endpoint_auth_method: §12.1.4 has the OP accept "any client
 // authentication method that is mutually supported", since automatic
 // registration never tells it which one the RP will use. permitted, when
-// set, is what the metadata policy allows token_endpoint_auth_method to
-// be, and listed methods outside it are skipped as well: the policy
-// names the singular parameter only, and a superior restricting how its
+// set, is what the metadata policy allows both token_endpoint_auth_method
+// and token_endpoint_auth_methods_supported to hold: listed methods
+// outside it are skipped as well, and a token_endpoint_auth_method
+// outside it fails the registration. Each policy operator acts on the
+// parameter it names only, and a superior restricting how its
 // subordinates authenticate means the methods they register, whichever
 // parameter declares them.
 func (a *AutomaticClientRepository) declaredClientAuthMethods(m relyingPartyMetadata, permitted *permittedValues) ([]declaredMethod, error) {
@@ -1890,6 +1899,9 @@ func (a *AutomaticClientRepository) declaredClientAuthMethods(m relyingPartyMeta
 		}
 		if !a.allowsClientAuthMethod(method) {
 			return nil, fmt.Errorf("token_endpoint_auth_method %q is not permitted by allowed_client_auth_methods", method)
+		}
+		if !permitted.allows(single) {
+			return nil, fmt.Errorf("token_endpoint_auth_method %q is not permitted by the metadata policy", single)
 		}
 		declared = append(declared, declaredMethod{method: method, explicit: true})
 	}
@@ -1936,9 +1948,10 @@ func (a *AutomaticClientRepository) applyClientAuthMethods(cfg *storage.Register
 // client assertions signed with, which are also its defaults for an RP
 // naming none (AutomaticRegistrationConfig.ClientAssertionAlgorithms;
 // empty when unknown, leaving a named algorithm unchecked), what the
-// metadata policy allows token_endpoint_auth_signing_alg to be
-// (permitted), and EntityRequirements.ClientAssertion (required, empty
-// when unbounded).
+// metadata policy allows token_endpoint_auth_signing_alg and
+// token_endpoint_auth_signing_alg_values_supported to hold (permitted),
+// and EntityRequirements.ClientAssertion (required, empty when
+// unbounded).
 type assertionChoice struct {
 	defaults  []fapi.SignatureAlgorithm
 	permitted *permittedValues
@@ -1970,15 +1983,17 @@ func (c assertionChoice) allows(alg fapi.SignatureAlgorithm) bool {
 // use a choice that is supported, or reject the registration when none
 // is), rather than registered only to have every assertion it signs
 // refused. c.permitted, when set, is what the metadata policy allows
-// token_endpoint_auth_signing_alg to be. The policy already holds a
-// declared token_endpoint_auth_signing_alg to it, but not the other two
-// sources, so algorithms outside it are left out of those, and an RP left
-// with none is refused. A superior's one_of on
-// token_endpoint_auth_signing_alg then means the algorithms the RP
-// registers, however it declares them. c.required, the entity's
-// requirements, bounds all three sources. The RP signs with a declared
-// token_endpoint_auth_signing_alg, so one outside the OP's algorithms or
-// the requirements is refused rather than replaced.
+// token_endpoint_auth_signing_alg and its plural to hold. Each operator
+// acts only on the parameter it names, and only when it is present, so
+// all three sources are held to it: algorithms outside it are left out
+// of a list or the defaults, an RP left with none is refused, and so is
+// a declared algorithm outside it. A superior's one_of on
+// token_endpoint_auth_signing_alg, or subset_of on its plural, then
+// means the algorithms the RP registers, however it declares them.
+// c.required, the entity's requirements, bounds all three sources. The
+// RP signs with a declared token_endpoint_auth_signing_alg, so one
+// outside the OP's algorithms, the requirements or the policy is refused
+// rather than replaced.
 func assertionAlgorithms(m relyingPartyMetadata, c assertionChoice) ([]fapi.SignatureAlgorithm, error) {
 	single := m.TokenEndpointAuthSigningAlg
 	list := m.TokenEndpointAuthSigningAlgValuesSupported
@@ -2003,8 +2018,8 @@ func assertionAlgorithms(m relyingPartyMetadata, c assertionChoice) ([]fapi.Sign
 // declaredAssertionAlgorithm is assertionAlgorithms' answer when the RP
 // declared token_endpoint_auth_signing_alg: that one algorithm, which
 // must be among list, its declared supported algorithms, when it
-// declared any, one the OP accepts (c.offers), and among c.required,
-// when that is set.
+// declared any, one the OP accepts (c.offers), among c.required, when
+// that is set, and one c.permitted allows.
 func declaredAssertionAlgorithm(single string, list []string, c assertionChoice) ([]fapi.SignatureAlgorithm, error) {
 	if list != nil && !slices.Contains(list, single) {
 		return nil, fmt.Errorf("token_endpoint_auth_signing_alg %q is not among token_endpoint_auth_signing_alg_values_supported", single)
@@ -2018,6 +2033,9 @@ func declaredAssertionAlgorithm(single string, list []string, c assertionChoice)
 	}
 	if len(c.required) > 0 && !slices.Contains(c.required, alg) {
 		return nil, fmt.Errorf("token_endpoint_auth_signing_alg %q is not among the algorithms the entity's requirements permit", single)
+	}
+	if !c.permitted.allows(single) {
+		return nil, fmt.Errorf("token_endpoint_auth_signing_alg %q is not permitted by the metadata policy", single)
 	}
 	return []fapi.SignatureAlgorithm{alg}, nil
 }
@@ -2063,7 +2081,14 @@ func supportedAssertionAlgorithms(list []string, c assertionChoice) ([]fapi.Sign
 //     id_token_signing_alg_values_supported or the OP's own algorithms
 //     that the policy may forbid, and likewise for
 //     authorization_signed_response_alg, userinfo_signed_response_alg
-//     and request_object_signing_alg.
+//     and request_object_signing_alg;
+//   - an RP declaring only id_token_signed_response_alg, or neither it
+//     nor its plural sibling id_token_signing_alg_values_supported,
+//     under a subset_of on the plural would get an algorithm the
+//     superior left out of the plural, though its singular, declared
+//     beside the plural, must be among it (RP Metadata Choices 1.0 §2),
+//     and likewise for each other singular parameter above with a
+//     plural sibling.
 //
 // An RP leaving out grant_types is registered for no grant beyond the
 // authorization code flow, whatever the policy (see grantTypePermitted),
@@ -2071,7 +2096,9 @@ func supportedAssertionAlgorithms(list []string, c assertionChoice) ([]fapi.Sign
 // only the grants a grant_types that is present lists, which the
 // policy's operators have already bounded too.
 //
-// Each nil field means no policy restricts that parameter.
+// Each nil field means no policy restricts that parameter. A singular
+// parameter's field holds what the policy permits both it and its plural
+// sibling (see choiceLimitsFromPolicy).
 type choiceLimits struct {
 	authMethods               *permittedValues // token_endpoint_auth_method
 	signingAlgs               *permittedValues // token_endpoint_auth_signing_alg
@@ -2095,35 +2122,82 @@ func (p *permittedValues) allows(v string) bool {
 	return p == nil || slices.Contains(p.values, v)
 }
 
+// and is what both p and q permit: p's values that q also has, in p's
+// order, and nil (any value) only when both are nil.
+func (p *permittedValues) and(q *permittedValues) *permittedValues {
+	if p == nil {
+		return q
+	}
+	if q == nil {
+		return p
+	}
+	in := make(map[string]struct{}, len(q.values))
+	for _, v := range q.values {
+		in[v] = struct{}{}
+	}
+	both := []string{}
+	for _, v := range p.values {
+		if _, ok := in[v]; ok {
+			both = append(both, v)
+		}
+	}
+	return &permittedValues{values: both}
+}
+
 // choiceLimitsFromPolicy reads choiceLimits from policy, the merged
-// openid_relying_party metadata policy (nil when none applies).
+// openid_relying_party metadata policy (nil when none applies). A
+// singular parameter with an RP Metadata Choices 1.0 plural sibling is
+// limited to what the policy permits both: the singular, when present,
+// must be among the plural (§2), so what the policy lets the plural hold
+// (its subset_of, value and one_of, read as for an array parameter)
+// bounds the singular too, though those operators act only on a plural
+// that is present.
 func choiceLimitsFromPolicy(policy map[string]intfed.PolicyOperators) (choiceLimits, error) {
 	var limits choiceLimits
 	for _, field := range []struct {
 		param     string
 		permitted func(intfed.PolicyOperators) ([]string, bool, error)
+		plural    string // param's RP Metadata Choices sibling, if any
 		dst       **permittedValues
 	}{
-		{"token_endpoint_auth_method", intfed.PermittedStrings, &limits.authMethods},
-		{"token_endpoint_auth_signing_alg", intfed.PermittedStrings, &limits.signingAlgs},
-		{"grant_types", intfed.PermittedArrayStrings, &limits.grantTypes},
-		{"authorization_details_types", intfed.PermittedArrayStrings, &limits.authorizationDetailsTypes},
-		{"scope", intfed.PermittedSpaceDelimitedStrings, &limits.scopes},
-		{"subject_type", intfed.PermittedStrings, &limits.subjectTypes},
-		{"request_object_signing_alg", intfed.PermittedStrings, &limits.requestObjectAlgs},
-		{"id_token_signed_response_alg", intfed.PermittedStrings, &limits.idTokenAlgs},
-		{"authorization_signed_response_alg", intfed.PermittedStrings, &limits.jarmAlgs},
-		{"userinfo_signed_response_alg", intfed.PermittedStrings, &limits.userInfoAlgs},
+		{"token_endpoint_auth_method", intfed.PermittedStrings, "token_endpoint_auth_methods_supported", &limits.authMethods},
+		{"token_endpoint_auth_signing_alg", intfed.PermittedStrings, "token_endpoint_auth_signing_alg_values_supported", &limits.signingAlgs},
+		{"grant_types", intfed.PermittedArrayStrings, "", &limits.grantTypes},
+		{"authorization_details_types", intfed.PermittedArrayStrings, "", &limits.authorizationDetailsTypes},
+		{"scope", intfed.PermittedSpaceDelimitedStrings, "", &limits.scopes},
+		{"subject_type", intfed.PermittedStrings, "", &limits.subjectTypes},
+		{"request_object_signing_alg", intfed.PermittedStrings, "request_object_signing_alg_values_supported", &limits.requestObjectAlgs},
+		{"id_token_signed_response_alg", intfed.PermittedStrings, "id_token_signing_alg_values_supported", &limits.idTokenAlgs},
+		{"authorization_signed_response_alg", intfed.PermittedStrings, "authorization_signing_alg_values_supported", &limits.jarmAlgs},
+		{"userinfo_signed_response_alg", intfed.PermittedStrings, "userinfo_signing_alg_values_supported", &limits.userInfoAlgs},
 	} {
-		permitted, constrained, err := field.permitted(policy[field.param])
+		limit, err := permittedByPolicy(policy, field.param, field.permitted)
 		if err != nil {
-			return choiceLimits{}, fmt.Errorf("metadata policy for %s: %w", field.param, err)
+			return choiceLimits{}, err
 		}
-		if constrained {
-			*field.dst = &permittedValues{values: permitted}
+		if field.plural != "" {
+			pluralLimit, err := permittedByPolicy(policy, field.plural, intfed.PermittedArrayStrings)
+			if err != nil {
+				return choiceLimits{}, err
+			}
+			limit = limit.and(pluralLimit)
 		}
+		*field.dst = limit
 	}
 	return limits, nil
+}
+
+// permittedByPolicy is what policy's operators on param permit, read
+// with permitted: nil when they don't constrain it.
+func permittedByPolicy(policy map[string]intfed.PolicyOperators, param string, permitted func(intfed.PolicyOperators) ([]string, bool, error)) (*permittedValues, error) {
+	values, constrained, err := permitted(policy[param])
+	if err != nil {
+		return nil, fmt.Errorf("metadata policy for %s: %w", param, err)
+	}
+	if !constrained {
+		return nil, nil
+	}
+	return &permittedValues{values: values}, nil
 }
 
 // refuseEmptyStrings refuses raw, an openid_relying_party metadata

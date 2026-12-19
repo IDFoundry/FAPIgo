@@ -106,7 +106,7 @@ type signingChoice struct {
 
 	offered   []fapi.SignatureAlgorithm // the OP's algorithms, in its order of preference
 	required  []fapi.SignatureAlgorithm // EntityRequirements' set, empty when unbounded
-	permitted *permittedValues          // the metadata policy on single
+	permitted *permittedValues          // the metadata policy on single and plural
 }
 
 // permits reports whether alg is one c may register: one of the OP's,

@@ -141,7 +141,9 @@ are things no constructor can check.
   proxy strip any copy of the header a client sent.
   [Step 7](../GETTING_STARTED.md#verify-a-request)
 - [ ] **Subjects:** decide between public and pairwise subjects before
-  clients store any `sub`.
+  clients store any `sub`. For pairwise, choose a `Prefix` none of your
+  internal subjects begins with: a user whose internal subject does
+  gets no grant at a pairwise client.
   [Pairwise subjects](../GETTING_STARTED.md#pairwise-subjects)
 
 ### A token endpoint without a `Server` (`server.TokenRequestDPoPVerifier`)

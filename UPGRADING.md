@@ -146,6 +146,55 @@ its new certificate in its RP JWK Set. Make sure `Dependencies.Clock`
 keeps accurate time: a clock wrong by more than `Limits.MaxClockSkew`
 now refuses valid certificates too.
 
+### Internal subjects may not begin with the pairwise Prefix (server)
+
+**Affects:** a server with pairwise subjects and a non-empty
+`Config.Subjects.Prefix` whose end users' internal subjects (the
+`server.SubjectID`s you authenticate) can begin with that prefix, such
+as `u:12345` under `pairwise.NewPrefix("u:")`. A server with only public
+subjects, an empty prefix, or internal subjects that never begin with
+the prefix is unaffected.
+
+**Why:** a non-empty prefix is what `Server.SignUserInfoResponse` uses
+to tell the `sub` a pairwise client was given from the user's internal
+subject: its backstop for a UserInfo handler that passes
+`AuthorizationContext.InternalSubject` where `ClientSubject` belongs.
+An internal subject beginning with the prefix passed that check, so it
+could be signed to a pairwise client, handing over the identifier its
+pairwise `sub` exists to hide.
+
+**What fails:** at a pairwise client, for a user whose internal subject
+begins with the prefix:
+
+- `CompleteAuthorization` returns an `AuthorizationLocalError` with
+  `server_error`, and `CompleteBackchannelAuthentication` returns
+  `server_error`; nothing is issued;
+- `IssueAccessToken` and `IssueRefreshToken` return `server_error`;
+- `Server.ClientSubject` returns `server_error`.
+
+Public clients are unaffected. A grant made before this release keeps
+the `sub` it was issued with: its code exchanges and it refreshes as
+before.
+
+`SignUserInfoResponse` also refuses, with `server_error`, a prefixed
+`sub` whose body isn't the length your deriver always gives, when it is
+`pairwise.NewHMAC`'s or `pairwise.NewReversible`'s, which catches the
+internal subject of a grant made before this release. With a deriver
+that has no fixed body length (`pairwise.NewMapping`, or one of your
+own), the internal subject of such an earlier grant is not caught by
+this backstop: only new grants are stopped, by the refusal above. The
+`sub` an access token carries (what `serverresource.SignUserInfoResponse`
+passes) is accepted as before, except after a switch to `NewHMAC` or
+`NewReversible` from a deriver whose bodies have another length: signed
+UserInfo for grants issued before the switch is then refused.
+
+**What to change:** choose a `Prefix` your internal subjects can't
+begin with (`ppid:` when they are numeric account IDs, say). A new
+prefix gives every user a new `sub` at every pairwise client and ends
+every pairwise grant at its next use (`invalid_grant`); giving only the
+affected users new internal subjects changes only their `sub`s. Plan
+either as an identity migration.
+
 ## v0.93.0
 
 ### Automatic registration chooses each Relying Party's signing algorithms from its metadata (federation, server)

@@ -9226,5 +9226,29 @@
     ],
     "run": "^TestSelfSignedTLSClientAuthJudgesValidityAtServerClock$",
     "why": "a client certificate's validity period is judged at Dependencies.Clock's time, not the wall clock's"
+  },
+  {
+    "id": "srv-pairwise-prefixed-internal-subject",
+    "file": "server/client_subject.go",
+    "old": "if prefix := effectiveSubjects(s.cfg).Prefix.String(); prefix != \"\" && strings.HasPrefix(internal, prefix) {",
+    "new": "if prefix := effectiveSubjects(s.cfg).Prefix.String(); prefix != \"\" && strings.HasPrefix(internal, prefix) && false {",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^(TestPrefixedInternalSubjectGetsNoPairwiseSub|TestPrefixedInternalSubjectAtCIBACompletion|TestPrefixedInternalSubjectEmbedderGrant)$",
+    "why": "an internal subject beginning with the pairwise Prefix gets no grant at a pairwise client, so it can't pass for a pairwise sub"
+  },
+  {
+    "id": "srv-userinfo-pairwise-body-length",
+    "file": "server/userinfo.go",
+    "old": "if want := pairwiseBodyLength(s.deps.PairwiseSubjects); want != 0 && len(body) != want {",
+    "new": "if want := pairwiseBodyLength(s.deps.PairwiseSubjects); want != 0 && len(body) != want && false {",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^(TestSignUserInfoResponseRefusesPrefixedInternalSubject|TestPrefixedInternalSubjectGrantIssuedBefore)$",
+    "why": "with NewHMAC's or NewReversible's deriver, a signed UserInfo sub whose body isn't that deriver's length is refused, so a Prefix-colliding internal subject isn't signed to a pairwise client"
   }
 ]

@@ -182,7 +182,7 @@ pairwiseSubjects, err := pairwise.NewReversible(macKey, encKey,
 if err != nil {
 	log.Fatal(err)
 }
-prefix, err := pairwise.NewPrefix("ppid:") // must be set; "" only with a reversible deriver or a declared resolver
+prefix, err := pairwise.NewPrefix("ppid:") // must be set; "" only with a reversible deriver or a declared resolver; no internal subject may begin with it
 if err != nil {
 	log.Fatal(err)
 }
@@ -193,6 +193,19 @@ cfg.Subjects = server.SubjectConfig{
 }
 deps.PairwiseSubjects = pairwiseSubjects
 ```
+
+A non-empty prefix is what tells a pairwise `sub` from an internal
+subject, so choose one none of your internal subjects begins with. At a
+pairwise client, a grant for a user whose internal subject begins with
+the prefix is refused with `server_error` (`CompleteAuthorization`,
+`CompleteBackchannelAuthentication`, and the `IssueAccessToken` and
+`IssueRefreshToken` grants you serve yourself), and so is that user in
+`Server.ClientSubject`. A grant made for such a user before v0.97.0
+keeps its `sub`. `Server.SignUserInfoResponse` refuses its internal
+subject passed as the `sub` only with `NewHMAC` or `NewReversible`, by
+the body's length; with `NewMapping` or a deriver of your own it is not
+caught, so pass the access token's `ClientSubject`
+(`serverresource.SignUserInfoResponse` does).
 
 Choose how a `sub` is derived before the first pairwise client goes
 live: changing the deriver, its key or store, the prefix, or a client's
@@ -205,7 +218,11 @@ the current prefix. One more case fails closed: with an empty prefix,
 internal subject by mapping it back under the client's current sector,
 so after a client's sector changes, signed UserInfo for its existing
 grants fails with `server_error` until they're reauthorized. A
-non-empty prefix avoids this.
+non-empty prefix avoids this. With a non-empty prefix and `NewHMAC` or
+`NewReversible`, signed UserInfo refuses a `sub` whose body isn't the
+length that deriver always gives, so after switching to one of them
+from a deriver whose bodies have another length, it fails the same way
+for grants issued before the switch.
 
 To keep public `sub`s for relying parties already integrated while
 giving every new one pairwise `sub`s, use a pairwise `Default` with

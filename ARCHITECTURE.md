@@ -963,7 +963,9 @@ sees:
   setting, so configuration can't claim more unlinkability than the
   deriver gives. `server.New` probes the deriver (deterministic, varies
   by sector and by user, no internal subject in the body) and refuses
-  one that fails.
+  one that fails. A non-empty prefix is what tells a pairwise `sub`
+  from an internal subject, so an internal subject beginning with it
+  gets no pairwise `sub` (`server_error` at completion).
 - **Continuity.** The grant stores the `sub` it was issued with
   (`ClientSubject`), with the sector and prefix it was derived under;
   refreshes and CIBA polls reuse it rather than re-deriving, so a later
@@ -972,7 +974,12 @@ sees:
   resolve a `sub` under the current prefix. With an empty prefix,
   signed UserInfo checks a pairwise `sub` by mapping it back under the
   client's current sector, so it fails closed for grants issued before
-  a sector change.
+  a sector change. With a non-empty one it checks the prefix and, for
+  `NewHMAC` and `NewReversible`, the body length, never that the `sub`
+  resolves. A grant made, before such subjects were refused, for an
+  internal subject beginning with the prefix isn't caught there with a
+  deriver that has no fixed body length (`NewMapping`, or the
+  application's own); refusing them at completion stops new ones.
 - **Outbound.** ID tokens, access tokens (with the sector in
   `pairwise_sector`) and signed UserInfo carry the client's `sub`. Records, audit events and the application's own
   interaction APIs keep the internal subject.

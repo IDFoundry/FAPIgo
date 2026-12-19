@@ -32,7 +32,9 @@ const maxSubjectIDLength = 255
 // holds shorter internal subjects: at most
 // pairwise.MaxReversibleSubjectLength (151) bytes. A longer one is
 // accepted here, but completing an authorization for it at a pairwise
-// client fails with server_error, since its sub can't be derived.
+// client fails with server_error, since its sub can't be derived. So
+// does completing one for an internal subject that begins with a
+// non-empty Config.Subjects Prefix, which would read as a pairwise sub.
 func NewSubjectID(value string) (SubjectID, error) {
 	if value == "" {
 		return SubjectID{}, fmt.Errorf("server: subject ID is empty")

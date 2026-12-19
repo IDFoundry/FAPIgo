@@ -145,8 +145,9 @@ c, err := client.New(client.Config{
   other. A wallet whose authorization server redeems codes anonymously,
   outside HAIP, uses `client.NewPublicClient` instead. It needs only the
   issuer, token endpoint, a DPoP key and an explicit `BearerTokens`
-  choice, and redeems, refreshes and revokes with no client
-  authentication.
+  choice, redeems, refreshes and revokes with no client
+  authentication, and presents the access token with
+  `ProtectedResource`, as a `Client` does (below).
 - **Keys.** The Secure Enclave signs ES256 only. Keep each key until the
   tokens bound to it are discarded.
 - **Loopback.** A desktop app on a port the OS picks per flow sets
@@ -190,6 +191,16 @@ storage; a browser-based client keeps the default binding, and
 
 - **Keep them** between launches with a `TokenSetSealer`: `Seal` before
   writing them to storage, `Open` to read them back, bound to their owner.
+- **Present** the access token, at the Credential Issuer's Credential
+  Endpoint say, with `ProtectedResource(tokens).Do(ctx, req)` on the
+  `Client` or `PublicClient` that obtained it. It signs a DPoP proof
+  for each request with the key the token is bound to, retries once
+  when the resource server answers `use_dpop_nonce`, and never follows
+  a redirect. Pass a nonce from the Credential Issuer's Nonce Endpoint
+  (its response's `DPoP-Nonce` header) to `UseDPoPNonce` first, and the
+  first request needs no retry. A `PublicClient` sends a `Bearer`
+  `TokenSet`, which it takes only under `BearerTokensAccepted`, as a
+  Bearer token with no proof.
 - **Refresh** with `RefreshTokens`. When the client authenticates with a
   Client Attestation, the refresh token is bound to the instance key
   (attestation-based client authentication §10.3): only this

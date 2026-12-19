@@ -68,16 +68,20 @@
 // OpenID4VCI wallet's, at an authorization server that redeems
 // pre-authorized codes anonymously, outside FAPI 2.0 and HAIP 1.0. It
 // redeems a code, refreshes and revokes, with DPoP proofs, over a
-// Client's own transport and nonce handling, and nothing else: no
-// browser flow, CIBA or client credentials. Whether it takes a Bearer
-// access token is a choice NewPublicClient requires (BearerTokens).
+// Client's own transport and nonce handling, and presents the access
+// token to a resource server, such as the Credential Issuer's Credential
+// Endpoint, with ProtectedResource, as a Client does. It does nothing
+// else: no browser flow, CIBA or client credentials. Whether it takes a
+// Bearer access token is a choice NewPublicClient requires
+// (BearerTokens); ProtectedResource sends one with no DPoP proof.
 //
-// FetchUserInfo, VerifyIssuerJWS and ProtectedResource or
-// ClientCredentialsResource (via ResourceClient.Do) are the deliberate exceptions: a caller that
-// reaches a protected resource beyond token issuance (the UserInfo
-// endpoint, most commonly, which FetchUserInfo covers directly) needs
-// both to sign a DPoP proof bound to that request and to check
-// something else the authorization server signed, and the alternative —
+// FetchUserInfo, VerifyIssuerJWS and ProtectedResource (a Client's or a
+// PublicClient's) or ClientCredentialsResource (via ResourceClient.Do)
+// are the deliberate exceptions: a caller that reaches a protected
+// resource beyond token issuance (the UserInfo endpoint, most commonly,
+// which FetchUserInfo covers directly) needs both to sign a DPoP proof
+// bound to that request and to check something else the authorization
+// server signed, and the alternative —
 // forcing that caller to hand-roll its own DPoP proof construction and
 // to re-fetch and re-parse the issuer's JWKS on its own — is exactly
 // the unhardened, uncoordinated-cache duplication this package exists

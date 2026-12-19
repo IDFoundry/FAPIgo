@@ -39,18 +39,23 @@ const errProtectedResourceRequestFailed = "protected resource request failed"
 // resource with one already-issued access token — most commonly the
 // OIDC UserInfo endpoint, but any FAPI 2.0 protected resource
 // sender-constrained to the same token follows the identical shape. It
-// has no public constructor — only Client.ProtectedResource and
-// Client.ClientCredentialsResource produce one, always scoped to a
-// token this client obtained, so a caller can't assemble one detached
-// from an actual access token.
+// has no public constructor — only Client.ProtectedResource,
+// Client.ClientCredentialsResource and PublicClient.ProtectedResource
+// produce one, always scoped to a token that client obtained, so a
+// caller can't assemble one detached from an actual access token.
 //
 // It prints and logs without its access token, which shows as
 // [REDACTED] under every fmt verb and in log/slog.
 type ResourceClient struct {
 	client *Client
 	token  fapi.Secret
+	// bearer is set for a Bearer access token a PublicClient took under
+	// BearerTokensAccepted: Do sends it with no DPoP proof, as under
+	// SenderConstrainMTLS.
+	bearer bool
 	// err, when set, is returned by every Do: ProtectedResource was
-	// given a token set another issuer issued.
+	// given a token set another issuer issued, or a Bearer token set a
+	// PublicClient refuses.
 	err *Error
 }
 
@@ -100,11 +105,12 @@ func (c *Client) ClientCredentialsResource(result ClientCredentialsTokenResult) 
 // fapihttp.FetchResponse.Header). It saves the first request's
 // use_dpop_nonce challenge. A nonce is a hint, not a credential: a wrong
 // or stale one costs only the challenge and retry Do already handles.
-// It does nothing under SenderConstrainMTLS, for a nonce that isn't RFC
-// 9449 §8.1's 1*NQCHAR or is over 1024 bytes, or for a ResourceClient
-// whose every Do fails (see ProtectedResource).
+// It does nothing under SenderConstrainMTLS, for a PublicClient's Bearer
+// token (sent with no proof), for a nonce that isn't RFC 9449 §8.1's
+// 1*NQCHAR or is over 1024 bytes, or for a ResourceClient whose every Do
+// fails (see ProtectedResource).
 func (rc *ResourceClient) UseDPoPNonce(ctx context.Context, resource *url.URL, nonce string) {
-	if rc.err != nil || resource == nil || rc.client.cfg.SenderConstrain != storage.SenderConstrainDPoP {
+	if rc.err != nil || resource == nil || !rc.usesDPoP() {
 		return
 	}
 	rc.client.cacheDPoPNonce(ctx, resourceNonceScope(resource), nonce)
@@ -138,7 +144,9 @@ func (rc *ResourceClient) UseDPoPNonce(ctx context.Context, resource *url.URL, n
 // and nothing else — no proof, no nonce challenge/retry (RFC 8705
 // defines no such mechanism at the resource server); binding is
 // derived purely from Dependencies.HTTP's own configured TLS
-// transport.
+// transport. A PublicClient's Bearer access token (see
+// PublicClient.ProtectedResource) is sent the same way: it's bound to
+// nothing, so there is no proof to send.
 //
 // req's URL must be https, or, under AssuranceDevelopment only, http to
 // a loopback host ("localhost", 127.0.0.0/8 or ::1) — the rule
@@ -152,7 +160,7 @@ func (rc *ResourceClient) UseDPoPNonce(ctx context.Context, resource *url.URL, n
 // with fapihttp.ErrRedirectFollowed, and a request body is never sent
 // to the redirect's target.
 //
-// Under SenderConstrainDPoP, req's URL path must also be in normal form:
+// With a DPoP proof, req's URL path must also be in normal form:
 // no "." or ".." segments and no percent-encoded unreserved characters
 // (such as %2e or %41), or Do fails with ErrorInvalidRequest, sending
 // nothing. The proof's htu names the normalized path (RFC 9449 §4.2) but
@@ -177,7 +185,7 @@ func (rc *ResourceClient) Do(ctx context.Context, req *http.Request) (*http.Resp
 	defer cancel()
 
 	var res *http.Response
-	if c.cfg.SenderConstrain == storage.SenderConstrainMTLS {
+	if !rc.usesDPoP() {
 		var err error
 		res, err = rc.sendBearer(ctx, req)
 		if err != nil {
@@ -223,7 +231,7 @@ func (rc *ResourceClient) Do(ctx context.Context, req *http.Request) (*http.Resp
 
 // checkRequest refuses what Do can before sending anything: a
 // ResourceClient whose every Do fails, a nil request, a URL
-// checkResourceURL refuses, and, under SenderConstrainDPoP, a URL path a
+// checkResourceURL refuses, and, with a DPoP proof, a URL path the
 // proof's htu would name differently (canonical.HasNormalPath).
 func (rc *ResourceClient) checkRequest(req *http.Request) *Error {
 	if rc.err != nil {
@@ -235,15 +243,22 @@ func (rc *ResourceClient) checkRequest(req *http.Request) *Error {
 	if err := checkResourceURL(rc.client.cfg.Assurance, req.URL); err != nil {
 		return newError(ErrorInvalidRequest, "protected resource URL is not allowed", err)
 	}
-	if rc.client.cfg.SenderConstrain == storage.SenderConstrainDPoP && !canonical.HasNormalPath(req.URL) {
+	if rc.usesDPoP() && !canonical.HasNormalPath(req.URL) {
 		return newError(ErrorInvalidRequest, "protected resource URL path has dot segments or percent-encoded unreserved characters, which a DPoP proof's htu would name differently", nil)
 	}
 	return nil
 }
 
+// usesDPoP reports whether Do presents the access token with a DPoP
+// proof: under SenderConstrainDPoP, unless it's a PublicClient's Bearer
+// token.
+func (rc *ResourceClient) usesDPoP() bool {
+	return rc.client.cfg.SenderConstrain == storage.SenderConstrainDPoP && !rc.bearer
+}
+
 // sendBearer performs req as a plain Bearer-scheme request under
-// SenderConstrainMTLS — see Do's own doc comment for why no proof or
-// nonce handling applies here.
+// SenderConstrainMTLS, or for a PublicClient's Bearer token — see Do's
+// own doc comment for why no proof or nonce handling applies here.
 func (rc *ResourceClient) sendBearer(ctx context.Context, req *http.Request) (*http.Response, error) {
 	// A deep copy: setting the token on req itself would leave it on the
 	// caller's request (and race when one request is a template shared

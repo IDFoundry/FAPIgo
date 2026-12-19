@@ -399,6 +399,9 @@ func TestNewResolverRejectsInvalidConfig(t *testing.T) {
 		"negative max trust mark status age": func(c *federation.Config, d *federation.Dependencies) {
 			c.Limits.MaxTrustMarkStatusAge = -time.Second
 		},
+		"negative max resolution duration": func(c *federation.Config, d *federation.Dependencies) {
+			c.Limits.MaxResolutionDuration = -time.Second
+		},
 		"nil http":  func(c *federation.Config, d *federation.Dependencies) { d.HTTP = nil },
 		"nil clock": func(c *federation.Config, d *federation.Dependencies) { d.Clock = nil },
 	}

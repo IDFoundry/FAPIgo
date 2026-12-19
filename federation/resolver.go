@@ -3,6 +3,7 @@ package federation
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -47,8 +48,10 @@ type TrustAnchor struct {
 	JWKS json.RawMessage
 }
 
-// Limits bounds how far a Resolve call is willing to go. None of these
-// have an implicit default — NewResolver rejects a zero value.
+// Limits bounds how far a Resolve call is willing to go.
+// MaxPathLength, MaxAuthorityHints and MaxStatementLifetime have no
+// implicit default — NewResolver rejects a zero value; each other field
+// says what its zero value means.
 type Limits struct {
 	// MaxPathLength bounds how many superiors a Trust Chain may climb
 	// through: the Intermediate Entities plus the Trust Anchor above
@@ -89,6 +92,12 @@ type Limits struct {
 	// Statement. Real Entity
 	// Configurations list one hint, or a handful for an entity in
 	// several federations.
+	//
+	// That caps the number of fetches, not how long they take: each
+	// may take up to Dependencies.HTTP's fapihttp.Config.RequestTimeout,
+	// and they run one after another, so superiors answering each just
+	// within it would stretch one Resolve call to that many times
+	// RequestTimeout. MaxResolutionDuration is the bound on the whole.
 	MaxAuthorityHints int
 
 	// MaxStatementLifetime bounds how far in the future (relative to
@@ -107,6 +116,25 @@ type Limits struct {
 	// gives the response no exp). Zero means
 	// DefaultMaxTrustMarkStatusAge; negative is refused.
 	MaxTrustMarkStatusAge time.Duration
+
+	// MaxResolutionDuration bounds how long one resolution may take in
+	// all, every fetch it makes included. MaxPathLength and
+	// MaxAuthorityHints bound how many fetches a Resolve call makes,
+	// 2 × MaxPathLength × MaxAuthorityHints + 1, and Dependencies.HTTP's
+	// fapihttp.Config.RequestTimeout how long each may take, but they
+	// run one after another: without this bound, a federation answering
+	// each fetch just within RequestTimeout could keep one resolution
+	// going for (2 × MaxPathLength × MaxAuthorityHints + 1) ×
+	// RequestTimeout, over eight minutes at 5, 5 and 10 seconds. Once
+	// it has passed, Resolve stops fetching and fails with an error
+	// wrapping context.DeadlineExceeded; a ctx ending sooner still ends
+	// it sooner. Each Resolve call gets its own, including each one
+	// VerifyTrustMark, CheckTrustMarkStatus, FetchHistoricalKeys and
+	// ResolveViaEndpoint make, and automatic registration holds a
+	// client's whole registration to it (see
+	// AutomaticRegistrationConfig.MaxConcurrentResolutions). Zero means
+	// DefaultMaxResolutionDuration; negative is refused.
+	MaxResolutionDuration time.Duration
 }
 
 // DefaultMaxTrustMarkStatusAge is the Limits.MaxTrustMarkStatusAge used
@@ -120,6 +148,34 @@ func (r *Resolver) maxTrustMarkStatusAge() time.Duration {
 		return r.cfg.Limits.MaxTrustMarkStatusAge
 	}
 	return DefaultMaxTrustMarkStatusAge
+}
+
+// DefaultMaxResolutionDuration is the Limits.MaxResolutionDuration used
+// when it is zero: ample for a Trust Chain of responsive entities, which
+// resolves in a few round trips, while a federation answering slowly
+// holds a resolution (and, under automatic registration, its place
+// under MaxConcurrentResolutions) for seconds rather than minutes.
+const DefaultMaxResolutionDuration = 30 * time.Second
+
+// maxResolutionDuration is Limits.MaxResolutionDuration, or its default.
+func (r *Resolver) maxResolutionDuration() time.Duration {
+	if r.cfg.Limits.MaxResolutionDuration > 0 {
+		return r.cfg.Limits.MaxResolutionDuration
+	}
+	return DefaultMaxResolutionDuration
+}
+
+// errResolutionDeadline is the cause a resolution's context ends with
+// once Limits.MaxResolutionDuration has passed (withResolutionDeadline).
+// A fetch it cuts short fails with it, so it wraps
+// context.DeadlineExceeded.
+var errResolutionDeadline = fmt.Errorf("federation: max resolution duration reached: %w", context.DeadlineExceeded)
+
+// withResolutionDeadline returns ctx ending, at the latest,
+// Limits.MaxResolutionDuration from now, with errResolutionDeadline as
+// its cause.
+func (r *Resolver) withResolutionDeadline(ctx context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeoutCause(ctx, r.maxResolutionDuration(), errResolutionDeadline)
 }
 
 // Config is this Resolver's immutable configuration. It is copied by
@@ -238,6 +294,9 @@ func NewResolver(cfg Config, deps Dependencies) (*Resolver, error) {
 	}
 	if cfg.Limits.MaxTrustMarkStatusAge < 0 {
 		return nil, fmt.Errorf("federation: config: limits.max_trust_mark_status_age must not be negative")
+	}
+	if cfg.Limits.MaxResolutionDuration < 0 {
+		return nil, fmt.Errorf("federation: config: limits.max_resolution_duration must not be negative")
 	}
 	if deps.HTTP == nil {
 		return nil, fmt.Errorf("federation: dependencies: http is required")
@@ -479,7 +538,10 @@ func newChainWalkState(subjectID string, leafStmt intfed.Statement, leafToken st
 // Limits.MaxAuthorityHints superiors' worth, are that party's choice
 // (see Dependencies.HTTP), and a caller that resolves an Entity
 // Identifier an unauthenticated party names (as automatic registration
-// does with a client_id) lets that party send them.
+// does with a client_id) lets that party send them. So is how long each
+// takes to answer, up to fapihttp.Config.RequestTimeout: Resolve stops
+// once Limits.MaxResolutionDuration has passed, with an error wrapping
+// context.DeadlineExceeded.
 //
 // Every statement is verified at the time Resolve started, and a Trust
 // Chain that has expired by the time it finishes (Dependencies.Clock
@@ -487,14 +549,31 @@ func newChainWalkState(subjectID string, leafStmt intfed.Statement, leafToken st
 // slow fetch can make it) is refused, as starting the resolution then
 // would have refused it.
 func (r *Resolver) Resolve(ctx context.Context, subjectID string) (ResolvedEntity, error) {
+	ctx, cancel := r.withResolutionDeadline(ctx)
+	defer cancel()
 	resolved, err := r.resolveFrom(ctx, subjectID)
 	if err != nil {
-		return ResolvedEntity{}, err
+		return ResolvedEntity{}, r.resolutionError(ctx, subjectID, err)
 	}
 	if err := r.checkChainUnexpired(subjectID, resolved.ExpiresAt, r.deps.Clock.Now()); err != nil {
 		return ResolvedEntity{}, err
 	}
 	return resolved, nil
+}
+
+// resolutionError is err, what resolving subjectID under ctx (from
+// withResolutionDeadline) failed with, saying so when
+// Limits.MaxResolutionDuration is what ended ctx, its own or a parent's
+// from withResolutionDeadline (automatic registration's): the fetch it
+// cut short reports it only among the branches err lists, and those
+// tried after it fail at once. Any other err, one from the caller's own
+// deadline or cancellation included, is returned as it is.
+func (r *Resolver) resolutionError(ctx context.Context, subjectID string, err error) error {
+	if !errors.Is(context.Cause(ctx), errResolutionDeadline) {
+		return err
+	}
+	return fmt.Errorf("federation: resolving %s took longer than the max resolution duration (%s): %w: %w",
+		quoteEntityID(subjectID), r.maxResolutionDuration(), context.DeadlineExceeded, err)
 }
 
 // checkChainUnexpired refuses subjectID's Trust Chain, expiring at

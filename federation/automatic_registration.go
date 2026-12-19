@@ -344,9 +344,13 @@ type AutomaticRegistrationConfig struct {
 	// that started the resolution has returned, while another still
 	// waits. ctx keeps that first request's values but not its
 	// cancellation, and is cancelled once no request waits on the
-	// resolution any more. So it must not block and must not panic. The
-	// failure is remembered, as FailureCacheAge sets out, before it is
-	// called, and a request for that client_id arriving while it runs
+	// resolution any more, or once the resolver's
+	// Limits.MaxResolutionDuration has passed since the resolution
+	// started: for a failure that deadline caused, it has already ended
+	// (see MaxConcurrentResolutions). So it must not block and must not
+	// panic. The failure is remembered, as FailureCacheAge sets out,
+	// before it is called, and a request for that client_id arriving
+	// while it runs
 	// gets that failure at once instead of joining the resolution, even
 	// once FailureCacheAge has passed or when the failure couldn't be
 	// remembered. That includes a ResolveClient (or
@@ -364,7 +368,9 @@ type AutomaticRegistrationConfig struct {
 	// memory get the failure's message only, cut to its first KiB.
 	// Optional. A resolution abandoned because every request waiting on
 	// it went away (see MaxConcurrentResolutions) isn't reported: it says
-	// nothing about the client_id.
+	// nothing about the client_id. One stopped by
+	// Limits.MaxResolutionDuration ran its course, and is reported and
+	// remembered as any other failure.
 	OnResolutionFailure func(ctx context.Context, clientID fapi.ClientID, err error)
 
 	// MaxConcurrentResolutions bounds how many Trust Chain resolutions
@@ -375,11 +381,26 @@ type AutomaticRegistrationConfig struct {
 	// error wrapping ErrTooManyResolutions (and so
 	// storage.ErrStoreUnavailable, which the server answers with 500
 	// server_error rather than invalid_client), and that failure isn't
-	// remembered against the client_id. Cached registrations and requests
-	// joining a resolution already running for their client_id don't
-	// count. A resolution also stops once every request waiting on it
-	// has gone. Zero means DefaultMaxConcurrentResolutions; negative is
-	// invalid.
+	// remembered against the client_id. Cached registrations, requests
+	// joining a resolution already running for their client_id, and
+	// client_ids that aren't Entity Identifiers (ValidEntityID) don't
+	// count.
+	//
+	// It bounds a count, not a time: a resolution holds its place until
+	// it ends. Its fetches, at most 2 × MaxPathLength ×
+	// MaxAuthorityHints + 1 for the Trust Chain (see
+	// Limits.MaxAuthorityHints) and one for the RP's jwks_uri, run one
+	// after another, each taking up to the fetcher's
+	// fapihttp.Config.RequestTimeout, so a federation answering each just
+	// within it could otherwise hold a place for that many times
+	// RequestTimeout. A resolution stops, and frees its place, once every
+	// request waiting on it has gone, and at the latest once the
+	// resolver's Limits.MaxResolutionDuration has passed since it
+	// started, building the registration included, whether or not
+	// requests still wait on it. Those requests then get a failure
+	// wrapping context.DeadlineExceeded, which the server answers as it
+	// does any other client_id that doesn't resolve (invalid_client).
+	// Zero means DefaultMaxConcurrentResolutions; negative is invalid.
 	MaxConcurrentResolutions int
 }
 
@@ -823,8 +844,11 @@ func answersToKeyID(c jose.ParsedJWK, kid string) bool {
 
 // resolve returns id's cached entry if still fresh, or resolves (via
 // Resolver.Resolve) and caches a new one. An id longer than
-// maxEntityIDBytes is refused first, as resolveUncached refuses one that
-// isn't an Entity Identifier.
+// maxEntityIDBytes is refused first. One that isn't an Entity Identifier
+// is refused before it would take a place under
+// MaxConcurrentResolutions: an ordinary unknown client, with nothing to
+// fetch, so it never takes one, and nothing is remembered or reported
+// to OnResolutionFailure.
 func (a *AutomaticClientRepository) resolve(ctx context.Context, id fapi.ClientID) (cachedClient, error) {
 	if len(id) > maxEntityIDBytes {
 		return cachedClient{}, fmt.Errorf("federation: %s is not a registered client and, at %d bytes, too long to be a federation entity ID (at most %d)",
@@ -847,6 +871,10 @@ func (a *AutomaticClientRepository) resolve(ctx context.Context, id fapi.ClientI
 		return cachedClient{}, call.failure
 	}
 	if !ok {
+		if err := ValidEntityID(string(id)); err != nil {
+			a.mu.Unlock()
+			return cachedClient{}, fmt.Errorf("federation: %s is not a registered client and not a valid federation entity ID: %w", quoteEntityID(string(id)), err)
+		}
 		if a.running >= a.maxConcurrentResolutions() {
 			a.mu.Unlock()
 			return cachedClient{}, fmt.Errorf("federation: resolve client %s: %w", quoteEntityID(string(id)), ErrTooManyResolutions)
@@ -911,10 +939,14 @@ func (a *AutomaticClientRepository) dropExpiredFailures(now time.Time) {
 // The resolution is shared by every caller for id, so it runs detached
 // from this one's cancellation: one caller giving up (or an attacker
 // cancelling its own request on purpose) must not fail the others. It
-// keeps ctx's values, and the fetcher's own limits bound how long it can
-// take. It is cancelled only once every caller waiting on it has gone
-// (leaveResolution), so a caller hanging up doesn't leave outbound
-// fetches running on its behalf.
+// keeps ctx's values. It is cancelled once every caller waiting on it
+// has gone (leaveResolution), so a caller hanging up doesn't leave
+// outbound fetches running on its behalf. The fetcher's limits bound
+// each fetch only, and a caller that never hangs up would keep them
+// going one after another, so it also ends once the resolver's
+// Limits.MaxResolutionDuration has passed, registration (the RP's
+// jwks_uri, EntityRequirements) included: that is the longest it holds
+// its place under MaxConcurrentResolutions.
 //
 // id outlives the caller's request, so the resolution works with its own
 // copy of it: a client_id read from a form is a substring of the whole
@@ -925,7 +957,7 @@ func (a *AutomaticClientRepository) dropExpiredFailures(now time.Time) {
 // caller for one.
 func (a *AutomaticClientRepository) startResolution(ctx context.Context, id fapi.ClientID) *inflightResolution {
 	id = fapi.ClientID(strings.Clone(string(id)))
-	resolveCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	resolveCtx, cancel := a.resolver.withResolutionDeadline(context.WithoutCancel(ctx))
 	call := &inflightResolution{done: make(chan struct{}), cancel: cancel}
 	a.inflight[id] = call
 	a.running++
@@ -1026,22 +1058,19 @@ func (a *AutomaticClientRepository) leaveResolution(id fapi.ClientID, call *infl
 // caching a success and reporting it to
 // AutomaticRegistrationConfig.OnRegistered, and reporting a failure to
 // AutomaticRegistrationConfig.OnResolutionFailure. resolve runs at most
-// one at a time per client_id, as call.
+// one at a time per client_id, as call, and only for an Entity
+// Identifier (resolve checks ValidEntityID first).
 func (a *AutomaticClientRepository) resolveUncached(ctx context.Context, id fapi.ClientID, call *inflightResolution) (cachedClient, error) {
-	if err := ValidEntityID(string(id)); err != nil {
-		// Not a federation client_id at all — an ordinary unknown
-		// client, so nothing for OnResolutionFailure to report.
-		return cachedClient{}, fmt.Errorf("federation: %s is not a registered client and not a valid federation entity ID: %w", quoteEntityID(string(id)), err)
-	}
 	entry, algs, err := a.register(ctx, id)
 	if err != nil {
-		// A resolution abandoned by every caller waiting on it says
-		// nothing about the client_id, so only one that ran its course
-		// is reported and remembered — from when it failed, not when it
-		// started, so a resolution slower than FailureCacheAge (an RP or
-		// superior answering slowly is the RP's own choice) is still
-		// remembered.
-		if ctx.Err() != nil {
+		// A resolution abandoned by every caller waiting on it (ctx
+		// cancelled) says nothing about the client_id, so only one that
+		// ran its course is reported and remembered, one stopped at
+		// Limits.MaxResolutionDuration included — from when it failed,
+		// not when it started, so a resolution slower than
+		// FailureCacheAge (an RP or superior answering slowly is the
+		// RP's own choice) is still remembered.
+		if errors.Is(ctx.Err(), context.Canceled) {
 			return cachedClient{}, err
 		}
 		// Remembered before the hook runs, so a hook that panics (see

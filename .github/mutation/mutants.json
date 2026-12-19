@@ -2762,7 +2762,7 @@
     "packages": [
       "./internal/federation"
     ],
-    "run": "^TestParseHistoricalKeyEntryReadsTheLastRevokedCopy$",
+    "run": "^TestParseHistoricalKeyEntrySkipsARepeatedRevoked$",
     "why": "a historical key whose revoked is null is unrevoked, not skipped for lacking revoked_at"
   },
   {
@@ -10887,5 +10887,79 @@
     ],
     "run": "^(TestRecordsFromAnotherIssuerLeaveNoTrace|TestRecordsFromAnotherIssuerLeaveNoTraceInMemstore|TestTransactionKeys)$",
     "why": "an interaction's digest covers the issuer, so another issuer's server sharing the store neither completes it nor spends its request_uri"
+  },
+  {
+    "id": "jose-jwk-refuses-repeated-members",
+    "file": "internal/jose/jwk.go",
+    "old": "if err := strictjson.CheckDuplicateMembers(data); err != nil {",
+    "new": "if err := strictjson.CheckDuplicateMembers(data); err != nil && false {",
+    "module": "root",
+    "packages": [
+      "./internal/jose"
+    ],
+    "run": "^(TestParseJWKRefusesRepeatedMembers|TestJWKSetRefusesDuplicateMembers)$",
+    "why": "ParseJWK refuses a JWK repeating a member name at any depth (RFC 7517 §4), identical copies and case variants included"
+  },
+  {
+    "id": "jose-jwkset-entry-checks-repeats-first",
+    "file": "internal/jose/jwkset.go",
+    "old": "if err := strictjson.UnmarshalNoRepeats(raw, &hint); err != nil {",
+    "new": "if err := strictjson.Unmarshal(raw, &hint); err != nil {",
+    "module": "root",
+    "packages": [
+      "./internal/jose"
+    ],
+    "run": "^TestJWKSetSkipsAnEntryRepeatingAMember$",
+    "why": "a JWK Set entry repeating a member is skipped with ErrDuplicateMember before its use, key_ops or kid is read, not silently as an encryption key or for its last key_ops"
+  },
+  {
+    "id": "jose-encryption-entry-refuses-repeats",
+    "file": "internal/jose/jwkset_encryption.go",
+    "old": "if strictjson.UnmarshalNoRepeats(data, &raw) != nil {",
+    "new": "if strictjson.Unmarshal(data, &raw) != nil {",
+    "module": "root",
+    "packages": [
+      "./internal/jose"
+    ],
+    "run": "^TestParseEncryptionJWKSetSkipsAnEntryRepeatingAMember$",
+    "why": "a JWK Set entry repeating use, alg or another member is never encrypted to, whichever copy would have made it an encryption key"
+  },
+  {
+    "id": "jose-jwkset-refuses-repeats-outside-entries",
+    "file": "internal/jose/jwkset.go",
+    "old": "if err := checkJWKSetMembers(body); err != nil {",
+    "new": "if err := checkJWKSetMembers(body); err != nil && false {",
+    "module": "root",
+    "packages": [
+      "./internal/jose",
+      "./keys"
+    ],
+    "run": "^(TestJWKSetRefusedForARepeatOutsideItsEntries|TestClientJWKSSourceRefusesRepeatedMembers)$",
+    "why": "a JWK Set repeating keys, or another member of its own, is refused whole (RFC 7517 §5), not read from its last copy"
+  },
+  {
+    "id": "jose-jwkset-entry-repeat-skips-not-refuses",
+    "file": "internal/jose/jwkset.go",
+    "old": "if tok == \"keys\" {",
+    "new": "if false {",
+    "module": "root",
+    "packages": [
+      "./internal/jose",
+      "./keys"
+    ],
+    "run": "^(TestJWKSetSkipsAnEntryRepeatingAMember|TestClientJWKSSourceRefusesRepeatedMembers)$",
+    "why": "an entry repeating a member skips that entry, as an entry that doesn't parse is skipped, rather than refusing the rest of the set"
+  },
+  {
+    "id": "jose-jwkset-checks-nested-members",
+    "file": "internal/jose/jwkset.go",
+    "old": "shell = append(append(append(shell, name...), ':'), value...)",
+    "new": "shell = append(append(append(shell, name...), ':'), \"null\"...)",
+    "module": "root",
+    "packages": [
+      "./internal/jose"
+    ],
+    "run": "^TestJWKSetRefusedForARepeatOutsideItsEntries$",
+    "why": "a repeat nested inside a JWK Set's member other than keys refuses the set, at any depth"
   }
 ]

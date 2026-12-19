@@ -11131,5 +11131,143 @@
     ],
     "run": "^TestClientCredentialsIssueNothingWhenTheNextNonceFails$",
     "why": "a client_credentials request whose next DPoP nonce can't be issued fails before issuing an access token"
+  },
+  {
+    "id": "server-dpop-nonce-before-jti",
+    "file": "server/endpoint_route.go",
+    "old": "\tif c.nonces != nil {\n\t\tif challenge := c.nonces.check(ctx, verified.Nonce, c.clock.Now()); challenge != nil {\n\t\t\treturn dpop.VerifiedProof{}, challenge\n\t\t}\n\t}\n\tif err := (dpopReplayChecker{store: c.replay}).UseOnce(ctx, verified.Thumbprint, verified.JTI, dpop.ReplayExpiresAt(verified.IssuedAt, c.maxProofAge, c.maxClockSkew)); err != nil {\n\t\treturn dpop.VerifiedProof{}, storeFailure(ctx, err, \"failed to check DPoP proof replay\", newError(ErrorInvalidDPoPProof, 400, \"DPoP proof verification failed\", fmt.Errorf(\"dpop: replay check: %w\", err)))\n\t}\n",
+    "new": "\tif err := (dpopReplayChecker{store: c.replay}).UseOnce(ctx, verified.Thumbprint, verified.JTI, dpop.ReplayExpiresAt(verified.IssuedAt, c.maxProofAge, c.maxClockSkew)); err != nil {\n\t\treturn dpop.VerifiedProof{}, storeFailure(ctx, err, \"failed to check DPoP proof replay\", newError(ErrorInvalidDPoPProof, 400, \"DPoP proof verification failed\", fmt.Errorf(\"dpop: replay check: %w\", err)))\n\t}\n\tif c.nonces != nil {\n\t\tif challenge := c.nonces.check(ctx, verified.Nonce, c.clock.Now()); challenge != nil {\n\t\t\treturn dpop.VerifiedProof{}, challenge\n\t\t}\n\t}\n",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^(TestTokenRequestDPoPNonceChallengeSpendsNoJTI|TestDPoPNonceIsCheckedBeforeTheJTIIsRecorded)$",
+    "why": "a DPoP proof's nonce is checked before its jti is recorded, so a proof challenged for its nonce spends no jti"
+  },
+  {
+    "id": "server-dpop-jti-recorded",
+    "file": "server/endpoint_route.go",
+    "old": "if err := (dpopReplayChecker{store: c.replay}).UseOnce(ctx, verified.Thumbprint, verified.JTI, dpop.ReplayExpiresAt(verified.IssuedAt, c.maxProofAge, c.maxClockSkew)); err != nil {",
+    "new": "if err := error(nil); err != nil {",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^(TestDPoPNonceIsCheckedBeforeTheJTIIsRecorded|TestVerifyTokenRequestDPoPRefusesReplay)$",
+    "why": "a DPoP proof accepted once its nonce passes still has its jti recorded, and a replay of it is refused"
+  },
+  {
+    "id": "server-dpop-replay-record-expiry",
+    "file": "server/endpoint_route.go",
+    "old": "dpop.ReplayExpiresAt(verified.IssuedAt, c.maxProofAge, c.maxClockSkew)",
+    "new": "verified.IssuedAt.Add(c.maxProofAge)",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestDPoPReplayRecordOutlivesTheProofOnEveryInstance$",
+    "why": "a DPoP proof's replay record outlives it by twice MaxClockSkew, so an instance whose clock runs behind can't accept it again"
+  },
+  {
+    "id": "dpopnonce-bound-length",
+    "file": "internal/dpopnonce/dpopnonce.go",
+    "old": "if nonce == \"\" || len(nonce) > maxLength {",
+    "new": "if nonce == \"\" {",
+    "module": "root",
+    "packages": [
+      "./internal/dpopnonce",
+      "./server",
+      "./resource"
+    ],
+    "run": "^(TestValidLooksUpOnlyWellFormedNonces|TestTokenRequestDPoPChallengesAMalformedNonceWithoutALookup|TestVerifyChallengesAMalformedNonceWithoutALookup)$",
+    "why": "a presented DPoP nonce over 1024 bytes is challenged without being looked up in the nonce store"
+  },
+  {
+    "id": "dpopnonce-bound-length-1024",
+    "file": "internal/dpopnonce/dpopnonce.go",
+    "old": "len(nonce) > maxLength",
+    "new": "len(nonce) >= maxLength",
+    "module": "root",
+    "packages": [
+      "./internal/dpopnonce",
+      "./server",
+      "./resource"
+    ],
+    "run": "^(TestValidLooksUpOnlyWellFormedNonces|TestTokenRequestDPoPChallengesAMalformedNonceWithoutALookup|TestVerifyChallengesAMalformedNonceWithoutALookup)$",
+    "why": "a well-formed DPoP nonce of exactly 1024 bytes is still looked up"
+  },
+  {
+    "id": "dpopnonce-bound-empty",
+    "file": "internal/dpopnonce/dpopnonce.go",
+    "old": "if nonce == \"\" || len(nonce) > maxLength {",
+    "new": "if len(nonce) > maxLength {",
+    "module": "root",
+    "packages": [
+      "./internal/dpopnonce"
+    ],
+    "run": "^TestValidLooksUpOnlyWellFormedNonces$",
+    "why": "a missing DPoP nonce is not valid and isn't looked up"
+  },
+  {
+    "id": "dpopnonce-bound-syntax",
+    "file": "internal/dpopnonce/dpopnonce.go",
+    "old": "if c := nonce[i]; c < 0x21 || c > 0x7e || c == '\"' || c == '\\\\' {",
+    "new": "if c := nonce[i]; false && (c < 0x21 || c > 0x7e || c == '\"' || c == '\\\\') {",
+    "module": "root",
+    "packages": [
+      "./internal/dpopnonce",
+      "./server",
+      "./resource"
+    ],
+    "run": "^(TestValidLooksUpOnlyWellFormedNonces|TestTokenRequestDPoPChallengesAMalformedNonceWithoutALookup|TestVerifyChallengesAMalformedNonceWithoutALookup)$",
+    "why": "a presented DPoP nonce outside RFC 9449 §8.1's 1*NQCHAR is challenged without being looked up in the nonce store"
+  },
+  {
+    "id": "dpopnonce-bound-syntax-low",
+    "file": "internal/dpopnonce/dpopnonce.go",
+    "old": "c < 0x21 ||",
+    "new": "c < 0x20 ||",
+    "module": "root",
+    "packages": [
+      "./internal/dpopnonce"
+    ],
+    "run": "^TestValidLooksUpOnlyWellFormedNonces$",
+    "why": "a DPoP nonce holding a space isn't looked up"
+  },
+  {
+    "id": "dpopnonce-bound-syntax-high",
+    "file": "internal/dpopnonce/dpopnonce.go",
+    "old": "c > 0x7e ||",
+    "new": "c > 0x7f ||",
+    "module": "root",
+    "packages": [
+      "./internal/dpopnonce"
+    ],
+    "run": "^TestValidLooksUpOnlyWellFormedNonces$",
+    "why": "a DPoP nonce holding DEL isn't looked up"
+  },
+  {
+    "id": "dpopnonce-bound-syntax-quote",
+    "file": "internal/dpopnonce/dpopnonce.go",
+    "old": "c > 0x7e || c == '\"' || c == '\\\\'",
+    "new": "c > 0x7e || c == '\\\\'",
+    "module": "root",
+    "packages": [
+      "./internal/dpopnonce"
+    ],
+    "run": "^TestValidLooksUpOnlyWellFormedNonces$",
+    "why": "a DPoP nonce holding a double quote isn't looked up"
+  },
+  {
+    "id": "dpopnonce-bound-syntax-backslash",
+    "file": "internal/dpopnonce/dpopnonce.go",
+    "old": "c == '\"' || c == '\\\\' {",
+    "new": "c == '\"' {",
+    "module": "root",
+    "packages": [
+      "./internal/dpopnonce"
+    ],
+    "run": "^TestValidLooksUpOnlyWellFormedNonces$",
+    "why": "a DPoP nonce holding a backslash isn't looked up"
   }
 ]

@@ -10331,5 +10331,137 @@
     ],
     "run": "^TestBackchannelAuthenticationRefusesMTLSClientDPoPJKT$",
     "why": "the backchannel authentication endpoint refuses an mTLS-bound client's dpop_jkt"
+  },
+  {
+    "id": "fed-encryption-keys-static-client-underlying",
+    "file": "federation/automatic_registration_encryption_keys.go",
+    "old": "if static {",
+    "new": "if static && false {",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^TestAutomaticClientEncryptionKeySourceStaticClientUsesUnderlyingOnly$",
+    "why": "a statically registered client is encrypted to its static keys only, never to keys its federation metadata publishes"
+  },
+  {
+    "id": "fed-encryption-keys-federated-client-metadata",
+    "file": "federation/automatic_registration_encryption_keys.go",
+    "old": "return s.repo.resolveEncryptionKeys(ctx, req)",
+    "new": "return s.underlying.ResolveEncryptionKeys(ctx, req)",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^TestAutomaticClientEncryptionKeySourceFederationClientUsesFederationKeysOnly$",
+    "why": "an automatically registered Relying Party is encrypted to the keys of its own metadata, never to ones the underlying source answers for its Entity Identifier"
+  },
+  {
+    "id": "fed-encryption-keys-store-unavailable",
+    "file": "federation/automatic_registration_encryption_keys.go",
+    "old": "static, err := s.repo.staticallyRegistered(ctx, req.ClientID)",
+    "new": "static, err := s.repo.staticallyRegistered(ctx, req.ClientID); err = nil",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^TestAutomaticClientEncryptionKeySourceDoesNotMaskAnUnavailableStore$",
+    "why": "an unavailable client store isn't read as \"not statically registered\" when resolving a client's encryption keys"
+  },
+  {
+    "id": "fed-encryption-keys-algorithm",
+    "file": "federation/automatic_registration_encryption_keys.go",
+    "old": "if c.Algorithm != req.Algorithm {",
+    "new": "if false {",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^TestAutomaticClientEncryptionKeySourceResolvesFromRelyingPartyMetadata$",
+    "why": "a Relying Party's keys to encrypt to are narrowed to the requested key management algorithm"
+  },
+  {
+    "id": "fed-encryption-keys-kid",
+    "file": "federation/automatic_registration_encryption_keys.go",
+    "old": "if req.KeyID != \"\" && c.KeyID != req.KeyID {",
+    "new": "if false {",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^TestAutomaticClientEncryptionKeySourceResolvesFromRelyingPartyMetadata$",
+    "why": "a Relying Party's keys to encrypt to are narrowed to the requested kid"
+  },
+  {
+    "id": "fed-encryption-keys-resolution-error",
+    "file": "federation/automatic_registration_encryption_keys.go",
+    "old": "entry, err := a.resolve(ctx, req.ClientID)",
+    "new": "entry, err := a.resolve(ctx, req.ClientID); err = nil",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^TestAutomaticClientEncryptionKeySourceUnresolvableClient$",
+    "why": "a client whose registration fails gets the registration's error, not one about an empty JWK Set"
+  },
+  {
+    "id": "fed-encryption-keys-capabilities",
+    "file": "federation/automatic_registration_encryption_keys.go",
+    "old": "if asserter, ok := s.underlying.(keys.KeySourceAssurance); ok {",
+    "new": "if asserter, ok := s.underlying.(keys.KeySourceAssurance); ok && false {",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^TestAutomaticClientEncryptionKeySourceCapabilitiesForwardsUnderlying$",
+    "why": "the encryption key source declares what its underlying source declares"
+  },
+  {
+    "id": "fed-encryption-keys-nil-underlying",
+    "file": "federation/automatic_registration_encryption_keys.go",
+    "old": "if underlying == nil {",
+    "new": "if false {",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^TestNewAutomaticClientEncryptionKeySourceRejectsMissingArguments$",
+    "why": "an encryption key source without an underlying source for statically registered clients is refused"
+  },
+  {
+    "id": "fed-encryption-keys-nil-repository",
+    "file": "federation/automatic_registration_encryption_keys.go",
+    "old": "if repo == nil {",
+    "new": "if false {",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^TestNewAutomaticClientEncryptionKeySourceRejectsMissingArguments$",
+    "why": "an encryption key source without its automatic client repository is refused"
+  },
+  {
+    "id": "srv-automatic-encryption-keys-wrapped",
+    "file": "server/server.go",
+    "old": "deps.ClientEncryptionKeys = automaticEncryptionKeys",
+    "new": "_ = automaticEncryptionKeys",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^(TestAutomaticRegistrationEncryptsToRelyingPartyMetadataKeys|TestAutomaticRegistrationRelyingPartyWithoutEncryptionKey)$",
+    "why": "with automatic registration, New resolves a federated Relying Party's encryption keys from its metadata, not from ClientEncryptionKeys"
+  },
+  {
+    "id": "srv-automatic-encryption-keys-optional",
+    "file": "server/server.go",
+    "old": "if underlying == nil {",
+    "new": "if false {",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestNewWiresAutomaticRegistrationIntoPushAuthorizationRequest$",
+    "why": "a server with automatic registration and no ClientEncryptionKeys, encrypting nothing, still starts"
   }
 ]

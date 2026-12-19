@@ -880,11 +880,47 @@ later at the new path. (v0.15.0 still requires FAPIgo v0.90.0, which
 doesn't exist at the new path, so it only builds alongside a FAPIgo
 v0.91.0 requirement of your own.)
 
-## Supplying a signer to keys.SignerSpec
+## v0.90.0
 
-Wrap each software or hardware signer with `keys.HoldSigner` when setting
-`SignerSpec.Signer`. For example, use `Signer: keys.HoldSigner(privateKey)`.
-Keep your original signer if your application also uses it directly.
+### `SignerSpec.Signer` is a `SignerHandle` built with `HoldSigner` (keys)
+
+**Affects:** every call to `keys.NewKeyManagerFromSigners`, since each
+`keys.SignerSpec` sets `Signer`, and code that reads a `SignerSpec`'s
+`Signer` back. A `keys/ephemeral` key manager is unaffected.
+
+**Why:** a `SignerSpec`'s `Signer` is often the private key itself.
+Since v0.84.0 a `SignerSpec` prints `[REDACTED]` for it, but only
+through its own `Format` and `LogValue` methods. `fmt` calls neither
+for a `SignerSpec` in an unexported field of another struct, or for
+one printed with `%p`, or with `%w` outside `fmt.Errorf`: it prints the
+fields one by one, and an `ed25519.PrivateKey` in the exported `Signer`
+field, a byte slice, came out byte by byte. A `SignerHandle` keeps the
+signer behind unexported pointers, which `fmt` prints as addresses.
+
+**What fails:** the build. A key or signer set as `Signer` fails with
+`cannot use privateKey (variable of type *ecdsa.PrivateKey) as
+keys.SignerHandle value in struct literal`. A `SignerHandle` has no
+methods, so code calling `spec.Signer.Public()`, or passing
+`spec.Signer` on as a `crypto.Signer`, fails too.
+
+**What to change:** wrap each signer, software or hardware (an HSM or
+KMS `crypto.Signer`), with `keys.HoldSigner`:
+
+```go
+// Before
+keys.SignerSpec{Purpose: keys.IDTokenSigning, Algorithm: fapi.ES256, Signer: privateKey, KeyID: "as-key-1"}
+
+// After
+keys.SignerSpec{Purpose: keys.IDTokenSigning, Algorithm: fapi.ES256, Signer: keys.HoldSigner(privateKey), KeyID: "as-key-1"}
+```
+
+`HoldSigner` doesn't take ownership: the key manager signs with the
+signer you pass, and you can go on using it yourself. Where your code
+read a spec's `Signer` back, keep your own reference to the signer
+instead. A zero `SignerHandle` holds no key, and neither does
+`HoldSigner` of a nil signer, typed (a nil `*ecdsa.PrivateKey`) or
+not: `NewKeyManagerFromSigners` refuses either with `keys: nil signer
+for signing purpose …`, as it refused a nil `Signer` before.
 
 ## v0.88.1
 

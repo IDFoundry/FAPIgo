@@ -199,13 +199,30 @@ unencrypted response in place of the encrypted one it asked for, so it
 would register only to fail at its first token request, once its end
 user had signed in. With no encryption sets configured,
 every Relying Party asking for encryption is refused this way.
-Registering isn't enough on its own, though. The server encrypts to a
-key `Dependencies.ClientEncryptionKeys` resolves for the Relying
-Party's Entity Identifier, and FAPIgo doesn't yet provide a key source
-that resolves a federated Relying Party's encryption keys from its
-metadata, as `AutomaticClientKeySource` does its signing keys. Until
-it does, a Relying Party registered for encryption gets `server_error`
-at the token endpoint unless your own key source resolves its keys.
+
+The server encrypts to a key in the Relying Party's own resolved
+metadata: the JWK Set of its `jwks`, or the one its `jwks_uri` served
+when it registered, the same set its signatures are verified with. `New`
+wraps `Dependencies.ClientEncryptionKeys` (which encryption sets
+require) in `federation.AutomaticClientEncryptionKeySource` to do
+this, so there's nothing to add. Your source still answers for every
+client `Dependencies.Clients` registers statically, and is never
+asked about an automatically registered one. A key qualifies as it
+does in a statically registered `jwks`: its `alg` names the Relying
+Party's key management algorithm, or it has no `alg` but
+`"use": "enc"` and a key of that algorithm's type (RSA for
+`RSA-OAEP-256`, P-256 for `ECDH-ES+A256KW`). `Limits.MinRSAModulusBits`
+applies to it. The key isn't checked when the Relying Party registers:
+one whose set has no such key registers, then gets `server_error` for
+each ID token or UserInfo response it asked to have encrypted. A
+Relying Party that rotates its keys at its `jwks_uri` is encrypted to
+the old ones until it registers again, at most `MaxCacheAge` later. An
+embedder building `federation.AutomaticClientRepository` itself wraps
+its key source the same way:
+
+```go
+encryptionKeys, err := federation.NewAutomaticClientEncryptionKeySource(staticEncryptionKeys, repo)
+```
 
 A Relying Party's `subject_type` is
 honoured within `AutomaticRegistration.SubjectTypes` (pairwise alone by

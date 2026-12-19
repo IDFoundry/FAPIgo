@@ -175,11 +175,12 @@
 // statement's own "kid" isn't found among an issuer's current jwks.
 //
 // Automatic client registration (OpenID Federation 1.0 §12.1) is
-// implemented by AutomaticClientRepository/AutomaticClientKeySource,
-// for an OpenID Provider that wants to accept a Relying Party's own
-// Entity Identifier as client_id without a prior registration step —
-// see AutomaticClientRepository's own doc comment for exactly which
-// registration shapes this first version supports: every
+// implemented by AutomaticClientRepository, AutomaticClientKeySource
+// and AutomaticClientEncryptionKeySource, for an OpenID Provider that
+// wants to accept a Relying Party's own Entity Identifier as client_id
+// without a prior registration step — see AutomaticClientRepository's
+// own doc comment for exactly which registration shapes this first
+// version supports: every
 // storage.ClientAuthMethod this module implements, declared with
 // token_endpoint_auth_method, RP Metadata Choices 1.0's
 // token_endpoint_auth_methods_supported, or both (private_key_jwt, and
@@ -197,9 +198,12 @@
 // chosen from the OP's own as RP Metadata Choices 1.0 describes (see
 // AutomaticRegistrationConfig.IDTokenSigningAlgorithms), within any
 // AutomaticRegistrationConfig.EntityRequirements the integrator holds
-// it to. Deliberately not yet implemented: Explicit
-// Registration (§12.2, not implemented by this package at all). Metadata
-// member names are matched exactly, as metadata policy matches them: a
+// it to; and encrypted ID tokens and UserInfo responses, with algorithms
+// the OP encrypts with (see
+// AutomaticRegistrationConfig.IDTokenEncryptionKeyManagementAlgorithms),
+// to a key of that same JWK Set. Deliberately not yet implemented:
+// Explicit Registration (§12.2, not implemented by this package at all).
+// Metadata member names are matched exactly, as metadata policy matches them: a
 // member naming a known parameter in a different case is rejected,
 // never read as that parameter. A client_id whose resolution fails is
 // remembered as failed for AutomaticRegistrationConfig.FailureCacheAge

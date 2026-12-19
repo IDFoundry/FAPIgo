@@ -12,6 +12,7 @@ import (
 	"go.idfoundry.dev/fapigo/internal/depcheck"
 	"go.idfoundry.dev/fapigo/internal/dpopnonce"
 	"go.idfoundry.dev/fapigo/internal/jose"
+	"go.idfoundry.dev/fapigo/keys"
 	"go.idfoundry.dev/fapigo/storage"
 )
 
@@ -123,16 +124,17 @@ func serverDPoPProofCheck(cfg Config, deps Dependencies) *dpopProofCheck {
 	}
 }
 
-// withAutomaticRegistration returns deps with Clients and ClientKeys
-// wrapped for OpenID Federation automatic registration when cfg
-// configures it (Config.AutomaticRegistration has TrustAnchors), and
-// deps unchanged otherwise. The wrapping is transparent — every other
-// internal (PAR, the token endpoint, CIBA) keeps calling those same
-// Dependencies fields exactly as before, unaware an
-// automatically-registered client is now also possible. The original
-// deps.Clients/ClientKeys (statically registered clients) are passed in
-// as Underlying, so they always take priority — see
-// AutomaticRegistrationConfig's own doc comment.
+// withAutomaticRegistration returns deps with Clients, ClientKeys and,
+// when set, ClientEncryptionKeys wrapped for OpenID Federation automatic
+// registration when cfg configures it (Config.AutomaticRegistration has
+// TrustAnchors), and deps unchanged otherwise. The wrapping is
+// transparent — every other internal (PAR, the token endpoint, CIBA,
+// UserInfo) keeps calling those same Dependencies fields exactly as
+// before, unaware an automatically-registered client is now also
+// possible. The original deps.Clients/ClientKeys/ClientEncryptionKeys
+// (statically registered clients) are passed in as Underlying, so they
+// always take priority — see AutomaticRegistrationConfig's own doc
+// comment.
 func withAutomaticRegistration(cfg Config, deps Dependencies) (Dependencies, error) {
 	if len(cfg.AutomaticRegistration.TrustAnchors) == 0 {
 		return deps, nil
@@ -191,9 +193,28 @@ func withAutomaticRegistration(cfg Config, deps Dependencies) (Dependencies, err
 	if err != nil {
 		return Dependencies{}, err
 	}
+	automaticEncryptionKeys, err := automaticClientEncryptionKeys(deps.ClientEncryptionKeys, automaticClients)
+	if err != nil {
+		return Dependencies{}, err
+	}
 	deps.Clients = automaticClients
 	deps.ClientKeys = automaticClientKeys
+	deps.ClientEncryptionKeys = automaticEncryptionKeys
 	return deps, nil
+}
+
+// automaticClientEncryptionKeys is underlying, the source of statically
+// registered clients' encryption keys, wrapped so an automatically
+// registered client's keys are resolved from its own metadata
+// (federation.AutomaticClientEncryptionKeySource). It is nil when
+// underlying is: the server then encrypts nothing
+// (validateEncryptionDependencies), so automatic registration refuses
+// every Relying Party asking for encryption, and no key is resolved.
+func automaticClientEncryptionKeys(underlying keys.ClientEncryptionKeySource, clients *federation.AutomaticClientRepository) (keys.ClientEncryptionKeySource, error) {
+	if underlying == nil {
+		return nil, nil
+	}
+	return federation.NewAutomaticClientEncryptionKeySource(underlying, clients)
 }
 
 // validateConfig checks cfg as a whole. Each thematic group of checks

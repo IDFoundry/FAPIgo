@@ -301,15 +301,13 @@ type AutomaticRegistrationConfig struct {
 	// parameters are left unchecked when IDTokenSigningAlgorithms is
 	// empty, for a server issuing no ID tokens.
 	//
-	// The server encrypts to a key its
-	// server.Dependencies.ClientEncryptionKeys resolves for the client by
-	// its Entity Identifier. This package doesn't yet provide a
-	// keys.ClientEncryptionKeySource resolving a Relying Party's keys
-	// from its metadata, as AutomaticClientKeySource does its
-	// verification keys: unless the source you supply resolves them some
-	// other way, a Relying Party registered for encrypted ID tokens gets
-	// server_error at the token endpoint, once its code or auth_req_id is
-	// spent.
+	// The server encrypts to a key of the Relying Party's own metadata
+	// (its jwks or jwks_uri), which AutomaticClientEncryptionKeySource
+	// resolves and server.New wraps
+	// server.Dependencies.ClientEncryptionKeys in. Its pair is checked
+	// against these sets when it registers, its key only when a response
+	// is encrypted: one whose JWK Set holds no key for its algorithm gets
+	// server_error then.
 	IDTokenEncryptionKeyManagementAlgorithms     []fapi.KeyManagementAlgorithm
 	IDTokenEncryptionContentEncryptionAlgorithms []fapi.ContentEncryptionAlgorithm
 
@@ -321,7 +319,8 @@ type AutomaticRegistrationConfig struct {
 	// Config.Algorithms.UserInfoEncryptionKeyManagement and
 	// UserInfoEncryptionContentEncryption). Empty means the server
 	// encrypts no UserInfo responses, so a Relying Party naming either
-	// parameter fails to register. The key caveat above applies as well.
+	// parameter fails to register. Its key is resolved as it is for ID
+	// tokens.
 	UserInfoEncryptionKeyManagementAlgorithms     []fapi.KeyManagementAlgorithm
 	UserInfoEncryptionContentEncryptionAlgorithms []fapi.ContentEncryptionAlgorithm
 
@@ -574,9 +573,10 @@ func newRememberedFailure(err error) error {
 // any other id is an unknown client, with nothing fetched. An Underlying
 // failure wrapping storage.ErrStoreUnavailable is returned as it is;
 // any other is read as "not statically registered". The same split
-// decides where AutomaticClientKeySource takes a client's keys from, so
-// a statically registered client is authenticated with its static keys
-// only, never with ones its federation metadata publishes.
+// decides where AutomaticClientKeySource and
+// AutomaticClientEncryptionKeySource take a client's keys from, so a
+// statically registered client is authenticated with, and encrypted to,
+// its static keys only, never ones its federation metadata publishes.
 //
 // A client_id is resolved before its client is authenticated — that is
 // how automatic registration finds the keys to authenticate it with —
@@ -1498,7 +1498,8 @@ func narrowedAuthorizationDetailsTypes(allowed, resolved []string, permitted *pe
 // registeredClientConfigFromMetadata parses raw (an openid_relying_party
 // Resolved Metadata object) and builds the storage.RegisteredClientConfig
 // it describes, returning with it the client's actual, resolved jwks
-// bytes (needed by AutomaticClientKeySource, not stored on
+// bytes (needed by AutomaticClientKeySource and
+// AutomaticClientEncryptionKeySource, not stored on
 // storage.RegisteredClient itself) and the algorithms it chose for the
 // client (for AutomaticRegistrationConfig.OnRegistered), each within the
 // EntityRequirements id is held to. jwks_uri, when declared instead of
@@ -1660,8 +1661,8 @@ func (o encryptionOffer) pair(algValue, encValue *string) (fapi.KeyManagementAlg
 
 // registration is what registeredClientConfigFromMetadata builds from a
 // Relying Party's metadata: its client's config, the JWK Set it
-// authenticates with, and the algorithms it was registered with, for
-// AutomaticRegistrationConfig.OnRegistered.
+// authenticates with and is encrypted to, and the algorithms it was
+// registered with, for AutomaticRegistrationConfig.OnRegistered.
 type registration struct {
 	cfg        storage.RegisteredClientConfig
 	jwks       json.RawMessage

@@ -58,6 +58,25 @@ func fedJWKS(t *testing.T, kid string, key *ecdsa.PrivateKey) json.RawMessage {
 	return set
 }
 
+// withJWKs is the JWK Set set with jwks appended to its keys.
+func withJWKs(t *testing.T, set json.RawMessage, jwks []json.RawMessage) json.RawMessage {
+	t.Helper()
+	if len(jwks) == 0 {
+		return set
+	}
+	var parsed struct {
+		Keys []json.RawMessage `json:"keys"`
+	}
+	if err := json.Unmarshal(set, &parsed); err != nil {
+		t.Fatalf("unmarshal jwk set: %v", err)
+	}
+	out, err := json.Marshal(map[string][]json.RawMessage{"keys": append(parsed.Keys, jwks...)})
+	if err != nil {
+		t.Fatalf("marshal jwk set: %v", err)
+	}
+	return out
+}
+
 // setupAutomaticRegistrationFixture builds a real TA -> RP federation
 // over HTTPS test servers, with RP's own openid_relying_party metadata
 // declaring redirectURI/private_key_jwt/rpOIDCKey — the same shape
@@ -71,6 +90,14 @@ func fedJWKS(t *testing.T, kid string, key *ecdsa.PrivateKey) json.RawMessage {
 // can register it for, and names poll delivery for CIBA, so the
 // operator's switches alone decide which it gets.
 func setupAutomaticRegistrationFixture(t *testing.T, redirectURI string, extra ...map[string]any) *automaticRegistrationFixture {
+	t.Helper()
+	return setupAutomaticRegistrationFixtureWithKeys(t, redirectURI, nil, extra...)
+}
+
+// setupAutomaticRegistrationFixtureWithKeys is setupAutomaticRegistrationFixture
+// with jwks, more JWKs (keys to encrypt to, say), published in the RP's
+// jwks after its signing key.
+func setupAutomaticRegistrationFixtureWithKeys(t *testing.T, redirectURI string, jwks []json.RawMessage, extra ...map[string]any) *automaticRegistrationFixture {
 	t.Helper()
 	now := time.Now()
 
@@ -120,7 +147,7 @@ func setupAutomaticRegistrationFixture(t *testing.T, redirectURI string, extra .
 		"request_object_signing_alg":                     "ES256",
 		"backchannel_token_delivery_mode":                "poll",
 		"backchannel_authentication_request_signing_alg": "ES256",
-		"jwks":        json.RawMessage(fedJWKS(t, "rp-oidc", rpOIDCKey)),
+		"jwks":        json.RawMessage(withJWKs(t, fedJWKS(t, "rp-oidc", rpOIDCKey), jwks)),
 		"client_name": testFederatedClientName,
 		"logo_uri":    testFederatedClientLogo,
 	}

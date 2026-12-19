@@ -291,12 +291,16 @@ did work, and is now refused too. A server issuing no ID tokens
 
 **What to change:** nothing, to refuse these Relying Parties at
 registration. To serve one encrypted responses, add its algorithms to
-the sets, and give `Dependencies.ClientEncryptionKeys` a key source
-that resolves its encryption keys by its Entity Identifier: FAPIgo
-doesn't provide one for federated Relying Parties yet, so without it
-the Relying Party registers and then gets `server_error` at the token
-endpoint. An embedder building the repository itself passes the
-server's sets:
+the sets (which need `Dependencies.ClientEncryptionKeys`). `New` now
+wraps that source in `federation.AutomaticClientEncryptionKeySource`,
+which encrypts to a key in the Relying Party's own `jwks` or
+`jwks_uri`, so the Relying Party has to publish one for its algorithm
+(see the [federation guide](docs/guides/openid-federation.md)). Your
+source keeps answering for statically registered clients, and is no
+longer asked about an automatically registered one: a source that
+resolved federated Relying Parties' keys by Entity Identifier itself
+stops being used for them. An embedder building the repository itself
+passes the server's sets, and wraps its key source:
 
 ```go
 federation.AutomaticRegistrationConfig{
@@ -306,6 +310,8 @@ federation.AutomaticRegistrationConfig{
 	UserInfoEncryptionKeyManagementAlgorithms:     srvCfg.Algorithms.UserInfoEncryptionKeyManagement,
 	UserInfoEncryptionContentEncryptionAlgorithms: srvCfg.Algorithms.UserInfoEncryptionContentEncryption,
 }
+// ...
+encryptionKeys, err := federation.NewAutomaticClientEncryptionKeySource(staticEncryptionKeys, repo)
 ```
 
 ### CheckClientRegistration, PAR and CIBA check a client's encryption algorithms (server)

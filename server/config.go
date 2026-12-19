@@ -844,12 +844,14 @@ type Config struct {
 // federation.AutomaticClientRepository/AutomaticClientKeySource — see
 // their own doc comments for exactly which registration shapes are (and
 // are not) supported. New wraps Dependencies.Clients and
-// Dependencies.ClientKeys with these when TrustAnchors is non-empty;
-// every other server internal (PAR, the token endpoint, CIBA) keeps
-// calling those same Dependencies fields exactly as before, unaware of
-// the wrapping — statically registered clients (the original
-// Dependencies.Clients/ClientKeys) always take priority over a
-// federation-resolved one.
+// Dependencies.ClientKeys with these when TrustAnchors is non-empty, and
+// Dependencies.ClientEncryptionKeys, when set, with
+// federation.AutomaticClientEncryptionKeySource; every other server
+// internal (PAR, the token endpoint, CIBA) keeps calling those same
+// Dependencies fields exactly as before, unaware of the wrapping —
+// statically registered clients (the original
+// Dependencies.Clients/ClientKeys/ClientEncryptionKeys) always take
+// priority over a federation-resolved one.
 type AutomaticRegistrationConfig struct {
 	// TrustAnchors is every Trust Anchor this server is willing to
 	// accept an automatically-registered Relying Party's Trust Chain

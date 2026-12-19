@@ -9815,5 +9815,53 @@
     ],
     "run": "^(TestAttestationChallengeRetriedOnlyWithAttestation|TestPublicClientChallenges)$",
     "why": "a DPoP-proofed request is retried for an attestation challenge only by a client authenticating with a Client Attestation"
+  },
+  {
+    "id": "fed-resolve-response-empty-trust-chain",
+    "file": "federation/resolve_endpoint.go",
+    "old": "if len(trustChain) == 0 {",
+    "new": "if false {",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^TestResolveViaEndpointRefusesADegenerateTrustChain$",
+    "why": "a Resolve Response whose trust_chain is empty or null is refused"
+  },
+  {
+    "id": "fed-resolve-response-trust-chain-last-entry-parsed",
+    "file": "federation/resolve_endpoint.go",
+    "old": "last, err := intfed.Parse(trustChain[len(trustChain)-1])\n\tif err != nil {",
+    "new": "last, err := intfed.Parse(trustChain[len(trustChain)-1])\n\tif err != nil && false {",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^TestResolveViaEndpointRefusesADegenerateTrustChain$",
+    "why": "a Resolve Response whose trust_chain doesn't end with an Entity Statement is refused"
+  },
+  {
+    "id": "fed-resolve-response-trust-chain-ends-at-requested-anchor",
+    "file": "federation/resolve_endpoint.go",
+    "old": "if last.ClaimedIssuer() != requested {",
+    "new": "if false {",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^TestResolveViaEndpointRefusesATrustChainEndingElsewhere$",
+    "why": "a Resolve Response whose trust_chain ends at a Trust Anchor other than the requested one, even another configured one, is refused"
+  },
+  {
+    "id": "fed-resolve-response-reports-trust-anchor",
+    "file": "federation/resolve_endpoint.go",
+    "old": "return last.ClaimedIssuer(), nil",
+    "new": "return last.ClaimedSubject(), nil",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^TestResolveViaEndpointReportsTheTrustAnchor$",
+    "why": "ResolveResponseClaims.TrustAnchor is the issuer of the trust_chain's last entry, also when the chain leaves the Trust Anchor's Entity Configuration out"
   }
 ]

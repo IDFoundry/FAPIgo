@@ -272,9 +272,11 @@ The client is also interop-tested daily against Keycloak 26.8.2 (Java).
 > authorization-code flow, CIBA, and the client_credentials grant (RFC
 > 9396 §6), including a per-type narrowing hook so a resource owner can
 > grant less than what a client requested on the first two. The OIDF
-> FAPI 2.0 plans have an `authorization_request_type=rar` variant, but
-> this repo's conformance runs don't select it yet, so this is validated
-> by this repo's own unit, integration and end-to-end tests instead — see
+> FAPI 2.0 plans have an `authorization_request_type=rar` variant, which
+> the local AS `rar` run selects for the authorization-code flow,
+> pushing a `transaction_approval` detail; RAR under CIBA and the
+> client_credentials grant, narrowing and refusal are validated by this
+> repo's own unit, integration and end-to-end tests instead — see
 > [conformance/](conformance/README.md#rar). The opaque access-token
 > alternative is covered by unit/integration tests and
 > `cmd/conformance-as`'s own smoke test under both formats, not by a
@@ -298,9 +300,12 @@ The client is also interop-tested daily against Keycloak 26.8.2 (Java).
 > ID token is ever issued, and `Metadata` omits every OIDC-only field
 > (`subject_types_supported`, `id_token_signing_alg_values_supported`)
 > — covered by unit tests and a real-HTTP `fapitest` round trip. The
-> OIDF FAPI 2.0 plans have an `openid=plain_oauth` variant, but this
-> repo's runs select it only for the client_credentials legs, not for an
-> `OAuthOnly` authorization-code flow.
+> OIDF FAPI 2.0 plans have an `openid=plain_oauth` variant, which this
+> repo's runs select for the client_credentials legs and for the local
+> AS `plain-oauth` run's authorization-code flow (scope `accounts
+> offline_access`, against the `/accounts` resource). That run's server
+> doesn't set `OAuthOnly`, so no `OAuthOnly` server is run against the
+> suite.
 >
 > The `federation` package adds OpenID Federation 1.0 (Final) support:
 > Trust Chain resolution (`Resolver`, §10, enforcing every `constraints`

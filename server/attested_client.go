@@ -4,7 +4,6 @@ import (
 	"context"
 	"time"
 
-	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/storage"
 )
 
@@ -44,7 +43,14 @@ type AttestedClientAuthenticationRequest struct {
 
 // AttestedClient is the client AuthenticateAttestedClient authenticated.
 type AttestedClient struct {
-	// Client is the registered client the Client Attestation's sub names.
+	// Client is the registered client the Client Attestation's sub
+	// names, as it was registered when the client authenticated: read
+	// it to decide the grant, and pass it to VerifyTokenRequestBinding.
+	// IssueRefreshToken and IssueAccessToken don't take the client from
+	// it: they check the grant against, and issue for, their own copy of
+	// the client as authenticated, so a Client replaced since, even with
+	// another registration of the same client, changes nothing they
+	// check or issue, and one naming another client is refused.
 	Client storage.RegisteredClient
 
 	// AttestationExpiresAt is when the verified Client Attestation
@@ -56,13 +62,16 @@ type AttestedClient struct {
 	// instanceKey is the RFC 7638 thumbprint of the Client Instance Key
 	// the attestation's PoP verified under: what IssueRefreshToken
 	// binds a refresh token to. Unexported, so only an AttestedClient
-	// this server authenticated carries one. authenticatedID is the
-	// client it was verified for: IssueRefreshToken refuses a Client
-	// changed since, so the key can't be attached to another client.
-	// verifiedExpiresAt is AttestationExpiresAt as verified, which they
-	// compare it with and judge expiry by.
+	// this server authenticated carries one. client is the registered
+	// client it was verified for, which IssueRefreshToken and
+	// IssueAccessToken check and issue from, so neither the key nor a
+	// token can be attached to another client or another registration
+	// of it: a storage.RegisteredClient is immutable, so nothing done to
+	// Client reaches this copy. verifiedExpiresAt is
+	// AttestationExpiresAt as verified, which they compare it with and
+	// judge expiry by.
 	instanceKey       string
-	authenticatedID   fapi.ClientID
+	client            storage.RegisteredClient
 	verifiedExpiresAt time.Time
 }
 
@@ -127,5 +136,5 @@ func (s *Server) AuthenticateAttestedClient(ctx context.Context, req AttestedCli
 		return AttestedClient{}, err
 	}
 	s.auditKeyed(ctx, AuditEventAuthenticateAttestedClient, client.ID(), AuditOutcomeSuccess, "", auditKeys{client: clientKey(verified)})
-	return AttestedClient{Client: client, AttestationExpiresAt: verified.ExpiresAt, instanceKey: verified.InstanceKey, authenticatedID: client.ID(), verifiedExpiresAt: verified.ExpiresAt}, nil
+	return AttestedClient{Client: client, AttestationExpiresAt: verified.ExpiresAt, instanceKey: verified.InstanceKey, client: client, verifiedExpiresAt: verified.ExpiresAt}, nil
 }

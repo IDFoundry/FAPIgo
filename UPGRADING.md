@@ -507,6 +507,64 @@ federation.AutomaticRegistrationConfig{
 	// ...
 	ClientAssertionAlgorithms: srvCfg.Algorithms.ClientAssertion,
 }
+
+### `IssueAccessToken` and `IssueRefreshToken` check and issue for the client as it authenticated (server)
+
+**Affects:** an embedder serving its own grant
+(`Config.AdditionalGrantTypes`) that, after `AuthenticateAttestedClient`
+returned a `server.AttestedClient`, replaces its `Client` with another
+`storage.RegisteredClient` of the same client ID, such as one looked up
+again from the client store or built with `storage.NewRegisteredClient`,
+before passing it to `IssueAccessToken` or `IssueRefreshToken`. An
+embedder that passes the `AttestedClient` as returned is unaffected.
+
+**Why:** both documented that an `AttestedClient` whose `Client` was
+changed is refused, but they compared only its client ID with the one
+authenticated, then checked the grant against, and issued for, whatever
+registration `Client` held. A replacement with wider `AllowedScopes`,
+`AllowedResources` or `AuthorizationDetailsTypes`, another sender
+constraint or another subject type had grants checked against a
+registration the server never authenticated. Each now keeps its own
+copy of the client as authenticated, and `Client` is there to read.
+
+**What fails:** nothing at startup. With such a replacement:
+
+- a scope, resource or authorization details type only the replacement
+  allows is refused, with `invalid_scope`, `invalid_target` or
+  `invalid_authorization_details`;
+- a `Binding` of the replacement's sender constraint, where the
+  authenticated registration has the other one, is refused with
+  `server_error`;
+- what is issued follows the authenticated registration: the `sub` is
+  derived for its subject type and sector, and the default audience for
+  its `AllowedResources`. A scope or resource the replacement didn't
+  allow, but the authenticated registration does, is now issued.
+
+A `Client` naming another client is refused with `server_error`, as
+before. The failure audit event now names the client that
+authenticated rather than the one `Client` names, and no client for an
+`AttestedClient` that `AuthenticateAttestedClient` didn't return.
+
+**What to change:** pass the `AttestedClient` exactly as
+`AuthenticateAttestedClient` returned it for the request. To grant less
+than the client's registration allows, narrow the request's `Scope`,
+`AuthorizationDetails` and `Resources`, not its `Client`. A change to
+the client's registration in your store applies from the client's next
+authentication.
+
+```go
+attested, err := srv.AuthenticateAttestedClient(ctx, req.AttestedClientAuthentication())
+if err != nil {
+	return err
+}
+binding, err := srv.VerifyTokenRequestBinding(ctx, attested.Client, req)
+if err != nil {
+	return err
+}
+result, err := srv.IssueAccessToken(ctx, server.IssueAccessTokenRequest{
+	GrantType: grantType, Client: attested, Binding: binding,
+	Subject: subject, Scope: granted, // narrowed here, not in attested.Client
+})
 ```
 
 ## v0.93.0

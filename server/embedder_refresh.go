@@ -21,13 +21,16 @@ type IssueRefreshTokenRequest struct {
 	GrantType string
 
 	// Client is the client the token request authenticated as, exactly
-	// as AuthenticateAttestedClient returned it for this request: one
-	// whose Client was changed is refused, and so is one whose
-	// attestation expired more than Limits.MaxClockSkew ago, kept from an
-	// earlier request. The refresh token is bound to its
-	// Client Instance Key (draft-ietf-oauth-attestation-based-client-auth-12
-	// §10.3): RefreshAccessToken redeems it only with an attestation for
-	// that same key.
+	// as AuthenticateAttestedClient returned it for this request. The
+	// grant is checked against, and the refresh token issued for, the
+	// client as it authenticated, whatever AttestedClient.Client holds
+	// since: one whose Client names another client is refused, and so
+	// is one whose attestation expired more than Limits.MaxClockSkew
+	// ago, kept from an earlier request. The refresh token is bound to
+	// its Client Instance Key
+	// (draft-ietf-oauth-attestation-based-client-auth-12 §10.3):
+	// RefreshAccessToken redeems it only with an attestation for that
+	// same key.
 	Client AttestedClient
 
 	// Binding is the token request's sender-constraining credential,
@@ -91,7 +94,7 @@ type IssueRefreshTokenRequest struct {
 // token as refresh_token. Errors are *Error, as at this server's token
 // endpoint. Every call records an AuditEventIssueRefreshToken.
 func (s *Server) IssueRefreshToken(ctx context.Context, req IssueRefreshTokenRequest) (fapi.Secret, error) {
-	client := req.Client.Client
+	client := req.Client.client
 	grant, err := s.embedderGrant(ctx, embedderGrantRequest(req))
 	if err != nil {
 		s.audit(ctx, AuditEventIssueRefreshToken, client.ID(), AuditOutcomeFailure, string(err.Code()))
@@ -126,13 +129,15 @@ type embedderGrantRequest struct {
 
 // embedderGrant validates req and returns the grant tokens for it carry:
 // a refresh token's stored grant, and the claims of every access token
-// issued for it, the first one included.
+// issued for it, the first one included. It checks and builds the grant
+// from the client as AuthenticateAttestedClient authenticated it, never
+// from req.Client.Client, which the embedder can replace.
 func (s *Server) embedderGrant(ctx context.Context, req embedderGrantRequest) (grantRecord, *Error) {
-	client := req.Client.Client
+	client := req.Client.client
 	switch {
 	case !slices.Contains(s.cfg.AdditionalGrantTypes, req.GrantType):
 		return grantRecord{}, newError(ErrorServerError, 500, "GrantType is not one of Config.AdditionalGrantTypes", nil)
-	case req.Client.instanceKey == "" || req.Client.authenticatedID != client.ID() || !req.Client.AttestationExpiresAt.Equal(req.Client.verifiedExpiresAt):
+	case req.Client.instanceKey == "" || req.Client.Client.ID() != client.ID() || !req.Client.AttestationExpiresAt.Equal(req.Client.verifiedExpiresAt):
 		return grantRecord{}, newError(ErrorServerError, 500, "Client must be as AuthenticateAttestedClient returned it", nil)
 	case s.deps.Clock.Now().After(req.Client.verifiedExpiresAt.Add(s.cfg.Limits.MaxClockSkew)):
 		// AuthenticateAttestedClient accepted the attestation up to
@@ -207,7 +212,7 @@ func (s *Server) embedderAuthorizationDetails(req embedderGrantRequest) (json.Ra
 	if _, err := s.cfg.RAR.Parse(raw); err != nil {
 		return nil, newError(ErrorInvalidAuthorizationDetails, 400, "authorization_details is invalid", err)
 	}
-	if err := checkAuthorizationDetailsTypes(req.Client.Client, req.AuthorizationDetails); err != nil {
+	if err := checkAuthorizationDetailsTypes(req.Client.client, req.AuthorizationDetails); err != nil {
 		return nil, newError(ErrorInvalidAuthorizationDetails, 400, "authorization_details is not permitted for this client", err)
 	}
 	return raw, nil

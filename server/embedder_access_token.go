@@ -18,10 +18,12 @@ type IssueAccessTokenRequest struct {
 	GrantType string
 
 	// Client is the client the token request authenticated as, exactly
-	// as AuthenticateAttestedClient returned it for this request: one
-	// whose Client was changed is refused, and so is one whose
-	// attestation expired more than Limits.MaxClockSkew ago, kept from an
-	// earlier request.
+	// as AuthenticateAttestedClient returned it for this request. The
+	// grant is checked against, and the access token issued for, the
+	// client as it authenticated, whatever AttestedClient.Client holds
+	// since: one whose Client names another client is refused, and so
+	// is one whose attestation expired more than Limits.MaxClockSkew
+	// ago, kept from an earlier request.
 	Client AttestedClient
 
 	// Binding is the token request's sender-constraining credential,
@@ -81,7 +83,7 @@ type IssueAccessTokenRequest struct {
 // Errors are *Error, as at this server's token endpoint. Every call
 // records an AuditEventIssueAccessToken.
 func (s *Server) IssueAccessToken(ctx context.Context, req IssueAccessTokenRequest) (TokenResult, error) {
-	client := req.Client.Client
+	client := req.Client.client
 	grant, err := s.embedderGrant(ctx, embedderGrantRequest(req))
 	if err == nil && (req.Binding.verifiedFor != client.ID() || req.Binding.Thumbprint != req.Binding.verifiedThumbprint) {
 		err = newError(ErrorServerError, 500, "Binding must be as VerifyTokenRequestBinding returned it for Client", nil)

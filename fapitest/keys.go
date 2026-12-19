@@ -66,6 +66,14 @@ func (s *memClientKeySource) ResolveVerificationKeys(ctx context.Context, req ke
 	}}, nil
 }
 
+// Capabilities implements keys.KeySourceAssurance: the source resolves
+// keys from memory and fetches nothing, which LiveFetchHardened covers,
+// so a server the harness builds under AssuranceProduction (see
+// Config.Server) accepts it.
+func (s *memClientKeySource) Capabilities() keys.KeySourceCapabilities {
+	return keys.KeySourceCapabilities{LiveFetchHardened: true}
+}
+
 func signingPurposeFor(p keys.VerificationPurpose) (keys.SigningPurpose, error) {
 	switch p {
 	case keys.ClientAssertionVerification:
@@ -100,4 +108,10 @@ func (s *memClientEncryptionKeySource) ResolveEncryptionKeys(ctx context.Context
 	return keys.ClientEncryptionKeySet{Keys: []keys.ClientEncryptionKey{
 		{KeyID: info.KeyID, Algorithm: req.Algorithm, PublicKey: info.PublicKey},
 	}}, nil
+}
+
+// Capabilities implements keys.KeySourceAssurance, as
+// memClientKeySource.Capabilities does: nothing is fetched.
+func (s *memClientEncryptionKeySource) Capabilities() keys.KeySourceCapabilities {
+	return keys.KeySourceCapabilities{LiveFetchHardened: true}
 }

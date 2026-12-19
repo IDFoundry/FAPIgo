@@ -51,9 +51,12 @@ type authServer struct {
 	t        *testing.T
 	srv      *server.Server
 	resource *resource.Verifier
-	clock    *manualClock
 	approve  AutoApprove
 	ts       *httptest.Server
+
+	// clock stamps auth_time: the harness's manual clock, or the
+	// server's own Dependencies.Clock once New has applied Config.Server.
+	clock server.Clock
 }
 
 // newAuthServer starts the HTTP listener before srv exists — its
@@ -74,7 +77,11 @@ type authServer struct {
 // certificate-based client authentication (Config.ClientAuthMethod's two
 // RFC 8705 §2 values, checked at every endpoint that authenticates a
 // client, including PAR).
-func newAuthServer(t *testing.T, clock *manualClock, approve AutoApprove, tlsClientCert bool) *authServer {
+//
+// private, when non-nil (Config.PrivateNetwork), serves TLS on its
+// address with its certificate instead, still requesting a client
+// certificate under tlsClientCert.
+func newAuthServer(t *testing.T, clock server.Clock, approve AutoApprove, tlsClientCert bool, private *privateNetwork) *authServer {
 	t.Helper()
 	a := &authServer{t: t, clock: clock, approve: approve}
 	mux := http.NewServeMux()
@@ -85,11 +92,14 @@ func newAuthServer(t *testing.T, clock *manualClock, approve AutoApprove, tlsCli
 	mux.HandleFunc("/.well-known/openid-configuration", a.handleMetadata)
 	mux.HandleFunc("/jwks", a.handleJWKS)
 	mux.HandleFunc("/userinfo", a.handleUserInfo)
-	if tlsClientCert {
+	switch {
+	case private != nil:
+		a.ts = private.newServer(t, mux, tlsClientCert)
+	case tlsClientCert:
 		a.ts = httptest.NewUnstartedServer(mux)
 		a.ts.TLS = &tls.Config{ClientAuth: tls.RequestClientCert}
 		a.ts.StartTLS()
-	} else {
+	default:
 		a.ts = httptest.NewServer(mux)
 	}
 	t.Cleanup(a.ts.Close)
@@ -294,7 +304,9 @@ func (a *authServer) handleToken(w http.ResponseWriter, r *http.Request) {
 // response is always plain, unsigned JSON: signed and encrypted
 // UserInfo responses are already covered at the unit level in
 // client/userinfo_test.go, and this handler's job is the transport, not
-// re-proving that.
+// re-proving that. A DPoP nonce the verifier issues (given a nonce
+// store of its own: Config.ResourceVerifier) goes out in a DPoP-Nonce
+// header, with its use_dpop_nonce challenge and on success alike.
 func (a *authServer) handleUserInfo(w http.ResponseWriter, r *http.Request) {
 	req := resource.VerifyRequestFromHTTP(r)
 	target, err := url.Parse(a.ts.URL + r.URL.EscapedPath())
@@ -307,6 +319,7 @@ func (a *authServer) handleUserInfo(w http.ResponseWriter, r *http.Request) {
 		a.writeResourceError(w, err)
 		return
 	}
+	authz.SetDPoPNonce(w.Header())
 	w.Header().Set(contentTypeHeader, contentTypeJSON)
 	w.WriteHeader(http.StatusOK)
 	if err := json.NewEncoder(w).Encode(map[string]any{"sub": authz.InternalSubject}); err != nil {
@@ -321,6 +334,7 @@ func (a *authServer) writeResourceError(w http.ResponseWriter, err error) {
 		return
 	}
 	w.Header().Set("WWW-Authenticate", fmt.Sprintf(`DPoP error=%q`, rerr.Code()))
+	setDPoPNonce(w, rerr.Nonce())
 	a.writeOAuthError(w, rerr.HTTPStatus(), string(rerr.Code()), rerr.PublicDescription())
 }
 

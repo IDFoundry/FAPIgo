@@ -17,6 +17,7 @@ import (
 	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/client"
 	"go.idfoundry.dev/fapigo/extension"
+	"go.idfoundry.dev/fapigo/fapihttp"
 	"go.idfoundry.dev/fapigo/internal/dpop"
 	"go.idfoundry.dev/fapigo/internal/mtls"
 	"go.idfoundry.dev/fapigo/keys"
@@ -32,7 +33,8 @@ import (
 const (
 	// Issuer is the harness server's issuer identifier, the "iss" of
 	// everything it signs. Its endpoints are served at the
-	// httptest.Server's own loopback address instead.
+	// httptest.Server's own address instead (Harness.ServerURL): on
+	// loopback, or at a private address under Config.PrivateNetwork.
 	Issuer = "https://as.fapitest.internal"
 
 	// ClientID is the one client the harness registers and its client
@@ -50,7 +52,8 @@ const (
 	// calls through Harness.Resource, and through a verifier from
 	// Harness.NewResourceVerifier given no ResourceURLs: those verifiers'
 	// resource.Config.ResourceURLs are it and the harness server's own
-	// loopback address, where its UserInfo endpoint is served.
+	// address (Harness.ServerURL), where its UserInfo endpoint is
+	// served.
 	ResourceServer = "https://rs.fapitest.internal"
 )
 
@@ -180,10 +183,11 @@ type Config struct {
 	// RedirectURI, if set, replaces the package-level RedirectURI as the
 	// harness's client's registered and requested redirect URI — e.g. a
 	// loopback http one ("http://127.0.0.1:8080/callback"), which the
-	// harness's server (always AssuranceDevelopment) accepts per RFC 8252
-	// §7.3: matched exactly for a web client, on any port for a native
-	// one (ApplicationType), which must also use the IP literal rather
-	// than "localhost". The harness never dereferences it over the network; it only
+	// harness's server accepts per RFC 8252 §7.3 (under
+	// AssuranceProduction, which Config.Server can set, from a native
+	// client only): matched exactly for a web client, on any port for a
+	// native one (ApplicationType), which must also use the IP literal
+	// rather than "localhost". The harness never dereferences it over the network; it only
 	// reads the query string back off the authorization endpoint's
 	// redirect, so it needn't be listening.
 	RedirectURI string
@@ -222,8 +226,92 @@ type Config struct {
 	// (RFC 9449 §8) at its PAR and token endpoints, from an in-memory
 	// server.Dependencies.Nonces with a one-minute
 	// Limits.DPoPNonceLifetime. The harness's resource verifiers don't
-	// require them.
+	// require them unless given a nonce store of their own
+	// (serverresource.Options.Nonces, through ResourceVerifier for
+	// Harness.Resource).
 	DPoPNonces bool
+
+	// Server, if set, is called with the server.Config and
+	// server.Dependencies the harness built, just before server.New, and
+	// may change any of them: to run the server under
+	// server.AssuranceProduction with an embedding's own stores, keys,
+	// audit sink and clock, say. What it leaves is what the harness
+	// keeps: Harness.Resource and NewResourceVerifier are built from it,
+	// the harness's client takes its Issuer and Endpoints and verifies
+	// against its Keys (keys.LocalIssuerKeys over them), and the
+	// harness's authorization endpoint stamps auth_time from its Clock.
+	//
+	// The harness's defaults suit server.AssuranceDevelopment only.
+	// Under AssuranceProduction, server.New refuses, listing them all at
+	// once: the unset Deployment; Limits.MaxClockSkew of 5 seconds
+	// (production takes 10 to 60); stores that declare no
+	// storage.StoreAssurance (memstore's, the ClientRepository holding
+	// the harness's one client, and without DPoPNonces a nil Nonces);
+	// keys/ephemeral keys, which declare no keys.KeyCustodyAssurance, as
+	// Keys and as the JWTAccessTokens' Keys, which are the same; no
+	// Audit; the manual Clock; and NoClientCertificateChainTrust{}. Wrap
+	// or replace them, and set PrivateNetwork too: New fails the test
+	// when a hook puts any role under production without it. The
+	// ClientKeys source, which resolves the harness's client keys from
+	// memory and fetches nothing, declares
+	// keys.KeySourceCapabilities.LiveFetchHardened, so production
+	// accepts it; a Client hook that replaces the client's Keys, rather
+	// than wrapping them, needs this hook to replace ClientKeys to match.
+	//
+	// Replacing Clock with server.SystemClock{}, as production requires,
+	// leaves Harness.Clock driving nothing the server checks: Advance
+	// then moves neither the server's time nor Harness.Resource's.
+	Server func(cfg *server.Config, deps *server.Dependencies)
+
+	// Client, if set, is called with the client.Config and
+	// client.Dependencies the harness built for Harness.Client, just
+	// before client.New, and may change any of them, as Server does for
+	// the server. Under client.AssuranceProduction, client.New refuses
+	// the harness's defaults for AuthorizationResponseIssPolicy (it
+	// takes RequireAuthorizationResponseIss), Limits.MaxClockSkew (10 to
+	// 60 seconds), Sessions (memstore's, which declares no
+	// storage.StoreAssurance), Keys (and Decryption under
+	// EncryptIDTokens: keys/ephemeral's, which declare no
+	// keys.KeyCustodyAssurance) and Clock (the manual one; take
+	// client.SystemClock{}, which leaves Harness.Clock driving nothing
+	// the client checks). Its HTTP client and IssuerKeys already pass
+	// under PrivateNetwork. What it leaves is what the harness keeps:
+	// NewResourceRequestDPoPProof signs with its Keys at its Clock's
+	// time.
+	Client func(cfg *client.Config, deps *client.Dependencies)
+
+	// ResourceVerifier, if set, is called with the serverresource.Options
+	// Harness.Resource is built with, its ResourceURLs already set, just
+	// before serverresource.NewVerifier. Under
+	// server.AssuranceProduction with a server nonce store (DPoPNonces),
+	// NewVerifier requires Options.Nonces: a nonce store of the
+	// verifier's own, or resource.NoDPoPNonces{} to decline. The harness's
+	// UserInfo endpoint, which Harness.Resource guards, relays the
+	// nonces it issues in DPoP-Nonce headers. NewResourceVerifier doesn't
+	// call it.
+	ResourceVerifier func(opts *serverresource.Options)
+
+	// PrivateNetwork, if set, serves the harness over TLS at one of this
+	// machine's private, non-loopback IPv4 interface addresses (RFC 1918),
+	// instead of plain HTTP on loopback, with a throwaway self-signed
+	// certificate for that address. The harness's client then sends its
+	// requests through fapihttp.NewClient's hardened transport
+	// (client.Dependencies.HTTP), with that certificate in
+	// TransportConfig.RootCAs and the address in
+	// TransportConfig.AllowedPrivateHosts. That is what a client or
+	// fetcher under AssuranceProduction needs: its transport never dials
+	// a loopback address, and refuses a private one not listed. A
+	// fapihttp.Client fetcher built over that transport (fapihttp.New)
+	// checks the address before dialing too, so it needs the address in
+	// its own fapihttp.Config.AllowedPrivateHosts as well: both layers
+	// must list it. ServerURL and RootCAs give a test what it needs to
+	// build one.
+	//
+	// New skips the test (t.Skip) when the machine has no such
+	// address. While the test runs, the harness is reachable from that
+	// network, like any listener on the address: it serves only
+	// throwaway keys and test identities.
+	PrivateNetwork bool
 }
 
 // Harness wires a real client.Client, server.Server and resource.Verifier
@@ -330,6 +418,9 @@ func New(t *testing.T, cfg Config) *Harness {
 	if tlsClientCert {
 		mtlsTLSCert, mtlsCert = newMTLSClientCertificate(t)
 	}
+	// private is nil unless Config.PrivateNetwork, which skips the test
+	// here when the machine has no address to serve it on.
+	private := newPrivateNetwork(t, cfg)
 
 	registeredClient, err := storage.NewRegisteredClient(registeredClientConfig(cfg, clientAlg, contentEncryption, mtlsCert))
 	if err != nil {
@@ -345,7 +436,7 @@ func New(t *testing.T, cfg Config) *Harness {
 	// handlers only dereference the *server.Server at request time, so
 	// attaching it afterward — before any test code makes a request — is
 	// safe; see newAuthServer.
-	as := newAuthServer(t, clock, AutoApprove{Subject: Subject, ACR: "urn:mace:incommon:iap:silver", AMR: []string{"pwd"}, IDTokenClaims: cfg.IDTokenClaims, GrantID: cfg.GrantID}, tlsClientCert)
+	as := newAuthServer(t, clock, AutoApprove{Subject: Subject, ACR: "urn:mace:incommon:iap:silver", AMR: []string{"pwd"}, IDTokenClaims: cfg.IDTokenClaims, GrantID: cfg.GrantID}, tlsClientCert, private)
 
 	srvCfg := server.Config{
 		Subjects:  server.PublicSubjects(),
@@ -405,11 +496,8 @@ func New(t *testing.T, cfg Config) *Harness {
 		srvDeps.ClientEncryptionKeys = &memClientEncryptionKeySource{clientID: ClientID, decrypter: clientDecryption}
 	}
 	srvCfg.ExtensionAlgorithms = extensions
-	srv, err := server.New(srvCfg, srvDeps)
-	if err != nil {
-		t.Fatalf("fapitest: server.New: %v", err)
-	}
-	as.srv = srv
+	as.srv = newServer(t, cfg, &srvCfg, &srvDeps)
+	as.clock = srvDeps.Clock
 
 	// Under tlsClientCert, as.ts.Client() (not a bare &http.Client{}) is
 	// the starting point — it already trusts the httptest.Server's own
@@ -417,15 +505,16 @@ func New(t *testing.T, cfg Config) *Harness {
 	// present mtlsTLSCert keeps exactly one InsecureSkipVerify site in
 	// the whole codebase (httptest's own), rather than constructing a
 	// second one here, mirroring cmd/conformance-client/mtls.go's own
-	// mtlsSuiteHTTPClient.
-	httpClient := harnessHTTPClient(as, tlsClientCert, mtlsTLSCert)
+	// mtlsSuiteHTTPClient. Under PrivateNetwork it is
+	// fapihttp.NewClient's instead.
+	httpClient := harnessHTTPClient(t, as, tlsClientCert, mtlsTLSCert, private)
 
 	userInfoURL, err := fapi.ParseEndpointURL(as.ts.URL+"/userinfo", fapi.AllowLoopbackHTTP())
 	if err != nil {
 		t.Fatalf("fapitest: ParseEndpointURL(userinfo): %v", err)
 	}
 	clientCfg := client.Config{
-		Issuer:      issuer,
+		Issuer:      srvCfg.Issuer,
 		ClientID:    ClientID,
 		RedirectURI: redirectURIOrDefault(cfg),
 		Endpoints: client.Endpoints{
@@ -461,8 +550,8 @@ func New(t *testing.T, cfg Config) *Harness {
 	}
 	applyClientIDTokenOptions(&clientCfg, cfg, contentEncryption)
 	// One process hosts the AS, client and RS, so both verify against
-	// the AS's own KeyManager directly.
-	issuerKeys, err := keys.NewLocalIssuerKeys(issuer, asKeys)
+	// the AS's own KeyManager directly: the one Config.Server left.
+	issuerKeys, err := keys.NewLocalIssuerKeys(srvCfg.Issuer, srvDeps.Keys)
 	if err != nil {
 		t.Fatalf("fapitest: keys.NewLocalIssuerKeys: %v", err)
 	}
@@ -486,28 +575,73 @@ func New(t *testing.T, cfg Config) *Harness {
 		}
 	}
 	clientCfg.ExtensionAlgorithms = extensions
-	c, err := client.New(clientCfg, clientDeps)
-	if err != nil {
-		t.Fatalf("fapitest: client.New: %v", err)
-	}
+	c := newClient(t, cfg, &clientCfg, &clientDeps)
 
 	resourceURLs := harnessResourceURLs(t, as.ts.URL)
-	rs, err := serverresource.NewVerifier(srvCfg, srvDeps, serverresource.Options{ResourceURLs: resourceURLs})
-	if err != nil {
-		t.Fatalf("fapitest: serverresource.NewVerifier: %v", err)
-	}
+	rs := newResourceVerifier(t, cfg, srvCfg, srvDeps, resourceURLs)
 	as.resource = rs
 
 	return &Harness{
 		t: t, Client: c, Resource: rs, Clock: clock, authServer: as, httpClient: httpClient,
-		clientKeys: clientKeys, signatureAlgorithm: sigAlg, MTLSCertificate: mtlsCert,
+		clientKeys: clientDeps.Keys, signatureAlgorithm: sigAlg, MTLSCertificate: mtlsCert,
 		clientConfig: clientCfg, clientDeps: clientDeps,
 		serverConfig: srvCfg, serverDeps: srvDeps, resourceURLs: resourceURLs,
 	}
 }
 
+// newServer applies Config.Server to srvCfg and srvDeps, leaving what
+// the hook left in them, and builds the harness's server from that.
+func newServer(t *testing.T, cfg Config, srvCfg *server.Config, srvDeps *server.Dependencies) *server.Server {
+	t.Helper()
+	if cfg.Server != nil {
+		cfg.Server(srvCfg, srvDeps)
+	}
+	if err := checkPrivateNetwork(cfg, "Server", srvCfg.Assurance == server.AssuranceProduction); err != nil {
+		t.Fatal(err)
+	}
+	srv, err := server.New(*srvCfg, *srvDeps)
+	if err != nil {
+		t.Fatalf("fapitest: server.New: %v", err)
+	}
+	return srv
+}
+
+// newClient applies Config.Client to clientCfg and clientDeps, leaving
+// what the hook left in them, and builds the harness's client from
+// that.
+func newClient(t *testing.T, cfg Config, clientCfg *client.Config, clientDeps *client.Dependencies) *client.Client {
+	t.Helper()
+	if cfg.Client != nil {
+		cfg.Client(clientCfg, clientDeps)
+	}
+	if err := checkPrivateNetwork(cfg, "Client", clientCfg.Assurance == client.AssuranceProduction); err != nil {
+		t.Fatal(err)
+	}
+	c, err := client.New(*clientCfg, *clientDeps)
+	if err != nil {
+		t.Fatalf("fapitest: client.New: %v", err)
+	}
+	return c
+}
+
+// newResourceVerifier builds Harness.Resource for the server srvCfg and
+// srvDeps describe, with resourceURLs and whatever else
+// Config.ResourceVerifier sets.
+func newResourceVerifier(t *testing.T, cfg Config, srvCfg server.Config, srvDeps server.Dependencies, resourceURLs []fapi.URL) *resource.Verifier {
+	t.Helper()
+	opts := serverresource.Options{ResourceURLs: resourceURLs}
+	if cfg.ResourceVerifier != nil {
+		cfg.ResourceVerifier(&opts)
+	}
+	rs, err := serverresource.NewVerifier(srvCfg, srvDeps, opts)
+	if err != nil {
+		t.Fatalf("fapitest: serverresource.NewVerifier: %v", err)
+	}
+	return rs
+}
+
 // harnessResourceURLs are ResourceServer and the harness server's own
-// loopback URL, as resource.Config.ResourceURLs.
+// URL, as resource.Config.ResourceURLs.
 func harnessResourceURLs(t *testing.T, serverURL string) []fapi.URL {
 	t.Helper()
 	rs, err := fapi.ParseEndpointURL(ResourceServer)
@@ -552,6 +686,29 @@ func (h *Harness) NewResourceVerifier(opts serverresource.Options) (*resource.Ve
 		opts.ResourceURLs = h.resourceURLs
 	}
 	return serverresource.NewVerifier(h.serverConfig, h.serverDeps, opts)
+}
+
+// ServerURL returns the base URL of the harness's server, under which
+// it serves its endpoints ("/par", "/authorize", "/token", "/revoke",
+// "/jwks", "/userinfo" and "/.well-known/openid-configuration"): the
+// httptest.Server's own URL, an https one at the private address under
+// Config.PrivateNetwork.
+func (h *Harness) ServerURL() string {
+	return h.authServer.ts.URL
+}
+
+// RootCAs returns a pool trusting the certificate the harness's server
+// presents over TLS (under Config.PrivateNetwork, or when a client
+// certificate plays a role: see Config.SenderConstrain), for a
+// fapihttp.TransportConfig.RootCAs of a test's own; nil when it serves
+// plain HTTP.
+func (h *Harness) RootCAs() *x509.CertPool {
+	if h.authServer.ts.TLS == nil {
+		return nil
+	}
+	roots := x509.NewCertPool()
+	roots.AddCert(h.authServer.ts.Certificate())
+	return roots
 }
 
 // validateConfig rejects a Config whose enum fields hold values the
@@ -718,8 +875,24 @@ func registeredClientConfig(cfg Config, clientAlg fapi.SignatureAlgorithm, conte
 // harnessHTTPClient builds the client-side HTTP client — presenting
 // mtlsTLSCert when tlsClientCert, see New's own comment at its call
 // site — that never follows redirects, so authorization redirects come
-// back to the harness instead.
-func harnessHTTPClient(as *authServer, tlsClientCert bool, mtlsTLSCert tls.Certificate) *http.Client {
+// back to the harness instead. Under Config.PrivateNetwork (private
+// non-nil) it is fapihttp.NewClient's, which never follows one either,
+// trusting the harness's certificate and allowed to dial its address.
+func harnessHTTPClient(t *testing.T, as *authServer, tlsClientCert bool, mtlsTLSCert tls.Certificate, private *privateNetwork) *http.Client {
+	t.Helper()
+	if private != nil {
+		tc := fapihttp.RecommendedTransportConfig()
+		tc.RootCAs = private.roots
+		tc.AllowedPrivateHosts = []string{private.host}
+		if tlsClientCert {
+			tc.Certificates = []tls.Certificate{mtlsTLSCert}
+		}
+		httpClient, err := fapihttp.NewClient(tc)
+		if err != nil {
+			t.Fatalf("fapitest: fapihttp.NewClient: %v", err)
+		}
+		return httpClient
+	}
 	var httpClient *http.Client
 	if tlsClientCert {
 		httpClient = as.ts.Client()
@@ -860,10 +1033,11 @@ func (s harnessSigner) Sign(_ io.Reader, digestOrMessage []byte, _ crypto.Signer
 
 // NewResourceRequestDPoPProof signs a DPoP proof for a simulated
 // protected-resource request, bound to accessToken and using the same
-// DPoP key the client used at token exchange. An application presents
-// its tokens with client.Client.ProtectedResource (or
-// client.PublicClient.ProtectedResource), whose ResourceClient.Do signs
-// a proof for each HTTP request it sends; this method hands a
+// DPoP key the client used at token exchange (its Dependencies.Keys, as
+// Config.Client left them), timed by the client's Dependencies.Clock. An
+// application presents its tokens with client.Client.ProtectedResource
+// (or client.PublicClient.ProtectedResource), whose ResourceClient.Do
+// signs a proof for each HTTP request it sends; this method hands a
 // fapitest-based test the proof itself instead, to pass to
 // resource.Verify directly, against a genuinely client-issued key,
 // without serving the resource over HTTP.
@@ -880,7 +1054,7 @@ func (h *Harness) NewResourceRequestDPoPProof(ctx context.Context, method string
 	proof, err := dpop.CreateProof(dpop.ProofRequest{
 		Signer: signer, Algorithm: h.signatureAlgorithm,
 		Method: method, URL: target, AccessToken: accessToken,
-		Now: h.Clock.Now(), Random: rand.Reader,
+		Now: h.clientDeps.Clock.Now(), Random: rand.Reader,
 	})
 	if err != nil {
 		return "", fmt.Errorf("fapitest: create dpop proof: %w", err)

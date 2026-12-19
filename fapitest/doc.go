@@ -2,8 +2,8 @@
 // client.Client, server.Server and resource.Verifier together over real
 // HTTP (via httptest.Server — real TLS with a real client certificate
 // too, under Config.SenderConstrain storage.SenderConstrainMTLS or
-// Config.ClientAuthMethod's two RFC 8705 §2 mTLS values) to run
-// end-to-end flows in tests.
+// Config.ClientAuthMethod's two RFC 8705 §2 mTLS values, and real TLS
+// under Config.PrivateNetwork) to run end-to-end flows in tests.
 //
 // It exists purely to catch cross-role bugs — parameter serialization,
 // duplicate handling, header issues, URI canonicalization mismatches,
@@ -13,6 +13,18 @@
 // wire encoding and HTTP semantics; doing so would defeat its own purpose.
 // This package is test-only and must not be imported by client, server,
 // resource or internal/.
+//
+// Every role runs under AssuranceDevelopment by default, on in-memory
+// stores, keys/ephemeral keys and a manual clock, none of which declare
+// what AssuranceProduction asks for. Config.Server, Config.Client and
+// Config.ResourceVerifier change each role's configuration and
+// dependencies just before it is built, so a test can run an
+// embedding's production wiring (its own stores, keys, audit sink and
+// the system clock) through complete flows. Config.PrivateNetwork then
+// serves the harness over TLS at a private interface address, since a
+// client under AssuranceProduction never dials loopback; New skips the
+// test on a machine without one. The harness never declares its own
+// in-memory stores and keys durable.
 //
 // The harness's own authorization endpoint approves every interaction
 // at once (AutoApprove). For a test of what an embedding application's

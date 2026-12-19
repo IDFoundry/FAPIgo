@@ -1,6 +1,6 @@
 # Conformance
 
-[![FAPI Conformance](https://github.com/IDFoundry/FAPIgo/actions/workflows/conformance.yml/badge.svg)](https://github.com/IDFoundry/FAPIgo/actions/workflows/conformance.yml)
+[![FAPI Conformance](https://img.shields.io/endpoint?url=https%3A%2F%2Fgitlab.com%2Fapi%2Fv4%2Fprojects%2F89928765%2Fpackages%2Fgeneric%2Fbadges%2Fmain%2Fconformance.json&label=FAPI%20conformance)](https://gitlab.com/idfoundry/fapigo/-/pipeline_schedules)
 
 ## OIDF Certification
 
@@ -47,16 +47,20 @@ The Message Signing runs used a `MaxRequestObjectLifetime` of
 override is gone (see
 [`server/oidf-config/README.md`](server/oidf-config/README.md)).
 
-Reflects the latest scheduled/manually-triggered run of
-[`scripts/run-all.sh`](scripts/run-all.sh) in CI (see
-[`../.github/workflows/conformance.yml`](../.github/workflows/conformance.yml))
-— not a per-commit guarantee, since this doesn't run on every push/PR.
-CI runs a pinned OIDF suite release, named in
+Reflects the latest scheduled or manually started run of
+[`scripts/run-all.sh`](scripts/run-all.sh) in CI: the `conformance`
+job in [`../.gitlab-ci.yml`](../.gitlab-ci.yml), which runs only in a
+pipeline with `SCHEDULE=conformance` (nightly on `main`, or started by
+hand for a branch; see
+[CONTRIBUTING.md](../CONTRIBUTING.md#ci)) — not a per-commit
+guarantee, since it doesn't run on every push or merge request. The
+job keeps `report.md` and each leg's logs as artifacts
+(`conformance-results/`). CI runs a pinned OIDF suite release, named in
 [`scripts/suite-version.env`](scripts/suite-version.env), with that
 release's images
 ([`scripts/suite-pinned.override.yml`](scripts/suite-pinned.override.yml));
-the workflow's `newer-suite` job fails when a newer release is out,
-and moving the pin is described in
+the `conformance-newer-suite` job in the same pipeline fails when a
+newer release is out, and moving the pin is described in
 [`server/scripts/README.md`](server/scripts/README.md#manual-test-run-end-to-end)'s
 step 1.
 

@@ -24,16 +24,17 @@ Foundation conformance suite and collect results.
   for an AS regression, every time it happens: a stale implicit-submit
   callback from an already-abandoned module landing on the current
   alias owner, and a stale HTTP response (a /token grant error)
-  delivered as the answer to an unrelated request on a GitHub Actions
-  runner — see its own doc comment for the full forensic detail on why
-  each is entirely a suite-internal race, never traced to cmd/conformance-as.
+  delivered as the answer to an unrelated request, first seen on the
+  GitHub Actions runners CI used before it moved to GitLab — see its
+  own doc comment for the full forensic detail on why each is entirely
+  a suite-internal race, never traced to cmd/conformance-as.
 
 Everything runs via `../docker-compose.yml`, entirely locally — no
 tunnel (ngrok etc.) required. That's also the shape the repo's own
-daily GitHub Actions run
-([`../../../.github/workflows/conformance.yml`](../../../.github/workflows/conformance.yml))
-uses: it brings up the suite and `conformance-as` as containers on one
-Docker network, with no external dependency or secret in the loop.
+nightly CI run (the `conformance` job in
+[`../../../.gitlab-ci.yml`](../../../.gitlab-ci.yml)) uses: it brings
+up the suite and `conformance-as` as containers on one Docker network,
+with no external dependency or secret in the loop.
 
 **After every code change**, rebuild with `--no-cache` before trusting a
 retest — `docker compose up -d --build --force-recreate <service>` has
@@ -69,8 +70,8 @@ docker compose up -d --force-recreate <service>
    that repo all expect you to build `./target/fapi-test-suite.jar`
    yourself first. Without the override it runs the `:latest` images,
    built from the suite's master.) `run-all.sh` warns when
-   `CONFORMANCE_SUITE_CHECKOUT` isn't at the pinned commit. The
-   workflow's `newer-suite` job fails once a newer suite release is
+   `CONFORMANCE_SUITE_CHECKOUT` isn't at the pinned commit. CI's
+   `conformance-newer-suite` job fails once a newer suite release is
    out; moving the pin means reviewing that release's changes, then
    updating `SUITE_TAG` and `SUITE_COMMIT` in `suite-version.env` and
    the image digests in `suite-pinned.override.yml` together (each
@@ -557,9 +558,12 @@ as a faster (~2x wall-clock) final sanity check once both profiles are
 already believed clean on their own — e.g. right before merging, or as
 a periodic full-suite gate.
 
-The docker-compose setup is deliberately shaped so a GitHub Actions job
-can reuse it directly, and
-[`../../../.github/workflows/conformance.yml`](../../../.github/workflows/conformance.yml)
-does: same containers, same network-attach pattern, with the client
-keys and config generated in the job (`setup-config`) and every plan
-run through `conformance/scripts/run-all.sh`.
+The docker-compose setup is deliberately shaped so a CI job can reuse
+it directly, and the `conformance` job in
+[`../../../.gitlab-ci.yml`](../../../.gitlab-ci.yml) does: same
+containers, same network-attach pattern, inside the job's own Docker
+daemon, with the client keys and config generated in the job
+(`setup-config`) and every plan run through
+`conformance/scripts/run-all.sh`. It runs in a pipeline with
+`SCHEDULE=conformance`: nightly on `main`, or started by hand for a
+branch (see [CONTRIBUTING.md](../../../CONTRIBUTING.md#ci)).

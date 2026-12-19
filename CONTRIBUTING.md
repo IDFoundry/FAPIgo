@@ -129,8 +129,8 @@ PostgreSQL as well as SQLite: see [sqlstore/README.md](sqlstore/README.md).
 
 ## Reporting a security issue
 
-Don't open a public issue or PR for a vulnerability — see
-[SECURITY.md](SECURITY.md) for private disclosure.
+Don't open a public issue or merge request for a vulnerability — report
+it in a confidential GitLab issue as [SECURITY.md](SECURITY.md) describes.
 
 ## Releasing
 

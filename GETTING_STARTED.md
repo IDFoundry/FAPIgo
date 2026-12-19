@@ -194,6 +194,13 @@ cfg.Subjects = server.SubjectConfig{
 deps.PairwiseSubjects = pairwiseSubjects
 ```
 
+`Prefix` is required whenever a client can be pairwise: under a
+pairwise `Default`, and under a public one too once
+`Dependencies.PairwiseSubjects` is set, since a client registered with
+`SubjectType: fapi.SubjectTypePairwise` then gets pairwise `sub`s.
+`PublicSubjects()` sets none, so `server.New` refuses it beside a
+deriver.
+
 A non-empty prefix is what tells a pairwise `sub` from an internal
 subject, so choose one none of your internal subjects begins with. At a
 pairwise client, a grant for a user whose internal subject begins with
@@ -455,7 +462,7 @@ keys and their own (`serverresource.NewVerifier` copies the server's).
 ## 3. Register at least one client
 
 ```go
-client, err := storage.NewRegisteredClient(storage.RegisteredClientConfig{
+registered, err := storage.NewRegisteredClient(storage.RegisteredClientConfig{
 	ID:                       "demo-client",
 	RedirectURIs:             []fapi.RegisteredRedirectURI{"https://rp.example.com/callback"},
 	ClientAssertionAlgorithm: fapi.ES256,
@@ -527,14 +534,20 @@ clientKeys, err := keys.NewStaticClientKeys(map[fapi.ClientID]keys.ClientKeyMate
 // and wired identically either way.
 accessTokens, err := server.NewJWTAccessTokens(keyManager, fapi.ES256)
 
+transactions := memstore.NewTransactionStore()
+
 deps := server.Dependencies{
-	Clients:      memstore.NewClientRepository([]storage.RegisteredClient{client}),
-	Transactions: memstore.NewTransactionStore(),
-	Grants:       memstore.NewGrantStore(),
-	Replay:       memstore.NewReplayStore(),
-	ClientKeys:   clientKeys,
-	Keys:         keyManager,
-	AccessTokens: accessTokens,
+	Clients:      memstore.NewClientRepository([]storage.RegisteredClient{registered}),
+	Transactions: transactions,
+	// Read before /authorize writes anything, so a request_uri that is
+	// unknown, expired, already used or another client's is refused
+	// without leaving a record in Replay (docs/guides/par.md).
+	PushedRequestLookup: memstore.NewPushedRequestLookup(transactions),
+	Grants:              memstore.NewGrantStore(),
+	Replay:              memstore.NewReplayStore(),
+	ClientKeys:          clientKeys,
+	Keys:                keyManager,
+	AccessTokens:        accessTokens,
 	// Lets this server revoke a token it already issued when it later
 	// detects the authorization code that produced it being reused
 	// (RFC 6749 §4.1.2), and revoke a whole grant with RevokeGrant
@@ -678,7 +691,6 @@ import (
 
 	_ "github.com/jackc/pgx/v5/stdlib"
 
-	"go.idfoundry.dev/fapigo/pairwise"
 	"go.idfoundry.dev/fapigo/server"
 	"go.idfoundry.dev/fapigo/sqlstore"
 )
@@ -693,18 +705,16 @@ if err := db.Migrate(ctx); err != nil { // or db.CheckSchema(ctx): see below
 }
 
 accessTokens, err := server.NewOpaqueAccessTokens(db.AccessTokens()) // or JWTs, which need no store
-mapping, err := pairwise.NewMapping(db.PairwiseSubjects())          // only for pairwise subjects
 
 deps := server.Dependencies{
 	Clients:                db.Clients(),
 	Transactions:           db.Transactions(),
-	Grants:                 db.BatchingGrants(), // batching: one statement where a few would do
+	PushedRequestLookup:    db.PushedRequestLookup(), // as in step 4
+	Grants:                 db.BatchingGrants(),      // batching: one statement where a few would do
 	Replay:                 db.Replay(),
 	Nonces:                 db.Nonces(),
 	Revocation:             db.BatchingRevocation(),
 	AccessTokens:           accessTokens,
-	Backchannel:            db.Backchannel(), // only for CIBA
-	PairwiseSubjects:       mapping,
 	ClientKeys:             clientKeys, // db.ClientKeys(fetcher): each client's jwks or jwks_uri in its clients row
 	Keys:                   keyManager, // keys.NewKeyManagerFromSigners, with keys.DeclareCustody
 	Audit:                  auditSink,
@@ -723,6 +733,15 @@ go func() {
 	}
 }()
 ```
+
+Here `cfg` is step 2's under `AssuranceProduction`, with its
+`Deployment` set (see below). A feature that needs a store of its own
+adds it: `Backchannel: db.Backchannel()` for
+[CIBA](docs/guides/ciba.md), and for pairwise subjects
+`PairwiseSubjects` (`pairwise.NewMapping(db.PairwiseSubjects())`, say)
+together with a `cfg.Subjects` that has a `Prefix`
+([Pairwise subjects](#pairwise-subjects)), since `server.New` refuses a
+deriver beside step 2's `PublicSubjects()`, which has none.
 
 What to decide when you deploy it:
 
@@ -1191,13 +1210,15 @@ It's no CSRF defence: the form still needs one. The demos under
 of the request's personal data (its login hint, authorization details,
 the claims asked for), and no interaction is too large for it. Set
 `Dependencies.InteractionLookup` to the lookup built on your
-`Transactions` storage, and give the cookie the server's
-`LookupInteraction`:
+`Transactions` storage, beside the `PushedRequestLookup` step 4 builds
+on it (see [PAR](docs/guides/par.md#authorization-server-the-endpoint-and-the-authorization-step)),
+and give the cookie the server's `LookupInteraction`:
 
 ```go
-transactions := memstore.NewTransactionStore() // or db.Transactions() with sqlstore
-deps.Transactions = transactions
-deps.InteractionLookup = memstore.NewInteractionLookup(transactions) // or db.InteractionLookup()
+// transactions is step 4's TransactionStore (db.Transactions() with
+// sqlstore): both lookups read the storage it writes.
+deps.PushedRequestLookup = memstore.NewPushedRequestLookup(transactions) // as in step 4, or db.PushedRequestLookup()
+deps.InteractionLookup = memstore.NewInteractionLookup(transactions)     // or db.InteractionLookup()
 // ...srv, err := server.New(cfg, deps)
 
 cookie, err := interactioncookie.New(cookieKeys, interactioncookie.Options{Lookup: srv.LookupInteraction})
@@ -2164,8 +2185,8 @@ c, err := client.NewFromDiscovery(discovered, client.Config{
 	SenderConstrain:                storage.SenderConstrainDPoP,
 	ClientAuthMethod:               storage.ClientAuthMethodPrivateKeyJWT,
 }, client.Dependencies{
-	Sessions:   sessions,   // storage.SessionStore
-	Keys:       clientKeys, // keys.KeyManager: client authentication and DPoP keys
+	Sessions:   sessions, // storage.SessionStore
+	Keys:       rpKeys,   // keys.KeyManager: client authentication and DPoP keys
 	IssuerKeys: issuerKeys,
 	HTTP:       transport,
 	Clock:      client.SystemClock{},
@@ -2203,7 +2224,10 @@ Under `AssuranceProduction`, `New` also refuses any `Dependencies.HTTP` but
 `fapihttp.NewClient`'s client (or a copy of it): one with a proxy,
 another dialer or weaker TLS settings swapped into its transport, a
 cloned or wrapped transport, or one allowing loopback addresses, is
-refused. For mutual TLS (`storage.SenderConstrainMTLS`, or
+refused. The transport also refuses to dial private addresses: if your
+authorization server is reached on a private network, see [Reaching a
+server on a private interface](docs/PRODUCTION_CHECKLIST.md#reaching-a-server-on-a-private-interface).
+For mutual TLS (`storage.SenderConstrainMTLS`, or
 certificate-based client authentication), give the client certificate
 when you build it, and likewise a private CA's roots or a certificate
 pin, rather than changing the transport afterwards:

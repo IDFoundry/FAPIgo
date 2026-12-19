@@ -52,11 +52,14 @@ func (e SubjectTypeEnforcement) IsValid() bool {
 //   - Enforcement is whether a client's registered subject type may
 //     override Default (SubjectTypesPerClient), or every client is
 //     pairwise (SubjectTypesPairwiseOnly).
-//   - Prefix applies whenever a client can be pairwise, that is, when
-//     Default is pairwise or Dependencies.PairwiseSubjects is set;
-//     otherwise it must be left zero. It is put in front of every
-//     pairwise sub, and must be built with pairwise.NewPrefix. It may be
-//     empty when the deriver is reversible, but not when it is one-way.
+//   - Prefix is required whenever a client can be pairwise, that is,
+//     when Default is pairwise or Dependencies.PairwiseSubjects is set
+//     (a client registered as pairwise then gets pairwise subs under a
+//     public Default too, so PublicSubjects, which sets none, can't be
+//     used beside a deriver); otherwise it must be left zero. It is put
+//     in front of every pairwise sub, and must be built with
+//     pairwise.NewPrefix. It may be empty when the deriver is
+//     reversible, but not when it is one-way.
 //     A non-empty Prefix is what tells a pairwise sub from an internal
 //     subject, so internal subjects must not begin with it: a user whose
 //     internal subject does can't complete an authorization at a

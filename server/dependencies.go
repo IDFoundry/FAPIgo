@@ -403,9 +403,11 @@ type Dependencies struct {
 	// pairwise.TestDeriverContract against it). Whether pairwise subs can
 	// be mapped back to their users is whether it implements
 	// pairwise.Lookup. Required when Config.Subjects' Default is pairwise,
-	// and nil otherwise means no client can have pairwise subjects. Under
-	// AssuranceProduction it must declare
-	// Durable key custody (keys.KeyCustodyAssurance), and
+	// and nil otherwise means no client can have pairwise subjects. Set
+	// under a public Default, it gives a client registered as pairwise
+	// pairwise subs, so Config.Subjects then needs a Prefix too, which
+	// PublicSubjects doesn't set. Under AssuranceProduction it must
+	// declare Durable key custody (keys.KeyCustodyAssurance), and
 	// CrossInstanceConsistent with DeploymentHorizontallyScaled, since
 	// every instance and restart must derive the same sub.
 	PairwiseSubjects pairwise.Deriver

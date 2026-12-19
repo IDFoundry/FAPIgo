@@ -68,24 +68,45 @@ func marshalHeader(h Header) ([]byte, error) {
 	return json.Marshal(raw)
 }
 
+// parseHeader decodes data, a JWS protected header, parsing its "jwk",
+// if any, as a key for its alg.
 func parseHeader(data []byte) (Header, error) {
+	h, rawJWK, err := parseHeaderDeferringJWK(data)
+	if err != nil {
+		return Header{}, err
+	}
+	if h.JWK, err = parseHeaderJWK(rawJWK, h.Algorithm); err != nil {
+		return Header{}, err
+	}
+	return h, nil
+}
+
+// parseHeaderDeferringJWK is parseHeader without parsing the "jwk": it
+// returns that member as it appeared, nil if absent, for parseHeaderJWK.
+func parseHeaderDeferringJWK(data []byte) (Header, json.RawMessage, error) {
 	raw, err := decodeRawHeader(data)
 	if err != nil {
-		return Header{}, fmt.Errorf("jose: parse header: %w", err)
+		return Header{}, nil, fmt.Errorf("jose: parse header: %w", err)
 	}
 	alg, err := fapi.ParseSignatureAlgorithm(raw.Alg)
 	if err != nil {
-		return Header{}, fmt.Errorf("jose: parse header: %w", err)
+		return Header{}, nil, fmt.Errorf("jose: parse header: %w", err)
 	}
-	h := Header{Algorithm: alg, Type: raw.Typ, KeyID: raw.Kid, X5C: raw.X5C}
-	if len(raw.Jwk) > 0 {
-		jwk, err := ParseJWK(raw.Jwk, alg)
-		if err != nil {
-			return Header{}, fmt.Errorf("jose: parse header jwk: %w", err)
-		}
-		h.JWK = &jwk
+	return Header{Algorithm: alg, Type: raw.Typ, KeyID: raw.Kid, X5C: raw.X5C}, raw.Jwk, nil
+}
+
+// parseHeaderJWK parses rawJWK, a header's "jwk" member, as a key for
+// alg, the header's alg: nil when rawJWK is empty, the header having no
+// "jwk".
+func parseHeaderJWK(rawJWK json.RawMessage, alg fapi.SignatureAlgorithm) (*JWK, error) {
+	if len(rawJWK) == 0 {
+		return nil, nil
 	}
-	return h, nil
+	jwk, err := ParseJWK(rawJWK, alg)
+	if err != nil {
+		return nil, fmt.Errorf("jose: parse header jwk: %w", err)
+	}
+	return &jwk, nil
 }
 
 // decodeRawHeader decodes data, a JWS protected header, refusing one

@@ -8462,7 +8462,7 @@
   {
     "id": "fed-requirements-declared-assertion",
     "file": "federation/automatic_registration.go",
-    "old": "if len(required) > 0 && !slices.Contains(required, alg) {",
+    "old": "if len(c.required) > 0 && !slices.Contains(c.required, alg) {",
     "new": "if false {",
     "module": "root",
     "packages": [
@@ -8474,8 +8474,8 @@
   {
     "id": "fed-requirements-listed-assertions",
     "file": "federation/automatic_registration.go",
-    "old": "return (len(c.required) == 0 || slices.Contains(c.required, alg)) && c.permitted.allows(alg.String())",
-    "new": "return c.permitted.allows(alg.String())",
+    "old": "(len(c.required) == 0 || slices.Contains(c.required, alg)) && c.permitted.allows(alg.String())",
+    "new": "c.permitted.allows(alg.String())",
     "module": "root",
     "packages": [
       "./federation"
@@ -10103,5 +10103,53 @@
     ],
     "run": "^TestNotificationTokenFloorExcludesPadding$",
     "why": "CIBA §7.1's 1024-character maximum on a client_notification_token counts its '=' padding"
+  },
+  {
+    "id": "fed-assertion-declared-offered",
+    "file": "federation/automatic_registration.go",
+    "old": "if !c.offers(alg) {",
+    "new": "if false {",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^TestRegistrationHoldsClientAssertionsToTheOPsAlgorithms$",
+    "why": "a declared token_endpoint_auth_signing_alg the OP doesn't accept client assertions signed with fails the registration, rather than registering a client whose every assertion is refused"
+  },
+  {
+    "id": "fed-assertion-listed-offered",
+    "file": "federation/automatic_registration.go",
+    "old": "return c.offers(alg) && (len(c.required) == 0",
+    "new": "return (len(c.required) == 0",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^TestRegistrationHoldsClientAssertionsToTheOPsAlgorithms$",
+    "why": "token_endpoint_auth_signing_alg_values_supported is narrowed to the algorithms the OP accepts client assertions signed with"
+  },
+  {
+    "id": "fed-assertion-empty-offer-unchecked",
+    "file": "federation/automatic_registration.go",
+    "old": "return len(c.defaults) == 0 || slices.Contains(c.defaults, alg)",
+    "new": "return slices.Contains(c.defaults, alg)",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^TestRegistrationHoldsClientAssertionsToTheOPsAlgorithms$",
+    "why": "an empty ClientAssertionAlgorithms leaves the algorithms an RP names unchecked, as documented"
+  },
+  {
+    "id": "srv-auto-reg-client-assertion-algorithms",
+    "file": "server/server.go",
+    "old": "ClientAssertionAlgorithms:              cfg.Algorithms.ClientAssertion,",
+    "new": "ClientAssertionAlgorithms:              nil,",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestAutomaticRegistrationRefusesAssertionAlgorithmNotOffered$",
+    "why": "New passes the server's client assertion algorithms to automatic registration, so an RP declaring one outside them fails to register"
   }
 ]

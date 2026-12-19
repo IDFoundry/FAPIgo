@@ -401,6 +401,8 @@ Where FAPIgo departs from a specification on purpose:
   12 requires it. Without it, the attestation's freshness is bounded by
   its `exp`, which may be no further ahead than
   `Limits.MaxClientAttestationLifetime` plus `MaxClockSkew`.
+  `Config.RequireClientAttestationIssuedAt` requires `iat`, as draft 12
+  does.
 - A `claims` request parameter member spelled in another case than its
   defined name (`ID_TOKEN`, `Essential`) is refused rather than ignored.
 - RFC 7009 revocation of a token issued to another client is answered

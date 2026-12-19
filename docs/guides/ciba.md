@@ -346,12 +346,13 @@ ID1 §7.10, which names only PS256 and ES256, predates it. (`fapi.Ed25519`,
 RFC 9864's name for the same algorithm, isn't in that set: list it to
 accept it.) A deployment
 that must match §7.10 exactly sets both allow-lists to
-`server.AlgorithmSet{fapi.PS256, fapi.ES256}`; the metadata then
+`server.FAPICIBAAlgorithmSet()`, PS256 and ES256; the metadata then
 advertises only those. §7.10 binds what the server signs too, and a
 CIBA client's ID tokens are signed with the algorithm its registration
 (`IDTokenSigningAlgorithm`) chooses from `Config.Algorithms.IDToken`,
 so such a deployment also limits that set to PS256 and ES256, or
-registers each CIBA client for one of them.
+registers each CIBA client for one of them. `ClientAssertion` and
+`IDToken` apply to the redirect flow as well.
 
 `server.FAPIRWTLSCipherSuites` and `fapihttp`'s client transport offer
 the ECDHE AES-GCM TLS 1.2 suites. FAPI-CIBA §7.9 lists the RSA ones;

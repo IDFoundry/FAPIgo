@@ -1043,6 +1043,18 @@ and are retired, so they can never come to name someone else. Keyed
 derivers (`pairwise.NewHMAC`, `pairwise.NewReversible`) store nothing to
 forget; retire the subject ID itself, never reusing it for a new user.
 
+**Withdrawing a client's offline access.** Removing `offline_access`
+from a client's `AllowedScopes` stops it refreshing every grant that
+included it, whatever scope it asks for (`invalid_grant`); removing any
+other scope refuses only the refreshes that still ask for it. The
+refresh tokens aren't revoked, so allowing `offline_access` again lets
+the client refresh them again. To end them for good, revoke their
+grants with `RevokeGrant`, `RevokeListedGrant` or `RevokeSubjectGrants`.
+`ListGrants` lists a user's grants, not a client's: without a record of
+which grants the client holds, keep `offline_access` withdrawn until
+`Limits.RefreshTokenLifetime` has passed and its refresh tokens have
+all expired.
+
 **Redirect only after the user has authenticated.** `Deny` and
 `AuthenticationFailed` send the browser back to the client with
 `access_denied` or `login_required`. RFC 9700 §4.11.2 says the

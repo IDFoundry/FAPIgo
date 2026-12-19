@@ -163,7 +163,9 @@ Client Registration's default for an omitted `grant_types` is
 `authorization_code` alone. Refresh tokens don't depend on
 `grant_types`: like any client, such a Relying Party gets one when its
 granted scope includes `offline_access`, which needs `AllowedScopes`,
-and the Relying Party's resolved `scope` if it has one, to include it. A
+and the Relying Party's resolved `scope` if it has one, to include it.
+Registered again without it, the Relying Party can't refresh the grants
+that included it until it is allowed `offline_access` again. A
 Relying Party registering for CIBA must also name its
 `backchannel_token_delivery_mode` (CIBA Core §4): `poll`, or `ping` with
 a `backchannel_client_notification_endpoint`. With `AllowsCIBA` on, one

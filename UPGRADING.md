@@ -18,6 +18,51 @@ Most production-assurance changes only affect `Config.Assurance =
 AssuranceProduction`. A development-assurance setup built on `memstore`
 and `keys/ephemeral` needs only the steps not marked *production only*.
 
+## v0.97.0
+
+### Withdrawing `offline_access` from a client stops its refreshes (server)
+
+**Affects:** a server whose operators remove `offline_access` from a
+client's `AllowedScopes` and expect the refresh tokens the client
+already holds to keep working. That includes an automatically
+registered Relying Party whose resolved `scope` no longer lists
+`offline_access` after a superior's metadata policy changes.
+
+**Why:** `offline_access` is the scope that lets a client hold a
+refresh token (OpenID Connect Core §11). Removing it stopped the client
+getting new refresh tokens, but not using the ones it had: a refresh of
+the whole grant was refused with `invalid_scope`, as for any removed
+scope, while a refresh narrowed to leave `offline_access` out (such as
+`scope=openid accounts`) succeeded and returned the same refresh token,
+until `Limits.RefreshTokenLifetime` ran out. `RefreshAccessToken` now
+refuses a refresh token whose grant included `offline_access` once the
+client's current registration doesn't allow it, whatever scope the
+request asks for. It writes nothing to the store: allowed
+`offline_access` again, the client can refresh the same tokens again,
+as it can once registered again for the grant type a refresh token came
+from. A grant without `offline_access` (one from `IssueRefreshToken`
+needn't include it) is unaffected, and removing any other scope still
+leaves the client refreshing with a narrower scope.
+
+**What fails:** the client's refresh of a grant that included
+`offline_access`, with `invalid_grant` (400) and the description "the
+client is no longer registered for offline_access: authorize again",
+whatever its `scope` parameter. A refresh of the whole grant was
+refused with `invalid_scope` before.
+
+**What to change:** nothing, if withdrawing `offline_access` was meant
+to end the client's refreshes. To keep a client refreshing the grants
+it holds, keep `offline_access` in its `AllowedScopes`. To end a
+grant's refresh tokens for good, rather than until `offline_access` is
+allowed again, revoke the grant:
+
+```go
+// a grant you gave a GrantID
+err := srv.RevokeGrant(ctx, grantID)
+// or every grant a user gave, with Dependencies.GrantRegistry set
+n, err := srv.RevokeSubjectGrants(ctx, subject)
+```
+
 ## v0.93.0
 
 ### Automatic registration chooses each Relying Party's signing algorithms from its metadata (federation, server)

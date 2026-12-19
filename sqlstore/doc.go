@@ -613,6 +613,17 @@
 // reapply the requirement from the provisioning inventory. Older documents
 // omit the field and decode with the requirement disabled.
 //
+// The members id_token_signing_algorithm,
+// authorization_response_signing_algorithm and userinfo_signing_algorithm
+// hold IDTokenSigningAlgorithm, AuthorizationResponseSigningAlgorithm and
+// UserInfoSigningAlgorithm: the algorithm, from the matching set in
+// server.Config.Algorithms, that the client's ID tokens, JARM responses
+// and UserInfo responses are signed with. With one omitted, the server
+// signs that response for the client only while its set holds a single
+// algorithm. These members are new in sqlstore v0.16: an earlier release
+// leaves them out of the documents it writes and refuses a row that has
+// them.
+//
 // The document holds the client's keys too, so the clients table is the
 // one registry of clients and their keys: a jwks_uri member (an https
 // URL) or an inline jwks member (a JWK Set), never both (RFC 7591 §2),

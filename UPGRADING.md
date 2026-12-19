@@ -822,10 +822,15 @@ more than one algorithm, and a `JARM` one under
 `ProfileFAPISecurityWithMessageSigning`: an automatically registered
 Relying Party is held to the server's one algorithm for each, as before.
 
-`sqlstore` doesn't store the three new client fields yet:
-`sqlstore.MarshalClientConfig` leaves them out, so a client its
-`ClientRepository` returns has chosen no algorithm. Keep one algorithm
-in each set while your clients are kept there.
+`sqlstore` stores the three client fields from v0.16.0, released
+alongside this version, as the configuration document's
+`id_token_signing_algorithm`, `authorization_response_signing_algorithm`
+and `userinfo_signing_algorithm` members. v0.15.1 and earlier don't:
+their `sqlstore.MarshalClientConfig` leaves the fields out, so a client
+their `ClientRepository` returns has chosen no algorithm, and their
+`ParseClientConfig` refuses a document carrying one of the members.
+Keep one algorithm in each set while your clients are kept by such a
+release.
 
 ### client.NewFromDiscovery no longer picks EdDSA when the issuer also advertises Ed25519
 
@@ -880,11 +885,47 @@ later at the new path. (v0.15.0 still requires FAPIgo v0.90.0, which
 doesn't exist at the new path, so it only builds alongside a FAPIgo
 v0.91.0 requirement of your own.)
 
-## Supplying a signer to keys.SignerSpec
+## v0.90.0
 
-Wrap each software or hardware signer with `keys.HoldSigner` when setting
-`SignerSpec.Signer`. For example, use `Signer: keys.HoldSigner(privateKey)`.
-Keep your original signer if your application also uses it directly.
+### `SignerSpec.Signer` is a `SignerHandle` built with `HoldSigner` (keys)
+
+**Affects:** every call to `keys.NewKeyManagerFromSigners`, since each
+`keys.SignerSpec` sets `Signer`, and code that reads a `SignerSpec`'s
+`Signer` back. A `keys/ephemeral` key manager is unaffected.
+
+**Why:** a `SignerSpec`'s `Signer` is often the private key itself.
+Since v0.84.0 a `SignerSpec` prints `[REDACTED]` for it, but only
+through its own `Format` and `LogValue` methods. `fmt` calls neither
+for a `SignerSpec` in an unexported field of another struct, or for
+one printed with `%p`, or with `%w` outside `fmt.Errorf`: it prints the
+fields one by one, and an `ed25519.PrivateKey` in the exported `Signer`
+field, a byte slice, came out byte by byte. A `SignerHandle` keeps the
+signer behind unexported pointers, which `fmt` prints as addresses.
+
+**What fails:** the build. A key or signer set as `Signer` fails with
+`cannot use privateKey (variable of type *ecdsa.PrivateKey) as
+keys.SignerHandle value in struct literal`. A `SignerHandle` has no
+methods, so code calling `spec.Signer.Public()`, or passing
+`spec.Signer` on as a `crypto.Signer`, fails too.
+
+**What to change:** wrap each signer, software or hardware (an HSM or
+KMS `crypto.Signer`), with `keys.HoldSigner`:
+
+```go
+// Before
+keys.SignerSpec{Purpose: keys.IDTokenSigning, Algorithm: fapi.ES256, Signer: privateKey, KeyID: "as-key-1"}
+
+// After
+keys.SignerSpec{Purpose: keys.IDTokenSigning, Algorithm: fapi.ES256, Signer: keys.HoldSigner(privateKey), KeyID: "as-key-1"}
+```
+
+`HoldSigner` doesn't take ownership: the key manager signs with the
+signer you pass, and you can go on using it yourself. Where your code
+read a spec's `Signer` back, keep your own reference to the signer
+instead. A zero `SignerHandle` holds no key, and neither does
+`HoldSigner` of a nil signer, typed (a nil `*ecdsa.PrivateKey`) or
+not: `NewKeyManagerFromSigners` refuses either with `keys: nil signer
+for signing purpose …`, as it refused a nil `Signer` before.
 
 ## v0.88.1
 
@@ -3655,6 +3696,7 @@ case client.BackchannelAuthenticationPending:
 	retryAfter(session.Interval())
 }
 ```
+
 ### A custom `keys.Decrypter` must use `apu`/`apv` for ECDH-ES+A256KW (keys, client)
 
 **Affects:** a client whose `Dependencies.Decryption` is your own
@@ -3723,6 +3765,7 @@ kind, one that checks its own `typ` and claims, rather than
 ```go
 payload, err := c.VerifyIssuerJWS(ctx, signedUserInfo) // typ absent or "JWT"
 ```
+
 ### Entity Statements that OpenID Federation 1.0 §3.2 rejects are refused (federation)
 
 **Affects:** a federation resolver, automatic registration or RP
@@ -4247,6 +4290,7 @@ rt, err := srv.IssueRefreshToken(ctx, server.IssueRefreshTokenRequest{
 	Scope:     []string{"credential"},
 })
 ```
+
 ### The authorization server redirects only after authentication, and only to a redirect URI still registered (server)
 
 **Affects:**
@@ -4305,6 +4349,7 @@ Also wrap `/authorize` and the login and consent pages in
 `server.AuthorizationPageHeaders` (RFC 9700 §4.16 clickjacking), and
 show `InteractionRequest.RedirectURI` on the consent page. See
 [GETTING_STARTED.md](GETTING_STARTED.md) §5.
+
 ### `resource.Config.ResourceURLs` is required, and `VerifyRequestFromHTTP` takes no target (resource, serverresource, fapitest)
 
 **Affects:** every resource server: one built with `resource.NewVerifier`

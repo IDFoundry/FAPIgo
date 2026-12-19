@@ -72,10 +72,13 @@ type VerifyRequest struct {
 	// tolerance for a future-dated proof.
 	MaxClockSkew time.Duration
 
-	// Replay, if non-nil, is used to detect proof replay by "jti". A nil
-	// Replay skips replay detection — callers verifying in a context
-	// where replay detection happens elsewhere may pass nil, but server
-	// and resource verification must always supply one.
+	// Replay, if non-nil, is used to detect proof replay by "jti", once
+	// every other check has passed. A nil Replay skips replay detection:
+	// a caller with checks of its own that can still refuse the proof
+	// (a server nonce, RFC 9449 §8, say) passes nil and records the jti
+	// itself once those pass, until ReplayExpiresAt, so a proof it
+	// refuses spends no jti. Every server or resource verification
+	// records it one way or the other.
 	Replay ReplayChecker
 }
 
@@ -152,15 +155,22 @@ func Verify(ctx context.Context, req VerifyRequest) (VerifiedProof, error) {
 	}
 
 	if req.Replay != nil {
-		// Another instance accepts this proof until iat+MaxProofAge by
-		// its own clock, which may run up to MaxClockSkew behind ours;
-		// keeping the record 2×MaxClockSkew longer covers that, so a
-		// store that drops records at ExpiresAt can't let it be replayed.
-		if err := req.Replay.UseOnce(ctx, thumbprint, c.JTI, iat.Add(timeutil.SaturatingAdd(req.MaxProofAge, req.MaxClockSkew, req.MaxClockSkew))); err != nil {
+		if err := req.Replay.UseOnce(ctx, thumbprint, c.JTI, ReplayExpiresAt(iat, req.MaxProofAge, req.MaxClockSkew)); err != nil {
 			return VerifiedProof{}, fmt.Errorf("dpop: replay check: %w", err)
 		}
 	}
 	return VerifiedProof{Thumbprint: thumbprint, IssuedAt: iat, Nonce: c.Nonce, JTI: c.JTI}, nil
+}
+
+// ReplayExpiresAt is when the replay record of a proof issued at iat
+// may expire, for a verifier accepting proofs up to maxProofAge old
+// with maxClockSkew of tolerance. Another instance accepts the proof
+// until iat+maxProofAge by its own clock, which may run up to
+// maxClockSkew behind this one's; keeping the record 2×maxClockSkew
+// longer covers that, so a store that drops records at their expiry
+// can't let the proof be replayed.
+func ReplayExpiresAt(iat time.Time, maxProofAge, maxClockSkew time.Duration) time.Time {
+	return iat.Add(timeutil.SaturatingAdd(maxProofAge, maxClockSkew, maxClockSkew))
 }
 
 // parseProof parses req.Proof and checks its header: typ dpop+jwt, a

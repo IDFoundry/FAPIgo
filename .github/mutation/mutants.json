@@ -9154,5 +9154,77 @@
     ],
     "run": "^TestNewPublicClientChecksMaxClockSkew$",
     "why": "a public client under AssuranceProduction holds MaxClockSkew to FAPI 2.0's 10 to 60 seconds before the clock is checked against it"
+  },
+  {
+    "id": "srv-mtls-cert-not-yet-valid",
+    "file": "server/client_auth_mtls.go",
+    "old": "now.Before(cert.NotBefore.Add(-skew)) ||",
+    "new": "false ||",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestSelfSignedTLSClientAuth(RefusesCertificateOutsideValidityPeriod|AllowsMaxClockSkew)$",
+    "why": "a client certificate not valid yet at the server's clock doesn't authenticate its client"
+  },
+  {
+    "id": "srv-mtls-cert-expired",
+    "file": "server/client_auth_mtls.go",
+    "old": "|| now.After(cert.NotAfter.Add(skew))",
+    "new": "|| false",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^(TestSelfSignedTLSClientAuthRefusesCertificateOutsideValidityPeriod|TestSelfSignedTLSClientAuthRefusesExpiredCertificateAtTokenEndpoint|TestSelfSignedTLSClientAuthRefusesExpiredCertificateAtBackchannelEndpoint|TestCertificateClientAuthRefusesExpiredCertificateUnderEveryChainTrust|TestAutomaticRegistrationSelfSignedRefusesExpiredX5C)$",
+    "why": "an expired client certificate doesn't authenticate its client, a self-signed one whose thumbprint is still registered included"
+  },
+  {
+    "id": "srv-mtls-cert-not-before-skew-sign",
+    "file": "server/client_auth_mtls.go",
+    "old": "cert.NotBefore.Add(-skew)",
+    "new": "cert.NotBefore.Add(skew)",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestSelfSignedTLSClientAuthAllowsMaxClockSkew$",
+    "why": "MaxClockSkew moves a client certificate's notBefore earlier, not later"
+  },
+  {
+    "id": "srv-mtls-cert-not-after-skew-sign",
+    "file": "server/client_auth_mtls.go",
+    "old": "cert.NotAfter.Add(skew)",
+    "new": "cert.NotAfter.Add(-skew)",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestSelfSignedTLSClientAuthAllowsMaxClockSkew$",
+    "why": "MaxClockSkew moves a client certificate's notAfter later, not earlier"
+  },
+  {
+    "id": "srv-mtls-cert-validity-skew-bound",
+    "file": "server/client_auth_mtls.go",
+    "old": "s.cfg.Limits.MaxClockSkew); err != nil",
+    "new": "s.cfg.Limits.MaxClockSkew+time.Hour); err != nil",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestSelfSignedTLSClientAuthAllowsMaxClockSkew$",
+    "why": "a client certificate's validity period is extended by MaxClockSkew and no more"
+  },
+  {
+    "id": "srv-mtls-cert-validity-server-clock",
+    "file": "server/client_auth_mtls.go",
+    "old": "checkCertificateValidity(peerCert, s.deps.Clock.Now(),",
+    "new": "checkCertificateValidity(peerCert, time.Now(),",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestSelfSignedTLSClientAuthJudgesValidityAtServerClock$",
+    "why": "a client certificate's validity period is judged at Dependencies.Clock's time, not the wall clock's"
   }
 ]

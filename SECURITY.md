@@ -8,28 +8,56 @@ impact), please report it privately rather than opening a public issue.
 
 ## Reporting a vulnerability
 
-Use GitHub's private vulnerability reporting: open the **Security**
-tab on this repository and select **Report a vulnerability**, or go
-straight to
-<https://github.com/IDFoundry/FAPIgo/security/advisories/new>. This
-creates a private advisory visible only to maintainers until a fix is
-ready, rather than a public issue.
+Report it in a confidential issue on the GitLab project,
+[gitlab.com/idfoundry/fapigo](https://gitlab.com/idfoundry/fapigo).
+You need a GitLab account.
 
-If private reporting isn't available for any reason, open a regular
-issue asking a maintainer to open a private channel — please don't
-include vulnerability details in a public issue.
+1. Open
+   [a new issue with the Security template](https://gitlab.com/idfoundry/fapigo/-/work_items/new?issuable_template=Security&issue[confidential]=true),
+   or start a new issue on the project and choose **Security** as its
+   description template.
+2. Check that the confidentiality checkbox (**Turn on
+   confidentiality**) is ticked before you create the issue. The link
+   above ticks it for you, and the template's `/confidential` quick
+   action sets it too, but check anyway. A confidential issue is
+   visible only to you, anyone assigned to it, and the project's
+   members — not to the public.
+3. Fill in the template (see "What to include" below) and create the
+   issue.
+
+If you can't create a confidential issue for any reason, open a regular
+issue asking a maintainer to get in touch — please don't include
+vulnerability details in a public issue.
+
+The project moved from GitHub to GitLab at v0.91.0 (see
+[UPGRADING.md](UPGRADING.md#v0910)). The GitHub repository,
+`github.com/IDFoundry/FAPIgo`, hasn't changed since v0.90.0 and isn't
+where to report a vulnerability, even one in a release published from
+it: report on GitLab as above.
 
 ## Supported versions
 
 FAPIgo is pre-1.0 and under active development (see the README's
-work-in-progress notice). Security fixes go into the next release from
-`main`; earlier releases aren't patched separately, so report against
-the latest release or `main`, and upgrade to the release that carries
-a fix.
+work-in-progress notice). Security fixes land on `main` of the GitLab
+project and ship in the next release; earlier releases aren't patched
+separately. Releases are tags on the GitLab project, listed on its
+[releases page](https://gitlab.com/idfoundry/fapigo/-/releases):
+`vX.Y.Z` for the library, `go.idfoundry.dev/fapigo`, and
+`sqlstore/vX.Y.Z` for `go.idfoundry.dev/fapigo/sqlstore`, which is
+released separately. So report against the latest release of the
+module you use, or against `main` on GitLab, and upgrade to the release
+that carries a fix.
+
+Releases up to v0.90.0 (and `sqlstore` up to v0.14.1) were published
+under the module path `github.com/idfoundry/fapigo`, and no fix is
+released there: move to `go.idfoundry.dev/fapigo` as
+[UPGRADING.md](UPGRADING.md#v0910) describes to receive one.
 
 ## What to include
 
 - The affected package/file and, if possible, a minimal reproduction.
+- The release (`vX.Y.Z` or `sqlstore/vX.Y.Z`) or `main` commit you
+  tested against.
 - The specific FAPI 2.0 / OAuth 2.0 / OIDC requirement or security
   property you believe is violated (a spec section reference helps).
 - Whether the issue is exploitable against a default configuration or
@@ -37,5 +65,6 @@ a fix.
 
 ## Response
 
-We'll acknowledge reports and work with you on a fix and coordinated
-disclosure timeline before any public advisory is published.
+We'll acknowledge reports in the confidential issue and work with you
+on a fix and a coordinated disclosure timeline before anything about
+the vulnerability is made public.

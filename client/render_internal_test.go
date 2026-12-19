@@ -73,7 +73,7 @@ func TestResourceClientPrintsNoToken(t *testing.T) {
 	rc := &ResourceClient{client: &Client{}, token: fapi.NewSecret(renderToken)}
 	rendertest.Check(t, rc, []string{renderToken})
 	rendertest.Check(t, *rc, []string{renderToken}, rendertest.Quick())
-	if got := fmt.Sprintf("%+v", rc); !strings.HasPrefix(got, "{client:0x") || !strings.HasSuffix(got, " token:[REDACTED] err:<nil>}") {
+	if got := fmt.Sprintf("%+v", rc); !strings.HasPrefix(got, "{client:0x") || !strings.HasSuffix(got, " token:[REDACTED] bearer:false err:<nil>}") {
 		t.Errorf("%%+v = %s", got)
 	}
 	failing := &ResourceClient{client: rc.client, err: newError(ErrorInvalidRequest, "the token was issued by a different issuer", nil)}

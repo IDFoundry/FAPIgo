@@ -74,20 +74,21 @@ func (r ValidatedAuthorizationResponse) LogValue() slog.Value {
 type resourceClientShadow struct {
 	client string
 	token  redact.Hidden
+	bearer bool
 	err    string
 }
 
 func (rc ResourceClient) shadow() resourceClientShadow {
-	shadow := resourceClientShadow{client: fmt.Sprintf("%p", rc.client), token: redact.Mask(rc.token), err: "<nil>"}
+	shadow := resourceClientShadow{client: fmt.Sprintf("%p", rc.client), token: redact.Mask(rc.token), bearer: rc.bearer, err: "<nil>"}
 	if rc.err != nil {
 		shadow.err = rc.err.Error()
 	}
 	return shadow
 }
 
-// Format implements fmt.Formatter: rc prints its Client's address, its
-// error if it has one, and [REDACTED] for its access token, under every
-// verb and flag.
+// Format implements fmt.Formatter: rc prints its Client's address,
+// whether it sends a Bearer token, its error if it has one, and
+// [REDACTED] for its access token, under every verb and flag.
 func (rc ResourceClient) Format(f fmt.State, verb rune) {
 	redact.Format(f, verb, rc.shadow(), "client.resourceClientShadow", "client.ResourceClient")
 }

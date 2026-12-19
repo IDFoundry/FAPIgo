@@ -41,6 +41,13 @@ only under `AssuranceDevelopment`) and never follows a redirect: a 3xx
 comes back as the response, so the token and proof are only ever sent
 to the URL you gave.
 
+A `client.PublicClient`, for a wallet whose authorization server redeems
+pre-authorized codes anonymously, presents its tokens the same way, with
+its own `ProtectedResource`. A `Bearer` token it took under
+`client.BearerTokensAccepted` goes as `Authorization: Bearer <token>`,
+with no proof; under `client.BearerTokensRefused` a `Bearer` token set
+is refused before anything is sent.
+
 ## Authorization server: verified for you
 
 Register the client with `storage.SenderConstrainDPoP` (the default).

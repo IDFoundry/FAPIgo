@@ -115,9 +115,10 @@ type PublicClientDependencies struct {
 	DPoPNonceCache DPoPNonceCache
 }
 
-// PublicClient redeems OpenID4VCI 1.0 pre-authorized codes, and refreshes
-// and revokes the tokens, for a wallet that authenticates no client at
-// the token endpoint: one using an authorization server that redeems a
+// PublicClient redeems OpenID4VCI 1.0 pre-authorized codes, refreshes
+// and revokes the tokens, and presents the access token to a protected
+// resource, for a wallet that authenticates no client at the token
+// endpoint: one using an authorization server that redeems a
 // code anonymously (OpenID4VCI 1.0 §6.1, its
 // pre-authorized_grant_anonymous_access_supported metadata). That is
 // outside FAPI 2.0 and HAIP 1.0, which authenticate every client; a
@@ -346,6 +347,43 @@ func (p *PublicClient) RevokeToken(ctx context.Context, tokens TokenSet) error {
 		return parErrorFromResponse(status, header, body)
 	}
 	return nil
+}
+
+// ProtectedResource returns a ResourceClient bound to tokens' access
+// token, for requests to a protected resource such as a Credential
+// Issuer's Credential Endpoint (OpenID4VCI 1.0 §8), as
+// Client.ProtectedResource does for a Client. ResourceClient.Do sends
+// each request with "Authorization: DPoP <token>" and a DPoP proof
+// signed with Dependencies.Keys' DPoP key, the one the token is bound
+// to, carrying "ath" for the token (RFC 9449 §7.1); it retries once for
+// a use_dpop_nonce challenge, keeps the resource server's nonce in
+// Dependencies.DPoPNonceCache, is bounded by Limits.HTTPTimeout and
+// Limits.MaxHTTPResponseBytes, needs an https URL (loopback http only
+// under AssuranceDevelopment), and never follows a redirect.
+//
+// A Bearer token set (TokenType "Bearer", which ExchangePreAuthorizedCode
+// and RefreshTokens return only under BearerTokensAccepted) is sent as
+// "Authorization: Bearer <token>" with no DPoP proof, as a Client under
+// SenderConstrainMTLS sends its tokens: the token is bound to no key, so
+// the DPoP scheme, which presents a token bound to the proof's key,
+// doesn't apply (RFC 9449 §7.1), and Do answers no nonce challenge.
+// Under BearerTokensRefused a Bearer token set gives a ResourceClient
+// whose every Do fails with ErrorInvalidRequest, sending nothing. Any
+// other token set, including one built by hand with no TokenType, is
+// sent with a DPoP proof.
+//
+// A token set that records another issuer than PublicClientConfig.Issuer
+// gives a ResourceClient whose every Do fails with ErrorInvalidRequest,
+// sending nothing, as Client.ProtectedResource's does; one built by hand
+// that records no issuer is used as given.
+func (p *PublicClient) ProtectedResource(tokens TokenSet) *ResourceClient {
+	bearer := strings.EqualFold(tokens.TokenType, "Bearer")
+	if bearer && p.cfg.BearerTokens != BearerTokensAccepted {
+		return &ResourceClient{client: p.core, err: newError(ErrorInvalidRequest, "the token set holds a Bearer access token, which this client refuses (BearerTokensRefused)", nil)}
+	}
+	rc := p.core.ProtectedResource(tokens)
+	rc.bearer = bearer
+	return rc
 }
 
 // redeem sends a token request of params with a DPoP proof, retrying a

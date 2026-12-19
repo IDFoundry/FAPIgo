@@ -860,12 +860,13 @@ func (s harnessSigner) Sign(_ io.Reader, digestOrMessage []byte, _ crypto.Signer
 
 // NewResourceRequestDPoPProof signs a DPoP proof for a simulated
 // protected-resource request, bound to accessToken and using the same
-// DPoP key the client used at token exchange. client's own public API
-// ends at token issuance — making a subsequent authenticated call to a
-// protected resource is the embedding application's job, not
-// client's — so this method exists only to let a fapitest-based test
-// exercise resource.Verify against a genuinely client-issued key,
-// exactly as that application code would.
+// DPoP key the client used at token exchange. An application presents
+// its tokens with client.Client.ProtectedResource (or
+// client.PublicClient.ProtectedResource), whose ResourceClient.Do signs
+// a proof for each HTTP request it sends; this method hands a
+// fapitest-based test the proof itself instead, to pass to
+// resource.Verify directly, against a genuinely client-issued key,
+// without serving the resource over HTTP.
 func (h *Harness) NewResourceRequestDPoPProof(ctx context.Context, method string, target *url.URL, accessToken string) (string, error) {
 	h.t.Helper()
 	info, err := h.clientKeys.PublicKey(ctx, keys.DPoPProofSigning, h.signatureAlgorithm)

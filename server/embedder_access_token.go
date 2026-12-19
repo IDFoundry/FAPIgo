@@ -98,7 +98,7 @@ func (s *Server) IssueAccessToken(ctx context.Context, req IssueAccessTokenReque
 	}
 	sub, internal := grant.accessTokenSubjects()
 	audience, audiences := s.accessTokenAudience(grant.Resources)
-	accessToken, _, err := s.issueAccessToken(ctx, AccessTokenParams{
+	accessToken, accessKey, err := s.issueAccessToken(ctx, AccessTokenParams{
 		ClientID: client.ID(), Subject: sub, InternalSubject: internal, Scope: grant.Scope,
 		Thumbprint: req.Binding.Thumbprint, SenderConstrain: client.SenderConstrain(), Claims: claims,
 		Issuer: s.cfg.Issuer.String(), Audience: audience, Audiences: audiences,
@@ -108,9 +108,10 @@ func (s *Server) IssueAccessToken(ctx context.Context, req IssueAccessTokenReque
 		s.audit(ctx, AuditEventIssueAccessToken, client.ID(), AuditOutcomeFailure, string(err.Code()))
 		return TokenResult{}, err
 	}
+	// Only the access token is revoked: req.GrantID may name a refresh
+	// token IssueRefreshToken issued for the same grant.
 	if auditErr := s.auditRequired(ctx, AuditEventIssueAccessToken, client.ID(), AuditOutcomeSuccess, ""); auditErr != nil {
-		s.audit(ctx, AuditEventIssueAccessToken, client.ID(), AuditOutcomeFailure, string(auditErr.Code()))
-		return TokenResult{}, auditErr
+		return TokenResult{}, s.failIssued(ctx, AuditEventIssueAccessToken, client.ID(), issuedTokens{accessTokenKey: accessKey}, auditErr)
 	}
 	return TokenResult{
 		AccessToken:          fapi.NewSecret(accessToken),

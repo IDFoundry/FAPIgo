@@ -62,13 +62,14 @@ func onlyEvent(t *testing.T, events []server.AuditEvent, match func(server.Audit
 // PoP.
 func TestTokenEventsRecordTheirKeys(t *testing.T) {
 	wants := map[string]auditKeysWant{
-		"authorization code exchange": {issued: fapi.ES256, client: fapi.ES256},
-		"refresh":                     {issued: fapi.ES256, client: fapi.ES256},
-		"client credentials":          {client: fapi.ES256},
-		"CIBA exchange":               {issued: fapi.ES256, client: fapi.ES256},
-		"embedder access token":       {},
-		"embedder refresh token":      {},
-		"token revocation":            {client: fapi.ES256},
+		"authorization code exchange":                       {issued: fapi.ES256, client: fapi.ES256},
+		"authorization code exchange recording both tokens": {issued: fapi.ES256, client: fapi.ES256},
+		"refresh":                {issued: fapi.ES256, client: fapi.ES256},
+		"client credentials":     {client: fapi.ES256},
+		"CIBA exchange":          {issued: fapi.ES256, client: fapi.ES256},
+		"embedder access token":  {},
+		"embedder refresh token": {},
+		"token revocation":       {client: fapi.ES256},
 	}
 	for name, flow := range failClosedFlows() {
 		want, ok := wants[name]

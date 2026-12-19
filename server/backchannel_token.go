@@ -140,7 +140,7 @@ func (s *Server) ExchangeBackchannelAuthentication(ctx context.Context, req Back
 		return s.tokenFail(ctx, AuditEventExchangeBackchannelAuthentication, client.ID(), newError(ErrorServerError, 500, "failed to encode requested userinfo claims", err))
 	}
 	sub, internal := grant.accessTokenSubjects()
-	accessToken, _, issueErr := s.issueAccessToken(ctx, AccessTokenParams{
+	accessToken, accessKey, issueErr := s.issueAccessToken(ctx, AccessTokenParams{
 		ClientID: client.ID(), Subject: sub, InternalSubject: internal, Scope: grant.Scope,
 		Thumbprint: thumbprint, SenderConstrain: client.SenderConstrain(), Claims: accessTokenClaims,
 		Issuer: s.cfg.Issuer.String(), Audience: audience, Audiences: audiences,
@@ -168,7 +168,9 @@ func (s *Server) ExchangeBackchannelAuthentication(ctx context.Context, req Back
 	}
 
 	if auditErr := s.auditRequiredKeyed(ctx, AuditEventExchangeBackchannelAuthentication, client.ID(), AuditOutcomeSuccess, "", auditKeys{issued: idTokenKey, client: clientKey(authn)}); auditErr != nil {
-		return s.tokenFail(ctx, AuditEventExchangeBackchannelAuthentication, client.ID(), auditErr)
+		return TokenResult{}, s.failIssued(ctx, AuditEventExchangeBackchannelAuthentication, client.ID(), issuedTokens{
+			accessTokenKey: accessKey, refreshToken: result.RefreshToken.Reveal(), codeGrantID: grant.CodeGrantID,
+		}, auditErr)
 	}
 	return result, nil
 }

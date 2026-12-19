@@ -110,12 +110,14 @@ func (s *Server) RequestClientCredentialsToken(ctx context.Context, req ClientCr
 	// meaningfully assert, the same convention RFC 6749 §4.4's own
 	// "resource owner" concept collapses into "the client" for this
 	// grant.
-	// The returned revocation-lookup key is discarded, not recorded:
+	// The returned revocation-lookup key isn't recorded:
 	// storage.GrantStore.RecordIssuedAccessToken exists specifically to
 	// associate an issuance with the authorization code it came from,
 	// so a *second* redemption of that same code can revoke the first
 	// issuance (RFC 6749 §4.1.2). There is no code (or any other
-	// redeemable grant) here to ever be replayed against.
+	// redeemable grant) here to ever be replayed against. It's kept
+	// only to revoke the token if this response is refused after all
+	// (failIssued).
 	// grant_type marks the token as the client's own, not an end user's,
 	// so a resource server can tell a client_credentials token for a
 	// client from a user token whose subject happens to equal that
@@ -124,7 +126,7 @@ func (s *Server) RequestClientCredentialsToken(ctx context.Context, req ClientCr
 	accessTokenClaims := withAuthorizationDetails(authorizationDetails, map[string]json.RawMessage{
 		token.GrantTypeClaim: json.RawMessage(`"` + token.ClientCredentialsGrantType + `"`),
 	})
-	accessToken, _, issueErr := s.issueAccessToken(ctx, AccessTokenParams{
+	accessToken, accessKey, issueErr := s.issueAccessToken(ctx, AccessTokenParams{
 		ClientID: client.ID(), Subject: client.ID().String(), Scope: scopeTokens,
 		Thumbprint: thumbprint, SenderConstrain: client.SenderConstrain(), Claims: accessTokenClaims,
 		Issuer: s.cfg.Issuer.String(), Audience: audience, Audiences: audiences,
@@ -147,7 +149,7 @@ func (s *Server) RequestClientCredentialsToken(ctx context.Context, req ClientCr
 	}
 
 	if auditErr := s.auditRequiredKeyed(ctx, AuditEventRequestClientCredentialsToken, client.ID(), AuditOutcomeSuccess, "", auditKeys{client: clientKey(authn)}); auditErr != nil {
-		return s.tokenFail(ctx, AuditEventRequestClientCredentialsToken, client.ID(), auditErr)
+		return TokenResult{}, s.failIssued(ctx, AuditEventRequestClientCredentialsToken, client.ID(), issuedTokens{accessTokenKey: accessKey}, auditErr)
 	}
 	return result, nil
 }

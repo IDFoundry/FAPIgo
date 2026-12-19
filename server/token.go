@@ -270,12 +270,13 @@ func (s *Server) ExchangeAuthorizationCode(ctx context.Context, req Authorizatio
 		Scope:                strings.Join(grant.Scope, " "),
 		AuthorizationDetails: accessGrant.AuthorizationDetails,
 	}
+	issuing := issuingResult{TokenResult: &result}
 	idTokenKey, issueErr := s.issueCodeExchangeTokens(ctx, client, grant, AccessTokenParams{
 		ClientID: client.ID(), Subject: sub, InternalSubject: internal, Scope: grant.Scope,
 		Thumbprint: thumbprint, SenderConstrain: client.SenderConstrain(), Claims: accessTokenClaims,
 		Issuer: s.cfg.Issuer.String(), Audience: audience, Audiences: audiences,
 		Now: now, Lifetime: s.cfg.Limits.AccessTokenLifetime, Random: s.deps.Random,
-	}, refreshBinding{Thumbprint: thumbprint, InstanceKey: authn.InstanceKey}, codeHash, &result)
+	}, refreshBinding{Thumbprint: thumbprint, InstanceKey: authn.InstanceKey}, codeHash, &issuing)
 	if issueErr != nil {
 		return s.tokenFail(ctx, AuditEventExchangeAuthorizationCode, client.ID(), issueErr)
 	}
@@ -285,7 +286,9 @@ func (s *Server) ExchangeAuthorizationCode(ctx context.Context, req Authorizatio
 	}
 
 	if auditErr := s.auditRequiredKeyed(ctx, AuditEventExchangeAuthorizationCode, client.ID(), AuditOutcomeSuccess, "", auditKeys{issued: idTokenKey, client: clientKey(authn)}); auditErr != nil {
-		return s.tokenFail(ctx, AuditEventExchangeAuthorizationCode, client.ID(), auditErr)
+		return TokenResult{}, s.failIssued(ctx, AuditEventExchangeAuthorizationCode, client.ID(), issuedTokens{
+			accessTokenKey: issuing.accessTokenKey, refreshToken: result.RefreshToken.Reveal(), codeGrantID: grant.CodeGrantID,
+		}, auditErr)
 	}
 	return result, nil
 }
@@ -747,8 +750,10 @@ func (s *Server) revokeReusedCodeTokens(ctx context.Context, reused *storage.Aut
 // the access token, and only the refresh token, recorded after the ID
 // token is signed, can escape a reuse that comes before its record.
 //
-// It returns the key the ID token was signed with, zero without one.
-func (s *Server) issueCodeExchangeTokens(ctx context.Context, client storage.RegisteredClient, grant grantRecord, params AccessTokenParams, binding refreshBinding, codeHash [32]byte, result *TokenResult) (signedKey, *Error) {
+// It returns the key the ID token was signed with, zero without one,
+// and sets result's accessTokenKey to the access token's own revocation
+// key, for failIssued.
+func (s *Server) issueCodeExchangeTokens(ctx context.Context, client storage.RegisteredClient, grant grantRecord, params AccessTokenParams, binding refreshBinding, codeHash [32]byte, result *issuingResult) (signedKey, *Error) {
 	recorder, ok := s.deps.Grants.(storage.IssuedTokensRecorder)
 	if !ok || grant.CodeGrantID == "" || !containsScope(grant.Scope, "offline_access") {
 		accessToken, accessKey, issueErr := s.issueAccessToken(ctx, params)
@@ -756,12 +761,12 @@ func (s *Server) issueCodeExchangeTokens(ctx context.Context, client storage.Reg
 			return signedKey{}, issueErr
 		}
 		_ = s.deps.Grants.RecordIssuedAccessToken(ctx, codeHash, accessKey, params.Now.Add(s.cfg.Limits.AccessTokenLifetime))
-		result.AccessToken = fapi.NewSecret(accessToken)
-		signed, idErr := s.issueOptionalIDToken(ctx, client, grant, accessToken, result)
+		result.AccessToken, result.accessTokenKey = fapi.NewSecret(accessToken), accessKey
+		signed, idErr := s.issueOptionalIDToken(ctx, client, grant, accessToken, result.TokenResult)
 		if idErr != nil {
 			return signedKey{}, idErr
 		}
-		return signed, s.issueOptionalRefreshToken(ctx, client, grant, binding, codeHash, params.Now, result)
+		return signed, s.issueOptionalRefreshToken(ctx, client, grant, binding, codeHash, params.Now, result.TokenResult)
 	}
 	refreshToken, err := s.issueRefreshToken(ctx, client.ID(), grant, binding)
 	if err != nil {
@@ -775,14 +780,23 @@ func (s *Server) issueCodeExchangeTokens(ctx context.Context, client storage.Reg
 	}
 	_ = recorder.RecordIssuedTokens(ctx, codeHash, accessKey, params.Now.Add(s.cfg.Limits.AccessTokenLifetime),
 		refreshHash, params.Now.Add(s.cfg.Limits.RefreshTokenLifetime))
-	result.AccessToken = fapi.NewSecret(accessToken)
+	result.AccessToken, result.accessTokenKey = fapi.NewSecret(accessToken), accessKey
 	result.RefreshToken = fapi.NewSecret(refreshToken)
 	result.HasRefreshToken = true
-	signed, idErr := s.issueOptionalIDToken(ctx, client, grant, accessToken, result)
+	signed, idErr := s.issueOptionalIDToken(ctx, client, grant, accessToken, result.TokenResult)
 	if idErr != nil {
 		_ = s.withdrawRefreshToken(ctx, refreshHash, nil)
 	}
 	return signed, idErr
+}
+
+// issuingResult is a code exchange's token response as
+// issueCodeExchangeTokens builds it, and the revocation key of the
+// access token it issued onto it: what failIssued revokes if the
+// response is refused after all.
+type issuingResult struct {
+	*TokenResult
+	accessTokenKey string
 }
 
 // issueOptionalIDToken issues an ID token and records it onto result

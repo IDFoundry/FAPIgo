@@ -3,6 +3,7 @@ package server_test
 import (
 	"context"
 	"crypto/rand"
+	"slices"
 	"testing"
 	"time"
 
@@ -13,6 +14,7 @@ import (
 	"go.idfoundry.dev/fapigo/keys"
 	"go.idfoundry.dev/fapigo/keys/ephemeral"
 	"go.idfoundry.dev/fapigo/server"
+	"go.idfoundry.dev/fapigo/storage"
 	"go.idfoundry.dev/fapigo/storage/memstore"
 )
 
@@ -227,9 +229,76 @@ func TestRecommendedPresetsStayInFAPIProfile(t *testing.T) {
 	for name, preset := range map[string]any{
 		"RecommendedAlgorithms":   server.RecommendedAlgorithms(),
 		"RecommendedAlgorithmSet": server.RecommendedAlgorithmSet(),
+		"FAPICIBAAlgorithmSet":    server.FAPICIBAAlgorithmSet(),
 	} {
 		if path, alg, found := extalg.Find(preset); found {
 			t.Errorf("%s: %s is %v, outside FAPI 2.0", name, path, alg)
 		}
+	}
+}
+
+// TestFAPICIBAAlgorithmSetIsFAPICIBAsTwoNames: the set is exactly the
+// two algorithms FAPI-CIBA §7.10 allows, PS256 then ES256, with neither
+// EdDSA nor Ed25519, and a caller changing one copy leaves the next
+// alone.
+func TestFAPICIBAAlgorithmSetIsFAPICIBAsTwoNames(t *testing.T) {
+	set := server.FAPICIBAAlgorithmSet()
+	if want := (server.AlgorithmSet{fapi.PS256, fapi.ES256}); !slices.Equal(set, want) {
+		t.Fatalf("FAPICIBAAlgorithmSet() = %v, want exactly %v", set, want)
+	}
+	set[0] = fapi.EdDSA
+	if again := server.FAPICIBAAlgorithmSet(); again.Contains(fapi.EdDSA) {
+		t.Fatalf("FAPICIBAAlgorithmSet() = %v after a caller changed an earlier copy", again)
+	}
+}
+
+// TestFAPICIBAAlgorithmSetHoldsCIBARequestsToIt covers the set as
+// Algorithms.BackchannelAuthenticationRequest: metadata advertises only
+// PS256 and ES256 for CIBA's signed requests, a request from a client
+// registered for ES256 is accepted, and one from a client registered for
+// EdDSA is refused.
+func TestFAPICIBAAlgorithmSetHoldsCIBARequestsToIt(t *testing.T) {
+	useSet := func(cfg *server.Config) {
+		cfg.Algorithms.BackchannelAuthenticationRequest = server.FAPICIBAAlgorithmSet()
+	}
+	begin := func(t *testing.T, h harness) server.BackchannelAuthenticationAction {
+		t.Helper()
+		action, err := h.server.BeginBackchannelAuthentication(context.Background(), server.BeginBackchannelAuthenticationRequest{
+			HTTP: server.FormRequest{Parameters: backchannelFormParams(h.clientAssertion(t), h.backchannelRequestObject(t, standardBackchannelParams(t)))},
+		})
+		if err != nil {
+			t.Fatalf("BeginBackchannelAuthentication: %v", err)
+		}
+		return action
+	}
+
+	h := newHarnessWithBackchannelConfig(t, memstore.NewBackchannelAuthenticationStore(), useSet)
+	if got, want := h.server.Metadata(context.Background()).BackchannelAuthenticationRequestSigningAlgValuesSupported, []string{"PS256", "ES256"}; !slices.Equal(got, want) {
+		t.Fatalf("BackchannelAuthenticationRequestSigningAlgValuesSupported = %v, want %v", got, want)
+	}
+	if action := begin(t, h); !isBackchannelInteractionRequired(action) {
+		t.Fatalf("client registered for ES256: action = %#v, want server.BackchannelInteractionRequired", action)
+	}
+
+	eddsa := newHarnessWithBackchannelOptions(t, memstore.NewBackchannelAuthenticationStore(), useSet, func(deps *server.Dependencies) {
+		client, err := storage.NewRegisteredClient(storage.RegisteredClientConfig{
+			ID:                       testClientID,
+			RedirectURIs:             []fapi.RegisteredRedirectURI{testRedirectURI},
+			ClientAssertionAlgorithm: fapi.ES256,
+			AllowedScopes:            []string{"openid", "accounts"},
+			BackchannelAuthenticationRequestAlgorithm: fapi.EdDSA,
+		})
+		if err != nil {
+			t.Fatalf("NewRegisteredClient: %v", err)
+		}
+		deps.Clients = &fakeClientRepository{clients: map[fapi.ClientID]storage.RegisteredClient{testClientID: client}}
+	})
+	local, ok := begin(t, eddsa).(server.BackchannelAuthenticationLocalError)
+	if !ok {
+		t.Fatal("client registered for EdDSA: action isn't server.BackchannelAuthenticationLocalError")
+	}
+	const want = "backchannel authentication request algorithm is not permitted"
+	if local.Error.Code() != server.ErrorInvalidRequest || local.Error.PublicDescription() != want {
+		t.Fatalf("client registered for EdDSA: %v, want invalid_request %q", local.Error, want)
 	}
 }

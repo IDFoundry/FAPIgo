@@ -217,3 +217,28 @@ func RecommendedAlgorithms() AlgorithmPolicy {
 func RecommendedAlgorithmSet() AlgorithmSet {
 	return AlgorithmSet{fapi.ES256, fapi.PS256, fapi.EdDSA}
 }
+
+// FAPICIBAAlgorithmSet returns {PS256, ES256}: the two algorithms
+// FAPI-CIBA (Implementer's Draft 1) §7.10 allows ("For JWS, both clients
+// and authorization servers: shall use PS256 or ES256 algorithms"), for
+// a deployment that holds CIBA to it exactly. As with
+// RecommendedAlgorithmSet, New never applies it on its own.
+//
+// It is meant for Algorithms.BackchannelAuthenticationRequest, which
+// verifies only CIBA's signed authentication requests; Metadata then
+// advertises only these two for them. Two more sets reach CIBA but are
+// shared with the redirect flow: ClientAssertion verifies every client
+// assertion, CIBA's at the backchannel authentication and token
+// endpoints among them, and IDToken signs every ID token, CIBA's
+// included, and verifies an id_token_hint. Hold those to §7.10 too only
+// when every client may be held to it. IDToken can take this set or
+// either algorithm alone, by its own rules: with both, each client must
+// choose one, and Dependencies.Keys needs a key for each.
+//
+// It leaves out EdDSA, which RecommendedAlgorithmSet includes because
+// FAPI 2.0 Security Profile Final §5.4.1 permits it: FAPI-CIBA predates
+// FAPI 2.0 and names only PS256 and ES256. fapi.Ed25519 is left out for
+// the same reason.
+func FAPICIBAAlgorithmSet() AlgorithmSet {
+	return AlgorithmSet{fapi.PS256, fapi.ES256}
+}

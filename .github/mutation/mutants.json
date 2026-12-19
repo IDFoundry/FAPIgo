@@ -3266,8 +3266,8 @@
   {
     "id": "client-resource-client-shadow",
     "file": "client/render.go",
-    "old": "token: redact.Mask(rc.token), err: \"<nil>\"}",
-    "new": "token: redact.Hidden(rc.token.Reveal()), err: \"<nil>\"}",
+    "old": "token: redact.Mask(rc.token), bearer: rc.bearer,",
+    "new": "token: redact.Hidden(rc.token.Reveal()), bearer: rc.bearer,",
     "module": "root",
     "packages": [
       "./client"
@@ -10549,5 +10549,101 @@
     ],
     "run": "^(TestParseCompactDeferringJWK|TestVerifyRefusesUnlistedAlgorithmBeforeParsingItsKey)$",
     "why": "ParseHeaderJWK refuses a jwk ParseCompact refuses, with ParseCompact's error"
+  },
+  {
+    "id": "client-public-client-resource-issuer",
+    "file": "client/public_client.go",
+    "old": "\trc := p.core.ProtectedResource(tokens)",
+    "new": "\trc := &ResourceClient{client: p.core, token: tokens.AccessToken}",
+    "module": "root",
+    "packages": [
+      "./client"
+    ],
+    "run": "^TestPublicClientProtectedResource$",
+    "why": "a public client's ProtectedResource refuses another issuer's token set, as a Client's does"
+  },
+  {
+    "id": "client-public-client-resource-bearer-scheme",
+    "file": "client/public_client.go",
+    "old": "\trc.bearer = bearer",
+    "new": "\trc.bearer = false",
+    "module": "root",
+    "packages": [
+      "./client"
+    ],
+    "run": "^TestPublicClientProtectedResourceBearer$",
+    "why": "a public client sends a Bearer token set it accepted as a Bearer token, with no DPoP proof"
+  },
+  {
+    "id": "client-public-client-resource-bearer-refused",
+    "file": "client/public_client.go",
+    "old": "\tif bearer && p.cfg.BearerTokens != BearerTokensAccepted {",
+    "new": "\tif false {",
+    "module": "root",
+    "packages": [
+      "./client"
+    ],
+    "run": "^TestPublicClientProtectedResourceBearer$",
+    "why": "under BearerTokensRefused a public client refuses to present a Bearer token set, sending nothing"
+  },
+  {
+    "id": "client-public-client-resource-bearer-case",
+    "file": "client/public_client.go",
+    "old": "bearer := strings.EqualFold(tokens.TokenType, \"Bearer\")",
+    "new": "bearer := tokens.TokenType == \"Bearer\"",
+    "module": "root",
+    "packages": [
+      "./client"
+    ],
+    "run": "^TestPublicClientProtectedResourceBearer$",
+    "why": "a token set's TokenType is Bearer in any casing (RFC 6749 §7.1)"
+  },
+  {
+    "id": "client-resource-bearer-no-proof",
+    "file": "client/resource.go",
+    "old": "return rc.client.cfg.SenderConstrain == storage.SenderConstrainDPoP && !rc.bearer",
+    "new": "return rc.client.cfg.SenderConstrain == storage.SenderConstrainDPoP",
+    "module": "root",
+    "packages": [
+      "./client"
+    ],
+    "run": "^TestPublicClientProtectedResourceBearer$",
+    "why": "a public client's Bearer token is presented with no DPoP proof"
+  },
+  {
+    "id": "client-resource-bearer-do-scheme",
+    "file": "client/resource.go",
+    "old": "\tif !rc.usesDPoP() {",
+    "new": "\tif c.cfg.SenderConstrain == storage.SenderConstrainMTLS {",
+    "module": "root",
+    "packages": [
+      "./client"
+    ],
+    "run": "^TestPublicClientProtectedResourceBearer$",
+    "why": "Do sends a public client's Bearer token as a Bearer token though its sender constraint is DPoP"
+  },
+  {
+    "id": "client-resource-bearer-use-dpop-nonce",
+    "file": "client/resource.go",
+    "old": "resource == nil || !rc.usesDPoP() {",
+    "new": "resource == nil || rc.client.cfg.SenderConstrain != storage.SenderConstrainDPoP {",
+    "module": "root",
+    "packages": [
+      "./client"
+    ],
+    "run": "^TestPublicClientProtectedResourceBearer$",
+    "why": "UseDPoPNonce caches nothing for a Bearer token, which Do sends with no proof"
+  },
+  {
+    "id": "client-resource-bearer-any-path",
+    "file": "client/resource.go",
+    "old": "if rc.usesDPoP() && !canonical.HasNormalPath(req.URL) {",
+    "new": "if rc.client.cfg.SenderConstrain == storage.SenderConstrainDPoP && !canonical.HasNormalPath(req.URL) {",
+    "module": "root",
+    "packages": [
+      "./client"
+    ],
+    "run": "^TestPublicClientProtectedResourceBearer$",
+    "why": "a Bearer token's request path, which no proof names, need not be in the normal form a DPoP proof's htu needs"
   }
 ]

@@ -2,6 +2,7 @@ package server_test
 
 import (
 	"fmt"
+	"slices"
 	"testing"
 
 	fapi "go.idfoundry.dev/fapigo"
@@ -125,4 +126,63 @@ func TestCodeExchangeNamingResourcesRechecksTheGrant(t *testing.T) {
 	h.clients.clients[testClientID] = client
 	_, err = exchangeWithResources(t, h, code, resourceA)
 	wantErrorCode(t, err, server.ErrorInvalidScope)
+}
+
+// TestCodeExchangeFailingAfterRedemptionSpendsTheCode covers the
+// registration changing between the pushed authorization request and
+// the code exchange in a way only issuance can find: an ID token
+// signing algorithm, or an encryption pair, the server doesn't sign or
+// encrypt with. Each was checked at the pushed request, but only the
+// ID token's issuance, after the code is redeemed, sees the new
+// registration, so the exchange answers server_error with the code
+// spent. A retry of the code, once the registration is fixed, is a
+// reuse: refused with invalid_grant, audited as a revoking reuse, and
+// revoking the access token issued before the ID token failed, which
+// was never delivered.
+func TestCodeExchangeFailingAfterRedemptionSpendsTheCode(t *testing.T) {
+	for name, reregister := range map[string]func(*testing.T, harness){
+		"ID token signing algorithm": func(t *testing.T, h harness) {
+			client, err := storage.NewRegisteredClient(storage.RegisteredClientConfig{
+				ID: testClientID, RedirectURIs: []fapi.RegisteredRedirectURI{testRedirectURI},
+				ClientAssertionAlgorithm: fapi.ES256, RequestObjectAlgorithm: fapi.ES256,
+				AllowedScopes:           []string{"openid", "accounts", "offline_access"},
+				IDTokenSigningAlgorithm: fapi.PS256,
+			})
+			if err != nil {
+				t.Fatalf("NewRegisteredClient: %v", err)
+			}
+			h.clients.clients[testClientID] = client
+		},
+		"ID token encryption pair": func(t *testing.T, h harness) {
+			h.clients.clients[testClientID] = idTokenEncryptionClient(t, fapi.RSAOAEP256, fapi.A256GCM)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newHarness(t, server.ProfileFAPISecurity, true)
+			registered := h.clients.clients[testClientID]
+			code := completeSuccessfulAuthorization(t, h, []string{"openid", "accounts"})
+			reregister(t, h)
+			dpopKey := generateKey(t)
+			_, err := exchangeCode(t, h, code, dpopKey)
+			wantErrorCode(t, err, server.ErrorServerError)
+			h.grants.mu.Lock()
+			issued := h.grants.codeAccessKey[server.AuthorizationCodeHash(testIssuer, code, testCodeChallenge, testRedirectURI)]
+			h.grants.mu.Unlock()
+			if issued == "" {
+				t.Fatal("the exchange recorded no access token against the code, want the one issued before its ID token failed")
+			}
+			if revoked := h.revocation.all(); len(revoked) != 0 {
+				t.Fatalf("revoked %v before the retry, want nothing", revoked)
+			}
+
+			h.clients.clients[testClientID] = registered
+			audited := len(h.audit.all())
+			_, err = exchangeCode(t, h, code, dpopKey)
+			requireInvalidGrant(t, err)
+			requireRevokingReuseAudited(t, h.audit.all()[audited:], server.AuditEvent{Outcome: server.AuditOutcomeSuccess})
+			if !slices.Contains(h.revocation.all(), issued) {
+				t.Errorf("revoked %v, want the undelivered access token %q among them", h.revocation.all(), issued)
+			}
+		})
+	}
 }

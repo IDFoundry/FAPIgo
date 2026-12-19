@@ -67,12 +67,19 @@ func completeAuthorizationWithClaims(t *testing.T, h harness, claims string) str
 // RequestedClaims the interaction showed.
 func completeAuthorizationApproving(t *testing.T, h harness, claims string, approve func(server.RequestedClaims) []string) (server.AuthorizationResult, server.RequestedClaims) {
 	t.Helper()
+	return completeAuthorizationForScopeApproving(t, h, []string{"openid", "accounts"}, claims, approve)
+}
+
+// completeAuthorizationForScopeApproving is completeAuthorizationApproving
+// requesting and granting scope.
+func completeAuthorizationForScopeApproving(t *testing.T, h harness, scope []string, claims string, approve func(server.RequestedClaims) []string) (server.AuthorizationResult, server.RequestedClaims) {
+	t.Helper()
 	params := []server.FormParameter{
 		formParam("client_assertion", h.clientAssertion(t)),
 		formParam("client_assertion_type", clientassertion.AssertionType),
 		formParam("response_type", "code"),
 		formParam("redirect_uri", testRedirectURI),
-		formParam("scope", "openid accounts"),
+		formParam("scope", strings.Join(scope, " ")),
 		formParam("code_challenge", "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"),
 		formParam("code_challenge_method", "S256"),
 		formParam("state", "opaque-state"),
@@ -110,7 +117,7 @@ func completeAuthorizationApproving(t *testing.T, h harness, claims string, appr
 	result, err := h.server.CompleteAuthorization(context.Background(), server.CompleteAuthorizationRequest{
 		Handle: required.Handle,
 		Result: server.Authorize(subject, authCtx, server.GrantedAuthorization{
-			Scope:                  []string{"openid", "accounts"},
+			Scope:                  scope,
 			ApprovedIdentityClaims: approve(required.Interaction.RequestedClaims),
 		}),
 	})

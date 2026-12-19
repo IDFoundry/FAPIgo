@@ -719,6 +719,81 @@ func TestPairwiseOnlyRefusesGrantsIssuedPublic(t *testing.T) {
 	}
 }
 
+// TestClientSwitchingSubjectTypeKeepsItsGrantsSub covers a client that
+// re-registers for the other subject type under SubjectTypesPerClient
+// while it holds grants. A grant keeps the sub it was issued with (OIDC
+// Core §12.2; checkGrantSubjectStillIssued): a refresh token issued
+// before the switch, and a code, go on issuing the old sub, while a new
+// authorization gets the new type's. From public to pairwise, the old
+// grants' sub is then the end user's internal subject, which the client
+// already had: no more is disclosed, and where the client's pairwise
+// registration is relied on it fails closed: an ID token from such a
+// grant is no id_token_hint the client can send, and a signed UserInfo
+// response can't carry its sub.
+func TestClientSwitchingSubjectTypeKeepsItsGrantsSub(t *testing.T) {
+	public := pairwiseClient(false)
+	public.SubjectType = fapi.SubjectTypePublic
+
+	t.Run("public to pairwise", func(t *testing.T) {
+		h := newHarness(t, server.ProfileFAPISecurity, true)
+		h.cfg.Algorithms.UserInfo = server.AlgorithmSet{fapi.ES256}
+		h = withPairwise(t, h, public, newMappingDeriver())
+		first, _ := exchangeForTokensWithOfflineAccess(t, h)
+		code := completeSuccessfulAuthorization(t, h, []string{"openid", "accounts"})
+		register(t, h, pairwiseClient(false))
+		pairwiseSub := clientSubjectOf(t, h, "user-1")
+		if pairwiseSub == "user-1" {
+			t.Fatal("ClientSubject is still the public sub after the switch")
+		}
+
+		wantGrantSubjects(t, h, first, code, "user-1", pairwiseSub)
+		_, err := h.server.PushAuthorizationRequest(context.Background(), server.PushAuthorizationRequest{
+			HTTP: server.FormRequest{Parameters: plainFormParameters(t, h.clientAssertion(t), map[string]string{"id_token_hint": first.IDToken.Reveal()})},
+		})
+		if code := serverErrorCode(t, err); code != server.ErrorInvalidRequest || !strings.Contains(err.Error(), "pairwise subject") {
+			t.Errorf("PushAuthorizationRequest with an ID token issued before the switch as id_token_hint = %v, want invalid_request for a sub that isn't a pairwise one", err)
+		}
+		_, serr := h.server.SignUserInfoResponse(context.Background(), h.clients.clients[testClientID], map[string]json.RawMessage{"sub": json.RawMessage(`"user-1"`)})
+		if serr == nil || serr.Code() != server.ErrorServerError || !strings.Contains(serr.Error(), "pairwise sub") {
+			t.Errorf("SignUserInfoResponse with the old grants' sub = %v, want server_error for a sub that isn't the client's pairwise one", serr)
+		}
+	})
+
+	t.Run("pairwise to public", func(t *testing.T) {
+		h := withPairwise(t, newHarness(t, server.ProfileFAPISecurity, true), pairwiseClient(false), newMappingDeriver())
+		pairwiseSub := clientSubjectOf(t, h, "user-1")
+		first, _ := exchangeForTokensWithOfflineAccess(t, h)
+		code := completeSuccessfulAuthorization(t, h, []string{"openid", "accounts"})
+		register(t, h, public)
+		wantGrantSubjects(t, h, first, code, pairwiseSub, "user-1")
+	})
+}
+
+// wantGrantSubjects fails unless refreshing first's refresh token and
+// exchanging code, both issued before the client's subject type changed,
+// issue old, and a new authorization issues current.
+func wantGrantSubjects(t *testing.T, h harness, first server.TokenResult, code, old, current string) {
+	t.Helper()
+	refreshed, err := refreshWith(t, h, first.RefreshToken.Reveal(), "")
+	if err != nil {
+		t.Fatalf("refresh of a grant from before the switch: %v", err)
+	}
+	if got := validateIDToken(t, h, refreshed.IDToken.Reveal(), refreshed.AccessToken.Reveal()).Subject; got != old {
+		t.Errorf("refreshed ID token sub = %q, want the grant's own %q", got, old)
+	}
+	exchanged, err := exchangeCode(t, h, code, generateKey(t))
+	if err != nil {
+		t.Fatalf("exchange of a code from before the switch: %v", err)
+	}
+	if got := validateIDToken(t, h, exchanged.IDToken.Reveal(), exchanged.AccessToken.Reveal()).Subject; got != old {
+		t.Errorf("ID token sub from a code issued before the switch = %q, want %q", got, old)
+	}
+	again, _ := exchangeForTokensWithOfflineAccess(t, h)
+	if got := validateIDToken(t, h, again.IDToken.Reveal(), again.AccessToken.Reveal()).Subject; got != current {
+		t.Errorf("new authorization's ID token sub = %q, want %q", got, current)
+	}
+}
+
 // switchToPairwise rebuilds h's server, over the same stores, with a
 // pairwise default under enforcement.
 func switchToPairwise(t *testing.T, h harness, enforcement server.SubjectTypeEnforcement) harness {

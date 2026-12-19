@@ -3,6 +3,7 @@ package server_test
 import (
 	"context"
 	"encoding/json"
+	"sync"
 	"testing"
 	"time"
 
@@ -92,4 +93,101 @@ func accessTokenParameters(t *testing.T, h harness, raw string) map[string]json.
 		t.Fatalf("Validate access token: %v", err)
 	}
 	return validated.Parameters
+}
+
+// changingIdentityClaims is a server.IdentityClaimsSource for user-1
+// whose claims a test changes between issuances.
+type changingIdentityClaims struct {
+	mu     sync.Mutex
+	claims map[string]json.RawMessage
+}
+
+func (c *changingIdentityClaims) set(claims map[string]json.RawMessage) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.claims = claims
+}
+
+func (c *changingIdentityClaims) ResolveIdentityClaims(ctx context.Context, subject string, names []string) (map[string]json.RawMessage, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return fakeIdentityClaims{subject: "user-1", claims: c.claims}.ResolveIdentityClaims(ctx, subject, names)
+}
+
+// TestRefreshedIDTokenHonoursRequestedValues: a refresh re-resolves the
+// grant's identity claims, so each refreshed ID token holds the values
+// the source gives now to the "value" or "values" the authorization
+// request asked of them, as the first ID token did (OIDC Core §5.5.1):
+// a claim whose value no longer matches is left out, one that matches
+// now is included, and one asked for without a value is released
+// whatever it has become. The refreshed access token still carries the
+// values asked of userinfo claims, for the UserInfo endpoint to apply.
+func TestRefreshedIDTokenHonoursRequestedValues(t *testing.T) {
+	source := &changingIdentityClaims{}
+	source.set(map[string]json.RawMessage{
+		"email":    json.RawMessage(`"first@example.com"`),
+		"locale":   json.RawMessage(`"en"`),
+		"nickname": json.RawMessage(`"sam"`),
+		"name":     json.RawMessage(`"Sam Rivera"`),
+	})
+	h := newHarnessWithIdentityClaims(t, source)
+	const request = `{"id_token":{` +
+		`"email":{"value":"first@example.com"},` +
+		`"locale":{"values":["en","fr"]},` +
+		`"nickname":{"value":"later"},` +
+		`"name":{"essential":true}},` +
+		`"userinfo":{"phone_number":{"values":["+1 555 0100"]}}}`
+	result, _ := completeAuthorizationForScopeApproving(t, h, []string{"openid", "accounts", "offline_access"}, request, server.RequestedClaims.Names)
+	redirect, ok := result.(server.AuthorizationRedirect)
+	if !ok {
+		t.Fatalf("result = %T, want server.AuthorizationRedirect", result)
+	}
+	dest := redirect.Destination().URL()
+	dpopKey := generateKey(t)
+	exchanged, err := h.server.ExchangeAuthorizationCode(context.Background(), server.AuthorizationCodeExchangeRequest{
+		HTTP:       server.FormRequest{Parameters: exchangeFormParams(h.clientAssertion(t), dest.Query().Get("code"), testRedirectURI, testCodeVerifier)},
+		DPoPProofs: []string{createDPoPProof(t, dpopKey, h.now)},
+	})
+	if err != nil || !exchanged.HasRefreshToken {
+		t.Fatalf("ExchangeAuthorizationCode = %v (refresh token %v), want a refresh token", err, exchanged.HasRefreshToken)
+	}
+	wantClaims(t, "first ID token", validateIDToken(t, h, exchanged.IDToken.Reveal(), exchanged.AccessToken.Reveal()).Parameters, map[string]string{
+		"email": `"first@example.com"`, "locale": `"en"`, "name": `"Sam Rivera"`,
+	}, "nickname")
+
+	source.set(map[string]json.RawMessage{
+		"email":    json.RawMessage(`"second@example.com"`),
+		"locale":   json.RawMessage(`"fr"`),
+		"nickname": json.RawMessage(`"later"`),
+		"name":     json.RawMessage(`"Sam Okafor"`),
+	})
+	refreshed, err := h.server.RefreshAccessToken(context.Background(), server.RefreshTokenRequest{
+		HTTP:       server.FormRequest{Parameters: refreshFormParams(h.clientAssertion(t), exchanged.RefreshToken.Reveal(), "")},
+		DPoPProofs: []string{createDPoPProof(t, dpopKey, h.now)},
+	})
+	if err != nil || !refreshed.HasIDToken {
+		t.Fatalf("RefreshAccessToken = %v (ID token %v), want an ID token", err, refreshed.HasIDToken)
+	}
+	wantClaims(t, "refreshed ID token", validateIDToken(t, h, refreshed.IDToken.Reveal(), refreshed.AccessToken.Reveal()).Parameters, map[string]string{
+		"locale": `"fr"`, "nickname": `"later"`, "name": `"Sam Okafor"`,
+	}, "email")
+	if raw := string(accessTokenParameters(t, h, refreshed.AccessToken.Reveal())[server.RequestedUserinfoClaimValuesKey]); raw != `{"phone_number":["+1 555 0100"]}` {
+		t.Errorf("refreshed access token %s = %s, want the values asked of phone_number", server.RequestedUserinfoClaimValuesKey, raw)
+	}
+}
+
+// wantClaims fails unless params holds each of want, with that JSON
+// value, and none of absent.
+func wantClaims(t *testing.T, what string, params map[string]json.RawMessage, want map[string]string, absent ...string) {
+	t.Helper()
+	for name, value := range want {
+		if got, ok := params[name]; !ok || string(got) != value {
+			t.Errorf("%s %s = %s (present %v), want %s", what, name, got, ok, value)
+		}
+	}
+	for _, name := range absent {
+		if got, ok := params[name]; ok {
+			t.Errorf("%s carries %s = %s, which doesn't match the value requested of it", what, name, got)
+		}
+	}
 }

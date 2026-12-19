@@ -46,10 +46,10 @@ type PreAuthorizedCodeRequest struct {
 // an authorization server that doesn't redeem codes anonymously learns
 // the client from it, and refuses one that isn't the attestation's
 // subject (draft-ietf-oauth-attestation-based-client-auth-12 §7.1 rule
-// 7). It retries once for a DPoP nonce challenge and
-// once for an attestation Challenge, in either order, as every token
-// request does. A wallet that redeems a code without authenticating
-// any client has no client to configure here.
+// 7). It retries once for a DPoP nonce challenge and, with a Wallet
+// Attestation, once for an attestation Challenge, in either order, as
+// every token request does. A wallet that redeems a code without
+// authenticating any client has no client to configure here.
 //
 // The code and transaction code go to this client's authorization
 // server: use a client configured for the one the Credential Issuer's

@@ -394,7 +394,9 @@ func (c *Client) postBackchannelAuthenticationRequestWithDPoP(ctx context.Contex
 // challenge and once on an attestation challenge exactly like
 // pushAuthorizationRequestWithDPoPProof does for PAR. Under
 // SenderConstrainMTLS, dpopSigner is unused (pass nil) — a plain call,
-// no proof, retried only for an attestation challenge, mirroring
+// no proof, retried only for an attestation challenge, and only by a
+// client authenticating with a Client Attestation
+// (postFormWithAttestationChallenge), mirroring
 // pushAuthorizationRequestPlain's own reasoning.
 func (c *Client) sendBackchannelAuthenticationRequest(ctx context.Context, dpopSigner crypto.Signer, endpointURL *url.URL, buildForm func() ([]byte, map[string]string, error), form []byte, headers map[string]string) ([]byte, *Error) {
 	if c.cfg.SenderConstrain == storage.SenderConstrainMTLS {
@@ -655,7 +657,8 @@ func backchannelPollOutcome(session BackchannelAuthenticationSession, status int
 // outcomes, not failures), to branch on before anything becomes an
 // *Error. Under SenderConstrainMTLS, dpopSigner is unused (pass
 // nil) — a plain call, no proof, retried only for an attestation
-// challenge.
+// challenge, and only by a client authenticating with a Client
+// Attestation (postFormWithAttestationChallenge).
 func (c *Client) pollBackchannelAuthenticationOnce(ctx context.Context, dpopSigner crypto.Signer, tokenURL *url.URL, buildForm func() ([]byte, map[string]string, error), form []byte, headers map[string]string) ([]byte, int, http.Header, *Error) {
 	if c.cfg.SenderConstrain == storage.SenderConstrainMTLS {
 		body, status, header, err := c.postFormWithAttestationChallenge(ctx, tokenURL.String(), form, headers, buildForm)

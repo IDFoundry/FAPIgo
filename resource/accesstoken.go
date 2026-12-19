@@ -223,7 +223,10 @@ type JWTAccessTokens struct {
 	// server.Limits.MaxAccessTokenBytes, which is 16 KiB unless
 	// Limits.MaxAccessTokenClaimsBytes is raised past
 	// RecommendedLimits'; set this to it then. serverresource.NewVerifier
-	// does so itself.
+	// does so itself. The exception is an access token its embedder
+	// issues through server.Dependencies.AccessTokens itself, for a grant
+	// without client authentication: nothing but the embedder keeps that
+	// one within the limit.
 	MaxTokenBytes int
 }
 

@@ -1464,7 +1464,9 @@ and nonces, returning the key's thumbprint and the next `DPoP-Nonce`.
 It checks only the proof, so refuse a request that authenticates a
 client when your grant expected none. `IssueAccessToken` issues only
 for an authenticated client, so issue that access token yourself,
-bound to the thumbprint.
+bound to the thumbprint:
+[anonymous-pre-authorized-code.md](docs/guides/anonymous-pre-authorized-code.md)
+says which of `IssueAccessToken`'s checks you then take over.
 
 A token endpoint no `server.Server` serves — a Credential Issuer that
 serves only the pre-authorized code grant, as its own authorization

@@ -217,11 +217,11 @@ type AuthorizationContext struct {
 
 // GrantID is the grant ID the authorization server's application named
 // when it authorized the grant (server.GrantedAuthorization.GrantID),
-// from the token's "grant_id" claim: the same for every access token
-// issued from the grant, refreshed ones included. It is "" when the
-// application named none. The application chooses it, so it is unique
-// only among one issuer's grants, and only as unique as the application
-// makes it.
+// from the token's "grant_id" claim (server.GrantIDClaim): the same for
+// every access token issued from the grant, refreshed ones included.
+// It is "" when the application named none. The application chooses
+// it, so it is unique only among one issuer's grants, and only as
+// unique as the application makes it.
 func (a AuthorizationContext) GrantID() string {
 	return stringClaim(a.Claims, grantrevocation.Claim)
 }

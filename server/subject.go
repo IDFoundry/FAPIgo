@@ -236,7 +236,7 @@ type GrantedAuthorization struct {
 	// its grant through RevokeToken, the TokenRevocationResult names
 	// this ID, so the application can delete what it kept for the grant
 	// at once. The ID is
-	// carried in every access token from the grant (as "grant_id"),
+	// carried in every access token from the grant (as GrantIDClaim),
 	// readable by the client in a self-contained one, so it mustn't be
 	// personal data, or derived from the user's internal subject: for a
 	// pairwise client that would undo its pairwise sub. Use a random

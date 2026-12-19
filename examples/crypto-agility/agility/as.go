@@ -128,6 +128,8 @@ func (a *authServer) config(idToken, clientSigning []fapi.SignatureAlgorithm) se
 			MaxDPoPProofAge:            time.Minute,
 			MaxClockSkew:               5 * time.Second,
 		},
+		// Development only, and so not FAPI 2.0 conformant: a deployment
+		// sets AssuranceProduction (docs/PRODUCTION_CHECKLIST.md).
 		Assurance: server.AssuranceDevelopment,
 	}
 }

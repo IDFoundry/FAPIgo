@@ -174,5 +174,18 @@ The code:
   certificates still use real time.
 - Every party shares one SQLite file, each under its own table prefix;
   a real bank and real apps would each have a database of their own,
-  PostgreSQL for more than one instance. The records aren't sealed,
-  and the bank and Pocketwise run under `AssuranceDevelopment`.
+  PostgreSQL for more than one instance. The records aren't sealed.
+- The bank and Pocketwise run under `AssuranceDevelopment`, so the bank
+  isn't FAPI 2.0 conformant, though its metadata looks the same as a
+  production server's. Their `sqlstore` stores pass
+  `AssuranceProduction`'s store checks for a single instance, but
+  `server.New` still refuses the bank: it names no `Config.Deployment`
+  and has no audit sink, its clock is the demo clock rather than
+  `server.SystemClock{}`, and its generated signing keys and
+  `keys/ephemeral` client key source don't declare
+  `keys.KeyCustodyAssurance` or `keys.KeySourceAssurance`.
+  `client.NewFromDiscovery` refuses Pocketwise's demo clock and
+  generated keys, and the demo's HTTP client and issuer key fetcher,
+  which allow loopback addresses. Work through the [production
+  checklist](../../docs/PRODUCTION_CHECKLIST.md) before copying this
+  wiring.

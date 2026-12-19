@@ -125,7 +125,10 @@ func (w *World) newBank(ctx context.Context, apps apps) (*bank, error) {
 		Subjects: server.PublicSubjects(),
 		Issuer:   issuer, Endpoints: endpoints, Profile: server.ProfileFAPISecurity,
 		Algorithms: server.RecommendedAlgorithms(), Limits: limits,
-		Assurance: server.AssuranceDevelopment, RAR: registry,
+		// Development only, and so not FAPI 2.0 conformant: a deployment
+		// sets AssuranceProduction (docs/PRODUCTION_CHECKLIST.md).
+		Assurance: server.AssuranceDevelopment,
+		RAR:       registry,
 	}
 	b.deps = server.Dependencies{
 		Clients:      store.Clients(),

@@ -192,3 +192,16 @@ The code:
   relying party. `max_age` needs none: the bank enforces it, and
   FAPIgo's `ExchangeCode` refuses an ID token whose `auth_time` is
   missing or older.
+- Alder Bank, Fernway and Brightline run under `AssuranceDevelopment`,
+  so the bank isn't FAPI 2.0 conformant, though its metadata looks the
+  same as a production server's. Under `AssuranceProduction`,
+  `server.New` refuses the bank: it names no `Config.Deployment` and has
+  no audit sink, its in-memory stores, generated signing keys and
+  `keys/ephemeral` client key source don't declare
+  `storage.StoreAssurance`, `keys.KeyCustodyAssurance` or
+  `keys.KeySourceAssurance`, and its pairwise keys don't declare durable
+  custody. `client.NewFromDiscovery` refuses each relying party's
+  in-memory sessions and generated keys, and the demo's HTTP client and
+  issuer key fetcher, which allow loopback addresses. Work through the
+  [production checklist](../../docs/PRODUCTION_CHECKLIST.md) before
+  copying this wiring.

@@ -148,7 +148,9 @@ func (w *World) newIdentityProvider(c country, ta *entity) (*identityProvider, e
 		// with it opts in.
 		ExtensionAlgorithms: slices.ContainsFunc(idTokenAlgorithms, func(alg fapi.SignatureAlgorithm) bool { return !alg.InFAPIProfile() }),
 		Limits:              server.RecommendedLimits(),
-		Assurance:           server.AssuranceDevelopment,
+		// Development only, and so not FAPI 2.0 conformant: a deployment
+		// sets AssuranceProduction (docs/PRODUCTION_CHECKLIST.md).
+		Assurance: server.AssuranceDevelopment,
 		Federation: server.FederationConfig{
 			EntityID: id, AuthorityHints: []string{ta.id}, Lifetime: statementLifetime, Algorithm: fapi.ES256,
 		},

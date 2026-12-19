@@ -116,7 +116,10 @@ func (w *World) newBank(shop clientKeys) (*bank, error) {
 		// object, and the bank's response is signed too (JARM).
 		Profile:    server.ProfileFAPISecurityWithMessageSigning,
 		Algorithms: server.RecommendedAlgorithms(), Limits: server.RecommendedLimits(),
-		Assurance: server.AssuranceDevelopment, RAR: registry,
+		// Development only, and so not FAPI 2.0 conformant: a deployment
+		// sets AssuranceProduction (docs/PRODUCTION_CHECKLIST.md).
+		Assurance: server.AssuranceDevelopment,
+		RAR:       registry,
 	}
 	b.deps = server.Dependencies{
 		Clients:      memstore.NewClientRepository([]storage.RegisteredClient{shopClient}),

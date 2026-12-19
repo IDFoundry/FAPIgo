@@ -130,7 +130,10 @@ func (w *World) newBank(certs certificates) (*bank, error) {
 		Issuer:   issuer, Endpoints: endpoints, MTLSEndpoints: aliases,
 		Profile:    server.ProfileFAPISecurity,
 		Algorithms: server.RecommendedAlgorithms(), Limits: server.RecommendedLimits(),
-		Assurance: server.AssuranceDevelopment, RAR: registry,
+		// Development only, and so not FAPI 2.0 conformant: a deployment
+		// sets AssuranceProduction (docs/PRODUCTION_CHECKLIST.md).
+		Assurance: server.AssuranceDevelopment,
+		RAR:       registry,
 		// No end user, so no ID tokens: plain OAuth, with the client
 		// credentials grant switched on.
 		OAuthOnly: true, ClientCredentialsGrant: true,

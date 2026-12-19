@@ -1,6 +1,6 @@
 # FAPIgo examples
 
-Six runnable demos, each a small but complete deployment of FAPIgo:
+Six runnable demos, each a complete flow through FAPIgo:
 banks, apps, identity providers and APIs, each at its own `*.localhost`
 host in one process on your machine. Each one tells a story from open
 banking or digital identity, and each has an attack lab that tries to
@@ -76,6 +76,16 @@ linked-accounts', which keeps them in a SQLite file through the
 `sqlstore` module, started afresh each run: these are demos, never a
 template for production storage. The banks, apps,
 countries and people are made up.
+
+Every authorization server and client in them, and in crypto-agility,
+runs under `AssuranceDevelopment`. A server under it isn't FAPI 2.0
+conformant, though its metadata looks the same as under
+`AssuranceProduction`. It's what lets them start, between them, with
+in-memory stores, generated keys, no audit sink, a demo clock and HTTP
+clients that reach loopback addresses, all of which
+`AssuranceProduction` refuses at startup. Each README says what it
+relaxes there. Before you copy a demo's wiring, work through the
+[production checklist](../docs/PRODUCTION_CHECKLIST.md).
 
 ## Running one
 

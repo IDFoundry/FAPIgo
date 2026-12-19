@@ -63,7 +63,9 @@ func (b *bankClient) get(ctx context.Context) (*client.Client, error) {
 		// No RedirectURI: a CIBA client is never redirected, so
 		// NewFromDiscovery leaves out the authorization endpoints.
 		Issuer: issuer, ClientID: b.clientID,
-		Profile:   client.ProfileFAPISecurity,
+		Profile: client.ProfileFAPISecurity,
+		// Development only: a deployment sets AssuranceProduction
+		// (docs/PRODUCTION_CHECKLIST.md).
 		Assurance: client.AssuranceDevelopment,
 		Algorithms: client.Algorithms{
 			ClientAuthentication: fapi.ES256, DPoP: fapi.ES256, IDToken: fapi.ES256,

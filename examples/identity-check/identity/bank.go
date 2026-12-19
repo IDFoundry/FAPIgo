@@ -202,7 +202,10 @@ func (w *World) newBank(rps ...*relyingParty) (*bank, error) {
 		// none here is.
 		Subjects: server.SubjectConfig{Default: fapi.SubjectTypePairwise, Enforcement: server.SubjectTypesPerClient, Prefix: prefix},
 		Issuer:   issuer, Endpoints: endpoints, Profile: server.ProfileFAPISecurity,
-		Algorithms: algs, Limits: server.RecommendedLimits(), Assurance: server.AssuranceDevelopment,
+		Algorithms: algs, Limits: server.RecommendedLimits(),
+		// Development only, and so not FAPI 2.0 conformant: a deployment
+		// sets AssuranceProduction (docs/PRODUCTION_CHECKLIST.md).
+		Assurance: server.AssuranceDevelopment,
 	}
 	deps := server.Dependencies{
 		Clients:      b.clients,

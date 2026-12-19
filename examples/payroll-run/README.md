@@ -189,3 +189,16 @@ The code:
 - The pages show the library's own error messages, so you can see why
   each attack was refused. A real deployment must not send internal
   errors to the browser: log them, and show the user a generic message.
+- Alder Bank and Ledgerline run under `AssuranceDevelopment`, so the
+  bank isn't FAPI 2.0 conformant, though its metadata looks the same as
+  a production server's. Under `AssuranceProduction`, `server.New`
+  refuses the bank: it names no `Config.Deployment` and has no audit
+  sink, and its in-memory stores, generated signing keys and
+  `keys/ephemeral` client key source don't declare
+  `storage.StoreAssurance`, `keys.KeyCustodyAssurance` or
+  `keys.KeySourceAssurance`. `client.NewFromDiscovery` refuses only
+  Ledgerline's HTTP client: the demo's, which allows loopback addresses,
+  rather than one from `fapihttp.NewClient` with the certificate in
+  `TransportConfig.Certificates`. Work through the [production
+  checklist](../../docs/PRODUCTION_CHECKLIST.md) before copying this
+  wiring.

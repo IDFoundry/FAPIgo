@@ -822,10 +822,15 @@ more than one algorithm, and a `JARM` one under
 `ProfileFAPISecurityWithMessageSigning`: an automatically registered
 Relying Party is held to the server's one algorithm for each, as before.
 
-`sqlstore` doesn't store the three new client fields yet:
-`sqlstore.MarshalClientConfig` leaves them out, so a client its
-`ClientRepository` returns has chosen no algorithm. Keep one algorithm
-in each set while your clients are kept there.
+`sqlstore` stores the three client fields from v0.16.0, released
+alongside this version, as the configuration document's
+`id_token_signing_algorithm`, `authorization_response_signing_algorithm`
+and `userinfo_signing_algorithm` members. v0.15.1 and earlier don't:
+their `sqlstore.MarshalClientConfig` leaves the fields out, so a client
+their `ClientRepository` returns has chosen no algorithm, and their
+`ParseClientConfig` refuses a document carrying one of the members.
+Keep one algorithm in each set while your clients are kept by such a
+release.
 
 ### client.NewFromDiscovery no longer picks EdDSA when the issuer also advertises Ed25519
 
@@ -3691,6 +3696,7 @@ case client.BackchannelAuthenticationPending:
 	retryAfter(session.Interval())
 }
 ```
+
 ### A custom `keys.Decrypter` must use `apu`/`apv` for ECDH-ES+A256KW (keys, client)
 
 **Affects:** a client whose `Dependencies.Decryption` is your own
@@ -3759,6 +3765,7 @@ kind, one that checks its own `typ` and claims, rather than
 ```go
 payload, err := c.VerifyIssuerJWS(ctx, signedUserInfo) // typ absent or "JWT"
 ```
+
 ### Entity Statements that OpenID Federation 1.0 §3.2 rejects are refused (federation)
 
 **Affects:** a federation resolver, automatic registration or RP
@@ -4283,6 +4290,7 @@ rt, err := srv.IssueRefreshToken(ctx, server.IssueRefreshTokenRequest{
 	Scope:     []string{"credential"},
 })
 ```
+
 ### The authorization server redirects only after authentication, and only to a redirect URI still registered (server)
 
 **Affects:**
@@ -4341,6 +4349,7 @@ Also wrap `/authorize` and the login and consent pages in
 `server.AuthorizationPageHeaders` (RFC 9700 §4.16 clickjacking), and
 show `InteractionRequest.RedirectURI` on the consent page. See
 [GETTING_STARTED.md](GETTING_STARTED.md) §5.
+
 ### `resource.Config.ResourceURLs` is required, and `VerifyRequestFromHTTP` takes no target (resource, serverresource, fapitest)
 
 **Affects:** every resource server: one built with `resource.NewVerifier`

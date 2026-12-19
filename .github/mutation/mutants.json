@@ -11035,5 +11035,53 @@
     ],
     "run": "^TestNewRefusesClientAttestationRequirementsWithoutAttestation$",
     "why": "New refuses RequireClientAttestationIssuedAt without attestation-based client authentication"
+  },
+  {
+    "id": "srv-mtls-chain-expired-description",
+    "file": "server/client_certificate_trust.go",
+    "old": "if errors.As(err, &invalid) && invalid.Reason == x509.Expired {",
+    "new": "if false {",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^(TestTrustedClientCAsDescribesCAOutsideValidityPeriod|TestTLSClientAuthTrustedClientCAsKeepsExactValidity)$",
+    "why": "a client certificate chain refused for a certificate outside its validity period says so, not that it doesn't chain to a trusted root"
+  },
+  {
+    "id": "srv-mtls-chain-expired-reason-only",
+    "file": "server/client_certificate_trust.go",
+    "old": "if errors.As(err, &invalid) && invalid.Reason == x509.Expired {",
+    "new": "if errors.As(err, &invalid) {",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestTrustedClientCAsKeepsGenericChainDescription$",
+    "why": "only an x509.Expired chain failure is described as a validity period failure; another CertificateInvalidError keeps the generic description"
+  },
+  {
+    "id": "srv-mtls-chain-expired-leaf",
+    "file": "server/client_certificate_trust.go",
+    "old": "if invalid.Cert.Equal(cert) {",
+    "new": "if false {",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestTLSClientAuthTrustedClientCAsKeepsExactValidity$",
+    "why": "a client certificate crypto/x509 finds outside its validity period is described as checkCertificateValidity describes it, not as a CA certificate"
+  },
+  {
+    "id": "srv-mtls-chain-expired-ca",
+    "file": "server/client_certificate_trust.go",
+    "old": "if invalid.Cert.Equal(cert) {",
+    "new": "if true {",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestTrustedClientCAsDescribesCAOutsideValidityPeriod$",
+    "why": "an intermediate or root outside its validity period is described as a CA certificate in the chain, not as the client certificate"
   }
 ]

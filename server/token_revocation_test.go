@@ -3,6 +3,7 @@ package server_test
 import (
 	"context"
 	"crypto/ecdsa"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -17,8 +18,10 @@ import (
 	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/extension"
 	"go.idfoundry.dev/fapigo/internal/jose"
+	"go.idfoundry.dev/fapigo/internal/token"
 	"go.idfoundry.dev/fapigo/server"
 	"go.idfoundry.dev/fapigo/storage"
+	"go.idfoundry.dev/fapigo/storage/memstore"
 )
 
 const testRevocationEndpoint = "https://as.example/revoke"
@@ -586,6 +589,95 @@ func TestRevokeTokenAnswersInvalidTokensWith200(t *testing.T) {
 			result, err := owner.revokeResult(params...)
 			if err != nil || result.Revoked {
 				t.Fatalf("RevokeToken = %+v, %v; want 200 with nothing revoked", result, err)
+			}
+		})
+	}
+}
+
+// TestRevokeTokenAnswersExpiredOwnAccessTokensWith200 covers the RFC
+// 7009 reading RevokeToken documents for the client's own access token:
+// unsupported_token_type (§2.2.1) while it's live, up to its expiry plus
+// Limits.MaxClockSkew, and once it has expired the empty 200 of an
+// invalid token (§2.2), with or without token_type_hint access_token.
+// JWT and opaque access tokens are answered alike: the opaque token's
+// record is still in the store after its expiry, which once had it
+// answered unsupported_token_type for as long as the store kept it.
+func TestRevokeTokenAnswersExpiredOwnAccessTokensWith200(t *testing.T) {
+	attesterKey := generateKey(t)
+	base := newRevocationHarness(t, attesterKey)
+	skew := base.cfg.Limits.MaxClockSkew
+	opaqueStore := memstore.NewAccessTokenStore()
+	for _, format := range []struct {
+		name   string
+		change func(*server.Dependencies)
+		// expiresAt reads the issued access token's own expiry.
+		expiresAt func(t *testing.T, accessToken string) time.Time
+	}{
+		{"JWT", func(*server.Dependencies) {}, func(t *testing.T, accessToken string) time.Time {
+			parsed, err := token.ParseAccessToken(accessToken)
+			if err != nil {
+				t.Fatalf("ParseAccessToken: %v", err)
+			}
+			claims, err := parsed.SignedClaims(&base.serverKey.PublicKey, parsed.Algorithm())
+			if err != nil {
+				t.Fatalf("SignedClaims: %v", err)
+			}
+			return claims.ExpiresAt
+		}},
+		{"opaque", func(d *server.Dependencies) {
+			d.AccessTokens = server.OpaqueAccessTokens{Store: opaqueStore}
+		}, func(t *testing.T, accessToken string) time.Time {
+			looked, err := opaqueStore.LookupAccessToken(context.Background(), storage.AccessTokenLookup{TokenHash: sha256.Sum256([]byte(accessToken))})
+			if err != nil {
+				t.Fatalf("LookupAccessToken: %v", err)
+			}
+			return looked.ExpiresAt
+		}},
+	} {
+		t.Run(format.name, func(t *testing.T) {
+			h := withDependencies(t, base, format.change)
+			owner := &attestedInstance{t: t, h: h, attesterKey: attesterKey, instanceKey: generateKey(t)}
+			tokens, err := owner.refresh(owner.issueRefreshToken())
+			if err != nil {
+				t.Fatalf("refresh: %v", err)
+			}
+			accessToken := tokens.AccessToken.Reveal()
+			expiresAt := format.expiresAt(t, accessToken)
+			for _, at := range []struct {
+				name string
+				now  time.Time
+				live bool
+			}{
+				{"when issued", h.now, true},
+				{"past its expiry, within the clock skew", expiresAt.Add(skew - time.Nanosecond), true},
+				{"at its expiry plus the clock skew", expiresAt.Add(skew), false},
+				{"an hour past its expiry", expiresAt.Add(time.Hour), false},
+			} {
+				t.Run(at.name, func(t *testing.T) {
+					// The same stores and client, on a server whose clock
+					// reads at.now.
+					later := withDependencies(t, h, func(d *server.Dependencies) { d.Clock = fixedClock{now: at.now} })
+					later.now = at.now
+					instance := &attestedInstance{t: t, h: later, attesterKey: attesterKey, instanceKey: owner.instanceKey}
+					for _, hint := range []string{"", "access_token"} {
+						params := []server.FormParameter{formParam("token", accessToken)}
+						if hint != "" {
+							params = append(params, formParam("token_type_hint", hint))
+						}
+						what := fmt.Sprintf("revoking the client's own %s access token with token_type_hint %q", format.name, hint)
+						result, err := instance.revokeResult(params...)
+						if at.live {
+							assertRequestErrorCode(t, what, err, server.ErrorUnsupportedTokenType)
+							continue
+						}
+						if err != nil || result.Revoked {
+							t.Fatalf("%s = %+v, %v; want 200 with nothing revoked", what, result, err)
+						}
+						if last := lastAudit(t, later); last.Type != server.AuditEventRevokeToken || last.Outcome != server.AuditOutcomeSuccess || last.Description != "not revoked" {
+							t.Errorf("%s: last audit event = %+v, want a RevokeToken success described as not revoked", what, last)
+						}
+					}
+				})
 			}
 		})
 	}

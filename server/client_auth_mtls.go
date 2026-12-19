@@ -267,10 +267,15 @@ func (s *Server) authenticateClientViaCertificate(ctx context.Context, clientID 
 // NoClientCertificateChainTrust.
 func checkCertificateValidity(cert *x509.Certificate, now time.Time, skew time.Duration) *Error {
 	if now.Before(cert.NotBefore.Add(-skew)) || now.After(cert.NotAfter.Add(skew)) {
-		return newError(ErrorInvalidClient, 401, "client certificate is outside its validity period", nil)
+		return newError(ErrorInvalidClient, 401, certificateOutsideValidityPeriod, nil)
 	}
 	return nil
 }
+
+// certificateOutsideValidityPeriod describes a client certificate
+// refused for being outside its validity period, by
+// checkCertificateValidity or by TrustedClientCAs' chain verification.
+const certificateOutsideValidityPeriod = "client certificate is outside its validity period"
 
 // verifyClientCertificate dispatches to client's own registered
 // ClientAuthMethod's certificate check — split out of

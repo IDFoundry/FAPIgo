@@ -75,6 +75,16 @@ const (
 // verified chain and Revocation checks it too. A leaf certificate put
 // directly in Roots is its own trust anchor, never checked for
 // revocation at all.
+//
+// A certificate whose chain doesn't verify is refused with
+// invalid_client. A certificate in the chain that is outside its
+// validity period is described as such: the client certificate as
+// "client certificate is outside its validity period", as under every
+// ClientCertificateTrust, and an intermediate or root as "a CA
+// certificate in the client certificate's chain is outside its validity
+// period". Anything else, including a chain crypto/x509 reports only as
+// signed by an unknown authority, is "client certificate does not chain
+// to a trusted root".
 type TrustedClientCAs struct {
 	// Roots is required. A nil pool would have crypto/x509 fall back to
 	// the system roots, trusting every public CA to issue client
@@ -106,10 +116,29 @@ func (t TrustedClientCAs) verifyChain(ctx context.Context, cert *x509.Certificat
 		KeyUsages:     []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth},
 	})
 	if err != nil {
-		return newError(ErrorInvalidClient, 401, "client certificate does not chain to a trusted root", err)
+		return chainVerificationError(cert, err)
 	}
 	_, revErr := checkChainsRevocation(ctx, t.Revocation, chains, now)
 	return revocationError(revErr, "client certificate")
+}
+
+// chainVerificationError maps err, crypto/x509's refusal to verify
+// cert's chain, to invalid_client (401). A certificate outside its
+// validity period gets a description saying so: cert itself the one
+// checkCertificateValidity gives (crypto/x509 allows no
+// Limits.MaxClockSkew), and an intermediate or root CA certificate one
+// that names neither the certificate nor its dates. Any other failure
+// is "does not chain to a trusted root". err, which names the
+// certificate and its dates, is the log-only cause either way.
+func chainVerificationError(cert *x509.Certificate, err error) *Error {
+	var invalid x509.CertificateInvalidError
+	if errors.As(err, &invalid) && invalid.Reason == x509.Expired {
+		if invalid.Cert.Equal(cert) {
+			return newError(ErrorInvalidClient, 401, certificateOutsideValidityPeriod, err)
+		}
+		return newError(ErrorInvalidClient, 401, "a CA certificate in the client certificate's chain is outside its validity period", err)
+	}
+	return newError(ErrorInvalidClient, 401, "client certificate does not chain to a trusted root", err)
 }
 
 // checkChainsRevocation asks revocation about each of chains, verified

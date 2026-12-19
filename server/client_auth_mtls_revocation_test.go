@@ -326,26 +326,7 @@ func TestNewRejectsIncompleteTrustedClientCAs(t *testing.T) {
 // subordinate is an intermediate CA ca issues, valid as long as ca.
 func (ca revocationCA) subordinate(t *testing.T, name string) revocationCA {
 	t.Helper()
-	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	if err != nil {
-		t.Fatalf("generate intermediate key: %v", err)
-	}
-	der, err := x509.CreateCertificate(rand.Reader, &x509.Certificate{
-		SerialNumber: randomSerial(t), Subject: pkix.Name{CommonName: name},
-		NotBefore: ca.cert.NotBefore, NotAfter: ca.cert.NotAfter,
-		KeyUsage:              x509.KeyUsageCertSign | x509.KeyUsageCRLSign,
-		BasicConstraintsValid: true, IsCA: true,
-	}, ca.cert, &key.PublicKey, ca.key)
-	if err != nil {
-		t.Fatalf("create intermediate certificate: %v", err)
-	}
-	cert, err := x509.ParseCertificate(der)
-	if err != nil {
-		t.Fatalf("parse intermediate certificate: %v", err)
-	}
-	pool := x509.NewCertPool()
-	pool.AddCert(cert)
-	return revocationCA{cert: cert, key: key, pool: pool}
+	return ca.subordinateValid(t, name, ca.cert.NotBefore, ca.cert.NotAfter)
 }
 
 // TestTLSClientAuthChecksIntermediateRevocation covers client

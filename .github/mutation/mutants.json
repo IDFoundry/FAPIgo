@@ -9503,5 +9503,269 @@
     ],
     "run": "^TestAutomaticRegistrationRefusesEncryptionNotOffered$",
     "why": "New passes the server's UserInfo content encryption algorithms to automatic registration"
+  },
+  {
+    "id": "srv-fail-closed-code-exchange-revokes-access-token",
+    "file": "server/token.go",
+    "old": "accessTokenKey: issuing.accessTokenKey, refreshToken: result.RefreshToken.Reveal(), codeGrantID: grant.CodeGrantID,",
+    "new": "refreshToken: result.RefreshToken.Reveal(), codeGrantID: grant.CodeGrantID,",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestFailClosedAuditRevokesWhatWasIssued$",
+    "why": "a code exchange refused for an unrecorded audit event revokes the access token it issued"
+  },
+  {
+    "id": "srv-fail-closed-code-exchange-revokes-refresh-token",
+    "file": "server/token.go",
+    "old": "accessTokenKey: issuing.accessTokenKey, refreshToken: result.RefreshToken.Reveal(), codeGrantID: grant.CodeGrantID,",
+    "new": "accessTokenKey: issuing.accessTokenKey, codeGrantID: grant.CodeGrantID,",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestFailClosedAuditRevokesWhatWasIssued$",
+    "why": "a code exchange refused for an unrecorded audit event revokes the refresh token it issued"
+  },
+  {
+    "id": "srv-fail-closed-code-exchange-revokes-code-grant",
+    "file": "server/token.go",
+    "old": "accessTokenKey: issuing.accessTokenKey, refreshToken: result.RefreshToken.Reveal(), codeGrantID: grant.CodeGrantID,",
+    "new": "accessTokenKey: issuing.accessTokenKey, refreshToken: result.RefreshToken.Reveal(),",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestFailClosedAuditRevokesWhatWasIssued$",
+    "why": "a code exchange refused for an unrecorded audit event revokes its code's grant"
+  },
+  {
+    "id": "srv-fail-closed-code-exchange-keeps-access-key",
+    "file": "server/token.go",
+    "old": "result.AccessToken, result.accessTokenKey = fapi.NewSecret(accessToken), accessKey\n\t\tsigned, idErr",
+    "new": "result.AccessToken = fapi.NewSecret(accessToken)\n\t\tsigned, idErr",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestFailClosedAuditRevokesWhatWasIssued$",
+    "why": "a code exchange keeps its access token's revocation key, to revoke the token if the response is refused"
+  },
+  {
+    "id": "srv-fail-closed-recording-code-exchange-keeps-access-key",
+    "file": "server/token.go",
+    "old": "result.AccessToken, result.accessTokenKey = fapi.NewSecret(accessToken), accessKey\n\tresult.RefreshToken = fapi.NewSecret(refreshToken)",
+    "new": "result.AccessToken = fapi.NewSecret(accessToken)\n\tresult.RefreshToken = fapi.NewSecret(refreshToken)",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestFailClosedAuditRevokesWhatWasIssued$",
+    "why": "a code exchange recording both tokens together keeps its access token's revocation key, to revoke the token if the response is refused"
+  },
+  {
+    "id": "srv-fail-closed-ciba-revokes-refresh-token-and-grant",
+    "file": "server/backchannel_token.go",
+    "old": "accessTokenKey: accessKey, refreshToken: result.RefreshToken.Reveal(), codeGrantID: grant.CodeGrantID,",
+    "new": "accessTokenKey: accessKey,",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestFailClosedAuditRevokesWhatWasIssued$",
+    "why": "a CIBA exchange refused for an unrecorded audit event revokes the refresh token it issued and its request's grant"
+  },
+  {
+    "id": "srv-fail-closed-ciba-revokes-access-token",
+    "file": "server/backchannel_token.go",
+    "old": "accessTokenKey: accessKey, refreshToken: result.RefreshToken.Reveal(), codeGrantID: grant.CodeGrantID,",
+    "new": "accessTokenKey: accessKey[:0], refreshToken: result.RefreshToken.Reveal(), codeGrantID: grant.CodeGrantID,",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestFailClosedAuditRevokesWhatWasIssued$",
+    "why": "a CIBA exchange refused for an unrecorded audit event revokes the access token it issued"
+  },
+  {
+    "id": "srv-fail-closed-refresh-revokes-access-token",
+    "file": "server/refresh.go",
+    "old": "issuedTokens{accessTokenKey: accessKey}, auditErr)",
+    "new": "issuedTokens{accessTokenKey: accessKey[:0]}, auditErr)",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestFailClosedAuditRevokesWhatWasIssued$",
+    "why": "a refresh refused for an unrecorded audit event revokes the access token it issued"
+  },
+  {
+    "id": "srv-fail-closed-client-credentials-revokes-access-token",
+    "file": "server/client_credentials.go",
+    "old": "issuedTokens{accessTokenKey: accessKey}, auditErr)",
+    "new": "issuedTokens{accessTokenKey: accessKey[:0]}, auditErr)",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestFailClosedAuditRevokesWhatWasIssued$",
+    "why": "a client credentials request refused for an unrecorded audit event revokes the access token it issued"
+  },
+  {
+    "id": "srv-fail-closed-embedder-access-token-revoked",
+    "file": "server/embedder_access_token.go",
+    "old": "issuedTokens{accessTokenKey: accessKey}, auditErr)",
+    "new": "issuedTokens{accessTokenKey: accessKey[:0]}, auditErr)",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestFailClosedAuditRevokesWhatWasIssued$",
+    "why": "IssueAccessToken refused for an unrecorded audit event revokes the access token it issued"
+  },
+  {
+    "id": "srv-fail-closed-embedder-refresh-token-revoked",
+    "file": "server/embedder_refresh.go",
+    "old": "issuedTokens{refreshToken: raw}",
+    "new": "issuedTokens{}",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestFailClosedAuditRevokesWhatWasIssued$",
+    "why": "IssueRefreshToken refused for an unrecorded audit event revokes the refresh token it issued"
+  },
+  {
+    "id": "srv-fail-closed-revokes-once-the-request-ends",
+    "file": "server/audit_fail_closed.go",
+    "old": "failed := s.revokeIssued(detached, issued)",
+    "new": "failed := s.revokeIssued(ctx, issued)",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestFailClosedAuditRevokesOnceTheRequestHasEnded$",
+    "why": "what a refused response issued is revoked even once the request's context has ended"
+  },
+  {
+    "id": "srv-fail-closed-detached-context",
+    "file": "server/audit_fail_closed.go",
+    "old": "context.WithTimeout(context.WithoutCancel(ctx), revokeIssuedTimeout)",
+    "new": "context.WithTimeout(ctx, revokeIssuedTimeout)",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^(TestFailClosedAuditRevokesOnceTheRequestHasEnded|TestFailClosedAuditRecordsTheFailureOnceTheRequestHasEnded)$",
+    "why": "a refused response's revocations and failure event run on a context the request's ending doesn't end"
+  },
+  {
+    "id": "srv-fail-closed-failure-event-outlives-the-request",
+    "file": "server/audit_fail_closed.go",
+    "old": "s.audit(detached, eventType, clientID, AuditOutcomeFailure, unrevokedDescription(failed))",
+    "new": "s.audit(ctx, eventType, clientID, AuditOutcomeFailure, unrevokedDescription(failed))",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestFailClosedAuditRecordsTheFailureOnceTheRequestHasEnded$",
+    "why": "a refused token response's failure event is recorded even once the request's context has ended"
+  },
+  {
+    "id": "srv-fail-closed-revocation-failure-event-outlives-the-request",
+    "file": "server/token_revocation.go",
+    "old": "s.audit(detached, AuditEventRevokeToken, clientID, AuditOutcomeFailure, description)",
+    "new": "_ = detached\n\ts.audit(ctx, AuditEventRevokeToken, clientID, AuditOutcomeFailure, description)",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestFailClosedAuditRecordsTheFailureOnceTheRequestHasEnded$",
+    "why": "a refused revocation's failure event is recorded even once the request's context has ended"
+  },
+  {
+    "id": "srv-fail-closed-unlists-revoked-refresh-token",
+    "file": "server/audit_fail_closed.go",
+    "old": "if err := s.forgetRevokedRefreshToken(ctx, hash); err != nil {",
+    "new": "if err := error(nil); err != nil {",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestFailClosedAuditLeavesNoOrphanGrantListed$",
+    "why": "a refresh token revoked because its response was refused leaves the grant registry, so ListGrants doesn't list it"
+  },
+  {
+    "id": "srv-fail-closed-keeps-unrevoked-refresh-token-listed",
+    "file": "server/audit_fail_closed.go",
+    "old": "\t\treturn \"refresh token\", err",
+    "new": "\t\t_ = s.forgetRevokedRefreshToken(ctx, hash)\n\t\treturn \"refresh token\", err",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestFailClosedAuditNamesWhatItCouldntRevoke$",
+    "why": "a refresh token that couldn't be revoked keeps its registry entry, for RevokeListedGrant to revoke it by"
+  },
+  {
+    "id": "srv-fail-closed-names-what-wasnt-revoked",
+    "file": "server/audit_fail_closed.go",
+    "old": "return issuedRevokedDescription + \" except \" + strings.Join(parts, \", \")",
+    "new": "return issuedRevokedDescription + strings.Repeat(\" except\", len(parts[:0]))",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestFailClosedAuditNamesWhatItCouldntRevoke$",
+    "why": "a refused response's failure event names what couldn't be revoked"
+  },
+  {
+    "id": "srv-fail-closed-joins-revocation-failures",
+    "file": "server/audit_fail_closed.go",
+    "old": "auditErr.cause = errors.Join(auditErr.cause, fmt.Errorf(\"revoke the issued %s: %w\", f.part, f.err))",
+    "new": "_ = fmt.Sprint(f)",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestFailClosedAuditNamesWhatItCouldntRevoke$",
+    "why": "a refused response's error carries each revocation that failed"
+  },
+  {
+    "id": "srv-fail-closed-revokes-raw-access-token-key",
+    "file": "server/audit_fail_closed.go",
+    "old": "range grantrevocation.AccessTokenKeys(s.cfg.Issuer.String(), key)",
+    "new": "range grantrevocation.AccessTokenKeys(s.cfg.Issuer.String(), key)[:1]",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestFailClosedAuditRevokesWhatWasIssued$",
+    "why": "a refused response's access token is revoked under its raw key as well"
+  },
+  {
+    "id": "srv-fail-closed-revokes-namespaced-access-token-key",
+    "file": "server/audit_fail_closed.go",
+    "old": "range grantrevocation.AccessTokenKeys(s.cfg.Issuer.String(), key)",
+    "new": "range grantrevocation.AccessTokenKeys(s.cfg.Issuer.String(), key)[1:]",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestFailClosedAuditRevokesWhatWasIssued$",
+    "why": "a refused response's access token is revoked under its key namespaced by the issuer"
+  },
+  {
+    "id": "srv-fail-closed-revocation-says-revoked",
+    "file": "server/token_revocation.go",
+    "old": "description = string(ErrorServerError) + \": revoked\"",
+    "new": "description = string(ErrorServerError)",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestFailClosedAuditKeepsAnUnrecordedRevocation$",
+    "why": "a revocation whose audit event couldn't be recorded is recorded as made in its failure event"
   }
 ]

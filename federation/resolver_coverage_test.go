@@ -634,6 +634,82 @@ func TestResolveRejectsMalformedTrustAnchorJWKS(t *testing.T) {
 	}
 }
 
+// TestResolveThroughATrustAnchorWithoutAUsableKeyFails covers
+// TrustAnchor.JWKS parsing to no key that can verify the Trust Anchor's
+// statements: a set with no entries, or whose only entry is the Trust
+// Anchor's real key made unusable for this (another kid, none, marked
+// for encryption, key_ops without verify, an alg or curve it isn't).
+// NewResolver accepts such a set, and every resolution through the
+// Trust Anchor then fails, the anchor's own included, rather than
+// accepting a statement on the key its Entity Configuration publishes
+// about itself. The same key, unchanged, resolves both.
+func TestResolveThroughATrustAnchorWithoutAUsableKeyFails(t *testing.T) {
+	f := setupThreeLevelFederation(t)
+	jwk, err := jose.NewJWK(&f.taKey.PublicKey, fapi.ES256)
+	if err != nil {
+		t.Fatalf("jose.NewJWK: %v", err)
+	}
+	entry, err := jwk.WithKeyID("ta").MarshalJSON()
+	if err != nil {
+		t.Fatalf("marshal jwk: %v", err)
+	}
+	// with is a JWK Set whose one entry is the Trust Anchor's key with
+	// change applied.
+	with := func(change func(map[string]any)) json.RawMessage {
+		var m map[string]any
+		if err := json.Unmarshal(entry, &m); err != nil {
+			t.Fatalf("unmarshal jwk: %v", err)
+		}
+		change(m)
+		set, err := json.Marshal(map[string][]map[string]any{"keys": {m}})
+		if err != nil {
+			t.Fatalf("marshal jwk set: %v", err)
+		}
+		return set
+	}
+	newResolver := func(t *testing.T, jwks json.RawMessage) *federation.Resolver {
+		t.Helper()
+		r, err := federation.NewResolver(federation.Config{
+			TrustAnchors: []federation.TrustAnchor{{EntityID: f.taID, JWKS: jwks}},
+			Limits:       federation.Limits{MaxPathLength: 5, MaxAuthorityHints: 5, MaxStatementLifetime: 2 * time.Hour, MaxClockSkew: 5 * time.Second},
+		}, federation.Dependencies{HTTP: f.fetcher, Clock: fixedClock{now: f.now}})
+		if err != nil {
+			t.Fatalf("NewResolver: %v", err)
+		}
+		return r
+	}
+
+	t.Run("usable", func(t *testing.T) {
+		r := newResolver(t, with(func(map[string]any) {}))
+		for _, id := range []string{f.taID, f.leID} {
+			if _, err := r.Resolve(context.Background(), id); err != nil {
+				t.Errorf("Resolve(%s): %v", id, err)
+			}
+		}
+	})
+	for name, jwks := range map[string]json.RawMessage{
+		"no entries":             json.RawMessage(`{"keys":[]}`),
+		"another kid":            with(func(m map[string]any) { m["kid"] = "not-ta" }),
+		"no kid":                 with(func(m map[string]any) { delete(m, "kid") }),
+		"use enc":                with(func(m map[string]any) { m["use"] = "enc" }),
+		"key_ops without verify": with(func(m map[string]any) { m["key_ops"] = []string{"encrypt"} }),
+		"another alg":            with(func(m map[string]any) { m["alg"] = "ES384" }),
+		"another curve":          with(func(m map[string]any) { m["crv"] = "P-384" }),
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newResolver(t, jwks)
+			for _, id := range []string{f.taID, f.leID} {
+				resolved, err := r.Resolve(context.Background(), id)
+				if err == nil {
+					t.Errorf("Resolve(%s) = Trust Anchor %s, want an error", id, resolved.TrustAnchor)
+				} else if !strings.Contains(err.Error(), "does not validate against its configured keys") {
+					t.Errorf("Resolve(%s) = %v, want the Trust Anchor's statement refused under its configured keys", id, err)
+				}
+			}
+		})
+	}
+}
+
 func TestResolveSkipsCandidateKeysWithWrongAlgorithm(t *testing.T) {
 	f := setupThreeLevelFederation(t)
 

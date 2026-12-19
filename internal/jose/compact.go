@@ -4,6 +4,7 @@ import (
 	"crypto"
 	"crypto/sha256"
 	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"strings"
 
@@ -97,12 +98,18 @@ type Compact struct {
 	Header  Header
 	Payload []byte
 
+	// headerJWK is the header's "jwk" member as it appeared, which
+	// ParseCompactDeferringJWK leaves for ParseHeaderJWK to parse; nil
+	// once parsed, when the header has none, and from ParseCompact.
+	headerJWK    json.RawMessage
 	signingInput []byte
 	signature    []byte
 }
 
 // ParseCompact splits and decodes a compact JWS without verifying its
-// signature, rejecting one longer than DefaultMaxCompactBytes.
+// signature, rejecting one longer than DefaultMaxCompactBytes. A "jwk"
+// in its header is parsed, as a key for the header's alg, into
+// Header.JWK.
 func ParseCompact(s string) (Compact, error) {
 	return ParseCompactMax(s, DefaultMaxCompactBytes)
 }
@@ -110,6 +117,47 @@ func ParseCompact(s string) (Compact, error) {
 // ParseCompactMax is ParseCompact with an explicit size ceiling, in
 // bytes, instead of DefaultMaxCompactBytes.
 func ParseCompactMax(s string, maxBytes int) (Compact, error) {
+	return parseCompact(s, maxBytes, false)
+}
+
+// ParseCompactDeferringJWK is ParseCompact for a caller that verifies
+// with the key in the header's "jwk" and accepts only some algorithms,
+// a DPoP proof's verifier: it leaves that member unparsed, so the
+// caller can refuse the header's alg before any work is done on a key
+// it would never use. Header.JWK stays nil, whether or not the header
+// has a "jwk", until ParseHeaderJWK parses it; HasHeaderJWK reports
+// whether it has one.
+func ParseCompactDeferringJWK(s string) (Compact, error) {
+	return parseCompact(s, DefaultMaxCompactBytes, true)
+}
+
+// HasHeaderJWK reports whether c's header has a "jwk" member, parsed
+// into Header.JWK or not yet.
+func (c Compact) HasHeaderJWK() bool {
+	return c.Header.JWK != nil || len(c.headerJWK) > 0
+}
+
+// ParseHeaderJWK parses the header's "jwk", which
+// ParseCompactDeferringJWK left unparsed, into Header.JWK as a key for
+// the header's alg: call it once that alg is one the caller accepts.
+// It refuses a key ParseCompact would have refused, with the error
+// ParseCompact would have returned, and does nothing when the header
+// has no "jwk" or Header.JWK already holds it.
+func (c *Compact) ParseHeaderJWK() error {
+	if len(c.headerJWK) == 0 {
+		return nil
+	}
+	jwk, err := parseHeaderJWK(c.headerJWK, c.Header.Algorithm)
+	if err != nil {
+		return err
+	}
+	c.Header.JWK, c.headerJWK = jwk, nil
+	return nil
+}
+
+// parseCompact is ParseCompactMax, leaving the header's "jwk" unparsed
+// when deferJWK is set.
+func parseCompact(s string, maxBytes int, deferJWK bool) (Compact, error) {
 	if len(s) > maxBytes {
 		return Compact{}, fmt.Errorf("%w: %d bytes exceeds the %d byte limit", ErrTooLarge, len(s), maxBytes)
 	}
@@ -126,7 +174,13 @@ func ParseCompactMax(s string, maxBytes int) (Compact, error) {
 	if err != nil {
 		return Compact{}, fmt.Errorf("%w: header: %v", ErrMalformed, err)
 	}
-	header, err := parseHeader(headerJSON)
+	var header Header
+	var headerJWK json.RawMessage
+	if deferJWK {
+		header, headerJWK, err = parseHeaderDeferringJWK(headerJSON)
+	} else {
+		header, err = parseHeader(headerJSON)
+	}
 	if err != nil {
 		return Compact{}, err
 	}
@@ -149,6 +203,7 @@ func ParseCompactMax(s string, maxBytes int) (Compact, error) {
 	return Compact{
 		Header:       header,
 		Payload:      payload,
+		headerJWK:    headerJWK,
 		signingInput: []byte(headerB64 + "." + payloadB64),
 		signature:    sig,
 	}, nil

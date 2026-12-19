@@ -30,7 +30,7 @@ func expensiveRSAProof(bits int, e int64, now time.Time, htu string) string {
 
 // TestVerifyRefusesExpensiveRSAProofKeyBeforeVerifying checks that a
 // proof whose embedded key would make the signature check expensive is
-// refused as its header is parsed — the errors are the jose parse-time
+// refused as its key is parsed — the errors are the jose parse-time
 // ones, not jose.ErrInvalidSignature, so no RSA operation ran — and
 // that nothing reaches the replay store.
 func TestVerifyRefusesExpensiveRSAProofKeyBeforeVerifying(t *testing.T) {

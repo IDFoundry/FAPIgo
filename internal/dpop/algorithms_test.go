@@ -6,12 +6,16 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/rsa"
+	"encoding/base64"
 	"errors"
+	"fmt"
+	"math/big"
 	"strings"
 	"testing"
 	"time"
 
 	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/internal/jose"
 )
 
 // allAlgorithms is every algorithm a test proof may be signed with,
@@ -101,6 +105,49 @@ func TestVerifyRefusesUnlistedAlgorithmBeforeSignature(t *testing.T) {
 	}
 	if err := verifyWithAlgorithms(t, broken, now, []fapi.SignatureAlgorithm{fapi.PS256}); err == nil || errors.Is(err, ErrAlgorithmNotAllowed) {
 		t.Fatalf("broken PS256 signature with PS256 listed: err = %v, want a signature failure", err)
+	}
+}
+
+// proofWithHeaderJWK is a DPoP proof for POST https://as.example/token
+// whose header names alg and carries jwk verbatim as its "jwk", with
+// valid claims and a junk signature.
+func proofWithHeaderJWK(alg fapi.SignatureAlgorithm, jwk string, now time.Time) string {
+	b64 := base64.RawURLEncoding
+	header := fmt.Sprintf(`{"alg":%q,"typ":"dpop+jwt","jwk":%s}`, alg, jwk)
+	payload := fmt.Sprintf(`{"jti":"x","htm":"POST","htu":"https://as.example/token","iat":%d}`, now.Unix())
+	return b64.EncodeToString([]byte(header)) + "." + b64.EncodeToString([]byte(payload)) + "." + b64.EncodeToString([]byte("junk"))
+}
+
+// The algorithm is refused before the proof's key is parsed: a proof
+// under an unlisted algorithm whose "jwk" jose.ParseJWK would refuse
+// reports the algorithm, not the key, and no work is done on a key the
+// verifier would never use. Listing the algorithm, the same proof is
+// still refused for its key, with the error it always had.
+func TestVerifyRefusesUnlistedAlgorithmBeforeParsingItsKey(t *testing.T) {
+	now := time.Now()
+	modulus := func(bits uint) string {
+		n := new(big.Int).Sub(new(big.Int).Lsh(big.NewInt(1), bits), big.NewInt(1))
+		return base64.RawURLEncoding.EncodeToString(n.Bytes())
+	}
+	for name, c := range map[string]struct {
+		jwk  string
+		want error
+	}{
+		"8192-bit modulus":   {fmt.Sprintf(`{"kty":"RSA","n":%q,"e":"AQAB"}`, modulus(8192)), jose.ErrRSAKeyTooLarge},
+		"private key member": {fmt.Sprintf(`{"kty":"RSA","n":%q,"e":"AQAB","d":"AQAB"}`, modulus(2048)), jose.ErrPrivateKeyMaterial},
+		"null":               {`null`, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			proof := proofWithHeaderJWK(fapi.PS256, c.jwk, now)
+			err := verifyWithAlgorithms(t, proof, now, []fapi.SignatureAlgorithm{fapi.ES256})
+			if !errors.Is(err, ErrAlgorithmNotAllowed) || strings.Contains(err.Error(), "jwk") {
+				t.Errorf("PS256 proof, Algorithms {ES256}: err = %v, want ErrAlgorithmNotAllowed, its key unparsed", err)
+			}
+			err = verifyWithAlgorithms(t, proof, now, []fapi.SignatureAlgorithm{fapi.PS256})
+			if err == nil || !strings.HasPrefix(err.Error(), "dpop: jose: parse header jwk: ") || c.want != nil && !errors.Is(err, c.want) {
+				t.Errorf("PS256 proof, Algorithms {PS256}: err = %v, want the key refused as it is parsed (%v)", err, c.want)
+			}
+		})
 	}
 }
 

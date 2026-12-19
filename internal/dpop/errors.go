@@ -58,6 +58,7 @@ var (
 	ErrNonceMismatch = errors.New("dpop: nonce does not match required value")
 
 	// ErrMalformedClaims indicates the proof payload was missing a
-	// required claim (jti, htm or htu) or contained an unrecognized one.
+	// required claim (jti, htm, htu or iat, a zero iat counting as
+	// missing) or held one that isn't well-formed.
 	ErrMalformedClaims = errors.New("dpop: malformed claims")
 )

@@ -125,18 +125,9 @@ func Verify(ctx context.Context, req VerifyRequest) (VerifiedProof, error) {
 		return VerifiedProof{}, fmt.Errorf("dpop: Algorithms must not be empty")
 	}
 
-	compact, err := jose.ParseCompact(req.Proof)
+	compact, err := parseProof(req)
 	if err != nil {
-		return VerifiedProof{}, fmt.Errorf("dpop: %w", err)
-	}
-	if !jose.TypeIs(compact.Header.Type, jwtType) {
-		return VerifiedProof{}, ErrWrongType
-	}
-	if compact.Header.JWK == nil {
-		return VerifiedProof{}, ErrMissingJWK
-	}
-	if !slices.Contains(req.Algorithms, compact.Header.Algorithm) {
-		return VerifiedProof{}, fmt.Errorf("%w: %s", ErrAlgorithmNotAllowed, compact.Header.Algorithm)
+		return VerifiedProof{}, err
 	}
 	if err := jose.CheckRSAModulusFloor(compact.Header.JWK.PublicKey(), req.MinRSAModulusBits); err != nil {
 		return VerifiedProof{}, fmt.Errorf("dpop: jwk: %w", err)
@@ -170,6 +161,33 @@ func Verify(ctx context.Context, req VerifyRequest) (VerifiedProof, error) {
 		}
 	}
 	return VerifiedProof{Thumbprint: thumbprint, IssuedAt: iat, Nonce: c.Nonce, JTI: c.JTI}, nil
+}
+
+// parseProof parses req.Proof and checks its header: typ dpop+jwt, a
+// "jwk", and an alg req.Algorithms lists. Only then is the jwk parsed
+// (jose.ParseCompactDeferringJWK), so a proof under an alg this
+// verifier refuses gets no work done on its key, and is refused for
+// the alg even when its key is one jose.ParseJWK would refuse. Split
+// out of Verify to keep that function's cognitive complexity
+// manageable.
+func parseProof(req VerifyRequest) (jose.Compact, error) {
+	compact, err := jose.ParseCompactDeferringJWK(req.Proof)
+	if err != nil {
+		return jose.Compact{}, fmt.Errorf("dpop: %w", err)
+	}
+	if !jose.TypeIs(compact.Header.Type, jwtType) {
+		return jose.Compact{}, ErrWrongType
+	}
+	if !compact.HasHeaderJWK() {
+		return jose.Compact{}, ErrMissingJWK
+	}
+	if !slices.Contains(req.Algorithms, compact.Header.Algorithm) {
+		return jose.Compact{}, fmt.Errorf("%w: %s", ErrAlgorithmNotAllowed, compact.Header.Algorithm)
+	}
+	if err := compact.ParseHeaderJWK(); err != nil {
+		return jose.Compact{}, fmt.Errorf("dpop: %w", err)
+	}
+	return compact, nil
 }
 
 // isAbsoluteHTTP reports whether u is an absolute http or https URL

@@ -10463,5 +10463,91 @@
     ],
     "run": "^TestNewWiresAutomaticRegistrationIntoPushAuthorizationRequest$",
     "why": "a server with automatic registration and no ClientEncryptionKeys, encrypting nothing, still starts"
+  },
+  {
+    "id": "dpop-proof-iat-required",
+    "file": "internal/dpop/proof.go",
+    "old": "if c.IAT == 0 {",
+    "new": "if false {",
+    "module": "root",
+    "packages": [
+      "./internal/dpop"
+    ],
+    "run": "^TestVerifyRefusesAProofWithoutIssuedAt$",
+    "why": "a DPoP proof without an iat is refused as malformed whatever the maximum proof age, not accepted under one of 56 years or more"
+  },
+  {
+    "id": "dpop-proof-key-parsed-after-algorithm",
+    "file": "internal/dpop/verify.go",
+    "old": "compact, err := jose.ParseCompactDeferringJWK(req.Proof)",
+    "new": "compact, err := jose.ParseCompact(req.Proof)",
+    "module": "root",
+    "packages": [
+      "./internal/dpop"
+    ],
+    "run": "^TestVerifyRefusesUnlistedAlgorithmBeforeParsingItsKey$",
+    "why": "a DPoP proof's jwk is parsed only once its alg is accepted, so an unlisted alg is refused for the alg, not the key"
+  },
+  {
+    "id": "dpop-proof-key-parsed",
+    "file": "internal/dpop/verify.go",
+    "old": "if err := compact.ParseHeaderJWK(); err != nil {",
+    "new": "if err := error(nil); err != nil {",
+    "module": "root",
+    "packages": [
+      "./internal/dpop"
+    ],
+    "run": "^TestVerifyRefusesUnlistedAlgorithmBeforeParsingItsKey$",
+    "why": "a DPoP proof under an accepted alg still has its jwk parsed, and refused as before when malformed"
+  },
+  {
+    "id": "jose-compact-defers-header-jwk",
+    "file": "internal/jose/compact.go",
+    "old": "return parseCompact(s, DefaultMaxCompactBytes, true)",
+    "new": "return parseCompact(s, DefaultMaxCompactBytes, false)",
+    "module": "root",
+    "packages": [
+      "./internal/jose",
+      "./internal/dpop"
+    ],
+    "run": "^(TestParseCompactDeferringJWK|TestVerifyRefusesUnlistedAlgorithmBeforeParsingItsKey)$",
+    "why": "ParseCompactDeferringJWK leaves the header's jwk unparsed"
+  },
+  {
+    "id": "jose-deferred-header-jwk-present",
+    "file": "internal/jose/compact.go",
+    "old": "return c.Header.JWK != nil || len(c.headerJWK) > 0",
+    "new": "return c.Header.JWK != nil",
+    "module": "root",
+    "packages": [
+      "./internal/jose"
+    ],
+    "run": "^TestParseCompactDeferringJWK$",
+    "why": "HasHeaderJWK reports a jwk ParseCompactDeferringJWK left unparsed"
+  },
+  {
+    "id": "jose-parse-header-jwk-keeps-parsed-key",
+    "file": "internal/jose/compact.go",
+    "old": "func (c *Compact) ParseHeaderJWK() error {\n\tif len(c.headerJWK) == 0 {",
+    "new": "func (c *Compact) ParseHeaderJWK() error {\n\tif false {",
+    "module": "root",
+    "packages": [
+      "./internal/jose"
+    ],
+    "run": "^TestParseCompactDeferringJWK$",
+    "why": "ParseHeaderJWK leaves a key ParseCompact already parsed in place"
+  },
+  {
+    "id": "jose-parse-header-jwk-refuses",
+    "file": "internal/jose/compact.go",
+    "old": "jwk, err := parseHeaderJWK(c.headerJWK, c.Header.Algorithm)\n\tif err != nil {\n\t\treturn err\n\t}",
+    "new": "jwk, _ := parseHeaderJWK(c.headerJWK, c.Header.Algorithm)",
+    "module": "root",
+    "packages": [
+      "./internal/jose",
+      "./internal/dpop"
+    ],
+    "run": "^(TestParseCompactDeferringJWK|TestVerifyRefusesUnlistedAlgorithmBeforeParsingItsKey)$",
+    "why": "ParseHeaderJWK refuses a jwk ParseCompact refuses, with ParseCompact's error"
   }
 ]

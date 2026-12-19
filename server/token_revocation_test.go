@@ -17,8 +17,10 @@ import (
 
 	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/extension"
+	"go.idfoundry.dev/fapigo/internal/clientassertion"
 	"go.idfoundry.dev/fapigo/internal/jose"
 	"go.idfoundry.dev/fapigo/internal/token"
+	"go.idfoundry.dev/fapigo/keys"
 	"go.idfoundry.dev/fapigo/server"
 	"go.idfoundry.dev/fapigo/storage"
 	"go.idfoundry.dev/fapigo/storage/memstore"
@@ -112,6 +114,79 @@ func TestRevokeTokenRevokesOnlyTheOwnersRefreshToken(t *testing.T) {
 	}
 	if last := lastAudit(t, h); last.Description != "not revoked" {
 		t.Errorf("audit for an unknown token = %+v, want it described as not revoked", last)
+	}
+}
+
+// TestRevokeTokenLeavesAnotherClientsRefreshTokenIntact covers
+// RevokeToken's deliberate departure from RFC 7009 §2.1 for a client_id
+// other than the one a refresh token was issued to: its request is
+// answered 200, revokes nothing, and gets the same result and audit
+// event as a request for a token that was never issued, so the endpoint
+// is no oracle for whether another client's token is live. The token
+// still refreshes for the client it was issued to.
+func TestRevokeTokenLeavesAnotherClientsRefreshTokenIntact(t *testing.T) {
+	const otherClientID fapi.ClientID = "rp-other"
+	revocation, err := fapi.ParseEndpointURL(testRevocationEndpoint)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := rebuilt(t, newHarness(t, server.ProfileFAPISecurity, true), func(c *server.Config) { c.Endpoints.Revocation = revocation }, func(*server.Dependencies) {})
+	issued, dpopKey := exchangeForTokensWithOfflineAccess(t, h)
+	otherKey := generateKey(t)
+	other, err := storage.NewRegisteredClient(storage.RegisteredClientConfig{
+		ID:                       otherClientID,
+		RedirectURIs:             []fapi.RegisteredRedirectURI{testRedirectURI},
+		ClientAssertionAlgorithm: fapi.ES256,
+		AllowedScopes:            []string{"openid", "accounts", "offline_access"},
+	})
+	if err != nil {
+		t.Fatalf("NewRegisteredClient: %v", err)
+	}
+	h.clients.clients[otherClientID] = other
+	h.deps.ClientKeys.(*fakeClientKeySource).keysByClient[otherClientID] = []keys.VerificationKey{{Algorithm: fapi.ES256, PublicKey: &otherKey.PublicKey}}
+
+	// revokeAsOther asks to revoke refreshToken as otherClientID, and
+	// returns the result and the audit event it recorded, without its
+	// time.
+	revokeAsOther := func(refreshToken string) (server.TokenRevocationResult, server.AuditEvent) {
+		t.Helper()
+		assertion, err := clientassertion.CreateAssertion(clientassertion.AssertionRequest{
+			Signer: otherKey, Algorithm: fapi.ES256, ClientID: otherClientID.String(), Audience: testIssuer,
+			Now: h.now, Lifetime: 30 * time.Second,
+		})
+		if err != nil {
+			t.Fatalf("CreateAssertion: %v", err)
+		}
+		result, err := h.server.RevokeToken(context.Background(), server.TokenRevocationRequest{
+			HTTP: server.FormRequest{Parameters: []server.FormParameter{
+				formParam("client_assertion", assertion),
+				formParam("client_assertion_type", clientassertion.AssertionType),
+				formParam("token", refreshToken),
+				formParam("token_type_hint", "refresh_token"),
+			}},
+		})
+		if err != nil {
+			t.Fatalf("RevokeToken as another client: %v, want 200", err)
+		}
+		event := lastAudit(t, h)
+		event.Time = time.Time{}
+		return result, event
+	}
+
+	unknownResult, unknownEvent := revokeAsOther("never-issued")
+	result, event := revokeAsOther(issued.RefreshToken.Reveal())
+	if result.Revoked || result != unknownResult {
+		t.Errorf("another client's refresh token: result %+v, want %+v, as for a token never issued", result, unknownResult)
+	}
+	if event.Type != server.AuditEventRevokeToken || event.ClientID != otherClientID || event.Outcome != server.AuditOutcomeSuccess || event.Description != "not revoked" || event != unknownEvent {
+		t.Errorf("another client's refresh token: audit event %+v, want %+v, a success described as not revoked, as for a token never issued", event, unknownEvent)
+	}
+
+	if _, err := h.server.RefreshAccessToken(context.Background(), server.RefreshTokenRequest{
+		HTTP:       server.FormRequest{Parameters: refreshFormParams(h.clientAssertion(t), issued.RefreshToken.Reveal(), "")},
+		DPoPProofs: []string{createDPoPProof(t, dpopKey, h.now)},
+	}); err != nil {
+		t.Fatalf("refresh by its own client after another client's revocation: %v, want the token still live", err)
 	}
 }
 

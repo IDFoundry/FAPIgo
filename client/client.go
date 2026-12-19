@@ -4,12 +4,15 @@ import (
 	"crypto"
 	"errors"
 	"fmt"
+	"net/netip"
 	"net/url"
 	"slices"
+	"strings"
 	"time"
 
 	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/federation"
+	"go.idfoundry.dev/fapigo/internal/canonical"
 	"go.idfoundry.dev/fapigo/internal/depcheck"
 	"go.idfoundry.dev/fapigo/internal/extalg"
 	"go.idfoundry.dev/fapigo/internal/jose"
@@ -318,9 +321,9 @@ func checkIssuerHasNoQuery(scope string, issuer fapi.URL) error {
 }
 
 // validateProductionURLs refuses, under AssuranceProduction, an issuer
-// or endpoint parsed with fapi.AllowLoopbackHTTP: see
-// checkProductionScheme. RedirectURI is not checked: a native app's
-// loopback redirect (RFC 8252 §7.3) is http by definition and
+// or endpoint parsed with fapi.AllowLoopbackHTTP, or on a loopback
+// host: see checkProductionURL. RedirectURI is not checked: a native
+// app's loopback redirect (RFC 8252 §7.3) is http by definition and
 // legitimate in production.
 func validateProductionURLs(cfg Config) error {
 	urls := []struct {
@@ -336,11 +339,53 @@ func validateProductionURLs(cfg Config) error {
 		{"endpoints.revocation", cfg.Endpoints.Revocation},
 	}
 	for _, e := range urls {
-		if err := checkProductionScheme(cfg.Assurance, "config: "+e.name, e.u.URL()); err != nil {
+		if err := checkProductionURL(cfg.Assurance, "config: "+e.name, e.u.URL()); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// checkProductionURL is AssuranceProduction's rule for the issuer and
+// an endpoint: checkProductionScheme's, then checkProductionHost's.
+func checkProductionURL(assurance AssuranceLevel, name string, u url.URL) error {
+	if err := checkProductionScheme(assurance, name, u); err != nil {
+		return err
+	}
+	return checkProductionHost(assurance, name, u)
+}
+
+// checkProductionHost refuses, under AssuranceProduction, a URL on a
+// loopback host (isLoopbackHost). Production requires Dependencies.HTTP
+// to be fapihttp.NewClient's client with no loopback exception
+// (checkHTTPHardening), whose dialer refuses every loopback address, so
+// a client configured with one would fail at its first request there
+// instead of here. The issuer and the authorization endpoint aren't
+// dialed by that client, but name the authorization server its other
+// endpoints belong to, and are held to the same rule. name identifies
+// the URL in the error. An unset URL has no host and passes.
+func checkProductionHost(assurance AssuranceLevel, name string, u url.URL) error {
+	if assurance == AssuranceProduction && isLoopbackHost(u.Hostname()) {
+		return fmt.Errorf("client: %s's host %q is loopback, which is not permitted under AssuranceProduction: the transport production requires (fapihttp.NewClient's, with no loopback exception) never dials a loopback address; reach the authorization server at another address, listing a private one in fapihttp.TransportConfig.AllowedPrivateHosts", name, u.Hostname())
+	}
+	return nil
+}
+
+// isLoopbackHost reports whether hostname, a URL's Hostname(), names
+// the loopback interface: "localhost" or a name under ".localhost",
+// with a trailing dot or without, or a loopback IP literal (in
+// 127.0.0.0/8, or ::1), IPv4-mapped or with an IPv6 zone included.
+// Every name under ".localhost" counts: RFC 6761 §6.3 reserves them
+// for loopback, has name resolution answer them with a loopback
+// address and registries never delegate them, and fapihttp's loopback
+// exceptions treat them as loopback hosts too.
+func isLoopbackHost(hostname string) bool {
+	name := strings.TrimSuffix(canonical.LowerASCII(hostname), ".")
+	if name == "localhost" || strings.HasSuffix(name, ".localhost") {
+		return true
+	}
+	addr, err := netip.ParseAddr(hostname)
+	return err == nil && addr.IsLoopback()
 }
 
 // checkProductionScheme is this client's rule for plain http, which

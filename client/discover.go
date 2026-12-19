@@ -278,8 +278,9 @@ func (d DiscoveredMetadata) IssuerKeySource(fetcher *fapihttp.Client, cacheTTL t
 // opts is forwarded to the fapi.URL parse of every discovered endpoint —
 // pass fapi.AllowLoopbackHTTP() for a local development authorization
 // server, exactly as when parsing an endpoint URL by hand. A client
-// built from such endpoints needs AssuranceDevelopment: New refuses a
-// loopback http issuer or endpoint under AssuranceProduction.
+// built from such endpoints needs AssuranceDevelopment: under
+// AssuranceProduction, New and NewFromDiscovery refuse an issuer or
+// endpoint on a loopback host, over http or https.
 //
 // fetcher is a *fapihttp.Client from fapihttp.New — usually wrapping
 // fapihttp.NewClient's transport — not the *http.Client that

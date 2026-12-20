@@ -1,5 +1,71 @@
 # Changelog
 
+## [0.97.0](https://gitlab.com/idfoundry/fapigo/-/compare/v0.96.0...v0.97.0) (2026-12-20)
+
+
+### ⚠ BREAKING CHANGES
+
+* **server:** a client whose registration no longer allows offline_access can no longer refresh a grant that included it, even with a narrowed scope. Keep offline_access registered for a client that must go on refreshing, and revoke grants to end their refresh tokens for good.
+* **client:** NewPublicClient now refuses an issuer containing a query and a negative Limits.MaxClockSkew at any assurance level, and under AssuranceProduction a loopback http issuer, token endpoint or revocation endpoint and a MaxClockSkew outside 10 to 60 seconds.
+* **server:** a client that authenticates with an expired or not yet valid TLS client certificate is now refused with invalid_client, including a self-signed certificate whose thumbprint is still registered. See UPGRADING.md for the migration.
+* **server:** at a pairwise client, a user whose internal subject begins with the non-empty pairwise prefix can no longer complete an authorization or get an embedder-issued grant, and ClientSubject refuses that user there, all with server_error. Deployments whose internal subjects can begin with the prefix must choose a prefix they can't begin with. See UPGRADING.md for the migration.
+* **federation:** a Trust Chain resolution, or an automatic registration, still running 30 seconds after it started now fails. Deployments whose federations legitimately take longer must raise MaxResolutionDuration, as UPGRADING.md describes.
+* **federation:** a federated Relying Party asking for encrypted ID tokens or UserInfo responses with an algorithm outside the server's encryption sets, or with any algorithm while those sets are empty, now fails to register with invalid_client. Code that builds an AutomaticClientRepository itself has to pass the new sets. See UPGRADING.md for the migration.
+* **federation:** ResolveViaEndpoint refuses a Resolve Response whose trust_chain is empty, null, or doesn't end with an Entity Statement issued by the requested Trust Anchor. UPGRADING.md describes the change.
+* **server:** a ping client's client_notification_token with fewer than 22 characters before its '=' padding, or with more than two '=', is now refused with invalid_request. Tokens from FAPIgo's client and base64 encodings of 16 or more random bytes are unaffected. See UPGRADING.md for the migration.
+* **federation:** a federated Relying Party declaring a token_endpoint_auth_signing_alg outside the server's Algorithms.ClientAssertion, or listing none of that set in token_endpoint_auth_signing_alg_values_supported, now fails to register with invalid_client instead of being registered and refused at every request. See UPGRADING.md.
+* **server:** an AttestedClient whose Client was replaced with a wider registration of the same client now has its grant refused where that registration alone allowed it, with invalid_scope, invalid_target, invalid_authorization_details, or server_error for a binding of another sender constraint; a narrower replacement no longer narrows the grant. UPGRADING.md describes what to change.
+* **server:** a pushed authorization or CIBA request carrying dpop_jkt from a client registered SenderConstrainMTLS is now refused with invalid_request, where it was accepted and its code or auth_req_id could never be redeemed. See UPGRADING.md for the migration.
+* **client:** under AssuranceProduction, client.New, NewFromDiscovery and NewPublicClient refuse an https issuer or endpoint on a loopback host, which they accepted before. See UPGRADING.md for the migration.
+* **sealedcookie:** a cookie sealed by sessioncookie or interactioncookie before this change no longer opens, so Read answers ErrNoSession or ErrNoInteraction for it: a flow in progress across the upgrade fails once and the user starts again. Nothing changes in code. See UPGRADING.md.
+* **server:** a request_uri pushed, or an interaction begun, before the upgrade is unknown afterwards, so an authorization in progress at deploy fails once with a local error and the end user starts again from the client. No code changes are needed. UPGRADING.md has the details.
+* a JWK repeating a member name is refused; so is a JWK Set repeating one outside its entries, and an entry repeating one is skipped, identical copies and case variants included. See UPGRADING.md for the migration.
+* **federation:** a federated Relying Party declaring only the singular parameter of an RP Metadata Choices pair, or neither, under a superior's subset_of or one_of on the list parameter now fails to register with invalid_client when its singular value, or every default the server would give it, is outside that policy. One declaring neither may be given a different default than before. See UPGRADING.md.
+
+
+### Features
+
+* **federation:** encrypt to a federated relying party's own keys ([5900596](https://gitlab.com/idfoundry/fapigo/-/commit/5900596ba65d72dde27654757995bdf32eb8108c))
+* **client:** let a public client present its tokens to a resource ([36a235e](https://gitlab.com/idfoundry/fapigo/-/commit/36a235ea5af018ddb8781ef4ca69199a1159adcd))
+* **server:** export the grant ID claim name as GrantIDClaim ([4fe9014](https://gitlab.com/idfoundry/fapigo/-/commit/4fe901448379d87fcd1b43e3b6e7c029e5e53ba4))
+* **fapitest:** run the harness under production assurance ([42605fe](https://gitlab.com/idfoundry/fapigo/-/commit/42605fe6e8512a893c14229dadbc0fff8f585705))
+* **server:** add FAPICIBAAlgorithmSet for FAPI-CIBA's PS256 and ES256 ([cdd8159](https://gitlab.com/idfoundry/fapigo/-/commit/cdd8159c28c33587d2c737dc34449d0323ad1e1d))
+* **server:** optionally require a client attestation's iat ([ef24f26](https://gitlab.com/idfoundry/fapigo/-/commit/ef24f26c0d5ba79f3d4dc8aa6fd4e18c59e6d526))
+
+
+### Bug Fixes
+
+* **server:** stop refreshes once a client loses offline_access ([a3e2881](https://gitlab.com/idfoundry/fapigo/-/commit/a3e288147d2f5e28accc5813e737ed0d1ae12066))
+* **client:** apply New's issuer, URL and clock-skew checks to PublicClient ([7f57057](https://gitlab.com/idfoundry/fapigo/-/commit/7f570571973ac08867e0d1877d8fe81192e4ac18))
+* **server:** refuse a client certificate outside its validity period ([e8f1118](https://gitlab.com/idfoundry/fapigo/-/commit/e8f11183f86a9ec23a32057ca988e79396b2a726))
+* **server:** refuse pairwise subs for internal subjects with the prefix ([c2c8e33](https://gitlab.com/idfoundry/fapigo/-/commit/c2c8e33cdee89e4866711806150da54ff1fa2a54))
+* **federation:** bound each Trust Chain resolution's total duration ([80629fe](https://gitlab.com/idfoundry/fapigo/-/commit/80629fe315d580c0922f28163d458a8302c4865e))
+* **server:** refuse an unhonourable ID token encryption pair up front ([a89bfd9](https://gitlab.com/idfoundry/fapigo/-/commit/a89bfd91b584e2b5d67755a3c03e9bf990c45437))
+* **federation:** refuse an encryption pair the OP doesn't offer ([d9a954c](https://gitlab.com/idfoundry/fapigo/-/commit/d9a954c2d285b46ac5ff9d8fcb44ddfb6edae307))
+* **server:** revoke what a fail-closed audit failure refused ([ae2490f](https://gitlab.com/idfoundry/fapigo/-/commit/ae2490f2b1f3ad9bd5182ce5df5a2eabdc26eb23))
+* **client:** retry an attestation challenge only under attestation auth ([330dc4c](https://gitlab.com/idfoundry/fapigo/-/commit/330dc4c2d87da1860baa11d6e5faeafd8806072b))
+* **federation:** check the Trust Anchor a resolve response ends at ([f97ead5](https://gitlab.com/idfoundry/fapigo/-/commit/f97ead5a358c0257785297e766d7d741876e7a7c))
+* **server:** answer an expired own opaque access token 200 at revocation ([a333dda](https://gitlab.com/idfoundry/fapigo/-/commit/a333dda4431ec39e5c128b2b18dd9ff4505ebf86))
+* **client:** keep the DPoP nonce across unrelated errors ([b54a9fe](https://gitlab.com/idfoundry/fapigo/-/commit/b54a9fec2551a61ec2762e020aa7ef848d3dfeb3))
+* **server:** count the notification token floor without its padding ([c079058](https://gitlab.com/idfoundry/fapigo/-/commit/c07905825ff0c70d5b9a8c4db24891874eb2e5cb))
+* **federation:** refuse a client assertion algorithm the OP doesn't accept ([89c1128](https://gitlab.com/idfoundry/fapigo/-/commit/89c1128efd987ac684069c4aff40dfc3819844a5))
+* **server:** check and issue embedder grants for the client as authenticated ([bddcf3c](https://gitlab.com/idfoundry/fapigo/-/commit/bddcf3cf645f4336715359c9604fcbde5290fcb5))
+* **server:** never bind an mTLS client's code or auth_req_id to a DPoP key ([e870fea](https://gitlab.com/idfoundry/fapigo/-/commit/e870fea57d228ff9729e113947d99b42d5e9cfe4))
+* refuse a DPoP proof without an iat as malformed ([7941f7f](https://gitlab.com/idfoundry/fapigo/-/commit/7941f7fcd1a25ab39aa1ddfae4a2e5818a561cc6))
+* **jose:** parse a DPoP proof's jwk only once its alg is accepted ([fc31d3e](https://gitlab.com/idfoundry/fapigo/-/commit/fc31d3e6455c4b5a12e16e91264cc719d79652c9))
+* **client:** refuse loopback https issuers and endpoints in production ([dd09cb5](https://gitlab.com/idfoundry/fapigo/-/commit/dd09cb5b2c899491e9fda2554f8812f20e3f7065))
+* **sealedcookie:** bind the sealing package into a cookie's additional data ([ff7f9a7](https://gitlab.com/idfoundry/fapigo/-/commit/ff7f9a742d57bdefa574519a6fc5de344aa55910))
+* **server:** bind request_uri and interaction digests to the issuer ([8921b9f](https://gitlab.com/idfoundry/fapigo/-/commit/8921b9f1a3a59640e646d595ecea29b23073339d))
+* refuse a JWK or JWK Set that repeats a member name ([cb4cf95](https://gitlab.com/idfoundry/fapigo/-/commit/cb4cf95961d77edbac25b3fb358159c5ab8c9a79))
+* **server:** describe a CA certificate outside its validity period ([4d59fbc](https://gitlab.com/idfoundry/fapigo/-/commit/4d59fbc91dbceff49286caf708843fbb4c3ca938))
+* **server:** issue the next DPoP nonce before any token ([f9a7580](https://gitlab.com/idfoundry/fapigo/-/commit/f9a7580e9afb44d687cd9efb25af54ffa61fed07))
+* **server:** check a DPoP proof's nonce before recording its jti ([60d4cf6](https://gitlab.com/idfoundry/fapigo/-/commit/60d4cf640659c5a4f8006ca9a9531ac80f79775d))
+* challenge a malformed DPoP nonce without looking it up ([faeac77](https://gitlab.com/idfoundry/fapigo/-/commit/faeac77334f8b5faf3a36a7445a2d4a44df71664))
+* **federation:** refuse a null trust_mark_issuers list or restricting constraint ([2aba1c6](https://gitlab.com/idfoundry/fapigo/-/commit/2aba1c601645a58dafb17a9bc3ca39bc2e06a0fe))
+* **federation:** hold a singular parameter to the policy on its list ([ac92c8c](https://gitlab.com/idfoundry/fapigo/-/commit/ac92c8c4386e5e4e4abee8fab41dd69adb7d6084))
+* name each constructor error's field by its Go path ([32845ad](https://gitlab.com/idfoundry/fapigo/-/commit/32845ad7179ae13fe4a0b6a418e0e6a11f5198b8))
+* say how to satisfy each production refusal of a dependency ([17ee6e2](https://gitlab.com/idfoundry/fapigo/-/commit/17ee6e20c79d1185a22a16e6533609745e9e6392))
+
 ## [0.96.0](https://gitlab.com/idfoundry/fapigo/-/compare/v0.95.0...v0.96.0) (2026-12-18)
 
 

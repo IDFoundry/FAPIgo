@@ -275,6 +275,57 @@ func TestCompleteAuthorizationDeny(t *testing.T) {
 	}
 }
 
+// TestCompleteAuthorizationDenyMessageSigning: under Message Signing a
+// denial is a signed authorization response too (JARM §4.1, FAPI 2.0
+// Message Signing §5.4.1). The redirect carries "response" alone, never
+// an error, state or iss in the clear beside it, and the response, for
+// this client from this issuer, carries the error, its description and
+// the request's state, and no code.
+func TestCompleteAuthorizationDenyMessageSigning(t *testing.T) {
+	h := newHarness(t, server.ProfileFAPISecurityWithMessageSigning, true)
+	handle := beginInteractionViaRequestObject(t, h)
+
+	result, err := h.server.CompleteAuthorization(context.Background(), server.CompleteAuthorizationRequest{
+		Handle: handle, Result: server.Deny("user declined consent"),
+	})
+	if err != nil {
+		t.Fatalf("CompleteAuthorization: %v", err)
+	}
+	redirect, ok := result.(server.AuthorizationRedirect)
+	if !ok {
+		t.Fatalf("result = %T, want server.AuthorizationRedirect", result)
+	}
+	dest := redirect.Destination().URL()
+	q := dest.Query()
+	if len(q) != 1 || q.Get("response") == "" {
+		t.Fatalf("redirect query = %v, want the response parameter alone", q)
+	}
+	parsed, err := jarm.Parse(q.Get("response"))
+	if err != nil {
+		t.Fatalf("jarm.Parse: %v", err)
+	}
+	verified, err := parsed.Verify(&h.serverKey.PublicKey, jarm.VerifyPolicy{
+		ExpectedIssuer: testIssuer, ExpectedAudience: testClientID.String(),
+		Algorithm: fapi.ES256, Now: h.now, MaxLifetime: time.Minute,
+	})
+	if err != nil {
+		t.Fatalf("jarm Verify: %v", err)
+	}
+	want := map[string]string{"error": "access_denied", "error_description": "user declined consent", "state": "opaque-state"}
+	if len(verified.Parameters) != len(want) {
+		t.Fatalf("JARM response parameters = %v, want exactly %v", verified.Parameters, want)
+	}
+	for name, value := range want {
+		var got string
+		if err := json.Unmarshal(verified.Parameters[name], &got); err != nil || got != value {
+			t.Fatalf("JARM response %s = %s, want %q", name, verified.Parameters[name], value)
+		}
+	}
+	if len(h.grants.all()) != 0 {
+		t.Fatalf("len(codes) = %d, want 0 (no code should be issued on denial)", len(h.grants.all()))
+	}
+}
+
 func TestCompleteAuthorizationAuthenticationFailed(t *testing.T) {
 	h := newHarness(t, server.ProfileFAPISecurity, true)
 	handle := beginInteraction(t, h)

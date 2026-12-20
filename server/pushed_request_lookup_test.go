@@ -347,6 +347,108 @@ func TestBeginAuthorizationPushedRequestLookupKeepsTheInteractionBound(t *testin
 	}
 }
 
+// beginRequired begins req on h, failing t unless an interaction
+// begins, and returns its handle.
+func beginRequired(t *testing.T, h harness, req server.BeginAuthorizationRequest) server.InteractionHandle {
+	t.Helper()
+	action, err := h.server.BeginAuthorization(context.Background(), req)
+	if err != nil {
+		t.Fatalf("BeginAuthorization: %v", err)
+	}
+	required, ok := action.(server.InteractionRequired)
+	if !ok {
+		t.Fatalf("BeginAuthorization = %T, want InteractionRequired", action)
+	}
+	return required.Handle
+}
+
+// TestInteractionBoundReachedByOneBrowser: one browser loading the
+// authorization page for one request_uri (prefetching, reloading)
+// reaches the bound of eight interactions, over memstore's store and
+// lookups. The ninth load is refused and claims no slot, and leaves the
+// eight as they were: each still looks up, and the eighth, the page the
+// browser shows, completes. Completing it ends the other seven, as
+// completing any interaction for a request_uri does. Another
+// request_uri of the same client, begun before the bound was reached
+// and again after, completes as usual.
+func TestInteractionBoundReachedByOneBrowser(t *testing.T) {
+	h := newHarness(t, server.ProfileFAPISecurity, false)
+	transactions := memstore.NewTransactionStore()
+	h.deps.Transactions = transactions
+	h.deps.PushedRequestLookup = memstore.NewPushedRequestLookup(transactions)
+	h.deps.InteractionLookup = memstore.NewInteractionLookup(transactions)
+	srv, err := server.New(h.cfg, h.deps)
+	if err != nil {
+		t.Fatalf("server.New: %v", err)
+	}
+	h.server = srv
+	ctx := context.Background()
+	complete := func(handle server.InteractionHandle) server.AuthorizationResult {
+		t.Helper()
+		result, err := h.server.CompleteAuthorization(ctx, server.CompleteAuthorizationRequest{Handle: handle, Result: authorizeResult(t)})
+		if err != nil {
+			t.Fatalf("CompleteAuthorization: %v", err)
+		}
+		return result
+	}
+
+	req := server.BeginAuthorizationRequest{RequestURI: pushForInteractions(t, h), ClientID: testClientID}
+	other := server.BeginAuthorizationRequest{RequestURI: pushForInteractions(t, h), ClientID: testClientID}
+	otherBefore := beginRequired(t, h, other)
+	handles := make([]server.InteractionHandle, 8)
+	for i := range handles {
+		handles[i] = beginRequired(t, h, req)
+	}
+
+	replay := h.deps.Replay.(*fakeReplayStore)
+	slots := interactionSlotRecords(replay)
+	action, err := h.server.BeginAuthorization(ctx, req)
+	if err != nil {
+		t.Fatalf("BeginAuthorization: %v", err)
+	}
+	wantRefusal(t, action, server.ErrorInvalidRequestURI, "request_uri has begun too many interactions")
+	if claimed := interactionSlotRecords(replay) - slots; claimed != 0 {
+		t.Fatalf("the refused ninth interaction claimed %d slots, want none", claimed)
+	}
+	for i, handle := range handles {
+		if _, err := h.server.LookupInteraction(ctx, handle); err != nil {
+			t.Fatalf("LookupInteraction of interaction %d after the ninth was refused: %v", i+1, err)
+		}
+	}
+	otherAfter := beginRequired(t, h, other)
+
+	if result := complete(handles[7]); !isRedirect(result) {
+		t.Fatalf("completing the eighth interaction = %#v, want an AuthorizationRedirect", result)
+	}
+	for i, handle := range handles[:7] {
+		if result := complete(handle); !isLocalError(result, server.ErrorInvalidRequest) {
+			t.Fatalf("completing interaction %d after the eighth completed = %#v, want a local invalid_request", i+1, result)
+		}
+	}
+	if result := complete(otherAfter); !isRedirect(result) {
+		t.Fatalf("completing the other request_uri's interaction = %#v, want an AuthorizationRedirect", result)
+	}
+	if result := complete(otherBefore); !isLocalError(result, server.ErrorInvalidRequest) {
+		t.Fatalf("completing the other request_uri's first interaction after its second = %#v, want a local invalid_request", result)
+	}
+	if codes := len(h.grants.all()); codes != 2 {
+		t.Fatalf("stored %d codes, want 2: one per request_uri", codes)
+	}
+}
+
+// isRedirect reports whether result is an AuthorizationRedirect.
+func isRedirect(result server.AuthorizationResult) bool {
+	_, ok := result.(server.AuthorizationRedirect)
+	return ok
+}
+
+// isLocalError reports whether result is an AuthorizationLocalError
+// with code.
+func isLocalError(result server.AuthorizationResult, code server.ErrorCode) bool {
+	local, ok := result.(server.AuthorizationLocalError)
+	return ok && local.Error.Code() == code
+}
+
 // TestBeginAuthorizationWithMemstorePushedRequestLookup: memstore's
 // lookup, over memstore's store, lets a live request_uri begin and
 // refuses one already used before anything is written.

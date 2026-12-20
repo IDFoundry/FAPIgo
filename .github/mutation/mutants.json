@@ -1046,8 +1046,8 @@
   {
     "id": "srv-production-pushed-request-lookup-cross-instance",
     "file": "server/server.go",
-    "old": "checkStoreAssurance(\"pushed_request_lookup\", deps.PushedRequestLookup, false, scaled)",
-    "new": "checkStoreAssurance(\"pushed_request_lookup\", deps.PushedRequestLookup, false, false)",
+    "old": "checkStoreAssurance(\"Dependencies.PushedRequestLookup\", deps.PushedRequestLookup, false, scaled)",
+    "new": "checkStoreAssurance(\"Dependencies.PushedRequestLookup\", deps.PushedRequestLookup, false, false)",
     "module": "root",
     "packages": [
       "./server"
@@ -4279,8 +4279,8 @@
   {
     "id": "server-jwt-access-tokens-keys-typed-nil",
     "file": "server/accesstoken.go",
-    "old": "if found, ok := depcheck.FindTypedNil(j, map[string]string{\"Keys\": \"Keys\"}); ok {",
-    "new": "if found, ok := depcheck.FindTypedNil(j, map[string]string{\"Keys\": \"Keys\"}); ok && false {",
+    "old": "if found, ok := depcheck.FindTypedNil(j); ok {",
+    "new": "if found, ok := depcheck.FindTypedNil(j); ok && false {",
     "module": "root",
     "packages": [
       "./server"
@@ -4315,8 +4315,8 @@
   {
     "id": "server-opaque-access-tokens-store-typed-nil",
     "file": "server/accesstoken.go",
-    "old": "if found, ok := depcheck.FindTypedNil(o, map[string]string{\"Store\": \"Store\"}); ok {",
-    "new": "if found, ok := depcheck.FindTypedNil(o, map[string]string{\"Store\": \"Store\"}); ok && false {",
+    "old": "if found, ok := depcheck.FindTypedNil(o); ok {",
+    "new": "if found, ok := depcheck.FindTypedNil(o); ok && false {",
     "module": "root",
     "packages": [
       "./server"
@@ -6337,7 +6337,7 @@
   {
     "id": "server-token-request-dpop-verifier-replay-assurance",
     "file": "server/token_request_dpop.go",
-    "old": "\t\tcheckProductionReplay(deps.Replay, scaled),\n",
+    "old": "\t\tcheckProductionReplay(\"TokenRequestDPoPDependencies\", deps.Replay, scaled),\n",
     "new": "",
     "module": "root",
     "packages": [
@@ -6349,7 +6349,7 @@
   {
     "id": "server-token-request-dpop-verifier-nonces-assurance",
     "file": "server/token_request_dpop.go",
-    "old": "\t\tcheckProductionNonces(deps.Nonces, scaled),\n",
+    "old": "\t\tcheckProductionNonces(\"TokenRequestDPoPDependencies\", \"TokenRequestDPoPConfig.Limits\", deps.Nonces, scaled),\n",
     "new": "",
     "module": "root",
     "packages": [
@@ -6361,7 +6361,7 @@
   {
     "id": "server-token-request-dpop-verifier-clock-assurance",
     "file": "server/token_request_dpop.go",
-    "old": "\t\tcheckClock(deps.Clock, cfg.Limits.MaxClockSkew),\n",
+    "old": "\t\tcheckClock(\"TokenRequestDPoPDependencies\", \"TokenRequestDPoPConfig.Limits\", deps.Clock, cfg.Limits.MaxClockSkew),\n",
     "new": "",
     "module": "root",
     "packages": [
@@ -6373,8 +6373,8 @@
   {
     "id": "server-token-request-dpop-verifier-audit-required",
     "file": "server/token_request_dpop.go",
-    "old": "if deps.Audit == nil {\n\t\terrs = append(errs, errProductionAuditRequired)",
-    "new": "if false {\n\t\terrs = append(errs, errProductionAuditRequired)",
+    "old": "if deps.Audit == nil {\n\t\terrs = append(errs, productionAuditRequired(\"TokenRequestDPoPDependencies\"))",
+    "new": "if false {\n\t\terrs = append(errs, productionAuditRequired(\"TokenRequestDPoPDependencies\"))",
     "module": "root",
     "packages": [
       "./server"
@@ -6385,7 +6385,7 @@
   {
     "id": "server-token-request-dpop-verifier-random",
     "file": "server/token_request_dpop.go",
-    "old": "errs = append(errs, checkRandom(deps.Random))",
+    "old": "errs = append(errs, checkRandom(\"TokenRequestDPoPDependencies\", deps.Random))",
     "new": "errs = append(errs, nil)",
     "module": "root",
     "packages": [
@@ -6397,7 +6397,7 @@
   {
     "id": "server-token-request-dpop-verifier-clock-skew-bound",
     "file": "server/token_request_dpop.go",
-    "old": "productionClockSkewError(l.MaxClockSkew),",
+    "old": "productionClockSkewError(\"TokenRequestDPoPConfig.Limits\", l.MaxClockSkew),",
     "new": "nil,",
     "module": "root",
     "packages": [
@@ -6409,7 +6409,7 @@
   {
     "id": "server-token-request-dpop-verifier-proof-age-bound",
     "file": "server/token_request_dpop.go",
-    "old": "productionDPoPProofAgeError(l.MaxDPoPProofAge),",
+    "old": "productionDPoPProofAgeError(\"TokenRequestDPoPConfig.Limits\", l.MaxDPoPProofAge),",
     "new": "nil,",
     "module": "root",
     "packages": [
@@ -6421,7 +6421,7 @@
   {
     "id": "server-token-request-dpop-verifier-nonce-lifetime-bound",
     "file": "server/token_request_dpop.go",
-    "old": "productionDPoPNonceLifetimeError(l.DPoPNonceLifetime),",
+    "old": "productionDPoPNonceLifetimeError(\"TokenRequestDPoPConfig.Limits\", l.DPoPNonceLifetime),",
     "new": "nil,",
     "module": "root",
     "packages": [
@@ -6433,7 +6433,7 @@
   {
     "id": "server-token-request-dpop-verifier-loopback-token-endpoint",
     "file": "server/token_request_dpop.go",
-    "old": "return rejectLoopbackURL(\"token_endpoint\", cfg.TokenEndpoint)",
+    "old": "return rejectLoopbackURL(\"TokenRequestDPoPConfig.TokenEndpoint\", cfg.TokenEndpoint)",
     "new": "return nil",
     "module": "root",
     "packages": [
@@ -6445,8 +6445,8 @@
   {
     "id": "server-token-request-dpop-verifier-extension-opt-in",
     "file": "server/token_request_dpop.go",
-    "old": "if !cfg.ExtensionAlgorithms {\n\t\tif err := refuseConfigExtensionAlgorithms(cfg)",
-    "new": "if false {\n\t\tif err := refuseConfigExtensionAlgorithms(cfg)",
+    "old": "if !cfg.ExtensionAlgorithms {\n\t\tif err := refuseConfigExtensionAlgorithms(\"TokenRequestDPoPConfig\", cfg)",
+    "new": "if false {\n\t\tif err := refuseConfigExtensionAlgorithms(\"TokenRequestDPoPConfig\", cfg)",
     "module": "root",
     "packages": [
       "./server"
@@ -6481,7 +6481,7 @@
   {
     "id": "server-token-request-dpop-verifier-restricted",
     "file": "server/token_request_dpop.go",
-    "old": "if err := refuseConfigRestrictedAlgorithms(cfg); err != nil {",
+    "old": "if err := refuseConfigRestrictedAlgorithms(\"TokenRequestDPoPConfig\", cfg); err != nil {",
     "new": "if err := error(nil); err != nil {",
     "module": "root",
     "packages": [
@@ -7180,8 +7180,8 @@
   {
     "id": "client-jarm-accepted-algs-validated",
     "file": "client/client.go",
-    "old": "{\"jarm_algorithms\", \"jarm\", algs.JARM, algs.JARMAlgorithms},",
-    "new": "{\"jarm_algorithms\", \"jarm\", algs.JARM, nil},",
+    "old": "{\"Config.Algorithms.JARMAlgorithms\", \"Config.Algorithms.JARM\", algs.JARM, algs.JARMAlgorithms},",
+    "new": "{\"Config.Algorithms.JARMAlgorithms\", \"Config.Algorithms.JARM\", algs.JARM, nil},",
     "module": "root",
     "packages": [
       "./client"
@@ -9124,7 +9124,7 @@
   {
     "id": "client-public-client-issuer-query",
     "file": "client/public_client.go",
-    "old": "\tif err := checkIssuerHasNoQuery(scope, core.Issuer); err != nil {",
+    "old": "\tif err := checkIssuerHasNoQuery(\"PublicClientConfig\", core.Issuer); err != nil {",
     "new": "\tif err := error(nil); err != nil {",
     "module": "root",
     "packages": [
@@ -9136,8 +9136,8 @@
   {
     "id": "client-public-client-production-issuer-scheme",
     "file": "client/public_client.go",
-    "old": "\t\t{\"issuer\", core.Issuer},",
-    "new": "\t\t{\"issuer\", fapi.URL{}},",
+    "old": "\t\t{\"PublicClientConfig.Issuer\", core.Issuer},",
+    "new": "\t\t{\"PublicClientConfig.Issuer\", fapi.URL{}},",
     "module": "root",
     "packages": [
       "./client"
@@ -9148,8 +9148,8 @@
   {
     "id": "client-public-client-production-token-endpoint-scheme",
     "file": "client/public_client.go",
-    "old": "\t\t{\"token_endpoint\", core.Endpoints.Token},",
-    "new": "\t\t{\"token_endpoint\", fapi.URL{}},",
+    "old": "\t\t{\"PublicClientConfig.TokenEndpoint\", core.Endpoints.Token},",
+    "new": "\t\t{\"PublicClientConfig.TokenEndpoint\", fapi.URL{}},",
     "module": "root",
     "packages": [
       "./client"
@@ -9160,8 +9160,8 @@
   {
     "id": "client-public-client-production-revocation-endpoint-scheme",
     "file": "client/public_client.go",
-    "old": "\t\t{\"revocation_endpoint\", core.Endpoints.Revocation},",
-    "new": "\t\t{\"revocation_endpoint\", fapi.URL{}},",
+    "old": "\t\t{\"PublicClientConfig.RevocationEndpoint\", core.Endpoints.Revocation},",
+    "new": "\t\t{\"PublicClientConfig.RevocationEndpoint\", fapi.URL{}},",
     "module": "root",
     "packages": [
       "./client"
@@ -9172,7 +9172,7 @@
   {
     "id": "client-public-client-negative-clock-skew",
     "file": "client/public_client.go",
-    "old": "\tif err := negativeClockSkewError(scope, core.Limits.MaxClockSkew); err != nil {",
+    "old": "\tif err := negativeClockSkewError(\"PublicClientConfig.Limits\", core.Limits.MaxClockSkew); err != nil {",
     "new": "\tif err := error(nil); err != nil {",
     "module": "root",
     "packages": [
@@ -9184,7 +9184,7 @@
   {
     "id": "client-public-client-production-clock-skew",
     "file": "client/public_client.go",
-    "old": "\t\treturn productionClockSkewError(scope, core.Limits.MaxClockSkew)",
+    "old": "\t\treturn productionClockSkewError(\"PublicClientConfig.Limits\", core.Limits.MaxClockSkew)",
     "new": "\t\treturn nil",
     "module": "root",
     "packages": [
@@ -10687,8 +10687,8 @@
   {
     "id": "client-production-loopback-host-new",
     "file": "client/client.go",
-    "old": "\t\tif err := checkProductionURL(cfg.Assurance, \"config: \"+e.name, e.u.URL()); err != nil {",
-    "new": "\t\tif err := checkProductionScheme(cfg.Assurance, \"config: \"+e.name, e.u.URL()); err != nil {",
+    "old": "\t\tif err := checkProductionURL(cfg.Assurance, e.name, e.u.URL()); err != nil {",
+    "new": "\t\tif err := checkProductionScheme(cfg.Assurance, e.name, e.u.URL()); err != nil {",
     "module": "root",
     "packages": [
       "./client"
@@ -10699,8 +10699,8 @@
   {
     "id": "client-production-loopback-host-public-client",
     "file": "client/public_client.go",
-    "old": "\t\tif err := checkProductionURL(core.Assurance, scope+\": \"+e.name, e.u.URL()); err != nil {",
-    "new": "\t\tif err := checkProductionScheme(core.Assurance, scope+\": \"+e.name, e.u.URL()); err != nil {",
+    "old": "\t\tif err := checkProductionURL(core.Assurance, e.name, e.u.URL()); err != nil {",
+    "new": "\t\tif err := checkProductionScheme(core.Assurance, e.name, e.u.URL()); err != nil {",
     "module": "root",
     "packages": [
       "./client"

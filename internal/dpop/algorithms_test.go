@@ -199,3 +199,43 @@ func TestVerifyEd25519ProofOptIn(t *testing.T) {
 		t.Fatalf("EdDSA proof bound to %s, Ed25519 proof with the same key to %s; want the same thumbprint", thumbprints[0], thumbprints[1])
 	}
 }
+
+// TestVerifyRefusesNonCanonicalEd25519S: an EdDSA or Ed25519 proof whose
+// signature's S has L, the order of the Ed25519 base point, added to it
+// satisfies the verification equation as the original does (RFC 8032
+// §5.1.7 has a verifier refuse S at or above L), so accepting it would
+// give whoever saw one proof another with different bytes. Verify
+// refuses it as an invalid signature, with a replay store that has
+// never seen the proof, while the proof it came from verifies.
+func TestVerifyRefusesNonCanonicalEd25519S(t *testing.T) {
+	l, _ := new(big.Int).SetString("7237005577332262213973186563042994240857116359379907606001950938285454250989", 10)
+	now := time.Now()
+	for _, alg := range []fapi.SignatureAlgorithm{fapi.EdDSA, fapi.Ed25519} {
+		t.Run(alg.String(), func(t *testing.T) {
+			proof := proofSignedWith(t, alg, now)
+			cut := strings.LastIndexByte(proof, '.')
+			sig, err := base64.RawURLEncoding.DecodeString(proof[cut+1:])
+			if err != nil || len(sig) != 64 {
+				t.Fatalf("decode signature: %d octets, %v", len(sig), err)
+			}
+			// S is little-endian; big.Int wants big-endian.
+			le := func(b []byte) []byte {
+				out := make([]byte, len(b))
+				for i, v := range b {
+					out[len(b)-1-i] = v
+				}
+				return out
+			}
+			s := new(big.Int).SetBytes(le(sig[32:]))
+			malleated := append(append([]byte(nil), sig[:32]...), le(new(big.Int).Add(s, l).FillBytes(make([]byte, 32)))...)
+			bad := proof[:cut+1] + base64.RawURLEncoding.EncodeToString(malleated)
+
+			if err := verifyWithAlgorithms(t, bad, now, []fapi.SignatureAlgorithm{alg}); !errors.Is(err, jose.ErrInvalidSignature) {
+				t.Errorf("Verify(S + L) = %v, want jose.ErrInvalidSignature", err)
+			}
+			if err := verifyWithAlgorithms(t, proof, now, []fapi.SignatureAlgorithm{alg}); err != nil {
+				t.Errorf("Verify(the original proof) = %v", err)
+			}
+		})
+	}
+}

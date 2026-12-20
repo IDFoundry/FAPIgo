@@ -4,6 +4,7 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"math/big"
 	"strings"
@@ -90,5 +91,67 @@ func TestEd25519AcceptsGeneratedKeys(t *testing.T) {
 		if err := verifyEdDSA(pub, msg, ed25519.Sign(priv, msg)); err != nil {
 			t.Fatalf("verifyEdDSA(generated key): %v", err)
 		}
+	}
+}
+
+// ed25519L is L, the prime order of the Ed25519 base point,
+// 2^252 + 27742317777372353535851937790883648493 (RFC 8032 §5.1).
+var ed25519L, _ = new(big.Int).SetString("7237005577332262213973186563042994240857116359379907606001950938285454250989", 10)
+
+// TestEd25519RefusesNonCanonicalS: RFC 8032 §5.1.7 has a verifier refuse
+// a signature whose S, its second 32 octets read little-endian, isn't
+// below L. S + kL satisfies the verification equation exactly as S
+// does, since [S + kL]B = [S]B, so accepting it would turn one valid
+// signature into up to fifteen others over the same message: a token
+// whose bytes change while its signature still verifies. This module
+// relies on crypto/ed25519 to refuse them; the test pins that the
+// refusal holds through ParseCompact and Verify, under both the EdDSA
+// and the Ed25519 name, for every multiple of L that fits in 256 bits,
+// while the canonical signature beside them verifies.
+func TestEd25519RefusesNonCanonicalS(t *testing.T) {
+	_, priv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatalf("GenerateKey: %v", err)
+	}
+	limit := new(big.Int).Lsh(big.NewInt(1), 256)
+	for _, alg := range []fapi.SignatureAlgorithm{fapi.EdDSA, fapi.Ed25519} {
+		t.Run(alg.String(), func(t *testing.T) {
+			token, err := Sign(priv, Header{Algorithm: alg}, []byte(`{"sub":"canonical"}`))
+			if err != nil {
+				t.Fatalf("Sign: %v", err)
+			}
+			c, err := ParseCompact(token)
+			if err != nil {
+				t.Fatalf("ParseCompact: %v", err)
+			}
+			if err := c.Verify(priv.Public(), alg); err != nil {
+				t.Fatalf("Verify of the canonical signature: %v", err)
+			}
+			_, sig := splitCompact(t, token)
+			s := new(big.Int).SetBytes(reverse(sig[32:]))
+			if s.Cmp(ed25519L) >= 0 {
+				t.Fatalf("Sign produced S = %v, not below L", s)
+			}
+			tried := 0
+			for k := int64(1); ; k++ {
+				sk := new(big.Int).Add(s, new(big.Int).Mul(big.NewInt(k), ed25519L))
+				if sk.Cmp(limit) >= 0 {
+					break
+				}
+				tried++
+				malleated := append(append([]byte(nil), sig[:32]...), reverse(sk.FillBytes(make([]byte, 32)))...)
+				c, err := ParseCompact(withSignature(token, malleated))
+				if err != nil {
+					t.Fatalf("S + %dL: ParseCompact: %v", k, err)
+				}
+				if err := c.Verify(priv.Public(), alg); !errors.Is(err, ErrInvalidSignature) {
+					t.Errorf("S + %dL: Verify = %v, want ErrInvalidSignature", k, err)
+				}
+			}
+			// L is just above 2^252, so at least fourteen multiples fit.
+			if tried < 14 {
+				t.Fatalf("tried %d multiples of L, want at least 14", tried)
+			}
+		})
 	}
 }

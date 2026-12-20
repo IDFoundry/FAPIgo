@@ -3,6 +3,9 @@
 // machine, token issuance, and the server's own discovery metadata and
 // published keys.
 //
+// [GETTING_STARTED.md] walks through wiring a Server end to end, and each
+// demo under [examples/] runs one with the relying parties it serves.
+//
 // The package exposes workflow methods — PushAuthorizationRequest,
 // BeginAuthorization, CompleteAuthorization, ExchangeAuthorizationCode,
 // RefreshAccessToken, the CIBA methods BeginBackchannelAuthentication,
@@ -221,4 +224,7 @@
 //     configured to use. PublicJWK exposes only KeyID and MarshalJSON;
 //     there is no way to extract anything from it this package didn't
 //     already treat as public.
+//
+// [GETTING_STARTED.md]: https://gitlab.com/idfoundry/fapigo/-/blob/main/GETTING_STARTED.md
+// [examples/]: https://gitlab.com/idfoundry/fapigo/-/tree/main/examples
 package server

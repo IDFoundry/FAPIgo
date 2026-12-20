@@ -825,6 +825,67 @@ Set writes each member of each key once, spelled one way; a set built
 with `json.Marshal` from Go values, or with `keys.PublicJWKS`, never
 repeats one.
 
+### Automatic registration holds a singular parameter to the policy on its list (federation, server)
+
+**Affects:** a server with automatic registration in a federation where
+a superior publishes a `subset_of` or `one_of` metadata policy on one of
+the OpenID Connect RP Metadata Choices 1.0 list parameters automatic
+registration reads: `token_endpoint_auth_methods_supported`,
+`token_endpoint_auth_signing_alg_values_supported`,
+`id_token_signing_alg_values_supported`,
+`authorization_signing_alg_values_supported`,
+`userinfo_signing_alg_values_supported` or
+`request_object_signing_alg_values_supported`. Only Relying Parties
+whose metadata lacks that list, once every superior's policy has
+applied, are affected. Code building a
+`federation.AutomaticClientRepository` itself is affected the same way.
+
+**Why:** OpenID Federation 1.0 §6.1.3.1.5 applies `subset_of` (and
+§6.1.3.1.4 `one_of`) only to a parameter that is present. A Relying
+Party naming only `id_token_signed_response_alg` PS256, under a
+`subset_of` of ES256 on `id_token_signing_alg_values_supported`, was
+registered with PS256, while one naming PS256 in both parameters was
+refused, since its singular value must be among its list (RP Metadata
+Choices 1.0 §2) and the policy had taken PS256 out of the list.
+Automatic registration already held a value chosen from the list to the
+policy on the singular parameter; it now also holds the singular
+parameter to the policy on the list, for every pair it reads. So does a
+value chosen from the server's own algorithms for a Relying Party
+naming neither parameter. This is stricter than §6.1.3.1.5 read
+literally, which leaves a parameter the policy doesn't name alone: a
+superior narrowing the algorithms or methods its subordinates may list
+means the ones they may use, whichever parameter names them.
+
+**What fails:** the Relying Party's registration. The request is
+answered `invalid_client`, the failure is remembered for
+`FailureCacheAge`, and `OnResolutionFailure` receives an error such as
+`token_endpoint_auth_method "private_key_jwt" is not permitted by the
+metadata policy`, `token_endpoint_auth_signing_alg "ES256" is not
+permitted by the metadata policy`, or, for the ID token, JARM, UserInfo
+and request object algorithms, `no algorithm id_token_signed_response_alg
+or id_token_signing_alg_values_supported names is one this OP signs ID
+tokens with, permitted by the entity's requirements and the metadata
+policy`. A Relying Party naming neither parameter now gets the first of
+the server's ID token or JARM algorithms the list's policy permits,
+which may differ from the one it got before, and may sign client
+assertions only with those of the server's algorithms it permits. It
+fails to register when the policy permits none of them.
+
+**What to change:** nothing, to hold these Relying Parties to the
+superior's policy. A Relying Party refused this way names a value the
+policy permits, or lists its choices in the list parameter instead,
+where the policy narrows them. A superior that didn't mean to restrict the
+singular value widens its `subset_of` or `one_of` on the list, for
+instance:
+
+```json
+{
+  "openid_relying_party": {
+    "id_token_signing_alg_values_supported": {"subset_of": ["ES256", "PS256"]}
+  }
+}
+```
+
 ## v0.93.0
 
 ### Automatic registration chooses each Relying Party's signing algorithms from its metadata (federation, server)

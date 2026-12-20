@@ -94,14 +94,22 @@ set's order:
    didn't list.
 
 An algorithm is permitted when a superior's metadata policy on the
-singular parameter allows it, and so does
-`AutomaticRegistration.EntityRequirements` if you've set it. The policy
-also bounds a choice made from the list or from your set, so it applies
-even when the Relying Party leaves the singular parameter out. Because
-the Relying Party never learns which request object algorithm it was
-given, one listing several should also name its preference in
-`request_object_signing_alg`. RP Metadata Choices §4 recommends the
-same.
+singular parameter allows it, so does the policy on the list parameter,
+and so does `AutomaticRegistration.EntityRequirements` if you've set it.
+A policy operator such as `one_of` or `subset_of` acts only on a
+parameter the Relying Party's metadata has, but here each bounds the
+choice however it's made. A policy on the singular parameter also
+bounds a choice made from the list or from your set, so it applies even
+when the Relying Party leaves the singular parameter out. A `subset_of`
+or `one_of` on the list also bounds the singular value and a choice
+from your set, so it applies even when the Relying Party leaves the
+list out: a Relying Party naming only `id_token_signed_response_alg`
+PS256 under a `subset_of` of ES256 on
+`id_token_signing_alg_values_supported` fails to register, as it would
+if it listed PS256 beside it. Because the Relying Party never learns
+which request object algorithm it was given, one listing several should
+also name its preference in `request_object_signing_alg`. RP Metadata
+Choices §4 recommends the same.
 
 Client assertions are bounded by your `Algorithms.ClientAssertion` the
 same way, but a Relying Party may sign them with several algorithms
@@ -112,7 +120,10 @@ given another. If it names only
 `token_endpoint_auth_signing_alg_values_supported`, it may sign with
 every algorithm in that list that your set has and that is permitted,
 and it fails to register when there's none. If it names neither, it
-may sign with every permitted algorithm in your set.
+may sign with every permitted algorithm in your set. A superior's policy
+on `token_endpoint_auth_method` or `token_endpoint_auth_methods_supported`
+bounds the client authentication methods registered the same way,
+whichever of the two parameters names them.
 
 `EntityRequirements` holds individual Relying Parties to the
 algorithms you choose, by Entity Identifier, across every

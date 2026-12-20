@@ -8524,8 +8524,8 @@
   {
     "id": "fed-policy-id-token-alg",
     "file": "federation/automatic_registration.go",
-    "old": "{\"id_token_signed_response_alg\", intfed.PermittedStrings, &limits.idTokenAlgs},",
-    "new": "{\"id_token_signed_response_alg_unread\", intfed.PermittedStrings, &limits.idTokenAlgs},",
+    "old": "{\"id_token_signed_response_alg\", intfed.PermittedStrings, \"id_token_signing_alg_values_supported\", &limits.idTokenAlgs},",
+    "new": "{\"id_token_signed_response_alg_unread\", intfed.PermittedStrings, \"id_token_signing_alg_values_supported\", &limits.idTokenAlgs},",
     "module": "root",
     "packages": [
       "./federation"
@@ -11269,5 +11269,102 @@
     ],
     "run": "^TestValidLooksUpOnlyWellFormedNonces$",
     "why": "a DPoP nonce holding a backslash isn't looked up"
+  },
+  {
+    "id": "fed-trust-mark-issuers-null-list",
+    "file": "internal/federation/claims.go",
+    "old": "if issuers == nil { // null: [] decodes to an empty list that isn't nil",
+    "new": "if issuers == nil && false { // null: [] decodes to an empty list that isn't nil",
+    "module": "root",
+    "packages": [
+      "./internal/federation",
+      "./federation"
+    ],
+    "run": "^(TestParseRefusesStatementsSection32Rejects|TestVerifyTrustMarkRefusesANullIssuerList)$",
+    "why": "a Trust Anchor's trust_mark_issuers giving a type a null list is refused as malformed, not read as the empty list that accredits every issuer"
+  },
+  {
+    "id": "fed-constraints-null-restricting-list",
+    "file": "internal/federation/claims.go",
+    "old": "\tif list == nil {\n\t\treturn nil, fmt.Errorf(\"%s is null, not an array\", name)\n\t}",
+    "new": "\tif false {\n\t\treturn nil, fmt.Errorf(\"%s is null, not an array\", name)\n\t}",
+    "module": "root",
+    "packages": [
+      "./internal/federation"
+    ],
+    "run": "^TestParseRefusesStatementsSection32Rejects$",
+    "why": "a null allowed_entity_types or naming_constraints permitted list is refused, not read as absent, which would lift the restriction an empty one makes"
+  },
+  {
+    "id": "fed-singular-held-to-plural-policy",
+    "file": "federation/automatic_registration.go",
+    "old": "limit = limit.and(pluralLimit)",
+    "new": "_ = pluralLimit",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^(TestAutomaticRegistrationHoldsTheSingularToSubsetOfOnThePlural|TestAutomaticRegistrationHoldsSingularChoicesToSubsetOfOnThePlural|TestChoiceLimitsHoldTheSingularToItsPlural)$",
+    "why": "a superior's subset_of on an RP Metadata Choices list bounds its singular parameter and the server's defaults, though the list is absent"
+  },
+  {
+    "id": "fed-permitted-and-intersects",
+    "file": "federation/automatic_registration.go",
+    "old": "if _, ok := in[v]; ok {",
+    "new": "if true {",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^TestChoiceLimitsHoldTheSingularToItsPlural$",
+    "why": "a singular parameter is limited to what the policy permits both it and its list"
+  },
+  {
+    "id": "fed-permitted-and-singular-unconstrained",
+    "file": "federation/automatic_registration.go",
+    "old": "if p == nil {\n\t\treturn q\n\t}",
+    "new": "if p == nil {\n\t\treturn nil\n\t}",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^(TestAutomaticRegistrationHoldsTheSingularToSubsetOfOnThePlural|TestChoiceLimitsHoldTheSingularToItsPlural)$",
+    "why": "the policy on a list bounds its singular parameter when no policy names the singular itself"
+  },
+  {
+    "id": "fed-permitted-and-plural-unconstrained",
+    "file": "federation/automatic_registration.go",
+    "old": "if q == nil {\n\t\treturn p\n\t}",
+    "new": "if q == nil {\n\t\treturn nil\n\t}",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^(TestChoiceLimitsHoldTheSingularToItsPlural|TestAutomaticRegistrationHoldsAlgorithmChoicesToPolicy)$",
+    "why": "the policy on a singular parameter still bounds the choice when no policy names its list"
+  },
+  {
+    "id": "fed-declared-auth-method-held-to-policy",
+    "file": "federation/automatic_registration.go",
+    "old": "if !permitted.allows(single) {",
+    "new": "if false {",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^TestAutomaticRegistrationHoldsTheSingularToSubsetOfOnThePlural$",
+    "why": "a declared token_endpoint_auth_method outside the policy on token_endpoint_auth_methods_supported fails the registration"
+  },
+  {
+    "id": "fed-declared-assertion-alg-held-to-policy",
+    "file": "federation/automatic_registration.go",
+    "old": "if !c.permitted.allows(single) {",
+    "new": "if false {",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^TestAutomaticRegistrationHoldsTheSingularToSubsetOfOnThePlural$",
+    "why": "a declared token_endpoint_auth_signing_alg outside the policy on token_endpoint_auth_signing_alg_values_supported fails the registration"
   }
 ]

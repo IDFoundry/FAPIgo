@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	fapi "go.idfoundry.dev/fapigo"
+	intfed "go.idfoundry.dev/fapigo/internal/federation"
 	"go.idfoundry.dev/fapigo/storage"
 )
 
@@ -331,6 +332,68 @@ func TestRegistrationRefusesWhenNothingIsPermitted(t *testing.T) {
 	reg, err := registerWithMetadata(t, newTestAutomaticClientRepository(offersES256AndPS256), ``, limits)
 	if err == nil || !strings.Contains(err.Error(), "id_token_signed_response_alg is absent") {
 		t.Fatalf("registration = %+v, %v; want it refused, naming id_token_signed_response_alg", registeredSigningAlgorithms(reg.cfg), err)
+	}
+}
+
+// TestChoiceLimitsHoldTheSingularToItsPlural: for each singular
+// parameter automatic registration pairs with an RP Metadata Choices 1.0
+// plural, what a superior's policy lets the plural hold (its subset_of,
+// value or one_of) limits the singular too, whether or not either is
+// present, within whatever the singular's own policy permits. A value
+// null removes the plural rather than restricting it.
+func TestChoiceLimitsHoldTheSingularToItsPlural(t *testing.T) {
+	for _, pair := range []struct {
+		single, plural string
+		limit          func(choiceLimits) *permittedValues
+	}{
+		{"token_endpoint_auth_method", "token_endpoint_auth_methods_supported", func(l choiceLimits) *permittedValues { return l.authMethods }},
+		{"token_endpoint_auth_signing_alg", "token_endpoint_auth_signing_alg_values_supported", func(l choiceLimits) *permittedValues { return l.signingAlgs }},
+		{"request_object_signing_alg", "request_object_signing_alg_values_supported", func(l choiceLimits) *permittedValues { return l.requestObjectAlgs }},
+		{"id_token_signed_response_alg", "id_token_signing_alg_values_supported", func(l choiceLimits) *permittedValues { return l.idTokenAlgs }},
+		{"authorization_signed_response_alg", "authorization_signing_alg_values_supported", func(l choiceLimits) *permittedValues { return l.jarmAlgs }},
+		{"userinfo_signed_response_alg", "userinfo_signing_alg_values_supported", func(l choiceLimits) *permittedValues { return l.userInfoAlgs }},
+	} {
+		for _, tc := range []struct {
+			name           string
+			single, plural string // the operators on each, if any
+			want           []string
+		}{
+			{name: "no policy"},
+			{name: "singular only", single: `{"one_of":["a","b"]}`, want: []string{"a", "b"}},
+			{name: "plural subset_of only", plural: `{"subset_of":["b","c"]}`, want: []string{"b", "c"}},
+			{name: "both", single: `{"one_of":["a","b"]}`, plural: `{"subset_of":["b","c"]}`, want: []string{"b"}},
+			{name: "plural one_of", plural: `{"one_of":[["c"],["b","c"]]}`, want: []string{"c", "b", "c"}},
+			{name: "plural emptied", plural: `{"subset_of":[]}`, want: []string{}},
+			{name: "plural value null", single: `{"one_of":["a","b"]}`, plural: `{"value":null}`, want: []string{"a", "b"}},
+		} {
+			t.Run(pair.single+"/"+tc.name, func(t *testing.T) {
+				policy := map[string]intfed.PolicyOperators{}
+				for param, raw := range map[string]string{pair.single: tc.single, pair.plural: tc.plural} {
+					if raw == "" {
+						continue
+					}
+					var ops intfed.PolicyOperators
+					if err := json.Unmarshal([]byte(raw), &ops); err != nil {
+						t.Fatalf("unmarshal %s: %v", raw, err)
+					}
+					policy[param] = ops
+				}
+				limits, err := choiceLimitsFromPolicy(policy)
+				if err != nil {
+					t.Fatalf("choiceLimitsFromPolicy: %v", err)
+				}
+				got := pair.limit(limits)
+				if tc.want == nil {
+					if got != nil {
+						t.Fatalf("limit = %q, want none", got.values)
+					}
+					return
+				}
+				if got == nil || !slices.Equal(got.values, tc.want) {
+					t.Fatalf("limit = %+v, want %q", got, tc.want)
+				}
+			})
+		}
 	}
 }
 

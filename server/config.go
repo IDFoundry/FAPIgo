@@ -391,11 +391,15 @@ type Limits struct {
 	// MaxIDTokenClaimsBytes is, as each claim name's length plus its
 	// JSON-encoded value's. Nothing else bounds them: an
 	// authorization_details registry and an extension definition each
-	// cap only their own part. Every access token issuance (code
-	// exchange, refresh, CIBA, client credentials, IssueAccessToken)
-	// refuses claims over it with server_error rather than issue a token
-	// a resource server would refuse; see MaxAccessTokenBytes for the
-	// size of token that guarantees.
+	// cap only their own part. Every access token this server issues
+	// (code exchange, refresh, CIBA, client credentials,
+	// IssueAccessToken) refuses claims over it with server_error rather
+	// than issue a token a resource server would refuse; see
+	// MaxAccessTokenBytes for the size of token that guarantees. An
+	// access token the embedder issues through Dependencies.AccessTokens
+	// itself, for a grant without client authentication (see
+	// AccessTokenIssuer), isn't checked: keeping it within both limits is
+	// the embedder's.
 	//
 	// Required.
 	MaxAccessTokenClaimsBytes int
@@ -1090,7 +1094,9 @@ const defaultMaxAccessTokenBytes = 16 << 10
 // 16 KiB, the size resource.JWTAccessTokens accepts by default. With
 // RecommendedLimits' MaxAccessTokenClaimsBytes it is exactly 16 KiB, so
 // any resource server's default accepts every token. Issuance refuses a
-// token over it with server_error. serverresource.NewVerifier sets its
+// token over it with server_error; one the embedder issues through
+// Dependencies.AccessTokens itself (see AccessTokenIssuer) is the
+// embedder's to check. serverresource.NewVerifier sets its
 // resource.JWTAccessTokens.MaxTokenBytes to it; a resource server
 // elsewhere should set its own to at least this when
 // MaxAccessTokenClaimsBytes is raised.

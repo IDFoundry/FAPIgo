@@ -44,7 +44,9 @@ type AccessTokenParams struct {
 	// SenderConstrain says which mechanism Thumbprint represents — a
 	// DPoP proof key thumbprint (SenderConstrainDPoP, the zero value)
 	// or an mTLS client certificate thumbprint (SenderConstrainMTLS).
-	// Always the issuing client's own storage.RegisteredClient.SenderConstrain().
+	// Always the issuing client's own storage.RegisteredClient.SenderConstrain(),
+	// or SenderConstrainDPoP for a token issued without an authenticated
+	// client (see AccessTokenIssuer).
 	SenderConstrain storage.SenderConstrain
 
 	// Claims are the token's other claims, which an issuer must carry
@@ -54,7 +56,9 @@ type AccessTokenParams struct {
 	// resource.AuthorizationContext.SubjectKind tells the client's own
 	// token from an end user's: an issuer dropping it has a resource
 	// server read a client credentials token, whose subject is the
-	// client_id, as a user's.
+	// client_id, as a user's. Another is GrantIDClaim on a token whose
+	// grant has an ID: an issuer dropping it leaves the token out of
+	// RevokeGrant's reach.
 	Claims map[string]json.RawMessage
 
 	// Issuer is the token's "iss": JWTAccessTokens signs it into the
@@ -81,16 +85,50 @@ type AccessTokenParams struct {
 	Random   io.Reader
 }
 
+// GrantIDClaim is the access token claim carrying a grant's ID
+// (GrantedAuthorization.GrantID, IssueAccessTokenRequest.GrantID,
+// IssueRefreshTokenRequest.GrantID) as a JSON string: "grant_id", the
+// name the FAPI working group's Grant Management draft uses for a
+// grant's ID. This server sets it on every access token it issues for
+// a grant with an ID, and RevokeGrant ends those tokens by it: a
+// resource.Verifier reading the same revocation store refuses a token
+// whose grant ID was revoked, and reports the ID as
+// resource.AuthorizationContext.GrantID. Set it yourself only on an
+// access token you issue through Dependencies.AccessTokens directly
+// (see AccessTokenIssuer), for RevokeGrant to end that token too.
+const GrantIDClaim = "grant_id"
+
 // AccessTokenIssuer lets this server mint an access token. Required,
 // like every Dependencies field — JWTAccessTokens is the default,
 // exported, ship-in-the-box implementation; pass it, or
 // OpaqueAccessTokens, or your own.
 //
 // It is this server's to call: an embedder issuing an access token for
-// a grant it serves itself calls Server.IssueAccessToken, which sets the
-// claims that make the token revocable (a grant's ID) and its issuer,
-// audience, lifetime and binding, rather than calling the issuer
-// directly.
+// a grant it serves itself, to a client AuthenticateAttestedClient
+// authenticated, calls Server.IssueAccessToken, which checks the grant,
+// sets the claims that make the token revocable (a grant's ID) and its
+// issuer, audience, lifetime and binding, and keeps it within
+// Limits.MaxAccessTokenClaimsBytes and MaxAccessTokenBytes, rather than
+// calling the issuer directly.
+//
+// The one exception is a grant served without client authentication,
+// such as OpenID4VCI's pre-authorized code redeemed anonymously, whose
+// DPoP proof VerifyTokenRequestDPoP checks: IssueAccessToken issues
+// only to an authenticated client, so the embedder calls the issuer
+// itself, and what IssueAccessToken would check, set and audit is the
+// embedder's. Pass a ClientID no registered client has (RFC 9068 §2.2
+// requires one, and JWTAccessTokens refuses ""), the proof's Thumbprint
+// with SenderConstrainDPoP, this server's Issuer, an Audience its
+// resource servers accept, and Limits.AccessTokenLifetime. Claims may
+// carry granted authorization_details, GrantIDClaim (so RevokeGrant
+// ends the token) and claims of the embedder's own, but none of those
+// this server sets from a grant it recorded: grant_type (a
+// resource.Verifier refuses any value but client_credentials, which
+// marks the client's own token), code_grant_id, pairwise_sector,
+// client_sub, RequestedUserinfoClaimsKey or
+// RequestedUserinfoClaimValuesKey. Nothing checks such a token against
+// Limits.MaxAccessTokenClaimsBytes or MaxAccessTokenBytes, or audits
+// it, and IssueRefreshToken issues no refresh token for its grant.
 type AccessTokenIssuer interface {
 	// IssueAccessToken returns the raw token plus a revocation-lookup
 	// key (a JWT's jti claim for JWTAccessTokens, an opaque token's

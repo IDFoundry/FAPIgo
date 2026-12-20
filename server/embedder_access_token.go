@@ -57,10 +57,10 @@ type IssueAccessTokenRequest struct {
 	Resources []string
 
 	// GrantID, if set, names the grant, as IssueRefreshTokenRequest's
-	// GrantID does: the access token carries it, so RevokeGrant ends
-	// this token too, not only the ones a refresh issues later. Give a
-	// refresh token issued for the same grant the same GrantID. A
-	// GrantID already revoked is invalid_grant.
+	// GrantID does: the access token carries it (GrantIDClaim), so
+	// RevokeGrant ends this token too, not only the ones a refresh
+	// issues later. Give a refresh token issued for the same grant the
+	// same GrantID. A GrantID already revoked is invalid_grant.
 	GrantID string
 }
 
@@ -72,7 +72,13 @@ type IssueAccessTokenRequest struct {
 // req.Binding, and carrying the same claims as the access tokens a
 // refresh token for the grant (IssueRefreshToken) later issues. Use it
 // rather than calling Dependencies.AccessTokens directly: the claims
-// that make the token revocable (GrantID) are the server's to set.
+// that make the token revocable (GrantID) are the server's to set, and
+// it keeps the token within Limits.MaxAccessTokenClaimsBytes and
+// MaxAccessTokenBytes. It issues only to a client
+// AuthenticateAttestedClient authenticated: for a grant served without
+// client authentication, whose DPoP proof VerifyTokenRequestDPoP
+// checks, the embedder calls Dependencies.AccessTokens itself and takes
+// over these checks, as AccessTokenIssuer describes.
 //
 // The result is the token response, without a refresh token: to issue
 // one too, call IssueRefreshToken with the same request and GrantID,

@@ -434,7 +434,10 @@ sonar:
 mutation:
   stage: test
   extends: [.min-go, .docker-cli]
-  timeout: 60m
+  # A full run takes about 35 minutes when the CI host is otherwise idle.
+  # The host is shared, and a busy one has stretched a clean run past an
+  # hour, so the limit allows for more than three times that.
+  timeout: 2h
   variables:
     # Each mutant compiles a version of its package, and of the tests
     # importing it, that nothing builds again: about 26 MB a mutant, so

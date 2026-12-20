@@ -33,7 +33,7 @@ func (s *Server) LookupInteraction(ctx context.Context, handle InteractionHandle
 	}
 	now := s.deps.Clock.Now()
 	pending, err := s.deps.InteractionLookup.LookupAuthorization(ctx, storage.LookupAuthorizationTransaction{
-		Handle: interactionHandleKey(handle.String()),
+		Handle: interactionHandleKey(s.cfg.Issuer.String(), handle.String()),
 		Now:    now,
 	})
 	if err != nil {

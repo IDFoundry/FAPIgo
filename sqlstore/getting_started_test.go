@@ -68,7 +68,10 @@ func TestGettingStartedProductionSnippet(t *testing.T) {
 		mapping, err := pairwise.NewMapping(db.PairwiseSubjects())
 		must(t, err)
 		deps.PairwiseSubjects = mapping
-		if _, err := server.New(cfg, deps); err == nil || !strings.Contains(err.Error(), "subjects.prefix is required") {
+		// Lower-cased, the refusal reads the same in this checkout's
+		// FAPIgo (Config.Subjects.Prefix) and the release go.mod
+		// requires (subjects.prefix), which CI also tests against.
+		if _, err := server.New(cfg, deps); err == nil || !strings.Contains(strings.ToLower(err.Error()), "subjects.prefix is required") {
 			t.Fatalf("server.New(snippet + PairwiseSubjects beside PublicSubjects) = %v, want subjects.prefix required", err)
 		}
 		prefix, err := pairwise.NewPrefix("ppid:")

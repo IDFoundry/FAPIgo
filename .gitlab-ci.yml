@@ -183,6 +183,18 @@ lint:
       fi
     - !reference [.golangci-lint, script]
 
+# The Go blocks in GETTING_STARTED.md, README.md and docs/, type-checked
+# against this checkout's API (and sqlstore's), so a renamed function or
+# field, or a changed signature, fails here rather than in a reader's
+# code. A block marked <!-- docs-snippets: partial --> in the Markdown
+# only has its pkg.Name references checked. The script's own comment
+# says how a fragment is wrapped for checking.
+docs-snippets:
+  stage: check
+  extends: [.min-go, .mr]
+  script:
+    - go run .github/scripts/docs-snippets.go
+
 test:
   stage: test
   extends: [.min-go, .mr]

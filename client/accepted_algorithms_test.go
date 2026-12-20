@@ -133,22 +133,22 @@ func TestNewRefusesInvalidAcceptedAlgorithms(t *testing.T) {
 	}{
 		{"id token: not an algorithm", func(a *client.Algorithms) {
 			a.IDTokenAlgorithms = []fapi.SignatureAlgorithm{fapi.ES256, 0}
-		}, "algorithms.id_token_algorithms[1] is not a signature algorithm"},
+		}, "Config.Algorithms.IDTokenAlgorithms[1] is not a signature algorithm"},
 		{"id token: repeated", func(a *client.Algorithms) {
 			a.IDTokenAlgorithms = []fapi.SignatureAlgorithm{fapi.ES256, fapi.PS256, fapi.ES256}
-		}, "algorithms.id_token_algorithms lists ES256 twice"},
+		}, "Config.Algorithms.IDTokenAlgorithms lists ES256 twice"},
 		{"id token: leaves out IDToken", func(a *client.Algorithms) {
 			a.IDTokenAlgorithms = []fapi.SignatureAlgorithm{fapi.PS256}
-		}, "algorithms.id_token must be one of algorithms.id_token_algorithms [PS256]"},
+		}, "Config.Algorithms.IDToken must be one of Config.Algorithms.IDTokenAlgorithms [PS256]"},
 		{"jarm: not an algorithm", func(a *client.Algorithms) {
 			a.JARMAlgorithms = []fapi.SignatureAlgorithm{0}
-		}, "algorithms.jarm_algorithms[0] is not a signature algorithm"},
+		}, "Config.Algorithms.JARMAlgorithms[0] is not a signature algorithm"},
 		{"jarm: repeated", func(a *client.Algorithms) {
 			a.JARMAlgorithms = []fapi.SignatureAlgorithm{fapi.ES256, fapi.ES256}
-		}, "algorithms.jarm_algorithms lists ES256 twice"},
+		}, "Config.Algorithms.JARMAlgorithms lists ES256 twice"},
 		{"jarm: leaves out JARM", func(a *client.Algorithms) {
 			a.JARMAlgorithms = []fapi.SignatureAlgorithm{fapi.PS256, fapi.EdDSA}
-		}, "algorithms.jarm must be one of algorithms.jarm_algorithms [PS256 EdDSA]"},
+		}, "Config.Algorithms.JARM must be one of Config.Algorithms.JARMAlgorithms [PS256 EdDSA]"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			cfg := validConfig(t)

@@ -142,8 +142,8 @@ func TestNewOAuthOnlyIssuerKeysRequirement(t *testing.T) {
 			}
 			// Every rejection here must come from the oauth_only rules,
 			// not some unrelated requirement the case happens to miss.
-			if err != nil && !strings.Contains(err.Error(), "oauth_only") {
-				t.Fatalf("client.New() error = %v, want one about oauth_only", err)
+			if err != nil && !strings.Contains(err.Error(), "Config.OAuthOnly") {
+				t.Fatalf("client.New() error = %v, want one about Config.OAuthOnly", err)
 			}
 		})
 	}
@@ -187,8 +187,8 @@ func TestNewMaxIDTokenLifetimeRequirement(t *testing.T) {
 			if (err != nil) != tc.wantErr {
 				t.Fatalf("client.New() error = %v, wantErr %v", err, tc.wantErr)
 			}
-			if err != nil && !strings.Contains(err.Error(), "max_id_token_lifetime") {
-				t.Fatalf("client.New() error = %v, want one about max_id_token_lifetime", err)
+			if err != nil && !strings.Contains(err.Error(), "Config.Limits.MaxIDTokenLifetime") {
+				t.Fatalf("client.New() error = %v, want one about Config.Limits.MaxIDTokenLifetime", err)
 			}
 		})
 	}

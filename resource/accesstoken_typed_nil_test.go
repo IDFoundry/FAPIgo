@@ -21,10 +21,10 @@ func TestAccessTokensRefuseTypedNilFields(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := resource.NewJWTAccessTokens((*keys.JWKSIssuerKeySource)(nil), issuer, testIssuer, fapi.ES256, 5*time.Minute, 8); err == nil || !strings.Contains(err.Error(), "issuer keys is a nil *keys.JWKSIssuerKeySource") {
+	if _, err := resource.NewJWTAccessTokens((*keys.JWKSIssuerKeySource)(nil), issuer, testIssuer, fapi.ES256, 5*time.Minute, 8); err == nil || !strings.Contains(err.Error(), "JWTAccessTokens.IssuerKeys is a nil *keys.JWKSIssuerKeySource") {
 		t.Errorf("NewJWTAccessTokens(nil *JWKSIssuerKeySource) error = %v", err)
 	}
-	if _, err := resource.NewOpaqueAccessTokens((*memstore.AccessTokenStore)(nil), issuer); err == nil || !strings.Contains(err.Error(), "store is a nil *memstore.AccessTokenStore") {
+	if _, err := resource.NewOpaqueAccessTokens((*memstore.AccessTokenStore)(nil), issuer); err == nil || !strings.Contains(err.Error(), "OpaqueAccessTokens.Store is a nil *memstore.AccessTokenStore") {
 		t.Errorf("NewOpaqueAccessTokens(nil *AccessTokenStore) error = %v", err)
 	}
 
@@ -36,10 +36,10 @@ func TestAccessTokensRefuseTypedNilFields(t *testing.T) {
 		"jwt literal": {false, resource.JWTAccessTokens{
 			IssuerKeys: (*keys.JWKSIssuerKeySource)(nil), Issuer: issuer, Audience: testIssuer,
 			Algorithm: fapi.ES256, MaxTokenLifetime: 5 * time.Minute, MaxKeyCandidates: 8,
-		}, "access_tokens (JWTAccessTokens): issuer keys is a nil *keys.JWKSIssuerKeySource"},
+		}, "Dependencies.AccessTokens: JWTAccessTokens.IssuerKeys is a nil *keys.JWKSIssuerKeySource"},
 		"opaque literal by pointer": {false, &resource.OpaqueAccessTokens{
 			Store: (*memstore.AccessTokenStore)(nil), Issuer: issuer,
-		}, "access_tokens (OpaqueAccessTokens): store is a nil *memstore.AccessTokenStore"},
+		}, "Dependencies.AccessTokens: OpaqueAccessTokens.Store is a nil *memstore.AccessTokenStore"},
 		"declared issuer keys": {true, declaringResolver{declared: resource.AccessTokenAssurance{
 			IssuerKeys: (*declaredKeys)(nil),
 		}}, "AccessTokenAssurance.IssuerKeys is a nil *resource_test.declaredKeys"},

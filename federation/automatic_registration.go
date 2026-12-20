@@ -720,14 +720,14 @@ func NewAutomaticClientRepository(underlying storage.ClientRepository, resolver 
 	}
 	if !resolver.cfg.ExtensionAlgorithms {
 		if path, alg, found := extalg.Find(cfg); found {
-			return nil, extalg.Refused("federation: automatic registration config", path, alg)
+			return nil, extalg.Refused("federation", "AutomaticRegistrationConfig."+path, "the Resolver's Config.ExtensionAlgorithms", alg)
 		}
 	}
 	// A registered client's assertions, request objects and ID tokens
 	// may be ML-DSA-65 or ML-DSA-87; nothing else the server signs for it
 	// may.
 	if path, alg, found := extalg.FindRestricted(cfg, "ClientAssertionAlgorithms", "RequestObjectAlgorithms", "IDTokenSigningAlgorithms"); found {
-		return nil, extalg.RestrictedRefused("federation: automatic registration config", path, alg)
+		return nil, extalg.RestrictedRefused("federation", "AutomaticRegistrationConfig."+path, alg)
 	}
 	if cfg.FailureCacheAge == 0 {
 		cfg.FailureCacheAge = DefaultFailureCacheAge
@@ -771,16 +771,16 @@ func (c AutomaticRegistrationConfig) clone() AutomaticRegistrationConfig {
 // defaults for a zero FailureCacheAge or MaxConcurrentResolutions apply.
 func (c AutomaticRegistrationConfig) validate() error {
 	if len(c.AllowedScopes) == 0 {
-		return fmt.Errorf("federation: config: allowed_scopes is required")
+		return fmt.Errorf("federation: AutomaticRegistrationConfig.AllowedScopes is required")
 	}
 	if c.MaxCacheAge <= 0 {
-		return fmt.Errorf("federation: config: max_cache_age must be positive")
+		return fmt.Errorf("federation: AutomaticRegistrationConfig.MaxCacheAge must be positive")
 	}
 	if c.FailureCacheAge < 0 {
-		return fmt.Errorf("federation: config: failure_cache_age must not be negative")
+		return fmt.Errorf("federation: AutomaticRegistrationConfig.FailureCacheAge must not be negative")
 	}
 	if c.MaxConcurrentResolutions < 0 {
-		return fmt.Errorf("federation: config: max_concurrent_resolutions must not be negative")
+		return fmt.Errorf("federation: AutomaticRegistrationConfig.MaxConcurrentResolutions must not be negative")
 	}
 	if err := validateAllowedClientAuthMethods(c.AllowedClientAuthMethods); err != nil {
 		return err
@@ -801,15 +801,15 @@ func validateAlgorithmSets(c AutomaticRegistrationConfig) error {
 		name string
 		algs []fapi.SignatureAlgorithm
 	}{
-		{"client_assertion_algorithms", c.ClientAssertionAlgorithms},
-		{"request_object_algorithms", c.RequestObjectAlgorithms},
-		{"id_token_signing_algorithms", c.IDTokenSigningAlgorithms},
-		{"authorization_response_signing_algorithms", c.AuthorizationResponseSigningAlgorithms},
-		{"user_info_signing_algorithms", c.UserInfoSigningAlgorithms},
+		{"AutomaticRegistrationConfig.ClientAssertionAlgorithms", c.ClientAssertionAlgorithms},
+		{"AutomaticRegistrationConfig.RequestObjectAlgorithms", c.RequestObjectAlgorithms},
+		{"AutomaticRegistrationConfig.IDTokenSigningAlgorithms", c.IDTokenSigningAlgorithms},
+		{"AutomaticRegistrationConfig.AuthorizationResponseSigningAlgorithms", c.AuthorizationResponseSigningAlgorithms},
+		{"AutomaticRegistrationConfig.UserInfoSigningAlgorithms", c.UserInfoSigningAlgorithms},
 	} {
 		for _, alg := range set.algs {
 			if !alg.IsValid() {
-				return fmt.Errorf("federation: config: %s: invalid algorithm %v", set.name, alg)
+				return fmt.Errorf("federation: %s: invalid algorithm %v", set.name, alg)
 			}
 		}
 	}
@@ -821,10 +821,10 @@ func validateAlgorithmSets(c AutomaticRegistrationConfig) error {
 func validateAllowedResources(resources []string) error {
 	for i, r := range resources {
 		if err := resourceindicator.Check(r); err != nil {
-			return fmt.Errorf("federation: config: allowed_resources[%d]: %w", i, err)
+			return fmt.Errorf("federation: AutomaticRegistrationConfig.AllowedResources[%d]: %w", i, err)
 		}
 		if slices.Contains(resources[:i], r) {
-			return fmt.Errorf("federation: config: allowed_resources[%d]: %q is repeated", i, r)
+			return fmt.Errorf("federation: AutomaticRegistrationConfig.AllowedResources[%d]: %q is repeated", i, r)
 		}
 	}
 	return nil
@@ -1839,14 +1839,14 @@ func applyPKIClientAuthFields(cfg *storage.RegisteredClientConfig, authMethod st
 func validateAllowedClientAuthMethods(methods []storage.ClientAuthMethod) error {
 	for _, method := range methods {
 		if !method.IsValid() {
-			return fmt.Errorf("federation: config: allowed_client_auth_methods: invalid client auth method %v", method)
+			return fmt.Errorf("federation: AutomaticRegistrationConfig.AllowedClientAuthMethods: invalid client auth method %v", method)
 		}
 		if method == storage.ClientAuthMethodAttestation {
 			// A client authenticated by attestation is bound to a trusted
 			// Attester (RegisteredClientConfig.ExpectedAttesterIssuer), a
 			// capability grant no RP metadata can make, so no RP could
 			// ever register with it.
-			return fmt.Errorf("federation: config: allowed_client_auth_methods: %v can't be registered automatically: its attester is an operator's grant, not RP metadata", method)
+			return fmt.Errorf("federation: AutomaticRegistrationConfig.AllowedClientAuthMethods: %v can't be registered automatically: its attester is an operator's grant, not RP metadata", method)
 		}
 	}
 	return nil
@@ -2460,14 +2460,14 @@ func entitySector(id fapi.ClientID, redirectURIs []string) (string, error) {
 func validateSubjectTypes(types []fapi.SubjectType, def fapi.SubjectType) error {
 	for i, t := range types {
 		if !t.IsValid() {
-			return fmt.Errorf("federation: config: subject_types: invalid subject type %v", t)
+			return fmt.Errorf("federation: AutomaticRegistrationConfig.SubjectTypes: invalid subject type %v", t)
 		}
 		if slices.Contains(types[:i], t) {
-			return fmt.Errorf("federation: config: subject_types: %s is listed twice", t)
+			return fmt.Errorf("federation: AutomaticRegistrationConfig.SubjectTypes: %s is listed twice", t)
 		}
 	}
 	if def != 0 && !slices.Contains(effectiveSubjectTypes(types), def) {
-		return fmt.Errorf("federation: config: default_subject_type %v is not one of subject_types", def)
+		return fmt.Errorf("federation: AutomaticRegistrationConfig.DefaultSubjectType %v is not one of AutomaticRegistrationConfig.SubjectTypes", def)
 	}
 	return nil
 }

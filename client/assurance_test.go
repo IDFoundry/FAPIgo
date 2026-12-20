@@ -206,8 +206,8 @@ func TestNewRejectsProductionAssuranceWithoutKeySourceAssuranceDeclaration(t *te
 	if err == nil {
 		t.Fatal("New(AssuranceProduction, issuer key source without KeySourceAssurance) = nil error, want error")
 	}
-	if !strings.Contains(err.Error(), "issuer_keys") {
-		t.Fatalf("New(...) error = %q, want it to mention issuer_keys", err)
+	if !strings.Contains(err.Error(), "Dependencies.IssuerKeys") {
+		t.Fatalf("New(...) error = %q, want it to mention Dependencies.IssuerKeys", err)
 	}
 }
 
@@ -231,8 +231,8 @@ func TestNewRejectsProductionAssuranceWhenIssuerKeySourceNotLiveFetchHardened(t 
 	if err == nil {
 		t.Fatal("New(AssuranceProduction, issuer key source declaring LiveFetchHardened=false) = nil error, want error")
 	}
-	if !strings.Contains(err.Error(), "issuer_keys") {
-		t.Fatalf("New(...) error = %q, want it to mention issuer_keys", err)
+	if !strings.Contains(err.Error(), "Dependencies.IssuerKeys") {
+		t.Fatalf("New(...) error = %q, want it to mention Dependencies.IssuerKeys", err)
 	}
 }
 
@@ -318,13 +318,13 @@ func TestNewProductionRequiresClientKeyCustody(t *testing.T) {
 
 	deps = productionDeps(t)
 	deps.Keys = undeclaredClientKeys{deps.Keys}
-	if _, err := client.New(cfg, deps); err == nil || !strings.Contains(err.Error(), "keys must implement keys.KeyCustodyAssurance") {
+	if _, err := client.New(cfg, deps); err == nil || !strings.Contains(err.Error(), "Dependencies.Keys must implement keys.KeyCustodyAssurance") {
 		t.Fatalf("New(production, undeclared keys) error = %v, want a key custody error", err)
 	}
 
 	deps = productionDeps(t)
 	deps.Keys = nonDurableClientKeys{deps.Keys}
-	if _, err := client.New(cfg, deps); err == nil || !strings.Contains(err.Error(), "keys must declare Durable key custody") {
+	if _, err := client.New(cfg, deps); err == nil || !strings.Contains(err.Error(), "Dependencies.Keys must declare Durable key custody") {
 		t.Fatalf("New(production, non-durable keys) error = %v, want a Durable key custody error", err)
 	}
 
@@ -334,7 +334,7 @@ func TestNewProductionRequiresClientKeyCustody(t *testing.T) {
 	}
 	deps = productionDeps(t)
 	deps.Keys = ephemeralKeys
-	if _, err := client.New(cfg, deps); err == nil || !strings.Contains(err.Error(), "keys must implement keys.KeyCustodyAssurance") {
+	if _, err := client.New(cfg, deps); err == nil || !strings.Contains(err.Error(), "Dependencies.Keys must implement keys.KeyCustodyAssurance") {
 		t.Fatalf("New(production, ephemeral keys) error = %v, want a key custody error", err)
 	}
 }
@@ -369,12 +369,12 @@ func TestNewProductionRequiresDecryptionKeyCustody(t *testing.T) {
 
 	deps := productionDeps(t)
 	deps.Decryption = undeclared
-	if _, err := client.New(cfg, deps); err == nil || !strings.Contains(err.Error(), "decryption must implement keys.KeyCustodyAssurance") {
+	if _, err := client.New(cfg, deps); err == nil || !strings.Contains(err.Error(), "Dependencies.Decryption must implement keys.KeyCustodyAssurance") {
 		t.Fatalf("New(production, undeclared decryption) error = %v, want a key custody error", err)
 	}
 	deps = productionDeps(t)
 	deps.Decryption = nonDurable
-	if _, err := client.New(cfg, deps); err == nil || !strings.Contains(err.Error(), "decryption must declare Durable key custody") {
+	if _, err := client.New(cfg, deps); err == nil || !strings.Contains(err.Error(), "Dependencies.Decryption must declare Durable key custody") {
 		t.Fatalf("New(production, non-durable decryption) error = %v, want a Durable key custody error", err)
 	}
 	deps = productionDeps(t)
@@ -399,9 +399,9 @@ func TestNewReportsEveryProductionRefusal(t *testing.T) {
 		t.Fatal("New(production, three refusals) = nil error, want error")
 	}
 	for _, want := range []string{
-		"sessions must implement storage.StoreAssurance",
-		"keys must implement keys.KeyCustodyAssurance",
-		"random must be crypto/rand.Reader itself",
+		"Dependencies.Sessions must implement storage.StoreAssurance",
+		"Dependencies.Keys must implement keys.KeyCustodyAssurance",
+		"Dependencies.Random must be crypto/rand.Reader itself",
 	} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("New error = %q, want it to contain %q", err, want)

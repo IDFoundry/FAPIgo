@@ -45,19 +45,19 @@ func NewVerifier(cfg Config, deps Dependencies) (*Verifier, error) {
 	}
 	if !cfg.ExtensionAlgorithms {
 		if path, alg, found := extalg.Find(cfg); found {
-			return nil, extalg.Refused("resource: config", path, alg)
+			return nil, extalg.Refused("resource", "Config."+path, "Config.ExtensionAlgorithms", alg)
 		}
 		if path, alg, found := extalg.Find(deps.AccessTokens); found {
-			return nil, extalg.Refused("resource: dependencies", "access_tokens."+path, alg)
+			return nil, extalg.Refused("resource: Dependencies.AccessTokens", extalg.TypeName(deps.AccessTokens)+"."+path, "Config.ExtensionAlgorithms", alg)
 		}
 	}
 	// A resource server verifies access tokens and DPoP proofs, neither
 	// of which may be ML-DSA.
 	if path, alg, found := extalg.FindRestricted(cfg); found {
-		return nil, extalg.RestrictedRefused("resource: config", path, alg)
+		return nil, extalg.RestrictedRefused("resource", "Config."+path, alg)
 	}
 	if path, alg, found := extalg.FindRestricted(deps.AccessTokens); found {
-		return nil, extalg.RestrictedRefused("resource: dependencies", "access_tokens."+path, alg)
+		return nil, extalg.RestrictedRefused("resource: Dependencies.AccessTokens", extalg.TypeName(deps.AccessTokens)+"."+path, alg)
 	}
 	if err := validateDependencies(deps); err != nil {
 		return nil, err
@@ -83,24 +83,24 @@ func NewVerifier(cfg Config, deps Dependencies) (*Verifier, error) {
 
 func validateConfig(cfg Config, deps Dependencies) error {
 	if cfg.Limits.MaxDPoPProofAge <= 0 {
-		return fmt.Errorf("resource: config: limits.max_dpop_proof_age must be positive")
+		return fmt.Errorf("resource: Config.Limits.MaxDPoPProofAge must be positive")
 	}
 	if cfg.Limits.MaxClockSkew < 0 {
-		return fmt.Errorf("resource: config: limits.max_clock_skew must not be negative")
+		return fmt.Errorf("resource: Config.Limits.MaxClockSkew must not be negative")
 	}
 	if _, err := jose.RSAModulusFloor(cfg.Limits.MinRSAModulusBits); err != nil {
-		return fmt.Errorf("resource: config: limits.min_rsa_modulus_bits %w", err)
+		return fmt.Errorf("resource: Config.Limits.MinRSAModulusBits %w", err)
 	}
 	for _, a := range cfg.DPoPProofAlgorithms {
 		if !a.IsValid() {
-			return fmt.Errorf("resource: config: dpop_proof_algorithms contains an invalid algorithm")
+			return fmt.Errorf("resource: Config.DPoPProofAlgorithms contains an invalid algorithm")
 		}
 	}
 	if dpopnonce.Active[NoDPoPNonces](deps.Nonces) != nil && cfg.Limits.DPoPNonceLifetime <= 0 {
-		return fmt.Errorf("resource: config: limits.dpop_nonce_lifetime must be positive when dependencies.nonces is set")
+		return fmt.Errorf("resource: Config.Limits.DPoPNonceLifetime must be positive when Dependencies.Nonces is set")
 	}
 	if (deps.PairwiseSubjects != nil) != cfg.PairwisePrefix.IsSet() {
-		return fmt.Errorf("resource: config: pairwise_prefix is required with dependencies.pairwise_subjects, and must be left zero without it (pairwise.NewPrefix, which accepts \"\")")
+		return fmt.Errorf("resource: Config.PairwisePrefix is required with Dependencies.PairwiseSubjects, and must be left zero without it (pairwise.NewPrefix, which accepts \"\")")
 	}
 	return validatePairwiseResolution(cfg, deps)
 }
@@ -111,10 +111,10 @@ func validateConfig(cfg Config, deps Dependencies) error {
 func validatePairwiseResolution(cfg Config, deps Dependencies) error {
 	switch {
 	case !cfg.PairwiseResolution.IsValid():
-		return fmt.Errorf("resource: config: pairwise_resolution is invalid")
+		return fmt.Errorf("resource: Config.PairwiseResolution is invalid")
 	case cfg.PairwiseResolution == PairwiseClientSubjectsOnly &&
 		(deps.PairwiseSubjects != nil || deps.PairwiseSubjectResolver != nil || cfg.PairwisePrefix.IsSet()):
-		return fmt.Errorf("resource: config: pairwise_resolution PairwiseClientSubjectsOnly can't be combined with dependencies.pairwise_subjects, dependencies.pairwise_subject_resolver or pairwise_prefix: a resource server either maps pairwise subs back or doesn't")
+		return fmt.Errorf("resource: Config.PairwiseResolution PairwiseClientSubjectsOnly can't be combined with Dependencies.PairwiseSubjects, Dependencies.PairwiseSubjectResolver or Config.PairwisePrefix: a resource server either maps pairwise subs back or doesn't")
 	}
 	return nil
 }
@@ -122,32 +122,32 @@ func validatePairwiseResolution(cfg Config, deps Dependencies) error {
 func validateDependencies(deps Dependencies) error {
 	// A typed nil (a nil *memstore.ReplayStore, say) isn't == nil, so it
 	// would pass every check below and fail only on the first request.
-	if found, ok := depcheck.FindTypedNil(deps, nil); ok {
-		return fmt.Errorf("resource: dependencies: %s is a nil %s", found.Name, found.Type)
+	if found, ok := depcheck.FindTypedNil(deps); ok {
+		return fmt.Errorf("resource: %s is a nil %s", found.Name, found.Type)
 	}
 	if deps.AccessTokens == nil {
-		return fmt.Errorf("resource: dependencies: access tokens is required (pass JWTAccessTokens{...} or OpaqueAccessTokens{...})")
+		return fmt.Errorf("resource: Dependencies.AccessTokens is required (pass JWTAccessTokens{...} or OpaqueAccessTokens{...})")
 	}
 	if err := validateBundledResolver(deps.AccessTokens); err != nil {
 		return err
 	}
 	if deps.Replay == nil {
-		return fmt.Errorf("resource: dependencies: replay is required")
+		return fmt.Errorf("resource: Dependencies.Replay is required")
 	}
 	if deps.Revocation == nil {
-		return fmt.Errorf("resource: dependencies: revocation is required (pass NoRevocation{} to explicitly decline, or NoRevocationUntilExpiry under AssuranceProduction)")
+		return fmt.Errorf("resource: Dependencies.Revocation is required (pass NoRevocation{} to explicitly decline, or NoRevocationUntilExpiry under AssuranceProduction)")
 	}
 	if embedsNilUnrevocable(deps.Revocation) {
-		return fmt.Errorf("resource: dependencies: revocation embeds a nil *NoRevocationUntilExpiry: embed it by value, or set the pointer")
+		return fmt.Errorf("resource: Dependencies.Revocation embeds a nil *NoRevocationUntilExpiry: embed it by value, or set the pointer")
 	}
 	if lifetime, ok := unrevocableLifetime(deps.Revocation); ok && lifetime <= 0 {
-		return fmt.Errorf("resource: dependencies: revocation's NoRevocationUntilExpiry.MaxTokenLifetime must be positive")
+		return fmt.Errorf("resource: Dependencies.Revocation: NoRevocationUntilExpiry.MaxTokenLifetime must be positive")
 	}
 	if deps.Clock == nil {
-		return fmt.Errorf("resource: dependencies: clock is required")
+		return fmt.Errorf("resource: Dependencies.Clock is required")
 	}
 	if dpopnonce.Active[NoDPoPNonces](deps.Nonces) != nil && deps.Random == nil {
-		return fmt.Errorf("resource: dependencies: random is required when nonces is set")
+		return fmt.Errorf("resource: Dependencies.Random is required when Dependencies.Nonces is set")
 	}
 	return nil
 }
@@ -158,26 +158,25 @@ func validateDependencies(deps Dependencies) error {
 // key source or store, panicking — on every request. Any other
 // AccessTokenResolver is the application's own to validate.
 func validateBundledResolver(r AccessTokenResolver) error {
-	var name string
 	var err error
 	switch t := r.(type) {
 	case JWTAccessTokens:
-		name, err = "JWTAccessTokens", t.validate()
+		err = t.validate()
 	case *JWTAccessTokens:
 		if t == nil {
-			return fmt.Errorf("resource: dependencies: access_tokens is a nil *JWTAccessTokens")
+			return fmt.Errorf("resource: Dependencies.AccessTokens is a nil *JWTAccessTokens")
 		}
-		name, err = "JWTAccessTokens", t.validate()
+		err = t.validate()
 	case OpaqueAccessTokens:
-		name, err = "OpaqueAccessTokens", t.validate()
+		err = t.validate()
 	case *OpaqueAccessTokens:
 		if t == nil {
-			return fmt.Errorf("resource: dependencies: access_tokens is a nil *OpaqueAccessTokens")
+			return fmt.Errorf("resource: Dependencies.AccessTokens is a nil *OpaqueAccessTokens")
 		}
-		name, err = "OpaqueAccessTokens", t.validate()
+		err = t.validate()
 	}
 	if err != nil {
-		return fmt.Errorf("resource: dependencies: access_tokens (%s): %w", name, err)
+		return fmt.Errorf("resource: Dependencies.AccessTokens: %w", err)
 	}
 	return nil
 }

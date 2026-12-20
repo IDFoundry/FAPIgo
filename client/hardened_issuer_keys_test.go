@@ -53,7 +53,7 @@ func TestNewProductionRefusesLoopbackJWKSIssuerKeys(t *testing.T) {
 			deps.IssuerKeys = source
 			_, err = client.New(cfg, deps)
 			if tc.refused {
-				if err == nil || !strings.Contains(err.Error(), "issuer_keys") {
+				if err == nil || !strings.Contains(err.Error(), "Dependencies.IssuerKeys") {
 					t.Fatalf("New(production, JWKS source with %s) error = %v, want it refused", name, err)
 				}
 			} else if err != nil {

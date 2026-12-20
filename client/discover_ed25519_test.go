@@ -50,7 +50,7 @@ func TestDiscoverReportsEd25519(t *testing.T) {
 	cfg := validConfig(t)
 	cfg.Algorithms.IDToken = 0
 	discovered := client.DiscoveredMetadata{Endpoints: cfg.Endpoints, IDTokenAlgorithms: md.IDTokenAlgorithms}
-	if _, err := client.NewFromDiscovery(discovered, cfg, validDependencies(t)); err == nil || !strings.Contains(err.Error(), "id_token") {
-		t.Fatalf("NewFromDiscovery(EdDSA and Ed25519 advertised, IDToken zero) = %v, want an error naming id_token", err)
+	if _, err := client.NewFromDiscovery(discovered, cfg, validDependencies(t)); err == nil || !strings.Contains(err.Error(), "Config.Algorithms.IDToken ") {
+		t.Fatalf("NewFromDiscovery(EdDSA and Ed25519 advertised, IDToken zero) = %v, want an error naming Config.Algorithms.IDToken", err)
 	}
 }

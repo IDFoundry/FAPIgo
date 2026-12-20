@@ -537,6 +537,13 @@ type Limits struct {
 // Config is this server's immutable configuration. It is copied by New,
 // the contents of its slices included; mutating a Config after passing
 // it to New has no effect.
+//
+// New's errors name a field by its Go path from the struct it's in:
+// Config.Limits.MaxClockSkew, Dependencies.Clients. A value set in an
+// interface field is named by its own type from there on, as in
+// "Dependencies.AccessTokens: JWTAccessTokens.Keys".
+// NewTokenRequestDPoPVerifier's errors do the same from
+// TokenRequestDPoPConfig and TokenRequestDPoPDependencies.
 type Config struct {
 	// Issuer is this server's issuer identifier — the audience client
 	// assertions and request objects must be addressed to, and every

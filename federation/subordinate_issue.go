@@ -75,19 +75,19 @@ type SubordinateIssuer struct {
 // SubordinateIssuer.
 func NewSubordinateIssuer(cfg SubordinateIssueConfig, deps SubordinateIssueDependencies) (*SubordinateIssuer, error) {
 	if cfg.EntityID == "" {
-		return nil, fmt.Errorf("federation: config: entity ID is required")
+		return nil, fmt.Errorf("federation: SubordinateIssueConfig.EntityID is required")
 	}
 	if err := ValidEntityID(cfg.EntityID); err != nil {
-		return nil, fmt.Errorf("federation: config: %w", err)
+		return nil, fmt.Errorf("federation: SubordinateIssueConfig.EntityID: %w", err)
 	}
 	if cfg.Lifetime <= 0 {
-		return nil, fmt.Errorf("federation: config: lifetime must be positive")
+		return nil, fmt.Errorf("federation: SubordinateIssueConfig.Lifetime must be positive")
 	}
 	if deps.Signer == nil {
-		return nil, fmt.Errorf("federation: dependencies: signer is required")
+		return nil, fmt.Errorf("federation: SubordinateIssueDependencies.Signer is required")
 	}
 	if deps.Clock == nil {
-		return nil, fmt.Errorf("federation: dependencies: clock is required")
+		return nil, fmt.Errorf("federation: SubordinateIssueDependencies.Clock is required")
 	}
 	return &SubordinateIssuer{cfg: cfg, deps: &deps}, nil
 }

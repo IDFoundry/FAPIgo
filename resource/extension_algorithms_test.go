@@ -89,8 +89,8 @@ func TestNewVerifierRefusesExtensionAlgorithmsUnlessEnabled(t *testing.T) {
 		tokenAlg fapi.SignatureAlgorithm
 		policy   []fapi.SignatureAlgorithm
 	}{
-		{"DPoPProofAlgorithms[1]", fapi.ES256, []fapi.SignatureAlgorithm{fapi.ES256, fapi.ES512}},
-		{"access_tokens.Algorithm", fapi.ES384, nil},
+		{"Config.DPoPProofAlgorithms[1]", fapi.ES256, []fapi.SignatureAlgorithm{fapi.ES256, fapi.ES512}},
+		{"Dependencies.AccessTokens: JWTAccessTokens.Algorithm", fapi.ES384, nil},
 	} {
 		t.Run(tc.field, func(t *testing.T) {
 			f, _ := extensionFixture(t, newFixture(t), tc.tokenAlg, fapi.ES256)
@@ -165,8 +165,8 @@ func TestNewVerifierRefusesMLDSA(t *testing.T) {
 				tokenAlg fapi.SignatureAlgorithm
 				policy   []fapi.SignatureAlgorithm
 			}{
-				{"DPoPProofAlgorithms[1]", fapi.ES256, []fapi.SignatureAlgorithm{fapi.ES256, ml}},
-				{"access_tokens.Algorithm", ml, nil},
+				{"Config.DPoPProofAlgorithms[1]", fapi.ES256, []fapi.SignatureAlgorithm{fapi.ES256, ml}},
+				{"Dependencies.AccessTokens: JWTAccessTokens.Algorithm", ml, nil},
 			} {
 				t.Run(tc.field, func(t *testing.T) {
 					f, _ := extensionFixture(t, newFixture(t), tc.tokenAlg, fapi.ES256)

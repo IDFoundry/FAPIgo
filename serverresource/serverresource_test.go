@@ -247,8 +247,8 @@ func TestNewVerifierDerivesNonces(t *testing.T) {
 		"options decline with server's":        {server: memstore.NewNonceStore(), opts: server.NoDPoPNonces{}},
 		"server's own decline as options":      {server: server.NoDPoPNonces{}, opts: server.NoDPoPNonces{}},
 		"server nonces, none of its own":       {server: memstore.NewNonceStore(), wantErr: "Options.Nonces is required under AssuranceProduction"},
-		"neither":                              {wantErr: "nonces is required under AssuranceProduction"},
-		"options a nil *resource.NoDPoPNonces": {opts: (*resource.NoDPoPNonces)(nil), wantErr: "nonces is a nil *NoDPoPNonces"},
+		"neither":                              {wantErr: "Dependencies.Nonces is required under AssuranceProduction"},
+		"options a nil *resource.NoDPoPNonces": {opts: (*resource.NoDPoPNonces)(nil), wantErr: "Dependencies.Nonces is a nil *NoDPoPNonces"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			deps := serverDependencies(t, jwtAccessTokens(t), time.Now())
@@ -299,7 +299,7 @@ func TestNewVerifierInheritsAssurance(t *testing.T) {
 
 	t.Run("production refuses an undeclared replay store", func(t *testing.T) {
 		_, err := serverresource.NewVerifier(production, serverDependencies(t, jwt, now), withURLs(t, serverresource.Options{}))
-		if err == nil || !strings.Contains(err.Error(), "resource: dependencies: replay must implement storage.StoreAssurance under AssuranceProduction") {
+		if err == nil || !strings.Contains(err.Error(), "resource: Dependencies.Replay must implement storage.StoreAssurance under AssuranceProduction") {
 			t.Fatalf("NewVerifier = %v, want the production replay check", err)
 		}
 	})
@@ -308,7 +308,7 @@ func TestNewVerifierInheritsAssurance(t *testing.T) {
 		deps.Replay = declaredReplay{memstore.NewReplayStore()}
 		deps.Revocation = server.NoRevocation{}
 		_, err := serverresource.NewVerifier(production, deps, withURLs(t, serverresource.Options{Nonces: memstore.NewNonceStore(), NonceLifetime: time.Minute}))
-		if err == nil || !strings.Contains(err.Error(), "resource: dependencies: nonces must implement storage.StoreAssurance") {
+		if err == nil || !strings.Contains(err.Error(), "resource: Dependencies.Nonces must implement storage.StoreAssurance") {
 			t.Fatalf("NewVerifier = %v, want the production nonces check", err)
 		}
 	})
@@ -343,7 +343,7 @@ func TestNewVerifierInheritsAssurance(t *testing.T) {
 		deps.Replay = declaredReplay{memstore.NewReplayStore()}
 		deps.Revocation = server.NoRevocation{}
 		_, err := serverresource.NewVerifier(scaled, deps, withURLs(t, serverresource.Options{}))
-		if err == nil || !strings.Contains(err.Error(), "replay must declare CrossInstanceConsistent") {
+		if err == nil || !strings.Contains(err.Error(), "Dependencies.Replay must declare CrossInstanceConsistent") {
 			t.Fatalf("NewVerifier = %v, want the DeploymentHorizontallyScaled check", err)
 		}
 	})
@@ -517,8 +517,8 @@ func TestNewVerifierPassesTheServersSubjectResolver(t *testing.T) {
 // no protected endpoint, so the verifier's own URLs must be given.
 func TestNewVerifierRequiresResourceURLs(t *testing.T) {
 	deps := serverDependencies(t, jwtAccessTokens(t), time.Now())
-	if _, err := serverresource.NewVerifier(serverConfig(t), deps, serverresource.Options{}); err == nil || !strings.Contains(err.Error(), "resource_urls is required") {
-		t.Fatalf("NewVerifier(no ResourceURLs) = %v, want resource_urls required", err)
+	if _, err := serverresource.NewVerifier(serverConfig(t), deps, serverresource.Options{}); err == nil || !strings.Contains(err.Error(), "Config.ResourceURLs is required") {
+		t.Fatalf("NewVerifier(no ResourceURLs) = %v, want Config.ResourceURLs required", err)
 	}
 }
 

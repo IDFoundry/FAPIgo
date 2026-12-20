@@ -33,7 +33,7 @@ func TestNewRefusesExtensionAlgorithmsUnlessEnabled(t *testing.T) {
 			c.Algorithms.IDToken = server.AlgorithmSet{fapi.ES256, fapi.ES384}
 			d.Keys = newRSKeyManager(t, fapi.ES256, fapi.ES384)
 		}},
-		{"access_tokens.Algorithm", func(_ *server.Config, d *server.Dependencies) {
+		{"Dependencies.AccessTokens: JWTAccessTokens.Algorithm", func(_ *server.Config, d *server.Dependencies) {
 			km, err := ephemeral.NewKeyManager(map[keys.SigningPurpose]fapi.SignatureAlgorithm{keys.AccessTokenSigning: fapi.ES384})
 			if err != nil {
 				t.Fatalf("ephemeral.NewKeyManager: %v", err)
@@ -111,7 +111,7 @@ func TestNewAcceptsMLDSAForItsPurposesOnly(t *testing.T) {
 				{"AutomaticRegistration.FederationAlgorithms[0]", func(c *server.Config, _ *server.Dependencies) {
 					c.AutomaticRegistration.FederationAlgorithms = server.AlgorithmSet{ml}
 				}},
-				{"access_tokens.Algorithm", func(_ *server.Config, d *server.Dependencies) {
+				{"Dependencies.AccessTokens: JWTAccessTokens.Algorithm", func(_ *server.Config, d *server.Dependencies) {
 					km, err := ephemeral.NewKeyManager(map[keys.SigningPurpose]fapi.SignatureAlgorithm{keys.AccessTokenSigning: ml})
 					if err != nil {
 						t.Fatalf("ephemeral.NewKeyManager: %v", err)

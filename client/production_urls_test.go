@@ -26,13 +26,13 @@ func TestNewRejectsLoopbackHTTPURLsUnderProduction(t *testing.T) {
 		t.Fatalf("ParseEndpointURL: %v", err)
 	}
 	cases := map[string]func(*client.Config){
-		"issuer":                                 func(c *client.Config) { c.Issuer = issuer },
-		"endpoints.authorization":                func(c *client.Config) { c.Endpoints.Authorization = endpoint },
-		"endpoints.token":                        func(c *client.Config) { c.Endpoints.Token = endpoint },
-		"endpoints.pushed_authorization_request": func(c *client.Config) { c.Endpoints.PushedAuthorizationRequest = endpoint },
-		"endpoints.userinfo":                     func(c *client.Config) { c.Endpoints.UserInfo = endpoint },
-		"endpoints.backchannel_authentication":   func(c *client.Config) { c.Endpoints.BackchannelAuthentication = endpoint },
-		"endpoints.revocation":                   func(c *client.Config) { c.Endpoints.Revocation = endpoint },
+		"Config.Issuer":                               func(c *client.Config) { c.Issuer = issuer },
+		"Config.Endpoints.Authorization":              func(c *client.Config) { c.Endpoints.Authorization = endpoint },
+		"Config.Endpoints.Token":                      func(c *client.Config) { c.Endpoints.Token = endpoint },
+		"Config.Endpoints.PushedAuthorizationRequest": func(c *client.Config) { c.Endpoints.PushedAuthorizationRequest = endpoint },
+		"Config.Endpoints.UserInfo":                   func(c *client.Config) { c.Endpoints.UserInfo = endpoint },
+		"Config.Endpoints.BackchannelAuthentication":  func(c *client.Config) { c.Endpoints.BackchannelAuthentication = endpoint },
+		"Config.Endpoints.Revocation":                 func(c *client.Config) { c.Endpoints.Revocation = endpoint },
 	}
 	for name, mutate := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -172,8 +172,8 @@ func TestNewValidatesRedirectURI(t *testing.T) {
 			if tc.ok && err != nil {
 				t.Fatalf("New(%q) = %v, want accepted", tc.uri, err)
 			}
-			if !tc.ok && (err == nil || !strings.Contains(err.Error(), "redirect_uri")) {
-				t.Fatalf("New(%q) = %v, want a redirect_uri refusal", tc.uri, err)
+			if !tc.ok && (err == nil || !strings.Contains(err.Error(), "Config.RedirectURI")) {
+				t.Fatalf("New(%q) = %v, want a Config.RedirectURI refusal", tc.uri, err)
 			}
 		})
 	}

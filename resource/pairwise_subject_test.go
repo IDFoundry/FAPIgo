@@ -194,8 +194,8 @@ func TestNewVerifierPairsPairwiseSubjectsWithAPrefix(t *testing.T) {
 			if (err == nil) != tc.ok {
 				t.Fatalf("NewVerifier = %v, want ok %v", err, tc.ok)
 			}
-			if err != nil && !strings.Contains(err.Error(), "pairwise_prefix") {
-				t.Fatalf("NewVerifier = %v, want a pairwise_prefix error", err)
+			if err != nil && !strings.Contains(err.Error(), "Config.PairwisePrefix") {
+				t.Fatalf("NewVerifier = %v, want a Config.PairwisePrefix error", err)
 			}
 		})
 	}
@@ -218,9 +218,9 @@ func TestProductionRequiresPairwiseLookupCustody(t *testing.T) {
 		deployment resource.Deployment
 		want       string
 	}{
-		"undeclared":                 {fakeLookup{}, resource.DeploymentSingleInstance, "pairwise_subjects must implement keys.KeyCustodyAssurance"},
-		"not durable":                {custodyLookup{}, resource.DeploymentSingleInstance, "pairwise_subjects must declare Durable"},
-		"scaled, not cross-instance": {custodyLookup{custody: keys.KeyCustody{Durable: true}}, resource.DeploymentHorizontallyScaled, "pairwise_subjects must declare CrossInstanceConsistent"},
+		"undeclared":                 {fakeLookup{}, resource.DeploymentSingleInstance, "Dependencies.PairwiseSubjects must implement keys.KeyCustodyAssurance"},
+		"not durable":                {custodyLookup{}, resource.DeploymentSingleInstance, "Dependencies.PairwiseSubjects must declare Durable"},
+		"scaled, not cross-instance": {custodyLookup{custody: keys.KeyCustody{Durable: true}}, resource.DeploymentHorizontallyScaled, "Dependencies.PairwiseSubjects must declare CrossInstanceConsistent"},
 		"durable":                    {custodyLookup{custody: keys.KeyCustody{Durable: true}}, resource.DeploymentSingleInstance, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -331,9 +331,9 @@ func TestProductionRequiresSubjectResolverCustody(t *testing.T) {
 		deployment resource.Deployment
 		want       string
 	}{
-		"undeclared":                 {fakeResolver{}, resource.DeploymentSingleInstance, "subject_resolver must implement keys.KeyCustodyAssurance"},
-		"not durable":                {custodyResolver{}, resource.DeploymentSingleInstance, "subject_resolver must declare Durable"},
-		"scaled, not cross-instance": {custodyResolver{custody: keys.KeyCustody{Durable: true}}, resource.DeploymentHorizontallyScaled, "subject_resolver must declare CrossInstanceConsistent"},
+		"undeclared":                 {fakeResolver{}, resource.DeploymentSingleInstance, "Dependencies.PairwiseSubjectResolver must implement keys.KeyCustodyAssurance"},
+		"not durable":                {custodyResolver{}, resource.DeploymentSingleInstance, "Dependencies.PairwiseSubjectResolver must declare Durable"},
+		"scaled, not cross-instance": {custodyResolver{custody: keys.KeyCustody{Durable: true}}, resource.DeploymentHorizontallyScaled, "Dependencies.PairwiseSubjectResolver must declare CrossInstanceConsistent"},
 		"durable":                    {custodyResolver{custody: keys.KeyCustody{Durable: true}}, resource.DeploymentSingleInstance, ""},
 	} {
 		t.Run(name, func(t *testing.T) {

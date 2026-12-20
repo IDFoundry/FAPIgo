@@ -374,31 +374,31 @@ func TestNewTokenRequestDPoPVerifier(t *testing.T) {
 		mutate func(*server.TokenRequestDPoPConfig, *server.TokenRequestDPoPDependencies)
 		want   string
 	}{
-		"invalid assurance": {func(c *server.TokenRequestDPoPConfig, _ *server.TokenRequestDPoPDependencies) { c.Assurance = 0 }, "assurance level is invalid"},
+		"invalid assurance": {func(c *server.TokenRequestDPoPConfig, _ *server.TokenRequestDPoPDependencies) { c.Assurance = 0 }, "TokenRequestDPoPConfig.Assurance is invalid"},
 		"no token endpoint": {func(c *server.TokenRequestDPoPConfig, _ *server.TokenRequestDPoPDependencies) {
 			development(c)
 			c.TokenEndpoint = fapi.URL{}
-		}, "token_endpoint is required"},
+		}, "TokenRequestDPoPConfig.TokenEndpoint is required"},
 		"no proof age": {func(c *server.TokenRequestDPoPConfig, _ *server.TokenRequestDPoPDependencies) {
 			development(c)
 			c.Limits.MaxDPoPProofAge = 0
-		}, "max_dpop_proof_age must be positive"},
+		}, "TokenRequestDPoPConfig.Limits.MaxDPoPProofAge must be positive"},
 		"negative clock skew": {func(c *server.TokenRequestDPoPConfig, _ *server.TokenRequestDPoPDependencies) {
 			development(c)
 			c.Limits.MaxClockSkew = -time.Second
-		}, "max_clock_skew must not be negative"},
+		}, "TokenRequestDPoPConfig.Limits.MaxClockSkew must not be negative"},
 		"RSA floor out of range": {func(c *server.TokenRequestDPoPConfig, _ *server.TokenRequestDPoPDependencies) {
 			development(c)
 			c.Limits.MinRSAModulusBits = 1024
-		}, "min_rsa_modulus_bits"},
+		}, "TokenRequestDPoPConfig.Limits.MinRSAModulusBits"},
 		"invalid algorithm": {func(c *server.TokenRequestDPoPConfig, _ *server.TokenRequestDPoPDependencies) {
 			development(c)
 			c.DPoPProofAlgorithms = server.AlgorithmSet{0}
-		}, "dpop_proof_algorithms contains an invalid algorithm"},
+		}, "TokenRequestDPoPConfig.DPoPProofAlgorithms contains an invalid algorithm"},
 		"ML-DSA-65 without the opt-in": {func(c *server.TokenRequestDPoPConfig, _ *server.TokenRequestDPoPDependencies) {
 			development(c)
 			c.DPoPProofAlgorithms = server.AlgorithmSet{fapi.MLDSA65}
-		}, "set ExtensionAlgorithms"},
+		}, "set TokenRequestDPoPConfig.ExtensionAlgorithms"},
 		"ML-DSA-65": {func(c *server.TokenRequestDPoPConfig, _ *server.TokenRequestDPoPDependencies) {
 			development(c)
 			c.DPoPProofAlgorithms, c.ExtensionAlgorithms = server.AlgorithmSet{fapi.MLDSA65}, true
@@ -410,60 +410,60 @@ func TestNewTokenRequestDPoPVerifier(t *testing.T) {
 		"typed nil": {func(c *server.TokenRequestDPoPConfig, d *server.TokenRequestDPoPDependencies) {
 			development(c)
 			d.Replay = (*fakeReplayStore)(nil)
-		}, "replay is a nil"},
+		}, "TokenRequestDPoPDependencies.Replay is a nil"},
 		"no replay": {func(c *server.TokenRequestDPoPConfig, d *server.TokenRequestDPoPDependencies) {
 			development(c)
 			d.Replay = nil
-		}, "replay is required"},
+		}, "TokenRequestDPoPDependencies.Replay is required"},
 		"no clock": {func(c *server.TokenRequestDPoPConfig, d *server.TokenRequestDPoPDependencies) {
 			development(c)
 			d.Clock = nil
-		}, "clock is required"},
+		}, "TokenRequestDPoPDependencies.Clock is required"},
 		"nonces without a lifetime": {func(c *server.TokenRequestDPoPConfig, d *server.TokenRequestDPoPDependencies) {
 			development(c)
 			withNonces(c, d)
 			c.Limits.DPoPNonceLifetime = 0
-		}, "dpop_nonce_lifetime must be positive"},
+		}, "TokenRequestDPoPConfig.Limits.DPoPNonceLifetime must be positive"},
 		"nonces without random": {func(c *server.TokenRequestDPoPConfig, d *server.TokenRequestDPoPDependencies) {
 			development(c)
 			withNonces(c, d)
 			d.Random = nil
-		}, "random is required when nonces is set"},
+		}, "TokenRequestDPoPDependencies.Random is required when TokenRequestDPoPDependencies.Nonces is set"},
 
-		"production: no deployment": {func(c *server.TokenRequestDPoPConfig, _ *server.TokenRequestDPoPDependencies) { c.Deployment = 0 }, "deployment is required"},
+		"production: no deployment": {func(c *server.TokenRequestDPoPConfig, _ *server.TokenRequestDPoPDependencies) { c.Deployment = 0 }, "TokenRequestDPoPConfig.Deployment is required"},
 		"production: clock skew under 10s": {func(c *server.TokenRequestDPoPConfig, _ *server.TokenRequestDPoPDependencies) {
 			c.Limits.MaxClockSkew = 5 * time.Second
-		}, "max_clock_skew must be between"},
+		}, "TokenRequestDPoPConfig.Limits.MaxClockSkew must be between"},
 		"production: proof age over 5m": {func(c *server.TokenRequestDPoPConfig, _ *server.TokenRequestDPoPDependencies) {
 			c.Limits.MaxDPoPProofAge = 6 * time.Minute
-		}, "max_dpop_proof_age must be at most"},
+		}, "TokenRequestDPoPConfig.Limits.MaxDPoPProofAge must be at most"},
 		"production: nonce lifetime over 15m": {func(c *server.TokenRequestDPoPConfig, _ *server.TokenRequestDPoPDependencies) {
 			c.Limits.DPoPNonceLifetime = 16 * time.Minute
-		}, "dpop_nonce_lifetime must be at most"},
+		}, "TokenRequestDPoPConfig.Limits.DPoPNonceLifetime must be at most"},
 		"production: loopback token endpoint": {func(c *server.TokenRequestDPoPConfig, _ *server.TokenRequestDPoPDependencies) {
 			c.TokenEndpoint = loopback
-		}, "token_endpoint was parsed with fapi.AllowLoopbackHTTP"},
+		}, "TokenRequestDPoPConfig.TokenEndpoint was parsed with fapi.AllowLoopbackHTTP"},
 		"production: replay store not atomic": {func(_ *server.TokenRequestDPoPConfig, d *server.TokenRequestDPoPDependencies) {
 			d.Replay = capReplayStore{caps: storage.Capabilities{Durable: true}}
-		}, "replay must declare AtomicConsume"},
+		}, "TokenRequestDPoPDependencies.Replay must declare AtomicConsume"},
 		"production: replay store not cross-instance when scaled": {func(c *server.TokenRequestDPoPConfig, d *server.TokenRequestDPoPDependencies) {
 			c.Deployment = server.DeploymentHorizontallyScaled
 			d.Replay = capReplayStore{caps: storage.Capabilities{Durable: true, AtomicConsume: true}}
-		}, "replay must declare CrossInstanceConsistent"},
-		"production: no nonces": {func(_ *server.TokenRequestDPoPConfig, d *server.TokenRequestDPoPDependencies) { d.Nonces = nil }, "nonces is required under AssuranceProduction"},
+		}, "TokenRequestDPoPDependencies.Replay must declare CrossInstanceConsistent"},
+		"production: no nonces": {func(_ *server.TokenRequestDPoPConfig, d *server.TokenRequestDPoPDependencies) { d.Nonces = nil }, "TokenRequestDPoPDependencies.Nonces is required under AssuranceProduction"},
 		"production: nonce store not cross-instance when scaled": {func(c *server.TokenRequestDPoPConfig, d *server.TokenRequestDPoPDependencies) {
 			withNonces(c, d)
 			c.Deployment = server.DeploymentHorizontallyScaled
 			d.Replay = capReplayStore{caps: storage.Capabilities{Durable: true, AtomicConsume: true, CrossInstanceConsistent: true}}
-		}, "nonces must declare CrossInstanceConsistent"},
-		"production: no audit": {func(_ *server.TokenRequestDPoPConfig, d *server.TokenRequestDPoPDependencies) { d.Audit = nil }, "audit is required under AssuranceProduction"},
+		}, "TokenRequestDPoPDependencies.Nonces must declare CrossInstanceConsistent"},
+		"production: no audit": {func(_ *server.TokenRequestDPoPConfig, d *server.TokenRequestDPoPDependencies) { d.Audit = nil }, "TokenRequestDPoPDependencies.Audit is required under AssuranceProduction"},
 		"production: undeclared clock": {func(_ *server.TokenRequestDPoPConfig, d *server.TokenRequestDPoPDependencies) {
 			d.Clock = undeclaredClock{now: time.Now()}
-		}, "clock must be SystemClock"},
+		}, "TokenRequestDPoPDependencies.Clock must be SystemClock"},
 		"production: random not crypto/rand": {func(c *server.TokenRequestDPoPConfig, d *server.TokenRequestDPoPDependencies) {
 			withNonces(c, d)
 			d.Random = strings.NewReader("not random")
-		}, "random must be crypto/rand.Reader"},
+		}, "TokenRequestDPoPDependencies.Random must be crypto/rand.Reader"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			cfg, deps := validTokenRequestDPoPSetup(t)

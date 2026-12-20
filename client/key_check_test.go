@@ -23,17 +23,17 @@ func TestNewChecksOwnKeysAtStartup(t *testing.T) {
 			func(_ *client.Config, d *client.Dependencies) {
 				d.Keys = newFakeKeyManager(t, keys.ClientAuthentication, keys.RequestObjectSigning)
 			},
-			"keys has no usable dpop_proof_signing key for ES256",
+			"Dependencies.Keys has no usable dpop_proof_signing key for ES256",
 		},
 		"no client authentication key": {
 			func(_ *client.Config, d *client.Dependencies) {
 				d.Keys = newFakeKeyManager(t, keys.DPoPProofSigning, keys.RequestObjectSigning)
 			},
-			"keys has no usable client_authentication key for ES256",
+			"Dependencies.Keys has no usable client_authentication key for ES256",
 		},
 		"client authentication over a key of another algorithm": {
 			func(c *client.Config, _ *client.Dependencies) { c.Algorithms.ClientAuthentication = fapi.PS256 },
-			"keys has no usable client_authentication key for PS256",
+			"Dependencies.Keys has no usable client_authentication key for PS256",
 		},
 		"decryption key of another type": {
 			func(c *client.Config, d *client.Dependencies) {
@@ -41,7 +41,7 @@ func TestNewChecksOwnKeysAtStartup(t *testing.T) {
 				c.Algorithms.IDTokenContentEncryption = fapi.A256GCM
 				d.Decryption = fakeDecrypter{} // an RSA key
 			},
-			"decryption has no usable id_token_decryption key for ECDH-ES+A256KW",
+			"Dependencies.Decryption has no usable id_token_decryption key for ECDH-ES+A256KW",
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

@@ -250,7 +250,7 @@ func crlEntryExtensionsReadable(entries []x509.RevocationListEntry) bool {
 
 func (c ClientCertificateCRLs) validate() error {
 	if c.Lists == nil {
-		return errors.New("client certificate CRLs: lists is required")
+		return errors.New("ClientCertificateCRLs.Lists is required")
 	}
 	return nil
 }

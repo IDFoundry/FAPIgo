@@ -139,28 +139,28 @@ type HistoricalKeysIssuer struct {
 // HistoricalKeysIssuer.
 func NewHistoricalKeysIssuer(cfg HistoricalKeysIssueConfig, deps HistoricalKeysIssueDependencies) (*HistoricalKeysIssuer, error) {
 	if cfg.EntityID == "" {
-		return nil, fmt.Errorf("federation: config: entity ID is required")
+		return nil, fmt.Errorf("federation: HistoricalKeysIssueConfig.EntityID is required")
 	}
 	if err := ValidEntityID(cfg.EntityID); err != nil {
-		return nil, fmt.Errorf("federation: config: %w", err)
+		return nil, fmt.Errorf("federation: HistoricalKeysIssueConfig.EntityID: %w", err)
 	}
 	if slices.Contains(cfg.AdditionalRevocationReasons, "") {
-		return nil, fmt.Errorf("federation: config: additional revocation reasons must not be empty")
+		return nil, fmt.Errorf("federation: HistoricalKeysIssueConfig.AdditionalRevocationReasons must not hold an empty reason")
 	}
 	if deps.Signer == nil {
-		return nil, fmt.Errorf("federation: dependencies: signer is required")
+		return nil, fmt.Errorf("federation: HistoricalKeysIssueDependencies.Signer is required")
 	}
 	if deps.KeyID == "" {
-		return nil, fmt.Errorf("federation: dependencies: key id is required")
+		return nil, fmt.Errorf("federation: HistoricalKeysIssueDependencies.KeyID is required")
 	}
 	if deps.Clock == nil {
-		return nil, fmt.Errorf("federation: dependencies: clock is required")
+		return nil, fmt.Errorf("federation: HistoricalKeysIssueDependencies.Clock is required")
 	}
 	var active []jose.ParsedJWK
 	if len(deps.JWKS) > 0 {
 		parsed, err := jose.ParseTrustedJWKSet(deps.JWKS)
 		if err != nil {
-			return nil, fmt.Errorf("federation: dependencies: jwks: %w", err)
+			return nil, fmt.Errorf("federation: HistoricalKeysIssueDependencies.JWKS: %w", err)
 		}
 		active = parsed
 	}

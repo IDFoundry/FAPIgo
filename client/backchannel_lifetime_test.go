@@ -35,8 +35,8 @@ func TestNewCapsCIBARequestLifetime(t *testing.T) {
 				}
 				return
 			}
-			if err == nil || !strings.Contains(err.Error(), "limits.backchannel_authentication_request_lifetime") {
-				t.Fatalf("New = %v, want an error naming limits.backchannel_authentication_request_lifetime", err)
+			if err == nil || !strings.Contains(err.Error(), "Config.Limits.BackchannelAuthenticationRequestLifetime") {
+				t.Fatalf("New = %v, want an error naming Config.Limits.BackchannelAuthenticationRequestLifetime", err)
 			}
 		})
 	}

@@ -16,19 +16,19 @@ import (
 func TestNewVerifierRefusesIncompleteBundledResolvers(t *testing.T) {
 	valid := validAccessTokens(t).(resource.JWTAccessTokens)
 	jwtCases := map[string]func(*resource.JWTAccessTokens){
-		"issuer keys is required":             func(j *resource.JWTAccessTokens) { j.IssuerKeys = nil },
-		"issuer is required":                  func(j *resource.JWTAccessTokens) { j.Issuer = fapi.URL{} },
-		"audience is required":                func(j *resource.JWTAccessTokens) { j.Audience = "" },
-		"algorithm is invalid":                func(j *resource.JWTAccessTokens) { j.Algorithm = 0 },
-		"max token lifetime must be positive": func(j *resource.JWTAccessTokens) { j.MaxTokenLifetime = 0 },
-		"max key candidates must be positive": func(j *resource.JWTAccessTokens) { j.MaxKeyCandidates = 0 },
+		"IssuerKeys is required":            func(j *resource.JWTAccessTokens) { j.IssuerKeys = nil },
+		"Issuer is required":                func(j *resource.JWTAccessTokens) { j.Issuer = fapi.URL{} },
+		"Audience is required":              func(j *resource.JWTAccessTokens) { j.Audience = "" },
+		"Algorithm is invalid":              func(j *resource.JWTAccessTokens) { j.Algorithm = 0 },
+		"MaxTokenLifetime must be positive": func(j *resource.JWTAccessTokens) { j.MaxTokenLifetime = 0 },
+		"MaxKeyCandidates must be positive": func(j *resource.JWTAccessTokens) { j.MaxKeyCandidates = 0 },
 	}
 	for want, mutate := range jwtCases {
 		j := valid
 		mutate(&j)
 		for form, resolver := range map[string]resource.AccessTokenResolver{"value": j, "pointer": &j} {
 			t.Run("JWTAccessTokens "+form+" "+want, func(t *testing.T) {
-				expectResolverRefused(t, resolver, "access_tokens (JWTAccessTokens): "+want)
+				expectResolverRefused(t, resolver, "Dependencies.AccessTokens: JWTAccessTokens."+want)
 			})
 		}
 	}
@@ -38,7 +38,7 @@ func TestNewVerifierRefusesIncompleteBundledResolvers(t *testing.T) {
 		"pointer": &resource.OpaqueAccessTokens{},
 	} {
 		t.Run("OpaqueAccessTokens "+form+" without a store", func(t *testing.T) {
-			expectResolverRefused(t, resolver, "access_tokens (OpaqueAccessTokens): store is required")
+			expectResolverRefused(t, resolver, "Dependencies.AccessTokens: OpaqueAccessTokens.Store is required")
 		})
 	}
 

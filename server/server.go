@@ -79,7 +79,7 @@ func New(cfg Config, deps Dependencies) (*Server, error) {
 		// see Config.Extensions.
 		empty, err := extension.NewRegistry()
 		if err != nil {
-			return nil, fmt.Errorf("server: config: failed to build default empty extension registry: %w", err)
+			return nil, fmt.Errorf("server: Config.Extensions is nil, and the empty registry it stands for can't be built: %w", err)
 		}
 		cfg.Extensions = empty
 	}
@@ -87,14 +87,14 @@ func New(cfg Config, deps Dependencies) (*Server, error) {
 		return nil, err
 	}
 	if unknown := unknownRARTypes(cfg.RAR, cfg.AutomaticRegistration.AuthorizationDetailsTypes); len(unknown) > 0 {
-		return nil, fmt.Errorf("server: config: automatic_registration: authorization_details_types %q aren't registered in Config.RAR", unknown)
+		return nil, fmt.Errorf("server: Config.AutomaticRegistration.AuthorizationDetailsTypes %q aren't registered in Config.RAR", unknown)
 	}
 	if len(cfg.AutomaticRegistration.AllowedResources) > 0 && len(cfg.Resources) == 0 && deps.ResourcePolicy == nil {
-		return nil, fmt.Errorf("server: config: automatic_registration: %w", errConfinedWithoutResourceIndicators)
+		return nil, fmt.Errorf("server: Config.AutomaticRegistration: %w", errConfinedWithoutResourceIndicators)
 	}
 	deps, err := withAutomaticRegistration(cfg, deps)
 	if err != nil {
-		return nil, fmt.Errorf("server: config: automatic_registration: %w", err)
+		return nil, fmt.Errorf("server: Config.AutomaticRegistration: %w", err)
 	}
 	s := &Server{cfg: cfg, deps: deps, auditFailsClosed: auditFailsClosed(deps.Audit)}
 	s.dpop = serverDPoPProofCheck(cfg, deps)
@@ -261,80 +261,80 @@ func validateConfig(cfg Config) error {
 
 func validateRequiredEndpoints(cfg Config) error {
 	if cfg.Issuer.IsZero() {
-		return fmt.Errorf("server: config: issuer is required")
+		return fmt.Errorf("server: Config.Issuer is required")
 	}
 	if u := cfg.Issuer.URL(); u.RawQuery != "" || u.ForceQuery {
-		return fmt.Errorf("server: config: issuer must not contain a query (RFC 8414 §2): parse it with fapi.ParseIssuerURL")
+		return fmt.Errorf("server: Config.Issuer must not contain a query (RFC 8414 §2): parse it with fapi.ParseIssuerURL")
 	}
 	if cfg.Endpoints.Token.IsZero() {
-		return fmt.Errorf("server: config: endpoints.token is required")
+		return fmt.Errorf("server: Config.Endpoints.Token is required")
 	}
 	if cfg.Endpoints.Authorization.IsZero() {
-		return fmt.Errorf("server: config: endpoints.authorization is required")
+		return fmt.Errorf("server: Config.Endpoints.Authorization is required")
 	}
 	if cfg.Endpoints.PushedAuthorizationRequest.IsZero() {
-		return fmt.Errorf("server: config: endpoints.pushed_authorization_request is required")
+		return fmt.Errorf("server: Config.Endpoints.PushedAuthorizationRequest is required")
 	}
 	if cfg.Endpoints.JWKS.IsZero() {
-		return fmt.Errorf("server: config: endpoints.jwks is required")
+		return fmt.Errorf("server: Config.Endpoints.JWKS is required")
 	}
 	if cfg.Profile != ProfileFAPISecurity && cfg.Profile != ProfileFAPISecurityWithMessageSigning {
-		return fmt.Errorf("server: config: profile is invalid")
+		return fmt.Errorf("server: Config.Profile is invalid")
 	}
 	return nil
 }
 
 func validateAlgorithms(cfg Config) error {
-	if err := validateAlgorithmSet("client_assertion", cfg.Algorithms.ClientAssertion); err != nil {
+	if err := validateAlgorithmSet("Config.Algorithms.ClientAssertion", cfg.Algorithms.ClientAssertion); err != nil {
 		return err
 	}
-	if err := validateAlgorithmSet("request_object", cfg.Algorithms.RequestObject); err != nil {
+	if err := validateAlgorithmSet("Config.Algorithms.RequestObject", cfg.Algorithms.RequestObject); err != nil {
 		return err
 	}
 	if !cfg.OAuthOnly {
 		if len(cfg.Algorithms.IDToken) == 0 {
-			return fmt.Errorf("server: config: algorithms.id_token is required unless oauth_only is set")
+			return fmt.Errorf("server: Config.Algorithms.IDToken is required unless Config.OAuthOnly is set")
 		}
-		if err := validateSigningAlgorithmSet("id_token", cfg.Algorithms.IDToken); err != nil {
+		if err := validateSigningAlgorithmSet("Config.Algorithms.IDToken", cfg.Algorithms.IDToken); err != nil {
 			return err
 		}
 	}
 	if err := validateEncryptionAlgorithmPair(
-		"id_token_encryption_key_management", cfg.Algorithms.IDTokenEncryptionKeyManagement,
-		"id_token_encryption_content_encryption", cfg.Algorithms.IDTokenEncryptionContentEncryption,
+		"Config.Algorithms.IDTokenEncryptionKeyManagement", cfg.Algorithms.IDTokenEncryptionKeyManagement,
+		"Config.Algorithms.IDTokenEncryptionContentEncryption", cfg.Algorithms.IDTokenEncryptionContentEncryption,
 	); err != nil {
 		return err
 	}
 	// Empty means this server never signs UserInfo responses.
 	if len(cfg.Algorithms.UserInfo) > 0 {
-		if err := validateSigningAlgorithmSet("user_info", cfg.Algorithms.UserInfo); err != nil {
+		if err := validateSigningAlgorithmSet("Config.Algorithms.UserInfo", cfg.Algorithms.UserInfo); err != nil {
 			return err
 		}
 	}
-	if err := validateDPoPProofAlgorithms("algorithms.dpop_proof", cfg.Algorithms.DPoPProof); err != nil {
+	if err := validateDPoPProofAlgorithms("Config.Algorithms.DPoPProof", cfg.Algorithms.DPoPProof); err != nil {
 		return err
 	}
 	return validateEncryptionAlgorithmPair(
-		"user_info_encryption_key_management", cfg.Algorithms.UserInfoEncryptionKeyManagement,
-		"user_info_encryption_content_encryption", cfg.Algorithms.UserInfoEncryptionContentEncryption,
+		"Config.Algorithms.UserInfoEncryptionKeyManagement", cfg.Algorithms.UserInfoEncryptionKeyManagement,
+		"Config.Algorithms.UserInfoEncryptionContentEncryption", cfg.Algorithms.UserInfoEncryptionContentEncryption,
 	)
 }
 
 // validateDPoPProofAlgorithms checks a DPoP proof allow-list, named
-// field (AlgorithmPolicy.DPoPProof, or
+// field (Config.Algorithms.DPoPProof, or
 // TokenRequestDPoPConfig.DPoPProofAlgorithms): it may be empty, for
 // defaultDPoPProofAlgorithms, but each algorithm it lists must be valid.
 func validateDPoPProofAlgorithms(field string, algs AlgorithmSet) error {
 	for _, a := range algs {
 		if !a.IsValid() {
-			return fmt.Errorf("server: config: %s contains an invalid algorithm", field)
+			return fmt.Errorf("server: %s contains an invalid algorithm", field)
 		}
 	}
 	return nil
 }
 
 // validateAlgorithmSet checks that algs is non-empty and every element
-// is valid, naming fieldName (e.g. "client_assertion") in its error
+// is valid, naming fieldName (e.g. "Config.Algorithms.ClientAssertion") in its error
 // message — shared by every AlgorithmPolicy field that is a plain
 // required, non-empty algorithm list (unlike
 // BackchannelAuthenticationRequest/ClientAttestation/
@@ -344,11 +344,11 @@ func validateDPoPProofAlgorithms(field string, algs AlgorithmSet) error {
 // each is known to be required.
 func validateAlgorithmSet(fieldName string, algs AlgorithmSet) error {
 	if len(algs) == 0 {
-		return fmt.Errorf("server: config: algorithms.%s must not be empty", fieldName)
+		return fmt.Errorf("server: %s must not be empty", fieldName)
 	}
 	for _, a := range algs {
 		if !a.IsValid() {
-			return fmt.Errorf("server: config: algorithms.%s contains an invalid algorithm", fieldName)
+			return fmt.Errorf("server: %s contains an invalid algorithm", fieldName)
 		}
 	}
 	return nil
@@ -368,7 +368,7 @@ func validateSigningAlgorithmSet(fieldName string, algs AlgorithmSet) error {
 	}
 	for i, a := range algs {
 		if slices.Contains(algs[:i], a) {
-			return fmt.Errorf("server: config: algorithms.%s lists %v more than once", fieldName, a)
+			return fmt.Errorf("server: %s lists %v more than once", fieldName, a)
 		}
 	}
 	return nil
@@ -378,20 +378,20 @@ func validateSigningAlgorithmSet(fieldName string, algs AlgorithmSet) error {
 // both set or both empty, and that every element of each is valid —
 // shared by the IDToken and UserInfo encryption allow-list pairs,
 // which are otherwise identical. keyMgmtField/contentEncField name the
-// two AlgorithmPolicy fields (e.g. "id_token_encryption_key_management"),
+// two fields (e.g. "Config.Algorithms.IDTokenEncryptionKeyManagement"),
 // for error messages.
 func validateEncryptionAlgorithmPair(keyMgmtField string, keyMgmt KeyManagementAlgorithmSet, contentEncField string, contentEnc ContentEncryptionAlgorithmSet) error {
 	if (len(keyMgmt) > 0) != (len(contentEnc) > 0) {
-		return fmt.Errorf("server: config: algorithms.%s and algorithms.%s must both be set, or neither", keyMgmtField, contentEncField)
+		return fmt.Errorf("server: %s and %s must both be set, or neither", keyMgmtField, contentEncField)
 	}
 	for _, a := range keyMgmt {
 		if !a.IsValid() {
-			return fmt.Errorf("server: config: algorithms.%s contains an invalid algorithm", keyMgmtField)
+			return fmt.Errorf("server: %s contains an invalid algorithm", keyMgmtField)
 		}
 	}
 	for _, a := range contentEnc {
 		if !a.IsValid() {
-			return fmt.Errorf("server: config: algorithms.%s contains an invalid algorithm", contentEncField)
+			return fmt.Errorf("server: %s contains an invalid algorithm", contentEncField)
 		}
 	}
 	return nil
@@ -404,14 +404,14 @@ func validateCIBAAlgorithms(cfg Config, cibaEnabled bool) error {
 	if cfg.OAuthOnly {
 		// CIBA authenticates the end user: a request must ask for
 		// "openid" (CIBA §7.1), which OAuthOnly refuses.
-		return fmt.Errorf("server: config: endpoints.backchannel_authentication can't be set with oauth_only: CIBA requests must include the openid scope")
+		return fmt.Errorf("server: Config.Endpoints.BackchannelAuthentication can't be set with Config.OAuthOnly: CIBA requests must include the openid scope")
 	}
 	if len(cfg.Algorithms.BackchannelAuthenticationRequest) == 0 {
-		return fmt.Errorf("server: config: algorithms.backchannel_authentication_request must not be empty when endpoints.backchannel_authentication is set")
+		return fmt.Errorf("server: Config.Algorithms.BackchannelAuthenticationRequest must not be empty when Config.Endpoints.BackchannelAuthentication is set")
 	}
 	for _, a := range cfg.Algorithms.BackchannelAuthenticationRequest {
 		if !a.IsValid() {
-			return fmt.Errorf("server: config: algorithms.backchannel_authentication_request contains an invalid algorithm")
+			return fmt.Errorf("server: Config.Algorithms.BackchannelAuthenticationRequest contains an invalid algorithm")
 		}
 	}
 	return nil
@@ -420,27 +420,27 @@ func validateCIBAAlgorithms(cfg Config, cibaEnabled bool) error {
 func validateAttestationAlgorithms(cfg Config) error {
 	if !cfg.AttestationBasedClientAuthentication {
 		if cfg.RequireClientAttestationIssuers {
-			return errors.New("server: requiring client attestation issuers requires attestation-based client authentication")
+			return errors.New("server: Config.RequireClientAttestationIssuers requires Config.AttestationBasedClientAuthentication")
 		}
 		if cfg.RequireClientAttestationIssuedAt {
-			return errors.New("server: requiring a client attestation's iat requires attestation-based client authentication")
+			return errors.New("server: Config.RequireClientAttestationIssuedAt requires Config.AttestationBasedClientAuthentication")
 		}
 		return nil
 	}
 	if len(cfg.Algorithms.ClientAttestation) == 0 {
-		return fmt.Errorf("server: config: algorithms.client_attestation must not be empty when attestation_based_client_authentication is set")
+		return fmt.Errorf("server: Config.Algorithms.ClientAttestation must not be empty when Config.AttestationBasedClientAuthentication is set")
 	}
 	for _, a := range cfg.Algorithms.ClientAttestation {
 		if !a.IsValid() {
-			return fmt.Errorf("server: config: algorithms.client_attestation contains an invalid algorithm")
+			return fmt.Errorf("server: Config.Algorithms.ClientAttestation contains an invalid algorithm")
 		}
 	}
 	if len(cfg.Algorithms.ClientAttestationPoP) == 0 {
-		return fmt.Errorf("server: config: algorithms.client_attestation_pop must not be empty when attestation_based_client_authentication is set")
+		return fmt.Errorf("server: Config.Algorithms.ClientAttestationPoP must not be empty when Config.AttestationBasedClientAuthentication is set")
 	}
 	for _, a := range cfg.Algorithms.ClientAttestationPoP {
 		if !a.IsValid() {
-			return fmt.Errorf("server: config: algorithms.client_attestation_pop contains an invalid algorithm")
+			return fmt.Errorf("server: Config.Algorithms.ClientAttestationPoP contains an invalid algorithm")
 		}
 	}
 	return nil
@@ -450,36 +450,36 @@ func validateLimits(cfg Config, cibaEnabled bool) error {
 	// RFC 9126 §2.2 reports it as expires_in, a positive whole number of
 	// seconds: under a second would be sent as 0.
 	if cfg.Limits.PushedRequestLifetime < time.Second {
-		return fmt.Errorf("server: config: limits.pushed_request_lifetime must be at least 1s, since it's reported as expires_in in whole seconds (RFC 9126 §2.2)")
+		return fmt.Errorf("server: Config.Limits.PushedRequestLifetime must be at least 1s, since it's reported as expires_in in whole seconds (RFC 9126 §2.2)")
 	}
 	if cfg.Limits.MaxClientAssertionLifetime <= 0 {
-		return fmt.Errorf("server: config: limits.max_client_assertion_lifetime must be positive")
+		return fmt.Errorf("server: Config.Limits.MaxClientAssertionLifetime must be positive")
 	}
 	if cfg.Limits.MaxRequestObjectLifetime <= 0 {
-		return fmt.Errorf("server: config: limits.max_request_object_lifetime must be positive")
+		return fmt.Errorf("server: Config.Limits.MaxRequestObjectLifetime must be positive")
 	}
 	if cfg.Limits.InteractionLifetime <= 0 {
-		return fmt.Errorf("server: config: limits.interaction_lifetime must be positive")
+		return fmt.Errorf("server: Config.Limits.InteractionLifetime must be positive")
 	}
 	if cfg.Limits.AuthorizationCodeLifetime <= 0 {
-		return fmt.Errorf("server: config: limits.authorization_code_lifetime must be positive")
+		return fmt.Errorf("server: Config.Limits.AuthorizationCodeLifetime must be positive")
 	}
 	if cfg.Limits.AccessTokenLifetime <= 0 {
-		return fmt.Errorf("server: config: limits.access_token_lifetime must be positive")
+		return fmt.Errorf("server: Config.Limits.AccessTokenLifetime must be positive")
 	}
 	if !cfg.OAuthOnly && cfg.Limits.IDTokenLifetime <= 0 {
-		return fmt.Errorf("server: config: limits.id_token_lifetime must be positive unless oauth_only is set")
+		return fmt.Errorf("server: Config.Limits.IDTokenLifetime must be positive unless Config.OAuthOnly is set")
 	}
 	if !cfg.OAuthOnly && cfg.Limits.MaxIDTokenClaimsBytes <= 0 {
-		return fmt.Errorf("server: config: limits.max_id_token_claims_bytes must be positive unless oauth_only is set")
+		return fmt.Errorf("server: Config.Limits.MaxIDTokenClaimsBytes must be positive unless Config.OAuthOnly is set")
 	}
 	if cfg.Limits.MaxAccessTokenClaimsBytes <= 0 {
-		return fmt.Errorf("server: config: limits.max_access_token_claims_bytes must be positive")
+		return fmt.Errorf("server: Config.Limits.MaxAccessTokenClaimsBytes must be positive")
 	}
 	if cfg.Limits.RefreshTokenLifetime <= 0 {
-		return fmt.Errorf("server: config: limits.refresh_token_lifetime must be positive")
+		return fmt.Errorf("server: Config.Limits.RefreshTokenLifetime must be positive")
 	}
-	if err := validateDPoPProofLimits(cfg.Limits.MaxDPoPProofAge, cfg.Limits.MaxClockSkew, cfg.Limits.MinRSAModulusBits); err != nil {
+	if err := validateDPoPProofLimits("Config.Limits", cfg.Limits.MaxDPoPProofAge, cfg.Limits.MaxClockSkew, cfg.Limits.MinRSAModulusBits); err != nil {
 		return err
 	}
 	if err := validateCIBALimits(cfg, cibaEnabled); err != nil {
@@ -495,25 +495,28 @@ func validateLimits(cfg Config, cibaEnabled bool) error {
 // needs, in a Config's Limits or a TokenRequestDPoPConfig's: a positive
 // proof age, a clock skew that isn't negative, and an RSA floor
 // jose.RSAModulusFloor accepts — a Server's floor for every RSA key it
-// uses.
-func validateDPoPProofLimits(maxProofAge, maxClockSkew time.Duration, minRSAModulusBits int) error {
+// uses. limits names the struct they're in, Config.Limits or
+// TokenRequestDPoPConfig.Limits.
+func validateDPoPProofLimits(limits string, maxProofAge, maxClockSkew time.Duration, minRSAModulusBits int) error {
 	if maxProofAge <= 0 {
-		return fmt.Errorf("server: config: limits.max_dpop_proof_age must be positive")
+		return fmt.Errorf("server: %s.MaxDPoPProofAge must be positive", limits)
 	}
 	if maxClockSkew < 0 {
-		return fmt.Errorf("server: config: limits.max_clock_skew must not be negative")
+		return fmt.Errorf("server: %s.MaxClockSkew must not be negative", limits)
 	}
 	if _, err := jose.RSAModulusFloor(minRSAModulusBits); err != nil {
-		return fmt.Errorf("server: config: limits.min_rsa_modulus_bits %w", err)
+		return fmt.Errorf("server: %s.MinRSAModulusBits %w", limits, err)
 	}
 	return nil
 }
 
 // validateDPoPNonceLifetime requires a positive lifetime when nonces is
-// a nonce store rather than nil or NoDPoPNonces{}.
-func validateDPoPNonceLifetime(nonces storage.NonceStore, lifetime time.Duration) error {
+// a nonce store rather than nil or NoDPoPNonces{}. limits and deps name
+// the structs they're in: Config.Limits and Dependencies, or
+// TokenRequestDPoPConfig.Limits and TokenRequestDPoPDependencies.
+func validateDPoPNonceLifetime(limits, deps string, nonces storage.NonceStore, lifetime time.Duration) error {
 	if dpopnonce.Active[NoDPoPNonces](nonces) != nil && lifetime <= 0 {
-		return fmt.Errorf("server: config: limits.dpop_nonce_lifetime must be positive when dependencies.nonces is set")
+		return fmt.Errorf("server: %s.DPoPNonceLifetime must be positive when %s.Nonces is set", limits, deps)
 	}
 	return nil
 }
@@ -522,22 +525,22 @@ func validateCIBALimits(cfg Config, cibaEnabled bool) error {
 	// Checked whether or not CIBA is on: zero means a cap's default, and
 	// a negative one means nothing.
 	if cfg.Limits.MaxPendingBackchannelAuthenticationRequests < 0 {
-		return fmt.Errorf("server: config: limits.max_pending_backchannel_authentication_requests must not be negative")
+		return fmt.Errorf("server: Config.Limits.MaxPendingBackchannelAuthenticationRequests must not be negative")
 	}
 	if cfg.Limits.MaxPendingBackchannelAuthenticationRequestsPerClient < 0 {
-		return fmt.Errorf("server: config: limits.max_pending_backchannel_authentication_requests_per_client must not be negative")
+		return fmt.Errorf("server: Config.Limits.MaxPendingBackchannelAuthenticationRequestsPerClient must not be negative")
 	}
 	if !cibaEnabled {
 		return nil
 	}
 	if !isWholePositiveSeconds(cfg.Limits.BackchannelAuthenticationRequestLifetime) {
-		return fmt.Errorf("server: config: limits.backchannel_authentication_request_lifetime must be a whole number of seconds, at least 1s, when endpoints.backchannel_authentication is set (CIBA §7.3 sends it as integer expires_in)")
+		return fmt.Errorf("server: Config.Limits.BackchannelAuthenticationRequestLifetime must be a whole number of seconds, at least 1s, when Config.Endpoints.BackchannelAuthentication is set (CIBA §7.3 sends it as integer expires_in)")
 	}
 	if cfg.Limits.MaxBackchannelAuthenticationRequestLifetime <= 0 {
-		return fmt.Errorf("server: config: limits.max_backchannel_authentication_request_lifetime must be positive when endpoints.backchannel_authentication is set")
+		return fmt.Errorf("server: Config.Limits.MaxBackchannelAuthenticationRequestLifetime must be positive when Config.Endpoints.BackchannelAuthentication is set")
 	}
 	if !isWholePositiveSeconds(cfg.Limits.BackchannelAuthenticationPollInterval) {
-		return fmt.Errorf("server: config: limits.backchannel_authentication_poll_interval must be a whole number of seconds, at least 1s, when endpoints.backchannel_authentication is set (CIBA §7.3 sends it as integer interval)")
+		return fmt.Errorf("server: Config.Limits.BackchannelAuthenticationPollInterval must be a whole number of seconds, at least 1s, when Config.Endpoints.BackchannelAuthentication is set (CIBA §7.3 sends it as integer interval)")
 	}
 	return nil
 }
@@ -556,19 +559,19 @@ func validateAttestationLimits(cfg Config) error {
 		return nil
 	}
 	if cfg.Limits.MaxClientAttestationLifetime <= 0 {
-		return fmt.Errorf("server: config: limits.max_client_attestation_lifetime must be positive when attestation_based_client_authentication is set")
+		return fmt.Errorf("server: Config.Limits.MaxClientAttestationLifetime must be positive when Config.AttestationBasedClientAuthentication is set")
 	}
 	if cfg.Limits.MaxClientAttestationPoPAge <= 0 {
-		return fmt.Errorf("server: config: limits.max_client_attestation_pop_age must be positive when attestation_based_client_authentication is set")
+		return fmt.Errorf("server: Config.Limits.MaxClientAttestationPoPAge must be positive when Config.AttestationBasedClientAuthentication is set")
 	}
 	return nil
 }
 
 // validateDeployment refuses a Deployment (Config.Deployment, or
-// TokenRequestDPoPConfig.Deployment) that isn't one of the two defined,
-// and the zero value under AssuranceProduction, where it decides which
-// stores must be consistent across instances.
-func validateDeployment(assurance AssuranceLevel, deployment Deployment) error {
+// TokenRequestDPoPConfig.Deployment: cfg names the struct) that isn't
+// one of the two defined, and the zero value under AssuranceProduction,
+// where it decides which stores must be consistent across instances.
+func validateDeployment(cfg string, assurance AssuranceLevel, deployment Deployment) error {
 	switch deployment {
 	case DeploymentSingleInstance, DeploymentHorizontallyScaled:
 		return nil
@@ -576,9 +579,9 @@ func validateDeployment(assurance AssuranceLevel, deployment Deployment) error {
 		if assurance != AssuranceProduction {
 			return nil
 		}
-		return fmt.Errorf("server: config: deployment is required under AssuranceProduction (DeploymentSingleInstance or DeploymentHorizontallyScaled)")
+		return fmt.Errorf("server: %s.Deployment is required under AssuranceProduction (DeploymentSingleInstance or DeploymentHorizontallyScaled)", cfg)
 	}
-	return fmt.Errorf("server: config: deployment is invalid")
+	return fmt.Errorf("server: %s.Deployment is invalid", cfg)
 }
 
 // The FAPI 2.0 Security Profile's fixed numbers for Limits, enforced
@@ -652,20 +655,20 @@ func validateFAPILimits(l Limits, cibaEnabled, attestationEnabled bool) error {
 func fapiLimitErrors(l Limits, cibaEnabled, attestationEnabled bool) []error {
 	var errs []error
 	if l.AuthorizationCodeLifetime > fapiMaxAuthorizationCodeLifetime {
-		errs = append(errs, fmt.Errorf("server: config: limits.authorization_code_lifetime must be at most %v under AssuranceProduction (FAPI 2.0 §5.3.2.1)", fapiMaxAuthorizationCodeLifetime))
+		errs = append(errs, fmt.Errorf("server: Config.Limits.AuthorizationCodeLifetime must be at most %v under AssuranceProduction (FAPI 2.0 §5.3.2.1)", fapiMaxAuthorizationCodeLifetime))
 	}
 	if l.PushedRequestLifetime >= fapiPushedRequestLifetimeBound {
-		errs = append(errs, fmt.Errorf("server: config: limits.pushed_request_lifetime must be less than %v under AssuranceProduction (FAPI 2.0 §5.3.2.2)", fapiPushedRequestLifetimeBound))
+		errs = append(errs, fmt.Errorf("server: Config.Limits.PushedRequestLifetime must be less than %v under AssuranceProduction (FAPI 2.0 §5.3.2.2)", fapiPushedRequestLifetimeBound))
 	}
-	errs = appendIfErr(errs, productionClockSkewError(l.MaxClockSkew))
+	errs = appendIfErr(errs, productionClockSkewError("Config.Limits", l.MaxClockSkew))
 	if l.MaxRequestObjectLifetime > fapiMaxRequestObjectLifetime {
-		errs = append(errs, fmt.Errorf("server: config: limits.max_request_object_lifetime must be at most %v under AssuranceProduction", fapiMaxRequestObjectLifetime))
+		errs = append(errs, fmt.Errorf("server: Config.Limits.MaxRequestObjectLifetime must be at most %v under AssuranceProduction", fapiMaxRequestObjectLifetime))
 	}
 	if cibaEnabled && l.MaxBackchannelAuthenticationRequestLifetime > fapiMaxBackchannelAuthenticationRequestLifetime {
-		errs = append(errs, fmt.Errorf("server: config: limits.max_backchannel_authentication_request_lifetime must be at most %v under AssuranceProduction (FAPI-CIBA §5.2.2)", fapiMaxBackchannelAuthenticationRequestLifetime))
+		errs = append(errs, fmt.Errorf("server: Config.Limits.MaxBackchannelAuthenticationRequestLifetime must be at most %v under AssuranceProduction (FAPI-CIBA §5.2.2)", fapiMaxBackchannelAuthenticationRequestLifetime))
 	}
 	if cibaEnabled && l.BackchannelAuthenticationRequestLifetime > fapiMaxBackchannelRequestPendingLifetime {
-		errs = append(errs, fmt.Errorf("server: config: limits.backchannel_authentication_request_lifetime must be at most %v under AssuranceProduction", fapiMaxBackchannelRequestPendingLifetime))
+		errs = append(errs, fmt.Errorf("server: Config.Limits.BackchannelAuthenticationRequestLifetime must be at most %v under AssuranceProduction", fapiMaxBackchannelRequestPendingLifetime))
 	}
 	return append(errs, validateProductionLifetimes(l, attestationEnabled)...)
 }
@@ -679,43 +682,43 @@ func fapiLimitErrors(l Limits, cibaEnabled, attestationEnabled bool) []error {
 func validateProductionLifetimes(l Limits, attestationEnabled bool) []error {
 	var errs []error
 	if l.MaxClientAssertionLifetime > fapiMaxClientAssertionLifetime {
-		errs = append(errs, fmt.Errorf("server: config: limits.max_client_assertion_lifetime must be at most %v under AssuranceProduction", fapiMaxClientAssertionLifetime))
+		errs = append(errs, fmt.Errorf("server: Config.Limits.MaxClientAssertionLifetime must be at most %v under AssuranceProduction", fapiMaxClientAssertionLifetime))
 	}
-	errs = appendIfErr(errs, productionDPoPProofAgeError(l.MaxDPoPProofAge))
-	errs = appendIfErr(errs, productionDPoPNonceLifetimeError(l.DPoPNonceLifetime))
+	errs = appendIfErr(errs, productionDPoPProofAgeError("Config.Limits", l.MaxDPoPProofAge))
+	errs = appendIfErr(errs, productionDPoPNonceLifetimeError("Config.Limits", l.DPoPNonceLifetime))
 	if l.JARMResponseLifetime > fapiMaxJARMResponseLifetime {
-		errs = append(errs, fmt.Errorf("server: config: limits.jarm_response_lifetime must be at most %v under AssuranceProduction (JARM §2.1)", fapiMaxJARMResponseLifetime))
+		errs = append(errs, fmt.Errorf("server: Config.Limits.JARMResponseLifetime must be at most %v under AssuranceProduction (JARM §2.1)", fapiMaxJARMResponseLifetime))
 	}
 	if l.InteractionLifetime > fapiMaxInteractionLifetime {
-		errs = append(errs, fmt.Errorf("server: config: limits.interaction_lifetime must be at most %v under AssuranceProduction", fapiMaxInteractionLifetime))
+		errs = append(errs, fmt.Errorf("server: Config.Limits.InteractionLifetime must be at most %v under AssuranceProduction", fapiMaxInteractionLifetime))
 	}
 	if attestationEnabled && l.MaxClientAttestationPoPAge > fapiMaxClientAttestationPoPAge {
-		errs = append(errs, fmt.Errorf("server: config: limits.max_client_attestation_pop_age must be at most %v under AssuranceProduction (draft-ietf-oauth-attestation-based-client-auth §10.2)", fapiMaxClientAttestationPoPAge))
+		errs = append(errs, fmt.Errorf("server: Config.Limits.MaxClientAttestationPoPAge must be at most %v under AssuranceProduction (draft-ietf-oauth-attestation-based-client-auth §10.2)", fapiMaxClientAttestationPoPAge))
 	}
 	return errs
 }
 
 // productionClockSkewError, productionDPoPProofAgeError and
 // productionDPoPNonceLifetimeError are AssuranceProduction's bounds on
-// the limits a Config's Limits and a TokenRequestDPoPConfig's share:
-// nil when within.
-func productionClockSkewError(skew time.Duration) error {
+// the limits a Config's Limits and a TokenRequestDPoPConfig's share
+// (limits names which): nil when within.
+func productionClockSkewError(limits string, skew time.Duration) error {
 	if skew < fapiMinClockSkew || skew > fapiMaxClockSkew {
-		return fmt.Errorf("server: config: limits.max_clock_skew must be between %v and %v under AssuranceProduction (FAPI 2.0 §5.3.2.1)", fapiMinClockSkew, fapiMaxClockSkew)
+		return fmt.Errorf("server: %s.MaxClockSkew must be between %v and %v under AssuranceProduction (FAPI 2.0 §5.3.2.1)", limits, fapiMinClockSkew, fapiMaxClockSkew)
 	}
 	return nil
 }
 
-func productionDPoPProofAgeError(age time.Duration) error {
+func productionDPoPProofAgeError(limits string, age time.Duration) error {
 	if age > fapiMaxDPoPProofAge {
-		return fmt.Errorf("server: config: limits.max_dpop_proof_age must be at most %v under AssuranceProduction (RFC 9449 §11.1)", fapiMaxDPoPProofAge)
+		return fmt.Errorf("server: %s.MaxDPoPProofAge must be at most %v under AssuranceProduction (RFC 9449 §11.1)", limits, fapiMaxDPoPProofAge)
 	}
 	return nil
 }
 
-func productionDPoPNonceLifetimeError(lifetime time.Duration) error {
+func productionDPoPNonceLifetimeError(limits string, lifetime time.Duration) error {
 	if lifetime > fapiMaxDPoPNonceLifetime {
-		return fmt.Errorf("server: config: limits.dpop_nonce_lifetime must be at most %v under AssuranceProduction", fapiMaxDPoPNonceLifetime)
+		return fmt.Errorf("server: %s.DPoPNonceLifetime must be at most %v under AssuranceProduction", limits, fapiMaxDPoPNonceLifetime)
 	}
 	return nil
 }
@@ -729,19 +732,20 @@ func appendIfErr(errs []error, err error) []error {
 }
 
 // validateAssuranceLevel refuses an AssuranceLevel that isn't one of
-// the two defined: Config.Assurance, or TokenRequestDPoPConfig.Assurance.
-func validateAssuranceLevel(assurance AssuranceLevel) error {
+// the two defined: Config.Assurance, or TokenRequestDPoPConfig.Assurance
+// (cfg names which).
+func validateAssuranceLevel(cfg string, assurance AssuranceLevel) error {
 	if assurance != AssuranceDevelopment && assurance != AssuranceProduction {
-		return fmt.Errorf("server: config: assurance level is invalid")
+		return fmt.Errorf("server: %s.Assurance is invalid", cfg)
 	}
 	return nil
 }
 
 func validateAssurance(cfg Config, cibaEnabled bool) error {
-	if err := validateAssuranceLevel(cfg.Assurance); err != nil {
+	if err := validateAssuranceLevel("Config", cfg.Assurance); err != nil {
 		return err
 	}
-	if err := validateDeployment(cfg.Assurance, cfg.Deployment); err != nil {
+	if err := validateDeployment("Config", cfg.Assurance, cfg.Deployment); err != nil {
 		return err
 	}
 	if cfg.Assurance != AssuranceProduction {
@@ -750,28 +754,28 @@ func validateAssurance(cfg Config, cibaEnabled bool) error {
 	if err := validateFAPILimits(cfg.Limits, cibaEnabled, cfg.AttestationBasedClientAuthentication); err != nil {
 		return err
 	}
-	if err := rejectLoopbackURL("issuer", cfg.Issuer); err != nil {
+	if err := rejectLoopbackURL("Config.Issuer", cfg.Issuer); err != nil {
 		return err
 	}
-	if err := rejectLoopbackURL("endpoints.authorization", cfg.Endpoints.Authorization); err != nil {
+	if err := rejectLoopbackURL("Config.Endpoints.Authorization", cfg.Endpoints.Authorization); err != nil {
 		return err
 	}
-	if err := rejectLoopbackURL("endpoints.token", cfg.Endpoints.Token); err != nil {
+	if err := rejectLoopbackURL("Config.Endpoints.Token", cfg.Endpoints.Token); err != nil {
 		return err
 	}
-	if err := rejectLoopbackURL("endpoints.pushed_authorization_request", cfg.Endpoints.PushedAuthorizationRequest); err != nil {
+	if err := rejectLoopbackURL("Config.Endpoints.PushedAuthorizationRequest", cfg.Endpoints.PushedAuthorizationRequest); err != nil {
 		return err
 	}
-	if err := rejectLoopbackURL("endpoints.jwks", cfg.Endpoints.JWKS); err != nil {
+	if err := rejectLoopbackURL("Config.Endpoints.JWKS", cfg.Endpoints.JWKS); err != nil {
 		return err
 	}
 	if cibaEnabled {
-		if err := rejectLoopbackURL("endpoints.backchannel_authentication", cfg.Endpoints.BackchannelAuthentication); err != nil {
+		if err := rejectLoopbackURL("Config.Endpoints.BackchannelAuthentication", cfg.Endpoints.BackchannelAuthentication); err != nil {
 			return err
 		}
 	}
 	if !cfg.Endpoints.Revocation.IsZero() {
-		if err := rejectLoopbackURL("endpoints.revocation", cfg.Endpoints.Revocation); err != nil {
+		if err := rejectLoopbackURL("Config.Endpoints.Revocation", cfg.Endpoints.Revocation); err != nil {
 			return err
 		}
 	}
@@ -779,17 +783,17 @@ func validateAssurance(cfg Config, cibaEnabled bool) error {
 }
 
 // rejectLoopbackMTLSEndpoints applies rejectLoopbackURL to each
-// mtls_endpoint_aliases URL (an unset one has no scheme and passes): an alias is advertised in
+// Config.MTLSEndpoints URL (an unset one has no scheme and passes): an alias is advertised in
 // Metadata and used by mTLS clients just as Config.Endpoints are.
 func rejectLoopbackMTLSEndpoints(e MTLSEndpoints) error {
 	aliases := []struct {
 		name string
 		u    fapi.URL
 	}{
-		{"mtls_endpoints.token", e.Token},
-		{"mtls_endpoints.pushed_authorization_request", e.PushedAuthorizationRequest},
-		{"mtls_endpoints.backchannel_authentication", e.BackchannelAuthentication},
-		{"mtls_endpoints.revocation", e.Revocation},
+		{"Config.MTLSEndpoints.Token", e.Token},
+		{"Config.MTLSEndpoints.PushedAuthorizationRequest", e.PushedAuthorizationRequest},
+		{"Config.MTLSEndpoints.BackchannelAuthentication", e.BackchannelAuthentication},
+		{"Config.MTLSEndpoints.Revocation", e.Revocation},
 	}
 	for _, a := range aliases {
 		if err := rejectLoopbackURL(a.name, a.u); err != nil {
@@ -804,13 +808,13 @@ func validateMessageSigningProfile(cfg Config) error {
 		return nil
 	}
 	if len(cfg.Algorithms.JARM) == 0 {
-		return fmt.Errorf("server: config: algorithms.jarm is required under ProfileFAPISecurityWithMessageSigning")
+		return fmt.Errorf("server: Config.Algorithms.JARM is required under ProfileFAPISecurityWithMessageSigning")
 	}
-	if err := validateSigningAlgorithmSet("jarm", cfg.Algorithms.JARM); err != nil {
+	if err := validateSigningAlgorithmSet("Config.Algorithms.JARM", cfg.Algorithms.JARM); err != nil {
 		return err
 	}
 	if cfg.Limits.JARMResponseLifetime <= 0 {
-		return fmt.Errorf("server: config: limits.jarm_response_lifetime must be positive under ProfileFAPISecurityWithMessageSigning")
+		return fmt.Errorf("server: Config.Limits.JARMResponseLifetime must be positive under ProfileFAPISecurityWithMessageSigning")
 	}
 	return nil
 }
@@ -820,7 +824,7 @@ func validateFederationConfig(cfg Config) error {
 		return nil
 	}
 	if err := federation.ValidEntityID(cfg.Federation.EntityID); err != nil {
-		return fmt.Errorf("server: config: federation.entity_id: %w", err)
+		return fmt.Errorf("server: Config.Federation.EntityID: %w", err)
 	}
 	// OpenID Federation 1.0 §5.1.3: "The issuer parameter value in the
 	// openid_provider metadata MUST match the Federation Entity
@@ -828,13 +832,13 @@ func validateFederationConfig(cfg Config) error {
 	// and client assertions to the OP's Entity Identifier (§12.1.1.1,
 	// §12.1.1.2), which this server checks against Issuer.
 	if cfg.Federation.EntityID != cfg.Issuer.String() {
-		return fmt.Errorf("server: config: federation.entity_id %q must equal issuer %q (OpenID Federation 1.0 §5.1.3)", cfg.Federation.EntityID, cfg.Issuer.String())
+		return fmt.Errorf("server: Config.Federation.EntityID %q must equal Config.Issuer %q (OpenID Federation 1.0 §5.1.3)", cfg.Federation.EntityID, cfg.Issuer.String())
 	}
 	if cfg.Federation.Lifetime <= 0 {
-		return fmt.Errorf("server: config: federation.lifetime must be positive when federation.entity_id is set")
+		return fmt.Errorf("server: Config.Federation.Lifetime must be positive when Config.Federation.EntityID is set")
 	}
 	if !cfg.Federation.Algorithm.IsValid() {
-		return fmt.Errorf("server: config: federation.algorithm is required when federation.entity_id is set")
+		return fmt.Errorf("server: Config.Federation.Algorithm is required when Config.Federation.EntityID is set")
 	}
 	return nil
 }
@@ -851,10 +855,10 @@ func validateAutomaticRegistration(cfg Config) error {
 		return nil
 	}
 	if len(cfg.AutomaticRegistration.AllowedScopes) == 0 {
-		return fmt.Errorf("server: config: automatic_registration.allowed_scopes is required when automatic_registration.trust_anchors is set")
+		return fmt.Errorf("server: Config.AutomaticRegistration.AllowedScopes is required when Config.AutomaticRegistration.TrustAnchors is set")
 	}
 	if cfg.AutomaticRegistration.MaxCacheAge <= 0 {
-		return fmt.Errorf("server: config: automatic_registration.max_cache_age must be positive when automatic_registration.trust_anchors is set")
+		return fmt.Errorf("server: Config.AutomaticRegistration.MaxCacheAge must be positive when Config.AutomaticRegistration.TrustAnchors is set")
 	}
 	return nil
 }
@@ -867,7 +871,7 @@ func validateAutomaticRegistration(cfg Config) error {
 // configuration that could reach a real deployment.
 func rejectLoopbackURL(name string, u fapi.URL) error {
 	if u.URL().Scheme == "http" {
-		return fmt.Errorf("server: config: %s was parsed with fapi.AllowLoopbackHTTP, which is not permitted under AssuranceProduction", name)
+		return fmt.Errorf("server: %s was parsed with fapi.AllowLoopbackHTTP, which is not permitted under AssuranceProduction", name)
 	}
 	return nil
 }
@@ -897,48 +901,48 @@ func validateDependencies(cfg Config, deps Dependencies) error {
 // == nil, so it would pass every check below and fail only on the first
 // request, or panic inside New.
 func rejectTypedNilDependencies(deps Dependencies) error {
-	if found, ok := depcheck.FindTypedNil(deps, map[string]string{"CIBARARPolicy": "ciba_rar_policy"}); ok {
-		return fmt.Errorf("server: dependencies: %s is a nil %s", found.Name, found.Type)
+	if found, ok := depcheck.FindTypedNil(deps); ok {
+		return fmt.Errorf("server: %s is a nil %s", found.Name, found.Type)
 	}
 	return nil
 }
 
 func validateRequiredDependencies(deps Dependencies) error {
 	if deps.Clients == nil {
-		return fmt.Errorf("server: dependencies: clients is required")
+		return fmt.Errorf("server: Dependencies.Clients is required")
 	}
 	if deps.Transactions == nil {
-		return fmt.Errorf("server: dependencies: transactions is required")
+		return fmt.Errorf("server: Dependencies.Transactions is required")
 	}
 	if deps.Grants == nil {
-		return fmt.Errorf("server: dependencies: grants is required")
+		return fmt.Errorf("server: Dependencies.Grants is required")
 	}
 	if deps.Replay == nil {
-		return fmt.Errorf("server: dependencies: replay is required")
+		return fmt.Errorf("server: Dependencies.Replay is required")
 	}
 	if deps.ClientKeys == nil {
-		return fmt.Errorf("server: dependencies: client keys is required (keys.StaticClientKeys or keys.NewClientJWKSSource)")
+		return fmt.Errorf("server: Dependencies.ClientKeys is required (keys.StaticClientKeys or keys.NewClientJWKSSource)")
 	}
 	if deps.Keys == nil {
-		return fmt.Errorf("server: dependencies: keys is required")
+		return fmt.Errorf("server: Dependencies.Keys is required")
 	}
 	if deps.Clock == nil {
-		return fmt.Errorf("server: dependencies: clock is required")
+		return fmt.Errorf("server: Dependencies.Clock is required")
 	}
 	if deps.Random == nil {
-		return fmt.Errorf("server: dependencies: random is required")
+		return fmt.Errorf("server: Dependencies.Random is required")
 	}
 	if deps.Revocation == nil {
-		return fmt.Errorf("server: dependencies: revocation is required (pass NoRevocation{} to explicitly decline)")
+		return fmt.Errorf("server: Dependencies.Revocation is required (pass NoRevocation{} to explicitly decline)")
 	}
 	if deps.ClientCertificateTrust == nil {
-		return fmt.Errorf("server: dependencies: client certificate trust is required (pass NoPKIClientAuthentication{} when no client uses tls_client_auth, TrustedClientCAs{...}, ClientCertificateChainVerifiedUpstream{} when your TLS termination verifies the chain, or NoClientCertificateChainTrust{} to explicitly decline chain trust outside production)")
+		return fmt.Errorf("server: Dependencies.ClientCertificateTrust is required (pass NoPKIClientAuthentication{} when no client uses tls_client_auth, TrustedClientCAs{...}, ClientCertificateChainVerifiedUpstream{} when your TLS termination verifies the chain, or NoClientCertificateChainTrust{} to explicitly decline chain trust outside production)")
 	}
 	if err := deps.ClientCertificateTrust.validate(); err != nil {
-		return fmt.Errorf("server: dependencies: client certificate trust: %w", err)
+		return fmt.Errorf("server: Dependencies.ClientCertificateTrust: %w", err)
 	}
 	if deps.AccessTokens == nil {
-		return fmt.Errorf("server: dependencies: access tokens is required (pass JWTAccessTokens{...} or OpaqueAccessTokens{...})")
+		return fmt.Errorf("server: Dependencies.AccessTokens is required (pass JWTAccessTokens{...} or OpaqueAccessTokens{...})")
 	}
 	if err := checkBuiltInAccessTokens(deps.AccessTokens); err != nil {
 		return err
@@ -950,18 +954,18 @@ func validateConditionalDependencies(cfg Config, deps Dependencies) error {
 	if err := validateEncryptionDependencies(cfg, deps); err != nil {
 		return err
 	}
-	if err := validateDPoPNonceLifetime(deps.Nonces, cfg.Limits.DPoPNonceLifetime); err != nil {
+	if err := validateDPoPNonceLifetime("Config.Limits", "Dependencies", deps.Nonces, cfg.Limits.DPoPNonceLifetime); err != nil {
 		return err
 	}
 	cibaEnabled := !cfg.Endpoints.BackchannelAuthentication.IsZero()
 	if cibaEnabled && deps.Backchannel == nil {
-		return fmt.Errorf("server: dependencies: backchannel is required when endpoints.backchannel_authentication is set")
+		return fmt.Errorf("server: Dependencies.Backchannel is required when Config.Endpoints.BackchannelAuthentication is set")
 	}
 	if cibaEnabled && deps.BackchannelNotifier == nil {
-		return fmt.Errorf("server: dependencies: backchannel notifier is required when endpoints.backchannel_authentication is set")
+		return fmt.Errorf("server: Dependencies.BackchannelNotifier is required when Config.Endpoints.BackchannelAuthentication is set")
 	}
 	if deps.BackchannelInbox != nil && deps.BackchannelSubjects == nil {
-		return fmt.Errorf("server: dependencies: backchannel inbox needs backchannel subjects, to know whose inbox a request goes to")
+		return fmt.Errorf("server: Dependencies.BackchannelInbox needs Dependencies.BackchannelSubjects, to know whose inbox a request goes to")
 	}
 	if cfg.AttestationBasedClientAuthentication {
 		if err := validateAttestationDependencies(deps, cfg.Assurance); err != nil {
@@ -969,7 +973,7 @@ func validateConditionalDependencies(cfg Config, deps Dependencies) error {
 		}
 	}
 	if len(cfg.AutomaticRegistration.TrustAnchors) > 0 && deps.FederationHTTP == nil {
-		return fmt.Errorf("server: dependencies: federation_http is required when automatic_registration.trust_anchors is set")
+		return fmt.Errorf("server: Dependencies.FederationHTTP is required when Config.AutomaticRegistration.TrustAnchors is set")
 	}
 	return validateSubjects(cfg, deps)
 }
@@ -979,11 +983,11 @@ func validateConditionalDependencies(cfg Config, deps Dependencies) error {
 func validateEncryptionDependencies(cfg Config, deps Dependencies) error {
 	idTokenEncEnabled := len(cfg.Algorithms.IDTokenEncryptionKeyManagement) > 0 || len(cfg.Algorithms.IDTokenEncryptionContentEncryption) > 0
 	if idTokenEncEnabled && deps.ClientEncryptionKeys == nil {
-		return fmt.Errorf("server: dependencies: client encryption keys is required when algorithms.id_token_encryption_key_management/content_encryption are configured")
+		return fmt.Errorf("server: Dependencies.ClientEncryptionKeys is required when Config.Algorithms.IDTokenEncryptionKeyManagement is set")
 	}
 	userInfoEncEnabled := len(cfg.Algorithms.UserInfoEncryptionKeyManagement) > 0 || len(cfg.Algorithms.UserInfoEncryptionContentEncryption) > 0
 	if userInfoEncEnabled && deps.ClientEncryptionKeys == nil {
-		return fmt.Errorf("server: dependencies: client encryption keys is required when algorithms.user_info_encryption_key_management/content_encryption are configured")
+		return fmt.Errorf("server: Dependencies.ClientEncryptionKeys is required when Config.Algorithms.UserInfoEncryptionKeyManagement is set")
 	}
 	return nil
 }
@@ -1012,14 +1016,14 @@ func validateAttestationDependencies(deps Dependencies, level AssuranceLevel) er
 func validateAttesterTrust(trust AttesterTrust) error {
 	switch t := trust.(type) {
 	case nil:
-		return fmt.Errorf("server: dependencies: attester trust is required when attestation_based_client_authentication is set (pass X5CAttesterChain{...} or RegisteredAttesterKeys{Keys: ...})")
+		return fmt.Errorf("server: Dependencies.AttesterTrust is required when Config.AttestationBasedClientAuthentication is set (pass X5CAttesterChain{...} or RegisteredAttesterKeys{Keys: ...})")
 	case *RegisteredAttesterKeys:
 		if t == nil {
-			return fmt.Errorf("server: dependencies: attester trust is a nil *RegisteredAttesterKeys")
+			return fmt.Errorf("server: Dependencies.AttesterTrust is a nil *RegisteredAttesterKeys")
 		}
 	case *X5CAttesterChain:
 		if t == nil {
-			return fmt.Errorf("server: dependencies: attester trust is a nil *X5CAttesterChain")
+			return fmt.Errorf("server: Dependencies.AttesterTrust is a nil *X5CAttesterChain")
 		}
 	}
 	return trust.validate()
@@ -1037,9 +1041,9 @@ func validateAttesterTrust(trust AttesterTrust) error {
 func validateProductionAssurance(cfg Config, deps Dependencies, cibaEnabled bool) error {
 	var errs []error
 	if deps.Audit == nil {
-		errs = append(errs, errProductionAuditRequired)
+		errs = append(errs, productionAuditRequired("Dependencies"))
 	}
-	errs = append(errs, checkRandom(deps.Random), checkClock(deps.Clock, cfg.Limits.MaxClockSkew))
+	errs = append(errs, checkRandom("Dependencies", deps.Random), checkClock("Dependencies", "Config.Limits", deps.Clock, cfg.Limits.MaxClockSkew))
 	scaled := cfg.Deployment == DeploymentHorizontallyScaled
 	issuer, err := productionAccessTokenAssurance(deps.AccessTokens)
 	errs = append(errs, err)
@@ -1054,9 +1058,9 @@ func validateProductionAssurance(cfg Config, deps Dependencies, cibaEnabled bool
 // checkProductionKeyCustody checks the custody of the server's own
 // signing keys, and of the access token issuer's when it signs tokens.
 func checkProductionKeyCustody(deps Dependencies, issuer AccessTokenAssurance, scaled bool) []error {
-	errs := []error{checkKeyCustody("keys", deps.Keys, scaled)}
+	errs := []error{checkKeyCustody("Dependencies.Keys", deps.Keys, scaled)}
 	if issuer.SigningKeys != nil {
-		errs = append(errs, checkKeyCustody("access_tokens keys", issuer.SigningKeys, scaled))
+		errs = append(errs, checkKeyCustody(accessTokenAssuranceField(deps.AccessTokens, "Keys", "AccessTokenAssurance().SigningKeys"), issuer.SigningKeys, scaled))
 	}
 	return errs
 }
@@ -1069,11 +1073,11 @@ func checkProductionKeyCustody(deps Dependencies, issuer AccessTokenAssurance, s
 // chains are trusted somehow (checkProductionClientCertificateTrust).
 func checkProductionClientSources(deps Dependencies, scaled, attestation bool) []error {
 	errs := []error{
-		checkStoreAssurance("clients", deps.Clients, false, scaled),
-		withClientKeySourceHint(checkKeySourceAssurance("client_keys", deps.ClientKeys), clientKeySourceContractHint),
+		checkStoreAssurance("Dependencies.Clients", deps.Clients, false, scaled),
+		withClientKeySourceHint(checkKeySourceAssurance("Dependencies.ClientKeys", deps.ClientKeys), clientKeySourceContractHint),
 	}
 	if deps.ClientEncryptionKeys != nil {
-		errs = append(errs, withClientKeySourceHint(checkKeySourceAssurance("client_encryption_keys", deps.ClientEncryptionKeys), ""))
+		errs = append(errs, withClientKeySourceHint(checkKeySourceAssurance("Dependencies.ClientEncryptionKeys", deps.ClientEncryptionKeys), ""))
 	}
 	if attestation {
 		for _, source := range attesterTrustSources(deps.AttesterTrust) {
@@ -1082,7 +1086,7 @@ func checkProductionClientSources(deps Dependencies, scaled, attestation bool) [
 		errs = append(errs, checkProductionClientAttestationStatus(deps.ClientAttestationStatus))
 	}
 	if deps.FederationHTTP != nil && !deps.FederationHTTP.HardenedForProduction() {
-		errs = append(errs, fmt.Errorf("server: dependencies: federation_http must be fapihttp.New over fapihttp.NewClient's client, with that transport unchanged and no loopback exception, under AssuranceProduction"))
+		errs = append(errs, fmt.Errorf("server: Dependencies.FederationHTTP must be fapihttp.New over fapihttp.NewClient's client, with that transport unchanged and no loopback exception, under AssuranceProduction"))
 	}
 	errs = append(errs, checkProductionClientCertificateTrust(deps.ClientCertificateTrust))
 	return errs
@@ -1112,57 +1116,57 @@ func attesterTrustSources(trust AttesterTrust) []namedSource {
 // is required unless declined with NoDPoPNonces.
 func checkProductionStateStores(deps Dependencies, scaled, cibaEnabled bool) []error {
 	errs := []error{
-		checkStoreAssurance("transactions", deps.Transactions, true, scaled),
-		checkStoreAssurance("grants", deps.Grants, true, scaled),
-		checkProductionReplay(deps.Replay, scaled),
+		checkStoreAssurance("Dependencies.Transactions", deps.Transactions, true, scaled),
+		checkStoreAssurance("Dependencies.Grants", deps.Grants, true, scaled),
+		checkProductionReplay("Dependencies", deps.Replay, scaled),
 	}
 	if deps.InteractionLookup != nil {
-		errs = append(errs, checkStoreAssurance("interaction_lookup", deps.InteractionLookup, false, scaled))
+		errs = append(errs, checkStoreAssurance("Dependencies.InteractionLookup", deps.InteractionLookup, false, scaled))
 	}
 	if deps.PushedRequestLookup != nil {
-		errs = append(errs, checkStoreAssurance("pushed_request_lookup", deps.PushedRequestLookup, false, scaled))
+		errs = append(errs, checkStoreAssurance("Dependencies.PushedRequestLookup", deps.PushedRequestLookup, false, scaled))
 	}
 	if deps.GrantRegistry != nil {
-		errs = append(errs, checkStoreAssurance("grant_registry", deps.GrantRegistry, false, scaled))
+		errs = append(errs, checkStoreAssurance("Dependencies.GrantRegistry", deps.GrantRegistry, false, scaled))
 	}
 	if cibaEnabled {
 		errs = append(errs,
-			checkStoreAssurance("backchannel", deps.Backchannel, true, scaled),
+			checkStoreAssurance("Dependencies.Backchannel", deps.Backchannel, true, scaled),
 			checkNotifierAssurance(deps.BackchannelNotifier))
 		if deps.BackchannelInbox != nil {
-			errs = append(errs, checkStoreAssurance("backchannel_inbox", deps.BackchannelInbox, false, scaled))
+			errs = append(errs, checkStoreAssurance("Dependencies.BackchannelInbox", deps.BackchannelInbox, false, scaled))
 		}
 	}
-	return append(errs, checkProductionNonces(deps.Nonces, scaled))
+	return append(errs, checkProductionNonces("Dependencies", "Config.Limits", deps.Nonces, scaled))
 }
-
-// errProductionNoncesRequired is AssuranceProduction's refusal of a nil
-// nonce store, for New and NewTokenRequestDPoPVerifier.
-var errProductionNoncesRequired = errors.New("server: dependencies: nonces is required under AssuranceProduction (pass a storage.NonceStore, with Limits.DPoPNonceLifetime, to challenge DPoP proofs for a server nonce, or NoDPoPNonces{} to explicitly decline)")
 
 // checkProductionReplay is AssuranceProduction's check of a replay
-// store, for New and NewTokenRequestDPoPVerifier: declaring Durable and
-// AtomicConsume, and CrossInstanceConsistent when scaled.
-func checkProductionReplay(replay storage.ReplayStore, scaled bool) error {
-	return checkStoreAssurance("replay", replay, true, scaled)
+// store, for New and NewTokenRequestDPoPVerifier (deps names whose
+// Dependencies): declaring Durable and AtomicConsume, and
+// CrossInstanceConsistent when scaled.
+func checkProductionReplay(deps string, replay storage.ReplayStore, scaled bool) error {
+	return checkStoreAssurance(deps+".Replay", replay, true, scaled)
 }
 
-// errProductionAuditRequired is AssuranceProduction's refusal of a nil
-// audit sink, for New and NewTokenRequestDPoPVerifier.
-var errProductionAuditRequired = errors.New("server: dependencies: audit is required under AssuranceProduction")
+// productionAuditRequired is AssuranceProduction's refusal of a nil
+// audit sink, for New and NewTokenRequestDPoPVerifier (deps names whose
+// Dependencies).
+func productionAuditRequired(deps string) error {
+	return fmt.Errorf("server: %s.Audit is required under AssuranceProduction", deps)
+}
 
 // checkProductionNonces is AssuranceProduction's check of a nonce store,
-// for New and NewTokenRequestDPoPVerifier: present, and, unless it's the
-// NoDPoPNonces{} decline, declaring Durable (and CrossInstanceConsistent
-// when scaled).
-func checkProductionNonces(nonces storage.NonceStore, scaled bool) error {
+// for New and NewTokenRequestDPoPVerifier (deps and limits name whose
+// Dependencies and Limits): present, and, unless it's the NoDPoPNonces{}
+// decline, declaring Durable (and CrossInstanceConsistent when scaled).
+func checkProductionNonces(deps, limits string, nonces storage.NonceStore, scaled bool) error {
 	switch {
 	case nonces == nil:
-		return errProductionNoncesRequired
+		return fmt.Errorf("server: %s.Nonces is required under AssuranceProduction (pass a storage.NonceStore, with %s.DPoPNonceLifetime, to challenge DPoP proofs for a server nonce, or NoDPoPNonces{} to explicitly decline)", deps, limits)
 	case dpopnonce.Declined[NoDPoPNonces](nonces):
 		return nil
 	}
-	return checkStoreAssurance("nonces", nonces, false, scaled)
+	return checkStoreAssurance(deps+".Nonces", nonces, false, scaled)
 }
 
 // checkProductionTokenStores checks the access token issuer's store,
@@ -1171,10 +1175,10 @@ func checkProductionNonces(nonces storage.NonceStore, scaled bool) error {
 func checkProductionTokenStores(deps Dependencies, issuer AccessTokenAssurance, scaled bool) []error {
 	var errs []error
 	if issuer.Store != nil {
-		errs = append(errs, checkStoreAssurance("access_tokens", issuer.Store, false, scaled))
+		errs = append(errs, checkStoreAssurance(accessTokenAssuranceField(deps.AccessTokens, "Store", "AccessTokenAssurance().Store"), issuer.Store, false, scaled))
 	}
 	if !declinedRevocation(deps.Revocation) {
-		errs = append(errs, checkStoreAssurance("revocation", deps.Revocation, false, scaled))
+		errs = append(errs, checkStoreAssurance("Dependencies.Revocation", deps.Revocation, false, scaled))
 	}
 	return errs
 }

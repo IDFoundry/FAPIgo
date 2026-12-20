@@ -56,7 +56,7 @@ func TestResolveHonoursAlgorithms(t *testing.T) {
 func TestNewResolverRefusesInvalidAlgorithm(t *testing.T) {
 	f := setupThreeLevelFederation(t)
 	_, err := f.newResolverWithAlgorithms(t, []fapi.SignatureAlgorithm{fapi.ES256, fapi.SignatureAlgorithm(200)})
-	if err == nil || !strings.Contains(err.Error(), "algorithms") {
-		t.Fatalf("NewResolver = %v, want an algorithms error", err)
+	if err == nil || !strings.Contains(err.Error(), "Config.Algorithms") {
+		t.Fatalf("NewResolver = %v, want a Config.Algorithms error", err)
 	}
 }

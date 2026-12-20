@@ -122,7 +122,7 @@ func TestNewVerifierRequiresAssuranceLevel(t *testing.T) {
 			Revocation:   &fakeRevocationChecker{},
 			Clock:        fixedClock{now: time.Now()},
 		})
-		if err == nil || !strings.Contains(err.Error(), "assurance level is invalid") {
+		if err == nil || !strings.Contains(err.Error(), "Config.Assurance is invalid") {
 			t.Errorf("NewVerifier(assurance %d) = %v, want the assurance level refused", level, err)
 		}
 	}
@@ -223,19 +223,19 @@ func TestNewVerifierProductionRefuses(t *testing.T) {
 	}{
 		{"issuer keys undeclared", func(_ *resource.Config, d *resource.Dependencies) {
 			d.AccessTokens = jwtResolver(t, &fakeIssuerKeySource{})
-		}, "access_tokens issuer keys must implement keys.KeySourceAssurance"},
+		}, "IssuerKeys must implement keys.KeySourceAssurance"},
 		{"issuer keys not hardened", func(_ *resource.Config, d *resource.Dependencies) {
 			d.AccessTokens = jwtResolver(t, &declaredKeys{hardened: false})
-		}, "access_tokens issuer keys must declare LiveFetchHardened"},
+		}, "Dependencies.AccessTokens: JWTAccessTokens.IssuerKeys must declare LiveFetchHardened"},
 		{"opaque store undeclared", func(_ *resource.Config, d *resource.Dependencies) {
 			d.AccessTokens = resource.OpaqueAccessTokens{Issuer: testIssuerURL, Store: memstore.NewAccessTokenStore()}
-		}, "access_tokens must implement storage.StoreAssurance"},
+		}, "Store must implement storage.StoreAssurance"},
 		{"opaque store not durable", func(_ *resource.Config, d *resource.Dependencies) {
 			d.AccessTokens = resource.OpaqueAccessTokens{Issuer: testIssuerURL, Store: declaredAccessTokens{AccessTokenStore: memstore.NewAccessTokenStore(), caps: notDurable}}
-		}, "access_tokens must declare Durable"},
+		}, "Store must declare Durable"},
 		{"opaque store not shared", func(_ *resource.Config, d *resource.Dependencies) {
 			d.AccessTokens = resource.OpaqueAccessTokens{Issuer: testIssuerURL, Store: declaredAccessTokens{AccessTokenStore: memstore.NewAccessTokenStore(), caps: notShared}}
-		}, "access_tokens must declare CrossInstanceConsistent"},
+		}, "Store must declare CrossInstanceConsistent"},
 		{"opaque without an audience", func(_ *resource.Config, d *resource.Dependencies) {
 			d.AccessTokens = resource.OpaqueAccessTokens{Issuer: testIssuerURL, Store: declaredAccessTokens{AccessTokenStore: memstore.NewAccessTokenStore(), caps: fullCaps}}
 		}, "OpaqueAccessTokens.Audience is required"},
@@ -244,10 +244,10 @@ func TestNewVerifierProductionRefuses(t *testing.T) {
 		}, "OpaqueAccessTokens.Audience is required"},
 		{"no nonces", func(_ *resource.Config, d *resource.Dependencies) {
 			d.Nonces = nil
-		}, "nonces is required under AssuranceProduction (pass a storage.NonceStore, with Random and Limits.DPoPNonceLifetime, to challenge DPoP proofs for a nonce, or NoDPoPNonces{} to explicitly decline)"},
+		}, "Dependencies.Nonces is required under AssuranceProduction (pass a storage.NonceStore, with Dependencies.Random and Config.Limits.DPoPNonceLifetime, to challenge DPoP proofs for a nonce, or NoDPoPNonces{} to explicitly decline)"},
 		{"nil *NoDPoPNonces", func(_ *resource.Config, d *resource.Dependencies) {
 			d.Nonces = (*resource.NoDPoPNonces)(nil)
-		}, "nonces is a nil *NoDPoPNonces"},
+		}, "Dependencies.Nonces is a nil *NoDPoPNonces"},
 		{"nil jwt pointer", func(_ *resource.Config, d *resource.Dependencies) {
 			d.AccessTokens = (*resource.JWTAccessTokens)(nil)
 		}, "nil *JWTAccessTokens"},
@@ -262,49 +262,49 @@ func TestNewVerifierProductionRefuses(t *testing.T) {
 		}, "must name its IssuerKeys or Store"},
 		{"custom resolver's keys undeclared", func(_ *resource.Config, d *resource.Dependencies) {
 			d.AccessTokens = declaringResolver{declared: resource.AccessTokenAssurance{IssuerKeys: &fakeIssuerKeySource{}}}
-		}, "access_tokens issuer keys must implement keys.KeySourceAssurance"},
+		}, "IssuerKeys must implement keys.KeySourceAssurance"},
 		{"custom resolver's store not durable", func(_ *resource.Config, d *resource.Dependencies) {
 			d.AccessTokens = declaringResolver{declared: resource.AccessTokenAssurance{Store: declaredAccessTokens{caps: notDurable}}}
-		}, "access_tokens must declare Durable"},
+		}, "Store must declare Durable"},
 		{"replay undeclared", func(_ *resource.Config, d *resource.Dependencies) {
 			d.Replay = &fakeReplayStore{}
-		}, "replay must implement storage.StoreAssurance"},
+		}, "Dependencies.Replay must implement storage.StoreAssurance"},
 		{"replay not durable", func(_ *resource.Config, d *resource.Dependencies) {
 			d.Replay = &declaredReplay{caps: notDurable}
-		}, "replay must declare Durable"},
+		}, "Dependencies.Replay must declare Durable"},
 		{"replay not atomic", func(_ *resource.Config, d *resource.Dependencies) {
 			d.Replay = &declaredReplay{caps: notAtomic}
-		}, "replay must declare AtomicConsume"},
+		}, "Dependencies.Replay must declare AtomicConsume"},
 		{"replay not shared", func(_ *resource.Config, d *resource.Dependencies) {
 			d.Replay = &declaredReplay{caps: notShared}
-		}, "replay must declare CrossInstanceConsistent"},
+		}, "Dependencies.Replay must declare CrossInstanceConsistent"},
 		{"nonces undeclared", func(_ *resource.Config, d *resource.Dependencies) {
 			d.Nonces = memstore.NewNonceStore()
-		}, "nonces must implement storage.StoreAssurance"},
+		}, "Dependencies.Nonces must implement storage.StoreAssurance"},
 		{"nonces not durable", func(_ *resource.Config, d *resource.Dependencies) {
 			d.Nonces = declaredNonces{NonceStore: memstore.NewNonceStore(), caps: notDurable}
-		}, "nonces must declare Durable"},
+		}, "Dependencies.Nonces must declare Durable"},
 		{"nonces not shared", func(_ *resource.Config, d *resource.Dependencies) {
 			d.Nonces = declaredNonces{NonceStore: memstore.NewNonceStore(), caps: notShared}
-		}, "nonces must declare CrossInstanceConsistent"},
+		}, "Dependencies.Nonces must declare CrossInstanceConsistent"},
 		{"random not crypto/rand", func(_ *resource.Config, d *resource.Dependencies) {
 			d.Random = bytes.NewReader(make([]byte, 64))
-		}, "random must be crypto/rand.Reader"},
+		}, "Dependencies.Random must be crypto/rand.Reader"},
 		{"revocation undeclared", func(_ *resource.Config, d *resource.Dependencies) {
 			d.Revocation = &fakeRevocationChecker{}
-		}, "revocation must implement storage.StoreAssurance"},
+		}, "Dependencies.Revocation must implement storage.StoreAssurance"},
 		{"revocation not durable", func(_ *resource.Config, d *resource.Dependencies) {
 			d.Revocation = &declaredRevocation{caps: notDurable}
-		}, "revocation must declare Durable"},
+		}, "Dependencies.Revocation must declare Durable"},
 		{"revocation not shared", func(_ *resource.Config, d *resource.Dependencies) {
 			d.Revocation = &declaredRevocation{caps: notShared}
-		}, "revocation must declare CrossInstanceConsistent"},
+		}, "Dependencies.Revocation must declare CrossInstanceConsistent"},
 		{"no revocation", func(_ *resource.Config, d *resource.Dependencies) {
 			d.Revocation = resource.NoRevocation{}
-		}, "revocation is NoRevocation, which AssuranceProduction refuses"},
+		}, "Dependencies.Revocation is NoRevocation, which AssuranceProduction refuses"},
 		{"no revocation pointer", func(_ *resource.Config, d *resource.Dependencies) {
 			d.Revocation = &resource.NoRevocation{}
-		}, "revocation is NoRevocation, which AssuranceProduction refuses"},
+		}, "Dependencies.Revocation is NoRevocation, which AssuranceProduction refuses"},
 		{"no revocation until expiry over 15m", func(_ *resource.Config, d *resource.Dependencies) {
 			d.Revocation = resource.NoRevocationUntilExpiry{MaxTokenLifetime: 15*time.Minute + time.Second}
 		}, "MaxTokenLifetime must be at most 15m0s"},
@@ -313,16 +313,16 @@ func TestNewVerifierProductionRefuses(t *testing.T) {
 		}, "MaxTokenLifetime must be at most 15m0s"},
 		{"DPoP proof age over 5m", func(c *resource.Config, _ *resource.Dependencies) {
 			c.Limits.MaxDPoPProofAge = 5*time.Minute + time.Second
-		}, "limits.max_dpop_proof_age must be at most 5m0s"},
+		}, "Config.Limits.MaxDPoPProofAge must be at most 5m0s"},
 		{"DPoP proof age of 30 days", func(c *resource.Config, _ *resource.Dependencies) {
 			c.Limits.MaxDPoPProofAge = 30 * 24 * time.Hour
-		}, "limits.max_dpop_proof_age must be at most 5m0s"},
+		}, "Config.Limits.MaxDPoPProofAge must be at most 5m0s"},
 		{"DPoP nonce lifetime over 15m", func(c *resource.Config, _ *resource.Dependencies) {
 			c.Limits.DPoPNonceLifetime = 15*time.Minute + time.Second
-		}, "limits.dpop_nonce_lifetime must be at most 15m0s"},
+		}, "Config.Limits.DPoPNonceLifetime must be at most 15m0s"},
 		{"undeclared clock", func(_ *resource.Config, d *resource.Dependencies) {
 			d.Clock = undeclaredClock{now: time.Now()}
-		}, "clock must be SystemClock, or declare resource.ClockAssurance"},
+		}, "Dependencies.Clock must be SystemClock, or declare resource.ClockAssurance"},
 		{"frozen clock", func(_ *resource.Config, d *resource.Dependencies) {
 			d.Clock = fixedClock{now: time.Now().Add(-time.Hour)}
 		}, "away from the system's time"},
@@ -401,7 +401,7 @@ func TestNewVerifierBoundsClockSkewUnderProduction(t *testing.T) {
 		if ok && err != nil {
 			t.Errorf("NewVerifier(production, skew %v): %v", skew, err)
 		}
-		if !ok && (err == nil || !strings.Contains(err.Error(), "limits.max_clock_skew must be between")) {
+		if !ok && (err == nil || !strings.Contains(err.Error(), "Config.Limits.MaxClockSkew must be between")) {
 			t.Errorf("NewVerifier(production, skew %v) = %v, want the clock skew refusal", skew, err)
 		}
 		cfg.Assurance = resource.AssuranceDevelopment
@@ -417,7 +417,7 @@ func TestNewVerifierBoundsClockSkewUnderProduction(t *testing.T) {
 func TestNewVerifierRequiresDeploymentUnderProduction(t *testing.T) {
 	cfg, deps := productionSetup(t)
 	cfg.Deployment = 0
-	if _, err := resource.NewVerifier(cfg, deps); err == nil || !strings.Contains(err.Error(), "deployment is required under AssuranceProduction") {
+	if _, err := resource.NewVerifier(cfg, deps); err == nil || !strings.Contains(err.Error(), "Config.Deployment is required under AssuranceProduction") {
 		t.Fatalf("NewVerifier(production, zero deployment) = %v, want the deployment-required refusal", err)
 	}
 	cfg.Deployment = resource.DeploymentSingleInstance
@@ -430,7 +430,7 @@ func TestNewVerifierRequiresDeploymentUnderProduction(t *testing.T) {
 		t.Fatalf("NewVerifier(development, zero deployment): %v", err)
 	}
 	dev.Deployment = resource.DeploymentHorizontallyScaled + 1
-	if _, err := resource.NewVerifier(dev, validDependencies(t)); err == nil || !strings.Contains(err.Error(), "deployment is invalid") {
+	if _, err := resource.NewVerifier(dev, validDependencies(t)); err == nil || !strings.Contains(err.Error(), "Config.Deployment is invalid") {
 		t.Fatalf("NewVerifier(out-of-range deployment) = %v, want the invalid refusal", err)
 	}
 }
@@ -448,9 +448,9 @@ func TestNewVerifierReportsEveryProductionRefusal(t *testing.T) {
 		t.Fatal("NewVerifier(production, three refusals) = nil error, want error")
 	}
 	for _, want := range []string{
-		"access_tokens issuer keys must declare LiveFetchHardened",
-		"replay must declare AtomicConsume",
-		"random must be crypto/rand.Reader",
+		"Dependencies.AccessTokens: JWTAccessTokens.IssuerKeys must declare LiveFetchHardened",
+		"Dependencies.Replay must declare AtomicConsume",
+		"Dependencies.Random must be crypto/rand.Reader",
 	} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("NewVerifier error = %q, want it to contain %q", err, want)

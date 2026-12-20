@@ -214,13 +214,13 @@ func validateAdditionalGrantTypes(grantTypes []string) error {
 	for i, gt := range grantTypes {
 		switch {
 		case gt == "" || strings.ContainsFunc(gt, func(r rune) bool { return r <= ' ' || r == 0x7f }):
-			return fmt.Errorf("server: config: additional_grant_types: %q is not a grant type", gt)
+			return fmt.Errorf("server: Config.AdditionalGrantTypes: %q is not a grant type", gt)
 		case slices.Contains(ownGrantTypes, gt):
-			return fmt.Errorf("server: config: additional_grant_types: %q is served by this package", gt)
+			return fmt.Errorf("server: Config.AdditionalGrantTypes: %q is served by this package", gt)
 		case slices.Contains(forbiddenGrantTypes, gt):
-			return fmt.Errorf("server: config: additional_grant_types: FAPI 2.0 doesn't allow %q", gt)
+			return fmt.Errorf("server: Config.AdditionalGrantTypes: FAPI 2.0 doesn't allow %q", gt)
 		case slices.Contains(grantTypes[:i], gt):
-			return fmt.Errorf("server: config: additional_grant_types: %q is listed twice", gt)
+			return fmt.Errorf("server: Config.AdditionalGrantTypes: %q is listed twice", gt)
 		}
 	}
 	return nil

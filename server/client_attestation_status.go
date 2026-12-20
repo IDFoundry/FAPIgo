@@ -170,7 +170,7 @@ func (NoClientAttestationStatusCheck) CheckClientAttestationStatus(context.Conte
 // *NoClientAttestationStatusCheck.
 func validateClientAttestationStatus(checker ClientAttestationStatusChecker) error {
 	if p, ok := checker.(*NoClientAttestationStatusCheck); ok && p == nil {
-		return errors.New("server: dependencies: client attestation status is a nil *NoClientAttestationStatusCheck")
+		return errors.New("server: Dependencies.ClientAttestationStatus is a nil *NoClientAttestationStatusCheck")
 	}
 	return nil
 }
@@ -184,7 +184,7 @@ func checkClientAttestationStatusConfiguration(checker ClientAttestationStatusCh
 		return nil
 	}
 	if err := asserter.CheckConfiguration(level); err != nil {
-		return fmt.Errorf("server: dependencies: client_attestation_status: %w", err)
+		return fmt.Errorf("server: Dependencies.ClientAttestationStatus: %w", err)
 	}
 	return nil
 }
@@ -200,12 +200,12 @@ func checkClientAttestationStatusConfiguration(checker ClientAttestationStatusCh
 func checkProductionClientAttestationStatus(checker ClientAttestationStatusChecker) error {
 	switch checker.(type) {
 	case nil:
-		return errors.New("server: dependencies: client_attestation_status is required under AssuranceProduction when attestation_based_client_authentication is set (pass a ClientAttestationStatusChecker, or NoClientAttestationStatusCheck{} when your attesters publish no status)")
+		return errors.New("server: Dependencies.ClientAttestationStatus is required under AssuranceProduction when Config.AttestationBasedClientAuthentication is set (pass a ClientAttestationStatusChecker, or NoClientAttestationStatusCheck{} when your attesters publish no status)")
 	case NoClientAttestationStatusCheck, *NoClientAttestationStatusCheck:
 		return nil
 	}
 	if _, ok := checker.(ClientAttestationStatusAssurance); !ok {
-		return errors.New("server: dependencies: client_attestation_status must implement server.ClientAttestationStatusAssurance under AssuranceProduction, to check its own configuration: the fetcher it reaches the status-list URIs attestations name with, say")
+		return errors.New("server: Dependencies.ClientAttestationStatus must implement server.ClientAttestationStatusAssurance under AssuranceProduction, to check its own configuration: the fetcher it reaches the status-list URIs attestations name with, say")
 	}
 	return checkClientAttestationStatusConfiguration(checker, AssuranceProduction)
 }

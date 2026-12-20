@@ -148,16 +148,16 @@ const (
 // in one restart.
 func validateAssurance(cfg Config, deps Dependencies) error {
 	if cfg.Assurance != AssuranceDevelopment && cfg.Assurance != AssuranceProduction {
-		return fmt.Errorf("resource: config: assurance level is invalid")
+		return fmt.Errorf("resource: Config.Assurance is invalid")
 	}
 	switch cfg.Deployment {
 	case DeploymentSingleInstance, DeploymentHorizontallyScaled:
 	case 0:
 		if cfg.Assurance == AssuranceProduction {
-			return fmt.Errorf("resource: config: deployment is required under AssuranceProduction (DeploymentSingleInstance or DeploymentHorizontallyScaled)")
+			return fmt.Errorf("resource: Config.Deployment is required under AssuranceProduction (DeploymentSingleInstance or DeploymentHorizontallyScaled)")
 		}
 	default:
-		return fmt.Errorf("resource: config: deployment is invalid")
+		return fmt.Errorf("resource: Config.Deployment is invalid")
 	}
 	if cfg.Assurance != AssuranceProduction {
 		return nil
@@ -166,14 +166,14 @@ func validateAssurance(cfg Config, deps Dependencies) error {
 	errs := checkProductionAccessTokens(deps.AccessTokens, scaled)
 	errs = append(errs, productionLimitErrors(cfg.Limits)...)
 	errs = append(errs, checkClock(deps.Clock, cfg.Limits.MaxClockSkew))
-	errs = append(errs, checkStoreAssurance("replay", deps.Replay, true, scaled))
+	errs = append(errs, checkStoreAssurance("Dependencies.Replay", deps.Replay, true, scaled))
 	errs = append(errs, checkProductionNonces(deps, scaled)...)
 	errs = append(errs, checkProductionRevocation(deps.Revocation, scaled))
 	if deps.PairwiseSubjects != nil {
-		errs = append(errs, checkKeyCustody("pairwise_subjects", deps.PairwiseSubjects, scaled))
+		errs = append(errs, checkKeyCustody("Dependencies.PairwiseSubjects", deps.PairwiseSubjects, scaled))
 	}
 	if deps.PairwiseSubjectResolver != nil {
-		errs = append(errs, checkKeyCustody("subject_resolver", deps.PairwiseSubjectResolver, scaled))
+		errs = append(errs, checkKeyCustody("Dependencies.PairwiseSubjectResolver", deps.PairwiseSubjectResolver, scaled))
 	}
 	return errors.Join(errs...)
 }
@@ -184,11 +184,11 @@ func validateAssurance(cfg Config, deps Dependencies) error {
 func checkProductionNonces(deps Dependencies, scaled bool) []error {
 	switch {
 	case deps.Nonces == nil:
-		return []error{errors.New("resource: dependencies: nonces is required under AssuranceProduction (pass a storage.NonceStore, with Random and Limits.DPoPNonceLifetime, to challenge DPoP proofs for a nonce, or NoDPoPNonces{} to explicitly decline)")}
+		return []error{errors.New("resource: Dependencies.Nonces is required under AssuranceProduction (pass a storage.NonceStore, with Dependencies.Random and Config.Limits.DPoPNonceLifetime, to challenge DPoP proofs for a nonce, or NoDPoPNonces{} to explicitly decline)")}
 	case dpopnonce.Declined[NoDPoPNonces](deps.Nonces):
 		return nil
 	}
-	return []error{checkStoreAssurance("nonces", deps.Nonces, false, scaled), checkRandom(deps.Random)}
+	return []error{checkStoreAssurance("Dependencies.Nonces", deps.Nonces, false, scaled), checkRandom(deps.Random)}
 }
 
 // productionLimitErrors checks Limits against AssuranceProduction's
@@ -196,13 +196,13 @@ func checkProductionNonces(deps Dependencies, scaled bool) []error {
 func productionLimitErrors(l Limits) []error {
 	var errs []error
 	if l.MaxClockSkew < fapiMinClockSkew || l.MaxClockSkew > fapiMaxClockSkew {
-		errs = append(errs, fmt.Errorf("resource: config: limits.max_clock_skew must be between %v and %v under AssuranceProduction (FAPI 2.0 §5.3.2.1)", fapiMinClockSkew, fapiMaxClockSkew))
+		errs = append(errs, fmt.Errorf("resource: Config.Limits.MaxClockSkew must be between %v and %v under AssuranceProduction (FAPI 2.0 §5.3.2.1)", fapiMinClockSkew, fapiMaxClockSkew))
 	}
 	if l.MaxDPoPProofAge > fapiMaxDPoPProofAge {
-		errs = append(errs, fmt.Errorf("resource: config: limits.max_dpop_proof_age must be at most %v under AssuranceProduction (RFC 9449 §11.1)", fapiMaxDPoPProofAge))
+		errs = append(errs, fmt.Errorf("resource: Config.Limits.MaxDPoPProofAge must be at most %v under AssuranceProduction (RFC 9449 §11.1)", fapiMaxDPoPProofAge))
 	}
 	if l.DPoPNonceLifetime > fapiMaxDPoPNonceLifetime {
-		errs = append(errs, fmt.Errorf("resource: config: limits.dpop_nonce_lifetime must be at most %v under AssuranceProduction", fapiMaxDPoPNonceLifetime))
+		errs = append(errs, fmt.Errorf("resource: Config.Limits.DPoPNonceLifetime must be at most %v under AssuranceProduction", fapiMaxDPoPNonceLifetime))
 	}
 	return errs
 }
@@ -211,10 +211,10 @@ func productionLimitErrors(l Limits) []error {
 // to be within skew of the system's time now.
 func checkClock(clock Clock, skew time.Duration) error {
 	if !depcheck.ReadsSystemTime(clock) {
-		return fmt.Errorf("resource: dependencies: clock must be SystemClock, or declare resource.ClockAssurance, under AssuranceProduction")
+		return fmt.Errorf("resource: Dependencies.Clock must be SystemClock, or declare resource.ClockAssurance, under AssuranceProduction")
 	}
 	if offset := depcheck.ClockOffset(clock.Now()); offset > skew {
-		return fmt.Errorf("resource: dependencies: clock reads %v away from the system's time, more than limits.max_clock_skew (%v), under AssuranceProduction", offset.Round(time.Second), skew)
+		return fmt.Errorf("resource: Dependencies.Clock reads %v away from the system's time, more than Config.Limits.MaxClockSkew (%v), under AssuranceProduction", offset.Round(time.Second), skew)
 	}
 	return nil
 }
@@ -224,15 +224,15 @@ func checkClock(clock Clock, skew time.Duration) error {
 // requires the checker's store to declare Durable.
 func checkProductionRevocation(revocation RevocationChecker, scaled bool) error {
 	if declinedRevocation(revocation) {
-		return fmt.Errorf("resource: dependencies: revocation is NoRevocation, which AssuranceProduction refuses (FAPI 2.0 §5.3.4): check the authorization server's revocation store, or decline with NoRevocationUntilExpiry and a MaxTokenLifetime of at most %v", maxUnrevocableTokenLifetime)
+		return fmt.Errorf("resource: Dependencies.Revocation is NoRevocation, which AssuranceProduction refuses (FAPI 2.0 §5.3.4): check the authorization server's revocation store, or decline with NoRevocationUntilExpiry and a MaxTokenLifetime of at most %v", maxUnrevocableTokenLifetime)
 	}
 	if lifetime, ok := unrevocableLifetime(revocation); ok {
 		if lifetime > maxUnrevocableTokenLifetime {
-			return fmt.Errorf("resource: dependencies: revocation's NoRevocationUntilExpiry.MaxTokenLifetime must be at most %v under AssuranceProduction", maxUnrevocableTokenLifetime)
+			return fmt.Errorf("resource: Dependencies.Revocation: NoRevocationUntilExpiry.MaxTokenLifetime must be at most %v under AssuranceProduction", maxUnrevocableTokenLifetime)
 		}
 		return nil
 	}
-	return checkStoreAssurance("revocation", revocation, false, scaled)
+	return checkStoreAssurance("Dependencies.Revocation", revocation, false, scaled)
 }
 
 // checkProductionAccessTokens checks what resolver relies on: the
@@ -244,13 +244,13 @@ func checkProductionAccessTokens(resolver AccessTokenResolver, scaled bool) []er
 	}
 	var errs []error
 	if opaqueWithoutAudience(resolver) {
-		errs = append(errs, fmt.Errorf("resource: dependencies: access_tokens' OpaqueAccessTokens.Audience is required under AssuranceProduction (RFC 9700 §2.3): set it to this resource server's identifier, or to the issuer's when it has none"))
+		errs = append(errs, fmt.Errorf("resource: Dependencies.AccessTokens: OpaqueAccessTokens.Audience is required under AssuranceProduction (RFC 9700 §2.3): set it to this resource server's identifier, or to the issuer's when it has none"))
 	}
 	if declared.IssuerKeys != nil {
-		errs = append(errs, checkKeySourceAssurance("access_tokens issuer keys", declared.IssuerKeys))
+		errs = append(errs, checkKeySourceAssurance(accessTokenAssuranceField(resolver, "IssuerKeys"), declared.IssuerKeys))
 	}
 	if declared.Store != nil {
-		errs = append(errs, checkStoreAssurance("access_tokens", declared.Store, false, scaled))
+		errs = append(errs, checkStoreAssurance(accessTokenAssuranceField(resolver, "Store"), declared.Store, false, scaled))
 	}
 	return errs
 }
@@ -277,52 +277,67 @@ func productionAccessTokenAssurance(resolver AccessTokenResolver) (AccessTokenAs
 		return AccessTokenAssurance{IssuerKeys: t.IssuerKeys}, nil
 	case *JWTAccessTokens:
 		if t == nil {
-			return AccessTokenAssurance{}, fmt.Errorf("resource: dependencies: access_tokens is a nil *JWTAccessTokens")
+			return AccessTokenAssurance{}, fmt.Errorf("resource: Dependencies.AccessTokens is a nil *JWTAccessTokens")
 		}
 		return AccessTokenAssurance{IssuerKeys: t.IssuerKeys}, nil
 	case OpaqueAccessTokens:
 		return AccessTokenAssurance{Store: t.Store}, nil
 	case *OpaqueAccessTokens:
 		if t == nil {
-			return AccessTokenAssurance{}, fmt.Errorf("resource: dependencies: access_tokens is a nil *OpaqueAccessTokens")
+			return AccessTokenAssurance{}, fmt.Errorf("resource: Dependencies.AccessTokens is a nil *OpaqueAccessTokens")
 		}
 		return AccessTokenAssurance{Store: t.Store}, nil
 	case AccessTokenResolverAssurance:
 		declared := t.AccessTokenAssurance()
 		if declared.IssuerKeys == nil && declared.Store == nil {
-			return AccessTokenAssurance{}, fmt.Errorf("resource: dependencies: access_tokens' AccessTokenAssurance must name its IssuerKeys or Store under AssuranceProduction")
+			return AccessTokenAssurance{}, fmt.Errorf("resource: Dependencies.AccessTokens' AccessTokenAssurance() must name its IssuerKeys or Store under AssuranceProduction")
 		}
-		if found, ok := depcheck.FindTypedNil(declared, map[string]string{"IssuerKeys": "IssuerKeys", "Store": "Store"}); ok {
-			return AccessTokenAssurance{}, fmt.Errorf("resource: dependencies: access_tokens' AccessTokenAssurance.%s is a nil %s", found.Name, found.Type)
+		if found, ok := depcheck.FindTypedNil(declared); ok {
+			return AccessTokenAssurance{}, fmt.Errorf("resource: Dependencies.AccessTokens' %s is a nil %s", found.Name, found.Type)
 		}
 		return declared, nil
 	}
-	return AccessTokenAssurance{}, fmt.Errorf("resource: dependencies: access_tokens must be JWTAccessTokens, OpaqueAccessTokens, or implement resource.AccessTokenResolverAssurance under AssuranceProduction")
+	return AccessTokenAssurance{}, fmt.Errorf("resource: Dependencies.AccessTokens must be JWTAccessTokens, OpaqueAccessTokens, or implement resource.AccessTokenResolverAssurance under AssuranceProduction")
 }
 
-// checkStoreAssurance requires store to implement storage.StoreAssurance
-// and to assert Durable (always), AtomicConsume (when
-// requireAtomicConsume), and CrossInstanceConsistent (when
-// requireCrossInstanceConsistent — Config.Deployment is DeploymentHorizontallyScaled).
+// accessTokenAssuranceField names the field of resolver,
+// Dependencies.AccessTokens, that AssuranceProduction checks: field
+// (IssuerKeys or Store) of JWTAccessTokens, OpaqueAccessTokens, or a
+// custom resolver's AccessTokenAssurance().
+func accessTokenAssuranceField(resolver AccessTokenResolver, field string) string {
+	switch resolver.(type) {
+	case JWTAccessTokens, *JWTAccessTokens:
+		return "Dependencies.AccessTokens: JWTAccessTokens." + field
+	case OpaqueAccessTokens, *OpaqueAccessTokens:
+		return "Dependencies.AccessTokens: OpaqueAccessTokens." + field
+	}
+	return "Dependencies.AccessTokens' AccessTokenAssurance()." + field
+}
+
+// checkStoreAssurance requires store, the field name names, to implement
+// storage.StoreAssurance and to assert Durable (always), AtomicConsume
+// (when requireAtomicConsume), and CrossInstanceConsistent (when
+// requireCrossInstanceConsistent — Config.Deployment is
+// DeploymentHorizontallyScaled).
 func checkStoreAssurance(name string, store any, requireAtomicConsume, requireCrossInstanceConsistent bool) error {
 	asserter, ok := store.(storage.StoreAssurance)
 	if !ok {
-		return fmt.Errorf("resource: dependencies: %s must implement storage.StoreAssurance under AssuranceProduction", name)
+		return fmt.Errorf("resource: %s must implement storage.StoreAssurance under AssuranceProduction", name)
 	}
 	caps := asserter.Capabilities()
 	if !caps.Durable {
-		return fmt.Errorf("resource: dependencies: %s must declare Durable capability under AssuranceProduction", name)
+		return fmt.Errorf("resource: %s must declare Durable capability under AssuranceProduction", name)
 	}
 	if requireAtomicConsume && !caps.AtomicConsume {
-		return fmt.Errorf("resource: dependencies: %s must declare AtomicConsume capability under AssuranceProduction", name)
+		return fmt.Errorf("resource: %s must declare AtomicConsume capability under AssuranceProduction", name)
 	}
 	if requireCrossInstanceConsistent && !caps.CrossInstanceConsistent {
-		return fmt.Errorf("resource: dependencies: %s must declare CrossInstanceConsistent capability under AssuranceProduction with DeploymentHorizontallyScaled", name)
+		return fmt.Errorf("resource: %s must declare CrossInstanceConsistent capability under AssuranceProduction with DeploymentHorizontallyScaled", name)
 	}
 	return nil
 }
 
-// checkKeyCustody requires a pairwise lookup to implement
+// checkKeyCustody requires a pairwise lookup, the field name names, to implement
 // keys.KeyCustodyAssurance and to declare Durable (always) and
 // CrossInstanceConsistent (when requireCrossInstanceConsistent):
 // every instance must map a pairwise sub back to the same end user, as
@@ -330,27 +345,27 @@ func checkStoreAssurance(name string, store any, requireAtomicConsume, requireCr
 func checkKeyCustody(name string, lookup any, requireCrossInstanceConsistent bool) error {
 	asserter, ok := lookup.(keys.KeyCustodyAssurance)
 	if !ok {
-		return fmt.Errorf("resource: dependencies: %s must implement keys.KeyCustodyAssurance under AssuranceProduction", name)
+		return fmt.Errorf("resource: %s must implement keys.KeyCustodyAssurance under AssuranceProduction", name)
 	}
 	custody := asserter.KeyCustody()
 	if !custody.Durable {
-		return fmt.Errorf("resource: dependencies: %s must declare Durable custody under AssuranceProduction", name)
+		return fmt.Errorf("resource: %s must declare Durable custody under AssuranceProduction", name)
 	}
 	if requireCrossInstanceConsistent && !custody.CrossInstanceConsistent {
-		return fmt.Errorf("resource: dependencies: %s must declare CrossInstanceConsistent custody under AssuranceProduction with DeploymentHorizontallyScaled", name)
+		return fmt.Errorf("resource: %s must declare CrossInstanceConsistent custody under AssuranceProduction with DeploymentHorizontallyScaled", name)
 	}
 	return nil
 }
 
-// checkKeySourceAssurance requires source to implement
-// keys.KeySourceAssurance and to declare LiveFetchHardened.
+// checkKeySourceAssurance requires source, the field name names, to
+// implement keys.KeySourceAssurance and to declare LiveFetchHardened.
 func checkKeySourceAssurance(name string, source any) error {
 	asserter, ok := source.(keys.KeySourceAssurance)
 	if !ok {
-		return fmt.Errorf("resource: dependencies: %s must implement keys.KeySourceAssurance under AssuranceProduction", name)
+		return fmt.Errorf("resource: %s must implement keys.KeySourceAssurance under AssuranceProduction", name)
 	}
 	if !asserter.Capabilities().LiveFetchHardened {
-		return fmt.Errorf("resource: dependencies: %s must declare LiveFetchHardened capability under AssuranceProduction", name)
+		return fmt.Errorf("resource: %s must declare LiveFetchHardened capability under AssuranceProduction", name)
 	}
 	return nil
 }
@@ -358,7 +373,7 @@ func checkKeySourceAssurance(name string, source any) error {
 // checkRandom requires random to be crypto/rand.Reader itself.
 func checkRandom(random io.Reader) error {
 	if random != rand.Reader {
-		return fmt.Errorf("resource: dependencies: random must be crypto/rand.Reader under AssuranceProduction")
+		return fmt.Errorf("resource: Dependencies.Random must be crypto/rand.Reader under AssuranceProduction")
 	}
 	return nil
 }

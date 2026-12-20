@@ -188,7 +188,7 @@ func assertNoncesRefusal(t *testing.T, err error, wantRefused bool) {
 	if err == nil {
 		t.Fatal("New(production, nil Nonces) = nil, want refused")
 	}
-	for _, want := range []string{"nonces is required under AssuranceProduction", "storage.NonceStore", "NoDPoPNonces{}"} {
+	for _, want := range []string{"Dependencies.Nonces is required under AssuranceProduction", "storage.NonceStore", "NoDPoPNonces{}"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("New(production, nil Nonces) = %q, want it to name %q", err, want)
 		}
@@ -199,7 +199,7 @@ func assertNoncesRefusal(t *testing.T, err error, wantRefused bool) {
 // *NoDPoPNonces, refused like any other typed nil.
 func TestProductionRefusesNilPointerNoDPoPNonces(t *testing.T) {
 	err := productionNew(t, func(d *server.Dependencies) { d.Nonces = (*server.NoDPoPNonces)(nil) })
-	if err == nil || !strings.Contains(err.Error(), "nonces is a nil *NoDPoPNonces") {
+	if err == nil || !strings.Contains(err.Error(), "Dependencies.Nonces is a nil *NoDPoPNonces") {
 		t.Fatalf("New(production, nil *NoDPoPNonces) = %v, want the typed nil refused", err)
 	}
 }
@@ -537,7 +537,7 @@ func TestNewRequiresDeploymentUnderProduction(t *testing.T) {
 		deps := validDependencies()
 		deps.Audit = &fakeAuditSink{}
 		_, err := server.New(cfg, deps)
-		if err == nil || !strings.Contains(err.Error(), "deployment is required under AssuranceProduction (DeploymentSingleInstance or DeploymentHorizontallyScaled)") {
+		if err == nil || !strings.Contains(err.Error(), "Config.Deployment is required under AssuranceProduction (DeploymentSingleInstance or DeploymentHorizontallyScaled)") {
 			t.Fatalf("New(production, zero deployment) = %v, want the deployment-required refusal", err)
 		}
 	})
@@ -557,7 +557,7 @@ func TestNewRequiresDeploymentUnderProduction(t *testing.T) {
 			deps := validDependencies()
 			deps.Audit = &fakeAuditSink{}
 			_, err := server.New(cfg, deps)
-			if err == nil || !strings.Contains(err.Error(), "deployment is invalid") {
+			if err == nil || !strings.Contains(err.Error(), "Config.Deployment is invalid") {
 				t.Fatalf("New(out-of-range deployment) = %v, want the invalid refusal", err)
 			}
 		})
@@ -582,9 +582,9 @@ func TestNewReportsEveryProductionRefusal(t *testing.T) {
 		t.Fatal("New(production, three refusals) = nil error, want error")
 	}
 	for _, want := range []string{
-		"audit is required under AssuranceProduction",
-		"transactions must implement storage.StoreAssurance",
-		"keys must implement keys.KeyCustodyAssurance",
+		"Dependencies.Audit is required under AssuranceProduction",
+		"Dependencies.Transactions must implement storage.StoreAssurance",
+		"Dependencies.Keys must implement keys.KeyCustodyAssurance",
 	} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("New error = %q, want it to contain %q", err, want)

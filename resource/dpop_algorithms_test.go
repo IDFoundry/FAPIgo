@@ -98,8 +98,8 @@ func TestNewVerifierRefusesInvalidDPoPProofAlgorithm(t *testing.T) {
 		AccessTokens: f.accessTokens, Replay: &fakeReplayStore{},
 		Revocation: &fakeRevocationChecker{}, Clock: fixedClock{now: f.now},
 	})
-	if err == nil || !strings.Contains(err.Error(), "dpop_proof_algorithms") {
-		t.Fatalf("NewVerifier = %v, want a dpop_proof_algorithms error", err)
+	if err == nil || !strings.Contains(err.Error(), "Config.DPoPProofAlgorithms") {
+		t.Fatalf("NewVerifier = %v, want a Config.DPoPProofAlgorithms error", err)
 	}
 }
 

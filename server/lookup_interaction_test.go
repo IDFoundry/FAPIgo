@@ -191,8 +191,8 @@ func TestProductionChecksInteractionLookup(t *testing.T) {
 		lookup storage.InteractionLookup
 		want   string
 	}{
-		"memstore":    {memstore.NewInteractionLookup(memstore.NewTransactionStore()), "interaction_lookup must implement storage.StoreAssurance"},
-		"not durable": {declaredLookup{caps: storage.Capabilities{}}, "interaction_lookup must declare Durable"},
+		"memstore":    {memstore.NewInteractionLookup(memstore.NewTransactionStore()), "Dependencies.InteractionLookup must implement storage.StoreAssurance"},
+		"not durable": {declaredLookup{caps: storage.Capabilities{}}, "Dependencies.InteractionLookup must declare Durable"},
 		"durable":     {declaredLookup{caps: storage.Capabilities{Durable: true}}, ""},
 	} {
 		t.Run(name, func(t *testing.T) {

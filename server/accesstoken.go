@@ -193,23 +193,23 @@ func checkBuiltInAccessTokens(issuer AccessTokenIssuer) error {
 
 func (j JWTAccessTokens) check() error {
 	if j.Keys == nil {
-		return errors.New("server: dependencies: access_tokens: JWTAccessTokens.Keys is required, the key manager access tokens are signed with")
+		return errors.New("server: Dependencies.AccessTokens: JWTAccessTokens.Keys is required, the key manager access tokens are signed with")
 	}
-	if found, ok := depcheck.FindTypedNil(j, map[string]string{"Keys": "Keys"}); ok {
-		return fmt.Errorf("server: dependencies: access_tokens: JWTAccessTokens.%s is a nil %s", found.Name, found.Type)
+	if found, ok := depcheck.FindTypedNil(j); ok {
+		return fmt.Errorf("server: Dependencies.AccessTokens: %s is a nil %s", found.Name, found.Type)
 	}
 	if !j.Algorithm.IsValid() {
-		return errors.New("server: dependencies: access_tokens: JWTAccessTokens.Algorithm is invalid")
+		return errors.New("server: Dependencies.AccessTokens: JWTAccessTokens.Algorithm is invalid")
 	}
 	return nil
 }
 
 func (o OpaqueAccessTokens) check() error {
 	if o.Store == nil {
-		return errors.New("server: dependencies: access_tokens: OpaqueAccessTokens.Store is required, the store opaque access tokens are kept in")
+		return errors.New("server: Dependencies.AccessTokens: OpaqueAccessTokens.Store is required, the store opaque access tokens are kept in")
 	}
-	if found, ok := depcheck.FindTypedNil(o, map[string]string{"Store": "Store"}); ok {
-		return fmt.Errorf("server: dependencies: access_tokens: OpaqueAccessTokens.%s is a nil %s", found.Name, found.Type)
+	if found, ok := depcheck.FindTypedNil(o); ok {
+		return fmt.Errorf("server: Dependencies.AccessTokens: %s is a nil %s", found.Name, found.Type)
 	}
 	return nil
 }

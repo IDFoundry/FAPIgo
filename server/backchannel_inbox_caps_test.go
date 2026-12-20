@@ -536,13 +536,13 @@ func TestNewRefusesNegativePendingRequestCaps(t *testing.T) {
 		"CIBA disabled": {validConfig(t), validDependencies()},
 	} {
 		for field, mutate := range map[string]func(*server.Limits){
-			"max_pending_backchannel_authentication_requests":            func(l *server.Limits) { l.MaxPendingBackchannelAuthenticationRequests = -1 },
-			"max_pending_backchannel_authentication_requests_per_client": func(l *server.Limits) { l.MaxPendingBackchannelAuthenticationRequestsPerClient = -1 },
+			"MaxPendingBackchannelAuthenticationRequests":          func(l *server.Limits) { l.MaxPendingBackchannelAuthenticationRequests = -1 },
+			"MaxPendingBackchannelAuthenticationRequestsPerClient": func(l *server.Limits) { l.MaxPendingBackchannelAuthenticationRequestsPerClient = -1 },
 		} {
 			t.Run(name+"/"+field, func(t *testing.T) {
 				cfg := configs.cfg
 				mutate(&cfg.Limits)
-				if _, err := server.New(cfg, configs.deps); err == nil || !strings.Contains(err.Error(), "limits."+field+" must not be negative") {
+				if _, err := server.New(cfg, configs.deps); err == nil || !strings.Contains(err.Error(), "Config.Limits."+field+" must not be negative") {
 					t.Fatalf("New(negative %s) = %v, want it refused", field, err)
 				}
 			})

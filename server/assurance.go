@@ -167,80 +167,84 @@ const (
 	DeploymentHorizontallyScaled
 )
 
-// checkStoreAssurance requires store to implement storage.StoreAssurance
-// and to assert Durable (always), AtomicConsume (when requireAtomicConsume
-// is true), and CrossInstanceConsistent (when requireCrossInstanceConsistent
-// is true — Config.Deployment is DeploymentHorizontallyScaled).
+// checkStoreAssurance requires store, the field name names, to implement
+// storage.StoreAssurance and to assert Durable (always), AtomicConsume
+// (when requireAtomicConsume is true), and CrossInstanceConsistent (when
+// requireCrossInstanceConsistent is true — Config.Deployment is
+// DeploymentHorizontallyScaled).
 func checkStoreAssurance(name string, store any, requireAtomicConsume, requireCrossInstanceConsistent bool) error {
 	asserter, ok := store.(storage.StoreAssurance)
 	if !ok {
-		return fmt.Errorf("server: dependencies: %s must implement storage.StoreAssurance under AssuranceProduction", name)
+		return fmt.Errorf("server: %s must implement storage.StoreAssurance under AssuranceProduction", name)
 	}
 	caps := asserter.Capabilities()
 	if !caps.Durable {
-		return fmt.Errorf("server: dependencies: %s must declare Durable capability under AssuranceProduction", name)
+		return fmt.Errorf("server: %s must declare Durable capability under AssuranceProduction", name)
 	}
 	if requireAtomicConsume && !caps.AtomicConsume {
-		return fmt.Errorf("server: dependencies: %s must declare AtomicConsume capability under AssuranceProduction", name)
+		return fmt.Errorf("server: %s must declare AtomicConsume capability under AssuranceProduction", name)
 	}
 	if requireCrossInstanceConsistent && !caps.CrossInstanceConsistent {
-		return fmt.Errorf("server: dependencies: %s must declare CrossInstanceConsistent capability under AssuranceProduction with DeploymentHorizontallyScaled", name)
+		return fmt.Errorf("server: %s must declare CrossInstanceConsistent capability under AssuranceProduction with DeploymentHorizontallyScaled", name)
 	}
 	return nil
 }
 
-// checkRandom requires random to be crypto/rand.Reader itself.
-func checkRandom(random io.Reader) error {
+// checkRandom requires random, deps' Random (Dependencies or
+// TokenRequestDPoPDependencies), to be crypto/rand.Reader itself.
+func checkRandom(deps string, random io.Reader) error {
 	if random != rand.Reader {
-		return fmt.Errorf("server: dependencies: random must be crypto/rand.Reader under AssuranceProduction")
+		return fmt.Errorf("server: %s.Random must be crypto/rand.Reader under AssuranceProduction", deps)
 	}
 	return nil
 }
 
-// checkClock requires clock to declare ClockAssurance, and its reading
-// to be within skew of the system's time now.
-func checkClock(clock Clock, skew time.Duration) error {
+// checkClock requires clock, deps' Clock, to declare ClockAssurance, and
+// its reading to be within skew, limits' MaxClockSkew, of the system's
+// time now.
+func checkClock(deps, limits string, clock Clock, skew time.Duration) error {
 	if !depcheck.ReadsSystemTime(clock) {
-		return fmt.Errorf("server: dependencies: clock must be SystemClock, or declare server.ClockAssurance, under AssuranceProduction")
+		return fmt.Errorf("server: %s.Clock must be SystemClock, or declare server.ClockAssurance, under AssuranceProduction", deps)
 	}
 	if offset := depcheck.ClockOffset(clock.Now()); offset > skew {
-		return fmt.Errorf("server: dependencies: clock reads %v away from the system's time, more than limits.max_clock_skew (%v), under AssuranceProduction", offset.Round(time.Second), skew)
+		return fmt.Errorf("server: %s.Clock reads %v away from the system's time, more than %s.MaxClockSkew (%v), under AssuranceProduction", deps, offset.Round(time.Second), limits, skew)
 	}
 	return nil
 }
 
-// checkKeyCustody requires manager — a keys.KeyManager or
-// keys.Decrypter — to implement keys.KeyCustodyAssurance and to declare
-// Durable, and CrossInstanceConsistent when requireCrossInstanceConsistent.
+// checkKeyCustody requires manager — a keys.KeyManager, keys.Decrypter
+// or pairwise deriver, the field name names — to implement
+// keys.KeyCustodyAssurance and to declare Durable, and
+// CrossInstanceConsistent when requireCrossInstanceConsistent.
 func checkKeyCustody(name string, manager any, requireCrossInstanceConsistent bool) error {
 	asserter, ok := manager.(keys.KeyCustodyAssurance)
 	if !ok {
-		return fmt.Errorf("server: dependencies: %s must implement keys.KeyCustodyAssurance under AssuranceProduction (keys/ephemeral never does; pass keys.DeclareCustody to keys.NewKeyManagerFromSigners)", name)
+		return fmt.Errorf("server: %s must implement keys.KeyCustodyAssurance under AssuranceProduction (keys/ephemeral never does; pass keys.DeclareCustody to keys.NewKeyManagerFromSigners)", name)
 	}
 	custody := asserter.KeyCustody()
 	if !custody.Durable {
-		return fmt.Errorf("server: dependencies: %s must declare Durable key custody under AssuranceProduction", name)
+		return fmt.Errorf("server: %s must declare Durable key custody under AssuranceProduction", name)
 	}
 	if requireCrossInstanceConsistent && !custody.CrossInstanceConsistent {
-		return fmt.Errorf("server: dependencies: %s must declare CrossInstanceConsistent key custody under AssuranceProduction with DeploymentHorizontallyScaled", name)
+		return fmt.Errorf("server: %s must declare CrossInstanceConsistent key custody under AssuranceProduction with DeploymentHorizontallyScaled", name)
 	}
 	return nil
 }
 
-// checkKeySourceAssurance requires source to implement
-// keys.KeySourceAssurance and to declare LiveFetchHardened.
+// checkKeySourceAssurance requires source, the field name names, to
+// implement keys.KeySourceAssurance and to declare LiveFetchHardened.
 func checkKeySourceAssurance(name string, source any) error {
 	asserter, ok := source.(keys.KeySourceAssurance)
 	if !ok {
-		return fmt.Errorf("server: dependencies: %s must implement keys.KeySourceAssurance under AssuranceProduction", name)
+		return fmt.Errorf("server: %s must implement keys.KeySourceAssurance under AssuranceProduction", name)
 	}
 	if !asserter.Capabilities().LiveFetchHardened {
-		return fmt.Errorf("server: dependencies: %s must declare LiveFetchHardened capability under AssuranceProduction", name)
+		return fmt.Errorf("server: %s must declare LiveFetchHardened capability under AssuranceProduction", name)
 	}
 	return nil
 }
 
-// clientKeySourceContractHint is the part of a refused client_keys
+// clientKeySourceContractHint is the part of a refused ClientKeys
 // error that points at the check for a ClientKeySource of the
 // application's own.
 const clientKeySourceContractHint = "; check a source of your own with keys.TestClientKeySourceContract, which tests that it keeps each client's keys to that client"
@@ -259,10 +263,10 @@ func withClientKeySourceHint(err error, extra string) error {
 func checkNotifierAssurance(notifier BackchannelNotifier) error {
 	asserter, ok := notifier.(BackchannelNotifierAssurance)
 	if !ok {
-		return fmt.Errorf("server: dependencies: backchannel notifier must implement server.BackchannelNotifierAssurance under AssuranceProduction (backchannelhttp.Notifier does)")
+		return fmt.Errorf("server: Dependencies.BackchannelNotifier must implement server.BackchannelNotifierAssurance under AssuranceProduction (backchannelhttp.Notifier does)")
 	}
 	if !asserter.BackchannelNotifierCapabilities().OutboundHardened {
-		return fmt.Errorf("server: dependencies: backchannel notifier must declare OutboundHardened capability under AssuranceProduction")
+		return fmt.Errorf("server: Dependencies.BackchannelNotifier must declare OutboundHardened capability under AssuranceProduction")
 	}
 	return nil
 }
@@ -314,22 +318,37 @@ func productionAccessTokenAssurance(issuer AccessTokenIssuer) (AccessTokenAssura
 		return AccessTokenAssurance{SigningKeys: t.Keys}, nil
 	case *JWTAccessTokens:
 		if t == nil {
-			return AccessTokenAssurance{}, fmt.Errorf("server: dependencies: access_tokens is a nil *JWTAccessTokens")
+			return AccessTokenAssurance{}, fmt.Errorf("server: Dependencies.AccessTokens is a nil *JWTAccessTokens")
 		}
 		return AccessTokenAssurance{SigningKeys: t.Keys}, nil
 	case OpaqueAccessTokens:
 		return AccessTokenAssurance{Store: t.Store}, nil
 	case *OpaqueAccessTokens:
 		if t == nil {
-			return AccessTokenAssurance{}, fmt.Errorf("server: dependencies: access_tokens is a nil *OpaqueAccessTokens")
+			return AccessTokenAssurance{}, fmt.Errorf("server: Dependencies.AccessTokens is a nil *OpaqueAccessTokens")
 		}
 		return AccessTokenAssurance{Store: t.Store}, nil
 	case AccessTokenIssuerAssurance:
 		declared := t.AccessTokenAssurance()
 		if declared.SigningKeys == nil && declared.Store == nil {
-			return AccessTokenAssurance{}, fmt.Errorf("server: dependencies: access_tokens' AccessTokenAssurance must name its SigningKeys or Store under AssuranceProduction")
+			return AccessTokenAssurance{}, fmt.Errorf("server: Dependencies.AccessTokens' AccessTokenAssurance() must name its SigningKeys or Store under AssuranceProduction")
 		}
 		return declared, nil
 	}
-	return AccessTokenAssurance{}, fmt.Errorf("server: dependencies: access_tokens must be JWTAccessTokens, OpaqueAccessTokens, or implement server.AccessTokenIssuerAssurance under AssuranceProduction")
+	return AccessTokenAssurance{}, fmt.Errorf("server: Dependencies.AccessTokens must be JWTAccessTokens, OpaqueAccessTokens, or implement server.AccessTokenIssuerAssurance under AssuranceProduction")
+}
+
+// accessTokenAssuranceField names the field of issuer, Dependencies.AccessTokens,
+// that AssuranceProduction checks: builtIn of JWTAccessTokens or
+// OpaqueAccessTokens (Keys, Store), or declared, the method of a custom
+// issuer that says what it relies on (AccessTokenAssurance().SigningKeys,
+// AccessTokenSigningKeys()).
+func accessTokenAssuranceField(issuer AccessTokenIssuer, builtIn, declared string) string {
+	switch issuer.(type) {
+	case JWTAccessTokens, *JWTAccessTokens:
+		return "Dependencies.AccessTokens: JWTAccessTokens." + builtIn
+	case OpaqueAccessTokens, *OpaqueAccessTokens:
+		return "Dependencies.AccessTokens: OpaqueAccessTokens." + builtIn
+	}
+	return "Dependencies.AccessTokens' " + declared
 }

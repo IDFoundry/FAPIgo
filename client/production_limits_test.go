@@ -32,13 +32,13 @@ func TestNewBoundsProductionLimits(t *testing.T) {
 		in, out   time.Duration
 		errorName string
 	}{
-		"clock skew at 60s":           {func(l *client.Limits, d time.Duration) { l.MaxClockSkew = d }, 60 * time.Second, 61 * time.Second, "limits.max_clock_skew"},
-		"clock skew at 10s":           {func(l *client.Limits, d time.Duration) { l.MaxClockSkew = d }, 10 * time.Second, 9 * time.Second, "limits.max_clock_skew"},
-		"session lifetime":            {func(l *client.Limits, d time.Duration) { l.SessionLifetime = d }, time.Hour, time.Hour + time.Second, "limits.session_lifetime"},
-		"client assertion lifetime":   {func(l *client.Limits, d time.Duration) { l.ClientAssertionLifetime = d }, 5 * time.Minute, 5*time.Minute + time.Second, "limits.client_assertion_lifetime"},
-		"ID token lifetime":           {func(l *client.Limits, d time.Duration) { l.MaxIDTokenLifetime = d }, 24 * time.Hour, 24*time.Hour + time.Second, "limits.max_id_token_lifetime"},
-		"JARM response lifetime":      {func(l *client.Limits, d time.Duration) { l.MaxJARMResponseLifetime = d }, 10 * time.Minute, 10*time.Minute + time.Second, "limits.max_jarm_response_lifetime"},
-		"ID token lifetime of a year": {func(l *client.Limits, d time.Duration) { l.MaxIDTokenLifetime = d }, time.Hour, 365 * 24 * time.Hour, "limits.max_id_token_lifetime"},
+		"clock skew at 60s":           {func(l *client.Limits, d time.Duration) { l.MaxClockSkew = d }, 60 * time.Second, 61 * time.Second, "Config.Limits.MaxClockSkew"},
+		"clock skew at 10s":           {func(l *client.Limits, d time.Duration) { l.MaxClockSkew = d }, 10 * time.Second, 9 * time.Second, "Config.Limits.MaxClockSkew"},
+		"session lifetime":            {func(l *client.Limits, d time.Duration) { l.SessionLifetime = d }, time.Hour, time.Hour + time.Second, "Config.Limits.SessionLifetime"},
+		"client assertion lifetime":   {func(l *client.Limits, d time.Duration) { l.ClientAssertionLifetime = d }, 5 * time.Minute, 5*time.Minute + time.Second, "Config.Limits.ClientAssertionLifetime"},
+		"ID token lifetime":           {func(l *client.Limits, d time.Duration) { l.MaxIDTokenLifetime = d }, 24 * time.Hour, 24*time.Hour + time.Second, "Config.Limits.MaxIDTokenLifetime"},
+		"JARM response lifetime":      {func(l *client.Limits, d time.Duration) { l.MaxJARMResponseLifetime = d }, 10 * time.Minute, 10*time.Minute + time.Second, "Config.Limits.MaxJARMResponseLifetime"},
+		"ID token lifetime of a year": {func(l *client.Limits, d time.Duration) { l.MaxIDTokenLifetime = d }, time.Hour, 365 * 24 * time.Hour, "Config.Limits.MaxIDTokenLifetime"},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -68,7 +68,7 @@ func TestNewProductionReportsEveryLimit(t *testing.T) {
 	cfg.Limits.SessionLifetime = 30 * 24 * time.Hour
 	cfg.Limits.ClientAssertionLifetime = 24 * time.Hour
 	_, err := client.New(cfg, deps)
-	for _, want := range []string{"limits.max_clock_skew", "limits.max_id_token_lifetime", "limits.session_lifetime", "limits.client_assertion_lifetime"} {
+	for _, want := range []string{"Config.Limits.MaxClockSkew", "Config.Limits.MaxIDTokenLifetime", "Config.Limits.SessionLifetime", "Config.Limits.ClientAssertionLifetime"} {
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("New = %v, want it to report %s", err, want)
 		}

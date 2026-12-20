@@ -251,8 +251,8 @@ func TestNewVerifierChecksResourceURLs(t *testing.T) {
 		production bool
 		want       string
 	}{
-		"none":                   {nil, false, "resource_urls is required"},
-		"unset entry":            {[]fapi.URL{{}}, false, "resource_urls[0] is unset"},
+		"none":                   {nil, false, "Config.ResourceURLs is required"},
+		"unset entry":            {[]fapi.URL{{}}, false, "Config.ResourceURLs[0] is unset"},
 		"query":                  {[]fapi.URL{parse("https://rs.example/api?x=1")}, false, "must not have a query"},
 		"dot segments":           {[]fapi.URL{parse("https://rs.example/a/../api")}, false, "dot segments"},
 		"loopback in production": {[]fapi.URL{parse("http://127.0.0.1:8080", fapi.AllowLoopbackHTTP())}, true, "AllowLoopbackHTTP"},

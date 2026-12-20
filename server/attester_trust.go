@@ -127,15 +127,15 @@ func (r RegisteredAttesterKeys) attesterKey(ctx context.Context, s *Server, clie
 }
 
 func (r RegisteredAttesterKeys) trustSources() []namedSource {
-	return []namedSource{{"attester_trust keys", r.Keys}}
+	return []namedSource{{"Dependencies.AttesterTrust: RegisteredAttesterKeys.Keys", r.Keys}}
 }
 
 func (r RegisteredAttesterKeys) validate() error {
 	if r.Keys == nil {
-		return errors.New("server: dependencies: attester trust: RegisteredAttesterKeys needs Keys, the attesters' own key source (e.g. keys.StaticAttesterKeys)")
+		return errors.New("server: Dependencies.AttesterTrust: RegisteredAttesterKeys.Keys is required, the attesters' own key source (e.g. keys.StaticAttesterKeys)")
 	}
-	if found, ok := depcheck.FindTypedNil(r, map[string]string{"Keys": "Keys"}); ok {
-		return fmt.Errorf("server: dependencies: attester trust: RegisteredAttesterKeys.%s is a nil %s", found.Name, found.Type)
+	if found, ok := depcheck.FindTypedNil(r); ok {
+		return fmt.Errorf("server: Dependencies.AttesterTrust: %s is a nil %s", found.Name, found.Type)
 	}
 	static, ok := r.Keys.(keys.StaticAttesterKeys)
 	if pointer, isPointer := r.Keys.(*keys.StaticAttesterKeys); isPointer {
@@ -145,7 +145,7 @@ func (r RegisteredAttesterKeys) validate() error {
 		return nil
 	}
 	if err := validateStaticAttesterKeys(static); err != nil {
-		return fmt.Errorf("server: dependencies: attester trust: RegisteredAttesterKeys.Keys: %w", err)
+		return fmt.Errorf("server: Dependencies.AttesterTrust: RegisteredAttesterKeys.Keys: %w", err)
 	}
 	return nil
 }
@@ -366,72 +366,63 @@ const (
 func (c X5CAttesterChain) trustSources() []namedSource {
 	var sources []namedSource
 	if c.TrustAnchors != nil {
-		sources = append(sources, namedSource{"attester_trust trust_anchors", c.TrustAnchors})
+		sources = append(sources, namedSource{"Dependencies.AttesterTrust: X5CAttesterChain.TrustAnchors", c.TrustAnchors})
 	}
 	if c.Anchors != nil {
-		sources = append(sources, namedSource{"attester_trust anchors", c.Anchors})
+		sources = append(sources, namedSource{"Dependencies.AttesterTrust: X5CAttesterChain.Anchors", c.Anchors})
 	}
 	return sources
 }
 
 func (c X5CAttesterChain) validate() error {
 	if c.Revocation == nil {
-		return fmt.Errorf("server: dependencies: attester_trust: X5CAttesterChain.Revocation is required (pass ClientCertificateCRLs{...} or NoClientCertificateRevocationCheck{} to explicitly decline)")
+		return fmt.Errorf("server: Dependencies.AttesterTrust: X5CAttesterChain.Revocation is required (pass ClientCertificateCRLs{...} or NoClientCertificateRevocationCheck{} to explicitly decline)")
 	}
 	// Before Revocation's own validate: a typed nil there (a nil
 	// *ClientCertificateCRLs) would panic in it.
-	if found, ok := depcheck.FindTypedNil(c, x5cAttesterChainFieldNames); ok {
-		return fmt.Errorf("server: dependencies: attester_trust: X5CAttesterChain.%s is a nil %s", found.Name, found.Type)
+	if found, ok := depcheck.FindTypedNil(c); ok {
+		return fmt.Errorf("server: Dependencies.AttesterTrust: %s is a nil %s", found.Name, found.Type)
 	}
 	if v, ok := c.Revocation.(interface{ validate() error }); ok {
 		if err := v.validate(); err != nil {
-			return fmt.Errorf("server: dependencies: attester_trust: X5CAttesterChain.Revocation: %w", err)
+			return fmt.Errorf("server: Dependencies.AttesterTrust: X5CAttesterChain.Revocation: %w", err)
 		}
 	}
 	switch c.IssuerBinding {
 	case AttesterIssuerInCertificate, AttesterIssuerByTrustAnchors, AttesterIssuerBoundToAnchor:
 	default:
-		return fmt.Errorf("server: dependencies: attester_trust: X5CAttesterChain.IssuerBinding is required (AttesterIssuerInCertificate, AttesterIssuerByTrustAnchors or AttesterIssuerBoundToAnchor)")
+		return fmt.Errorf("server: Dependencies.AttesterTrust: X5CAttesterChain.IssuerBinding is required (AttesterIssuerInCertificate, AttesterIssuerByTrustAnchors or AttesterIssuerBoundToAnchor)")
 	}
 	if c.IssuerBinding == AttesterIssuerBoundToAnchor {
 		return c.validateBoundAnchors()
 	}
 	if c.Anchors != nil {
-		return fmt.Errorf("server: dependencies: attester_trust: X5CAttesterChain.Anchors applies only to AttesterIssuerBoundToAnchor; use TrustAnchors")
+		return fmt.Errorf("server: Dependencies.AttesterTrust: X5CAttesterChain.Anchors applies only to AttesterIssuerBoundToAnchor; use X5CAttesterChain.TrustAnchors")
 	}
 	if c.TrustAnchors == nil {
-		return fmt.Errorf("server: dependencies: attester_trust: X5CAttesterChain.TrustAnchors is required")
+		return fmt.Errorf("server: Dependencies.AttesterTrust: X5CAttesterChain.TrustAnchors is required")
 	}
 	if static, ok := c.TrustAnchors.(StaticAttesterTrustAnchors); ok && static.Roots == nil {
-		return fmt.Errorf("server: dependencies: attester_trust: StaticAttesterTrustAnchors.Roots is required")
+		return fmt.Errorf("server: Dependencies.AttesterTrust: StaticAttesterTrustAnchors.Roots is required")
 	}
 	if _, ok := c.TrustAnchors.(AttesterAnchorSource); ok {
-		return fmt.Errorf("server: dependencies: attester_trust: X5CAttesterChain.TrustAnchors is an AttesterAnchorSource, whose attester bindings TrustAnchors would ignore; set it as Anchors with IssuerBinding AttesterIssuerBoundToAnchor")
+		return fmt.Errorf("server: Dependencies.AttesterTrust: X5CAttesterChain.TrustAnchors is an AttesterAnchorSource, whose attester bindings TrustAnchors would ignore; set it as X5CAttesterChain.Anchors, with X5CAttesterChain.IssuerBinding AttesterIssuerBoundToAnchor")
 	}
 	return nil
-}
-
-// x5cAttesterChainFieldNames names X5CAttesterChain's interface fields
-// as Go does, for a typed-nil error.
-var x5cAttesterChainFieldNames = map[string]string{
-	"TrustAnchors": "TrustAnchors",
-	"Anchors":      "Anchors",
-	"Revocation":   "Revocation",
-	"LeafPolicy":   "LeafPolicy",
 }
 
 // validateBoundAnchors checks an AttesterIssuerBoundToAnchor
 // configuration: Anchors set, TrustAnchors not, and static anchors usable.
 func (c X5CAttesterChain) validateBoundAnchors() error {
 	if c.TrustAnchors != nil {
-		return fmt.Errorf("server: dependencies: attester_trust: AttesterIssuerBoundToAnchor reads X5CAttesterChain.Anchors; leave TrustAnchors nil")
+		return fmt.Errorf("server: Dependencies.AttesterTrust: AttesterIssuerBoundToAnchor reads X5CAttesterChain.Anchors; leave X5CAttesterChain.TrustAnchors nil")
 	}
 	if c.Anchors == nil {
-		return fmt.Errorf("server: dependencies: attester_trust: AttesterIssuerBoundToAnchor needs X5CAttesterChain.Anchors")
+		return fmt.Errorf("server: Dependencies.AttesterTrust: AttesterIssuerBoundToAnchor needs X5CAttesterChain.Anchors")
 	}
 	if static, ok := c.Anchors.(StaticAttesterAnchors); ok {
 		if err := checkAttesterAnchors(static); err != nil {
-			return fmt.Errorf("server: dependencies: attester_trust: StaticAttesterAnchors: %w", err)
+			return fmt.Errorf("server: Dependencies.AttesterTrust: X5CAttesterChain.Anchors: %w", err)
 		}
 	}
 	return nil

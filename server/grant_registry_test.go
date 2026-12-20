@@ -198,8 +198,8 @@ func TestProductionChecksGrantRegistry(t *testing.T) {
 		registry storage.GrantRegistry
 		want     string
 	}{
-		"memstore":    {memstore.NewGrantRegistry(), "grant_registry must implement storage.StoreAssurance"},
-		"not durable": {declaredRegistry{memstore.NewGrantRegistry(), storage.Capabilities{}}, "grant_registry must declare Durable"},
+		"memstore":    {memstore.NewGrantRegistry(), "Dependencies.GrantRegistry must implement storage.StoreAssurance"},
+		"not durable": {declaredRegistry{memstore.NewGrantRegistry(), storage.Capabilities{}}, "Dependencies.GrantRegistry must declare Durable"},
 		"durable":     {declaredRegistry{memstore.NewGrantRegistry(), storage.Capabilities{Durable: true}}, ""},
 	} {
 		t.Run(name, func(t *testing.T) {

@@ -766,8 +766,8 @@ func TestNewRefusesClientAttestationRequirementsWithoutAttestation(t *testing.T)
 		t.Run(name, func(t *testing.T) {
 			cfg := validConfig(t)
 			require(&cfg)
-			if _, err := server.New(cfg, validDependencies()); err == nil || !strings.Contains(err.Error(), "requires attestation-based client authentication") {
-				t.Fatalf("New = %v, want a refusal naming attestation-based client authentication", err)
+			if _, err := server.New(cfg, validDependencies()); err == nil || !strings.Contains(err.Error(), "requires Config.AttestationBasedClientAuthentication") {
+				t.Fatalf("New = %v, want a refusal naming Config.AttestationBasedClientAuthentication", err)
 			}
 		})
 	}

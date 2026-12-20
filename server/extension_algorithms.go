@@ -17,11 +17,11 @@ func checkExtensionAlgorithms(cfg Config, deps Dependencies) error {
 	if cfg.ExtensionAlgorithms {
 		return nil
 	}
-	if err := refuseConfigExtensionAlgorithms(cfg); err != nil {
+	if err := refuseConfigExtensionAlgorithms("Config", cfg); err != nil {
 		return err
 	}
 	if path, alg, found := extalg.Find(deps.AccessTokens); found {
-		return extalg.Refused("server: dependencies", "access_tokens."+path, alg)
+		return extalg.Refused("server: Dependencies.AccessTokens", extalg.TypeName(deps.AccessTokens)+"."+path, "Config.ExtensionAlgorithms", alg)
 	}
 	return nil
 }
@@ -41,16 +41,23 @@ var restrictedAlgorithmFields = []string{"Algorithms.ClientAssertion", "Algorith
 // build on the FIPS 140-3 Go Cryptographic Module v1.0.0, which has no
 // ML-DSA, fails here rather than at the first request.
 func checkRestrictedAlgorithms(cfg Config, deps Dependencies) error {
-	if err := refuseConfigRestrictedAlgorithms(cfg, restrictedAlgorithmFields...); err != nil {
+	if err := refuseConfigRestrictedAlgorithms("Config", cfg, restrictedAlgorithmFields...); err != nil {
 		return err
 	}
 	if path, alg, found := extalg.FindRestricted(deps.AccessTokens); found {
-		return extalg.RestrictedRefused("server: dependencies", "access_tokens."+path, alg)
+		return extalg.RestrictedRefused("server: Dependencies.AccessTokens", extalg.TypeName(deps.AccessTokens)+"."+path, alg)
 	}
-	for _, set := range []AlgorithmSet{cfg.Algorithms.ClientAssertion, cfg.Algorithms.RequestObject, cfg.Algorithms.IDToken} {
-		for _, alg := range set {
+	for _, set := range []struct {
+		field string
+		algs  AlgorithmSet
+	}{
+		{"Config.Algorithms.ClientAssertion", cfg.Algorithms.ClientAssertion},
+		{"Config.Algorithms.RequestObject", cfg.Algorithms.RequestObject},
+		{"Config.Algorithms.IDToken", cfg.Algorithms.IDToken},
+	} {
+		for _, alg := range set.algs {
 			if err := jose.CheckAlgorithmAvailable(alg); err != nil {
-				return fmt.Errorf("server: config: %w", err)
+				return fmt.Errorf("server: %s: %w", set.field, err)
 			}
 		}
 	}
@@ -58,22 +65,22 @@ func checkRestrictedAlgorithms(cfg Config, deps Dependencies) error {
 }
 
 // refuseConfigExtensionAlgorithms refuses any signature algorithm
-// outside FAPI 2.0 that cfg, a Config or a TokenRequestDPoPConfig, names
-// in any field: New's and NewTokenRequestDPoPVerifier's check when
-// ExtensionAlgorithms is off.
-func refuseConfigExtensionAlgorithms(cfg any) error {
+// outside FAPI 2.0 that cfg, a Config or a TokenRequestDPoPConfig (root
+// names which), names in any field: New's and
+// NewTokenRequestDPoPVerifier's check when ExtensionAlgorithms is off.
+func refuseConfigExtensionAlgorithms(root string, cfg any) error {
 	if path, alg, found := extalg.Find(cfg); found {
-		return extalg.Refused("server: config", path, alg)
+		return extalg.Refused("server", root+"."+path, root+".ExtensionAlgorithms", alg)
 	}
 	return nil
 }
 
 // refuseConfigRestrictedAlgorithms refuses ML-DSA-65 and ML-DSA-87 in
-// any field of cfg, a Config or a TokenRequestDPoPConfig, but the
-// allowed ones.
-func refuseConfigRestrictedAlgorithms(cfg any, allowed ...string) error {
+// any field of cfg, a Config or a TokenRequestDPoPConfig (root names
+// which), but the allowed ones.
+func refuseConfigRestrictedAlgorithms(root string, cfg any, allowed ...string) error {
 	if path, alg, found := extalg.FindRestricted(cfg, allowed...); found {
-		return extalg.RestrictedRefused("server: config", path, alg)
+		return extalg.RestrictedRefused("server", root+"."+path, alg)
 	}
 	return nil
 }

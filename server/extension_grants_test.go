@@ -260,7 +260,7 @@ func TestNewRefusesInvalidAdditionalGrantTypes(t *testing.T) {
 	_, err := newAttestationServer(t, time.Now(), generateKey(t), server.RegisteredAttesterKeys{}, func(cfg *server.Config, _ *storage.RegisteredClientConfig) {
 		cfg.AdditionalGrantTypes = []string{"authorization_code"}
 	})
-	if err == nil || !strings.Contains(err.Error(), "additional_grant_types") {
+	if err == nil || !strings.Contains(err.Error(), "Config.AdditionalGrantTypes") {
 		t.Fatalf("New(AdditionalGrantTypes authorization_code) = %v, want refusal", err)
 	}
 }

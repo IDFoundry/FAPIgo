@@ -54,7 +54,7 @@ func TestProductionChecksPointerOpaqueAccessTokens(t *testing.T) {
 	err := productionNew(t, func(d *server.Dependencies) {
 		d.AccessTokens = &server.OpaqueAccessTokens{Store: memstore.NewAccessTokenStore()}
 	})
-	if err == nil || !strings.Contains(err.Error(), "access_tokens") {
+	if err == nil || !strings.Contains(err.Error(), "Dependencies.AccessTokens: OpaqueAccessTokens.Store") {
 		t.Fatalf("New(production, *OpaqueAccessTokens over memstore) = %v, want the store refused", err)
 	}
 	if err := productionNew(t, func(d *server.Dependencies) {
@@ -121,8 +121,8 @@ func TestProductionRefusesNoClientCertificateChainTrust(t *testing.T) {
 		"pointer": &server.NoClientCertificateChainTrust{},
 	} {
 		err := productionNew(t, func(d *server.Dependencies) { d.ClientCertificateTrust = trust })
-		if err == nil || !strings.Contains(err.Error(), "client_certificate_trust") {
-			t.Errorf("%s: New(production) = %v, want a client_certificate_trust refusal", name, err)
+		if err == nil || !strings.Contains(err.Error(), "Dependencies.ClientCertificateTrust") {
+			t.Errorf("%s: New(production) = %v, want a Dependencies.ClientCertificateTrust refusal", name, err)
 		}
 	}
 	for name, trust := range map[string]server.ClientCertificateTrust{
@@ -186,7 +186,7 @@ func TestProductionChecksAttesterKeySource(t *testing.T) {
 				}
 				return
 			}
-			if err == nil || !strings.Contains(err.Error(), "attester_trust keys") {
+			if err == nil || !strings.Contains(err.Error(), "Dependencies.AttesterTrust: RegisteredAttesterKeys.Keys") {
 				t.Fatalf("New error = %v, want the attester key source refused", err)
 			}
 		})
@@ -243,27 +243,27 @@ func TestProductionChecksAttesterTrustAnchors(t *testing.T) {
 		"undeclared trust anchors": {server.X5CAttesterChain{
 			Revocation:   server.NoClientCertificateRevocationCheck{},
 			TrustAnchors: bareTrustAnchors{}, IssuerBinding: server.AttesterIssuerInCertificate,
-		}, "attester_trust trust_anchors must implement keys.KeySourceAssurance"},
+		}, "Dependencies.AttesterTrust: X5CAttesterChain.TrustAnchors must implement keys.KeySourceAssurance"},
 		"undeclared trust anchors, by pointer": {&server.X5CAttesterChain{
 			Revocation:   server.NoClientCertificateRevocationCheck{},
 			TrustAnchors: bareTrustAnchors{}, IssuerBinding: server.AttesterIssuerByTrustAnchors,
-		}, "attester_trust trust_anchors must implement keys.KeySourceAssurance"},
+		}, "Dependencies.AttesterTrust: X5CAttesterChain.TrustAnchors must implement keys.KeySourceAssurance"},
 		"undeclared trust anchors, embedded": {embeddedX5CAttesterChain{server.X5CAttesterChain{
 			Revocation:   server.NoClientCertificateRevocationCheck{},
 			TrustAnchors: bareTrustAnchors{}, IssuerBinding: server.AttesterIssuerInCertificate,
-		}}, "attester_trust trust_anchors must implement keys.KeySourceAssurance"},
+		}}, "Dependencies.AttesterTrust: X5CAttesterChain.TrustAnchors must implement keys.KeySourceAssurance"},
 		"undeclared bound anchors, embedded by pointer": {embeddedX5CAttesterChainPtr{&server.X5CAttesterChain{
 			Revocation: server.NoClientCertificateRevocationCheck{},
 			Anchors:    bareAnchorSource{}, IssuerBinding: server.AttesterIssuerBoundToAnchor,
-		}}, "attester_trust anchors must implement keys.KeySourceAssurance"},
+		}}, "Dependencies.AttesterTrust: X5CAttesterChain.Anchors must implement keys.KeySourceAssurance"},
 		"undeclared bound anchors": {server.X5CAttesterChain{
 			Revocation: server.NoClientCertificateRevocationCheck{},
 			Anchors:    bareAnchorSource{}, IssuerBinding: server.AttesterIssuerBoundToAnchor,
-		}, "attester_trust anchors must implement keys.KeySourceAssurance"},
+		}, "Dependencies.AttesterTrust: X5CAttesterChain.Anchors must implement keys.KeySourceAssurance"},
 		"bound anchors not hardened": {server.X5CAttesterChain{
 			Revocation: server.NoClientCertificateRevocationCheck{},
 			Anchors:    unhardenedAnchorSource{}, IssuerBinding: server.AttesterIssuerBoundToAnchor,
-		}, "attester_trust anchors must declare LiveFetchHardened"},
+		}, "Dependencies.AttesterTrust: X5CAttesterChain.Anchors must declare LiveFetchHardened"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			cfg := validAttestationConfig(t)
@@ -305,12 +305,12 @@ func TestNewEnforcesFAPILimitsUnderProduction(t *testing.T) {
 		mutate func(*server.Limits)
 		want   string
 	}{
-		"code lifetime over 60s":       {func(l *server.Limits) { l.AuthorizationCodeLifetime = 61 * time.Second }, "limits.authorization_code_lifetime"},
-		"request_uri lifetime of 600s": {func(l *server.Limits) { l.PushedRequestLifetime = 600 * time.Second }, "limits.pushed_request_lifetime"},
-		"clock skew under 10s":         {func(l *server.Limits) { l.MaxClockSkew = 9 * time.Second }, "limits.max_clock_skew"},
-		"clock skew over 60s":          {func(l *server.Limits) { l.MaxClockSkew = 61 * time.Second }, "limits.max_clock_skew"},
-		"request object over 60m":      {func(l *server.Limits) { l.MaxRequestObjectLifetime = 61 * time.Minute }, "limits.max_request_object_lifetime"},
-		"client assertion over 5m":     {func(l *server.Limits) { l.MaxClientAssertionLifetime = 5*time.Minute + time.Second }, "limits.max_client_assertion_lifetime"},
+		"code lifetime over 60s":       {func(l *server.Limits) { l.AuthorizationCodeLifetime = 61 * time.Second }, "Config.Limits.AuthorizationCodeLifetime"},
+		"request_uri lifetime of 600s": {func(l *server.Limits) { l.PushedRequestLifetime = 600 * time.Second }, "Config.Limits.PushedRequestLifetime"},
+		"clock skew under 10s":         {func(l *server.Limits) { l.MaxClockSkew = 9 * time.Second }, "Config.Limits.MaxClockSkew"},
+		"clock skew over 60s":          {func(l *server.Limits) { l.MaxClockSkew = 61 * time.Second }, "Config.Limits.MaxClockSkew"},
+		"request object over 60m":      {func(l *server.Limits) { l.MaxRequestObjectLifetime = 61 * time.Minute }, "Config.Limits.MaxRequestObjectLifetime"},
+		"client assertion over 5m":     {func(l *server.Limits) { l.MaxClientAssertionLifetime = 5*time.Minute + time.Second }, "Config.Limits.MaxClientAssertionLifetime"},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -337,7 +337,7 @@ func TestNewEnforcesFAPILimitsUnderProduction(t *testing.T) {
 		cfg.Limits.AuthorizationCodeLifetime = time.Hour
 		cfg.Limits.MaxClockSkew = 0
 		_, err := server.New(cfg, deps)
-		for _, want := range []string{"limits.authorization_code_lifetime", "limits.max_clock_skew"} {
+		for _, want := range []string{"Config.Limits.AuthorizationCodeLifetime", "Config.Limits.MaxClockSkew"} {
 			if err == nil || !strings.Contains(err.Error(), want) {
 				t.Errorf("New = %v, want it to report %s", err, want)
 			}
@@ -359,7 +359,7 @@ func TestNewCapsCIBARequestLifetimeUnderProduction(t *testing.T) {
 		cfg, deps := cibaConfigAndDeps(t, server.AssuranceProduction, server.NoBackchannelNotifications{})
 		cfg.Limits.MaxBackchannelAuthenticationRequestLifetime = lifetime
 		_, err := server.New(cfg, deps)
-		if (err != nil && strings.Contains(err.Error(), "limits.max_backchannel_authentication_request_lifetime")) != wantRefused {
+		if (err != nil && strings.Contains(err.Error(), "Config.Limits.MaxBackchannelAuthenticationRequestLifetime")) != wantRefused {
 			t.Errorf("New(production, %v) = %v, want refused: %v", lifetime, err, wantRefused)
 		}
 		if !wantRefused && err != nil {
@@ -386,7 +386,7 @@ func TestNewCapsCIBAPendingLifetimeUnderProduction(t *testing.T) {
 		cfg, deps := cibaConfigAndDeps(t, server.AssuranceProduction, server.NoBackchannelNotifications{})
 		cfg.Limits.BackchannelAuthenticationRequestLifetime = lifetime
 		_, err := server.New(cfg, deps)
-		if (err != nil && strings.Contains(err.Error(), "limits.backchannel_authentication_request_lifetime must be at most")) != wantRefused {
+		if (err != nil && strings.Contains(err.Error(), "Config.Limits.BackchannelAuthenticationRequestLifetime must be at most")) != wantRefused {
 			t.Errorf("New(production, %v) = %v, want refused: %v", lifetime, err, wantRefused)
 		}
 		if !wantRefused && err != nil {

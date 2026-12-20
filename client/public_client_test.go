@@ -268,26 +268,26 @@ func TestNewPublicClientRefusesIncompleteConfigs(t *testing.T) {
 		tweak func(*client.PublicClientConfig, *client.PublicClientDependencies)
 		want  string
 	}{
-		"no issuer":         {func(c *client.PublicClientConfig, _ *client.PublicClientDependencies) { c.Issuer = fapi.URL{} }, "issuer"},
-		"no token endpoint": {func(c *client.PublicClientConfig, _ *client.PublicClientDependencies) { c.TokenEndpoint = fapi.URL{} }, "token_endpoint"},
-		"no DPoP algorithm": {func(c *client.PublicClientConfig, _ *client.PublicClientDependencies) { c.DPoPAlgorithm = 0 }, "dpop_algorithm"},
-		"no Bearer choice":  {func(c *client.PublicClientConfig, _ *client.PublicClientDependencies) { c.BearerTokens = 0 }, "bearer_tokens"},
-		"no HTTP timeout":   {func(c *client.PublicClientConfig, _ *client.PublicClientDependencies) { c.Limits.HTTPTimeout = 0 }, "http_timeout"},
-		"no assurance":      {func(c *client.PublicClientConfig, _ *client.PublicClientDependencies) { c.Assurance = 0 }, "assurance"},
+		"no issuer":         {func(c *client.PublicClientConfig, _ *client.PublicClientDependencies) { c.Issuer = fapi.URL{} }, "PublicClientConfig.Issuer"},
+		"no token endpoint": {func(c *client.PublicClientConfig, _ *client.PublicClientDependencies) { c.TokenEndpoint = fapi.URL{} }, "PublicClientConfig.TokenEndpoint"},
+		"no DPoP algorithm": {func(c *client.PublicClientConfig, _ *client.PublicClientDependencies) { c.DPoPAlgorithm = 0 }, "PublicClientConfig.DPoPAlgorithm"},
+		"no Bearer choice":  {func(c *client.PublicClientConfig, _ *client.PublicClientDependencies) { c.BearerTokens = 0 }, "PublicClientConfig.BearerTokens"},
+		"no HTTP timeout":   {func(c *client.PublicClientConfig, _ *client.PublicClientDependencies) { c.Limits.HTTPTimeout = 0 }, "PublicClientConfig.Limits.HTTPTimeout"},
+		"no assurance":      {func(c *client.PublicClientConfig, _ *client.PublicClientDependencies) { c.Assurance = 0 }, "PublicClientConfig.Assurance"},
 		"an extension alg":  {func(c *client.PublicClientConfig, _ *client.PublicClientDependencies) { c.DPoPAlgorithm = fapi.ES384 }, "ES384"},
 		"ML-DSA": {func(c *client.PublicClientConfig, _ *client.PublicClientDependencies) {
 			c.DPoPAlgorithm, c.ExtensionAlgorithms = fapi.MLDSA65, true
 		}, "ML-DSA-65"},
-		"no keys":     {func(_ *client.PublicClientConfig, d *client.PublicClientDependencies) { d.Keys = nil }, "keys"},
-		"no DPoP key": {func(_ *client.PublicClientConfig, d *client.PublicClientDependencies) { d.Keys = newFakeKeyManager(t) }, "keys"},
-		"no clock":    {func(_ *client.PublicClientConfig, d *client.PublicClientDependencies) { d.Clock = nil }, "clock"},
+		"no keys":     {func(_ *client.PublicClientConfig, d *client.PublicClientDependencies) { d.Keys = nil }, "PublicClientDependencies.Keys"},
+		"no DPoP key": {func(_ *client.PublicClientConfig, d *client.PublicClientDependencies) { d.Keys = newFakeKeyManager(t) }, "PublicClientDependencies.Keys"},
+		"no clock":    {func(_ *client.PublicClientConfig, d *client.PublicClientDependencies) { d.Clock = nil }, "PublicClientDependencies.Clock"},
 		"a typed-nil cache": {func(_ *client.PublicClientConfig, d *client.PublicClientDependencies) {
 			d.DPoPNonceCache = (*client.InMemoryDPoPNonceCache)(nil)
-		}, "dpop_nonce_cache"},
+		}, "PublicClientDependencies.DPoPNonceCache"},
 		"production, no hardening": {func(c *client.PublicClientConfig, _ *client.PublicClientDependencies) {
 			c.Assurance = client.AssuranceProduction
 			c.TokenEndpoint, c.RevocationEndpoint = mustParseEndpointURL(t, testIssuer+"/token"), fapi.URL{}
-		}, "dependencies: http"},
+		}, "PublicClientDependencies.HTTP"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			cfg, deps := publicClientSetup(t, ts)
@@ -339,15 +339,15 @@ func TestNewPublicClientRefusesLoopbackHTTPUnderProduction(t *testing.T) {
 	}
 	endpoint := mustLoopbackEndpoint(t, "http://127.0.0.1:9999/ep")
 	for name, mutate := range map[string]func(*client.PublicClientConfig){
-		"issuer":              func(c *client.PublicClientConfig) { c.Issuer = issuer },
-		"token_endpoint":      func(c *client.PublicClientConfig) { c.TokenEndpoint = endpoint },
-		"revocation_endpoint": func(c *client.PublicClientConfig) { c.RevocationEndpoint = endpoint },
+		"PublicClientConfig.Issuer":             func(c *client.PublicClientConfig) { c.Issuer = issuer },
+		"PublicClientConfig.TokenEndpoint":      func(c *client.PublicClientConfig) { c.TokenEndpoint = endpoint },
+		"PublicClientConfig.RevocationEndpoint": func(c *client.PublicClientConfig) { c.RevocationEndpoint = endpoint },
 	} {
 		t.Run(name, func(t *testing.T) {
 			cfg, deps := productionPublicClientSetup(t)
 			mutate(&cfg)
 			_, err := client.NewPublicClient(cfg, deps)
-			if err == nil || !strings.Contains(err.Error(), "public client config: "+name+" was parsed with fapi.AllowLoopbackHTTP") {
+			if err == nil || !strings.Contains(err.Error(), "client: "+name+" was parsed with fapi.AllowLoopbackHTTP") {
 				t.Fatalf("NewPublicClient(production, loopback %s) = %v, want it refused by name", name, err)
 			}
 		})
@@ -376,7 +376,7 @@ func TestNewPublicClientRefusesAnIssuerWithAQuery(t *testing.T) {
 			cfg.Assurance = level
 			cfg.Issuer = mustParseEndpointURL(t, testIssuer+"/?tenant=1")
 			_, err := client.NewPublicClient(cfg, deps)
-			if err == nil || !strings.Contains(err.Error(), "public client config: issuer must not contain a query (RFC 8414 §2)") {
+			if err == nil || !strings.Contains(err.Error(), "PublicClientConfig.Issuer must not contain a query (RFC 8414 §2)") {
 				t.Fatalf("NewPublicClient(%s, issuer with a query) = %v, want it refused", name, err)
 			}
 		})
@@ -389,8 +389,8 @@ func TestNewPublicClientRefusesAnIssuerWithAQuery(t *testing.T) {
 // the clock is compared with it.
 func TestNewPublicClientChecksMaxClockSkew(t *testing.T) {
 	const (
-		negative = "public client config: limits.max_clock_skew must not be negative"
-		window   = "public client config: limits.max_clock_skew must be between 10s and 1m0s under AssuranceProduction"
+		negative = "PublicClientConfig.Limits.MaxClockSkew must not be negative"
+		window   = "PublicClientConfig.Limits.MaxClockSkew must be between 10s and 1m0s under AssuranceProduction"
 	)
 	for _, tc := range []struct {
 		name      string

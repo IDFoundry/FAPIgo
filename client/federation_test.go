@@ -442,7 +442,7 @@ func TestDiscoverViaFederationRejectsUnusableEndpoint(t *testing.T) {
 func TestNewRejectsFederationEntityIDNotClientID(t *testing.T) {
 	cfg := federationConfiguredConfig(t)
 	cfg.ClientID = "https://rp.example.org/"
-	if _, err := client.New(cfg, federationConfiguredDependencies(t)); err == nil || !strings.Contains(err.Error(), "must equal client_id") {
+	if _, err := client.New(cfg, federationConfiguredDependencies(t)); err == nil || !strings.Contains(err.Error(), "must equal Config.ClientID") {
 		t.Fatalf("New(entity ID %q, client_id %q) = %v, want it refused", cfg.Federation.EntityID, cfg.ClientID, err)
 	}
 }

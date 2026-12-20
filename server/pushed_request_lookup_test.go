@@ -489,10 +489,10 @@ func TestProductionChecksPushedRequestLookup(t *testing.T) {
 		lookup     storage.PushedRequestLookup
 		want       string
 	}{
-		"memstore":                   {server.DeploymentSingleInstance, memstore.NewPushedRequestLookup(memstore.NewTransactionStore()), "pushed_request_lookup must implement storage.StoreAssurance"},
-		"not durable":                {server.DeploymentSingleInstance, declaredPushedRequestLookup{caps: storage.Capabilities{}}, "pushed_request_lookup must declare Durable"},
+		"memstore":                   {server.DeploymentSingleInstance, memstore.NewPushedRequestLookup(memstore.NewTransactionStore()), "Dependencies.PushedRequestLookup must implement storage.StoreAssurance"},
+		"not durable":                {server.DeploymentSingleInstance, declaredPushedRequestLookup{caps: storage.Capabilities{}}, "Dependencies.PushedRequestLookup must declare Durable"},
 		"durable":                    {server.DeploymentSingleInstance, declaredPushedRequestLookup{caps: durable}, ""},
-		"scaled, not cross-instance": {server.DeploymentHorizontallyScaled, declaredPushedRequestLookup{caps: durable}, "pushed_request_lookup must declare CrossInstanceConsistent"},
+		"scaled, not cross-instance": {server.DeploymentHorizontallyScaled, declaredPushedRequestLookup{caps: durable}, "Dependencies.PushedRequestLookup must declare CrossInstanceConsistent"},
 		"scaled, cross-instance":     {server.DeploymentHorizontallyScaled, declaredPushedRequestLookup{caps: storage.Capabilities{Durable: true, CrossInstanceConsistent: true}}, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -525,7 +525,7 @@ func (*pointerPushedRequestLookup) LookupPushedRequest(context.Context, storage.
 func TestNewRefusesTypedNilPushedRequestLookup(t *testing.T) {
 	deps := validDependencies()
 	deps.PushedRequestLookup = (*pointerPushedRequestLookup)(nil)
-	if _, err := server.New(validConfig(t), deps); err == nil || !strings.Contains(err.Error(), "pushed_request_lookup is a nil") {
+	if _, err := server.New(validConfig(t), deps); err == nil || !strings.Contains(err.Error(), "Dependencies.PushedRequestLookup is a nil") {
 		t.Fatalf("New(a nil *pointerPushedRequestLookup) = %v, want the typed nil refused", err)
 	}
 }

@@ -5,8 +5,10 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
+	"errors"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"testing"
 	"time"
 
@@ -198,6 +200,31 @@ func TestVerifyChallengesUnknownNonce(t *testing.T) {
 	}
 	if rerr.Code() != resource.ErrorUseDPoPNonce {
 		t.Errorf("Code() = %v, want %v", rerr.Code(), resource.ErrorUseDPoPNonce)
+	}
+}
+
+// TestVerifyChallengesANonceItNeverIssued: a proof from the token's
+// holder whose nonce is no nonce the verifier could have issued (11 KiB
+// long, or holding control, non-ASCII or quoting characters) is
+// challenged as one carrying an unknown nonce is: a 401 use_dpop_nonce
+// carrying the current nonce, neither refused as a malformed proof nor
+// a 500, with the proof's jti unrecorded.
+func TestVerifyChallengesANonceItNeverIssued(t *testing.T) {
+	for name, nonce := range map[string]string{
+		"11 KiB":            strings.Repeat("n", 11<<10),
+		"control bytes":     "\x00\x01\x1f\x7f",
+		"non-ASCII":         "nonce-\u00e9\u2028\U0001F600",
+		"quotes and spaces": `a "quoted" nonce\ with spaces`,
+	} {
+		f := newNonceFixture(t, nonce, nil)
+		_, err := f.verify(t)
+		var rerr *resource.Error
+		if !errors.As(err, &rerr) || rerr.Code() != resource.ErrorUseDPoPNonce || rerr.HTTPStatus() != 401 || rerr.Nonce() == "" || rerr.Nonce() == nonce {
+			t.Errorf("%s: Verify = %v, want a 401 use_dpop_nonce carrying the current nonce", name, err)
+		}
+		if len(f.replay.seen) != 0 {
+			t.Errorf("%s: jti recorded for a proof refused by the nonce challenge", name)
+		}
 	}
 }
 

@@ -144,3 +144,67 @@ func TestExplicitURLOverridesWithResourceOrigin(t *testing.T) {
 		t.Fatalf("explicit URL under another origin's mark: %v", err)
 	}
 }
+
+// TestHostDerivedURLAtTwoOrigins: a resource server serving two
+// origins that builds VerifyRequest.URL from the Host header the client
+// sent, rather than marking each listener with WithResourceOrigin, lets
+// the client choose which of the two configured origins its proof must
+// name, and no other: a Host naming either is held to a proof for that
+// origin, and one naming an unconfigured host or port is refused
+// before the proof is looked at, whatever the proof names. A proof
+// accepted under one Host is refused under the other (its htu names one
+// origin) and again under the same one (its jti is spent), and a
+// refused request records nothing.
+func TestHostDerivedURLAtTwoOrigins(t *testing.T) {
+	f := newFixture(t)
+	cfg := validConfig(t)
+	cfg.ResourceURLs = testResourceURLs(t)
+	replay := &fakeReplayStore{}
+	v, err := resource.NewVerifier(cfg, resource.Dependencies{
+		AccessTokens: f.accessTokens, Replay: replay, Revocation: &fakeRevocationChecker{}, Clock: fixedClock{now: f.now},
+	})
+	if err != nil {
+		t.Fatalf("NewVerifier: %v", err)
+	}
+	verifyWithHost := func(host, proof string) error {
+		t.Helper()
+		r := httptest.NewRequest(http.MethodGet, "/accounts/1", nil)
+		r.Host = host
+		r.Header.Set("Authorization", "DPoP "+f.accessToken)
+		r.Header.Set("DPoP", proof)
+		req := resource.VerifyRequestFromHTTP(r)
+		req.URL = &url.URL{Scheme: "https", Host: r.Host, Path: r.URL.Path}
+		_, err := v.Verify(r.Context(), req)
+		return err
+	}
+
+	for _, c := range []struct {
+		host, htu string
+		code      resource.ErrorCode
+		status    int
+	}{
+		{"rs-b.example", "https://rs-b.example/accounts/1", resource.ErrorInvalidRequest, 400},
+		{"rs.example.com:8443", "https://rs.example.com:8443/accounts/1", resource.ErrorInvalidRequest, 400},
+		{"rs.example.com.evil.example", "https://rs.example.com.evil.example/accounts/1", resource.ErrorInvalidRequest, 400},
+		{"rs.example", "https://rs.example.com/accounts/1", resource.ErrorInvalidDPoPProof, 401},
+		{"rs.example.com", "https://rs.example/accounts/1", resource.ErrorInvalidDPoPProof, 401},
+	} {
+		wantResourceError(t, "Host "+c.host+", proof for "+c.htu, verifyWithHost(c.host, f.proofFor(t, "GET", c.htu)), c.code, c.status)
+	}
+	if len(replay.seen) != 0 {
+		t.Fatalf("replay records after refused requests = %d, want 0", len(replay.seen))
+	}
+
+	for _, origin := range []string{"rs.example", "rs.example.com"} {
+		proof := f.proofFor(t, "GET", "https://"+origin+"/accounts/1")
+		if err := verifyWithHost(origin, proof); err != nil {
+			t.Fatalf("Host %s, proof for it: %v", origin, err)
+		}
+		other := map[string]string{"rs.example": "rs.example.com", "rs.example.com": "rs.example"}[origin]
+		wantResourceError(t, "the same proof under Host "+other, verifyWithHost(other, proof), resource.ErrorInvalidDPoPProof, 401)
+		wantResourceError(t, "the same proof under Host "+origin+" again", verifyWithHost(origin, proof), resource.ErrorInvalidDPoPProof, 401)
+	}
+	if len(replay.seen) != 2 {
+		t.Errorf("replay records = %d, want 2: one per accepted proof", len(replay.seen))
+	}
+}

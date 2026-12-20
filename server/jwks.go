@@ -93,7 +93,7 @@ func checkEmbeddedJWTAccessTokens(issuer AccessTokenIssuer) error {
 	case JWTAccessTokens, *JWTAccessTokens, AccessTokenKeyPublisher:
 		return nil
 	case interface{ isJWTAccessTokens() }:
-		return fmt.Errorf("server: dependencies: access_tokens %T embeds JWTAccessTokens, so it must implement server.AccessTokenKeyPublisher, naming the keys its access tokens are signed with (a nil key manager when it signs none); its embedded keys aren't published or checked on its behalf", issuer)
+		return fmt.Errorf("server: Dependencies.AccessTokens (%T) embeds JWTAccessTokens, so it must implement server.AccessTokenKeyPublisher, naming the keys its access tokens are signed with (a nil key manager when it signs none); its embedded keys aren't published or checked on its behalf", issuer)
 	}
 	return nil
 }
@@ -150,7 +150,7 @@ func (s *Server) publishedSigningKeys() []namedSigningKeyUse {
 	// Empty when this server signs no UserInfo responses.
 	active = s.appendResponseSigningKeys(active, userInfoSigning)
 	if use, ok := accessTokenSigningKeys(s.deps.AccessTokens); ok {
-		active = append(active, namedSigningKeyUse{use, "access_tokens keys"})
+		active = append(active, namedSigningKeyUse{use, accessTokenAssuranceField(s.deps.AccessTokens, "Keys", "AccessTokenSigningKeys()")})
 	}
 	return active
 }
@@ -160,7 +160,7 @@ func (s *Server) publishedSigningKeys() []namedSigningKeyUse {
 // set, in order.
 func (s *Server) appendResponseSigningKeys(active []namedSigningKeyUse, kind responseSigning) []namedSigningKeyUse {
 	for _, alg := range kind.serverSet(s.cfg.Algorithms) {
-		active = append(active, namedSigningKeyUse{keys.SigningKeyUse{Manager: s.deps.Keys, Purpose: kind.purpose, Algorithm: alg}, "keys"})
+		active = append(active, namedSigningKeyUse{keys.SigningKeyUse{Manager: s.deps.Keys, Purpose: kind.purpose, Algorithm: alg}, "Dependencies.Keys"})
 	}
 	return active
 }
@@ -187,21 +187,21 @@ func (s *Server) checkSigningKeys() error {
 	published := s.publishedSigningKeys()
 	uses := published
 	if s.cfg.Federation.EntityID != "" {
-		uses = append(uses[:len(uses):len(uses)], namedSigningKeyUse{keys.SigningKeyUse{Manager: s.deps.Keys, Purpose: keys.FederationEntitySigning, Algorithm: s.cfg.Federation.Algorithm}, "keys"})
+		uses = append(uses[:len(uses):len(uses)], namedSigningKeyUse{keys.SigningKeyUse{Manager: s.deps.Keys, Purpose: keys.FederationEntitySigning, Algorithm: s.cfg.Federation.Algorithm}, "Dependencies.Keys"})
 	}
 	for _, use := range uses {
 		if _, err := keys.PublicJWKS(ctx, []keys.SigningKeyUse{use.SigningKeyUse}, nil); err != nil {
-			return fmt.Errorf("server: dependencies: %s has no usable %v key for %v: %w", use.field, use.Purpose, use.Algorithm, err)
+			return fmt.Errorf("server: %s has no usable %v key for %v: %w", use.field, use.Purpose, use.Algorithm, err)
 		}
 		if err := probeSigningKey(ctx, use.SigningKeyUse); err != nil {
-			return fmt.Errorf("server: dependencies: %s can't sign with its %v key for %v: %w", use.field, use.Purpose, use.Algorithm, err)
+			return fmt.Errorf("server: %s can't sign with its %v key for %v: %w", use.field, use.Purpose, use.Algorithm, err)
 		}
 		if err := s.checkSigningKeyFloor(ctx, use.SigningKeyUse); err != nil {
-			return fmt.Errorf("server: dependencies: %s's %v key for %v is under limits.min_rsa_modulus_bits: %w", use.field, use.Purpose, use.Algorithm, err)
+			return fmt.Errorf("server: %s: its %v key for %v is under Config.Limits.MinRSAModulusBits: %w", use.field, use.Purpose, use.Algorithm, err)
 		}
 	}
 	if _, err := s.PublicJWKS(ctx); err != nil {
-		return fmt.Errorf("server: dependencies: the JWK Set at endpoints.jwks can't be built: %w", err)
+		return fmt.Errorf("server: the JWK Set at Config.Endpoints.JWKS can't be built: %w", err)
 	}
 	if s.cfg.Federation.EntityID != "" {
 		return checkFederationKeyDistinct(ctx, uses[len(published)], published)
@@ -222,7 +222,7 @@ func checkFederationKeyDistinct(ctx context.Context, federation namedSigningKeyU
 		for _, protocolKey := range signingPublicKeys(ctx, use.SigningKeyUse) {
 			for _, entityKey := range entityKeys {
 				if equal, ok := entityKey.(interface{ Equal(crypto.PublicKey) bool }); ok && equal.Equal(protocolKey) {
-					return fmt.Errorf("server: dependencies: the %v key is also the %s %v key: a federation entity key is never reused as a protocol key", keys.FederationEntitySigning, use.field, use.Purpose)
+					return fmt.Errorf("server: Dependencies.Keys: its %v key is also the %v key of %s: a federation entity key is never reused as a protocol key", keys.FederationEntitySigning, use.Purpose, use.field)
 				}
 			}
 		}

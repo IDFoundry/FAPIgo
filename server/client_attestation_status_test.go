@@ -532,14 +532,14 @@ func TestNewClientAttestationStatusRequirements(t *testing.T) {
 			Revocation:    revocation,
 		}
 	}
-	const uncheckedChecker = "client_attestation_status must implement server.ClientAttestationStatusAssurance under AssuranceProduction"
+	const uncheckedChecker = "Dependencies.ClientAttestationStatus must implement server.ClientAttestationStatusAssurance under AssuranceProduction"
 	for name, tc := range map[string]struct {
 		production bool
 		trust      server.AttesterTrust
 		checker    server.ClientAttestationStatusChecker
 		want       string // "" accepts
 	}{
-		"production refuses no checker":                          {true, nil, nil, "client_attestation_status is required under AssuranceProduction"},
+		"production refuses no checker":                          {true, nil, nil, "Dependencies.ClientAttestationStatus is required under AssuranceProduction"},
 		"production accepts the explicit decline":                {true, nil, server.NoClientAttestationStatusCheck{}, ""},
 		"production accepts the explicit decline by pointer":     {true, nil, &server.NoClientAttestationStatusCheck{}, ""},
 		"production accepts a checker checking itself":           {true, nil, &selfCheckingStatusChecker{}, ""},
@@ -549,7 +549,7 @@ func TestNewClientAttestationStatusRequirements(t *testing.T) {
 		"development accepts a checker not checking itself":      {false, nil, &recordingStatusChecker{}, ""},
 		"development accepts no checker":                         {false, nil, nil, ""},
 		"nil decline pointer":                                    {false, nil, (*server.NoClientAttestationStatusCheck)(nil), "nil *NoClientAttestationStatusCheck"},
-		"nil checker pointer, never asked to check itself":       {false, nil, (*selfCheckingStatusChecker)(nil), "client_attestation_status is a nil"},
+		"nil checker pointer, never asked to check itself":       {false, nil, (*selfCheckingStatusChecker)(nil), "Dependencies.ClientAttestationStatus is a nil"},
 		"decline by pointer":                                     {false, nil, &server.NoClientAttestationStatusCheck{}, ""},
 		"x5c chain without revocation":                           {false, x5c(nil), nil, "X5CAttesterChain.Revocation is required"},
 		"x5c chain declining revocation":                         {false, x5c(server.NoClientCertificateRevocationCheck{}), nil, ""},
@@ -644,7 +644,7 @@ func TestClientAttestationStatusChecksItsConfiguration(t *testing.T) {
 		deps.Audit = nil
 		deps.ClientAttestationStatus = &selfCheckingStatusChecker{configErr: misconfigured}
 		_, err := server.New(cfg, deps)
-		if !errors.Is(err, misconfigured) || !strings.Contains(err.Error(), "audit is required under AssuranceProduction") {
+		if !errors.Is(err, misconfigured) || !strings.Contains(err.Error(), "Dependencies.Audit is required under AssuranceProduction") {
 			t.Fatalf("New = %v, want both the checker's refusal and the missing audit sink", err)
 		}
 	})
@@ -672,8 +672,8 @@ func checkStatusConfigurationAt(t *testing.T, production bool, misconfigured err
 
 	failing := &selfCheckingStatusChecker{configErr: misconfigured}
 	err := newWithStatusChecker(t, production, true, failing)
-	if !errors.Is(err, misconfigured) || !strings.Contains(err.Error(), "server: dependencies: client_attestation_status: "+misconfigured.Error()) {
-		t.Fatalf("New with a misconfigured checker = %v, want its error as client_attestation_status's", err)
+	if !errors.Is(err, misconfigured) || !strings.Contains(err.Error(), "server: Dependencies.ClientAttestationStatus: "+misconfigured.Error()) {
+		t.Fatalf("New with a misconfigured checker = %v, want its error as Dependencies.ClientAttestationStatus's", err)
 	}
 	if len(failing.levels) != 1 {
 		t.Fatalf("CheckConfiguration asked %d times, want once", len(failing.levels))

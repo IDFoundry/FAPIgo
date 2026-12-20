@@ -421,8 +421,8 @@ func TestNewFromDiscoveryDefaultsIDTokenAlgorithm(t *testing.T) {
 
 	several := client.DiscoveredMetadata{Endpoints: cfg.Endpoints, IDTokenAlgorithms: []fapi.SignatureAlgorithm{fapi.ES256, fapi.PS256}}
 	_, err := client.NewFromDiscovery(several, cfg, validDependencies(t))
-	if err == nil || !strings.Contains(err.Error(), "id_token") {
-		t.Fatalf("NewFromDiscovery(several advertised ID token algorithms, IDToken zero) = %v, want an error naming id_token", err)
+	if err == nil || !strings.Contains(err.Error(), "Config.Algorithms.IDToken ") {
+		t.Fatalf("NewFromDiscovery(several advertised ID token algorithms, IDToken zero) = %v, want an error naming Config.Algorithms.IDToken", err)
 	}
 }
 

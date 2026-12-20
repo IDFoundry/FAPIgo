@@ -77,7 +77,7 @@ func TestNewJWTAccessTokensRefusesNegativeMaxTokenBytes(t *testing.T) {
 	}
 	if _, err := resource.NewVerifier(validConfig(t), resource.Dependencies{
 		AccessTokens: j, Replay: &fakeReplayStore{}, Revocation: &fakeRevocationChecker{}, Clock: fixedClock{now: time.Now()},
-	}); err == nil || !strings.Contains(err.Error(), "max token bytes") {
+	}); err == nil || !strings.Contains(err.Error(), "JWTAccessTokens.MaxTokenBytes") {
 		t.Fatalf("NewVerifier with MaxTokenBytes -1 = %v, want refusal", err)
 	}
 }

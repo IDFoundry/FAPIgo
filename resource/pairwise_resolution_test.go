@@ -80,7 +80,7 @@ func TestNewVerifierRefusesClientSubjectsOnlyWithAMapping(t *testing.T) {
 		"with a resolver": {resource.PairwiseClientSubjectsOnly, func(_ *resource.Config, d *resource.Dependencies) {
 			d.PairwiseSubjectResolver = fakeResolver{}
 		}, "can't be combined"},
-		"unknown": {resource.PairwiseResolution(9), func(*resource.Config, *resource.Dependencies) {}, "pairwise_resolution is invalid"},
+		"unknown": {resource.PairwiseResolution(9), func(*resource.Config, *resource.Dependencies) {}, "Config.PairwiseResolution is invalid"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			cfg, deps := validConfig(t), validDependencies(t)

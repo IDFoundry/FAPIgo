@@ -486,6 +486,10 @@ const (
 // Config is this client's immutable configuration. It is copied by New,
 // the contents of its slices included; mutating a Config after passing
 // it to New has no effect.
+//
+// New's errors name a field by its Go path from the struct it's in:
+// Config.Endpoints.Token, Dependencies.HTTP. NewPublicClient's do the
+// same from PublicClientConfig and PublicClientDependencies.
 type Config struct {
 	// Issuer is the authorization server this client talks to — the
 	// audience client assertions and request objects are addressed to,

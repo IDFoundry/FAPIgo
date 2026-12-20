@@ -195,19 +195,19 @@ func (TrustedClientCAs) chainTrust() clientChainTrust { return chainVerifiedHere
 
 func (t TrustedClientCAs) validate() error {
 	if t.Roots == nil {
-		return errors.New("trusted client CAs: roots is required")
+		return errors.New("TrustedClientCAs.Roots is required")
 	}
 	if t.Revocation == nil {
-		return errors.New("trusted client CAs: revocation is required (pass ClientCertificateCRLs{...} or NoClientCertificateRevocationCheck{} to explicitly decline)")
+		return errors.New("TrustedClientCAs.Revocation is required (pass ClientCertificateCRLs{...} or NoClientCertificateRevocationCheck{} to explicitly decline)")
 	}
 	// Before Revocation's own validate: a typed nil there (a nil
 	// *ClientCertificateCRLs) would panic in it.
-	if found, ok := depcheck.FindTypedNil(t, nil); ok {
-		return fmt.Errorf("trusted client CAs: %s is a nil %s", found.Name, found.Type)
+	if found, ok := depcheck.FindTypedNil(t); ok {
+		return fmt.Errorf("%s is a nil %s", found.Name, found.Type)
 	}
 	if v, ok := t.Revocation.(interface{ validate() error }); ok {
 		if err := v.validate(); err != nil {
-			return fmt.Errorf("trusted client CAs: %w", err)
+			return fmt.Errorf("TrustedClientCAs.Revocation: %w", err)
 		}
 	}
 	return nil
@@ -305,7 +305,7 @@ func (NoClientCertificateChainTrust) chainTrust() clientChainTrust { return chai
 // by value or pointer or embedded in a struct, under AssuranceProduction.
 func checkProductionClientCertificateTrust(trust ClientCertificateTrust) error {
 	if trust.chainTrust() == chainUntrusted {
-		return errors.New("server: dependencies: client_certificate_trust NoClientCertificateChainTrust{} is not permitted under AssuranceProduction: pass ClientCertificateChainVerifiedUpstream{} when your TLS termination verifies client certificate chains, TrustedClientCAs{...} to verify them here, or NoPKIClientAuthentication{} when no client uses tls_client_auth")
+		return errors.New("server: Dependencies.ClientCertificateTrust is NoClientCertificateChainTrust{}, which is not permitted under AssuranceProduction: pass ClientCertificateChainVerifiedUpstream{} when your TLS termination verifies client certificate chains, TrustedClientCAs{...} to verify them here, or NoPKIClientAuthentication{} when no client uses tls_client_auth")
 	}
 	return nil
 }

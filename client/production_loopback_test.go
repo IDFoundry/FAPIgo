@@ -56,13 +56,13 @@ func parseOrigin(t *testing.T, origin string) (issuer, endpoint fapi.URL) {
 // productionURLFields set each Config URL client.New holds to
 // AssuranceProduction's rules, by the name its errors give it.
 var productionURLFields = map[string]func(c *client.Config, issuer, endpoint fapi.URL){
-	"issuer":                                 func(c *client.Config, issuer, _ fapi.URL) { c.Issuer = issuer },
-	"endpoints.authorization":                func(c *client.Config, _, e fapi.URL) { c.Endpoints.Authorization = e },
-	"endpoints.token":                        func(c *client.Config, _, e fapi.URL) { c.Endpoints.Token = e },
-	"endpoints.pushed_authorization_request": func(c *client.Config, _, e fapi.URL) { c.Endpoints.PushedAuthorizationRequest = e },
-	"endpoints.userinfo":                     func(c *client.Config, _, e fapi.URL) { c.Endpoints.UserInfo = e },
-	"endpoints.backchannel_authentication":   func(c *client.Config, _, e fapi.URL) { c.Endpoints.BackchannelAuthentication = e },
-	"endpoints.revocation":                   func(c *client.Config, _, e fapi.URL) { c.Endpoints.Revocation = e },
+	"Config.Issuer":                               func(c *client.Config, issuer, _ fapi.URL) { c.Issuer = issuer },
+	"Config.Endpoints.Authorization":              func(c *client.Config, _, e fapi.URL) { c.Endpoints.Authorization = e },
+	"Config.Endpoints.Token":                      func(c *client.Config, _, e fapi.URL) { c.Endpoints.Token = e },
+	"Config.Endpoints.PushedAuthorizationRequest": func(c *client.Config, _, e fapi.URL) { c.Endpoints.PushedAuthorizationRequest = e },
+	"Config.Endpoints.UserInfo":                   func(c *client.Config, _, e fapi.URL) { c.Endpoints.UserInfo = e },
+	"Config.Endpoints.BackchannelAuthentication":  func(c *client.Config, _, e fapi.URL) { c.Endpoints.BackchannelAuthentication = e },
+	"Config.Endpoints.Revocation":                 func(c *client.Config, _, e fapi.URL) { c.Endpoints.Revocation = e },
 }
 
 // withEveryURLAt is validConfig with its issuer and every endpoint at
@@ -80,10 +80,10 @@ func withEveryURLAt(t *testing.T, origin string) client.Config {
 }
 
 // loopbackRefusal is the start of the error refusing name's loopback
-// host under AssuranceProduction, in scope ("config" or "public client
-// config").
-func loopbackRefusal(scope, name, host string) string {
-	return fmt.Sprintf("client: %s: %s's host %q is loopback, which is not permitted under AssuranceProduction", scope, name, host)
+// host under AssuranceProduction, name being the field's Go path
+// (Config.Endpoints.Token, PublicClientConfig.Issuer).
+func loopbackRefusal(name, host string) string {
+	return fmt.Sprintf("client: %s's host %q is loopback, which is not permitted under AssuranceProduction", name, host)
 }
 
 // TestNewRefusesLoopbackHostsUnderProduction: under AssuranceProduction
@@ -101,7 +101,7 @@ func TestNewRefusesLoopbackHostsUnderProduction(t *testing.T) {
 				cfg.AuthorizationResponseIssPolicy = client.RequireAuthorizationResponseIss
 				set(&cfg, issuer, endpoint)
 				_, err := client.New(cfg, deps)
-				if want := loopbackRefusal("config", name, lo.host); err == nil || !strings.Contains(err.Error(), want) {
+				if want := loopbackRefusal(name, lo.host); err == nil || !strings.Contains(err.Error(), want) {
 					t.Fatalf("New(production, %s at %s) = %v, want %q", name, lo.origin, err, want)
 				}
 			})
@@ -156,7 +156,7 @@ func TestNewFromDiscoveryRefusesLoopbackHostsUnderProduction(t *testing.T) {
 				deps = productionDeps(t)
 			}
 			_, err := client.NewFromDiscovery(discovered, cfg, deps)
-			switch want := loopbackRefusal("config", "issuer", host.Hostname()); {
+			switch want := loopbackRefusal("Config.Issuer", host.Hostname()); {
 			case production && (err == nil || !strings.Contains(err.Error(), want)):
 				t.Fatalf("NewFromDiscovery(production, %s) = %v, want %q", host.Host, err, want)
 			case !production && err != nil:
@@ -176,7 +176,7 @@ func TestNewFromDiscoveryRefusesLoopbackHostsUnderProduction(t *testing.T) {
 		cfg.AuthorizationResponseIssPolicy = client.RequireAuthorizationResponseIss
 		cfg.Endpoints, cfg.UseMTLSEndpointAliases = client.Endpoints{}, true
 		_, err := client.NewFromDiscovery(discovered, cfg, productionDeps(t))
-		if want := loopbackRefusal("config", "endpoints.token", "::1"); err == nil || !strings.Contains(err.Error(), want) {
+		if want := loopbackRefusal("Config.Endpoints.Token", "::1"); err == nil || !strings.Contains(err.Error(), want) {
 			t.Fatalf("NewFromDiscovery(production, loopback mTLS token alias) = %v, want %q", err, want)
 		}
 	})
@@ -187,9 +187,9 @@ func TestNewFromDiscoveryRefusesLoopbackHostsUnderProduction(t *testing.T) {
 // PublicClientConfig's field names, and development accepts them.
 func TestNewPublicClientRefusesLoopbackHostsUnderProduction(t *testing.T) {
 	fields := map[string]func(c *client.PublicClientConfig, issuer, endpoint fapi.URL){
-		"issuer":              func(c *client.PublicClientConfig, issuer, _ fapi.URL) { c.Issuer = issuer },
-		"token_endpoint":      func(c *client.PublicClientConfig, _, e fapi.URL) { c.TokenEndpoint = e },
-		"revocation_endpoint": func(c *client.PublicClientConfig, _, e fapi.URL) { c.RevocationEndpoint = e },
+		"PublicClientConfig.Issuer":             func(c *client.PublicClientConfig, issuer, _ fapi.URL) { c.Issuer = issuer },
+		"PublicClientConfig.TokenEndpoint":      func(c *client.PublicClientConfig, _, e fapi.URL) { c.TokenEndpoint = e },
+		"PublicClientConfig.RevocationEndpoint": func(c *client.PublicClientConfig, _, e fapi.URL) { c.RevocationEndpoint = e },
 	}
 	for _, lo := range loopbackHTTPSOrigins {
 		issuer, endpoint := parseOrigin(t, lo.origin)
@@ -199,7 +199,7 @@ func TestNewPublicClientRefusesLoopbackHostsUnderProduction(t *testing.T) {
 				cfg, deps := productionPublicClientSetup(t)
 				set(&cfg, issuer, endpoint)
 				_, err := client.NewPublicClient(cfg, deps)
-				if want := loopbackRefusal("public client config", name, lo.host); err == nil || !strings.Contains(err.Error(), want) {
+				if want := loopbackRefusal(name, lo.host); err == nil || !strings.Contains(err.Error(), want) {
 					t.Fatalf("NewPublicClient(production, %s at %s) = %v, want %q", name, lo.origin, err, want)
 				}
 			})

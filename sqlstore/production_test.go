@@ -220,7 +220,11 @@ func checkProductionPushedRequestLookup(t *testing.T, d *sqlstore.DB, deployment
 	deps.PushedRequestLookup = d.PushedRequestLookup()
 	_, err := server.New(cfg, deps)
 	if d.Dialect() == sqlstore.SQLite && deployment == server.DeploymentHorizontallyScaled {
-		if err == nil || !strings.Contains(err.Error(), "pushed_request_lookup must declare CrossInstanceConsistent") {
+		// This checkout's FAPIgo names the field PushedRequestLookup; the
+		// release go.mod requires, which CI also tests against, names it
+		// pushed_request_lookup.
+		if err == nil || (!strings.Contains(err.Error(), "PushedRequestLookup must declare CrossInstanceConsistent") &&
+			!strings.Contains(err.Error(), "pushed_request_lookup must declare CrossInstanceConsistent")) {
 			t.Fatalf("server.New(production, horizontally scaled, SQLite's lookup) = %v, want the lookup refused as not CrossInstanceConsistent", err)
 		}
 		return

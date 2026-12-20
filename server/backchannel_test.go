@@ -986,7 +986,7 @@ func TestBeginBackchannelAuthenticationRejectsInvalidScope(t *testing.T) {
 // configured together.
 func TestNewRefusesCIBAWithOAuthOnly(t *testing.T) {
 	err := newBackchannelOAuthOnlyServer(t)
-	if err == nil || !strings.Contains(err.Error(), "oauth_only") {
+	if err == nil || !strings.Contains(err.Error(), "Config.OAuthOnly") {
 		t.Fatalf("server.New = %v, want CIBA with OAuthOnly refused", err)
 	}
 }

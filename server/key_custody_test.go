@@ -69,16 +69,16 @@ func TestNewProductionRequiresKeyCustody(t *testing.T) {
 			d.Keys = km
 			d.AccessTokens = server.JWTAccessTokens{Keys: km, Algorithm: fapi.ES256}
 		}, ""},
-		"ephemeral keys": {false, func(_ *testing.T, d *server.Dependencies) { d.Keys = ephemeralKeys }, "dependencies: keys must implement keys.KeyCustodyAssurance"},
+		"ephemeral keys": {false, func(_ *testing.T, d *server.Dependencies) { d.Keys = ephemeralKeys }, "Dependencies.Keys must implement keys.KeyCustodyAssurance"},
 		"undeclared access token keys": {false, func(_ *testing.T, d *server.Dependencies) {
 			d.AccessTokens = server.JWTAccessTokens{Keys: undeclaredKeyManager{newTestKeyManager()}, Algorithm: fapi.ES256}
-		}, "access_tokens keys must implement keys.KeyCustodyAssurance"},
+		}, "Dependencies.AccessTokens: JWTAccessTokens.Keys must implement keys.KeyCustodyAssurance"},
 		"keys declared not durable": {false, func(_ *testing.T, d *server.Dependencies) {
 			d.Keys = custodyKeyManager{newTestKeyManager(), keys.KeyCustody{}}
-		}, "keys must declare Durable"},
+		}, "Dependencies.Keys must declare Durable"},
 		"scaled, keys not cross-instance consistent": {true, func(_ *testing.T, d *server.Dependencies) {
 			d.Keys = custodyKeyManager{newTestKeyManager(), durable}
-		}, "keys must declare CrossInstanceConsistent"},
+		}, "Dependencies.Keys must declare CrossInstanceConsistent"},
 		"scaled, keys cross-instance consistent": {true, func(t *testing.T, d *server.Dependencies) {
 			km := declaredSignerKeys(t, keys.KeyCustody{Durable: true, CrossInstanceConsistent: true})
 			d.Keys = km

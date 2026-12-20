@@ -175,7 +175,7 @@ func TestNewProductionRefusesLoopbackOutboundExceptions(t *testing.T) {
 		t.Run("federation http, "+name, func(t *testing.T) {
 			cfg, deps := cibaConfigAndDeps(t, server.AssuranceProduction, server.NoBackchannelNotifications{})
 			deps.FederationHTTP = fetcherWith(t, transport)
-			if _, err := server.New(cfg, deps); err == nil || !strings.Contains(err.Error(), "federation_http must be fapihttp.New over fapihttp.NewClient's client") {
+			if _, err := server.New(cfg, deps); err == nil || !strings.Contains(err.Error(), "Dependencies.FederationHTTP must be fapihttp.New over fapihttp.NewClient's client") {
 				t.Fatalf("New(production, federation fetcher with %s) error = %v, want it refused", name, err)
 			}
 		})
@@ -194,7 +194,7 @@ func TestNewProductionRefusesLoopbackOutboundExceptions(t *testing.T) {
 			t.Fatalf("fapihttp.New: %v", err)
 		}
 		deps.FederationHTTP = fetcher
-		if _, err := server.New(cfg, deps); err == nil || !strings.Contains(err.Error(), "federation_http must be fapihttp.New over fapihttp.NewClient's client") {
+		if _, err := server.New(cfg, deps); err == nil || !strings.Contains(err.Error(), "Dependencies.FederationHTTP must be fapihttp.New over fapihttp.NewClient's client") {
 			t.Fatalf("New(production, federation fetcher over a plain client) error = %v, want it refused", err)
 		}
 	})

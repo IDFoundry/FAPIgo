@@ -60,7 +60,7 @@ func checkOwnKeys(cfg Config, deps Dependencies) error {
 	if deps.Keys != nil {
 		for _, need := range signingKeysNeeded(cfg) {
 			if err := checkSigningKey(ctx, deps.Keys, need, minRSAModulusBits(cfg)); err != nil {
-				return fmt.Errorf("client: dependencies: keys has no usable %v key for %v: %w", need.purpose, need.algorithm, err)
+				return fmt.Errorf("client: Dependencies.Keys has no usable %v key for %v: %w", need.purpose, need.algorithm, err)
 			}
 		}
 	}
@@ -86,7 +86,7 @@ func checkOwnKeys(cfg Config, deps Dependencies) error {
 			err = jose.CheckRSAModulusFloor(info.PublicKey, minRSAModulusBits(cfg))
 		}
 		if err != nil {
-			return fmt.Errorf("client: dependencies: decryption has no usable %s key for %v: %w", need.name, need.algorithm, err)
+			return fmt.Errorf("client: Dependencies.Decryption has no usable %s key for %v: %w", need.name, need.algorithm, err)
 		}
 	}
 	return nil

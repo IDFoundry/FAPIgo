@@ -80,92 +80,96 @@ const (
 	AssuranceProduction
 )
 
-// checkStoreAssurance requires store to implement storage.StoreAssurance
-// and to assert Durable and AtomicConsume — mirrors server's own
-// helper of the same name and signature (minus requireAtomicConsume,
-// since Sessions is client's only store-shaped dependency and always
-// needs it).
+// checkStoreAssurance requires store, the field name names, to
+// implement storage.StoreAssurance and to assert Durable and
+// AtomicConsume — mirrors server's own helper of the same name and
+// signature (minus requireAtomicConsume, since Sessions is client's only
+// store-shaped dependency and always needs it). Each refusal says what
+// to supply.
 func checkStoreAssurance(name string, store any) error {
 	asserter, ok := store.(storage.StoreAssurance)
 	if !ok {
-		return fmt.Errorf("client: dependencies: %s must implement storage.StoreAssurance under AssuranceProduction", name)
+		return fmt.Errorf("client: %s must implement storage.StoreAssurance under AssuranceProduction: add a Capabilities method reporting Durable and AtomicConsume (memstore's stores have none)", name)
 	}
 	caps := asserter.Capabilities()
 	if !caps.Durable {
-		return fmt.Errorf("client: dependencies: %s must declare Durable capability under AssuranceProduction", name)
+		return fmt.Errorf("client: %s must declare Durable capability under AssuranceProduction: use a store whose state survives a restart", name)
 	}
 	if !caps.AtomicConsume {
-		return fmt.Errorf("client: dependencies: %s must declare AtomicConsume capability under AssuranceProduction", name)
+		return fmt.Errorf("client: %s must declare AtomicConsume capability under AssuranceProduction: use a store whose Consume checks and retires a session in one atomic step", name)
 	}
 	return nil
 }
 
-// checkClock requires clock to declare ClockAssurance, and its reading
-// to be within skew of the system's time now.
-func checkClock(clock Clock, skew time.Duration) error {
+// checkClock requires clock, deps' Clock (Dependencies or
+// PublicClientDependencies), to declare ClockAssurance, and its reading
+// to be within skew, limits' MaxClockSkew, of the system's time now.
+func checkClock(deps, limits string, clock Clock, skew time.Duration) error {
 	if !depcheck.ReadsSystemTime(clock) {
-		return fmt.Errorf("client: dependencies: clock must be SystemClock, or declare client.ClockAssurance, under AssuranceProduction")
+		return fmt.Errorf("client: %s.Clock must be SystemClock, or declare client.ClockAssurance, under AssuranceProduction", deps)
 	}
 	if offset := depcheck.ClockOffset(clock.Now()); offset > skew {
-		return fmt.Errorf("client: dependencies: clock reads %v away from the system's time, more than limits.max_clock_skew (%v), under AssuranceProduction", offset.Round(time.Second), skew)
+		return fmt.Errorf("client: %s.Clock reads %v away from the system's time, more than %s.MaxClockSkew (%v), under AssuranceProduction", deps, offset.Round(time.Second), limits, skew)
 	}
 	return nil
 }
 
-// checkRandom requires random to be crypto/rand.Reader itself.
-func checkRandom(random io.Reader) error {
+// checkRandom requires random, deps' Random, to be crypto/rand.Reader
+// itself.
+func checkRandom(deps string, random io.Reader) error {
 	if random != rand.Reader {
-		return fmt.Errorf("client: dependencies: random must be crypto/rand.Reader itself under AssuranceProduction: pass it directly, not a wrapper, which nothing can verify reads a CSPRNG")
+		return fmt.Errorf("client: %s.Random must be crypto/rand.Reader itself under AssuranceProduction: pass it directly, not a wrapper, which nothing can verify reads a CSPRNG", deps)
 	}
 	return nil
 }
 
 // checkKeyCustody requires manager — a keys.KeyManager or
-// keys.Decrypter — to implement keys.KeyCustodyAssurance and declare
-// Durable, mirroring server's own helper.
+// keys.Decrypter, the field name names — to implement
+// keys.KeyCustodyAssurance and declare Durable, mirroring server's own
+// helper.
 func checkKeyCustody(name string, manager any) error {
 	asserter, ok := manager.(keys.KeyCustodyAssurance)
 	if !ok {
-		return fmt.Errorf("client: dependencies: %s must implement keys.KeyCustodyAssurance under AssuranceProduction (keys/ephemeral never does; pass keys.DeclareCustody to keys.NewKeyManagerFromSigners)", name)
+		return fmt.Errorf("client: %s must implement keys.KeyCustodyAssurance under AssuranceProduction: pass keys.DeclareCustody to the constructor that wraps your keys (keys.NewKeyManagerFromSigners, keys.NewDecrypter, say); keys/ephemeral's never declare it", name)
 	}
 	if !asserter.KeyCustody().Durable {
-		return fmt.Errorf("client: dependencies: %s must declare Durable key custody under AssuranceProduction", name)
+		return fmt.Errorf("client: %s must declare Durable key custody under AssuranceProduction: keep its keys where they outlive the process until the client is done with them (a platform key store, a KMS or durable storage)", name)
 	}
 	return nil
 }
 
-// checkKeySourceAssurance requires source to implement
-// keys.KeySourceAssurance and to declare LiveFetchHardened — mirrors
-// server's own helper of the same name and signature.
+// checkKeySourceAssurance requires source, the field name names, to
+// implement keys.KeySourceAssurance and to declare LiveFetchHardened —
+// mirrors server's own helper of the same name and signature.
 func checkKeySourceAssurance(name string, source any) error {
 	asserter, ok := source.(keys.KeySourceAssurance)
 	if !ok {
-		return fmt.Errorf("client: dependencies: %s must implement keys.KeySourceAssurance under AssuranceProduction", name)
+		return fmt.Errorf("client: %s must implement keys.KeySourceAssurance under AssuranceProduction: add a Capabilities method reporting LiveFetchHardened (keys.JWKSIssuerKeySource over a hardened fetcher and keys.LocalIssuerKeys declare it)", name)
 	}
 	if !asserter.Capabilities().LiveFetchHardened {
-		return fmt.Errorf("client: dependencies: %s must declare LiveFetchHardened capability under AssuranceProduction", name)
+		return fmt.Errorf("client: %s must declare LiveFetchHardened capability under AssuranceProduction: fetch keys only through a fapihttp.Client that is HardenedForProduction, or not at all", name)
 	}
 	return nil
 }
 
-// checkHTTPHardening requires httpClient to be an *http.Client
+// checkHTTPHardening requires httpClient, deps' HTTP, to be an *http.Client
 // fapihttp.HardeningOf recognises (one from fapihttp.NewClient, or a
 // copy of it, with its transport as NewClient built it) that allows no
 // loopback address: the endpoints this client calls can come from
 // fetched metadata, and only that transport keeps them off internal
 // hosts. Its allowed private hosts are an explicit allow-list, and are
 // permitted.
-func checkHTTPHardening(httpClient fapihttp.HTTPClient) error {
+func checkHTTPHardening(deps string, httpClient fapihttp.HTTPClient) error {
 	c, ok := httpClient.(*http.Client)
 	if !ok {
-		return fmt.Errorf("client: dependencies: http must be an *http.Client from fapihttp.NewClient under AssuranceProduction, not %T (for mutual TLS, set fapihttp.TransportConfig.Certificates)", httpClient)
+		return fmt.Errorf("client: %s.HTTP must be an *http.Client from fapihttp.NewClient under AssuranceProduction, not %T (for mutual TLS, set fapihttp.TransportConfig.Certificates)", deps, httpClient)
 	}
 	hardening, ok := fapihttp.HardeningOf(c)
 	if !ok {
-		return fmt.Errorf("client: dependencies: http must be an *http.Client from fapihttp.NewClient under AssuranceProduction, with its transport as NewClient built it: no proxy, dialer or TLS verification change, and not cloned or wrapped (for mutual TLS, set fapihttp.TransportConfig.Certificates)")
+		return fmt.Errorf("client: %s.HTTP must be an *http.Client from fapihttp.NewClient under AssuranceProduction, with its transport as NewClient built it: no proxy, dialer or TLS verification change, and not cloned or wrapped (for mutual TLS, set fapihttp.TransportConfig.Certificates)", deps)
 	}
 	if hardening.AllowsLoopback() {
-		return fmt.Errorf("client: dependencies: http's transport allows loopback addresses (fapihttp.TransportConfig's loopback fields), which is not permitted under AssuranceProduction")
+		return fmt.Errorf("client: %s.HTTP's transport allows loopback addresses (fapihttp.TransportConfig's loopback fields), which is not permitted under AssuranceProduction", deps)
 	}
 	return nil
 }
@@ -204,5 +208,5 @@ func checkMTLSCertificate(cfg Config, httpClient fapihttp.HTTPClient) error {
 	if tc := t.TLSClientConfig; tc != nil && (len(tc.Certificates) > 0 || tc.GetClientCertificate != nil) {
 		return nil
 	}
-	return errors.New("client: dependencies: http presents no TLS client certificate, but this client does mutual TLS (SenderConstrainMTLS or certificate client authentication): set fapihttp.TransportConfig.Certificates or GetClientCertificate")
+	return errors.New("client: Dependencies.HTTP presents no TLS client certificate, but this client does mutual TLS (SenderConstrainMTLS or certificate client authentication): set fapihttp.TransportConfig.Certificates or GetClientCertificate")
 }

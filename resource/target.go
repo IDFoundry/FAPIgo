@@ -26,21 +26,21 @@ type resourceURL struct {
 // matching.
 func prepareResourceURLs(cfg Config) ([]resourceURL, error) {
 	if len(cfg.ResourceURLs) == 0 {
-		return nil, errors.New("resource: config: resource_urls is required: this resource server's own external URLs (origins, optionally with a path prefix), which a DPoP proof's htu must name")
+		return nil, errors.New("resource: Config.ResourceURLs is required: this resource server's own external URLs (origins, optionally with a path prefix), which a DPoP proof's htu must name")
 	}
 	out := make([]resourceURL, 0, len(cfg.ResourceURLs))
 	for i, ru := range cfg.ResourceURLs {
 		if ru.IsZero() {
-			return nil, fmt.Errorf("resource: config: resource_urls[%d] is unset", i)
+			return nil, fmt.Errorf("resource: Config.ResourceURLs[%d] is unset", i)
 		}
 		u := ru.URL()
 		switch {
 		case u.Scheme == "http" && cfg.Assurance == AssuranceProduction:
-			return nil, fmt.Errorf("resource: config: resource_urls[%d] was parsed with fapi.AllowLoopbackHTTP, which is not permitted under AssuranceProduction", i)
+			return nil, fmt.Errorf("resource: Config.ResourceURLs[%d] was parsed with fapi.AllowLoopbackHTTP, which is not permitted under AssuranceProduction", i)
 		case u.RawQuery != "" || u.ForceQuery:
-			return nil, fmt.Errorf("resource: config: resource_urls[%d] must not have a query: it is an origin, optionally with a path prefix", i)
+			return nil, fmt.Errorf("resource: Config.ResourceURLs[%d] must not have a query: it is an origin, optionally with a path prefix", i)
 		case !canonical.HasNormalPath(&u):
-			return nil, fmt.Errorf("resource: config: resource_urls[%d] has a path with dot segments or percent-encoded unreserved characters", i)
+			return nil, fmt.Errorf("resource: Config.ResourceURLs[%d] has a path with dot segments or percent-encoded unreserved characters", i)
 		}
 		origin := url.URL{Scheme: u.Scheme, Host: u.Host}
 		out = append(out, resourceURL{

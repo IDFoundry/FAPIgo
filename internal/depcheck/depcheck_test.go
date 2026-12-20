@@ -50,18 +50,18 @@ func TestFindTypedNil(t *testing.T) {
 	}{
 		"all nil":                {deps{}, false, "", ""},
 		"values set":             {deps{First: valueReader{}, HTTP: &ptrReader{}, CIBARARPolicy: mapReader{}}, false, "", ""},
-		"nil pointer":            {deps{ClientKeyStore: (*ptrReader)(nil)}, true, "client_key_store", "*ptrReader"},
-		"nil map":                {deps{HTTP: mapReader(nil)}, true, "http", "mapReader"},
-		"nil slice":              {deps{First: sliceReader(nil)}, true, "first", "sliceReader"},
-		"nil func":               {deps{First: funcReader(nil)}, true, "first", "funcReader"},
-		"nil chan":               {deps{First: chanReader(nil)}, true, "first", "chanReader"},
-		"override":               {deps{CIBARARPolicy: (*ptrReader)(nil)}, true, "ciba_rar_policy", "*ptrReader"},
-		"first in order":         {deps{First: (*ptrReader)(nil), HTTP: mapReader(nil)}, true, "first", "*ptrReader"},
+		"nil pointer":            {deps{ClientKeyStore: (*ptrReader)(nil)}, true, "deps.ClientKeyStore", "*ptrReader"},
+		"nil map":                {deps{HTTP: mapReader(nil)}, true, "deps.HTTP", "mapReader"},
+		"nil slice":              {deps{First: sliceReader(nil)}, true, "deps.First", "sliceReader"},
+		"nil func":               {deps{First: funcReader(nil)}, true, "deps.First", "funcReader"},
+		"nil chan":               {deps{First: chanReader(nil)}, true, "deps.First", "chanReader"},
+		"acronyms":               {deps{CIBARARPolicy: (*ptrReader)(nil)}, true, "deps.CIBARARPolicy", "*ptrReader"},
+		"first in order":         {deps{First: (*ptrReader)(nil), HTTP: mapReader(nil)}, true, "deps.First", "*ptrReader"},
 		"unexported is skipped":  {deps{unexported: (*ptrReader)(nil)}, false, "", ""},
 		"concrete nil is absent": {deps{Concrete: nil}, false, "", ""},
 	} {
 		t.Run(name, func(t *testing.T) {
-			got, found := FindTypedNil(tc.deps, map[string]string{"CIBARARPolicy": "ciba_rar_policy"})
+			got, found := FindTypedNil(tc.deps)
 			if found != tc.found || got.Name != tc.wantName || got.Type != tc.wantType {
 				t.Fatalf("FindTypedNil = %+v, %v; want {%s %s}, %v", got, found, tc.wantName, tc.wantType, tc.found)
 			}
@@ -72,24 +72,9 @@ func TestFindTypedNil(t *testing.T) {
 func TestFindTypedNilQualifiesForeignTypes(t *testing.T) {
 	type foreign struct{ Reader io.Reader }
 	var nilPipe *io.PipeReader
-	got, found := FindTypedNil(foreign{Reader: nilPipe}, nil)
-	if !found || got.Name != "reader" || got.Type != "*io.PipeReader" {
-		t.Fatalf("FindTypedNil = %+v, %v; want reader, *io.PipeReader", got, found)
-	}
-}
-
-func TestSnakeCase(t *testing.T) {
-	for in, want := range map[string]string{
-		"Clients":                 "clients",
-		"ClientCertificateTrust":  "client_certificate_trust",
-		"HTTP":                    "http",
-		"FederationHTTP":          "federation_http",
-		"HTTPClient":              "http_client",
-		"PairwiseSubjectResolver": "pairwise_subject_resolver",
-	} {
-		if got := snakeCase(in); got != want {
-			t.Errorf("snakeCase(%q) = %q, want %q", in, got, want)
-		}
+	got, found := FindTypedNil(foreign{Reader: nilPipe})
+	if !found || got.Name != "foreign.Reader" || got.Type != "*io.PipeReader" {
+		t.Fatalf("FindTypedNil = %+v, %v; want foreign.Reader, *io.PipeReader", got, found)
 	}
 }
 

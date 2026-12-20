@@ -160,8 +160,8 @@ func TestBackchannelInboxNeedsSubjects(t *testing.T) {
 	h := newHarnessWithBackchannelOptions(t, memstore.NewBackchannelAuthenticationStore(), nil, nil)
 	deps := h.deps
 	deps.BackchannelInbox = memstore.NewBackchannelInbox()
-	if _, err := server.New(h.cfg, deps); err == nil || !strings.Contains(err.Error(), "backchannel subjects") {
-		t.Errorf("New(inbox, no subjects) = %v, want it to name backchannel subjects", err)
+	if _, err := server.New(h.cfg, deps); err == nil || !strings.Contains(err.Error(), "Dependencies.BackchannelSubjects") {
+		t.Errorf("New(inbox, no subjects) = %v, want it to name Dependencies.BackchannelSubjects", err)
 	}
 	if _, err := h.server.ListBackchannelInteractions(context.Background(), mustSubjectID(t, "user-1")); err == nil || !strings.Contains(err.Error(), "Dependencies.BackchannelInbox") {
 		t.Errorf("ListBackchannelInteractions without an inbox = %v, want it to name the dependency", err)
@@ -181,8 +181,8 @@ func TestProductionChecksBackchannelInbox(t *testing.T) {
 		inbox storage.BackchannelInbox
 		want  string
 	}{
-		"memstore":    {memstore.NewBackchannelInbox(), "backchannel_inbox must implement storage.StoreAssurance"},
-		"not durable": {declaredInbox{memstore.NewBackchannelInbox(), storage.Capabilities{}}, "backchannel_inbox must declare Durable"},
+		"memstore":    {memstore.NewBackchannelInbox(), "Dependencies.BackchannelInbox must implement storage.StoreAssurance"},
+		"not durable": {declaredInbox{memstore.NewBackchannelInbox(), storage.Capabilities{}}, "Dependencies.BackchannelInbox must declare Durable"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			err := productionCIBANew(t, func(deps *server.Dependencies) {

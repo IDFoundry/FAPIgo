@@ -23,7 +23,8 @@ const modulePath = "go.idfoundry.dev/fapigo"
 
 var algorithmType = reflect.TypeFor[fapi.SignatureAlgorithm]()
 
-// Find returns the path (Algorithms.IDToken[1], say) and value of the
+// Find returns the path (Algorithms.IDToken[1], say, relative to v's
+// own type: a caller names that type in its error) and value of the
 // first fapi.SignatureAlgorithm reachable from v that is valid and
 // outside FAPI 2.0 (fapi.SignatureAlgorithm.InFAPIProfile): through
 // exported struct fields of this module's types, non-nil pointers to
@@ -138,14 +139,31 @@ func join(path, name string) string {
 	return path + "." + name
 }
 
+// TypeName is the name of v's type, through any pointers: what a caller
+// roots a path Find returns for v at when v is a value set in an
+// interface field (JWTAccessTokens, say).
+func TypeName(v any) string {
+	t := reflect.TypeOf(v)
+	for t != nil && t.Kind() == reflect.Pointer {
+		t = t.Elem()
+	}
+	if t == nil {
+		return ""
+	}
+	return t.Name()
+}
+
 // Refused is the error a role's New returns for alg at path, with its
-// config's ExtensionAlgorithms off. role prefixes it ("server: config").
-func Refused(role, path string, alg fapi.SignatureAlgorithm) error {
-	return fmt.Errorf("%s: %s is %v, which FAPI 2.0 Security Profile §5.4.1 doesn't list: set ExtensionAlgorithms to allow it", role, path, alg)
+// config's ExtensionAlgorithms off. role prefixes it ("server"); path is
+// the field's full Go path (Config.Algorithms.IDToken[1]), and optIn the
+// switch's (Config.ExtensionAlgorithms).
+func Refused(role, path, optIn string, alg fapi.SignatureAlgorithm) error {
+	return fmt.Errorf("%s: %s is %v, which FAPI 2.0 Security Profile §5.4.1 doesn't list: set %s to allow it", role, path, alg, optIn)
 }
 
 // RestrictedRefused is the error a role's New returns for alg, a
-// Restricted algorithm, at path. role prefixes it ("server: config").
+// Restricted algorithm, at path, the field's full Go path. role prefixes
+// it ("server").
 func RestrictedRefused(role, path string, alg fapi.SignatureAlgorithm) error {
 	return fmt.Errorf("%s: %s is %v, which this module accepts for client assertions, request objects and ID tokens only", role, path, alg)
 }

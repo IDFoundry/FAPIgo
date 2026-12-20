@@ -169,11 +169,11 @@ func NewTokenRequestDPoPVerifier(cfg TokenRequestDPoPConfig, deps TokenRequestDP
 		return nil, err
 	}
 	if !cfg.ExtensionAlgorithms {
-		if err := refuseConfigExtensionAlgorithms(cfg); err != nil {
+		if err := refuseConfigExtensionAlgorithms("TokenRequestDPoPConfig", cfg); err != nil {
 			return nil, err
 		}
 	}
-	if err := refuseConfigRestrictedAlgorithms(cfg); err != nil {
+	if err := refuseConfigRestrictedAlgorithms("TokenRequestDPoPConfig", cfg); err != nil {
 		return nil, err
 	}
 	return newTokenRequestDPoPVerifier(tokenRequestDPoPProofCheck(cfg, deps), cfg.TokenEndpoint, fapi.URL{}, deps.Audit), nil
@@ -266,66 +266,66 @@ func (v *TokenRequestDPoPVerifier) recordAudit(ctx context.Context, outcome Audi
 }
 
 func validateTokenRequestDPoPConfig(cfg TokenRequestDPoPConfig) error {
-	if err := validateAssuranceLevel(cfg.Assurance); err != nil {
+	if err := validateAssuranceLevel("TokenRequestDPoPConfig", cfg.Assurance); err != nil {
 		return err
 	}
-	if err := validateDeployment(cfg.Assurance, cfg.Deployment); err != nil {
+	if err := validateDeployment("TokenRequestDPoPConfig", cfg.Assurance, cfg.Deployment); err != nil {
 		return err
 	}
 	if cfg.TokenEndpoint.IsZero() {
-		return fmt.Errorf("server: config: token_endpoint is required")
+		return fmt.Errorf("server: TokenRequestDPoPConfig.TokenEndpoint is required")
 	}
 	l := cfg.Limits
-	if err := validateDPoPProofLimits(l.MaxDPoPProofAge, l.MaxClockSkew, l.MinRSAModulusBits); err != nil {
+	if err := validateDPoPProofLimits("TokenRequestDPoPConfig.Limits", l.MaxDPoPProofAge, l.MaxClockSkew, l.MinRSAModulusBits); err != nil {
 		return err
 	}
-	if err := validateDPoPProofAlgorithms("dpop_proof_algorithms", cfg.DPoPProofAlgorithms); err != nil {
+	if err := validateDPoPProofAlgorithms("TokenRequestDPoPConfig.DPoPProofAlgorithms", cfg.DPoPProofAlgorithms); err != nil {
 		return err
 	}
 	if cfg.Assurance != AssuranceProduction {
 		return nil
 	}
 	if err := errors.Join(
-		productionClockSkewError(l.MaxClockSkew),
-		productionDPoPProofAgeError(l.MaxDPoPProofAge),
-		productionDPoPNonceLifetimeError(l.DPoPNonceLifetime),
+		productionClockSkewError("TokenRequestDPoPConfig.Limits", l.MaxClockSkew),
+		productionDPoPProofAgeError("TokenRequestDPoPConfig.Limits", l.MaxDPoPProofAge),
+		productionDPoPNonceLifetimeError("TokenRequestDPoPConfig.Limits", l.DPoPNonceLifetime),
 	); err != nil {
 		return err
 	}
-	return rejectLoopbackURL("token_endpoint", cfg.TokenEndpoint)
+	return rejectLoopbackURL("TokenRequestDPoPConfig.TokenEndpoint", cfg.TokenEndpoint)
 }
 
 func validateTokenRequestDPoPDependencies(cfg TokenRequestDPoPConfig, deps TokenRequestDPoPDependencies) error {
-	if found, ok := depcheck.FindTypedNil(deps, nil); ok {
-		return fmt.Errorf("server: dependencies: %s is a nil %s", found.Name, found.Type)
+	if found, ok := depcheck.FindTypedNil(deps); ok {
+		return fmt.Errorf("server: %s is a nil %s", found.Name, found.Type)
 	}
 	if deps.Replay == nil {
-		return fmt.Errorf("server: dependencies: replay is required")
+		return fmt.Errorf("server: TokenRequestDPoPDependencies.Replay is required")
 	}
 	if deps.Clock == nil {
-		return fmt.Errorf("server: dependencies: clock is required")
+		return fmt.Errorf("server: TokenRequestDPoPDependencies.Clock is required")
 	}
-	if err := validateDPoPNonceLifetime(deps.Nonces, cfg.Limits.DPoPNonceLifetime); err != nil {
+	if err := validateDPoPNonceLifetime("TokenRequestDPoPConfig.Limits", "TokenRequestDPoPDependencies", deps.Nonces, cfg.Limits.DPoPNonceLifetime); err != nil {
 		return err
 	}
 	noncesActive := dpopnonce.Active[NoDPoPNonces](deps.Nonces) != nil
 	if noncesActive && deps.Random == nil {
-		return fmt.Errorf("server: dependencies: random is required when nonces is set")
+		return fmt.Errorf("server: TokenRequestDPoPDependencies.Random is required when TokenRequestDPoPDependencies.Nonces is set")
 	}
 	if cfg.Assurance != AssuranceProduction {
 		return nil
 	}
 	scaled := cfg.Deployment == DeploymentHorizontallyScaled
 	errs := []error{
-		checkProductionReplay(deps.Replay, scaled),
-		checkProductionNonces(deps.Nonces, scaled),
-		checkClock(deps.Clock, cfg.Limits.MaxClockSkew),
+		checkProductionReplay("TokenRequestDPoPDependencies", deps.Replay, scaled),
+		checkProductionNonces("TokenRequestDPoPDependencies", "TokenRequestDPoPConfig.Limits", deps.Nonces, scaled),
+		checkClock("TokenRequestDPoPDependencies", "TokenRequestDPoPConfig.Limits", deps.Clock, cfg.Limits.MaxClockSkew),
 	}
 	if deps.Audit == nil {
-		errs = append(errs, errProductionAuditRequired)
+		errs = append(errs, productionAuditRequired("TokenRequestDPoPDependencies"))
 	}
 	if noncesActive {
-		errs = append(errs, checkRandom(deps.Random))
+		errs = append(errs, checkRandom("TokenRequestDPoPDependencies", deps.Random))
 	}
 	return errors.Join(errs...)
 }

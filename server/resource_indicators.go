@@ -63,7 +63,7 @@ var ErrResourceNotAllowed = errors.New("server: resource not allowed")
 // would be silently lifted. New refuses it for automatically-registered
 // clients, CheckClientRegistration reports it for a registered one, and
 // each request from such a client is refused with server_error.
-var errConfinedWithoutResourceIndicators = errors.New("server: AllowedResources is set, but resource indicators are disabled (neither Config.Resources nor a ResourcePolicy)")
+var errConfinedWithoutResourceIndicators = errors.New("AllowedResources is set, but resource indicators are disabled (neither Config.Resources nor Dependencies.ResourcePolicy is set)")
 
 // resourceIndicatorsEnabled reports whether this server accepts RFC
 // 8707 resource indicators: when Config.Resources or a ResourcePolicy is
@@ -336,10 +336,10 @@ func (s *Server) accessTokenAudience(resources []string) (audience string, audie
 func validateResources(resources []string) error {
 	for i, r := range resources {
 		if err := resourceindicator.Check(r); err != nil {
-			return fmt.Errorf("server: config: resources[%d]: %w", i, err)
+			return fmt.Errorf("server: Config.Resources[%d]: %w", i, err)
 		}
 		if slices.Contains(resources[:i], r) {
-			return fmt.Errorf("server: config: resources[%d]: %q is repeated", i, r)
+			return fmt.Errorf("server: Config.Resources[%d]: %q is repeated", i, r)
 		}
 	}
 	return nil

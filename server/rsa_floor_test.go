@@ -88,7 +88,7 @@ func TestNewChecksMinRSAModulusBits(t *testing.T) {
 		if tc.ok && err != nil {
 			t.Errorf("MinRSAModulusBits %d: New = %v, want accepted", tc.bits, err)
 		}
-		if !tc.ok && (err == nil || !strings.Contains(err.Error(), "limits.min_rsa_modulus_bits")) {
+		if !tc.ok && (err == nil || !strings.Contains(err.Error(), "Config.Limits.MinRSAModulusBits")) {
 			t.Errorf("MinRSAModulusBits %d: New = %v, want it refused", tc.bits, err)
 		}
 	}
@@ -166,7 +166,7 @@ func TestNewRefusesOwnRSASigningKeyUnderFloor(t *testing.T) {
 	}
 	cfg.Limits.MinRSAModulusBits = floorTestFloor
 	_, err := server.New(cfg, deps)
-	if err == nil || !strings.Contains(err.Error(), "under limits.min_rsa_modulus_bits") || !errors.Is(err, jose.ErrRSAKeyTooSmall) {
+	if err == nil || !strings.Contains(err.Error(), "under Config.Limits.MinRSAModulusBits") || !errors.Is(err, jose.ErrRSAKeyTooSmall) {
 		t.Fatalf("3072-bit floor: New = %v, want the 2048-bit PS256 key refused", err)
 	}
 }

@@ -6,9 +6,7 @@ package depcheck
 
 import (
 	"reflect"
-	"strings"
 	"time"
-	"unicode"
 )
 
 // TypedNil is a Dependencies field holding a non-nil interface value
@@ -16,8 +14,8 @@ import (
 // channel — which a nil check (field == nil) doesn't catch, and which
 // fails only once a method is called on it.
 type TypedNil struct {
-	// Name is the field's name in snake_case, or as overrides names
-	// it.
+	// Name is the field's Go selector from the struct that declares
+	// it, as constructor errors name a field: Dependencies.Grants, say.
 	Name string
 
 	// Type is the value's dynamic type: unqualified when it's declared
@@ -27,9 +25,8 @@ type TypedNil struct {
 }
 
 // FindTypedNil returns the first interface-typed field of deps, a
-// struct, holding a typed nil, in declaration order. overrides maps a
-// field's Go name to the name to report in place of its snake_case.
-func FindTypedNil(deps any, overrides map[string]string) (TypedNil, bool) {
+// struct, holding a typed nil, in declaration order.
+func FindTypedNil(deps any) (TypedNil, bool) {
 	v := reflect.ValueOf(deps)
 	t := v.Type()
 	for i := range t.NumField() {
@@ -41,11 +38,7 @@ func FindTypedNil(deps any, overrides map[string]string) (TypedNil, bool) {
 		if value.IsNil() || !isNilValue(value.Elem()) {
 			continue
 		}
-		name, ok := overrides[field.Name]
-		if !ok {
-			name = snakeCase(field.Name)
-		}
-		return TypedNil{Name: name, Type: typeName(value.Elem().Type(), t.PkgPath())}, true
+		return TypedNil{Name: t.Name() + "." + field.Name, Type: typeName(value.Elem().Type(), t.PkgPath())}, true
 	}
 	return TypedNil{}, false
 }
@@ -73,26 +66,6 @@ func typeName(t reflect.Type, local string) string {
 		return t.Name()
 	}
 	return t.String()
-}
-
-// snakeCase converts a Go identifier to snake_case, keeping an acronym
-// together: ClientCertificateTrust is client_certificate_trust and
-// HTTP is http. Callers pass an override for the few names that split
-// badly (CIBARARPolicy, DPoPNonceCache).
-func snakeCase(name string) string {
-	runes := []rune(name)
-	var b strings.Builder
-	for i, r := range runes {
-		if i > 0 && unicode.IsUpper(r) {
-			prevLower := unicode.IsLower(runes[i-1])
-			nextLower := i+1 < len(runes) && unicode.IsLower(runes[i+1])
-			if prevLower || (unicode.IsUpper(runes[i-1]) && nextLower) {
-				b.WriteByte('_')
-			}
-		}
-		b.WriteRune(unicode.ToLower(r))
-	}
-	return b.String()
 }
 
 // ReadsSystemTime reports whether clock declares, through a

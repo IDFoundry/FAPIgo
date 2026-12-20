@@ -113,10 +113,10 @@ func TestProductionChecksWhatAnEmbeddingIssuerDeclares(t *testing.T) {
 		issuer server.AccessTokenIssuer
 		want   string
 	}{
-		"opaque over memstore":                  {mem, "access_tokens"},
+		"opaque over memstore":                  {mem, "Dependencies.AccessTokens: OpaqueAccessTokens.Store"},
 		"publishes keys, declares nothing":      {publishingIssuer{JWTAccessTokens: jwt}, "AccessTokenIssuerAssurance"},
-		"declares the memstore it keeps tokens": {declaringOpaqueOverJWTIssuer{opaqueOverJWTIssuer{jwt, mem}}, "access_tokens"},
-		"declares keys without custody":         {assuredPublishingIssuer{publishingIssuer{jwt, undeclaredKeyManager{inner: newTestKeyManager()}}}, "access_tokens keys"},
+		"declares the memstore it keeps tokens": {declaringOpaqueOverJWTIssuer{opaqueOverJWTIssuer{jwt, mem}}, "Dependencies.AccessTokens' AccessTokenAssurance().Store"},
+		"declares keys without custody":         {assuredPublishingIssuer{publishingIssuer{jwt, undeclaredKeyManager{inner: newTestKeyManager()}}}, "Dependencies.AccessTokens' AccessTokenAssurance().SigningKeys"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if err := productionNew(t, func(d *server.Dependencies) { d.AccessTokens = tc.issuer }); err == nil || !strings.Contains(err.Error(), tc.want) {
@@ -218,8 +218,8 @@ func TestProductionRefusesEmbeddedNoClientCertificateChainTrust(t *testing.T) {
 		"embedded pointer": embeddedNoChainTrustPointer{&server.NoClientCertificateChainTrust{}},
 	} {
 		err := productionNew(t, func(d *server.Dependencies) { d.ClientCertificateTrust = trust })
-		if err == nil || !strings.Contains(err.Error(), "client_certificate_trust") {
-			t.Errorf("%s: New(production) = %v, want a client_certificate_trust refusal", name, err)
+		if err == nil || !strings.Contains(err.Error(), "Dependencies.ClientCertificateTrust") {
+			t.Errorf("%s: New(production) = %v, want a Dependencies.ClientCertificateTrust refusal", name, err)
 		}
 	}
 	if err := productionNew(t, func(d *server.Dependencies) {

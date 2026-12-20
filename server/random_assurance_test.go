@@ -29,7 +29,7 @@ func TestNewProductionRequiresCryptoRandReader(t *testing.T) {
 			deps.Random = tc.random
 			_, err := server.New(cfg, deps)
 			if tc.wantErr {
-				if err == nil || !strings.Contains(err.Error(), "random must be crypto/rand.Reader") {
+				if err == nil || !strings.Contains(err.Error(), "Dependencies.Random must be crypto/rand.Reader") {
 					t.Fatalf("New(production) error = %v, want a random source error", err)
 				}
 				return

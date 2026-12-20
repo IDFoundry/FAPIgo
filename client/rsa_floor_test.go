@@ -34,7 +34,7 @@ func TestNewChecksMinRSAModulusBits(t *testing.T) {
 		if tc.ok && err != nil {
 			t.Errorf("MinRSAModulusBits %d: New = %v, want accepted", tc.bits, err)
 		}
-		if !tc.ok && (err == nil || !strings.Contains(err.Error(), "limits.min_rsa_modulus_bits")) {
+		if !tc.ok && (err == nil || !strings.Contains(err.Error(), "Config.Limits.MinRSAModulusBits")) {
 			t.Errorf("MinRSAModulusBits %d: New = %v, want it refused", tc.bits, err)
 		}
 	}

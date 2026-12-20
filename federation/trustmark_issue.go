@@ -84,19 +84,19 @@ type TrustMarkIssuer struct {
 // TrustMarkIssuer.
 func NewTrustMarkIssuer(cfg TrustMarkIssueConfig, deps TrustMarkIssueDependencies) (*TrustMarkIssuer, error) {
 	if cfg.EntityID == "" {
-		return nil, fmt.Errorf("federation: config: entity ID is required")
+		return nil, fmt.Errorf("federation: TrustMarkIssueConfig.EntityID is required")
 	}
 	if err := ValidEntityID(cfg.EntityID); err != nil {
-		return nil, fmt.Errorf("federation: config: %w", err)
+		return nil, fmt.Errorf("federation: TrustMarkIssueConfig.EntityID: %w", err)
 	}
 	if deps.Signer == nil {
-		return nil, fmt.Errorf("federation: dependencies: signer is required")
+		return nil, fmt.Errorf("federation: TrustMarkIssueDependencies.Signer is required")
 	}
 	if deps.KeyID == "" {
-		return nil, fmt.Errorf("federation: dependencies: key id is required")
+		return nil, fmt.Errorf("federation: TrustMarkIssueDependencies.KeyID is required")
 	}
 	if deps.Clock == nil {
-		return nil, fmt.Errorf("federation: dependencies: clock is required")
+		return nil, fmt.Errorf("federation: TrustMarkIssueDependencies.Clock is required")
 	}
 	return &TrustMarkIssuer{cfg: cfg, deps: &deps}, nil
 }

@@ -73,13 +73,13 @@ func New(cfg Config, deps Dependencies) (*Client, error) {
 	}
 	if !cfg.ExtensionAlgorithms {
 		if path, alg, found := extalg.Find(cfg); found {
-			return nil, extalg.Refused("client: config", path, alg)
+			return nil, extalg.Refused("client", "Config."+path, "Config.ExtensionAlgorithms", alg)
 		}
 	}
 	// ML-DSA-65 and ML-DSA-87 sign this client's assertions and request
 	// objects, and the ID tokens it accepts, only.
 	if path, alg, found := extalg.FindRestricted(cfg, "Algorithms.ClientAuthentication", "Algorithms.RequestObject", "Algorithms.IDToken", "Algorithms.IDTokenAlgorithms"); found {
-		return nil, extalg.RestrictedRefused("client: config", path, alg)
+		return nil, extalg.RestrictedRefused("client", "Config."+path, alg)
 	}
 	if err := checkAlgorithmsAvailable(cfg.Algorithms); err != nil {
 		return nil, err
@@ -163,7 +163,7 @@ func NewFromDiscovery(discovered DiscoveredMetadata, cfg Config, deps Dependenci
 		case cfg.Issuer.IsZero():
 			cfg.Issuer = iss
 		case cfg.Issuer.String() != iss.String():
-			return nil, fmt.Errorf("client: config: issuer %q doesn't match the discovered issuer %q", cfg.Issuer.String(), iss.String())
+			return nil, fmt.Errorf("client: Config.Issuer %q doesn't match the discovered issuer %q", cfg.Issuer.String(), iss.String())
 		}
 	}
 	if cfg.Endpoints.isZero() {
@@ -243,12 +243,12 @@ func validateConfig(cfg Config) error {
 		return err
 	}
 	if authorizationFlowConfigured != parConfigured {
-		return fmt.Errorf("client: config: endpoints.authorization and endpoints.pushed_authorization_request must both be set, or both left zero")
+		return fmt.Errorf("client: Config.Endpoints.Authorization and Config.Endpoints.PushedAuthorizationRequest must both be set, or both left zero")
 	}
 	// RedirectURI only means anything to the browser flow — BeginAuthorization
 	// is the only place this module ever sends it.
 	if authorizationFlowConfigured && cfg.RedirectURI == "" {
-		return fmt.Errorf("client: config: redirect_uri is required when endpoints.authorization is set")
+		return fmt.Errorf("client: Config.RedirectURI is required when Config.Endpoints.Authorization is set")
 	}
 	if err := validateRedirectURI(cfg); err != nil {
 		return err
@@ -264,13 +264,13 @@ func validateConfig(cfg Config) error {
 	// user), so a client_credentials-only config has no use for this
 	// algorithm at all and shouldn't be forced to set one.
 	if idTokensPossible(cfg) && !cfg.Algorithms.IDToken.IsValid() {
-		return fmt.Errorf("client: config: algorithms.id_token is required when endpoints.authorization or endpoints.backchannel_authentication is set, unless oauth_only is set")
+		return fmt.Errorf("client: Config.Algorithms.IDToken is required when Config.Endpoints.Authorization or Config.Endpoints.BackchannelAuthentication is set, unless Config.OAuthOnly is set")
 	}
 	if err := validateAcceptedAlgorithms(cfg.Algorithms); err != nil {
 		return err
 	}
 	if cfg.OAuthOnly && (cfg.Algorithms.IDTokenKeyManagement != 0 || cfg.Algorithms.IDTokenContentEncryption != 0) {
-		return fmt.Errorf("client: config: algorithms.id_token_key_management/id_token_content_encryption must not be set when oauth_only is set")
+		return fmt.Errorf("client: Config.Algorithms.IDTokenKeyManagement and Config.Algorithms.IDTokenContentEncryption must not be set when Config.OAuthOnly is set")
 	}
 	if err := validateIDTokenEncryptionFields(cfg); err != nil {
 		return err
@@ -292,30 +292,30 @@ func validateConfig(cfg Config) error {
 
 func validateRequiredConfig(cfg Config) error {
 	if cfg.Issuer.IsZero() {
-		return fmt.Errorf("client: config: issuer is required")
+		return fmt.Errorf("client: Config.Issuer is required")
 	}
-	if err := checkIssuerHasNoQuery("config", cfg.Issuer); err != nil {
+	if err := checkIssuerHasNoQuery("Config", cfg.Issuer); err != nil {
 		return err
 	}
 	if cfg.ClientID == "" {
-		return fmt.Errorf("client: config: client ID is required")
+		return fmt.Errorf("client: Config.ClientID is required")
 	}
 	if cfg.Endpoints.Token.IsZero() {
-		return fmt.Errorf("client: config: endpoints.token is required")
+		return fmt.Errorf("client: Config.Endpoints.Token is required")
 	}
 	if cfg.Assurance != AssuranceDevelopment && cfg.Assurance != AssuranceProduction {
-		return fmt.Errorf("client: config: assurance is invalid")
+		return fmt.Errorf("client: Config.Assurance is invalid")
 	}
 	return nil
 }
 
 // checkIssuerHasNoQuery refuses an issuer with a query, which RFC 8414
 // §2 rules out: fapi.ParseIssuerURL refuses one, but
-// fapi.ParseEndpointURL doesn't. scope names the configuration in the
-// error, as checkProductionScheme's name does.
-func checkIssuerHasNoQuery(scope string, issuer fapi.URL) error {
+// fapi.ParseEndpointURL doesn't. cfg names the struct the issuer is in
+// (Config or PublicClientConfig).
+func checkIssuerHasNoQuery(cfg string, issuer fapi.URL) error {
 	if u := issuer.URL(); u.RawQuery != "" || u.ForceQuery {
-		return fmt.Errorf("client: %s: issuer must not contain a query (RFC 8414 §2): parse it with fapi.ParseIssuerURL", scope)
+		return fmt.Errorf("client: %s.Issuer must not contain a query (RFC 8414 §2): parse it with fapi.ParseIssuerURL", cfg)
 	}
 	return nil
 }
@@ -330,16 +330,16 @@ func validateProductionURLs(cfg Config) error {
 		name string
 		u    fapi.URL
 	}{
-		{"issuer", cfg.Issuer},
-		{"endpoints.authorization", cfg.Endpoints.Authorization},
-		{"endpoints.token", cfg.Endpoints.Token},
-		{"endpoints.pushed_authorization_request", cfg.Endpoints.PushedAuthorizationRequest},
-		{"endpoints.userinfo", cfg.Endpoints.UserInfo},
-		{"endpoints.backchannel_authentication", cfg.Endpoints.BackchannelAuthentication},
-		{"endpoints.revocation", cfg.Endpoints.Revocation},
+		{"Config.Issuer", cfg.Issuer},
+		{"Config.Endpoints.Authorization", cfg.Endpoints.Authorization},
+		{"Config.Endpoints.Token", cfg.Endpoints.Token},
+		{"Config.Endpoints.PushedAuthorizationRequest", cfg.Endpoints.PushedAuthorizationRequest},
+		{"Config.Endpoints.UserInfo", cfg.Endpoints.UserInfo},
+		{"Config.Endpoints.BackchannelAuthentication", cfg.Endpoints.BackchannelAuthentication},
+		{"Config.Endpoints.Revocation", cfg.Endpoints.Revocation},
 	}
 	for _, e := range urls {
-		if err := checkProductionURL(cfg.Assurance, "config: "+e.name, e.u.URL()); err != nil {
+		if err := checkProductionURL(cfg.Assurance, e.name, e.u.URL()); err != nil {
 			return err
 		}
 	}
@@ -402,26 +402,26 @@ func checkProductionScheme(assurance AssuranceLevel, name string, u url.URL) err
 
 func validateEnumFields(cfg Config) error {
 	if cfg.Profile != ProfileFAPISecurity && cfg.Profile != ProfileFAPISecurityWithMessageSigning {
-		return fmt.Errorf("client: config: profile is invalid")
+		return fmt.Errorf("client: Config.Profile is invalid")
 	}
 	if cfg.PARDPoPBinding != PARDPoPBindingProof && cfg.PARDPoPBinding != PARDPoPBindingJKT {
-		return fmt.Errorf("client: config: par_dpop_binding is invalid")
+		return fmt.Errorf("client: Config.PARDPoPBinding is invalid")
 	}
 	if cfg.PushedRequestEncoding != PushedRequestEncodingProfileDefault && cfg.PushedRequestEncoding != PushedRequestEncodingRequestObject {
-		return fmt.Errorf("client: config: pushed_request_encoding is invalid")
+		return fmt.Errorf("client: Config.PushedRequestEncoding is invalid")
 	}
 	if cfg.AuthorizationResponseIssPolicy != RequireAuthorizationResponseIss && cfg.AuthorizationResponseIssPolicy != TolerateAbsentAuthorizationResponseIss {
-		return fmt.Errorf("client: config: authorization_response_iss_policy is required (RequireAuthorizationResponseIss or TolerateAbsentAuthorizationResponseIss)")
+		return fmt.Errorf("client: Config.AuthorizationResponseIssPolicy is required (RequireAuthorizationResponseIss or TolerateAbsentAuthorizationResponseIss)")
 	}
 	if cfg.Assurance == AssuranceProduction && cfg.AuthorizationResponseIssPolicy == TolerateAbsentAuthorizationResponseIss {
 		// FAPI 2.0 Security Profile §5.3.2.2 item 7 has the
 		// authorization server send iss (RFC 9207), and §5.3.3.2 item 5
 		// has the client check it: its absence is the mix-up attack's
 		// signature, not a server quirk to tolerate.
-		return fmt.Errorf("client: config: authorization_response_iss_policy TolerateAbsentAuthorizationResponseIss is refused under AssuranceProduction: FAPI 2.0 requires iss in the authorization response (RFC 9207)")
+		return fmt.Errorf("client: Config.AuthorizationResponseIssPolicy TolerateAbsentAuthorizationResponseIss is refused under AssuranceProduction: FAPI 2.0 requires iss in the authorization response (RFC 9207)")
 	}
 	if cfg.SenderConstrain != storage.SenderConstrainDPoP && cfg.SenderConstrain != storage.SenderConstrainMTLS {
-		return fmt.Errorf("client: config: sender_constrain is invalid")
+		return fmt.Errorf("client: Config.SenderConstrain is invalid")
 	}
 	switch cfg.ClientAuthMethod {
 	case storage.ClientAuthMethodPrivateKeyJWT, storage.ClientAuthMethodSelfSignedTLSClientAuth,
@@ -429,11 +429,11 @@ func validateEnumFields(cfg Config) error {
 		storage.ClientAuthMethodTLSClientAuthSANURI, storage.ClientAuthMethodTLSClientAuthSANIP,
 		storage.ClientAuthMethodTLSClientAuthSANEmail, storage.ClientAuthMethodAttestation:
 	default:
-		return fmt.Errorf("client: config: client_auth_method is invalid")
+		return fmt.Errorf("client: Config.ClientAuthMethod is invalid")
 	}
 	if cfg.BackchannelTokenDeliveryMode != storage.BackchannelTokenDeliveryModePoll &&
 		cfg.BackchannelTokenDeliveryMode != storage.BackchannelTokenDeliveryModePing {
-		return fmt.Errorf("client: config: backchannel_token_delivery_mode is invalid")
+		return fmt.Errorf("client: Config.BackchannelTokenDeliveryMode is invalid")
 	}
 	return nil
 }
@@ -449,7 +449,7 @@ func validateAuthMethodAlgorithms(cfg Config) error {
 	// anything for them.
 	if cfg.ClientAuthMethod == storage.ClientAuthMethodPrivateKeyJWT {
 		if !cfg.Algorithms.ClientAuthentication.IsValid() {
-			return fmt.Errorf("client: config: algorithms.client_authentication is required when client_auth_method is ClientAuthMethodPrivateKeyJWT")
+			return fmt.Errorf("client: Config.Algorithms.ClientAuthentication is required when Config.ClientAuthMethod is ClientAuthMethodPrivateKeyJWT")
 		}
 	}
 	// Algorithms.ClientAttestationPoP is required only under
@@ -457,16 +457,16 @@ func validateAuthMethodAlgorithms(cfg Config) error {
 	// this method needs no accompanying lifetime field the way
 	// ClientAuthMethodPrivateKeyJWT does.
 	if cfg.ClientAuthMethod == storage.ClientAuthMethodAttestation && !cfg.Algorithms.ClientAttestationPoP.IsValid() {
-		return fmt.Errorf("client: config: algorithms.client_attestation_pop is required when client_auth_method is ClientAuthMethodAttestation")
+		return fmt.Errorf("client: Config.Algorithms.ClientAttestationPoP is required when Config.ClientAuthMethod is ClientAuthMethodAttestation")
 	}
 	// Algorithms.DPoP is required only under SenderConstrainDPoP (the
 	// default) — an mTLS-sender-constrained client never builds a DPoP
 	// proof at all, so it never needs a DPoP signing algorithm.
 	if !cfg.CallbackBinding.IsValid() {
-		return fmt.Errorf("client: config: callback_binding %d is not a CallbackBinding", cfg.CallbackBinding)
+		return fmt.Errorf("client: Config.CallbackBinding %d is not a CallbackBinding", cfg.CallbackBinding)
 	}
 	if cfg.SenderConstrain == storage.SenderConstrainDPoP && !cfg.Algorithms.DPoP.IsValid() {
-		return fmt.Errorf("client: config: algorithms.dpop is required when sender_constrain is SenderConstrainDPoP")
+		return fmt.Errorf("client: Config.Algorithms.DPoP is required when Config.SenderConstrain is SenderConstrainDPoP")
 	}
 	return nil
 }
@@ -481,22 +481,22 @@ func validateAcceptedAlgorithms(algs Algorithms) error {
 		configured    fapi.SignatureAlgorithm
 		accepted      []fapi.SignatureAlgorithm
 	}{
-		{"id_token_algorithms", "id_token", algs.IDToken, algs.IDTokenAlgorithms},
-		{"jarm_algorithms", "jarm", algs.JARM, algs.JARMAlgorithms},
+		{"Config.Algorithms.IDTokenAlgorithms", "Config.Algorithms.IDToken", algs.IDToken, algs.IDTokenAlgorithms},
+		{"Config.Algorithms.JARMAlgorithms", "Config.Algorithms.JARM", algs.JARM, algs.JARMAlgorithms},
 	} {
 		if len(f.accepted) == 0 {
 			continue
 		}
 		for i, a := range f.accepted {
 			if !a.IsValid() {
-				return fmt.Errorf("client: config: algorithms.%s[%d] is not a signature algorithm", f.field, i)
+				return fmt.Errorf("client: %s[%d] is not a signature algorithm", f.field, i)
 			}
 			if slices.Index(f.accepted, a) < i {
-				return fmt.Errorf("client: config: algorithms.%s lists %v twice", f.field, a)
+				return fmt.Errorf("client: %s lists %v twice", f.field, a)
 			}
 		}
 		if !slices.Contains(f.accepted, f.configured) {
-			return fmt.Errorf("client: config: algorithms.%s must be one of algorithms.%s %v", f.single, f.field, f.accepted)
+			return fmt.Errorf("client: %s must be one of %s %v", f.single, f.field, f.accepted)
 		}
 	}
 	return nil
@@ -512,16 +512,16 @@ func validateIDTokenEncryptionFields(cfg Config) error {
 	keyManagementSet := cfg.Algorithms.IDTokenKeyManagement != 0
 	contentEncryptionSet := cfg.Algorithms.IDTokenContentEncryption != 0
 	if keyManagementSet != contentEncryptionSet {
-		return fmt.Errorf("client: config: algorithms.id_token_key_management and algorithms.id_token_content_encryption must both be set, or both left zero")
+		return fmt.Errorf("client: Config.Algorithms.IDTokenKeyManagement and Config.Algorithms.IDTokenContentEncryption must both be set, or both left zero")
 	}
 	if !keyManagementSet {
 		return nil
 	}
 	if !cfg.Algorithms.IDTokenKeyManagement.IsValid() {
-		return fmt.Errorf("client: config: algorithms.id_token_key_management is invalid")
+		return fmt.Errorf("client: Config.Algorithms.IDTokenKeyManagement is invalid")
 	}
 	if !cfg.Algorithms.IDTokenContentEncryption.IsValid() {
-		return fmt.Errorf("client: config: algorithms.id_token_content_encryption is invalid")
+		return fmt.Errorf("client: Config.Algorithms.IDTokenContentEncryption is invalid")
 	}
 	return nil
 }
@@ -536,14 +536,14 @@ func validateUserInfoConfig(cfg Config) error {
 	userInfoKeyManagementSet := cfg.Algorithms.UserInfoKeyManagement != 0
 	userInfoContentEncryptionSet := cfg.Algorithms.UserInfoContentEncryption != 0
 	if userInfoKeyManagementSet != userInfoContentEncryptionSet {
-		return fmt.Errorf("client: config: algorithms.userinfo_key_management and algorithms.userinfo_content_encryption must both be set, or both left zero")
+		return fmt.Errorf("client: Config.Algorithms.UserInfoKeyManagement and Config.Algorithms.UserInfoContentEncryption must both be set, or both left zero")
 	}
 	if userInfoKeyManagementSet {
 		if !cfg.Algorithms.UserInfoKeyManagement.IsValid() {
-			return fmt.Errorf("client: config: algorithms.userinfo_key_management is invalid")
+			return fmt.Errorf("client: Config.Algorithms.UserInfoKeyManagement is invalid")
 		}
 		if !cfg.Algorithms.UserInfoContentEncryption.IsValid() {
-			return fmt.Errorf("client: config: algorithms.userinfo_content_encryption is invalid")
+			return fmt.Errorf("client: Config.Algorithms.UserInfoContentEncryption is invalid")
 		}
 	}
 	// A UserInfo algorithm only ever matters to FetchUserInfo/VerifyIssuerJWS,
@@ -555,38 +555,38 @@ func validateUserInfoConfig(cfg Config) error {
 	// endpoint-vs-required, since Algorithms.UserInfo has no other
 	// field whose presence already implies it.
 	if cfg.AllowUnsignedUserInfo && cfg.Algorithms.UserInfo == 0 {
-		return fmt.Errorf("client: config: allow_unsigned_userinfo is set without algorithms.userinfo, where a plain JSON UserInfo response is the only kind accepted anyway")
+		return fmt.Errorf("client: Config.AllowUnsignedUserInfo is set without Config.Algorithms.UserInfo, where a plain JSON UserInfo response is the only kind accepted anyway")
 	}
 	if (cfg.Algorithms.UserInfo != 0 || userInfoKeyManagementSet) && cfg.Endpoints.UserInfo.IsZero() {
-		return fmt.Errorf("client: config: endpoints.userinfo is required when algorithms.userinfo or algorithms.userinfo_key_management is set")
+		return fmt.Errorf("client: Config.Endpoints.UserInfo is required when Config.Algorithms.UserInfo or Config.Algorithms.UserInfoKeyManagement is set")
 	}
 	return nil
 }
 
 func validateClientLimits(cfg Config) error {
 	if cfg.ClientAuthMethod == storage.ClientAuthMethodPrivateKeyJWT && cfg.Limits.ClientAssertionLifetime <= 0 {
-		return fmt.Errorf("client: config: limits.client_assertion_lifetime must be positive when client_auth_method is ClientAuthMethodPrivateKeyJWT")
+		return fmt.Errorf("client: Config.Limits.ClientAssertionLifetime must be positive when Config.ClientAuthMethod is ClientAuthMethodPrivateKeyJWT")
 	}
 	if cfg.Limits.SessionLifetime <= 0 {
-		return fmt.Errorf("client: config: limits.session_lifetime must be positive")
+		return fmt.Errorf("client: Config.Limits.SessionLifetime must be positive")
 	}
 	if idTokensPossible(cfg) && cfg.Limits.MaxIDTokenLifetime <= 0 {
-		return fmt.Errorf("client: config: limits.max_id_token_lifetime must be positive when endpoints.authorization or endpoints.backchannel_authentication is set, unless oauth_only is set")
+		return fmt.Errorf("client: Config.Limits.MaxIDTokenLifetime must be positive when Config.Endpoints.Authorization or Config.Endpoints.BackchannelAuthentication is set, unless Config.OAuthOnly is set")
 	}
-	if err := negativeClockSkewError("config", cfg.Limits.MaxClockSkew); err != nil {
+	if err := negativeClockSkewError("Config.Limits", cfg.Limits.MaxClockSkew); err != nil {
 		return err
 	}
 	if cfg.Limits.HTTPTimeout <= 0 {
-		return fmt.Errorf("client: config: limits.http_timeout must be positive")
+		return fmt.Errorf("client: Config.Limits.HTTPTimeout must be positive")
 	}
 	if cfg.Limits.MaxHTTPResponseBytes <= 0 {
-		return fmt.Errorf("client: config: limits.max_http_response_bytes must be positive")
+		return fmt.Errorf("client: Config.Limits.MaxHTTPResponseBytes must be positive")
 	}
 	if cfg.Limits.MaxJOSECompactBytes <= 0 {
-		return fmt.Errorf("client: config: limits.max_jose_compact_bytes must be positive")
+		return fmt.Errorf("client: Config.Limits.MaxJOSECompactBytes must be positive")
 	}
 	if _, err := jose.RSAModulusFloor(cfg.Limits.MinRSAModulusBits); err != nil {
-		return fmt.Errorf("client: config: limits.min_rsa_modulus_bits %w", err)
+		return fmt.Errorf("client: Config.Limits.MinRSAModulusBits %w", err)
 	}
 	if cfg.Assurance == AssuranceProduction {
 		return errors.Join(productionLimitErrors(cfg.Limits)...)
@@ -622,20 +622,20 @@ const (
 // reporting every one exceeded.
 func productionLimitErrors(l Limits) []error {
 	var errs []error
-	if err := productionClockSkewError("config", l.MaxClockSkew); err != nil {
+	if err := productionClockSkewError("Config.Limits", l.MaxClockSkew); err != nil {
 		errs = append(errs, err)
 	}
 	for _, bound := range []struct {
 		name         string
 		value, limit time.Duration
 	}{
-		{"session_lifetime", l.SessionLifetime, productionMaxSessionLifetime},
-		{"client_assertion_lifetime", l.ClientAssertionLifetime, productionMaxClientAssertionLifetime},
-		{"max_id_token_lifetime", l.MaxIDTokenLifetime, productionMaxIDTokenLifetime},
-		{"max_jarm_response_lifetime", l.MaxJARMResponseLifetime, productionMaxJARMResponseLifetime},
+		{"SessionLifetime", l.SessionLifetime, productionMaxSessionLifetime},
+		{"ClientAssertionLifetime", l.ClientAssertionLifetime, productionMaxClientAssertionLifetime},
+		{"MaxIDTokenLifetime", l.MaxIDTokenLifetime, productionMaxIDTokenLifetime},
+		{"MaxJARMResponseLifetime", l.MaxJARMResponseLifetime, productionMaxJARMResponseLifetime},
 	} {
 		if bound.value > bound.limit {
-			errs = append(errs, fmt.Errorf("client: config: limits.%s must be at most %v under AssuranceProduction", bound.name, bound.limit))
+			errs = append(errs, fmt.Errorf("client: Config.Limits.%s must be at most %v under AssuranceProduction", bound.name, bound.limit))
 		}
 	}
 	return errs
@@ -643,18 +643,18 @@ func productionLimitErrors(l Limits) []error {
 
 // negativeClockSkewError is Limits.MaxClockSkew's rule at every
 // assurance level, and productionClockSkewError AssuranceProduction's
-// bound on it: each nil when skew keeps to it. scope names the
-// configuration in the error.
-func negativeClockSkewError(scope string, skew time.Duration) error {
+// bound on it: each nil when skew keeps to it. limits names the Limits
+// in the error (Config.Limits or PublicClientConfig.Limits).
+func negativeClockSkewError(limits string, skew time.Duration) error {
 	if skew < 0 {
-		return fmt.Errorf("client: %s: limits.max_clock_skew must not be negative", scope)
+		return fmt.Errorf("client: %s.MaxClockSkew must not be negative", limits)
 	}
 	return nil
 }
 
-func productionClockSkewError(scope string, skew time.Duration) error {
+func productionClockSkewError(limits string, skew time.Duration) error {
 	if skew < productionMinClockSkew || skew > productionMaxClockSkew {
-		return fmt.Errorf("client: %s: limits.max_clock_skew must be between %v and %v under AssuranceProduction (FAPI 2.0 §5.3.2.1)", scope, productionMinClockSkew, productionMaxClockSkew)
+		return fmt.Errorf("client: %s.MaxClockSkew must be between %v and %v under AssuranceProduction (FAPI 2.0 §5.3.2.1)", limits, productionMinClockSkew, productionMaxClockSkew)
 	}
 	return nil
 }
@@ -664,19 +664,19 @@ func validateMessageSigningProfile(cfg Config) error {
 		return validateRequestObjectEncoding(cfg)
 	}
 	if !cfg.Algorithms.RequestObject.IsValid() {
-		return fmt.Errorf("client: config: algorithms.request_object is required under ProfileFAPISecurityWithMessageSigning")
+		return fmt.Errorf("client: Config.Algorithms.RequestObject is required under ProfileFAPISecurityWithMessageSigning")
 	}
 	if !cfg.Algorithms.JARM.IsValid() {
-		return fmt.Errorf("client: config: algorithms.jarm is required under ProfileFAPISecurityWithMessageSigning")
+		return fmt.Errorf("client: Config.Algorithms.JARM is required under ProfileFAPISecurityWithMessageSigning")
 	}
 	if cfg.Limits.RequestObjectLifetime <= 0 {
-		return fmt.Errorf("client: config: limits.request_object_lifetime must be positive under ProfileFAPISecurityWithMessageSigning")
+		return fmt.Errorf("client: Config.Limits.RequestObjectLifetime must be positive under ProfileFAPISecurityWithMessageSigning")
 	}
 	if cfg.Limits.RequestObjectLifetime > maxRequestObjectLifetime {
-		return fmt.Errorf("client: config: limits.request_object_lifetime must be at most 60 minutes (FAPI 2.0 Message Signing §5.3.2 item 4)")
+		return fmt.Errorf("client: Config.Limits.RequestObjectLifetime must be at most 60 minutes (FAPI 2.0 Message Signing §5.3.2 item 4)")
 	}
 	if cfg.Limits.MaxJARMResponseLifetime <= 0 {
-		return fmt.Errorf("client: config: limits.max_jarm_response_lifetime must be positive under ProfileFAPISecurityWithMessageSigning")
+		return fmt.Errorf("client: Config.Limits.MaxJARMResponseLifetime must be positive under ProfileFAPISecurityWithMessageSigning")
 	}
 	return nil
 }
@@ -696,13 +696,13 @@ func validateRequestObjectEncoding(cfg Config) error {
 		return nil
 	}
 	if !cfg.Algorithms.RequestObject.IsValid() {
-		return fmt.Errorf("client: config: algorithms.request_object is required under PushedRequestEncodingRequestObject")
+		return fmt.Errorf("client: Config.Algorithms.RequestObject is required under PushedRequestEncodingRequestObject")
 	}
 	if cfg.Limits.RequestObjectLifetime <= 0 {
-		return fmt.Errorf("client: config: limits.request_object_lifetime must be positive under PushedRequestEncodingRequestObject")
+		return fmt.Errorf("client: Config.Limits.RequestObjectLifetime must be positive under PushedRequestEncodingRequestObject")
 	}
 	if cfg.Limits.RequestObjectLifetime > maxRequestObjectLifetime {
-		return fmt.Errorf("client: config: limits.request_object_lifetime must be at most 60 minutes (FAPI 2.0 Message Signing §5.3.2 item 4)")
+		return fmt.Errorf("client: Config.Limits.RequestObjectLifetime must be at most 60 minutes (FAPI 2.0 Message Signing §5.3.2 item 4)")
 	}
 	return nil
 }
@@ -712,17 +712,17 @@ func validateCIBAConfig(cfg Config, cibaConfigured bool) error {
 		return nil
 	}
 	if !cfg.Algorithms.BackchannelAuthenticationRequest.IsValid() {
-		return fmt.Errorf("client: config: algorithms.backchannel_authentication_request is required when endpoints.backchannel_authentication is set")
+		return fmt.Errorf("client: Config.Algorithms.BackchannelAuthenticationRequest is required when Config.Endpoints.BackchannelAuthentication is set")
 	}
 	if cfg.Limits.BackchannelAuthenticationRequestLifetime <= 0 {
-		return fmt.Errorf("client: config: limits.backchannel_authentication_request_lifetime must be positive when endpoints.backchannel_authentication is set")
+		return fmt.Errorf("client: Config.Limits.BackchannelAuthenticationRequestLifetime must be positive when Config.Endpoints.BackchannelAuthentication is set")
 	}
 	// FAPI-CIBA §5.2.3 applies FAPI 1.0 Advanced §5.2.3's client rules
 	// to the signed authentication request, among them item 13: an exp
 	// "no longer than 60 minutes after the nbf claim" — the same bound
 	// maxRequestObjectLifetime puts on PAR's request object.
 	if cfg.Limits.BackchannelAuthenticationRequestLifetime > maxRequestObjectLifetime {
-		return fmt.Errorf("client: config: limits.backchannel_authentication_request_lifetime must be at most 60 minutes (FAPI-CIBA §5.2.3, FAPI 1.0 Advanced §5.2.3)")
+		return fmt.Errorf("client: Config.Limits.BackchannelAuthenticationRequestLifetime must be at most 60 minutes (FAPI-CIBA §5.2.3, FAPI 1.0 Advanced §5.2.3)")
 	}
 	return nil
 }
@@ -732,19 +732,19 @@ func validateFederationConfig(cfg Config) error {
 		return nil
 	}
 	if err := federation.ValidEntityID(cfg.Federation.EntityID); err != nil {
-		return fmt.Errorf("client: config: federation.entity_id: %w", err)
+		return fmt.Errorf("client: Config.Federation.EntityID: %w", err)
 	}
 	// OpenID Federation 1.0 §12.1: under Automatic Registration "the RP
 	// employs its Entity Identifier as the Client ID", which is how the
 	// OP finds the RP's Entity Configuration.
 	if cfg.Federation.EntityID != string(cfg.ClientID) {
-		return fmt.Errorf("client: config: federation.entity_id %q must equal client_id %q (OpenID Federation 1.0 §12.1)", cfg.Federation.EntityID, cfg.ClientID)
+		return fmt.Errorf("client: Config.Federation.EntityID %q must equal Config.ClientID %q (OpenID Federation 1.0 §12.1)", cfg.Federation.EntityID, cfg.ClientID)
 	}
 	if cfg.Federation.Lifetime <= 0 {
-		return fmt.Errorf("client: config: federation.lifetime must be positive when federation.entity_id is set")
+		return fmt.Errorf("client: Config.Federation.Lifetime must be positive when Config.Federation.EntityID is set")
 	}
 	if !cfg.Federation.Algorithm.IsValid() {
-		return fmt.Errorf("client: config: federation.algorithm is required when federation.entity_id is set")
+		return fmt.Errorf("client: Config.Federation.Algorithm is required when Config.Federation.EntityID is set")
 	}
 	return nil
 }
@@ -752,8 +752,8 @@ func validateFederationConfig(cfg Config) error {
 func validateDependencies(cfg Config, deps Dependencies) error {
 	// A typed nil (a nil *memstore.SessionStore, say) isn't == nil, so it
 	// would pass every check below and fail only on first use.
-	if found, ok := depcheck.FindTypedNil(deps, map[string]string{"DPoPNonceCache": "dpop_nonce_cache"}); ok {
-		return fmt.Errorf("client: dependencies: %s is a nil %s", found.Name, found.Type)
+	if found, ok := depcheck.FindTypedNil(deps); ok {
+		return fmt.Errorf("client: %s is a nil %s", found.Name, found.Type)
 	}
 	if err := validateSessionsDependency(cfg, deps); err != nil {
 		return err
@@ -765,13 +765,13 @@ func validateDependencies(cfg Config, deps Dependencies) error {
 		return err
 	}
 	if deps.HTTP == nil {
-		return fmt.Errorf("client: dependencies: http is required")
+		return fmt.Errorf("client: Dependencies.HTTP is required")
 	}
 	if deps.Clock == nil {
-		return fmt.Errorf("client: dependencies: clock is required")
+		return fmt.Errorf("client: Dependencies.Clock is required")
 	}
 	if deps.Random == nil {
-		return fmt.Errorf("client: dependencies: random is required")
+		return fmt.Errorf("client: Dependencies.Random is required")
 	}
 	if err := validateConfigDrivenDependencies(cfg, deps); err != nil {
 		return err
@@ -793,20 +793,20 @@ func validateDependencies(cfg Config, deps Dependencies) error {
 func validateProductionDependencies(cfg Config, deps Dependencies) error {
 	var errs []error
 	if deps.Sessions != nil {
-		errs = append(errs, checkStoreAssurance("sessions", deps.Sessions))
+		errs = append(errs, checkStoreAssurance("Dependencies.Sessions", deps.Sessions))
 	}
 	errs = append(errs, checkDeviceLocalSessions(cfg, deps.Sessions))
-	errs = append(errs, checkRandom(deps.Random), checkClock(deps.Clock, cfg.Limits.MaxClockSkew))
+	errs = append(errs, checkRandom("Dependencies", deps.Random), checkClock("Dependencies", "Config.Limits", deps.Clock, cfg.Limits.MaxClockSkew))
 	if deps.Keys != nil {
-		errs = append(errs, checkKeyCustody("keys", deps.Keys))
+		errs = append(errs, checkKeyCustody("Dependencies.Keys", deps.Keys))
 	}
 	if deps.Decryption != nil {
-		errs = append(errs, checkKeyCustody("decryption", deps.Decryption))
+		errs = append(errs, checkKeyCustody("Dependencies.Decryption", deps.Decryption))
 	}
 	if deps.IssuerKeys != nil {
-		errs = append(errs, checkKeySourceAssurance("issuer_keys", deps.IssuerKeys))
+		errs = append(errs, checkKeySourceAssurance("Dependencies.IssuerKeys", deps.IssuerKeys))
 	}
-	errs = append(errs, checkHTTPHardening(deps.HTTP), checkMTLSCertificate(cfg, deps.HTTP))
+	errs = append(errs, checkHTTPHardening("Dependencies", deps.HTTP), checkMTLSCertificate(cfg, deps.HTTP))
 	return errors.Join(errs...)
 }
 
@@ -818,7 +818,7 @@ func validateProductionDependencies(cfg Config, deps Dependencies) error {
 // neither needs this dependency wired up.
 func validateSessionsDependency(cfg Config, deps Dependencies) error {
 	if !cfg.Endpoints.Authorization.IsZero() && deps.Sessions == nil {
-		return fmt.Errorf("client: dependencies: sessions is required when endpoints.authorization is set")
+		return fmt.Errorf("client: Dependencies.Sessions is required when Config.Endpoints.Authorization is set")
 	}
 	return nil
 }
@@ -827,7 +827,7 @@ func validateSessionsDependency(cfg Config, deps Dependencies) error {
 // client sign anything.
 func validateKeysDependency(cfg Config, deps Dependencies) error {
 	if deps.Keys == nil && keysNeeded(cfg) {
-		return fmt.Errorf("client: dependencies: keys is required (it may be left nil only when this client signs nothing: certificate-based client authentication, mTLS-bound tokens, no request objects, no CIBA and no federation)")
+		return fmt.Errorf("client: Dependencies.Keys is required (it may be left nil only when this client signs nothing: certificate-based client authentication, mTLS-bound tokens, no request objects, no CIBA and no federation)")
 	}
 	return nil
 }
@@ -847,7 +847,7 @@ func keysNeeded(cfg Config) bool {
 // validateIssuerKeysDependency checks deps.IssuerKeys.
 func validateIssuerKeysDependency(cfg Config, deps Dependencies) error {
 	if deps.IssuerKeys == nil && issuerKeysNeeded(cfg) {
-		return fmt.Errorf("client: dependencies: issuer keys is required (it may be left nil only when oauth_only is set and neither a JARM response nor a signed UserInfo response is verified)")
+		return fmt.Errorf("client: Dependencies.IssuerKeys is required (it may be left nil only when Config.OAuthOnly is set and neither a JARM response nor a signed UserInfo response is verified)")
 	}
 	return checkIssuerKeysBinding(cfg, deps.IssuerKeys)
 }
@@ -863,7 +863,7 @@ func checkIssuerKeysBinding(cfg Config, src keys.IssuerKeySource) error {
 		return nil
 	}
 	if iss := bound.BoundIssuer(); iss != "" && iss != cfg.Issuer.String() {
-		return fmt.Errorf("client: dependencies: issuer keys is bound to issuer %q, not this client's issuer %q", iss, cfg.Issuer.String())
+		return fmt.Errorf("client: Dependencies.IssuerKeys is bound to issuer %q, not Config.Issuer %q", iss, cfg.Issuer.String())
 	}
 	return nil
 }
@@ -873,13 +873,13 @@ func checkIssuerKeysBinding(cfg Config, src keys.IssuerKeySource) error {
 // keep that function's own cognitive complexity manageable.
 func validateConfigDrivenDependencies(cfg Config, deps Dependencies) error {
 	if cfg.Algorithms.IDTokenKeyManagement != 0 && deps.Decryption == nil {
-		return fmt.Errorf("client: dependencies: decryption is required when algorithms.id_token_key_management is set")
+		return fmt.Errorf("client: Dependencies.Decryption is required when Config.Algorithms.IDTokenKeyManagement is set")
 	}
 	if cfg.Algorithms.UserInfoKeyManagement != 0 && deps.Decryption == nil {
-		return fmt.Errorf("client: dependencies: decryption is required when algorithms.userinfo_key_management is set")
+		return fmt.Errorf("client: Dependencies.Decryption is required when Config.Algorithms.UserInfoKeyManagement is set")
 	}
 	if cfg.ClientAuthMethod == storage.ClientAuthMethodAttestation && deps.Attestation == nil {
-		return fmt.Errorf("client: dependencies: attestation is required when client_auth_method is ClientAuthMethodAttestation")
+		return fmt.Errorf("client: Dependencies.Attestation is required when Config.ClientAuthMethod is ClientAuthMethodAttestation")
 	}
 	return nil
 }
@@ -937,10 +937,10 @@ func checkDeviceLocalSessions(cfg Config, sessions any) error {
 		return nil
 	}
 	if !isNativeAppRedirectURI(cfg.RedirectURI) {
-		return fmt.Errorf("client: config: callback binding CallbackBindingDeviceLocalStore is for a native app, whose redirect URI is loopback http (http://127.0.0.1/… or http://[::1]/…) or a private-use URI scheme, but redirect_uri is neither: a web client binds each callback to its browser with CallbackBindingSessionHandle (client/sessioncookie)")
+		return fmt.Errorf("client: Config.CallbackBinding CallbackBindingDeviceLocalStore is for a native app, whose redirect URI is loopback http (http://127.0.0.1/… or http://[::1]/…) or a private-use URI scheme, but Config.RedirectURI is neither: a web client binds each callback to its browser with CallbackBindingSessionHandle (client/sessioncookie)")
 	}
 	if asserter, ok := sessions.(storage.StoreAssurance); ok && asserter.Capabilities().CrossInstanceConsistent {
-		return fmt.Errorf("client: config: callback binding CallbackBindingDeviceLocalStore is for a native app's own on-device sessions store, but sessions declares CrossInstanceConsistent, which only a store shared between instances needs: use CallbackBindingSessionHandle")
+		return fmt.Errorf("client: Config.CallbackBinding CallbackBindingDeviceLocalStore is for a native app's own on-device sessions store, but Dependencies.Sessions declares CrossInstanceConsistent, which only a store shared between instances needs: use CallbackBindingSessionHandle")
 	}
 	return nil
 }
@@ -1011,11 +1011,11 @@ func idTokensPossible(cfg Config) bool {
 func validateQueries(cfg Config) error {
 	endpoint := cfg.Endpoints.Authorization.URL()
 	if name, found := querystring.FirstReserved(endpoint.RawQuery, "client_id", "request_uri"); found {
-		return fmt.Errorf("client: config: endpoints.authorization: its query names %q, which the authorization request adds (RFC 6749 §3.1)", name)
+		return fmt.Errorf("client: Config.Endpoints.Authorization: its query names %q, which the authorization request adds (RFC 6749 §3.1)", name)
 	}
 	if u, err := url.Parse(cfg.RedirectURI); err == nil {
 		if name, found := querystring.FirstReserved(u.RawQuery, "code", "state", "iss", "error", "error_description", "error_uri", "response"); found {
-			return fmt.Errorf("client: config: redirect_uri: its query names %q, which the authorization response adds (RFC 6749 §3.1.2)", name)
+			return fmt.Errorf("client: Config.RedirectURI: its query names %q, which the authorization response adds (RFC 6749 §3.1.2)", name)
 		}
 	}
 	return nil
@@ -1039,13 +1039,13 @@ func validateRedirectURI(cfg Config) error {
 		return nil
 	}
 	if _, err := fapi.ParseRedirectURL(cfg.RedirectURI, fapi.AllowLoopbackHTTP(), fapi.AllowPrivateUseScheme()); err != nil {
-		return fmt.Errorf("client: config: redirect_uri: %w", err)
+		return fmt.Errorf("client: Config.RedirectURI: %w", err)
 	}
 	if cfg.Assurance != AssuranceProduction {
 		return nil
 	}
 	if u, err := url.Parse(cfg.RedirectURI); err == nil && u.Scheme == "http" && u.Hostname() != "127.0.0.1" && u.Hostname() != "::1" {
-		return fmt.Errorf("client: config: redirect_uri: a loopback redirect URI uses the IP literal 127.0.0.1 or [::1], not a name, under AssuranceProduction (RFC 8252 §8.3)")
+		return fmt.Errorf("client: Config.RedirectURI: a loopback redirect URI uses the IP literal 127.0.0.1 or [::1], not a name, under AssuranceProduction (RFC 8252 §8.3)")
 	}
 	return nil
 }
@@ -1056,10 +1056,23 @@ func validateRedirectURI(cfg Config) error {
 // client signing or accepting ML-DSA-65 or ML-DSA-87 fails here rather
 // than at its first request.
 func checkAlgorithmsAvailable(algs Algorithms) error {
-	named := append([]fapi.SignatureAlgorithm{algs.ClientAuthentication, algs.RequestObject, algs.IDToken}, algs.IDTokenAlgorithms...)
-	for _, alg := range named {
-		if err := jose.CheckAlgorithmAvailable(alg); err != nil {
-			return fmt.Errorf("client: config: %w", err)
+	named := []struct {
+		field string
+		alg   fapi.SignatureAlgorithm
+	}{
+		{"Config.Algorithms.ClientAuthentication", algs.ClientAuthentication},
+		{"Config.Algorithms.RequestObject", algs.RequestObject},
+		{"Config.Algorithms.IDToken", algs.IDToken},
+	}
+	for i, alg := range algs.IDTokenAlgorithms {
+		named = append(named, struct {
+			field string
+			alg   fapi.SignatureAlgorithm
+		}{fmt.Sprintf("Config.Algorithms.IDTokenAlgorithms[%d]", i), alg})
+	}
+	for _, n := range named {
+		if err := jose.CheckAlgorithmAvailable(n.alg); err != nil {
+			return fmt.Errorf("client: %s: %w", n.field, err)
 		}
 	}
 	return nil

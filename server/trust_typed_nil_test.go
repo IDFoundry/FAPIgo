@@ -31,7 +31,7 @@ func TestNewRefusesTypedNilTrustFields(t *testing.T) {
 		}, "RegisteredAttesterKeys.Keys is a nil keys.StaticAttesterKeys"},
 		"trusted client CAs revocation": {false, func(d *server.Dependencies) {
 			d.ClientCertificateTrust = server.TrustedClientCAs{Roots: x509.NewCertPool(), Revocation: (*server.ClientCertificateCRLs)(nil)}
-		}, "trusted client CAs: revocation is a nil *ClientCertificateCRLs"},
+		}, "Dependencies.ClientCertificateTrust: TrustedClientCAs.Revocation is a nil *ClientCertificateCRLs"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			cfg := validConfig(t)

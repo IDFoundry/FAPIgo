@@ -189,8 +189,8 @@ func TestNewRefusesInvalidDPoPProofAlgorithm(t *testing.T) {
 	cfg := validConfig(t)
 	cfg.Algorithms.DPoPProof = server.AlgorithmSet{fapi.ES256, fapi.SignatureAlgorithm(200)}
 	_, err := server.New(cfg, validDependencies())
-	if err == nil || !strings.Contains(err.Error(), "algorithms.dpop_proof") {
-		t.Fatalf("New = %v, want an algorithms.dpop_proof error", err)
+	if err == nil || !strings.Contains(err.Error(), "Config.Algorithms.DPoPProof") {
+		t.Fatalf("New = %v, want a Config.Algorithms.DPoPProof error", err)
 	}
 }
 

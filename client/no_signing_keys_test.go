@@ -128,7 +128,7 @@ func TestNewRequiresKeysWhenSomethingIsSigned(t *testing.T) {
 			cfg := signingFreeConfig(t, testIssuer+"/token")
 			mutate(&cfg)
 			deps := signingFreeDependencies(t, validDependencies(t))
-			if _, err := client.New(cfg, deps); err == nil || !strings.Contains(err.Error(), "keys is required") {
+			if _, err := client.New(cfg, deps); err == nil || !strings.Contains(err.Error(), "Dependencies.Keys is required") {
 				t.Fatalf("client.New(%s, no keys) = %v, want keys required", name, err)
 			}
 			deps.Keys = validDependencies(t).Keys

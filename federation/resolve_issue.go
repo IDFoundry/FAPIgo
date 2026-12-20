@@ -70,19 +70,19 @@ type ResolveIssuer struct {
 // NewResolveIssuer validates cfg and deps and returns a ResolveIssuer.
 func NewResolveIssuer(cfg ResolveIssueConfig, deps ResolveIssueDependencies) (*ResolveIssuer, error) {
 	if cfg.EntityID == "" {
-		return nil, fmt.Errorf("federation: config: entity ID is required")
+		return nil, fmt.Errorf("federation: ResolveIssueConfig.EntityID is required")
 	}
 	if err := ValidEntityID(cfg.EntityID); err != nil {
-		return nil, fmt.Errorf("federation: config: %w", err)
+		return nil, fmt.Errorf("federation: ResolveIssueConfig.EntityID: %w", err)
 	}
 	if deps.Signer == nil {
-		return nil, fmt.Errorf("federation: dependencies: signer is required")
+		return nil, fmt.Errorf("federation: ResolveIssueDependencies.Signer is required")
 	}
 	if deps.KeyID == "" {
-		return nil, fmt.Errorf("federation: dependencies: key id is required")
+		return nil, fmt.Errorf("federation: ResolveIssueDependencies.KeyID is required")
 	}
 	if deps.Clock == nil {
-		return nil, fmt.Errorf("federation: dependencies: clock is required")
+		return nil, fmt.Errorf("federation: ResolveIssueDependencies.Clock is required")
 	}
 	return &ResolveIssuer{cfg: cfg, deps: &deps}, nil
 }

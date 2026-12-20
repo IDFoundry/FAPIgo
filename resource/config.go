@@ -54,6 +54,11 @@ type Limits struct {
 // Config is this verifier's immutable configuration. It is copied by
 // NewVerifier; mutating a Config after passing it to NewVerifier has no
 // effect.
+//
+// NewVerifier's errors name a field by its Go path from the struct it's
+// in: Config.Limits.MaxClockSkew, Dependencies.Replay. A value set in an
+// interface field is named by its own type from there on, as in
+// "Dependencies.AccessTokens: JWTAccessTokens.IssuerKeys".
 type Config struct {
 	Limits Limits
 

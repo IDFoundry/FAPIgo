@@ -75,7 +75,7 @@ func TestNewFromDiscoveryPicksAnIDTokenAlgorithmItAccepts(t *testing.T) {
 		t.Fatalf("NewFromDiscovery without ExtensionAlgorithms: %v, want ES256 chosen", err)
 	}
 	cfg.ExtensionAlgorithms = true
-	if _, err := client.NewFromDiscovery(discovered, cfg, validDependencies(t)); err == nil || !strings.Contains(err.Error(), "id_token") {
+	if _, err := client.NewFromDiscovery(discovered, cfg, validDependencies(t)); err == nil || !strings.Contains(err.Error(), "Config.Algorithms.IDToken ") {
 		t.Fatalf("NewFromDiscovery with ExtensionAlgorithms = %v, want the choice left to the caller", err)
 	}
 }

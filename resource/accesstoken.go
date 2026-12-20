@@ -246,7 +246,7 @@ func NewJWTAccessTokens(issuerKeys keys.IssuerKeySource, issuer fapi.URL, audien
 		MaxKeyCandidates: maxKeyCandidates,
 	}
 	if err := j.validate(); err != nil {
-		return JWTAccessTokens{}, fmt.Errorf("resource: JWTAccessTokens: %w", err)
+		return JWTAccessTokens{}, fmt.Errorf("resource: %w", err)
 	}
 	return j, nil
 }
@@ -257,26 +257,26 @@ func NewJWTAccessTokens(issuerKeys keys.IssuerKeySource, issuer fapi.URL, audien
 func (j JWTAccessTokens) validate() error {
 	// A typed nil (a nil *keys.JWKSIssuerKeySource, say) isn't == nil, so it
 	// would pass the check below and panic on the first request.
-	if found, ok := depcheck.FindTypedNil(j, map[string]string{"IssuerKeys": "issuer keys"}); ok {
+	if found, ok := depcheck.FindTypedNil(j); ok {
 		return fmt.Errorf("%s is a nil %s", found.Name, found.Type)
 	}
 	switch {
 	case j.IssuerKeys == nil:
-		return errors.New("issuer keys is required")
+		return errors.New("JWTAccessTokens.IssuerKeys is required")
 	case j.Issuer.IsZero():
-		return errors.New("issuer is required")
+		return errors.New("JWTAccessTokens.Issuer is required")
 	case j.Audience == "":
-		return errors.New("audience is required")
+		return errors.New("JWTAccessTokens.Audience is required")
 	case slices.Contains(j.AdditionalAudiences, ""):
-		return errors.New("additional audiences must not be empty")
+		return errors.New("JWTAccessTokens.AdditionalAudiences must not hold an empty audience")
 	case !j.Algorithm.IsValid():
-		return errors.New("algorithm is invalid")
+		return errors.New("JWTAccessTokens.Algorithm is invalid")
 	case j.MaxTokenLifetime <= 0:
-		return errors.New("max token lifetime must be positive")
+		return errors.New("JWTAccessTokens.MaxTokenLifetime must be positive")
 	case j.MaxKeyCandidates <= 0:
-		return errors.New("max key candidates must be positive")
+		return errors.New("JWTAccessTokens.MaxKeyCandidates must be positive")
 	case j.MaxTokenBytes < 0:
-		return errors.New("max token bytes must not be negative")
+		return errors.New("JWTAccessTokens.MaxTokenBytes must not be negative")
 	}
 	return j.checkIssuerKeysBinding()
 }
@@ -292,7 +292,7 @@ func (j JWTAccessTokens) checkIssuerKeysBinding() error {
 		return nil
 	}
 	if iss := bound.BoundIssuer(); iss != "" && iss != j.Issuer.String() {
-		return fmt.Errorf("issuer keys is bound to issuer %q, not the configured issuer %q", iss, j.Issuer.String())
+		return fmt.Errorf("JWTAccessTokens.IssuerKeys is bound to issuer %q, not JWTAccessTokens.Issuer %q", iss, j.Issuer.String())
 	}
 	return nil
 }
@@ -450,7 +450,7 @@ type OpaqueAccessTokens struct {
 func NewOpaqueAccessTokens(store storage.AccessTokenStore, issuer fapi.URL) (OpaqueAccessTokens, error) {
 	o := OpaqueAccessTokens{Store: store, Issuer: issuer}
 	if err := o.validate(); err != nil {
-		return OpaqueAccessTokens{}, fmt.Errorf("resource: OpaqueAccessTokens: %w", err)
+		return OpaqueAccessTokens{}, fmt.Errorf("resource: %w", err)
 	}
 	return o, nil
 }
@@ -461,18 +461,18 @@ func NewOpaqueAccessTokens(store storage.AccessTokenStore, issuer fapi.URL) (Opa
 func (o OpaqueAccessTokens) validate() error {
 	// A typed nil (a nil *memstore.AccessTokenStore, say) isn't == nil,
 	// so it would pass the check below and panic on the first request.
-	if found, ok := depcheck.FindTypedNil(o, nil); ok {
+	if found, ok := depcheck.FindTypedNil(o); ok {
 		return fmt.Errorf("%s is a nil %s", found.Name, found.Type)
 	}
 	switch {
 	case o.Store == nil:
-		return errors.New("store is required")
+		return errors.New("OpaqueAccessTokens.Store is required")
 	case o.Issuer.IsZero():
-		return errors.New("issuer is required")
+		return errors.New("OpaqueAccessTokens.Issuer is required")
 	case o.Audience == "" && len(o.AdditionalAudiences) > 0:
-		return errors.New("additional audiences require an audience")
+		return errors.New("OpaqueAccessTokens.AdditionalAudiences requires OpaqueAccessTokens.Audience")
 	case slices.Contains(o.AdditionalAudiences, ""):
-		return errors.New("additional audiences must not be empty")
+		return errors.New("OpaqueAccessTokens.AdditionalAudiences must not hold an empty audience")
 	}
 	return nil
 }

@@ -85,7 +85,7 @@ func TestNewRejectsFederationEntityIDNotIssuer(t *testing.T) {
 		cfg.Federation.EntityID = entityID
 		deps := validDependencies()
 		deps.Keys = &fakeKeyManager{key: generateKey(t), keyID: "as-fed-kid", federationKey: generateKey(t)}
-		if _, err := server.New(cfg, deps); err == nil || !strings.Contains(err.Error(), "must equal issuer") {
+		if _, err := server.New(cfg, deps); err == nil || !strings.Contains(err.Error(), "must equal Config.Issuer") {
 			t.Errorf("New(entity ID %q, issuer %q) = %v, want it refused", entityID, testIssuer, err)
 		}
 	}

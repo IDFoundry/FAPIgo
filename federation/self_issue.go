@@ -104,22 +104,22 @@ func NewSelfIssuer(cfg SelfIssueConfig, deps SelfIssueDependencies) (*SelfIssuer
 	// kept.
 	cfg, deps = cfg.clone(), deps.clone()
 	if cfg.EntityID == "" {
-		return nil, fmt.Errorf("federation: config: entity ID is required")
+		return nil, fmt.Errorf("federation: SelfIssueConfig.EntityID is required")
 	}
 	if err := ValidEntityID(cfg.EntityID); err != nil {
-		return nil, fmt.Errorf("federation: config: %w", err)
+		return nil, fmt.Errorf("federation: SelfIssueConfig.EntityID: %w", err)
 	}
 	if cfg.Lifetime <= 0 {
-		return nil, fmt.Errorf("federation: config: lifetime must be positive")
+		return nil, fmt.Errorf("federation: SelfIssueConfig.Lifetime must be positive")
 	}
 	if deps.Signer == nil {
-		return nil, fmt.Errorf("federation: dependencies: signer is required")
+		return nil, fmt.Errorf("federation: SelfIssueDependencies.Signer is required")
 	}
 	if len(deps.JWKS) == 0 {
-		return nil, fmt.Errorf("federation: dependencies: jwks is required")
+		return nil, fmt.Errorf("federation: SelfIssueDependencies.JWKS is required")
 	}
 	if deps.Clock == nil {
-		return nil, fmt.Errorf("federation: dependencies: clock is required")
+		return nil, fmt.Errorf("federation: SelfIssueDependencies.Clock is required")
 	}
 	return &SelfIssuer{cfg: cfg, deps: &deps}, nil
 }

@@ -834,8 +834,8 @@ func TestFetchUserInfoRequiresASignedResponseByDefault(t *testing.T) {
 
 	cfg := validConfig(t)
 	cfg.AllowUnsignedUserInfo = true
-	if _, err := client.New(cfg, validDependencies(t)); err == nil || !strings.Contains(err.Error(), "allow_unsigned_userinfo") {
-		t.Fatalf("New(AllowUnsignedUserInfo without algorithms.userinfo) = %v, want refused", err)
+	if _, err := client.New(cfg, validDependencies(t)); err == nil || !strings.Contains(err.Error(), "Config.AllowUnsignedUserInfo") {
+		t.Fatalf("New(AllowUnsignedUserInfo without Algorithms.UserInfo) = %v, want refused", err)
 	}
 }
 

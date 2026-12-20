@@ -18,10 +18,10 @@ func TestNewRejectsLoopbackHTTPMTLSEndpointsUnderProduction(t *testing.T) {
 		t.Fatalf("ParseEndpointURL: %v", err)
 	}
 	cases := map[string]func(*server.MTLSEndpoints){
-		"mtls_endpoints.token":                        func(e *server.MTLSEndpoints) { e.Token = loopback },
-		"mtls_endpoints.pushed_authorization_request": func(e *server.MTLSEndpoints) { e.PushedAuthorizationRequest = loopback },
-		"mtls_endpoints.backchannel_authentication":   func(e *server.MTLSEndpoints) { e.BackchannelAuthentication = loopback },
-		"mtls_endpoints.revocation":                   func(e *server.MTLSEndpoints) { e.Revocation = loopback },
+		"Config.MTLSEndpoints.Token":                      func(e *server.MTLSEndpoints) { e.Token = loopback },
+		"Config.MTLSEndpoints.PushedAuthorizationRequest": func(e *server.MTLSEndpoints) { e.PushedAuthorizationRequest = loopback },
+		"Config.MTLSEndpoints.BackchannelAuthentication":  func(e *server.MTLSEndpoints) { e.BackchannelAuthentication = loopback },
+		"Config.MTLSEndpoints.Revocation":                 func(e *server.MTLSEndpoints) { e.Revocation = loopback },
 	}
 	for name, mutate := range cases {
 		t.Run(name, func(t *testing.T) {

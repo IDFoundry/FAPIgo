@@ -74,8 +74,8 @@ func TestPublicSubjects(t *testing.T) {
 func TestNewRequiresSubjects(t *testing.T) {
 	cfg, deps := validConfig(t), validDependencies()
 	cfg.Subjects = server.SubjectConfig{}
-	if err := newErr(t, cfg, deps); err == nil || !strings.Contains(err.Error(), "subjects.default is required") {
-		t.Fatalf("New(zero Subjects) = %v, want subjects.default is required", err)
+	if err := newErr(t, cfg, deps); err == nil || !strings.Contains(err.Error(), "Config.Subjects.Default is required") {
+		t.Fatalf("New(zero Subjects) = %v, want Config.Subjects.Default is required", err)
 	}
 }
 
@@ -88,7 +88,7 @@ func TestNewOAuthOnlyTreatsZeroSubjectsAsPublic(t *testing.T) {
 	}
 	// An OAuthOnly server that sets Subjects gets the same rules.
 	cfg.Subjects = server.SubjectConfig{Default: fapi.SubjectTypePublic}
-	if err := newErr(t, cfg, deps); err == nil || !strings.Contains(err.Error(), "subjects.enforcement is required") {
+	if err := newErr(t, cfg, deps); err == nil || !strings.Contains(err.Error(), "Config.Subjects.Enforcement is required") {
 		t.Fatalf("New(OAuthOnly, Subjects without Enforcement) = %v", err)
 	}
 }
@@ -101,27 +101,27 @@ func TestNewRefusesInvalidSubjects(t *testing.T) {
 	}{
 		"invalid default": {func(*testing.T) server.SubjectConfig {
 			return server.SubjectConfig{Default: 9, Enforcement: server.SubjectTypesPerClient}
-		}, false, "subjects.default is invalid"},
+		}, false, "Config.Subjects.Default is invalid"},
 		"no enforcement": {func(*testing.T) server.SubjectConfig {
 			return server.SubjectConfig{Default: fapi.SubjectTypePublic}
-		}, false, "subjects.enforcement is required"},
+		}, false, "Config.Subjects.Enforcement is required"},
 		"invalid enforcement": {func(*testing.T) server.SubjectConfig {
 			return server.SubjectConfig{Default: fapi.SubjectTypePublic, Enforcement: 9}
-		}, false, "subjects.enforcement is invalid"},
+		}, false, "Config.Subjects.Enforcement is invalid"},
 		"pairwise-only with a public default": {func(*testing.T) server.SubjectConfig {
 			return server.SubjectConfig{Default: fapi.SubjectTypePublic, Enforcement: server.SubjectTypesPairwiseOnly}
-		}, false, "requires a pairwise subjects.default"},
+		}, false, "requires a pairwise Config.Subjects.Default"},
 		"prefix without pairwise": {func(t *testing.T) server.SubjectConfig {
 			c := server.PublicSubjects()
 			c.Prefix = testPrefix(t, "")
 			return c
 		}, false, "apply only when a client can be pairwise"},
-		"pairwise default without a deriver": {pairwiseSubjects, false, "pairwise_subjects is required"},
+		"pairwise default without a deriver": {pairwiseSubjects, false, "Dependencies.PairwiseSubjects is required"},
 		"unset prefix": {func(t *testing.T) server.SubjectConfig {
 			c := pairwiseSubjects(t)
 			c.Prefix = pairwise.Prefix{}
 			return c
-		}, true, "subjects.prefix is required"},
+		}, true, "Config.Subjects.Prefix is required"},
 	}
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {
@@ -258,11 +258,11 @@ func TestProductionRequiresPairwiseKeyCustody(t *testing.T) {
 		custody    []keys.CustodyOption
 		want       string
 	}{
-		"none declared": {server.DeploymentSingleInstance, nil, "pairwise_subjects must declare Durable"},
+		"none declared": {server.DeploymentSingleInstance, nil, "Dependencies.PairwiseSubjects must declare Durable"},
 		"not durable": {server.DeploymentSingleInstance, []keys.CustodyOption{keys.DeclareCustody(keys.KeyCustody{})},
-			"pairwise_subjects must declare Durable"},
+			"Dependencies.PairwiseSubjects must declare Durable"},
 		"scaled, not cross-instance": {server.DeploymentHorizontallyScaled, []keys.CustodyOption{keys.DeclareCustody(keys.KeyCustody{Durable: true})},
-			"pairwise_subjects must declare CrossInstanceConsistent"},
+			"Dependencies.PairwiseSubjects must declare CrossInstanceConsistent"},
 		"durable": {server.DeploymentSingleInstance, []keys.CustodyOption{keys.DeclareCustody(keys.KeyCustody{Durable: true})}, ""},
 	}
 	for name, tc := range tests {
@@ -322,7 +322,7 @@ func TestNewRefusesSelfContainedAccessTokensForOneWayPairwise(t *testing.T) {
 		cfg, deps := validConfig(t), validDependencies()
 		cfg.Subjects = pairwiseSubjects(t)
 		deps.PairwiseSubjects = testHMACDeriver(t)
-		checkNewErr(t, newErr(t, cfg, deps), "access_tokens must be OpaqueAccessTokens with a one-way pairwise_subjects")
+		checkNewErr(t, newErr(t, cfg, deps), "Dependencies.AccessTokens must be OpaqueAccessTokens with a one-way Dependencies.PairwiseSubjects")
 	})
 	t.Run("one-way, opaque pointer", func(t *testing.T) {
 		cfg, deps := validConfig(t), validDependencies()
@@ -381,7 +381,7 @@ func TestNewAcceptsOneWayJWTWithAResolver(t *testing.T) {
 		cfg.Subjects = pairwiseSubjects(t)
 		deps.PairwiseSubjects = probeDeriver{looksUpTo: "fapigo-pairwise-probe"}
 		deps.PairwiseSubjectResolver = subResolver{}
-		checkNewErr(t, newErr(t, cfg, deps), "pairwise_subject_resolver applies only to a one-way pairwise_subjects")
+		checkNewErr(t, newErr(t, cfg, deps), "Dependencies.PairwiseSubjectResolver applies only to a one-way Dependencies.PairwiseSubjects")
 	})
 	t.Run("public, resolver", func(t *testing.T) {
 		cfg, deps := validConfig(t), validDependencies()
@@ -397,8 +397,8 @@ func TestProductionRequiresResolverCustody(t *testing.T) {
 		resolver pairwise.SubjectResolver
 		want     string
 	}{
-		"undeclared":  {subResolver{}, "pairwise_subject_resolver must implement keys.KeyCustodyAssurance"},
-		"not durable": {custodySubResolver{}, "pairwise_subject_resolver must declare Durable"},
+		"undeclared":  {subResolver{}, "Dependencies.PairwiseSubjectResolver must implement keys.KeyCustodyAssurance"},
+		"not durable": {custodySubResolver{}, "Dependencies.PairwiseSubjectResolver must declare Durable"},
 		"durable":     {custodySubResolver{custody: keys.KeyCustody{Durable: true}}, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -420,7 +420,7 @@ func TestNewEmptyPrefixNeedsAWayBack(t *testing.T) {
 		resolver pairwise.SubjectResolver
 		want     string
 	}{
-		"one-way":           {testHMACDeriver(t), nil, "subjects.prefix must not be empty with a one-way pairwise_subjects"},
+		"one-way":           {testHMACDeriver(t), nil, "Config.Subjects.Prefix must not be empty with a one-way Dependencies.PairwiseSubjects"},
 		"one-way, resolver": {testHMACDeriver(t), subResolver{}, ""},
 		"reversible":        {probeDeriver{looksUpTo: "fapigo-pairwise-probe"}, nil, ""},
 	}

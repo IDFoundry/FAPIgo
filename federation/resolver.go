@@ -181,6 +181,11 @@ func (r *Resolver) withResolutionDeadline(ctx context.Context) (context.Context,
 // Config is this Resolver's immutable configuration. It is copied by
 // NewResolver, each Trust Anchor's JWKS included; mutating a Config
 // after passing it to NewResolver has no effect.
+//
+// NewResolver's errors name a field by its Go path from the struct it's
+// in: Config.Limits.MaxPathLength, Dependencies.HTTP. This package's
+// other constructors do the same from theirs:
+// AutomaticRegistrationConfig.AllowedScopes, SelfIssueConfig.EntityID.
 type Config struct {
 	// TrustAnchors is every Trust Anchor Resolve is willing to root a
 	// Trust Chain at. Required — at least one.
@@ -268,59 +273,59 @@ func NewResolver(cfg Config, deps Dependencies) (*Resolver, error) {
 	// Copied before anything reads it, so what's validated is what's kept.
 	cfg = cfg.clone()
 	if len(cfg.TrustAnchors) == 0 {
-		return nil, fmt.Errorf("federation: config: at least one trust anchor is required")
+		return nil, fmt.Errorf("federation: Config.TrustAnchors is required: at least one Trust Anchor")
 	}
 	byID := make(map[string]TrustAnchor, len(cfg.TrustAnchors))
-	for _, a := range cfg.TrustAnchors {
+	for i, a := range cfg.TrustAnchors {
 		if a.EntityID == "" {
-			return nil, fmt.Errorf("federation: config: trust anchor entity ID is empty")
+			return nil, fmt.Errorf("federation: Config.TrustAnchors[%d].EntityID is empty", i)
 		}
 		if len(a.JWKS) == 0 {
-			return nil, fmt.Errorf("federation: config: trust anchor %q: jwks is empty", a.EntityID)
+			return nil, fmt.Errorf("federation: Config.TrustAnchors[%d].JWKS is empty, for Trust Anchor %q", i, a.EntityID)
 		}
 		byID[a.EntityID] = a
 	}
 	if cfg.Limits.MaxPathLength <= 0 {
-		return nil, fmt.Errorf("federation: config: limits.max_path_length must be positive")
+		return nil, fmt.Errorf("federation: Config.Limits.MaxPathLength must be positive")
 	}
 	if cfg.Limits.MaxAuthorityHints <= 0 {
-		return nil, fmt.Errorf("federation: config: limits.max_authority_hints must be positive")
+		return nil, fmt.Errorf("federation: Config.Limits.MaxAuthorityHints must be positive")
 	}
 	if cfg.Limits.MaxStatementLifetime <= 0 {
-		return nil, fmt.Errorf("federation: config: limits.max_statement_lifetime must be positive")
+		return nil, fmt.Errorf("federation: Config.Limits.MaxStatementLifetime must be positive")
 	}
 	if cfg.Limits.MaxClockSkew < 0 {
-		return nil, fmt.Errorf("federation: config: limits.max_clock_skew must not be negative")
+		return nil, fmt.Errorf("federation: Config.Limits.MaxClockSkew must not be negative")
 	}
 	if cfg.Limits.MaxTrustMarkStatusAge < 0 {
-		return nil, fmt.Errorf("federation: config: limits.max_trust_mark_status_age must not be negative")
+		return nil, fmt.Errorf("federation: Config.Limits.MaxTrustMarkStatusAge must not be negative")
 	}
 	if cfg.Limits.MaxResolutionDuration < 0 {
-		return nil, fmt.Errorf("federation: config: limits.max_resolution_duration must not be negative")
+		return nil, fmt.Errorf("federation: Config.Limits.MaxResolutionDuration must not be negative")
 	}
 	if deps.HTTP == nil {
-		return nil, fmt.Errorf("federation: dependencies: http is required")
+		return nil, fmt.Errorf("federation: Dependencies.HTTP is required")
 	}
 	if deps.Clock == nil {
-		return nil, fmt.Errorf("federation: dependencies: clock is required")
+		return nil, fmt.Errorf("federation: Dependencies.Clock is required")
 	}
 	algorithms := defaultAlgorithms
 	if len(cfg.Algorithms) > 0 {
 		for _, a := range cfg.Algorithms {
 			if !a.IsValid() {
-				return nil, fmt.Errorf("federation: config: algorithms contains an invalid algorithm")
+				return nil, fmt.Errorf("federation: Config.Algorithms contains an invalid algorithm")
 			}
 		}
 		algorithms = cfg.Algorithms
 	}
 	if !cfg.ExtensionAlgorithms {
 		if path, alg, found := extalg.Find(cfg); found {
-			return nil, extalg.Refused("federation: config", path, alg)
+			return nil, extalg.Refused("federation", "Config."+path, "Config.ExtensionAlgorithms", alg)
 		}
 	}
 	// No federation statement may be signed with ML-DSA.
 	if path, alg, found := extalg.FindRestricted(cfg); found {
-		return nil, extalg.RestrictedRefused("federation: config", path, alg)
+		return nil, extalg.RestrictedRefused("federation", "Config."+path, alg)
 	}
 	return &Resolver{cfg: cfg, deps: deps, trustAnchorsByID: byID, algorithms: algorithms}, nil
 }

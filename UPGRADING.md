@@ -84,12 +84,12 @@ RFC 8414 §2 rules out, became every `TokenSet.Issuer`. A zero
 far from the system's time, and a 10-minute one was accepted.
 
 **What fails:** `NewPublicClient`, with an error naming the field, such
-as "client: public client config: token_endpoint was parsed with
+as "client: PublicClientConfig.TokenEndpoint was parsed with
 fapi.AllowLoopbackHTTP, which is not permitted under
-AssuranceProduction", "client: public client config: issuer must not
-contain a query (RFC 8414 §2)" or "client: public client config:
-limits.max_clock_skew must be between 10s and 1m0s under
-AssuranceProduction".
+AssuranceProduction", "client: PublicClientConfig.Issuer must not
+contain a query (RFC 8414 §2)" or "client:
+PublicClientConfig.Limits.MaxClockSkew must be between 10s and 1m0s
+under AssuranceProduction".
 
 **What to change:** in production, use the authorization server's https
 URLs; a loopback test server belongs under `AssuranceDevelopment`.
@@ -645,13 +645,13 @@ construction and every request to it failed with "fapihttp: target
 address is not allowed".
 
 **What fails:** `New`, `NewFromDiscovery` and `NewPublicClient`, with an
-error naming the field and its host, such as `client: config:
-endpoints.token's host "127.0.0.1" is loopback, which is not permitted
-under AssuranceProduction`. Every request a client sent to such a URL
-already failed. What's new is that a client which used one for only
-some calls (a loopback `Endpoints.UserInfo` or `Revocation`, say), or
-named only its issuer or authorization endpoint there, which it never
-dials itself, no longer starts.
+error naming the field and its host, such as `client:
+Config.Endpoints.Token's host "127.0.0.1" is loopback, which is not
+permitted under AssuranceProduction`. Every request a client sent to
+such a URL already failed. What's new is that a client which used one
+for only some calls (a loopback `Endpoints.UserInfo` or `Revocation`,
+say), or named only its issuer or authorization endpoint there, which
+it never dials itself, no longer starts.
 
 **What to change:** in production, reach the authorization server at an
 address that isn't loopback. To run a production configuration on one

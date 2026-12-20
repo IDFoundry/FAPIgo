@@ -88,3 +88,28 @@ func TestFindRestricted(t *testing.T) {
 		})
 	}
 }
+
+func TestTypeName(t *testing.T) {
+	c := &config{}
+	for name, tc := range map[string]struct {
+		v    any
+		want string
+	}{
+		"a value":             {inner{}, "inner"},
+		"a pointer":           {&inner{}, "inner"},
+		"a pointer's pointer": {&c, "config"},
+		"nil":                 {nil, ""},
+	} {
+		if got := TypeName(tc.v); got != tc.want {
+			t.Errorf("%s: TypeName = %q, want %q", name, got, tc.want)
+		}
+	}
+}
+
+func TestRefusedNamesThePathAndTheSwitch(t *testing.T) {
+	got := Refused("server", "Config.Algorithms.IDToken[1]", "Config.ExtensionAlgorithms", fapi.ES384).Error()
+	want := "server: Config.Algorithms.IDToken[1] is ES384, which FAPI 2.0 Security Profile §5.4.1 doesn't list: set Config.ExtensionAlgorithms to allow it"
+	if got != want {
+		t.Errorf("Refused = %q, want %q", got, want)
+	}
+}

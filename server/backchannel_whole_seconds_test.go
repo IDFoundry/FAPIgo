@@ -19,11 +19,11 @@ func TestNewRequiresWholeSecondCIBAIntervalAndLifetime(t *testing.T) {
 		interval, lifetime time.Duration
 		wantErr            string
 	}{
-		"fractional interval":    {1500 * time.Millisecond, 2 * time.Minute, "limits.backchannel_authentication_poll_interval"},
-		"sub-second interval":    {time.Millisecond, 2 * time.Minute, "limits.backchannel_authentication_poll_interval"},
-		"negative interval":      {-time.Second, 2 * time.Minute, "limits.backchannel_authentication_poll_interval"},
-		"sub-second lifetime":    {time.Second, 900 * time.Millisecond, "limits.backchannel_authentication_request_lifetime"},
-		"fractional lifetime":    {time.Second, 90500 * time.Millisecond, "limits.backchannel_authentication_request_lifetime"},
+		"fractional interval":    {1500 * time.Millisecond, 2 * time.Minute, "Config.Limits.BackchannelAuthenticationPollInterval"},
+		"sub-second interval":    {time.Millisecond, 2 * time.Minute, "Config.Limits.BackchannelAuthenticationPollInterval"},
+		"negative interval":      {-time.Second, 2 * time.Minute, "Config.Limits.BackchannelAuthenticationPollInterval"},
+		"sub-second lifetime":    {time.Second, 900 * time.Millisecond, "Config.Limits.BackchannelAuthenticationRequestLifetime"},
+		"fractional lifetime":    {time.Second, 90500 * time.Millisecond, "Config.Limits.BackchannelAuthenticationRequestLifetime"},
 		"whole seconds accepted": {2 * time.Second, 2 * time.Minute, ""},
 	}
 	for name, tc := range cases {

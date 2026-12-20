@@ -407,7 +407,7 @@ func TestNewRejectsEmptyKeyID(t *testing.T) {
 	deps.Keys = &fakeKeyManager{key: generateKey(t), keyID: ""}
 
 	_, err := server.New(validConfig(t), deps)
-	if err == nil || !strings.Contains(err.Error(), "keys has no usable id_token_signing key for ES256") || !strings.Contains(err.Error(), "empty kid") {
+	if err == nil || !strings.Contains(err.Error(), "Dependencies.Keys has no usable id_token_signing key for ES256") || !strings.Contains(err.Error(), "empty kid") {
 		t.Fatalf("New(empty kid) = %v, want it refused naming id_token_signing and ES256", err)
 	}
 }
@@ -432,7 +432,7 @@ func TestNewRejectsKeyThatSignsWithAnotherKey(t *testing.T) {
 	deps.Keys = &mismatchedKeyManager{fakeKeyManager: fakeKeyManager{key: generateKey(t), keyID: "as-key-1"}, signingKey: generateKey(t)}
 
 	_, err := server.New(validConfig(t), deps)
-	if err == nil || !strings.Contains(err.Error(), "keys can't sign with its id_token_signing key for ES256") {
+	if err == nil || !strings.Contains(err.Error(), "Dependencies.Keys can't sign with its id_token_signing key for ES256") {
 		t.Fatalf("New(mismatched signer) = %v, want it refused naming id_token_signing and ES256", err)
 	}
 }
@@ -452,7 +452,7 @@ func TestNewRejectsKeyManagerThatCannotSign(t *testing.T) {
 	deps.Keys = &signFailingKeyManager{fakeKeyManager{key: generateKey(t), keyID: "as-key-1"}}
 
 	_, err := server.New(validConfig(t), deps)
-	if err == nil || !strings.Contains(err.Error(), "keys can't sign with its id_token_signing key for ES256") || !strings.Contains(err.Error(), "access denied") {
+	if err == nil || !strings.Contains(err.Error(), "Dependencies.Keys can't sign with its id_token_signing key for ES256") || !strings.Contains(err.Error(), "access denied") {
 		t.Fatalf("New(signer that fails) = %v, want it refused naming id_token_signing, ES256 and the cause", err)
 	}
 }
@@ -573,13 +573,13 @@ func TestNewChecksSigningKeysAtStartup(t *testing.T) {
 	}{
 		"no id token key": {
 			func(_ *server.Config, d *server.Dependencies) { d.Keys = es256 },
-			"keys has no usable id_token_signing key for ES256",
+			"Dependencies.Keys has no usable id_token_signing key for ES256",
 		},
 		"access tokens over a key of another algorithm": {
 			func(_ *server.Config, d *server.Dependencies) {
 				d.AccessTokens = server.JWTAccessTokens{Keys: newTestKeyManager(), Algorithm: fapi.PS256}
 			},
-			"access_tokens keys has no usable access_token_signing key for PS256",
+			"Dependencies.AccessTokens: JWTAccessTokens.Keys has no usable access_token_signing key for PS256",
 		},
 		"one kid for two keys across managers": {
 			func(_ *server.Config, d *server.Dependencies) {
@@ -593,13 +593,13 @@ func TestNewChecksSigningKeysAtStartup(t *testing.T) {
 				c.Algorithms.JARM = server.AlgorithmSet{fapi.PS256}
 				c.Limits.JARMResponseLifetime = time.Minute
 			},
-			"keys has no usable jarm_signing key for PS256",
+			"Dependencies.Keys has no usable jarm_signing key for PS256",
 		},
 		"userinfo signing": {
 			func(c *server.Config, d *server.Dependencies) {
 				c.Algorithms.UserInfo = server.AlgorithmSet{fapi.EdDSA}
 			},
-			"keys has no usable userinfo_signing key for EdDSA",
+			"Dependencies.Keys has no usable userinfo_signing key for EdDSA",
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

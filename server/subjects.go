@@ -144,7 +144,7 @@ func validateSubjects(cfg Config, deps Dependencies) error {
 	}
 	if !pairwisePossible(subjects, deps.PairwiseSubjects) {
 		if subjects.Prefix.IsSet() || deps.PairwiseSubjectResolver != nil {
-			return fmt.Errorf("server: config: subjects.prefix and dependencies.pairwise_subject_resolver apply only when a client can be pairwise (a pairwise default, or dependencies.pairwise_subjects set)")
+			return fmt.Errorf("server: Config.Subjects.Prefix and Dependencies.PairwiseSubjectResolver apply only when a client can be pairwise (a pairwise Config.Subjects.Default, or Dependencies.PairwiseSubjects set)")
 		}
 		return nil
 	}
@@ -152,7 +152,7 @@ func validateSubjects(cfg Config, deps Dependencies) error {
 		return err
 	}
 	if deps.PairwiseSubjectResolver != nil && reversibleDeriver(deps.PairwiseSubjects) {
-		return fmt.Errorf("server: dependencies: pairwise_subject_resolver applies only to a one-way pairwise_subjects (one that doesn't implement pairwise.Lookup); %T maps subs back itself", deps.PairwiseSubjects)
+		return fmt.Errorf("server: Dependencies.PairwiseSubjectResolver applies only to a one-way Dependencies.PairwiseSubjects (one that doesn't implement pairwise.Lookup); %T maps subs back itself", deps.PairwiseSubjects)
 	}
 	if err := checkPairwiseAccessTokens(deps.PairwiseSubjects, deps.AccessTokens, deps.PairwiseSubjectResolver); err != nil {
 		return err
@@ -177,22 +177,22 @@ func checkPairwiseAccessTokens(deriver pairwise.Deriver, issuer AccessTokenIssue
 	case OpaqueAccessTokens, *OpaqueAccessTokens:
 		return nil
 	}
-	return fmt.Errorf("server: dependencies: access_tokens must be OpaqueAccessTokens with a one-way pairwise_subjects (%T): a one-way pairwise sub can't be mapped back to its end user, so the internal subject must stay in a server-side token record (use a reversible deriver, pairwise.NewReversible or pairwise.NewMapping, or set dependencies.pairwise_subject_resolver, for self-contained access tokens)", deriver)
+	return fmt.Errorf("server: Dependencies.AccessTokens must be OpaqueAccessTokens with a one-way Dependencies.PairwiseSubjects (%T): a one-way pairwise sub can't be mapped back to its end user, so the internal subject must stay in a server-side token record (use a reversible deriver, pairwise.NewReversible or pairwise.NewMapping, or set Dependencies.PairwiseSubjectResolver, for self-contained access tokens)", deriver)
 }
 
 // validateSubjectTypes checks Default and Enforcement.
 func validateSubjectTypes(subjects SubjectConfig) error {
 	switch {
 	case subjects.Default == 0:
-		return fmt.Errorf("server: config: subjects.default is required (PublicSubjects() keeps every sub as it is today)")
+		return fmt.Errorf("server: Config.Subjects.Default is required (PublicSubjects() keeps every sub as it is today)")
 	case !subjects.Default.IsValid():
-		return fmt.Errorf("server: config: subjects.default is invalid")
+		return fmt.Errorf("server: Config.Subjects.Default is invalid")
 	case subjects.Enforcement == 0:
-		return fmt.Errorf("server: config: subjects.enforcement is required (SubjectTypesPerClient or SubjectTypesPairwiseOnly)")
+		return fmt.Errorf("server: Config.Subjects.Enforcement is required (SubjectTypesPerClient or SubjectTypesPairwiseOnly)")
 	case !subjects.Enforcement.IsValid():
-		return fmt.Errorf("server: config: subjects.enforcement is invalid")
+		return fmt.Errorf("server: Config.Subjects.Enforcement is invalid")
 	case subjects.Enforcement == SubjectTypesPairwiseOnly && subjects.Default != fapi.SubjectTypePairwise:
-		return fmt.Errorf("server: config: subjects.enforcement SubjectTypesPairwiseOnly requires a pairwise subjects.default")
+		return fmt.Errorf("server: Config.Subjects.Enforcement SubjectTypesPairwiseOnly requires a pairwise Config.Subjects.Default")
 	}
 	return nil
 }
@@ -207,11 +207,11 @@ func validateSubjectTypes(subjects SubjectConfig) error {
 func validatePairwiseSubjects(subjects SubjectConfig, deriver pairwise.Deriver, resolver pairwise.SubjectResolver) error {
 	switch {
 	case deriver == nil:
-		return fmt.Errorf("server: dependencies: pairwise_subjects is required with a pairwise subjects.default (pairwise.NewReversible, pairwise.NewReversibleWith, pairwise.NewMapping or pairwise.NewHMAC)")
+		return fmt.Errorf("server: Dependencies.PairwiseSubjects is required with a pairwise Config.Subjects.Default (pairwise.NewReversible, pairwise.NewReversibleWith, pairwise.NewMapping or pairwise.NewHMAC)")
 	case !subjects.Prefix.IsSet():
-		return fmt.Errorf("server: config: subjects.prefix is required when a client can be pairwise (pairwise.NewPrefix, which accepts \"\" for a reversible deriver)")
+		return fmt.Errorf("server: Config.Subjects.Prefix is required when a client can be pairwise (pairwise.NewPrefix, which accepts \"\" for a reversible deriver)")
 	case subjects.Prefix.String() == "" && !reversibleDeriver(deriver) && resolver == nil:
-		return fmt.Errorf("server: config: subjects.prefix must not be empty with a one-way pairwise_subjects (%T): set one, such as pairwise.NewPrefix(\"ppid:\"), so a pairwise sub can't be mistaken for an internal subject", deriver)
+		return fmt.Errorf("server: Config.Subjects.Prefix must not be empty with a one-way Dependencies.PairwiseSubjects (%T): set one, such as pairwise.NewPrefix(\"ppid:\"), so a pairwise sub can't be mistaken for an internal subject", deriver)
 	}
 	return nil
 }
@@ -239,14 +239,14 @@ func probePairwiseSubjects(issuer string, deriver pairwise.Deriver) error {
 	derive := func(sector, subject string) (string, error) {
 		in, err := pairwise.NewInput(issuer, sector, subject)
 		if err != nil {
-			return "", fmt.Errorf("server: config: subjects: the issuer can't be a pairwise input: %w", err)
+			return "", fmt.Errorf("server: Config.Issuer can't be a pairwise input: %w", err)
 		}
 		body, err := deriver.DerivePairwiseSubject(ctx, in)
 		if err != nil {
-			return "", fmt.Errorf("server: dependencies: pairwise_subjects can't derive a subject: %w", err)
+			return "", fmt.Errorf("server: Dependencies.PairwiseSubjects can't derive a subject: %w", err)
 		}
 		if err := pairwise.CheckBody(body); err != nil {
-			return "", fmt.Errorf("server: dependencies: pairwise_subjects derived an unusable subject: %w", err)
+			return "", fmt.Errorf("server: Dependencies.PairwiseSubjects derived an unusable subject: %w", err)
 		}
 		return body, nil
 	}
@@ -263,7 +263,7 @@ func probePairwiseSubjects(issuer string, deriver pairwise.Deriver) error {
 	}
 	got, err := lookup.LookupInternalSubject(ctx, issuer, pairwiseProbeSector, body)
 	if err != nil || got != pairwiseProbeSubject {
-		return fmt.Errorf("server: dependencies: pairwise_subjects can't look up the subject it derived: %v", lookupProblem(got, err))
+		return fmt.Errorf("server: Dependencies.PairwiseSubjects can't look up the subject it derived: %v", lookupProblem(got, err))
 	}
 	return nil
 }
@@ -273,28 +273,28 @@ func probePairwiseSubjects(issuer string, deriver pairwise.Deriver) error {
 // in another sector, and another user in the same sector.
 func probeBodies(body string, derive func(sector, subject string) (string, error)) error {
 	if strings.Contains(strings.ToLower(body), pairwiseProbeSubject) {
-		return fmt.Errorf("server: dependencies: pairwise_subjects puts the internal subject in the pairwise sub (%q), which would hand it to the client", body)
+		return fmt.Errorf("server: Dependencies.PairwiseSubjects puts the internal subject in the pairwise sub (%q), which would hand it to the client", body)
 	}
 	again, err := derive(pairwiseProbeSector, pairwiseProbeSubject)
 	if err != nil {
 		return err
 	}
 	if again != body {
-		return fmt.Errorf("server: dependencies: pairwise_subjects isn't deterministic: the same input gave %q and %q", body, again)
+		return fmt.Errorf("server: Dependencies.PairwiseSubjects isn't deterministic: the same input gave %q and %q", body, again)
 	}
 	otherSector, err := derive(pairwiseProbeOtherSector, pairwiseProbeSubject)
 	if err != nil {
 		return err
 	}
 	if otherSector == body {
-		return fmt.Errorf("server: dependencies: pairwise_subjects gives a user the same sub in two sectors, so their subs could be linked across relying parties")
+		return fmt.Errorf("server: Dependencies.PairwiseSubjects gives a user the same sub in two sectors, so their subs could be linked across relying parties")
 	}
 	otherUser, err := derive(pairwiseProbeSector, pairwiseProbeOtherUser)
 	if err != nil {
 		return err
 	}
 	if otherUser == body {
-		return fmt.Errorf("server: dependencies: pairwise_subjects gives two users the same sub")
+		return fmt.Errorf("server: Dependencies.PairwiseSubjects gives two users the same sub")
 	}
 	return nil
 }
@@ -315,11 +315,11 @@ func checkProductionPairwiseSubjects(cfg Config, deps Dependencies, scaled bool)
 		return nil
 	}
 	if deps.PairwiseSubjectResolver != nil {
-		if err := checkKeyCustody("pairwise_subject_resolver", deps.PairwiseSubjectResolver, scaled); err != nil {
+		if err := checkKeyCustody("Dependencies.PairwiseSubjectResolver", deps.PairwiseSubjectResolver, scaled); err != nil {
 			return err
 		}
 	}
-	return checkKeyCustody("pairwise_subjects", deps.PairwiseSubjects, scaled)
+	return checkKeyCustody("Dependencies.PairwiseSubjects", deps.PairwiseSubjects, scaled)
 }
 
 // subjectTypesSupported returns Metadata's subject_types_supported.
@@ -373,11 +373,11 @@ func automaticRegistrationSubjects(cfg Config, deriver pairwise.Deriver) ([]fapi
 	for i, t := range offered {
 		switch {
 		case !t.IsValid():
-			return nil, 0, fmt.Errorf("server: config: automatic_registration.subject_types[%d] is not a valid subject type", i)
+			return nil, 0, fmt.Errorf("server: Config.AutomaticRegistration.SubjectTypes[%d] is not a valid subject type", i)
 		case !slices.Contains(issued, t):
-			return nil, 0, fmt.Errorf("server: config: automatic_registration.subject_types[%d] is %s, which config.subjects doesn't issue", i, t)
+			return nil, 0, fmt.Errorf("server: Config.AutomaticRegistration.SubjectTypes[%d] is %s, which Config.Subjects doesn't issue", i, t)
 		case slices.Contains(offered[:i], t):
-			return nil, 0, fmt.Errorf("server: config: automatic_registration.subject_types repeats %s", t)
+			return nil, 0, fmt.Errorf("server: Config.AutomaticRegistration.SubjectTypes repeats %s", t)
 		}
 	}
 	if slices.Contains(offered, subjects.Default) {

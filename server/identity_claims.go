@@ -224,7 +224,7 @@ func isManagedTokenClaim(name string) bool {
 func checkExtensionClaimNames(registry *extension.Registry) error {
 	for _, name := range registry.TokenClaimNames() {
 		if isManagedTokenClaim(name) {
-			return fmt.Errorf("server: config: extension %q has ReturnInTokenClaims set, but %q is a claim the server or the resource owner supplies, not the client", name, name)
+			return fmt.Errorf("server: Config.Extensions: extension %q has ReturnInTokenClaims set, but %q is a claim the server or the resource owner supplies, not the client", name, name)
 		}
 	}
 	return nil

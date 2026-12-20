@@ -20,10 +20,10 @@ func TestNewBoundsProductionLifetimes(t *testing.T) {
 		bound time.Duration
 		want  string
 	}{
-		"dpop proof age":       {func(l *server.Limits, d time.Duration) { l.MaxDPoPProofAge = d }, 5 * time.Minute, "limits.max_dpop_proof_age"},
-		"dpop nonce lifetime":  {func(l *server.Limits, d time.Duration) { l.DPoPNonceLifetime = d }, 15 * time.Minute, "limits.dpop_nonce_lifetime"},
-		"jarm response":        {func(l *server.Limits, d time.Duration) { l.JARMResponseLifetime = d }, 10 * time.Minute, "limits.jarm_response_lifetime"},
-		"interaction lifetime": {func(l *server.Limits, d time.Duration) { l.InteractionLifetime = d }, time.Hour, "limits.interaction_lifetime"},
+		"dpop proof age":       {func(l *server.Limits, d time.Duration) { l.MaxDPoPProofAge = d }, 5 * time.Minute, "Config.Limits.MaxDPoPProofAge"},
+		"dpop nonce lifetime":  {func(l *server.Limits, d time.Duration) { l.DPoPNonceLifetime = d }, 15 * time.Minute, "Config.Limits.DPoPNonceLifetime"},
+		"jarm response":        {func(l *server.Limits, d time.Duration) { l.JARMResponseLifetime = d }, 10 * time.Minute, "Config.Limits.JARMResponseLifetime"},
+		"interaction lifetime": {func(l *server.Limits, d time.Duration) { l.InteractionLifetime = d }, time.Hour, "Config.Limits.InteractionLifetime"},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -51,7 +51,7 @@ func TestNewBoundsProductionLifetimes(t *testing.T) {
 // minutes and refused just past it, while AssuranceDevelopment, or
 // production with attestation disabled, leaves it to the embedder.
 func TestNewBoundsProductionClientAttestationPoPAge(t *testing.T) {
-	const bound, want = 5 * time.Minute, "limits.max_client_attestation_pop_age"
+	const bound, want = 5 * time.Minute, "Config.Limits.MaxClientAttestationPoPAge"
 	over := bound + time.Second
 	cfg := validAttestationConfig(t)
 	asProduction(&cfg)

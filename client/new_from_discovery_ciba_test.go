@@ -80,7 +80,7 @@ func TestNewFromDiscoveryKeepsCIBAEndpointOnlyForACIBAClient(t *testing.T) {
 		if name != "both" {
 			// Either setting alone keeps the endpoint, so New names the
 			// missing one instead of CIBA being silently dropped.
-			if err == nil || !strings.Contains(err.Error(), "endpoints.backchannel_authentication is set") {
+			if err == nil || !strings.Contains(err.Error(), "Config.Endpoints.BackchannelAuthentication is set") {
 				t.Errorf("%s: NewFromDiscovery = %v, want New's error for the missing CIBA setting", name, err)
 			}
 			continue

@@ -27,7 +27,7 @@ func TestNewCapsRequestObjectLifetime(t *testing.T) {
 		if wantOK && err != nil {
 			t.Errorf("New(lifetime %v) = %v, want accepted", lifetime, err)
 		}
-		if !wantOK && (err == nil || !strings.Contains(err.Error(), "request_object_lifetime")) {
+		if !wantOK && (err == nil || !strings.Contains(err.Error(), "Config.Limits.RequestObjectLifetime")) {
 			t.Errorf("New(lifetime %v) = %v, want refused", lifetime, err)
 		}
 	}

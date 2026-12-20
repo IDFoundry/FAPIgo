@@ -118,8 +118,24 @@ type dpopProofCheck struct {
 // that received it — primary, or alias, its mTLS alias, by route — never
 // for either (RFC 9449 §4.3): where the two routes keep separate replay
 // records, a proof accepted at both could be used once at each. See
-// target for the URL each route names. When nonces are configured, the
-// proof must then carry a current one (§8).
+// target for the URL each route names.
+//
+// The checks run in this order, each only once the one before has
+// passed:
+//  1. The proof itself (dpop.Verify, without its replay check): its
+//     signature, key, htm, htu and age. Nothing is read or written.
+//  2. When nonces are configured, its nonce (§8), looked up in the
+//     nonce store.
+//  3. Its jti, recorded in the replay store, refusing a proof whose key
+//     has used it before.
+//
+// So a proof refused for its nonce spends no jti: with nonces
+// configured, the replay store takes no write for a proof without a
+// current one, as at a resource server (resource.Verifier). A proof
+// accepted is recorded exactly once, at step 3, and a replay of it is
+// refused whatever nonce it carries: at step 3 when that nonce is
+// current, otherwise at step 2, with the challenge any proof without a
+// current nonce gets.
 //
 // A proof refused is a 400 invalid_dpop_proof, a nonce missing or
 // stale a 400 use_dpop_nonce carrying a fresh one, and a store that
@@ -136,18 +152,20 @@ func (c *dpopProofCheck) verify(ctx context.Context, proof string, primary, alia
 		Now:               c.clock.Now(),
 		MaxProofAge:       c.maxProofAge,
 		MaxClockSkew:      c.maxClockSkew,
-		Replay:            dpopReplayChecker{store: c.replay},
 		Algorithms:        c.algorithms,
 		MinRSAModulusBits: c.minRSAModulusBits,
 	}
-	verified, err := dpop.Verify(ctx, req)
-	if err != nil {
-		return dpop.VerifiedProof{}, storeFailure(ctx, err, "failed to check DPoP proof replay", newError(ErrorInvalidDPoPProof, 400, "DPoP proof verification failed", unroutedMismatch(err, primary, alias, route)))
+	verified, verifyErr := dpop.Verify(ctx, req)
+	if verifyErr != nil {
+		return dpop.VerifiedProof{}, newError(ErrorInvalidDPoPProof, 400, "DPoP proof verification failed", unroutedMismatch(verifyErr, primary, alias, route))
 	}
 	if c.nonces != nil {
 		if challenge := c.nonces.check(ctx, verified.Nonce, c.clock.Now()); challenge != nil {
 			return dpop.VerifiedProof{}, challenge
 		}
+	}
+	if err := (dpopReplayChecker{store: c.replay}).UseOnce(ctx, verified.Thumbprint, verified.JTI, dpop.ReplayExpiresAt(verified.IssuedAt, c.maxProofAge, c.maxClockSkew)); err != nil {
+		return dpop.VerifiedProof{}, storeFailure(ctx, err, "failed to check DPoP proof replay", newError(ErrorInvalidDPoPProof, 400, "DPoP proof verification failed", fmt.Errorf("dpop: replay check: %w", err)))
 	}
 	return verified, nil
 }

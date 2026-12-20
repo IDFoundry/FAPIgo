@@ -95,6 +95,43 @@ func TestAttestation_VerifyRejectsFutureIat(t *testing.T) {
 	}
 }
 
+// TestAttestation_VerifyRequireIssuedAt: draft-12 §4 makes iat
+// REQUIRED. With RequireIssuedAt, an attestation without one fails as
+// malformed, even once it has expired, and one with it verifies; without
+// RequireIssuedAt, the same attestation without iat verifies.
+func TestAttestation_VerifyRequireIssuedAt(t *testing.T) {
+	attesterKey, clientKey := generateKey(t), generateKey(t)
+	now := time.Unix(1300816000, 0)
+	jwk := confirmationJWK(t, &clientKey.PublicKey)
+	for name, tc := range map[string]struct {
+		iat, exp   int64
+		requireIat bool
+		want       error
+	}{
+		"required, present":               {now.Unix(), now.Add(5 * time.Minute).Unix(), true, nil},
+		"required, absent":                {0, now.Add(5 * time.Minute).Unix(), true, ErrMalformedClaims},
+		"required, absent, expired":       {0, now.Add(-time.Minute).Unix(), true, ErrMalformedClaims},
+		"not required, absent":            {0, now.Add(5 * time.Minute).Unix(), false, nil},
+		"not required, absent, expired":   {0, now.Add(-time.Minute).Unix(), false, ErrExpired},
+		"required, present, issued later": {now.Add(time.Hour).Unix(), now.Add(5 * time.Minute).Unix(), true, ErrNotYetValid},
+	} {
+		t.Run(name, func(t *testing.T) {
+			attestation := createTestAttestation(t, attesterKey, attestationClaimsInput{
+				Subject: "https://client.example.com", IssuedAt: tc.iat, ExpiresAt: tc.exp, CNFJWK: jwk,
+			})
+			parsed, err := Parse(attestation)
+			if err != nil {
+				t.Fatalf("Parse: %v", err)
+			}
+			policy := basePolicy(now)
+			policy.RequireIssuedAt = tc.requireIat
+			if _, err := parsed.Verify(&attesterKey.PublicKey, policy); !errors.Is(err, tc.want) {
+				t.Fatalf("Verify error = %v, want %v", err, tc.want)
+			}
+		})
+	}
+}
+
 // TestPoP_VerifyWithoutIss: draft-08 removed iss from the PoP (draft-12
 // §5.1); a PoP without one verifies, and one naming another client
 // doesn't. ClientID comes from the policy either way.

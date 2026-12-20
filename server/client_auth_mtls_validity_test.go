@@ -3,7 +3,10 @@ package server_test
 import (
 	"context"
 	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
 	"crypto/x509"
+	"crypto/x509/pkix"
 	"testing"
 	"time"
 
@@ -203,13 +206,107 @@ func TestCertificateClientAuthRefusesExpiredCertificateUnderEveryChainTrust(t *t
 // TestTLSClientAuthTrustedClientCAsKeepsExactValidity checks that
 // MaxClockSkew doesn't widen TrustedClientCAs: crypto/x509 still
 // refuses a certificate expired at the server's clock, however
-// recently.
+// recently, and the refusal says why.
 func TestTLSClientAuthTrustedClientCAsKeepsExactValidity(t *testing.T) {
 	now := time.Now().Truncate(time.Second)
 	ca := newRevocationCA(t, "exact-ca", now.Add(-48*time.Hour), now.Add(48*time.Hour))
 	cert := ca.issue(t, now.Add(-time.Hour), now.Add(-harnessClockSkew/2))
 	trust := server.TrustedClientCAs{Roots: ca.pool, Revocation: server.NoClientCertificateRevocationCheck{}}
-	wantInvalidClient(t, pushWithCertificate(t, cert, trust, now))
+	requireOutsideValidityPeriod(t, pushWithCertificate(t, cert, trust, now))
+}
+
+const caOutsideValidityPeriod = "a CA certificate in the client certificate's chain is outside its validity period"
+
+// subordinateValid is an intermediate CA ca issues, valid over
+// [notBefore, notAfter].
+func (ca revocationCA) subordinateValid(t *testing.T, name string, notBefore, notAfter time.Time) revocationCA {
+	t.Helper()
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatalf("generate intermediate key: %v", err)
+	}
+	der, err := x509.CreateCertificate(rand.Reader, &x509.Certificate{
+		SerialNumber: randomSerial(t), Subject: pkix.Name{CommonName: name},
+		NotBefore: notBefore, NotAfter: notAfter,
+		KeyUsage:              x509.KeyUsageCertSign | x509.KeyUsageCRLSign,
+		BasicConstraintsValid: true, IsCA: true,
+	}, ca.cert, &key.PublicKey, ca.key)
+	if err != nil {
+		t.Fatalf("create intermediate certificate: %v", err)
+	}
+	cert, err := x509.ParseCertificate(der)
+	if err != nil {
+		t.Fatalf("parse intermediate certificate: %v", err)
+	}
+	pool := x509.NewCertPool()
+	pool.AddCert(cert)
+	return revocationCA{cert: cert, key: key, pool: pool}
+}
+
+// TestTrustedClientCAsDescribesCAOutsideValidityPeriod covers a client
+// certificate valid at the server's clock whose chain passes through an
+// intermediate or root CA certificate that isn't: crypto/x509 refuses
+// the chain, and the refusal says a CA certificate is outside its
+// validity period rather than that the certificate doesn't chain to a
+// trusted root, naming neither the certificate nor its dates.
+func TestTrustedClientCAsDescribesCAOutsideValidityPeriod(t *testing.T) {
+	now := time.Now().Truncate(time.Second)
+	day := 24 * time.Hour
+	valid := [2]time.Time{now.Add(-day), now.Add(day)}
+	expired := [2]time.Time{now.Add(-2 * day), now.Add(-day)}
+	notYetValid := [2]time.Time{now.Add(day), now.Add(2 * day)}
+	for name, tc := range map[string]struct{ root, intermediate [2]time.Time }{
+		"intermediate expired":       {valid, expired},
+		"intermediate not yet valid": {valid, notYetValid},
+		"root expired":               {expired, valid},
+		"root not yet valid":         {notYetValid, valid},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := newRevocationCA(t, "root-ca", tc.root[0], tc.root[1])
+			intermediate := root.subordinateValid(t, "issuing-ca", tc.intermediate[0], tc.intermediate[1])
+			cert := intermediate.issue(t, now.Add(-time.Hour), now.Add(time.Hour))
+			trust := server.TrustedClientCAs{Roots: root.pool, Intermediates: intermediate.pool, Revocation: server.NoClientCertificateRevocationCheck{}}
+			requireChainRefusal(t, pushWithCertificate(t, cert, trust, now), caOutsideValidityPeriod)
+		})
+	}
+	t.Run("expired root issuing the certificate itself", func(t *testing.T) {
+		root := newRevocationCA(t, "root-ca", expired[0], expired[1])
+		cert := root.issue(t, now.Add(-time.Hour), now.Add(time.Hour))
+		trust := server.TrustedClientCAs{Roots: root.pool, Revocation: server.NoClientCertificateRevocationCheck{}}
+		requireChainRefusal(t, pushWithCertificate(t, cert, trust, now), caOutsideValidityPeriod)
+	})
+}
+
+// TestTrustedClientCAsKeepsGenericChainDescription: a chain that fails
+// for any other reason is still described as not chaining to a trusted
+// root, including one crypto/x509 refuses as a CertificateInvalidError
+// of another kind (a certificate not for client authentication).
+func TestTrustedClientCAsKeepsGenericChainDescription(t *testing.T) {
+	now := time.Now().Truncate(time.Second)
+	ca := newRevocationCA(t, "generic-ca", now.Add(-time.Hour), now.Add(time.Hour))
+	trust := server.TrustedClientCAs{Roots: ca.pool, Revocation: server.NoClientCertificateRevocationCheck{}}
+	const generic = "client certificate does not chain to a trusted root"
+	t.Run("another CA", func(t *testing.T) {
+		other := newRevocationCA(t, "other-ca", now.Add(-time.Hour), now.Add(time.Hour))
+		requireChainRefusal(t, pushWithCertificate(t, other.issue(t, now.Add(-time.Minute), now.Add(time.Hour)), trust, now), generic)
+	})
+	t.Run("server authentication only", func(t *testing.T) {
+		cert := caSignedTestClientCertWithSAN(t, ca.cert, ca.key, func(c *x509.Certificate) {
+			c.NotBefore, c.NotAfter = now.Add(-time.Minute), now.Add(time.Hour)
+			c.ExtKeyUsage = []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}
+		})
+		requireChainRefusal(t, pushWithCertificate(t, cert, trust, now), generic)
+	})
+}
+
+// requireChainRefusal fails t unless err is invalid_client (401) with
+// description.
+func requireChainRefusal(t *testing.T, err error, description string) {
+	t.Helper()
+	requireErrorStatus(t, err, server.ErrorInvalidClient, 401)
+	if got := serverErrorDescription(t, err); got != description {
+		t.Fatalf("error description = %q, want %q", got, description)
+	}
 }
 
 // TestAutomaticRegistrationSelfSignedRefusesExpiredX5C covers an

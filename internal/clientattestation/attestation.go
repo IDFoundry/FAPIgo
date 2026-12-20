@@ -111,6 +111,12 @@ type VerifyPolicy struct {
 	// RequireIssuer applies draft-07's mandatory iss claim.
 	RequireIssuer bool
 
+	// RequireIssuedAt applies draft-12's mandatory iat claim (§4): an
+	// attestation without one fails with ErrMalformedClaims, as one
+	// missing any other required claim fails Parse. Without it, iat is
+	// optional, as in draft-07, and exp alone bounds the attestation.
+	RequireIssuedAt bool
+
 	// ExpectedSubject is the client_id being authenticated. The
 	// attestation's sub claim must equal it exactly.
 	ExpectedSubject string
@@ -210,6 +216,12 @@ func (a Attestation) Verify(pub crypto.PublicKey, policy VerifyPolicy) (Verified
 	// chain, bound to it), never from iss.
 	if (policy.RequireIssuer || c.Issuer != "") && c.Issuer != policy.ExpectedIssuer {
 		return VerifiedAttestation{}, ErrIssuerMismatch
+	}
+	// Before the times: an attestation missing a required claim is
+	// malformed whether or not it has also expired, and a fresh copy
+	// from the same attester wouldn't have it either.
+	if policy.RequireIssuedAt && c.IssuedAt == 0 {
+		return VerifiedAttestation{}, fmt.Errorf("%w: iat is required", ErrMalformedClaims)
 	}
 	if c.Subject != policy.ExpectedSubject {
 		return VerifiedAttestation{}, ErrSubjectMismatch

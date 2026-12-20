@@ -108,9 +108,10 @@ are things no constructor can check.
   `MaxClientAttestationLifetime`. An attestation's freshness rests on
   its `exp`, which `MaxClientAttestationLifetime` (plus `MaxClockSkew`)
   bounds: `iat` is optional, as in draft 07, and refused only when it's
-  further in the future than `MaxClockSkew`. Production puts no ceiling
-  on that lifetime, so set it no longer than your attesters'
-  attestations are meant to last.
+  further in the future than `MaxClockSkew`, unless you set
+  `Config.RequireClientAttestationIssuedAt` once every attester issues
+  it. Production puts no ceiling on that lifetime, so set it no longer
+  than your attesters' attestations are meant to last.
   [Wallet attestation status](../GETTING_STARTED.md#wallet-attestation-status)
 - [ ] *(yours)* **Authenticate before redirecting.** Before a user has
   authenticated, end with `DenyLocally`, never `Deny` or

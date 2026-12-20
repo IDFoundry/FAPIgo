@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -703,4 +704,71 @@ func attestationWithoutIat(t *testing.T, signer crypto.Signer, instancePub *ecds
 		t.Fatalf("jose.Sign: %v", err)
 	}
 	return compact
+}
+
+// TestRequireClientAttestationIssuedAt: by default a Client Attestation
+// without iat authenticates its client, the departure from draft-12 §4
+// the README lists, and exp alone bounds it: past
+// MaxClientAttestationLifetime it's refused, and once expired it's
+// use_fresh_attestation. With RequireClientAttestationIssuedAt it's
+// refused as a malformed attestation is, expired or not, while one with
+// iat still authenticates.
+func TestRequireClientAttestationIssuedAt(t *testing.T) {
+	attester := generateKey(t)
+	lenient := newHarnessWithAttestationClientCredentials(t, attester)
+	strict := rebuild(t, lenient, func(cfg *server.Config) { cfg.RequireClientAttestationIssuedAt = true }, lenient.deps)
+	now := lenient.now
+	withoutIat := func(exp time.Time) func(*ecdsa.PublicKey) string {
+		return func(instance *ecdsa.PublicKey) string { return attestationWithoutIat(t, attester, instance, exp) }
+	}
+	for _, tc := range []struct {
+		name        string
+		h           harness
+		attestation func(instance *ecdsa.PublicKey) string
+		code        server.ErrorCode
+		status      int
+		description string
+	}{
+		{"default, without iat", lenient, withoutIat(now.Add(time.Hour)), "", 0, ""},
+		{"default, without iat, past MaxClientAttestationLifetime", lenient, withoutIat(now.Add(2 * time.Hour)), server.ErrorInvalidClient, 401, "client attestation verification failed"},
+		{"default, without iat, expired", lenient, withoutIat(now.Add(-time.Minute)), server.ErrorUseFreshAttestation, 400, "client attestation has expired"},
+		{"required, with iat", strict, func(instance *ecdsa.PublicKey) string {
+			return draft12Attestation(t, attester, nil, instance, now, time.Hour)
+		}, "", 0, ""},
+		{"required, without iat", strict, withoutIat(now.Add(time.Hour)), server.ErrorInvalidClient, 401, "malformed client attestation"},
+		{"required, without iat, expired", strict, withoutIat(now.Add(-time.Minute)), server.ErrorInvalidClient, 401, "malformed client attestation"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			instance := generateKey(t)
+			err := attestedClientCredentials(t, tc.h, tc.attestation(&instance.PublicKey), draft12PoP(t, instance, testIssuer, now, nil))
+			if tc.code == "" {
+				if err != nil {
+					t.Fatalf("RequestClientCredentialsToken: %v", err)
+				}
+				return
+			}
+			requireErrorStatus(t, err, tc.code, tc.status)
+			if got := serverErrorDescription(t, err); got != tc.description {
+				t.Fatalf("error description = %q, want %q", got, tc.description)
+			}
+		})
+	}
+}
+
+// TestNewRefusesClientAttestationRequirementsWithoutAttestation: neither
+// requirement means anything without attestation-based client
+// authentication, so New refuses each without it.
+func TestNewRefusesClientAttestationRequirementsWithoutAttestation(t *testing.T) {
+	for name, require := range map[string]func(*server.Config){
+		"RequireClientAttestationIssuers":  func(cfg *server.Config) { cfg.RequireClientAttestationIssuers = true },
+		"RequireClientAttestationIssuedAt": func(cfg *server.Config) { cfg.RequireClientAttestationIssuedAt = true },
+	} {
+		t.Run(name, func(t *testing.T) {
+			cfg := validConfig(t)
+			require(&cfg)
+			if _, err := server.New(cfg, validDependencies()); err == nil || !strings.Contains(err.Error(), "requires attestation-based client authentication") {
+				t.Fatalf("New = %v, want a refusal naming attestation-based client authentication", err)
+			}
+		})
+	}
 }

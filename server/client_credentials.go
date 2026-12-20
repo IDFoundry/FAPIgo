@@ -126,6 +126,16 @@ func (s *Server) RequestClientCredentialsToken(ctx context.Context, req ClientCr
 	accessTokenClaims := withAuthorizationDetails(authorizationDetails, map[string]json.RawMessage{
 		token.GrantTypeClaim: json.RawMessage(`"` + token.ClientCredentialsGrantType + `"`),
 	})
+	result := TokenResult{
+		TokenType:            tokenTypeFor(client.SenderConstrain()),
+		ExpiresIn:            s.cfg.Limits.AccessTokenLifetime,
+		Scope:                strings.Join(scopeTokens, " "),
+		AuthorizationDetails: authorizationDetails,
+	}
+	// Before any token is issued: see addNextDPoPNonce.
+	if nonceErr := s.addNextDPoPNonce(ctx, client, now, &result); nonceErr != nil {
+		return s.tokenFail(ctx, AuditEventRequestClientCredentialsToken, client.ID(), nonceErr)
+	}
 	accessToken, accessKey, issueErr := s.issueAccessToken(ctx, AccessTokenParams{
 		ClientID: client.ID(), Subject: client.ID().String(), Scope: scopeTokens,
 		Thumbprint: thumbprint, SenderConstrain: client.SenderConstrain(), Claims: accessTokenClaims,
@@ -135,18 +145,7 @@ func (s *Server) RequestClientCredentialsToken(ctx context.Context, req ClientCr
 	if issueErr != nil {
 		return s.tokenFail(ctx, AuditEventRequestClientCredentialsToken, client.ID(), issueErr)
 	}
-
-	result := TokenResult{
-		AccessToken:          fapi.NewSecret(accessToken),
-		TokenType:            tokenTypeFor(client.SenderConstrain()),
-		ExpiresIn:            s.cfg.Limits.AccessTokenLifetime,
-		Scope:                strings.Join(scopeTokens, " "),
-		AuthorizationDetails: authorizationDetails,
-	}
-
-	if nonceErr := s.addNextDPoPNonce(ctx, client, now, &result); nonceErr != nil {
-		return s.tokenFail(ctx, AuditEventRequestClientCredentialsToken, client.ID(), nonceErr)
-	}
+	result.AccessToken = fapi.NewSecret(accessToken)
 
 	if auditErr := s.auditRequiredKeyed(ctx, AuditEventRequestClientCredentialsToken, client.ID(), AuditOutcomeSuccess, "", auditKeys{client: clientKey(authn)}); auditErr != nil {
 		return TokenResult{}, s.failIssued(ctx, AuditEventRequestClientCredentialsToken, client.ID(), issuedTokens{accessTokenKey: accessKey}, auditErr)

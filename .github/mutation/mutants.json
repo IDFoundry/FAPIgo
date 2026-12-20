@@ -2031,6 +2031,44 @@
     "why": "an expired sealed cookie is refused"
   },
   {
+    "id": "sealedcookie-binds-package",
+    "file": "internal/sealedcookie/sealedcookie.go",
+    "old": "[]string{j.pkg, j.name}",
+    "new": "[]string{j.name}",
+    "module": "root",
+    "packages": [
+      "./internal/sealedcookie",
+      "./client/sessioncookie"
+    ],
+    "run": "^(TestJarsOfAnotherPackageDontOpen|TestCookiesOfTheOtherPackageAreRefused)$",
+    "why": "a value one package's Jar sealed doesn't open in another package's, under the same key and cookie name"
+  },
+  {
+    "id": "sealedcookie-binds-name",
+    "file": "internal/sealedcookie/sealedcookie.go",
+    "old": "[]string{j.pkg, j.name}",
+    "new": "[]string{j.pkg}",
+    "module": "root",
+    "packages": [
+      "./client/sessioncookie",
+      "./server/interactioncookie"
+    ],
+    "run": "^TestReadRefuses$",
+    "why": "a value sealed for one cookie name doesn't open under another, under the same key"
+  },
+  {
+    "id": "sealedcookie-length-prefix",
+    "file": "internal/sealedcookie/sealedcookie.go",
+    "old": "ad = binary.BigEndian.AppendUint32(ad, uint32(len(part))) //nolint:gosec // G115: lengths of in-memory strings",
+    "new": "_ = binary.BigEndian",
+    "module": "root",
+    "packages": [
+      "./internal/sealedcookie"
+    ],
+    "run": "^TestBindingsDontRunTogether$",
+    "why": "the package and cookie name are length-prefixed in the additional data, so one pair can't run into another"
+  },
+  {
     "id": "sqlstore-pg-poll-for-update",
     "file": "sqlstore/backchannel.go",
     "old": "pollRead + \" FOR UPDATE\"",

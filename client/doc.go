@@ -2,6 +2,10 @@
 // public API a client application uses to drive an authorization-code
 // flow against a FAPI-conformant authorization server.
 //
+// [GETTING_STARTED.md] (step 10) walks through wiring a Client, and the
+// demos under [examples/] run relying parties against authorization
+// servers of their own.
+//
 // The package exposes workflow methods (BeginAuthorization,
 // HandleAuthorizationResponse, ExchangeCode, CompleteAuthorization, for
 // CIBA BeginBackchannelAuthentication and PollBackchannelAuthentication,
@@ -179,4 +183,7 @@
 //     An app that hands errors to platform code — gomobile turns a Go
 //     error into an NSError with Error() as its message — should map an
 //     *Error to Code() and ServerResponse() in its own Go layer instead.
+//
+// [GETTING_STARTED.md]: https://gitlab.com/idfoundry/fapigo/-/blob/main/GETTING_STARTED.md
+// [examples/]: https://gitlab.com/idfoundry/fapigo/-/tree/main/examples
 package client

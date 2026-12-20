@@ -2,6 +2,9 @@
 // verifying incoming access tokens and their sender-constraint proofs on
 // behalf of a protected API.
 //
+// [GETTING_STARTED.md] (step 7) walks through wiring a Verifier, and
+// several of the demos under [examples/] protect their APIs with one.
+//
 // It is deliberately a third role rather than a mode of client or server,
 // because token verification is inseparable from HTTP request context
 // (method, URL, DPoP proof) — see AuthorizationContext and Verify. The
@@ -67,4 +70,7 @@
 // process can be built from that server's configuration with
 // serverresource.NewVerifier instead, so its access-token format and
 // revocation store always match the server's.
+//
+// [GETTING_STARTED.md]: https://gitlab.com/idfoundry/fapigo/-/blob/main/GETTING_STARTED.md
+// [examples/]: https://gitlab.com/idfoundry/fapigo/-/tree/main/examples
 package resource

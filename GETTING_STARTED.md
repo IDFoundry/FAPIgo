@@ -2142,13 +2142,14 @@ The steps above build an authorization server and a resource server.
 The `client` package is the other end — a relying party that pushes an
 authorization request, handles the callback, exchanges the code and
 calls protected resources, with PAR, PKCE, DPoP (or mTLS) and
-`private_key_jwt` throughout. A minimal web client, discovering its
-authorization server and keeping its sessions in `memstore` (in
-production, a durable store such as the `sqlstore` module's
-`db.Sessions()`, which `client.New` accepts under
-`AssuranceProduction`; a native app binding callbacks with
-`CallbackBindingDeviceLocalStore` keeps them in SQLite on the device,
-since PostgreSQL's store, shared between instances, is refused there):
+`private_key_jwt` throughout. Below is a minimal web client that
+discovers its authorization server, wired for production: its sessions
+go in a durable store such as the `sqlstore` module's `db.Sessions()`,
+because under `AssuranceProduction` `client.New` refuses `memstore`'s
+store, which is for development (`AssuranceDevelopment`). A native app
+binding callbacks with `CallbackBindingDeviceLocalStore` keeps its
+sessions in SQLite on the device instead, since PostgreSQL's store,
+shared between instances, is refused there.
 
 ```go
 // Two HTTP types: the transport (an *http.Client that refuses private

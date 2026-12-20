@@ -139,6 +139,8 @@ header comment describes the runners. A merge request's pipeline runs:
 
 - `lint`: `gofmt -l`, golangci-lint, and two checks of files under
   `.github/` (see below);
+- `docs-snippets`: type-checks the Go blocks in `GETTING_STARTED.md`,
+  `README.md` and `docs/` against the current API (see below);
 - `test`: `go vet`, `go build` and `go test -race` with coverage, and
   the sealing and certificate tests again in FIPS 140-3 only mode;
 - `test-latest-go`: `go vet` and `go test -race` under the newest
@@ -211,6 +213,13 @@ The rest of `.github/` is still used:
   target still needs an entry in `fuzz.yml`, although the `fuzz` job
   finds targets itself, and a new PostgreSQL pin goes into both
   workflows as well as the Dockerfile.
+- `scripts/docs-snippets.go` is the `docs-snippets` job: it wraps each
+  Go code block of the documentation into a file and type-checks it,
+  reporting errors at their Markdown lines. A block that is
+  deliberately not Go as written opts out with
+  `<!-- docs-snippets: partial: why -->` on the line before its fence,
+  and then only its `pkg.Name` references are checked. Run it from the
+  repository root with `go run .github/scripts/docs-snippets.go`.
 - `scripts/fuzz-alert.sh` opened a GitHub issue when a nightly fuzz run
   failed. No job runs it.
 

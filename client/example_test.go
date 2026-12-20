@@ -1,16 +1,25 @@
 package client_test
 
 import (
+	"bytes"
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"fmt"
+	"log"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"time"
 
 	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/client"
+	"go.idfoundry.dev/fapigo/client/sessioncookie"
 	"go.idfoundry.dev/fapigo/fapihttp"
+	"go.idfoundry.dev/fapigo/keys"
+	"go.idfoundry.dev/fapigo/keys/ephemeral"
+	"go.idfoundry.dev/fapigo/storage"
+	"go.idfoundry.dev/fapigo/storage/memstore"
 )
 
 // Discover reads an authorization server's OpenID Connect Discovery
@@ -64,3 +73,224 @@ func ExampleDiscover() {
 	// /authorize
 	// /token
 }
+
+// NewFromDiscovery builds a Client from its authorization server's
+// discovery document, which supplies the issuer and endpoints and is
+// checked against Config. Every HTTP request goes through
+// fapihttp.NewClient's transport, which refuses private and loopback
+// addresses when it dials, since the endpoints come from fetched
+// metadata.
+//
+// This wiring is for development: sessions in storage/memstore and keys
+// from keys/ephemeral, accepted only under AssuranceDevelopment. A
+// deployment sets AssuranceProduction, with a durable session store (the
+// sqlstore module's) and keys whose custody it declares
+// (keys.NewKeyManagerFromSigners with keys.DeclareCustody):
+// docs/PRODUCTION_CHECKLIST.md lists everything that changes.
+func ExampleNewFromDiscovery() {
+	ctx := context.Background()
+	transport, err := fapihttp.NewClient(fapihttp.RecommendedTransportConfig())
+	if err != nil {
+		log.Fatal(err)
+	}
+	fetcher, err := fapihttp.New(transport, fapihttp.RecommendedConfig())
+	if err != nil {
+		log.Fatal(err)
+	}
+	issuer, err := fapi.ParseIssuerURL("https://as.example.com")
+	if err != nil {
+		log.Fatal(err)
+	}
+	discovered, err := client.Discover(ctx, fetcher, issuer)
+	if err != nil {
+		log.Fatal(err)
+	}
+	// The authorization server's signing keys, from its jwks_uri.
+	issuerKeys, err := discovered.IssuerKeySource(fetcher, 10*time.Minute)
+	if err != nil {
+		log.Fatal(err)
+	}
+	// This client's own keys: one for its client assertions
+	// (private_key_jwt), one for its DPoP proofs.
+	rpKeys, err := ephemeral.NewKeyManager(map[keys.SigningPurpose]fapi.SignatureAlgorithm{
+		keys.ClientAuthentication: fapi.ES256,
+		keys.DPoPProofSigning:     fapi.ES256,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	c, err := client.NewFromDiscovery(discovered, client.Config{
+		ClientID:                       "demo-client",
+		RedirectURI:                    "https://rp.example.com/callback",
+		Profile:                        client.ProfileFAPISecurity,
+		Algorithms:                     client.RecommendedAlgorithms(),
+		Limits:                         client.RecommendedLimits(),
+		Assurance:                      client.AssuranceDevelopment,
+		AuthorizationResponseIssPolicy: client.RequireAuthorizationResponseIss,
+		SenderConstrain:                storage.SenderConstrainDPoP,
+		ClientAuthMethod:               storage.ClientAuthMethodPrivateKeyJWT,
+	}, client.Dependencies{
+		Sessions:   memstore.NewSessionStore(),
+		Keys:       rpKeys,
+		IssuerKeys: issuerKeys,
+		HTTP:       transport,
+		Clock:      client.SystemClock{},
+		Random:     rand.Reader,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	_ = c // see ExampleClient_BeginAuthorization
+}
+
+// BeginAuthorization pushes the authorization request and returns the
+// session whose URL the browser goes to next. The session's handle ties
+// the callback to this browser: sessioncookie seals it into a cookie,
+// for ExampleClient_CompleteAuthorization to read. Begin only from a
+// request the user made on purpose, protected against cross-site request
+// forgery: here a POST behind net/http's CrossOriginProtection.
+func ExampleClient_BeginAuthorization() {
+	var c *client.Client                      // from client.NewFromDiscovery
+	var browserSessions *sessioncookie.Cookie // from sessioncookie.New
+	signIn := func(w http.ResponseWriter, r *http.Request) {
+		session, err := c.BeginAuthorization(r.Context(), client.BeginAuthorizationRequest{
+			Scope: []string{"openid", "accounts"},
+		})
+		if err != nil {
+			http.Error(w, "couldn't start signing in", http.StatusBadGateway)
+			return
+		}
+		if err := browserSessions.Set(w, session, "", time.Now()); err != nil {
+			http.Error(w, "server error", http.StatusInternalServerError)
+			return
+		}
+		http.Redirect(w, r, session.URL().String(), http.StatusSeeOther)
+	}
+	mux := http.NewServeMux()
+	mux.Handle("POST /sign-in", http.NewCrossOriginProtection().Handler(http.HandlerFunc(signIn)))
+}
+
+// CompleteAuthorization validates the authorization response the
+// browser brings back to the redirect URI and exchanges its code, in one
+// call, for the session the browser's cookie names (see
+// ExampleClient_BeginAuthorization). A response that is forged, replayed
+// or for another browser's session is an error; one the authorization
+// server or the user declined is a CompletionDenied.
+func ExampleClient_CompleteAuthorization() {
+	var c *client.Client                      // from client.NewFromDiscovery
+	var browserSessions *sessioncookie.Cookie // from sessioncookie.New
+	callback := func(w http.ResponseWriter, r *http.Request) {
+		// The callback's query carries the code: keep it out of
+		// Referer headers.
+		w.Header().Set("Referrer-Policy", "no-referrer")
+		handle, _, err := browserSessions.Read(r, time.Now())
+		browserSessions.Clear(w)
+		if err != nil {
+			http.Error(w, "no sign-in was started in this browser", http.StatusBadRequest)
+			return
+		}
+		result, err := c.CompleteAuthorization(r.Context(), client.AuthorizationCallback{
+			RawQuery: r.URL.RawQuery,
+			Session:  handle,
+		})
+		if err != nil {
+			http.Error(w, "sign-in failed", http.StatusBadRequest)
+			return
+		}
+		switch v := result.(type) {
+		case client.CompletionSuccess:
+			// Seal the tokens (client.TokenSetSealer) if you keep them
+			// past this request; call APIs with c.ProtectedResource.
+			exampleKeepTokens(w, v.Tokens)
+			http.Redirect(w, r, "/", http.StatusSeeOther) // a clean URL, without the code
+		case client.CompletionDenied:
+			_ = v.Code // access_denied, say: the user or the server declined
+			http.Error(w, "sign-in was declined", http.StatusForbidden)
+		}
+	}
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /callback", callback)
+}
+
+// A wallet redeems an OpenID4VCI pre-authorized code with a
+// PublicClient, at an authorization server that does so without client
+// authentication (outside FAPI 2.0 and HAIP 1.0; a Client redeems one
+// with a Wallet Attestation instead), then presents the DPoP-bound
+// access token to the Credential Issuer.
+//
+// The DPoP key here comes from keys/ephemeral, accepted only under
+// AssuranceDevelopment. Under AssuranceProduction the key must declare
+// durable custody (keys.DeclareCustody), and stay as long as the tokens
+// bound to it: see "A wallet redeeming pre-authorized codes" in
+// docs/PRODUCTION_CHECKLIST.md.
+func ExamplePublicClient() {
+	ctx := context.Background()
+	transport, err := fapihttp.NewClient(fapihttp.RecommendedTransportConfig())
+	if err != nil {
+		log.Fatal(err)
+	}
+	// The authorization server the Credential Issuer's metadata names
+	// (authorization_servers), never one the offer alone suggests.
+	issuer, err := fapi.ParseIssuerURL("https://as.example.com")
+	if err != nil {
+		log.Fatal(err)
+	}
+	tokenEndpoint, err := fapi.ParseEndpointURL("https://as.example.com/token")
+	if err != nil {
+		log.Fatal(err)
+	}
+	dpopKeys, err := ephemeral.NewKeyManager(map[keys.SigningPurpose]fapi.SignatureAlgorithm{
+		keys.DPoPProofSigning: fapi.ES256,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	wallet, err := client.NewPublicClient(client.PublicClientConfig{
+		Issuer:        issuer,
+		TokenEndpoint: tokenEndpoint,
+		DPoPAlgorithm: fapi.ES256,
+		BearerTokens:  client.BearerTokensRefused,
+		Limits:        client.RecommendedLimits(),
+		Assurance:     client.AssuranceDevelopment,
+	}, client.PublicClientDependencies{
+		Keys:   dpopKeys,
+		HTTP:   transport,
+		Clock:  client.SystemClock{},
+		Random: rand.Reader,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	var (
+		preAuthorizedCode string // the Credential Offer's pre-authorized_code
+		hasTxCode         bool   // whether the offer carried a tx_code
+		txCode            string // the transaction code the holder entered
+		credentialRequest []byte // the Credential Request, with its key proof
+	)
+	tokens, err := wallet.ExchangePreAuthorizedCode(ctx, client.PreAuthorizedCodeRequest{
+		PreAuthorizedCode: fapi.NewSecret(preAuthorizedCode),
+		HasTxCode:         hasTxCode,
+		TxCode:            fapi.NewSecret(txCode),
+		Resource:          []string{"https://issuer.example.com"}, // the Credential Issuer
+	})
+	if err != nil {
+		log.Fatal(err) // a wrong transaction code: invalid_grant, in the error's ServerResponse
+	}
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://issuer.example.com/credential",
+		bytes.NewReader(credentialRequest))
+	if err != nil {
+		log.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	res, err := wallet.ProtectedResource(tokens).Do(ctx, req)
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer res.Body.Close()
+}
+
+// exampleKeepTokens stands in for the application's own session.
+func exampleKeepTokens(http.ResponseWriter, client.TokenSet) {}

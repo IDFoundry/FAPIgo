@@ -3,10 +3,12 @@ package sqlstore_test
 import (
 	"context"
 	"errors"
+	"maps"
 	"net/url"
 	"os"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -21,11 +23,16 @@ import (
 // Races between calls of server.Server's own API, on a server whose
 // stores are all this package's, on SQLite and on PostgreSQL: concurrent
 // exchanges of one authorization code, a grant revocation racing a
-// refresh, and concurrent begins and completions of one request_uri's
-// interactions (and, in server_ciba_race_test.go, a CIBA request's
-// decisions racing its polls). Each test checks what must hold once
-// every call has returned, whatever order the store serialized them in,
-// never how long anything took.
+// refresh, and landing between the refresh's checks and its access
+// token, concurrent begins and completions of one request_uri's
+// interactions, and concurrent pushes of one request object (and, in
+// server_ciba_race_test.go, a CIBA request's decisions racing its polls
+// and a bulk denial, and its end user's inbox cap). Each racing test
+// checks what must hold once every call has returned, whatever order
+// the store serialized them in, never how long anything took; a test
+// that pins an order holds one call at a store call of its own
+// (raceHook) and runs the other there to completion, rather than
+// sleeping.
 
 // serverRaceCallers is how many calls a race below makes at once.
 const serverRaceCallers = 8
@@ -34,10 +41,62 @@ const serverRaceCallers = 8
 // database.
 const serverRaceIterations = 10
 
+// raceHookPoint is a store call a raceHook runs at.
+type raceHookPoint int
+
+const (
+	// beforeAccessTokenStored: an access token, every check on its
+	// grant passed, is about to be stored (hookedAccessTokens).
+	beforeAccessTokenStored raceHookPoint = iota + 1
+	// beforeDenialRecorded: a denial is about to be recorded in the
+	// backchannel store (hookedBackchannel).
+	beforeDenialRecorded
+)
+
+// raceHook runs another call to completion at a point of the call whose
+// context carries it, the first time that call reaches the point.
+type raceHook struct {
+	at    raceHookPoint
+	run   func()
+	once  sync.Once
+	fired atomic.Bool
+}
+
+type raceHookKey struct{}
+
+// withRaceHook is ctx carrying a hook that runs run at at, and the hook,
+// which reports whether it ran.
+func withRaceHook(ctx context.Context, at raceHookPoint, run func()) (context.Context, *raceHook) {
+	hook := &raceHook{at: at, run: run}
+	return context.WithValue(ctx, raceHookKey{}, hook), hook
+}
+
+// fireRaceHook runs the hook ctx carries for at, if any, the first time.
+// The call it runs has a context of its own, so it doesn't reach the
+// hook again. It runs before the store call it's named for, so no
+// transaction of the call's is open meanwhile.
+func fireRaceHook(ctx context.Context, at raceHookPoint) {
+	if hook, ok := ctx.Value(raceHookKey{}).(*raceHook); ok && hook.at == at {
+		hook.once.Do(func() {
+			hook.fired.Store(true)
+			hook.run()
+		})
+	}
+}
+
+// hookedAccessTokens is this package's access token store, firing its
+// caller's raceHook before storing an access token.
+type hookedAccessTokens struct{ *sqlstore.AccessTokenStore }
+
+func (s hookedAccessTokens) CreateAccessToken(ctx context.Context, tok storage.NewAccessToken) error {
+	fireRaceHook(ctx, beforeAccessTokenStored)
+	return s.AccessTokenStore.CreateAccessToken(ctx, tok)
+}
+
 // serverRace is a place, a migrated handle on it with the flow's client
 // registered, and a server over it (flowDeployment's, unless a test
-// builds its own), with a resource server's verifier of the server's
-// access tokens.
+// builds its own, its access tokens stored through hookedAccessTokens),
+// with a resource server's verifier of the server's access tokens.
 type serverRace struct {
 	t        *testing.T
 	p        *place
@@ -59,6 +118,7 @@ func newServerRace(t *testing.T, dialect sqlstore.Dialect, grants func(*sqlstore
 	d := p.migrated()
 	r := &serverRace{t: t, p: p, d: d, app: newFlowClient(t, d)}
 	r.cfg, r.deps = flowDeployment(t, d, grants(d), server.SystemClock{})
+	r.deps.AccessTokens = server.OpaqueAccessTokens{Store: hookedAccessTokens{d.AccessTokens()}}
 	if noRevocation {
 		r.deps.Revocation = server.NoRevocation{}
 	}
@@ -93,7 +153,12 @@ func (r *serverRace) exchange(code string) (server.TokenResult, error) {
 
 // refresh redeems refreshToken on r's server, returning what it issued.
 func (r *serverRace) refresh(refreshToken string) (server.TokenResult, error) {
-	return r.srv.RefreshAccessToken(context.Background(), server.RefreshTokenRequest{
+	return r.refreshIn(context.Background(), refreshToken)
+}
+
+// refreshIn is refresh, with ctx as the request's context.
+func (r *serverRace) refreshIn(ctx context.Context, refreshToken string) (server.TokenResult, error) {
+	return r.srv.RefreshAccessToken(ctx, server.RefreshTokenRequest{
 		HTTP:            form("client_id", string(flowClientID), "grant_type", "refresh_token", "refresh_token", refreshToken),
 		PeerCertificate: r.app.cert,
 	})
@@ -378,6 +443,131 @@ func (r *serverRace) raceRefreshAndRevocation(i int, grantRevocation bool, revok
 	}
 	checkNothingLeft(r.t, r.p, r.srv)
 	return refreshErr == nil
+}
+
+// A revocation of a grant completing between a refresh's checks of the
+// grant and the storing of the access token it issues: the revocation
+// succeeds, and the refresh is refused or issues an access token, which,
+// with grant revocation (a Revocation store), the resource server
+// refuses, as it carries the revoked grant's IDs; registry only, it's
+// good until it expires, by design, as in
+// TestServerRevocationRacingRefresh. Either way the refresh token is
+// refused from then on, and nothing is left live or listed.
+func TestServerRevocationBetweenARefreshsChecksAndItsAccessToken(t *testing.T) {
+	forEachDialect(t, func(t *testing.T, dialect sqlstore.Dialect) {
+		for _, revocation := range []string{"Revocation", "RegistryOnly"} {
+			for name, revoke := range pinnedRevocations(revocation == "Revocation") {
+				t.Run(revocation+"/"+name, func(t *testing.T) {
+					r := newServerRace(t, dialect, grantStores["Grants"], revocation == "RegistryOnly")
+					grantID := ""
+					if revocation == "Revocation" {
+						grantID = pinnedGrantID
+					}
+					r.checkRevocationBeforeTheAccessToken(grantID, revoke, revocation == "Revocation")
+				})
+			}
+		}
+	})
+}
+
+// pinnedGrantID is the grant ID of the grant
+// TestServerRevocationBetweenARefreshsChecksAndItsAccessToken revokes,
+// with grant revocation.
+const pinnedGrantID = "pinned-grant"
+
+// pinnedRevocations are subjectRevocations, and with grant revocation
+// RevokeGrant of pinnedGrantID.
+func pinnedRevocations(grantRevocation bool) map[string]func(context.Context, *server.Server, server.SubjectID) (int, error) {
+	revocations := maps.Clone(subjectRevocations)
+	if grantRevocation {
+		revocations["RevokeGrant"] = func(ctx context.Context, srv *server.Server, _ server.SubjectID) (int, error) {
+			return 1, srv.RevokeGrant(ctx, pinnedGrantID)
+		}
+	}
+	return revocations
+}
+
+// checkRevocationBeforeTheAccessToken runs a refresh of a new grant's
+// refresh token, with grantID, on r's server, holding it as its access
+// token is about to be stored while revoke runs, and checks what they
+// left.
+func (r *serverRace) checkRevocationBeforeTheAccessToken(grantID string, revoke func(context.Context, *server.Server, server.SubjectID) (int, error), grantRevocation bool) {
+	r.t.Helper()
+	issued := r.tokens(grantID)
+	subject := mustSubject(r.t)
+	var revoked int
+	var revokeErr error
+	ctx, hook := withRaceHook(context.Background(), beforeAccessTokenStored, func() {
+		revoked, revokeErr = revoke(context.Background(), r.srv, subject)
+	})
+	refreshed, err := r.refreshIn(ctx, issued.RefreshToken.Reveal())
+	if !hook.fired.Load() {
+		r.t.Fatalf("the refresh (%v) never stored an access token", err)
+	}
+	if revoked != 1 || revokeErr != nil {
+		r.t.Fatalf("the revocation = %d, %v, want 1, nil", revoked, revokeErr)
+	}
+	switch {
+	case err != nil && !isInvalidGrant(err):
+		r.t.Errorf("the refresh = %v, want an access token or invalid_grant", err)
+	case err == nil && grantRevocation:
+		if verifyErr := r.verify(refreshed.AccessToken.Reveal()); verifyErr == nil {
+			r.t.Error("the resource server accepted the access token of a refresh whose grant was revoked before it was stored")
+		}
+	}
+	if _, err := r.refresh(issued.RefreshToken.Reveal()); !isInvalidGrant(err) {
+		r.t.Errorf("refresh with the grant's refresh token after the revocation = %v, want invalid_grant", err)
+	}
+	checkNothingLeft(r.t, r.p, r.srv)
+}
+
+// --- Concurrent pushes of one request object ----------------------------
+
+// Concurrent pushed authorization requests carrying one request object,
+// so one jti (cibaRace's client signs it): exactly one is accepted, and
+// stored, and every other is refused as a replay, invalid_request_object,
+// before anything is stored; the one accepted begins an interaction.
+func TestServerConcurrentPushesOfOneRequestObject(t *testing.T) {
+	forEachDialect(t, func(t *testing.T, dialect sqlstore.Dialect) {
+		r := newCIBARace(t, dialect, cibaRaceConfig{})
+		for range serverRaceIterations {
+			push := server.PushAuthorizationRequest{
+				HTTP: form("client_id", string(cibaClientID), "request", r.signedRequestObject(map[string]any{
+					"client_id": string(cibaClientID), "response_type": "code", "redirect_uri": flowRedirect,
+					"scope": "openid accounts", "code_challenge": flowChallenge, "code_challenge_method": "S256",
+				})),
+				PeerCertificate: r.cert,
+			}
+			before := r.pushes.Load()
+			var mu sync.Mutex
+			var accepted []server.PushAuthorizationResult
+			errs := concurrently(serverRaceCallers, func() error {
+				pushed, err := r.srv.PushAuthorizationRequest(context.Background(), push)
+				if err == nil {
+					mu.Lock()
+					defer mu.Unlock()
+					accepted = append(accepted, pushed)
+				}
+				return err
+			})
+			for _, err := range errs {
+				if err != nil && errorCode(err) != server.ErrorInvalidRequestObject {
+					t.Errorf("a concurrent push of one request object = %v, want invalid_request_object", err)
+				}
+			}
+			if len(accepted) != 1 {
+				t.Fatalf("%d concurrent pushes of one request object: %d accepted, want 1", serverRaceCallers, len(accepted))
+			}
+			if stored := r.pushes.Load() - before; stored != 1 {
+				t.Errorf("%d concurrent pushes of one request object stored %d pushed requests, want 1", serverRaceCallers, stored)
+			}
+			action, err := r.srv.BeginAuthorization(context.Background(), server.BeginAuthorizationRequest{RequestURI: accepted[0].RequestURI.String(), ClientID: cibaClientID})
+			must(t, err)
+			if _, ok := action.(server.InteractionRequired); !ok {
+				t.Errorf("BeginAuthorization of the accepted push = %T, want server.InteractionRequired", action)
+			}
+		}
+	})
 }
 
 // --- Concurrent begins and completions of one request_uri ---------------

@@ -205,7 +205,7 @@ func checkProductionClientAttestationStatus(checker ClientAttestationStatusCheck
 		return nil
 	}
 	if _, ok := checker.(ClientAttestationStatusAssurance); !ok {
-		return errors.New("server: Dependencies.ClientAttestationStatus must implement server.ClientAttestationStatusAssurance under AssuranceProduction, to check its own configuration: the fetcher it reaches the status-list URIs attestations name with, say")
+		return errors.New("server: Dependencies.ClientAttestationStatus must implement server.ClientAttestationStatusAssurance under AssuranceProduction: add a CheckConfiguration method that checks what it fetches status lists with")
 	}
 	return checkClientAttestationStatusConfiguration(checker, AssuranceProduction)
 }

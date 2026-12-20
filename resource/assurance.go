@@ -318,23 +318,38 @@ func accessTokenAssuranceField(resolver AccessTokenResolver, field string) strin
 // storage.StoreAssurance and to assert Durable (always), AtomicConsume
 // (when requireAtomicConsume), and CrossInstanceConsistent (when
 // requireCrossInstanceConsistent — Config.Deployment is
-// DeploymentHorizontallyScaled).
+// DeploymentHorizontallyScaled). Each refusal says what to supply.
 func checkStoreAssurance(name string, store any, requireAtomicConsume, requireCrossInstanceConsistent bool) error {
 	asserter, ok := store.(storage.StoreAssurance)
 	if !ok {
-		return fmt.Errorf("resource: %s must implement storage.StoreAssurance under AssuranceProduction", name)
+		return fmt.Errorf("resource: %s must implement storage.StoreAssurance under AssuranceProduction: add a Capabilities method reporting %s (memstore's stores have none)", name, requiredStoreCapabilities(requireAtomicConsume, requireCrossInstanceConsistent))
 	}
 	caps := asserter.Capabilities()
 	if !caps.Durable {
-		return fmt.Errorf("resource: %s must declare Durable capability under AssuranceProduction", name)
+		return fmt.Errorf("resource: %s must declare Durable capability under AssuranceProduction: use a store whose state survives a restart", name)
 	}
 	if requireAtomicConsume && !caps.AtomicConsume {
-		return fmt.Errorf("resource: %s must declare AtomicConsume capability under AssuranceProduction", name)
+		return fmt.Errorf("resource: %s must declare AtomicConsume capability under AssuranceProduction: use a store whose single-use operations each check and retire in one atomic step", name)
 	}
 	if requireCrossInstanceConsistent && !caps.CrossInstanceConsistent {
-		return fmt.Errorf("resource: %s must declare CrossInstanceConsistent capability under AssuranceProduction with DeploymentHorizontallyScaled", name)
+		return fmt.Errorf("resource: %s must declare CrossInstanceConsistent capability under AssuranceProduction with DeploymentHorizontallyScaled: use a store every instance shares", name)
 	}
 	return nil
+}
+
+// requiredStoreCapabilities lists the storage.Capabilities fields
+// checkStoreAssurance requires, for its refusal of a store that declares
+// none.
+func requiredStoreCapabilities(atomicConsume, crossInstanceConsistent bool) string {
+	switch {
+	case atomicConsume && crossInstanceConsistent:
+		return "Durable, AtomicConsume and CrossInstanceConsistent"
+	case atomicConsume:
+		return "Durable and AtomicConsume"
+	case crossInstanceConsistent:
+		return "Durable and CrossInstanceConsistent"
+	}
+	return "Durable"
 }
 
 // checkKeyCustody requires a pairwise lookup, the field name names, to implement
@@ -345,14 +360,14 @@ func checkStoreAssurance(name string, store any, requireAtomicConsume, requireCr
 func checkKeyCustody(name string, lookup any, requireCrossInstanceConsistent bool) error {
 	asserter, ok := lookup.(keys.KeyCustodyAssurance)
 	if !ok {
-		return fmt.Errorf("resource: %s must implement keys.KeyCustodyAssurance under AssuranceProduction", name)
+		return fmt.Errorf("resource: %s must implement keys.KeyCustodyAssurance under AssuranceProduction: add a KeyCustody method reporting Durable, or pass keys.DeclareCustody to the pairwise constructor that wraps its keys (pairwise.NewReversible, say)", name)
 	}
 	custody := asserter.KeyCustody()
 	if !custody.Durable {
-		return fmt.Errorf("resource: %s must declare Durable custody under AssuranceProduction", name)
+		return fmt.Errorf("resource: %s must declare Durable custody under AssuranceProduction: hold its keys or mappings where they survive a restart", name)
 	}
 	if requireCrossInstanceConsistent && !custody.CrossInstanceConsistent {
-		return fmt.Errorf("resource: %s must declare CrossInstanceConsistent custody under AssuranceProduction with DeploymentHorizontallyScaled", name)
+		return fmt.Errorf("resource: %s must declare CrossInstanceConsistent custody under AssuranceProduction with DeploymentHorizontallyScaled: give every instance the same keys or mappings", name)
 	}
 	return nil
 }
@@ -362,10 +377,10 @@ func checkKeyCustody(name string, lookup any, requireCrossInstanceConsistent boo
 func checkKeySourceAssurance(name string, source any) error {
 	asserter, ok := source.(keys.KeySourceAssurance)
 	if !ok {
-		return fmt.Errorf("resource: %s must implement keys.KeySourceAssurance under AssuranceProduction", name)
+		return fmt.Errorf("resource: %s must implement keys.KeySourceAssurance under AssuranceProduction: add a Capabilities method reporting LiveFetchHardened (keys.JWKSIssuerKeySource over a hardened fetcher and keys.LocalIssuerKeys declare it)", name)
 	}
 	if !asserter.Capabilities().LiveFetchHardened {
-		return fmt.Errorf("resource: %s must declare LiveFetchHardened capability under AssuranceProduction", name)
+		return fmt.Errorf("resource: %s must declare LiveFetchHardened capability under AssuranceProduction: fetch keys only through a fapihttp.Client that is HardenedForProduction, or not at all", name)
 	}
 	return nil
 }

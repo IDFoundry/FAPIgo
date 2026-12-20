@@ -1152,7 +1152,7 @@ func checkProductionReplay(deps string, replay storage.ReplayStore, scaled bool)
 // audit sink, for New and NewTokenRequestDPoPVerifier (deps names whose
 // Dependencies).
 func productionAuditRequired(deps string) error {
-	return fmt.Errorf("server: %s.Audit is required under AssuranceProduction", deps)
+	return fmt.Errorf("server: %s.Audit is required under AssuranceProduction: pass an AuditSink that writes each AuditEvent to your audit log", deps)
 }
 
 // checkProductionNonces is AssuranceProduction's check of a nonce store,

@@ -84,18 +84,19 @@ const (
 // implement storage.StoreAssurance and to assert Durable and
 // AtomicConsume — mirrors server's own helper of the same name and
 // signature (minus requireAtomicConsume, since Sessions is client's only
-// store-shaped dependency and always needs it).
+// store-shaped dependency and always needs it). Each refusal says what
+// to supply.
 func checkStoreAssurance(name string, store any) error {
 	asserter, ok := store.(storage.StoreAssurance)
 	if !ok {
-		return fmt.Errorf("client: %s must implement storage.StoreAssurance under AssuranceProduction", name)
+		return fmt.Errorf("client: %s must implement storage.StoreAssurance under AssuranceProduction: add a Capabilities method reporting Durable and AtomicConsume (memstore's stores have none)", name)
 	}
 	caps := asserter.Capabilities()
 	if !caps.Durable {
-		return fmt.Errorf("client: %s must declare Durable capability under AssuranceProduction", name)
+		return fmt.Errorf("client: %s must declare Durable capability under AssuranceProduction: use a store whose state survives a restart", name)
 	}
 	if !caps.AtomicConsume {
-		return fmt.Errorf("client: %s must declare AtomicConsume capability under AssuranceProduction", name)
+		return fmt.Errorf("client: %s must declare AtomicConsume capability under AssuranceProduction: use a store whose Consume checks and retires a session in one atomic step", name)
 	}
 	return nil
 }
@@ -129,10 +130,10 @@ func checkRandom(deps string, random io.Reader) error {
 func checkKeyCustody(name string, manager any) error {
 	asserter, ok := manager.(keys.KeyCustodyAssurance)
 	if !ok {
-		return fmt.Errorf("client: %s must implement keys.KeyCustodyAssurance under AssuranceProduction (keys/ephemeral never does; pass keys.DeclareCustody to keys.NewKeyManagerFromSigners)", name)
+		return fmt.Errorf("client: %s must implement keys.KeyCustodyAssurance under AssuranceProduction: pass keys.DeclareCustody to the constructor that wraps your keys (keys.NewKeyManagerFromSigners, keys.NewDecrypter, say); keys/ephemeral's never declare it", name)
 	}
 	if !asserter.KeyCustody().Durable {
-		return fmt.Errorf("client: %s must declare Durable key custody under AssuranceProduction", name)
+		return fmt.Errorf("client: %s must declare Durable key custody under AssuranceProduction: keep its keys where they outlive the process until the client is done with them (a platform key store, a KMS or durable storage)", name)
 	}
 	return nil
 }
@@ -143,10 +144,10 @@ func checkKeyCustody(name string, manager any) error {
 func checkKeySourceAssurance(name string, source any) error {
 	asserter, ok := source.(keys.KeySourceAssurance)
 	if !ok {
-		return fmt.Errorf("client: %s must implement keys.KeySourceAssurance under AssuranceProduction", name)
+		return fmt.Errorf("client: %s must implement keys.KeySourceAssurance under AssuranceProduction: add a Capabilities method reporting LiveFetchHardened (keys.JWKSIssuerKeySource over a hardened fetcher and keys.LocalIssuerKeys declare it)", name)
 	}
 	if !asserter.Capabilities().LiveFetchHardened {
-		return fmt.Errorf("client: %s must declare LiveFetchHardened capability under AssuranceProduction", name)
+		return fmt.Errorf("client: %s must declare LiveFetchHardened capability under AssuranceProduction: fetch keys only through a fapihttp.Client that is HardenedForProduction, or not at all", name)
 	}
 	return nil
 }

@@ -624,6 +624,44 @@ storage.RegisteredClientConfig{
 }
 ```
 
+### A production client refuses a loopback issuer or endpoint over https too (client, *production only*)
+
+**Affects:** under `AssuranceProduction`, a `client.Config` whose
+`Issuer` or any `Endpoints` URL, or a `client.PublicClientConfig` whose
+`Issuer`, `TokenEndpoint` or `RevocationEndpoint`, is on a loopback
+host: `localhost` or a name under `.localhost`, with or without a
+trailing dot (RFC 6761 §6.3 reserves them all for loopback), or a
+loopback IP literal (`127.0.0.0/8`, `[::1]`, or an IPv4-mapped
+`[::ffff:127.0.0.1]`). That includes `NewFromDiscovery` given metadata
+from such a server, or a loopback mTLS endpoint alias. `RedirectURI`
+is unaffected: a native app's loopback redirect stays valid.
+
+**Why:** `AssuranceProduction` requires `Dependencies.HTTP` from
+`fapihttp.NewClient` with no loopback exception, and that transport
+refuses to dial any loopback address. `New` and `NewPublicClient`
+refused only plain http there (a URL parsed with
+`fapi.AllowLoopbackHTTP`), so `https://127.0.0.1:8443` passed
+construction and every request to it failed with "fapihttp: target
+address is not allowed".
+
+**What fails:** `New`, `NewFromDiscovery` and `NewPublicClient`, with an
+error naming the field and its host, such as `client: config:
+endpoints.token's host "127.0.0.1" is loopback, which is not permitted
+under AssuranceProduction`. Every request a client sent to such a URL
+already failed. What's new is that a client which used one for only
+some calls (a loopback `Endpoints.UserInfo` or `Revocation`, say), or
+named only its issuer or authorization endpoint there, which it never
+dials itself, no longer starts.
+
+**What to change:** in production, reach the authorization server at an
+address that isn't loopback. To run a production configuration on one
+machine, serve the authorization server on a private interface address
+and list it in `fapihttp.TransportConfig.AllowedPrivateHosts` (and in
+`fapihttp.Config.AllowedPrivateHosts` for a discovery or JWKS fetcher),
+with `RootCAs` for its certificate's issuer: see [Reaching a server on
+a private interface](docs/PRODUCTION_CHECKLIST.md#reaching-a-server-on-a-private-interface).
+A loopback test server belongs under `AssuranceDevelopment`.
+
 ## v0.93.0
 
 ### Automatic registration chooses each Relying Party's signing algorithms from its metadata (federation, server)

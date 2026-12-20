@@ -89,9 +89,11 @@ type PublicClientConfig struct {
 	// Assurance is required. AssuranceProduction applies Config's
 	// production checks to what a PublicClient uses: https for Issuer,
 	// TokenEndpoint and RevocationEndpoint (one parsed with
-	// fapi.AllowLoopbackHTTP is refused), Limits.MaxClockSkew's bounds,
-	// crypto/rand, Dependencies.Keys' custody, Dependencies.HTTP's
-	// hardening and the clock.
+	// fapi.AllowLoopbackHTTP is refused) on a host that isn't loopback
+	// ("localhost", a name under ".localhost", or a loopback IP
+	// literal, which the hardened transport never dials),
+	// Limits.MaxClockSkew's bounds, crypto/rand, Dependencies.Keys'
+	// custody, Dependencies.HTTP's hardening and the clock.
 	Assurance AssuranceLevel
 }
 
@@ -211,9 +213,9 @@ func validatePublicClientConfig(cfg PublicClientConfig) error {
 
 // validatePublicClientCore makes New's checks of the Config fields a
 // PublicClient sets: an issuer without a query, AssuranceProduction's
-// https rule for the issuer and endpoints, and MaxClockSkew's bounds,
-// before checkClock compares the clock with it. Its errors name
-// PublicClientConfig's fields.
+// https and non-loopback rules for the issuer and endpoints, and
+// MaxClockSkew's bounds, before checkClock compares the clock with it.
+// Its errors name PublicClientConfig's fields.
 func validatePublicClientCore(core Config) error {
 	const scope = "public client config"
 	if err := checkIssuerHasNoQuery(scope, core.Issuer); err != nil {
@@ -227,7 +229,7 @@ func validatePublicClientCore(core Config) error {
 		{"token_endpoint", core.Endpoints.Token},
 		{"revocation_endpoint", core.Endpoints.Revocation},
 	} {
-		if err := checkProductionScheme(core.Assurance, scope+": "+e.name, e.u.URL()); err != nil {
+		if err := checkProductionURL(core.Assurance, scope+": "+e.name, e.u.URL()); err != nil {
 			return err
 		}
 	}

@@ -73,18 +73,26 @@ func newCIBAOnlyClient(t *testing.T, production bool) (*client.Client, string) {
 
 // newDiscoveredClientWithoutRedirect is NewFromDiscovery's client for a
 // Config with no redirect URI, which discovery leaves without the
-// authorization code flow's endpoints, returned with its issuer.
+// authorization code flow's endpoints, returned with its issuer. Under
+// production, which refuses the loopback test server Discover reads,
+// the metadata is assembled by hand for testIssuer's endpoints instead.
 func newDiscoveredClientWithoutRedirect(t *testing.T, production bool) (*client.Client, string) {
 	t.Helper()
-	discovered := discoverForAlgorithmTests(t)
 	cfg, deps := noCodeFlowConfig(t, production)
-	cfg.Issuer, cfg.Endpoints = discovered.Issuer(), client.Endpoints{}
+	var discovered client.DiscoveredMetadata
+	if production {
+		discovered = client.DiscoveredMetadata{Endpoints: validConfig(t).Endpoints, IDTokenAlgorithms: []fapi.SignatureAlgorithm{fapi.ES256}}
+	} else {
+		discovered = discoverForAlgorithmTests(t)
+		cfg.Issuer = discovered.Issuer()
+	}
+	cfg.Endpoints = client.Endpoints{}
 	cfg.Algorithms.IDToken = fapi.ES256
 	c, err := client.NewFromDiscovery(discovered, cfg, deps)
 	if err != nil {
 		t.Fatalf("NewFromDiscovery(no redirect URI): %v", err)
 	}
-	return c, discovered.Issuer().String()
+	return c, cfg.Issuer.String()
 }
 
 // noCodeFlowShapes are the ways to build a client without the

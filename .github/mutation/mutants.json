@@ -10753,5 +10753,77 @@
     ],
     "run": "^TestNewAcceptsNonLoopbackHostsUnderProduction$",
     "why": "only a loopback IP literal is refused; a private address, which the transport dials once listed in AllowedPrivateHosts, passes construction"
+  },
+  {
+    "id": "fapitest-production-needs-private-network",
+    "file": "fapitest/private_network.go",
+    "old": "\tif production && !cfg.PrivateNetwork {",
+    "new": "\tif false {",
+    "module": "root",
+    "packages": [
+      "./fapitest"
+    ],
+    "run": "^TestCheckPrivateNetwork$",
+    "why": "fapitest.New builds a role a hook put under AssuranceProduction on the loopback listener, which a production client never dials"
+  },
+  {
+    "id": "fapitest-private-network-ipv4-only",
+    "file": "fapitest/private_network.go",
+    "old": "if ip := ipNet.IP.To4(); ip != nil && ip.IsPrivate()",
+    "new": "if ip := ipNet.IP; ip != nil && ip.IsPrivate()",
+    "module": "root",
+    "packages": [
+      "./fapitest"
+    ],
+    "run": "^TestFirstPrivateIPv4$",
+    "why": "Config.PrivateNetwork serves on an IPv6 unique local address instead of the private IPv4 one it documents"
+  },
+  {
+    "id": "fapitest-private-network-private-only",
+    "file": "fapitest/private_network.go",
+    "old": "ip != nil && ip.IsPrivate() && !ip.IsLoopback()",
+    "new": "ip != nil && !ip.IsLoopback()",
+    "module": "root",
+    "packages": [
+      "./fapitest"
+    ],
+    "run": "^TestFirstPrivateIPv4$",
+    "why": "Config.PrivateNetwork serves on a public or link-local address, exposing the harness beyond a private network, or one AllowedPrivateHosts can't admit"
+  },
+  {
+    "id": "fapitest-client-keys-fetch-nothing",
+    "file": "fapitest/keys.go",
+    "old": "func (s *memClientKeySource) Capabilities() keys.KeySourceCapabilities {\n\treturn keys.KeySourceCapabilities{LiveFetchHardened: true}",
+    "new": "func (s *memClientKeySource) Capabilities() keys.KeySourceCapabilities {\n\treturn keys.KeySourceCapabilities{LiveFetchHardened: false}",
+    "module": "root",
+    "packages": [
+      "./fapitest"
+    ],
+    "run": "^TestHarnessKeySourcesFetchNothing$",
+    "why": "a production server refuses the harness's client key source, which fetches nothing"
+  },
+  {
+    "id": "fapitest-client-encryption-keys-fetch-nothing",
+    "file": "fapitest/keys.go",
+    "old": "func (s *memClientEncryptionKeySource) Capabilities() keys.KeySourceCapabilities {\n\treturn keys.KeySourceCapabilities{LiveFetchHardened: true}",
+    "new": "func (s *memClientEncryptionKeySource) Capabilities() keys.KeySourceCapabilities {\n\treturn keys.KeySourceCapabilities{LiveFetchHardened: false}",
+    "module": "root",
+    "packages": [
+      "./fapitest"
+    ],
+    "run": "^TestHarnessKeySourcesFetchNothing$",
+    "why": "a production server refuses the harness's client encryption key source, which fetches nothing"
+  },
+  {
+    "id": "fapitest-userinfo-relays-nonce-challenge",
+    "file": "fapitest/authserver.go",
+    "old": "\tsetDPoPNonce(w, rerr.Nonce())\n",
+    "new": "",
+    "module": "root",
+    "packages": [
+      "./fapitest"
+    ],
+    "run": "^TestResourceVerifierHookNonces$",
+    "why": "the harness's UserInfo endpoint challenges for a DPoP nonce without sending one, so no client can answer it"
   }
 ]

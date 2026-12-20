@@ -64,4 +64,10 @@ go run ./cmd/crypto-agility
 | Seeing which algorithm each client got | `server.AuditEvent.Algorithm`, `KeyID`, `ClientAlgorithm` |
 
 Every key is generated at startup and every store is in memory. The
-clients are made up.
+clients are made up. The authorization server and the relying parties
+run under `AssuranceDevelopment`, so the server isn't FAPI 2.0
+conformant, though its metadata looks the same as a production
+server's. That's what lets them use an http issuer on a loopback
+listener, in-memory stores and generated keys, and the server a
+`MaxClockSkew` of 5 seconds, all of which `AssuranceProduction` refuses
+at startup: see the [production checklist](../../docs/PRODUCTION_CHECKLIST.md).

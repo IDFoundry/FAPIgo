@@ -130,20 +130,28 @@ func (w *World) newBank(certs certificates) (*bank, error) {
 		Issuer:   issuer, Endpoints: endpoints, MTLSEndpoints: aliases,
 		Profile:    server.ProfileFAPISecurity,
 		Algorithms: server.RecommendedAlgorithms(), Limits: server.RecommendedLimits(),
-		Assurance: server.AssuranceDevelopment, RAR: registry,
+		// Development only, and so not FAPI 2.0 conformant: a deployment
+		// sets AssuranceProduction (docs/PRODUCTION_CHECKLIST.md).
+		Assurance: server.AssuranceDevelopment,
+		RAR:       registry,
 		// No end user, so no ID tokens: plain OAuth, with the client
 		// credentials grant switched on.
 		OAuthOnly: true, ClientCredentialsGrant: true,
 	}
+	transactions := memstore.NewTransactionStore()
 	b.deps = server.Dependencies{
 		Clients:      memstore.NewClientRepository(clients),
-		Transactions: memstore.NewTransactionStore(),
-		Grants:       memstore.NewGrantStore(),
-		Replay:       memstore.NewReplayStore(),
-		ClientKeys:   clientKeys,
-		Keys:         manager,
-		AccessTokens: accessTokens,
-		Revocation:   memstore.NewRevocationStore(),
+		Transactions: transactions,
+		// Read before /authorize writes anything, so a request_uri that's
+		// unknown, expired, used or another client's leaves no record in
+		// Replay (docs/guides/par.md).
+		PushedRequestLookup: memstore.NewPushedRequestLookup(transactions),
+		Grants:              memstore.NewGrantStore(),
+		Replay:              memstore.NewReplayStore(),
+		ClientKeys:          clientKeys,
+		Keys:                manager,
+		AccessTokens:        accessTokens,
+		Revocation:          memstore.NewRevocationStore(),
 		// Every client is sender-constrained by mTLS, so no DPoP proof
 		// ever arrives: decline DPoP server nonces explicitly, as a
 		// production server.New requires. The payroll API's verifier

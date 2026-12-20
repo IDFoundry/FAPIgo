@@ -188,6 +188,24 @@ The code:
 - [`../internal/demokit`](../internal/demokit/net.go) — one listener serving every host, the certificate, and the Chrome window; shared with the other example demos.
 - [`union/e2e_test.go`](union/e2e_test.go) — every scene, driven end to end.
 
+## What's simplified
+
+- The identity providers and the services run under
+  `AssuranceDevelopment`, so the identity providers aren't FAPI 2.0
+  conformant, though their metadata looks the same as a production
+  server's. Under `AssuranceProduction`, `server.New` refuses each
+  identity provider: it names no `Config.Deployment` and has no audit
+  sink, its in-memory stores, generated signing keys and
+  `keys/ephemeral` client key source don't declare
+  `storage.StoreAssurance`, `keys.KeyCustodyAssurance` or
+  `keys.KeySourceAssurance`, its pairwise keys don't declare durable
+  custody, and its federation fetcher allows loopback addresses.
+  `client.NewFromDiscovery` refuses each service's in-memory sessions
+  and generated keys, and the demo's HTTP client and issuer key fetcher,
+  which allow loopback addresses. Work through the [production
+  checklist](../../docs/PRODUCTION_CHECKLIST.md) before copying this
+  wiring.
+
 ## Not shown
 
 - Explicit registration (§12.2) — FAPIgo implements automatic registration only.

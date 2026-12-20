@@ -217,7 +217,10 @@ func (l *lazyClient) get(ctx context.Context) (*client.Client, error) {
 	limits.MaxIDTokenLifetime = 10 * time.Minute // Alder Bank's (server.RecommendedLimits)
 	c, err := client.NewFromDiscovery(discovered, client.Config{
 		ClientID: setup.clientID, RedirectURI: w.URL(setup.host, callbackPath),
-		Profile: client.ProfileFAPISecurity, Assurance: client.AssuranceDevelopment,
+		Profile: client.ProfileFAPISecurity,
+		// Development only: a deployment sets AssuranceProduction
+		// (docs/PRODUCTION_CHECKLIST.md).
+		Assurance:                      client.AssuranceDevelopment,
 		AuthorizationResponseIssPolicy: client.RequireAuthorizationResponseIss,
 		Algorithms:                     algorithms, Limits: limits,
 		SenderConstrain:  storage.SenderConstrainDPoP,

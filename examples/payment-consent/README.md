@@ -142,3 +142,14 @@ The code:
 - The pages show the library's own error messages, so you can see why
   each attack was refused. A real deployment must not send internal
   errors to the browser: log them, and show the user a generic message.
+- The bank and the shop run under `AssuranceDevelopment`, so the bank
+  isn't FAPI 2.0 conformant, though its metadata looks the same as a
+  production server's. Under `AssuranceProduction`, `server.New` refuses
+  the bank: it names no `Config.Deployment` and has no audit sink, and
+  its in-memory stores and generated signing keys don't declare
+  `storage.StoreAssurance` or `keys.KeyCustodyAssurance`.
+  `client.NewFromDiscovery` refuses the shop's in-memory sessions and
+  generated keys, and the demo's HTTP client and issuer key fetcher,
+  which allow loopback addresses. Work through the [production
+  checklist](../../docs/PRODUCTION_CHECKLIST.md) before copying this
+  wiring.

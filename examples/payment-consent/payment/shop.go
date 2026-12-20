@@ -151,7 +151,9 @@ func (l *lazyClient) get(ctx context.Context) (*client.Client, error) {
 		ClientID: shopClientID, RedirectURI: l.redirect,
 		// Message Signing: the request is a signed request object pushed
 		// to PAR, and the response comes back signed (JARM).
-		Profile:                        client.ProfileFAPISecurityWithMessageSigning,
+		Profile: client.ProfileFAPISecurityWithMessageSigning,
+		// Development only: a deployment sets AssuranceProduction
+		// (docs/PRODUCTION_CHECKLIST.md).
 		Assurance:                      client.AssuranceDevelopment,
 		AuthorizationResponseIssPolicy: client.RequireAuthorizationResponseIss,
 		Algorithms: client.Algorithms{

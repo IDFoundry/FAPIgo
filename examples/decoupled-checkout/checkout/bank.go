@@ -107,8 +107,11 @@ func (w *World) newBank(till, pocketwise clientKeys) (*bank, error) {
 	b.cfg = server.Config{
 		Subjects: server.PublicSubjects(),
 		Issuer:   issuer, Endpoints: endpoints, Profile: server.ProfileFAPISecurity,
-		Algorithms: algorithms, Limits: limits, Assurance: server.AssuranceDevelopment,
-		RAR: registry,
+		Algorithms: algorithms, Limits: limits,
+		// Development only, and so not FAPI 2.0 conformant: a deployment
+		// sets AssuranceProduction (docs/PRODUCTION_CHECKLIST.md).
+		Assurance: server.AssuranceDevelopment,
+		RAR:       registry,
 	}
 	b.deps = server.Dependencies{
 		Clients:      memstore.NewClientRepository(clients),

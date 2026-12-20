@@ -149,3 +149,17 @@ The code:
 - One process plays every party, so the stores the bank and its APIs
   share are simply the same objects. Separate services would share a
   database instead.
+- The bank, the till and Pocketwise run under `AssuranceDevelopment`, so
+  the bank isn't FAPI 2.0 conformant, though its metadata looks the same
+  as a production server's. Under `AssuranceProduction`, `server.New`
+  refuses the bank: it names no `Config.Deployment` and has no audit
+  sink, its in-memory stores (the CIBA ones included), generated signing
+  keys and `keys/ephemeral` client key source don't declare
+  `storage.StoreAssurance`, `keys.KeyCustodyAssurance` or
+  `keys.KeySourceAssurance`, and its ping notifier isn't
+  `backchannelhttp.New`'s. `client.NewFromDiscovery` refuses the till's
+  and Pocketwise's in-memory sessions and generated keys, and the demo's
+  HTTP client and issuer key fetcher, which allow loopback addresses.
+  Work through the [production
+  checklist](../../docs/PRODUCTION_CHECKLIST.md) before copying this
+  wiring.

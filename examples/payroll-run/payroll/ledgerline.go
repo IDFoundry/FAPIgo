@@ -173,7 +173,10 @@ func (l *lazyClient) get(ctx context.Context) (*client.Client, error) {
 	endpoints.Authorization, endpoints.PushedAuthorizationRequest = fapi.URL{}, fapi.URL{}
 	c, err := client.NewFromDiscovery(discovered, client.Config{
 		ClientID: ledgerlineClientID, Endpoints: endpoints,
-		Profile: client.ProfileFAPISecurity, Assurance: client.AssuranceDevelopment,
+		Profile: client.ProfileFAPISecurity,
+		// Development only: a deployment sets AssuranceProduction
+		// (docs/PRODUCTION_CHECKLIST.md).
+		Assurance:                      client.AssuranceDevelopment,
 		AuthorizationResponseIssPolicy: client.RequireAuthorizationResponseIss,
 		Limits:                         client.RecommendedLimits(),
 		// RFC 8705: the client authenticates with its TLS certificate,

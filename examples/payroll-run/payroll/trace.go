@@ -95,7 +95,7 @@ func describeRequest(req *http.Request, body []byte, cert *tls.Certificate) (str
 		b.WriteString("TLS client certificate: none\n")
 	} else {
 		v := describeCertificate(cert.Leaf)
-		fmt.Fprintf(&b, "TLS client certificate:\n  subject  %s\n  issuer   %s\n  serial   %s\n  x5t#S256 %s\n", v.Subject, v.Issuer, v.Serial, v.Thumbprint)
+		fmt.Fprintf(&b, "TLS client certificate:\n  subject  %s\n  issuer   %s\n  serial   %s\n  x5t#S256 %s\n  expires  %s\n", v.Subject, v.Issuer, v.Serial, v.Thumbprint, v.Expires)
 	}
 	if authz := req.Header.Get("Authorization"); authz != "" {
 		scheme, token, _ := strings.Cut(authz, " ")

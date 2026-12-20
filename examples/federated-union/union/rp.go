@@ -243,7 +243,9 @@ func (rp *relyingParty) clientFor(provider string, discovered client.DiscoveredM
 		ClientID:    fapi.ClientID(rp.entity.id),
 		RedirectURI: rp.redirect,
 		Profile:     client.ProfileFAPISecurity,
-		Assurance:   client.AssuranceDevelopment,
+		// Development only: a deployment sets AssuranceProduction
+		// (docs/PRODUCTION_CHECKLIST.md).
+		Assurance: client.AssuranceDevelopment,
 		// A service registered automatically proves control of its keys
 		// with a signed request object (OpenID Federation 1.0 §12.1.1.1).
 		PushedRequestEncoding: client.PushedRequestEncodingRequestObject,

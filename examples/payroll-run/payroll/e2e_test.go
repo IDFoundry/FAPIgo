@@ -135,7 +135,32 @@ func TestTokenEndpointAttacks(t *testing.T) {
 				t.Fatalf("%s wasn't refused:\n%s", tc.kind, first)
 			}
 			mustContain(t, tc.kind, first, tc.want)
+			if tc.kind == "expired" {
+				checkTracedExpiry(t, page)
+			}
 		})
+	}
+}
+
+// expiresLine is the expiry date in a trace's TLS client certificate.
+var expiresLine = regexp.MustCompile(`\n  expires  (\d{1,2} [A-Z][a-z]{2} \d{4})\n`)
+
+// checkTracedExpiry checks that the newest attempt on Ledgerline's page
+// traces the expired certificate's expiry date, which is before today.
+func checkTracedExpiry(t *testing.T, page string) {
+	t.Helper()
+	card := page[strings.Index(page, `id="attempts"`):]
+	card = card[:strings.Index(card, "</details></div>")]
+	m := expiresLine.FindStringSubmatch(card)
+	if m == nil {
+		t.Fatalf("the trace shows no expiry date:\n%s", card)
+	}
+	expires, err := time.Parse("2 Jan 2006", m[1])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if today := time.Now().UTC().Truncate(24 * time.Hour); !expires.Before(today) {
+		t.Errorf("the trace shows the expired certificate expiring %s, want before %s", m[1], today.Format("2 Jan 2006"))
 	}
 }
 

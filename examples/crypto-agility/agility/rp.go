@@ -163,7 +163,9 @@ func (p *rp) client(as *authServer, s setup) (*client.Client, error) {
 			Authorization: as.endpoint("/authorize"), PushedAuthorizationRequest: as.endpoint("/par"),
 			Token: as.endpoint("/token"),
 		},
-		Profile:                        client.ProfileFAPISecurity,
+		Profile: client.ProfileFAPISecurity,
+		// Development only: a deployment sets AssuranceProduction
+		// (docs/PRODUCTION_CHECKLIST.md).
 		Assurance:                      client.AssuranceDevelopment,
 		AuthorizationResponseIssPolicy: client.RequireAuthorizationResponseIss,
 		PushedRequestEncoding:          encoding,

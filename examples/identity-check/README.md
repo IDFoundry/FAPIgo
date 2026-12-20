@@ -182,6 +182,14 @@ The code:
 
 - Sign-in is a username and a PIN; "approve in the app" is a radio
   button. A real bank would run its own strong authentication.
+- "Use my earlier sign-in" stands in for a session the bank would keep
+  from an earlier sign-in in its app. The demo keeps none, so the option
+  signs in whichever username is typed, with no PIN, and reports an app
+  sign-in from three hours ago. Fernway's `max_age` refuses it
+  (`login_required`), but Brightline asks for no `max_age` and no
+  particular `acr`, so it completes the check and gets the claims shared
+  with it. A real bank would resume only its own session, for the
+  customer it authenticated.
 - Each client's JWK Set is registered inline, and `keys/ephemeral`'s
   `ClientKeySource` reads it: development only. A production deployment
   supplies its own `keys.ClientKeySource` and
@@ -192,3 +200,16 @@ The code:
   relying party. `max_age` needs none: the bank enforces it, and
   FAPIgo's `ExchangeCode` refuses an ID token whose `auth_time` is
   missing or older.
+- Alder Bank, Fernway and Brightline run under `AssuranceDevelopment`,
+  so the bank isn't FAPI 2.0 conformant, though its metadata looks the
+  same as a production server's. Under `AssuranceProduction`,
+  `server.New` refuses the bank: it names no `Config.Deployment` and has
+  no audit sink, its in-memory stores, generated signing keys and
+  `keys/ephemeral` client key source don't declare
+  `storage.StoreAssurance`, `keys.KeyCustodyAssurance` or
+  `keys.KeySourceAssurance`, and its pairwise keys don't declare durable
+  custody. `client.NewFromDiscovery` refuses each relying party's
+  in-memory sessions and generated keys, and the demo's HTTP client and
+  issuer key fetcher, which allow loopback addresses. Work through the
+  [production checklist](../../docs/PRODUCTION_CHECKLIST.md) before
+  copying this wiring.

@@ -202,7 +202,10 @@ func (w *World) newBank(rps ...*relyingParty) (*bank, error) {
 		// none here is.
 		Subjects: server.SubjectConfig{Default: fapi.SubjectTypePairwise, Enforcement: server.SubjectTypesPerClient, Prefix: prefix},
 		Issuer:   issuer, Endpoints: endpoints, Profile: server.ProfileFAPISecurity,
-		Algorithms: algs, Limits: server.RecommendedLimits(), Assurance: server.AssuranceDevelopment,
+		Algorithms: algs, Limits: server.RecommendedLimits(),
+		// Development only, and so not FAPI 2.0 conformant: a deployment
+		// sets AssuranceProduction (docs/PRODUCTION_CHECKLIST.md).
+		Assurance: server.AssuranceDevelopment,
 	}
 	deps := server.Dependencies{
 		Clients:      b.clients,
@@ -212,8 +215,12 @@ func (w *World) newBank(rps ...*relyingParty) (*bank, error) {
 		// carries only the interaction handle, not the login hint or the
 		// claims asked for.
 		InteractionLookup: memstore.NewInteractionLookup(transactions),
-		Grants:            memstore.NewGrantStore(),
-		Replay:            memstore.NewReplayStore(),
+		// Read before /authorize writes anything, so a request_uri that's
+		// unknown, expired, used or another client's leaves no record in
+		// Replay (docs/guides/par.md).
+		PushedRequestLookup: memstore.NewPushedRequestLookup(transactions),
+		Grants:              memstore.NewGrantStore(),
+		Replay:              memstore.NewReplayStore(),
 		// Each client's registered JWK Set: the keys that verify its
 		// client assertions, and the keys to encrypt its ID tokens and
 		// UserInfo responses to.
@@ -519,6 +526,13 @@ func (b *bank) decide(w http.ResponseWriter, r *http.Request) {
 	}
 	c, signedIn := customerByName(r.PostForm.Get("username"))
 	method := r.PostForm.Get("method")
+	// A demo shortcut, not a way to authenticate anyone: "remembered"
+	// stands in for a session the bank would keep from an earlier sign-in
+	// in its app. The demo keeps none, so it signs in whichever username
+	// was typed, with no PIN, as an app sign-in three hours old
+	// (authorizeAs). Fernway's max_age refuses it; Brightline asks for
+	// none, so it accepts it. A real bank would only resume its own
+	// session for the customer it authenticated.
 	signedIn = signedIn && (method == "remembered" || hmac.Equal([]byte(c.pin), []byte(r.PostForm.Get("pin"))))
 	// A customer who cancels before signing in isn't sent back to the
 	// app: the bank redirects only once it knows who it's talking to

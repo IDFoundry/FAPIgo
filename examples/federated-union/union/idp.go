@@ -148,7 +148,9 @@ func (w *World) newIdentityProvider(c country, ta *entity) (*identityProvider, e
 		// with it opts in.
 		ExtensionAlgorithms: slices.ContainsFunc(idTokenAlgorithms, func(alg fapi.SignatureAlgorithm) bool { return !alg.InFAPIProfile() }),
 		Limits:              server.RecommendedLimits(),
-		Assurance:           server.AssuranceDevelopment,
+		// Development only, and so not FAPI 2.0 conformant: a deployment
+		// sets AssuranceProduction (docs/PRODUCTION_CHECKLIST.md).
+		Assurance: server.AssuranceDevelopment,
 		Federation: server.FederationConfig{
 			EntityID: id, AuthorityHints: []string{ta.id}, Lifetime: statementLifetime, Algorithm: fapi.ES256,
 		},
@@ -198,12 +200,16 @@ func (w *World) newIdentityProvider(c country, ta *entity) (*identityProvider, e
 		// browser's cookie carries only the interaction handle, not the
 		// claims a service asked for.
 		InteractionLookup: memstore.NewInteractionLookup(transactions),
-		Grants:            memstore.NewGrantStore(),
-		Replay:            memstore.NewReplayStore(),
-		ClientKeys:        clientKeys,
-		Keys:              manager,
-		AccessTokens:      accessTokens,
-		Revocation:        memstore.NewRevocationStore(),
+		// Read before /authorize writes anything, so a request_uri that's
+		// unknown, expired, used or another client's leaves no record in
+		// Replay (docs/guides/par.md).
+		PushedRequestLookup: memstore.NewPushedRequestLookup(transactions),
+		Grants:              memstore.NewGrantStore(),
+		Replay:              memstore.NewReplayStore(),
+		ClientKeys:          clientKeys,
+		Keys:                manager,
+		AccessTokens:        accessTokens,
+		Revocation:          memstore.NewRevocationStore(),
 		// DPoP server nonces (RFC 9449 §8): a service's DPoP proof at
 		// PAR or the token endpoint must carry a nonce this identity
 		// provider handed out, so a proof made ahead of time, or

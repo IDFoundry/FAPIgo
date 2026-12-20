@@ -233,6 +233,12 @@ func ecdhP256Coordinates(pub *ecdh.PublicKey) (x, y []byte, err error) {
 // present alongside otherwise-valid key material changes nothing about
 // which key gets used.
 //
+// A JWK repeating a member name at any depth, exactly or as a case
+// variant, is refused with an error wrapping
+// strictjson.ErrDuplicateMember: RFC 7517 §4 requires a JWK's member
+// names to be unique, and encoding/json would keep the last copy where
+// another reader may keep the first.
+//
 // The key is treated as one a caller supplied (see
 // maxCallerRSAModulusBits): an RSA modulus over 4096 bits is refused
 // with ErrRSAKeyTooLarge, and, like every RSA JWK this package parses,
@@ -250,6 +256,9 @@ func ParseJWK(data []byte, alg fapi.SignatureAlgorithm) (JWK, error) {
 func parseJWK(data []byte, alg fapi.SignatureAlgorithm, maxRSABits int) (JWK, error) {
 	dec := json.NewDecoder(bytes.NewReader(data))
 	var raw rawJWK
+	if err := strictjson.CheckDuplicateMembers(data); err != nil {
+		return JWK{}, fmt.Errorf("jose: parse jwk: %w", err)
+	}
 	if err := strictjson.CheckFieldCase(data, &raw); err != nil {
 		return JWK{}, fmt.Errorf("jose: parse jwk: %w", err)
 	}

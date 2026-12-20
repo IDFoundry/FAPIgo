@@ -769,6 +769,62 @@ more; each now sees only its own pushed requests and interactions,
 though keeping each issuer's records apart, as the `storage` package
 documentation advises, is still the better setup.
 
+### A JWK or JWK Set may not repeat a member name (keys, server, resource, client, federation)
+
+**Affects:** a deployment reading a JWK Set that repeats a member name
+at any depth, exactly or as a case variant (`"kid"` twice, or `"use"`
+and `"USE"`), identical copies included: a client's set given in
+`keys.ClientKeyMaterial.JWKS`, read by `keys.ClientJWKSSource` (inline
+or at its `jwks_uri`, sqlstore's `DB.ClientKeys` included) or by
+`keys/ephemeral`'s `ClientKeySource`; an authorization server's set
+read by `keys.JWKSIssuerKeySource`, which the `client` and `resource`
+packages verify its tokens with; a federated Relying Party's
+`jwks_uri`; the `JWKS` given to `federation.NewHistoricalKeysIssuer`;
+and an entry of a Federation Historical Keys response. A JWK in a JWS
+or JWE header or a client attestation's `cnf`, and a JWK Set inside an
+Entity Statement, were already refused for a repeat (v0.81.0), and
+sqlstore already refused a client's inline `jwks` repeating a member
+exactly.
+
+**Why:** RFC 7517 §4 and §5 require the member names of a JWK and of a
+JWK Set to be unique, and let a parser refuse a repeat or keep its
+last copy. These parsers kept encoding/json's last copy, where another
+reader of the same set may keep the first: an entry with
+`"kid":"k1","kid":"k2"` was the key for `k2` here and for `k1` there,
+and one with `"use":"enc","use":"sig"` a verification key here and an
+encryption key there. A repeated `"keys"` gave the set itself two
+readings. Refusing leaves none for two readers to disagree on, as for
+JOSE headers, metadata and Entity Statements.
+
+**What fails:**
+
+- An entry of a set (one key in its `keys` array) that repeats a member
+  is skipped, as an entry whose key doesn't parse already was: nothing
+  is verified with its key or encrypted to it. A set left with no usable
+  key is refused as before: `jwks contains no usable keys` from
+  `keys.NewStaticClientKeys` and `keys.ClientJWKSSource`, and `keys: jwks
+  document contains no usable keys` from `keys.JWKSIssuerKeySource`.
+- A set that repeats a member outside its entries (`"keys"` twice, or a
+  repeat inside another of its members) is refused whole, with an error
+  such as `malformed jwks: strictjson: duplicate member name "keys"`:
+  by `keys.NewStaticClientKeys` and `federation.NewHistoricalKeysIssuer`
+  at construction, by `keys.ClientJWKSSource` and
+  `keys.JWKSIssuerKeySource` when they parse or fetch it, and by
+  automatic registration when it fetches a Relying Party's `jwks_uri`.
+- The server answers a client whose key is lost this way as one that
+  never registered the key: a client assertion with 401
+  `invalid_client` ("no matching client key"), a request object with
+  `invalid_request_object` and a signed CIBA request with
+  `invalid_request`, both with the same description. The client and the
+  resource server can't verify a token signed with a key lost this way,
+  nor, when an authorization server's whole set is refused, any of its
+  tokens, as when its `jwks_uri` can't be fetched.
+
+**What to change:** nothing in your code. Whoever publishes such a JWK
+Set writes each member of each key once, spelled one way; a set built
+with `json.Marshal` from Go values, or with `keys.PublicJWKS`, never
+repeats one.
+
 ## v0.93.0
 
 ### Automatic registration chooses each Relying Party's signing algorithms from its metadata (federation, server)

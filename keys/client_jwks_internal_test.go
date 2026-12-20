@@ -1,6 +1,7 @@
 package keys
 
 import (
+	"bytes"
 	"context"
 	"crypto/ecdh"
 	"crypto/ecdsa"
@@ -447,6 +448,32 @@ func TestClientJWKSSourceRefusesBadRegistrations(t *testing.T) {
 				t.Fatalf("err = %v, want one mentioning %q", err, c.want)
 			}
 		})
+	}
+}
+
+// TestClientJWKSSourceRefusesRepeatedMembers: a client's fetched JWK Set
+// repeating a member name outside its entries is refused, whichever
+// copy of "keys" would have held its keys; and an entry repeating one
+// never authenticates the client, whichever copy of "use" would have
+// made it a verification key, while the set's other keys still do.
+func TestClientJWKSSourceRefusesRepeatedMembers(t *testing.T) {
+	doc, _ := es256JWKS(t, "good", "dup")
+	const dupMembers = `"use":"sig","alg":"ES256","kid":"dup"`
+	if !bytes.Contains(doc, []byte(dupMembers)) {
+		t.Fatalf("es256JWKS = %s, want an entry ending %s", doc, dupMembers)
+	}
+	repeatedUse := bytes.Replace(doc, []byte(dupMembers), []byte(`"use":"enc",`+dupMembers), 1)
+	keysTwice := append([]byte(`{"keys":[],`), doc[1:]...)
+	src, _, _ := newURISource(t, map[fapi.ClientID][]byte{"entry": repeatedUse, "set": keysTwice})
+
+	if got, err := resolveES256(t, src, "entry", "good"); err != nil || len(got) != 1 {
+		t.Fatalf("entry: kid good: got %d keys, err %v; want the key", len(got), err)
+	}
+	if got, err := resolveES256(t, src, "entry", "dup"); err == nil && len(got) != 0 {
+		t.Fatalf("entry: kid dup: got %d keys; want none from an entry repeating \"use\"", len(got))
+	}
+	if got, err := resolveES256(t, src, "set", "good"); err == nil || !strings.Contains(err.Error(), "duplicate member name") {
+		t.Fatalf("set: got %d keys, err %v; want the set refused for repeating \"keys\"", len(got), err)
 	}
 }
 

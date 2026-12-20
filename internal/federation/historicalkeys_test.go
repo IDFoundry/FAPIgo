@@ -469,11 +469,12 @@ func TestCreateHistoricalKeysResponseEmptyKeysAndOmittedReason(t *testing.T) {
 	}
 }
 
-// TestParseHistoricalKeyEntryReadsTheLastRevokedCopy: an entry that
-// repeats "revoked" is read from its last copy, as every other member
-// is, not from a merge of the copies. Merged, a revoked_at from one copy
-// and a reason from another made a revocation neither copy states.
-func TestParseHistoricalKeyEntryReadsTheLastRevokedCopy(t *testing.T) {
+// TestParseHistoricalKeyEntrySkipsARepeatedRevoked: an entry that
+// repeats "revoked" is skipped, identical copies included, as
+// jose.ParseJWKSet skips any JWK repeating a member name (RFC 7517 §4):
+// neither copy is read, nor a merge of the two, which made a revocation
+// neither copy states.
+func TestParseHistoricalKeyEntrySkipsARepeatedRevoked(t *testing.T) {
 	key := generateKey(t)
 	now := time.Now().Truncate(time.Second)
 	base, err := json.Marshal(historicalKeyJWKMap(t, "k", &key.PublicKey, map[string]any{"exp": now.Unix()}))
@@ -485,19 +486,20 @@ func TestParseHistoricalKeyEntryReadsTheLastRevokedCopy(t *testing.T) {
 	}
 	earlier, later := now.Add(-2*time.Hour).Unix(), now.Add(-time.Hour).Unix()
 
-	// The last copy has no revoked_at, which §8.7.2 requires, so the
-	// entry is skipped; merged, it took the first copy's.
-	if got, ok := parseHistoricalKeyEntry(entry(fmt.Sprintf(`"revoked":{"revoked_at":%d},"revoked":{"reason":"compromised"}`, earlier))); ok {
-		t.Fatalf("parseHistoricalKeyEntry = %+v, want the entry skipped: its last revoked has no revoked_at", got.Revoked)
+	for _, members := range []string{
+		fmt.Sprintf(`"revoked":{"revoked_at":%d},"revoked":{"reason":"compromised"}`, earlier),
+		fmt.Sprintf(`"revoked":{"revoked_at":%d,"reason":"compromised"},"revoked":{"revoked_at":%d}`, earlier, later),
+		fmt.Sprintf(`"revoked":{"revoked_at":%d},"revoked":{"revoked_at":%d}`, later, later),
+	} {
+		if got, ok := parseHistoricalKeyEntry(entry(members)); ok {
+			t.Errorf("parseHistoricalKeyEntry(%s) = %+v, want the entry skipped: it repeats revoked", members, got.Revoked)
+		}
 	}
 
-	// The last copy names no reason; merged, it took the first copy's.
-	got, ok := parseHistoricalKeyEntry(entry(fmt.Sprintf(`"revoked":{"revoked_at":%d,"reason":"compromised"},"revoked":{"revoked_at":%d}`, earlier, later)))
-	if !ok || got.Revoked == nil {
-		t.Fatalf("parseHistoricalKeyEntry = %+v, %v; want a revoked key", got, ok)
-	}
-	if got.Revoked.Reason != "" || got.Revoked.RevokedAt.Unix() != later {
-		t.Fatalf("Revoked = %+v, want the last copy's revoked_at and no reason", got.Revoked)
+	// One copy is read as it came.
+	got, ok := parseHistoricalKeyEntry(entry(fmt.Sprintf(`"revoked":{"revoked_at":%d}`, later)))
+	if !ok || got.Revoked == nil || got.Revoked.Reason != "" || got.Revoked.RevokedAt.Unix() != later {
+		t.Fatalf("parseHistoricalKeyEntry = %+v, %v; want the key revoked at its revoked_at, with no reason", got.Revoked, ok)
 	}
 
 	// A null revoked is no revocation, as before.

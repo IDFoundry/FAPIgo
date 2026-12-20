@@ -119,6 +119,14 @@
 // one (Web Crypto exports an ECDH public key that way), isn't
 // restricted by it.
 //
+// Repeated members: in each of those JWK Sets, an entry repeating a
+// member name at any depth, exactly or as a case variant, identical
+// copies included, is skipped, like any other malformed entry, and a
+// set repeating one outside its entries ("keys" twice, say) is refused,
+// like one that doesn't parse. RFC 7517 §4 and §5 require the names to
+// be unique; encoding/json would keep the last copy of a repeated one,
+// where another reader of the same set may keep the first.
+//
 // Publishing this party's own keys as a JWK Set (RFC 7517 §5) is
 // publicjwks.go's PublicJWKS: resolve every SigningKeyUse (honoring
 // RotatingKeyManager) and EncryptionKeyUse it's given, deduplicated by

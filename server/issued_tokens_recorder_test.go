@@ -39,6 +39,9 @@ type recordingGrantStore struct {
 	beforeRecordIssuedTokens func()
 	// failCreateRefreshToken, if set, is what CreateRefreshToken returns.
 	failCreateRefreshToken error
+	// failRecordIssuedTokens, if set, is what RecordIssuedTokens returns,
+	// recording nothing.
+	failRecordIssuedTokens error
 }
 
 func (r *recordingGrantStore) log(call string) {
@@ -81,6 +84,9 @@ func (r *recordingGrantStore) RecordIssuedTokens(ctx context.Context, codeHash [
 		hook()
 	}
 	r.log("RecordIssuedTokens")
+	if r.failRecordIssuedTokens != nil {
+		return r.failRecordIssuedTokens
+	}
 	r.mu.Lock()
 	r.recorded.codeHash, r.recorded.accessKey, r.recorded.accessExpiresAt = codeHash, accessKey, accessExpiresAt
 	r.recorded.refreshHash, r.recorded.refreshExpireAt = refreshHash, refreshExpiresAt
@@ -382,6 +388,95 @@ func TestExchangeAuthorizationCodeWithdrawsTheRefreshTokenWhenIssuanceFails(t *t
 				t.Fatal("the undelivered refresh token wasn't revoked")
 			}
 		})
+	}
+}
+
+// TestRecordIssuedTokensFailureLeavesNoTokenPastAReuse: the record of
+// what an exchange issued is best effort, so an exchange whose
+// RecordIssuedTokens fails still delivers both tokens, which work. A
+// reuse of the code then finds no token keys recorded against it, but
+// each token carries the code grant ID, which the reuse revokes, so
+// both are refused all the same.
+func TestRecordIssuedTokensFailureLeavesNoTokenPastAReuse(t *testing.T) {
+	for _, reuse := range []bool{false, true} {
+		t.Run(map[bool]string{false: "NoReuse", true: "Reuse"}[reuse], func(t *testing.T) {
+			h, store := newRecordingHarness(t)
+			store.failRecordIssuedTokens = errors.New("store down")
+			code := completeSuccessfulAuthorization(t, h, []string{"openid", "accounts", "offline_access"})
+			dpopKey := generateKey(t)
+			first, err := exchangeCode(t, h, code, dpopKey)
+			if err != nil || !first.HasRefreshToken {
+				t.Fatalf("ExchangeAuthorizationCode = %v (refresh token %v), want both tokens despite the failed record", err, first.HasRefreshToken)
+			}
+			if got := store.loggedCalls(); !slices.Equal(got, []string{"CreateRefreshToken", "RecordIssuedTokens"}) {
+				t.Fatalf("grant store calls = %v, want the refresh token stored, then the failed record", got)
+			}
+			if reuse {
+				_, err := exchangeCode(t, h, code, generateKey(t))
+				requireInvalidGrant(t, err)
+			}
+			verifyErr := verifyWithDPoP(t, embedderResourceVerifier(t, h, nil), dpopKey, first.AccessToken.Reveal(), h.now)
+			_, refreshErr := h.server.RefreshAccessToken(context.Background(), server.RefreshTokenRequest{
+				HTTP:       server.FormRequest{Parameters: refreshFormParams(h.clientAssertion(t), first.RefreshToken.Reveal(), "")},
+				DPoPProofs: []string{createDPoPProof(t, dpopKey, h.now)},
+			})
+			if !reuse {
+				if verifyErr != nil || refreshErr != nil {
+					t.Fatalf("Verify = %v, RefreshAccessToken = %v, want both to succeed", verifyErr, refreshErr)
+				}
+				return
+			}
+			requireInvalidToken(t, verifyErr, "access token from a reused code whose record failed")
+			if refreshErr == nil {
+				t.Fatal("RefreshAccessToken with a refresh token from a reused code whose record failed = nil error, want the grant refused")
+			}
+		})
+	}
+}
+
+// TestUnwithdrawnRefreshTokenIsRevokedByARetry: with a
+// storage.IssuedTokensRecorder, an exchange whose ID token fails after
+// both tokens are recorded withdraws the refresh token it stored; when
+// the store fails that revocation too, the exchange still answers
+// server_error, delivering nothing, and the refresh token stays recorded
+// against the code, so the client's retry of the code, a reuse, revokes
+// it.
+func TestUnwithdrawnRefreshTokenIsRevokedByARetry(t *testing.T) {
+	h, store := newRecordingHarness(t)
+	code := completeSuccessfulAuthorization(t, h, []string{"openid", "accounts", "offline_access"})
+	registered := h.clients.clients[testClientID]
+	h.clients.clients[testClientID] = idTokenEncryptionClient(t, fapi.RSAOAEP256, fapi.A256GCM)
+	h.grants.mu.Lock()
+	h.grants.failRevokeRefresh = errors.New("store down")
+	h.grants.mu.Unlock()
+	dpopKey := generateKey(t)
+	result, err := exchangeCode(t, h, code, dpopKey)
+	if c := serverErrorCode(t, err); c != server.ErrorServerError || result.HasRefreshToken {
+		t.Fatalf("ExchangeAuthorizationCode = %q (refresh token %v), want server_error delivering nothing", c, result.HasRefreshToken)
+	}
+	if got := store.loggedCalls(); !slices.Equal(got, []string{"CreateRefreshToken", "RecordIssuedTokens"}) {
+		t.Fatalf("grant store calls = %v, want the refresh token stored and recorded", got)
+	}
+	h.grants.mu.Lock()
+	if n := len(h.grants.refreshTokens); n != 1 {
+		h.grants.mu.Unlock()
+		t.Fatalf("%d refresh tokens stored, want 1", n)
+	}
+	stored := h.grants.refreshTokens[0].TokenHash
+	if h.grants.refreshRevoked[stored] {
+		h.grants.mu.Unlock()
+		t.Fatal("the refresh token was revoked although the store failed the revocation")
+	}
+	h.grants.failRevokeRefresh = nil
+	h.grants.mu.Unlock()
+
+	h.clients.clients[testClientID] = registered
+	_, err = exchangeCode(t, h, code, dpopKey)
+	requireInvalidGrant(t, err)
+	h.grants.mu.Lock()
+	defer h.grants.mu.Unlock()
+	if !h.grants.refreshRevoked[stored] {
+		t.Fatal("the retry of the code didn't revoke the refresh token its failed exchange left")
 	}
 }
 

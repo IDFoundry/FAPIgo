@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/ecdsa"
 	"encoding/json"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -11,6 +12,7 @@ import (
 	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/internal/clientassertion"
 	"go.idfoundry.dev/fapigo/internal/jose"
+	"go.idfoundry.dev/fapigo/keys"
 	"go.idfoundry.dev/fapigo/server"
 )
 
@@ -513,4 +515,77 @@ func tamperPayload(t *testing.T, compact string) string {
 		t.Fatalf("not a compact JWS: %q", compact)
 	}
 	return parts[0] + "." + "eyJzdWIiOiJtYWxsb3J5In0" + "." + parts[2]
+}
+
+// TestSignedUserInfoResponseAsIDTokenHint: a signed UserInfo response
+// (SignUserInfoResponse) sent back as an id_token_hint. As signed, it has
+// no exp or iat, so it is no ID token, and is refused. One the embedder
+// added exp and iat to is refused when UserInfo responses are signed
+// with a key of their own. Signed with the ID token key, such a response
+// carries everything an ID token hint is checked for (this server's iss,
+// the client as aud, a sub, exp and iat, no typ), so it is accepted. It
+// then names only its own sub, the one the response was given to the
+// client for, and the authorization must be completed by that end user:
+// no more than a "claims" sub value the client could send anyway.
+func TestSignedUserInfoResponseAsIDTokenHint(t *testing.T) {
+	for _, tc := range []struct {
+		name               string
+		ownKey, timeClaims bool
+		accepted           bool
+	}{
+		{name: "as signed"},
+		{name: "as signed, under its own key", ownKey: true},
+		{name: "with exp and iat, under its own key", ownKey: true, timeClaims: true},
+		{name: "with exp and iat, under the ID token key", timeClaims: true, accepted: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newHarness(t, server.ProfileFAPISecurity, true)
+			h.cfg.Algorithms.UserInfo = server.AlgorithmSet{fapi.ES256}
+			if tc.ownKey {
+				shared := &fakeKeyManager{key: h.serverKey, keyID: "as-key-1"}
+				h.deps.Keys = &multiKeyManager{byPurpose: map[keys.SigningPurpose]*fakeKeyManager{
+					keys.AccessTokenSigning: shared, keys.IDTokenSigning: shared, keys.JARMSigning: shared,
+					keys.UserInfoSigning: {key: generateKey(t), keyID: "userinfo-key"},
+				}}
+			}
+			srv, err := server.New(h.cfg, h.deps)
+			if err != nil {
+				t.Fatalf("server.New: %v", err)
+			}
+			h.server = srv
+
+			claims := map[string]json.RawMessage{"sub": json.RawMessage(`"user-1"`)}
+			if tc.timeClaims {
+				claims["iat"] = json.RawMessage(strconv.FormatInt(h.now.Add(-time.Minute).Unix(), 10))
+				claims["exp"] = json.RawMessage(strconv.FormatInt(h.now.Add(time.Hour).Unix(), 10))
+			}
+			response, serr := h.server.SignUserInfoResponse(context.Background(), h.clients.clients[testClientID], claims)
+			if serr != nil {
+				t.Fatalf("SignUserInfoResponse: %v", serr)
+			}
+			hint := map[string]string{"id_token_hint": response}
+
+			sub, err := h.server.VerifyIDTokenHint(context.Background(), response, testClientID)
+			if !tc.accepted {
+				if code := serverErrorCode(t, err); code != server.ErrorInvalidRequest || sub != "" {
+					t.Errorf("VerifyIDTokenHint = %q, %q; want invalid_request", sub, code)
+				}
+				_, err := h.server.PushAuthorizationRequest(context.Background(), server.PushAuthorizationRequest{
+					HTTP: server.FormRequest{Parameters: plainFormParameters(t, h.clientAssertion(t), hint)},
+				})
+				if code := serverErrorCode(t, err); code != server.ErrorInvalidRequest {
+					t.Fatalf("PushAuthorizationRequest error code = %q, want invalid_request", code)
+				}
+				return
+			}
+			if err != nil || sub != "user-1" {
+				t.Fatalf("VerifyIDTokenHint = %q, %v; want the response's own sub", sub, err)
+			}
+			required := interactionFor(t, h, hint)
+			if required.Interaction.RequiredSubject != "user-1" {
+				t.Fatalf("RequiredSubject = %q, want the response's own sub", required.Interaction.RequiredSubject)
+			}
+			assertCompletionOutcome(t, h, completeAs(t, h, required, "user-2"), "login_required")
+		})
+	}
 }

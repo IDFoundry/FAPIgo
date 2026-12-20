@@ -2,6 +2,7 @@ package federation_test
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -183,4 +184,81 @@ func TestAutomaticRegistrationFailureQuotesRPChoices(t *testing.T) {
 			t.Errorf("registration failure = %q, want one quoting the RP's choices", failure)
 		}
 	}
+}
+
+// TestAutomaticRegistrationHoldsTheSingularToPolicyOnThePlural: a
+// metadata policy on an RP Metadata Choices 1.0 plural parameter, for an
+// RP declaring only its singular sibling. value, add and default set the
+// plural, which a declared singular must then be among (§2), and
+// essential requires the plural to be present, so under each the RP
+// registers its singular only when the policy's values hold it, and is
+// refused otherwise; a policy holding it registers just that one.
+func TestAutomaticRegistrationHoldsTheSingularToPolicyOnThePlural(t *testing.T) {
+	type family struct {
+		single, plural, declared, other string
+		// registered is what the client was registered with for the
+		// family's parameter, and want what it is when that is the
+		// declared value alone.
+		registered func(storage.RegisteredClient) string
+		want       string
+	}
+	families := []family{
+		{"token_endpoint_auth_signing_alg", "token_endpoint_auth_signing_alg_values_supported", "ES256", "PS256",
+			func(c storage.RegisteredClient) string { return joinNames(c.ClientAssertionAlgorithms()) }, "ES256"},
+		{"token_endpoint_auth_method", "token_endpoint_auth_methods_supported", "private_key_jwt", "tls_client_auth",
+			func(c storage.RegisteredClient) string { return joinNames(c.ClientAuthMethods()) }, "private_key_jwt"},
+		{"id_token_signed_response_alg", "id_token_signing_alg_values_supported", "PS256", "ES256",
+			func(c storage.RegisteredClient) string { return c.IDTokenSigningAlgorithm().String() }, "PS256"},
+	}
+	for _, fam := range families {
+		for _, tc := range []struct {
+			name, operators string
+			refused         bool
+		}{
+			{"value without it", `{"value":["` + fam.other + `"]}`, true},
+			{"value with it", `{"value":["` + fam.declared + `"]}`, false},
+			{"add of another", `{"add":["` + fam.other + `"]}`, true},
+			{"add of it", `{"add":["` + fam.declared + `"]}`, false},
+			{"default without it", `{"default":["` + fam.other + `"]}`, true},
+			{"default with it", `{"default":["` + fam.declared + `"]}`, false},
+			{"essential", `{"essential":true}`, true},
+		} {
+			t.Run(fam.plural+"/"+tc.name, func(t *testing.T) {
+				members := map[string]any{
+					"redirect_uris":                   []string{"https://rp.example.org/cb"},
+					"token_endpoint_auth_method":      "private_key_jwt",
+					"token_endpoint_auth_signing_alg": "ES256",
+					"tls_client_auth_subject_dn":      "CN=rp.example.org",
+				}
+				members[fam.single] = fam.declared
+				f := setupAutomaticRegistrationFixtureWithPolicy(t, rpMetadataMembers(t, members),
+					mustPolicy(t, `{"openid_relying_party":{"`+fam.plural+`":`+tc.operators+`}}`))
+				cfg := validAutomaticRegistrationConfig()
+				cfg.ClientAssertionAlgorithms = []fapi.SignatureAlgorithm{fapi.ES256, fapi.PS256}
+				cfg.IDTokenSigningAlgorithms = []fapi.SignatureAlgorithm{fapi.ES256, fapi.PS256}
+				client, err := resolveWith(t, f, cfg)
+				if tc.refused {
+					if err == nil {
+						t.Fatalf("ResolveClient registered %s, want the registration refused", fam.registered(client))
+					}
+					return
+				}
+				if err != nil {
+					t.Fatalf("ResolveClient: %v", err)
+				}
+				if got := fam.registered(client); got != fam.want {
+					t.Errorf("registered %s, want %s, the declared %s alone", got, fam.want, fam.single)
+				}
+			})
+		}
+	}
+}
+
+// joinNames is each of values' name, space-separated.
+func joinNames[T fmt.Stringer](values []T) string {
+	names := make([]string, len(values))
+	for i, v := range values {
+		names[i] = v.String()
+	}
+	return strings.Join(names, " ")
 }

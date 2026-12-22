@@ -192,36 +192,21 @@ func TestFetchRejectsRedirectToInternalIP(t *testing.T) {
 	}
 }
 
-// TestIsLoopbackHostTakesHostname covers the IPv6 case
-// FuzzParseEndpointURL found in fapi's identical helper: a bracketed
-// literal with no port is loopback too, once Hostname() has removed
-// the brackets.
-func TestIsLoopbackHostTakesHostname(t *testing.T) {
-	for _, raw := range []string{"http://[::1]/x", "http://[::1]:8080/x", "http://localhost/x", "http://127.0.0.1:1/x"} {
-		u, err := url.Parse(raw)
-		if err != nil {
-			t.Fatalf("url.Parse(%q): %v", raw, err)
-		}
-		if !isLoopbackHost(u.Hostname()) {
-			t.Errorf("isLoopbackHost(%q) = false, want true", u.Hostname())
-		}
-	}
-	if isLoopbackHost("localhost.evil.example") {
-		t.Errorf("isLoopbackHost(localhost.evil.example) = true, want false")
-	}
-}
-
 // TestLoopbackPolicy covers which hosts may reach a loopback address:
-// literal loopback hosts (with AllowLoopbackHosts or AllowLoopbackHTTP)
-// and listed names — never an arbitrary name that resolves there.
+// literal loopback hosts (with AllowLoopbackHosts or AllowLoopbackHTTP),
+// the ones loopback.IsHost names, and listed names — never an arbitrary
+// name that resolves there.
 func TestLoopbackPolicy(t *testing.T) {
 	literal := loopbackPolicy{literalHosts: true}
-	for _, host := range []string{"localhost", "LOCALHOST", "id.eastmark.localhost", "127.0.0.1", "127.9.9.9", "::1"} {
+	for _, host := range []string{
+		"localhost", "LOCALHOST", "localhost.", "id.eastmark.localhost", "id.eastmark.localhost.",
+		"127.0.0.1", "127.9.9.9", "::1", "::1%lo0", "::ffff:127.0.0.1",
+	} {
 		if !literal.permits(host) {
 			t.Errorf("literal policy permits(%q) = false, want true", host)
 		}
 	}
-	for _, host := range []string{"evil.example", "localhost.evil.example", "localhost-evil.example", "10.0.0.1"} {
+	for _, host := range []string{"evil.example", "localhost.evil.example", "localhost.evil.example.", "localhost-evil.example", "10.0.0.1"} {
 		if literal.permits(host) {
 			t.Errorf("literal policy permits(%q) = true, want false", host)
 		}
@@ -252,7 +237,11 @@ func TestFetchLoopbackRules(t *testing.T) {
 		{"hosts, https literal", Config{AllowLoopbackHosts: true}, "https://127.0.0.1/jwks", nil, nil},
 		{"hosts, https .localhost", Config{AllowLoopbackHosts: true}, "https://id.eastmark.localhost/jwks", loopbackIP, nil},
 		{"hosts, http literal", Config{AllowLoopbackHosts: true}, "http://127.0.0.1/jwks", nil, ErrInsecureURL},
+		{"nothing set, https trailing-dot localhost", Config{}, "https://localhost./jwks", loopbackIP, ErrSSRFBlocked},
+		{"hosts, https trailing-dot localhost", Config{AllowLoopbackHosts: true}, "https://localhost./jwks", loopbackIP, nil},
+		{"hosts, http trailing-dot localhost", Config{AllowLoopbackHosts: true}, "http://localhost./jwks", loopbackIP, ErrInsecureURL},
 		{"http, http literal", Config{AllowLoopbackHTTP: true}, "http://localhost/jwks", loopbackIP, nil},
+		{"http, http trailing-dot localhost", Config{AllowLoopbackHTTP: true}, "http://localhost.:8080/jwks", loopbackIP, nil},
 		{"http, https literal", Config{AllowLoopbackHTTP: true}, "https://[::1]/jwks", nil, nil},
 		{"http, https name resolving to loopback", Config{AllowLoopbackHTTP: true}, "https://evil.example/jwks", loopbackIP, ErrSSRFBlocked},
 		{"hosts, https name resolving to loopback", Config{AllowLoopbackHosts: true}, "https://evil.example/jwks", loopbackIP, ErrSSRFBlocked},

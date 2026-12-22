@@ -127,11 +127,12 @@ func hostNameByte(c byte) bool {
 // 1.0 §1.2 Entity Identifier — an https URL with a host, optionally a
 // port and path, and no query, fragment, userinfo or trailing dot on the
 // host, whose host is ASCII: an IP address, or letters, digits, hyphens
-// and dots (an internationalized name in its A-label form). NewSelfIssuer and Resolver.Resolve both enforce this same
-// rule on every entity ID they're given; exported so a caller
-// validating its own configured entity ID eagerly (e.g. client.Config's
-// or server.Config's own construction-time validation) can reuse the
-// identical check rather than duplicating it.
+// and dots (an internationalized name in its A-label form). NewResolver,
+// NewSelfIssuer and Resolver.Resolve all enforce this same rule on every
+// entity ID they're given; exported so a caller validating its own
+// configured entity ID eagerly (e.g. client.Config's or server.Config's
+// own construction-time validation) can reuse the identical check rather
+// than duplicating it.
 func ValidEntityID(id string) error {
 	_, err := wellKnownURL(id)
 	return err

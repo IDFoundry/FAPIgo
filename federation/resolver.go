@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -16,6 +17,7 @@ import (
 	intfed "go.idfoundry.dev/fapigo/internal/federation"
 	"go.idfoundry.dev/fapigo/internal/fieldpath"
 	"go.idfoundry.dev/fapigo/internal/jose"
+	"go.idfoundry.dev/fapigo/internal/loopback"
 )
 
 // TrustAnchor is a Trust Anchor this Resolver trusts, configured out of
@@ -32,6 +34,13 @@ import (
 // always additionally checked against this pre-configured JWKS, never
 // trusted from that fetch alone.
 type TrustAnchor struct {
+	// EntityID is the Trust Anchor's Entity Identifier, whose Entity
+	// Configuration is fetched as above. NewResolver refuses one
+	// ValidEntityID does. It refuses one on a loopback host ("localhost",
+	// a name under ".localhost", or a loopback IP literal) too, when
+	// Dependencies.HTTP is fapihttp.Client.HardenedForProduction: such a
+	// fetcher grants no loopback exception, so every resolution through
+	// this Trust Anchor would fail.
 	EntityID string
 
 	// JWKS is EntityID's own federation signing keys, as a JWK Set (RFC
@@ -278,11 +287,8 @@ func NewResolver(cfg Config, deps Dependencies) (*Resolver, error) {
 	}
 	byID := make(map[string]TrustAnchor, len(cfg.TrustAnchors))
 	for i, a := range cfg.TrustAnchors {
-		if a.EntityID == "" {
-			return nil, fieldpath.Errorf("federation", "%v is empty", fieldpath.Path(fmt.Sprintf("Config.TrustAnchors[%d].EntityID", i)))
-		}
-		if len(a.JWKS) == 0 {
-			return nil, fieldpath.Errorf("federation", "%v is empty, for Trust Anchor %q", fieldpath.Path(fmt.Sprintf("Config.TrustAnchors[%d].JWKS", i)), a.EntityID)
+		if err := checkTrustAnchor(i, a); err != nil {
+			return nil, err
 		}
 		byID[a.EntityID] = a
 	}
@@ -310,6 +316,9 @@ func NewResolver(cfg Config, deps Dependencies) (*Resolver, error) {
 	if deps.Clock == nil {
 		return nil, fieldpath.Errorf("federation", "%v is required", fieldpath.Path("Dependencies.Clock"))
 	}
+	if err := checkTrustAnchorHosts(cfg.TrustAnchors, deps.HTTP); err != nil {
+		return nil, err
+	}
 	algorithms := defaultAlgorithms
 	if len(cfg.Algorithms) > 0 {
 		for _, a := range cfg.Algorithms {
@@ -329,6 +338,43 @@ func NewResolver(cfg Config, deps Dependencies) (*Resolver, error) {
 		return nil, extalg.RestrictedRefused("federation", "Config."+path, alg)
 	}
 	return &Resolver{cfg: cfg, deps: deps, trustAnchorsByID: byID, algorithms: algorithms}, nil
+}
+
+// checkTrustAnchor refuses a, Config.TrustAnchors[i], without a JWKS, or
+// with an EntityID that isn't a valid Entity Identifier: resolving
+// through a Trust Anchor fetches its Entity Configuration, from a URL
+// built from that identifier only when it's valid (wellKnownURL).
+func checkTrustAnchor(i int, a TrustAnchor) error {
+	entityID := fieldpath.Path(fmt.Sprintf("Config.TrustAnchors[%d].EntityID", i))
+	if a.EntityID == "" {
+		return fieldpath.Errorf("federation", "%v is empty", entityID)
+	}
+	if err := ValidEntityID(a.EntityID); err != nil {
+		return fieldpath.Errorf("federation", "%v: %w", entityID, err)
+	}
+	if len(a.JWKS) == 0 {
+		return fieldpath.Errorf("federation", "%v is empty, for Trust Anchor %q", fieldpath.Path(fmt.Sprintf("Config.TrustAnchors[%d].JWKS", i)), a.EntityID)
+	}
+	return nil
+}
+
+// checkTrustAnchorHosts refuses a Trust Anchor on a loopback host
+// (loopback.IsHost) when fetcher is HardenedForProduction, so has no
+// loopback exception on itself or its transport: resolving through a
+// Trust Anchor fetches its Entity Configuration, which that fetcher
+// would refuse every time. Each EntityID is one checkTrustAnchor
+// accepted, so it parses.
+func checkTrustAnchorHosts(anchors []TrustAnchor, fetcher *fapihttp.Client) error {
+	if !fetcher.HardenedForProduction() {
+		return nil
+	}
+	for i, a := range anchors {
+		if u, err := url.Parse(a.EntityID); err == nil && loopback.IsHost(u.Hostname()) {
+			return fieldpath.Errorf("federation", "%v's host %q is loopback, which %v never fetches from: it is HardenedForProduction, so neither it nor its transport (fapihttp.NewClient's) grants a loopback exception; name a Trust Anchor at another address, listing a private one in both fapihttp.Config.AllowedPrivateHosts and fapihttp.TransportConfig.AllowedPrivateHosts",
+				fieldpath.Path(fmt.Sprintf("Config.TrustAnchors[%d].EntityID", i)), u.Hostname(), fieldpath.Path("Dependencies.HTTP"))
+		}
+	}
+	return nil
 }
 
 // clone returns c with a copy of TrustAnchors, and of each anchor's

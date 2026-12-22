@@ -57,9 +57,13 @@ Outbound fetches go through `Dependencies.FederationHTTP`, which `New`
 requires once trust anchors are set: build it with `fapihttp.New` over
 `fapihttp.NewClient`'s client, since the Entity Identifiers it fetches
 come from Relying Parties. Under `AssuranceProduction` `New` refuses one
-that isn't `HardenedForProduction`. Its `fapihttp.Config.RequestTimeout`
-bounds each fetch, and `AutomaticRegistration.MaxResolutionDuration`
-(30 seconds by default) a client's whole resolution: see
+that isn't `HardenedForProduction`. `New` (and `federation.NewResolver`)
+also refuses a Trust Anchor whose `EntityID` isn't a valid Entity
+Identifier, or is on a loopback host when the fetcher is
+`HardenedForProduction`, since that never fetches from one. The
+fetcher's `fapihttp.Config.RequestTimeout` bounds each fetch, and
+`AutomaticRegistration.MaxResolutionDuration` (30 seconds by default) a
+client's whole resolution: see
 [What's checked for you](#whats-checked-for-you). Statically registered
 clients always take priority.
 

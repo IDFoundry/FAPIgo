@@ -362,10 +362,11 @@ the transport and the fetcher refuse every loopback address, even one
 listed in `AllowedPrivateHosts`. A loopback URL is refused where it's
 given, rather than at its first request: `client.New` and
 `client.NewPublicClient` refuse an issuer or endpoint on a loopback host
-(`localhost`, a name under `.localhost`, or a loopback IP literal),
-`ResourceClient.Do` a request URL there, and
-`keys.NewJWKSIssuerKeySource` a JWKS URI there over a fetcher that is
-`HardenedForProduction`. The URLs these fetch can come from
+(`localhost`, a name under `.localhost`, or a loopback IP literal), and
+`ResourceClient.Do` a request URL there. Over a fetcher that is
+`HardenedForProduction`, `keys.NewJWKSIssuerKeySource` refuses a JWKS
+URI there, and `server.New` and `federation.NewResolver` a Trust
+Anchor's Entity Identifier. The URLs these fetch can come from
 other parties (discovered metadata, a client's registered `jwks_uri`, a
 Trust Chain's statements), and loopback is where a machine's own
 services listen. A host with no private interface address can't run a

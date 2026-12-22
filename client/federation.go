@@ -40,7 +40,7 @@ const openIDProviderEntityType = "openid_provider"
 // own doc comment.
 func (c *Client) EntityConfiguration(ctx context.Context, metadata map[string]json.RawMessage) (string, error) {
 	if c.cfg.Federation.EntityID == "" {
-		return "", fmt.Errorf("client: federation self-issuance is not configured (config.federation.entity_id is empty)")
+		return "", fmt.Errorf("client: federation self-issuance is not configured (Config.Federation.EntityID is empty)")
 	}
 	signer, kid, err := c.newSigner(ctx, keys.FederationEntitySigning, c.cfg.Federation.Algorithm)
 	if err != nil {

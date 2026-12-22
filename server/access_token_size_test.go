@@ -80,7 +80,7 @@ func TestAccessTokenClaimsBoundedForTheResourceServer(t *testing.T) {
 	if !errors.As(err, &e) || e.Code() != server.ErrorServerError {
 		t.Fatalf("exchange with 13000-byte details = %v, want server_error", err)
 	}
-	if !strings.Contains(e.Error(), "max_access_token_claims_bytes") {
+	if !strings.Contains(e.Error(), "Config.Limits.MaxAccessTokenClaimsBytes") {
 		t.Fatalf("Error() = %q, want the claims limit named", e.Error())
 	}
 

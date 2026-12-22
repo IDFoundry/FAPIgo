@@ -24,7 +24,7 @@ import (
 
 // noCodeFlowDescription is the description of the error a client
 // without the authorization code flow refuses that flow with.
-const noCodeFlowDescription = "the authorization code flow is not configured: it needs endpoints.authorization and sessions"
+const noCodeFlowDescription = "the authorization code flow is not configured: it needs Config.Endpoints.Authorization and Dependencies.Sessions"
 
 // noCodeFlowConfig is validConfig and validDependencies, under
 // AssuranceProduction when production, for a client with no

@@ -793,7 +793,7 @@ func (v *Verifier) mapPairwiseSubject(ctx context.Context, resolved ResolvedAcce
 	case v.deps.PairwiseSubjectResolver != nil:
 		return pairwiseResult(v.deps.PairwiseSubjectResolver.ResolveSubject(ctx, resolved.Issuer, sector, resolved.Subject))
 	}
-	return "", newError(ErrorServerError, 500, "access token's subject is pairwise, but this verifier can't map it back: set dependencies.pairwise_subjects (the OP's reversible deriver) or dependencies.pairwise_subject_resolver (the mapping of an OP with a one-way deriver) on the OP's own resource servers, or config.pairwise_resolution PairwiseClientSubjectsOnly on a resource server outside the OP", nil)
+	return "", newError(ErrorServerError, 500, "access token's subject is pairwise, but this verifier can't map it back: set Dependencies.PairwiseSubjects (the OP's reversible deriver) or Dependencies.PairwiseSubjectResolver (the mapping of an OP with a one-way deriver) on the OP's own resource servers, or Config.PairwiseResolution PairwiseClientSubjectsOnly on a resource server outside the OP", nil)
 }
 
 // pairwiseLookupTimeout bounds a pairwise lookup or resolver call, as

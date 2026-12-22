@@ -106,7 +106,7 @@ func (s *Server) HistoricalKeys(ctx context.Context, retiredKeys []federation.Hi
 // federation self-issuance isn't configured.
 func (s *Server) federationKeys(ctx context.Context) (crypto.Signer, string, json.RawMessage, error) {
 	if s.cfg.Federation.EntityID == "" {
-		return nil, "", nil, fmt.Errorf("server: federation self-issuance is not configured (config.federation.entity_id is empty)")
+		return nil, "", nil, fmt.Errorf("server: federation self-issuance is not configured (Config.Federation.EntityID is empty)")
 	}
 	signer, kid, err := s.newSigner(ctx, keys.FederationEntitySigning, s.cfg.Federation.Algorithm)
 	if err != nil {

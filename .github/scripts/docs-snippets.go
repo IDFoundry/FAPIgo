@@ -67,7 +67,17 @@ import (
 	"strings"
 )
 
-const modulePath = "go.idfoundry.dev/fapigo"
+const (
+	modulePath = "go.idfoundry.dev/fapigo"
+	httpPath   = "net/http"
+)
+
+// How a block was checked: in full, or, for one carrying the marker of
+// the same name, its pkg.Name references only.
+const (
+	typeChecked = "type-checked"
+	partial     = "partial"
+)
 
 // The standard-library packages a block may use without importing them,
 // by the name it uses. A block importing one explicitly can use any.
@@ -82,7 +92,7 @@ var stdlib = map[string]string{
 	"errors":   "errors",
 	"fmt":      "fmt",
 	"hex":      "encoding/hex",
-	"http":     "net/http",
+	"http":     httpPath,
 	"httptest": "net/http/httptest",
 	"io":       "io",
 	"json":     "encoding/json",
@@ -112,9 +122,9 @@ var stdlib = map[string]string{
 // blocks (cfg, deps) aren't listed: they stay undefined.
 var conventions = map[string]struct{ path, typ string }{
 	"ctx":       {"context", "Context"},
-	"w":         {"net/http", "ResponseWriter"},
-	"r":         {"net/http", "*Request"},
-	"mux":       {"net/http", "*ServeMux"},
+	"w":         {httpPath, "ResponseWriter"},
+	"r":         {httpPath, "*Request"},
+	"mux":       {httpPath, "*ServeMux"},
 	"srv":       {modulePath + "/server", "*Server"},
 	"serverCfg": {modulePath + "/server", "Config"},
 	"c":         {modulePath + "/client", "*Client"},
@@ -150,63 +160,22 @@ func main() {
 		fail(err)
 	}
 
-	var blocks []block
-	var problems []problem
-	for _, f := range files {
-		bs, ps, err := extract(f)
-		if err != nil {
-			fail(err)
-		}
-		blocks = append(blocks, bs...)
-		problems = append(problems, ps...)
-	}
-
-	// Export data for the standard-library packages blocks import
-	// themselves, beside the ones they may use without importing.
-	var imported []string
-	for _, b := range blocks {
-		specs, _, _ := explicitImports(b.src)
-		for _, spec := range specs {
-			if path := strings.Trim(spec.Path.Value, `"`); !thirdParty(path) && !strings.HasPrefix(path, modulePath) {
-				imported = append(imported, path)
-			}
-		}
-	}
-	names, exports, err := loadPackages(imported)
+	blocks, problems, err := extractAll(files)
 	if err != nil {
 		fail(err)
 	}
-	c := &checker{
-		names: names,
-		fset:  token.NewFileSet(),
+	c, err := newChecker(blocks)
+	if err != nil {
+		fail(err)
 	}
-	c.imp = importer.ForCompiler(c.fset, "gc", func(path string) (io.ReadCloser, error) {
-		file, ok := exports[path]
-		if !ok {
-			return nil, fmt.Errorf("no export data for %s", path)
-		}
-		return os.Open(file)
-	})
 
-	checked, partial := 0, 0
+	count := map[string]int{} // by how they were checked
 	for _, b := range blocks {
 		ps, how := c.check(b)
 		problems = append(problems, ps...)
-		switch how {
-		case "type-checked":
-			checked++
-		case "partial":
-			partial++
-		}
+		count[how]++
 		if *verbose {
-			status := how
-			if b.reason != "" {
-				status += " (" + b.reason + ")"
-			}
-			if len(ps) > 0 {
-				status += fmt.Sprintf(", %d problem(s)", len(ps))
-			}
-			fmt.Printf("%s:%d: %s\n", b.file, b.line, status)
+			printBlock(b, how, len(ps))
 		}
 	}
 
@@ -220,10 +189,22 @@ func main() {
 		fmt.Printf("%s:%d: %s\n", p.file, p.line, p.msg)
 	}
 	fmt.Printf("docs-snippets: %d Go blocks in %d files: %d type-checked, %d partial (identifiers only); %d problem(s)\n",
-		len(blocks), len(files), checked, partial, len(problems))
+		len(blocks), len(files), count[typeChecked], count[partial], len(problems))
 	if len(problems) > 0 {
 		os.Exit(1)
 	}
+}
+
+// printBlock prints how b was checked and how many problems it has.
+func printBlock(b block, how string, problems int) {
+	status := how
+	if b.reason != "" {
+		status += " (" + b.reason + ")"
+	}
+	if problems > 0 {
+		status += fmt.Sprintf(", %d problem(s)", problems)
+	}
+	fmt.Printf("%s:%d: %s\n", b.file, b.line, status)
 }
 
 func fail(err error) {
@@ -266,6 +247,21 @@ var (
 	markerRe  = regexp.MustCompile(`^\s*<!--\s*docs-snippets:\s*([a-z-]+)\s*:?\s*(.*?)\s*-->\s*$`)
 )
 
+// extractAll returns the Go blocks of every file.
+func extractAll(files []string) ([]block, []problem, error) {
+	var blocks []block
+	var problems []problem
+	for _, f := range files {
+		bs, ps, err := extract(f)
+		if err != nil {
+			return nil, nil, err
+		}
+		blocks = append(blocks, bs...)
+		problems = append(problems, ps...)
+	}
+	return blocks, problems, nil
+}
+
 // extract returns the Go blocks of one Markdown file.
 func extract(file string) ([]block, []problem, error) {
 	data, err := os.ReadFile(file)
@@ -281,43 +277,65 @@ func extract(file string) ([]block, []problem, error) {
 			continue
 		}
 		indent, fence, lang := len(m[1]), m[2], m[3]
-		end := i + 1
-		for ; end < len(lines); end++ {
-			t := strings.TrimSpace(lines[end])
-			if strings.HasPrefix(t, fence) && strings.Trim(t, fence[:1]) == "" {
-				break
-			}
-		}
+		end := fenceEnd(lines, i+1, fence)
 		if end == len(lines) {
 			problems = append(problems, problem{file, i + 1, "code fence never closed"})
 			break
 		}
 		if lang == "go" || lang == "golang" {
-			var src strings.Builder
-			for _, l := range lines[i+1 : end] {
-				// Remove up to the fence's indentation (a block inside a
-				// list item), never a tab of the code's own.
-				n := 0
-				for n < indent && n < len(l) && l[n] == ' ' {
-					n++
-				}
-				src.WriteString(l[n:])
-				src.WriteByte('\n')
-			}
-			b := block{file: file, line: i + 2, src: src.String()}
-			if j := prevNonBlank(lines, i); j >= 0 {
-				if mm := markerRe.FindStringSubmatch(lines[j]); mm != nil {
-					b.marker, b.reason, b.mline = mm[1], mm[2], j+1
-					if b.marker != "partial" {
-						problems = append(problems, problem{file, j + 1, fmt.Sprintf("unknown docs-snippets marker %q (the only one is \"partial\")", b.marker)})
-					}
-				}
+			b := block{file: file, line: i + 2, src: unindent(lines[i+1:end], indent)}
+			b.marker, b.reason, b.mline = markerBefore(lines, i)
+			if b.marker != "" && b.marker != partial {
+				problems = append(problems, problem{file, b.mline, fmt.Sprintf("unknown docs-snippets marker %q (the only one is \"partial\")", b.marker)})
 			}
 			blocks = append(blocks, b)
 		}
 		i = end
 	}
 	return blocks, problems, nil
+}
+
+// fenceEnd returns the index of the first line from start on that
+// closes fence, or len(lines).
+func fenceEnd(lines []string, start int, fence string) int {
+	for i := start; i < len(lines); i++ {
+		t := strings.TrimSpace(lines[i])
+		if strings.HasPrefix(t, fence) && strings.Trim(t, fence[:1]) == "" {
+			return i
+		}
+	}
+	return len(lines)
+}
+
+// unindent joins a block's lines, removing from each up to the fence's
+// indentation (a block inside a list item), never a tab of the code's
+// own.
+func unindent(lines []string, indent int) string {
+	var src strings.Builder
+	for _, l := range lines {
+		n := 0
+		for n < indent && n < len(l) && l[n] == ' ' {
+			n++
+		}
+		src.WriteString(l[n:])
+		src.WriteByte('\n')
+	}
+	return src.String()
+}
+
+// markerBefore returns the keyword, reason and Markdown line of the
+// marker on the last non-blank line before the fence at index i, or
+// zero values if that line isn't one.
+func markerBefore(lines []string, i int) (keyword, reason string, line int) {
+	j := prevNonBlank(lines, i)
+	if j < 0 {
+		return "", "", 0
+	}
+	m := markerRe.FindStringSubmatch(lines[j])
+	if m == nil {
+		return "", "", 0
+	}
+	return m[1], m[2], j + 1
 }
 
 func prevNonBlank(lines []string, i int) int {
@@ -429,20 +447,57 @@ type checker struct {
 	imp   types.Importer
 }
 
-// check returns the block's problems, and "type-checked" or "partial".
+// newChecker returns a checker for blocks, with every package they may
+// use loaded.
+func newChecker(blocks []block) (*checker, error) {
+	names, exports, err := loadPackages(importedPaths(blocks))
+	if err != nil {
+		return nil, err
+	}
+	c := &checker{
+		names: names,
+		fset:  token.NewFileSet(),
+	}
+	c.imp = importer.ForCompiler(c.fset, "gc", func(path string) (io.ReadCloser, error) {
+		file, ok := exports[path]
+		if !ok {
+			return nil, fmt.Errorf("no export data for %s", path)
+		}
+		return os.Open(file)
+	})
+	return c, nil
+}
+
+// importedPaths lists the standard-library packages blocks import
+// themselves, whose export data is needed beside that of the ones they
+// may use without importing.
+func importedPaths(blocks []block) []string {
+	var imported []string
+	for _, b := range blocks {
+		specs, _, _ := explicitImports(b.src)
+		for _, spec := range specs {
+			if path := strings.Trim(spec.Path.Value, `"`); !thirdParty(path) && !strings.HasPrefix(path, modulePath) {
+				imported = append(imported, path)
+			}
+		}
+	}
+	return imported
+}
+
+// check returns the block's problems, and typeChecked or partial.
 func (c *checker) check(b block) ([]problem, string) {
-	if b.marker == "partial" {
+	if b.marker == partial {
 		ps := c.checkRefs(b, b.src, b.line)
 		if errs, err := c.typeCheck(b); err == nil && len(errs) == 0 {
 			ps = append(ps, problem{b.file, b.mline, "this block type-checks: remove its docs-snippets partial marker"})
 		}
-		return ps, "partial"
+		return ps, partial
 	}
 	errs, err := c.typeCheck(b)
 	if err != nil {
-		return []problem{{b.file, b.line, err.Error()}}, "type-checked"
+		return []problem{{b.file, b.line, err.Error()}}, typeChecked
 	}
-	return errs, "type-checked"
+	return errs, typeChecked
 }
 
 type lineKind int
@@ -476,61 +531,79 @@ func classify(src string) ([]lineKind, bool) {
 		p := fset.Position(pos)
 		if atStart && tok != token.SEMICOLON {
 			atStart = false
-			cur = kindStmt
-			if p.Column == 1 {
-				switch tok {
-				case token.PACKAGE:
-					return nil, true
-				case token.IMPORT:
-					cur = kindImport
-				case token.FUNC, token.TYPE:
-					cur = kindDecl
-				case token.VAR, token.CONST:
-					cur = kindVar
-				}
+			if p.Column == 1 && tok == token.PACKAGE {
+				return nil, true
 			}
+			cur = startKind(tok, p.Column)
 		}
 		if kinds[p.Line] == kindNone {
 			kinds[p.Line] = cur
 		}
-		switch tok {
-		case token.LPAREN, token.LBRACE, token.LBRACK:
-			depth++
-		case token.RPAREN, token.RBRACE, token.RBRACK:
-			depth--
-		case token.SEMICOLON:
-			if depth == 0 {
-				atStart = true
-			}
+		depth += nesting(tok)
+		if tok == token.SEMICOLON && depth == 0 {
+			atStart = true
 		}
 	}
 
-	hasDecl := false
-	for _, k := range kinds {
-		if k == kindDecl {
-			hasDecl = true
-		}
+	settleVars(kinds)
+	settleBlankLines(kinds)
+	return kinds[1:], false
+}
+
+// startKind is the kind of a top-level statement or declaration whose
+// first token is tok, at column.
+func startKind(tok token.Token, column int) lineKind {
+	if column != 1 {
+		return kindStmt
+	}
+	switch tok {
+	case token.IMPORT:
+		return kindImport
+	case token.FUNC, token.TYPE:
+		return kindDecl
+	case token.VAR, token.CONST:
+		return kindVar
+	}
+	return kindStmt
+}
+
+// nesting is the change tok makes to the depth of brackets.
+func nesting(tok token.Token) int {
+	switch tok {
+	case token.LPAREN, token.LBRACE, token.LBRACK:
+		return 1
+	case token.RPAREN, token.RBRACE, token.RBRACK:
+		return -1
+	}
+	return 0
+}
+
+// settleVars makes each kindVar line a declaration if the block has
+// any, and a statement if not.
+func settleVars(kinds []lineKind) {
+	settled := kindStmt
+	if slices.Contains(kinds, kindDecl) {
+		settled = kindDecl
 	}
 	for i, k := range kinds {
 		if k == kindVar {
-			if hasDecl {
-				kinds[i] = kindDecl
-			} else {
-				kinds[i] = kindStmt
-			}
+			kinds[i] = settled
 		}
 	}
-	// A blank or comment-only line goes with the code after it (a doc
-	// comment with its declaration), or, at the end, the code before it.
+}
+
+// settleBlankLines gives each blank or comment-only line of kinds
+// (1-based) the kind of the code after it (a doc comment goes with its
+// declaration), or, at the end, a statement's.
+func settleBlankLines(kinds []lineKind) {
 	next := kindStmt
-	for i := nLines; i >= 1; i-- {
+	for i := len(kinds) - 1; i >= 1; i-- {
 		if kinds[i] == kindNone {
 			kinds[i] = next
 		} else {
 			next = kinds[i]
 		}
 	}
-	return kinds[1:], false
 }
 
 // wrap turns the block into a Go file, with //line directives so every
@@ -540,17 +613,40 @@ func (c *checker) wrap(b block, dropImports, given map[string]bool) (string, err
 	if isFile {
 		return fmt.Sprintf("//line %s:%d\n%s", b.file, b.line, b.src), nil
 	}
-	lines := strings.Split(b.src, "\n")
 
-	// The block's own imports, but for a blank import of a package
-	// outside this module and the standard library (a database driver),
-	// which has nothing to check.
 	specs, importLine, err := explicitImports(b.src)
 	if err != nil {
 		return "", err
 	}
+	imports, importDecls := c.ownImports(specs)
+
+	var out strings.Builder
+	out.WriteString("package snippet\n\n")
+	if len(specs) > 0 {
+		fmt.Fprintf(&out, "//line %s:%d\n%s", b.file, b.line+importLine, importDecls)
+	}
+	out.WriteString("//line generated-imports.go:1\n")
+	for _, name := range c.autoImports(b.src, imports, dropImports) {
+		fmt.Fprintf(&out, "import %s %q\n", name, c.names[name])
+	}
+	paramImports, params := parameters(given)
+	out.WriteString(paramImports)
+	writeRuns(&out, b, kinds, kindDecl)
+	// The statements in a block of their own, so one declaring a
+	// parameter's name shadows it.
+	fmt.Fprintf(&out, "//line generated-wrapper.go:1\nfunc _(%s) {\n{\n", params)
+	writeRuns(&out, b, kinds, kindStmt)
+	out.WriteString("//line generated-wrapper.go:3\n}\n}\n")
+	return out.String(), nil
+}
+
+// ownImports returns the block's own imports, by name, and their
+// declarations, but for a blank import of a package outside this module
+// and the standard library (a database driver), which has nothing to
+// check.
+func (c *checker) ownImports(specs []*ast.ImportSpec) (map[string]string, string) {
 	imports := map[string]string{} // name -> path
-	var importDecls strings.Builder
+	var decls strings.Builder
 	for _, spec := range specs {
 		path := strings.Trim(spec.Path.Value, `"`)
 		name := ""
@@ -564,46 +660,30 @@ func (c *checker) wrap(b block, dropImports, given map[string]bool) (string, err
 			name = c.packageName(path)
 		}
 		imports[name] = path
-		fmt.Fprintf(&importDecls, "import %s %q\n", name, path)
+		fmt.Fprintf(&decls, "import %s %q\n", name, path)
 	}
+	return imports, decls.String()
+}
 
-	// Every pkg.Name selector whose pkg the block doesn't import itself.
-	auto := map[string]bool{}
-	for _, m := range selectorRe.FindAllStringSubmatch(stripComments(b.src), -1) {
-		if _, ok := c.names[m[1]]; ok && imports[m[1]] == "" && !dropImports[m[1]] {
-			auto[m[1]] = true
+// autoImports lists, sorted, the pkg of every pkg.Name selector in src
+// that names a known package the block doesn't import itself (imports),
+// but for those in drop.
+func (c *checker) autoImports(src string, imports map[string]string, drop map[string]bool) []string {
+	var names []string
+	for _, m := range selectorRe.FindAllStringSubmatch(stripComments(src), -1) {
+		if _, ok := c.names[m[1]]; ok && imports[m[1]] == "" && !drop[m[1]] {
+			names = append(names, m[1])
 		}
 	}
-	autoNames := make([]string, 0, len(auto))
-	for name := range auto {
-		autoNames = append(autoNames, name)
-	}
-	sort.Strings(autoNames)
+	sort.Strings(names)
+	return slices.Compact(names)
+}
 
-	var out strings.Builder
-	out.WriteString("package snippet\n\n")
-	if len(specs) > 0 {
-		fmt.Fprintf(&out, "//line %s:%d\n%s", b.file, b.line+importLine, importDecls.String())
-	}
-	out.WriteString("//line generated-imports.go:1\n")
-	for _, name := range autoNames {
-		fmt.Fprintf(&out, "import %s %q\n", name, c.names[name])
-	}
-	writeRuns := func(want lineKind) {
-		for i := 0; i < len(lines); {
-			if kinds[i] != want {
-				i++
-				continue
-			}
-			fmt.Fprintf(&out, "//line %s:%d\n", b.file, b.line+i)
-			for ; i < len(lines) && kinds[i] == want; i++ {
-				out.WriteString(lines[i])
-				out.WriteByte('\n')
-			}
-		}
-	}
-	// The conventional names the block uses without declaring them, as
-	// parameters, their packages imported under names of their own.
+// parameters returns the conventional names the block uses without
+// declaring them (given) as a parameter list, and the imports of their
+// packages, under names of their own.
+func parameters(given map[string]bool) (imports, list string) {
+	var decls strings.Builder
 	var params []string
 	aliased := map[string]bool{}
 	for name := range given {
@@ -611,7 +691,7 @@ func (c *checker) wrap(b block, dropImports, given map[string]bool) (string, err
 		alias := "snippet_" + conv.path[strings.LastIndex(conv.path, "/")+1:]
 		if !aliased[alias] {
 			aliased[alias] = true
-			fmt.Fprintf(&out, "import %s %q\n", alias, conv.path)
+			fmt.Fprintf(&decls, "import %s %q\n", alias, conv.path)
 		}
 		star := ""
 		typ := conv.typ
@@ -621,13 +701,24 @@ func (c *checker) wrap(b block, dropImports, given map[string]bool) (string, err
 		params = append(params, fmt.Sprintf("%s %s%s.%s", name, star, alias, typ))
 	}
 	sort.Strings(params)
-	writeRuns(kindDecl)
-	// The statements in a block of their own, so one declaring a
-	// parameter's name shadows it.
-	fmt.Fprintf(&out, "//line generated-wrapper.go:1\nfunc _(%s) {\n{\n", strings.Join(params, ", "))
-	writeRuns(kindStmt)
-	out.WriteString("//line generated-wrapper.go:3\n}\n}\n")
-	return out.String(), nil
+	return decls.String(), strings.Join(params, ", ")
+}
+
+// writeRuns writes b's lines of the kind wanted, a //line directive
+// before each run of them.
+func writeRuns(out *strings.Builder, b block, kinds []lineKind, want lineKind) {
+	lines := strings.Split(b.src, "\n")
+	for i := 0; i < len(lines); {
+		if kinds[i] != want {
+			i++
+			continue
+		}
+		fmt.Fprintf(out, "//line %s:%d\n", b.file, b.line+i)
+		for ; i < len(lines) && kinds[i] == want; i++ {
+			out.WriteString(lines[i])
+			out.WriteByte('\n')
+		}
+	}
 }
 
 // explicitImports parses the import declarations of a block that isn't
@@ -719,79 +810,108 @@ func (c *checker) typeCheck(b block) ([]problem, error) {
 		if err != nil {
 			return nil, err
 		}
-		// A name with no directory: a relative //line filename is taken
-		// relative to the directory of the file it appears in.
-		f, err := parser.ParseFile(c.fset, "snippet.go", src, parser.ParseComments|parser.SkipObjectResolution)
-		if err != nil {
-			var list scanner.ErrorList
-			if errors.As(err, &list) && len(list) > 0 {
-				return []problem{{list[0].Pos.Filename, list[0].Pos.Line, "doesn't parse as Go (" + list[0].Msg + "): fix it, or mark the block <!-- docs-snippets: partial: why -->"}}, nil
-			}
-			return nil, err
+		f, syntax, err := c.parse(src)
+		if f == nil {
+			return syntax, err
 		}
-
-		var errs []types.Error
-		conf := types.Config{
-			Importer: c.imp,
-			Error: func(err error) {
-				errs = append(errs, err.(types.Error))
-			},
-		}
-		pkg, _ := conf.Check("snippet", c.fset, []*ast.File{f}, nil)
-
-		// A package-level declaration named like a package the wrapper
-		// imported: drop that import. A conventional name used without
-		// being declared: declare it. Then check again.
-		retry := false
-		for _, e := range errs {
-			if attempt >= 5 {
-				break
-			}
-			if m := importedRe.FindStringSubmatch(e.Msg); m != nil && !drop[m[1]] {
-				drop[m[1]] = true
-				retry = true
-			}
-			if name, ok := strings.CutPrefix(e.Msg, "undefined: "); ok && !given[name] {
-				if _, conventional := conventions[name]; conventional {
-					given[name] = true
-					retry = true
-				}
-			}
-		}
-		if retry {
+		pkg, errs := c.checkTypes(f)
+		if attempt < 5 && settleNames(errs, drop, given) {
 			continue
 		}
-
-		var ps []problem
-		for _, e := range errs {
-			if ignorable(e.Msg) {
-				continue
-			}
-			// A method of a stand-in type the block declares (one it
-			// leaves the reader to write).
-			if m := ownTypeRe.FindStringSubmatch(e.Msg); m != nil && pkg != nil {
-				if tn, ok := pkg.Scope().Lookup(m[1]).(*types.TypeName); ok && tn.Pkg() == pkg {
-					continue
-				}
-			}
-			p := c.fset.Position(e.Pos)
-			ps = append(ps, problem{p.Filename, p.Line, e.Msg})
-		}
-		for _, cg := range f.Comments {
-			for _, cm := range cg.List {
-				p := c.fset.Position(cm.Pos())
-				if p.Filename != b.file {
-					continue
-				}
-				// One line per comment line, so each reference reports
-				// its own line.
-				for i, l := range strings.Split(cm.Text, "\n") {
-					ps = append(ps, c.checkRefs(b, l, p.Line+i)...)
-				}
-			}
-		}
-		return ps, nil
+		return append(c.typeProblems(pkg, errs), c.commentProblems(b, f)...), nil
 	}
+}
+
+// parse parses a wrapped block. A block that isn't Go returns no file,
+// and its first syntax error as a problem.
+func (c *checker) parse(src string) (*ast.File, []problem, error) {
+	// A name with no directory: a relative //line filename is taken
+	// relative to the directory of the file it appears in.
+	f, err := parser.ParseFile(c.fset, "snippet.go", src, parser.ParseComments|parser.SkipObjectResolution)
+	if err == nil {
+		return f, nil, nil
+	}
+	var list scanner.ErrorList
+	if errors.As(err, &list) && len(list) > 0 {
+		return nil, []problem{{list[0].Pos.Filename, list[0].Pos.Line, "doesn't parse as Go (" + list[0].Msg + "): fix it, or mark the block <!-- docs-snippets: partial: why -->"}}, nil
+	}
+	return nil, nil, err
+}
+
+// checkTypes type-checks f, returning its package and every error.
+func (c *checker) checkTypes(f *ast.File) (*types.Package, []types.Error) {
+	var errs []types.Error
+	conf := types.Config{
+		Importer: c.imp,
+		Error: func(err error) {
+			errs = append(errs, err.(types.Error))
+		},
+	}
+	pkg, _ := conf.Check("snippet", c.fset, []*ast.File{f}, nil)
+	return pkg, errs
+}
+
+// settleNames looks in errs for names the wrapper got wrong. For a
+// package-level declaration named like a package the wrapper imported,
+// it adds that import to drop; for a conventional name used without
+// being declared, it adds the name to given. It reports whether it
+// added any, and so whether to wrap and check the block again.
+func settleNames(errs []types.Error, drop, given map[string]bool) bool {
+	added := false
+	for _, e := range errs {
+		if m := importedRe.FindStringSubmatch(e.Msg); m != nil && !drop[m[1]] {
+			drop[m[1]] = true
+			added = true
+		}
+		name, undefined := strings.CutPrefix(e.Msg, "undefined: ")
+		if _, conventional := conventions[name]; undefined && conventional && !given[name] {
+			given[name] = true
+			added = true
+		}
+	}
+	return added
+}
+
+// typeProblems returns the errors in errs that aren't explained by the
+// block, type-checked as pkg, being a fragment.
+func (c *checker) typeProblems(pkg *types.Package, errs []types.Error) []problem {
+	var ps []problem
+	for _, e := range errs {
+		if ignorable(e.Msg) || ownTypeMember(pkg, e.Msg) {
+			continue
+		}
+		p := c.fset.Position(e.Pos)
+		ps = append(ps, problem{p.Filename, p.Line, e.Msg})
+	}
+	return ps
+}
+
+// ownTypeMember reports whether a type error is about a field or method
+// of a stand-in type the block declares (one it leaves the reader to
+// write).
+func ownTypeMember(pkg *types.Package, msg string) bool {
+	m := ownTypeRe.FindStringSubmatch(msg)
+	if m == nil || pkg == nil {
+		return false
+	}
+	tn, ok := pkg.Scope().Lookup(m[1]).(*types.TypeName)
+	return ok && tn.Pkg() == pkg
+}
+
+// commentProblems checks the references in the comments of f, the
+// wrapped block, that are b's own.
+func (c *checker) commentProblems(b block, f *ast.File) []problem {
+	var ps []problem
+	for _, cg := range f.Comments {
+		for _, cm := range cg.List {
+			// checkRefs counts lines from the comment's first, so each
+			// reference reports its own line.
+			if p := c.fset.Position(cm.Pos()); p.Filename == b.file {
+				ps = append(ps, c.checkRefs(b, cm.Text, p.Line)...)
+			}
+		}
+	}
+	return ps
 }
 
 // ignorable reports whether a type error comes from the block being a
@@ -822,28 +942,36 @@ func (c *checker) checkRefs(b block, text string, line int) []problem {
 	var ps []problem
 	for i, l := range strings.Split(text, "\n") {
 		for _, m := range refRe.FindAllStringSubmatch(l, -1) {
-			path, ok := c.names[m[1]]
-			if !ok {
-				continue
-			}
-			pkg, err := c.imp.Import(path)
-			if err != nil {
-				ps = append(ps, problem{b.file, line + i, fmt.Sprintf("can't load %s: %v", path, err)})
-				continue
-			}
-			obj := pkg.Scope().Lookup(m[2])
-			if obj == nil || !obj.Exported() {
-				ps = append(ps, problem{b.file, line + i, fmt.Sprintf("%s.%s doesn't exist", m[1], m[2])})
-				continue
-			}
-			tn, isType := obj.(*types.TypeName)
-			if m[3] == "" || !isType {
-				continue
-			}
-			if member, _, _ := types.LookupFieldOrMethod(tn.Type(), true, pkg, m[3]); member == nil {
-				ps = append(ps, problem{b.file, line + i, fmt.Sprintf("%s.%s has no field or method %s", m[1], m[2], m[3])})
+			if msg := c.checkRef(m[1], m[2], m[3]); msg != "" {
+				ps = append(ps, problem{b.file, line + i, msg})
 			}
 		}
 	}
 	return ps
+}
+
+// checkRef returns what's wrong with a reference to pkgName.name, or to
+// its field or method member unless that's "". It returns "" if nothing
+// is, or pkgName isn't a package the checker knows.
+func (c *checker) checkRef(pkgName, name, member string) string {
+	path, ok := c.names[pkgName]
+	if !ok {
+		return ""
+	}
+	pkg, err := c.imp.Import(path)
+	if err != nil {
+		return fmt.Sprintf("can't load %s: %v", path, err)
+	}
+	obj := pkg.Scope().Lookup(name)
+	if obj == nil || !obj.Exported() {
+		return fmt.Sprintf("%s.%s doesn't exist", pkgName, name)
+	}
+	tn, isType := obj.(*types.TypeName)
+	if member == "" || !isType {
+		return ""
+	}
+	if found, _, _ := types.LookupFieldOrMethod(tn.Type(), true, pkg, member); found == nil {
+		return fmt.Sprintf("%s.%s has no field or method %s", pkgName, name, member)
+	}
+	return ""
 }

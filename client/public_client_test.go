@@ -132,23 +132,31 @@ func TestPublicClientExchangePreAuthorizedCode(t *testing.T) {
 		{"grant_type": "refresh_token", "refresh_token": "refresh-1", "resource": "https://issuer.example"},
 		{"token": "refresh-2", "token_type_hint": "refresh_token"},
 	} {
-		form, header := as.forms[i], as.headers[i]
-		for name, value := range want {
-			if form.Get(name) != value {
-				t.Errorf("request %d: %s = %q, want %q", i, name, form.Get(name), value)
-			}
+		as.checkUnauthenticatedRequest(t, i, want, i < 2)
+	}
+}
+
+// checkUnauthenticatedRequest checks request i, by order received,
+// carried want's parameters, a DPoP proof exactly when wantProof, and
+// no client authentication of any kind.
+func (a *publicAS) checkUnauthenticatedRequest(t *testing.T, i int, want map[string]string, wantProof bool) {
+	t.Helper()
+	form, header := a.forms[i], a.headers[i]
+	for name, value := range want {
+		if form.Get(name) != value {
+			t.Errorf("request %d: %s = %q, want %q", i, name, form.Get(name), value)
 		}
-		for _, auth := range []string{"client_id", "client_assertion", "client_assertion_type"} {
-			if _, ok := form[auth]; ok {
-				t.Errorf("request %d carries %s", i, auth)
-			}
+	}
+	for _, auth := range []string{"client_id", "client_assertion", "client_assertion_type"} {
+		if _, ok := form[auth]; ok {
+			t.Errorf("request %d carries %s", i, auth)
 		}
-		if header.Get("OAuth-Client-Attestation") != "" || header.Get("Authorization") != "" {
-			t.Errorf("request %d carries client authentication: %v", i, header)
-		}
-		if wantProof := i < 2; (header.Get("DPoP") != "") != wantProof {
-			t.Errorf("request %d: DPoP proof sent = %v, want %v", i, header.Get("DPoP") != "", wantProof)
-		}
+	}
+	if header.Get("OAuth-Client-Attestation") != "" || header.Get("Authorization") != "" {
+		t.Errorf("request %d carries client authentication: %v", i, header)
+	}
+	if (header.Get("DPoP") != "") != wantProof {
+		t.Errorf("request %d: DPoP proof sent = %v, want %v", i, header.Get("DPoP") != "", wantProof)
 	}
 }
 
@@ -454,6 +462,118 @@ func TestNewPublicClientAcceptsAWalletConfiguration(t *testing.T) {
 	}
 }
 
+// preAuthorizedCodeAS serves only the pre-authorized code grant, its
+// refresh and revocation, each token request's DPoP proof checked by
+// verifier, and records what it bound, challenged and revoked.
+type preAuthorizedCodeAS struct {
+	t        *testing.T
+	verifier *server.TokenRequestDPoPVerifier
+
+	mu              sync.Mutex
+	bound           map[string]string // refresh token → the DPoP key's thumbprint
+	revoked         []string
+	nonceChallenges int
+	issued          int
+}
+
+// newPreAuthorizedCodeAS is a preAuthorizedCodeAS requiring DPoP nonces,
+// and a PublicClient's configuration for it.
+func newPreAuthorizedCodeAS(t *testing.T) (*preAuthorizedCodeAS, client.PublicClientConfig, client.PublicClientDependencies) {
+	t.Helper()
+	as := &preAuthorizedCodeAS{t: t, bound: map[string]string{}}
+	mux := http.NewServeMux()
+	mux.HandleFunc("/token", as.token)
+	mux.HandleFunc("/revoke", as.revoke)
+	ts := httptest.NewServer(mux)
+	t.Cleanup(ts.Close)
+	cfg, deps := publicClientSetup(t, ts)
+	var err error
+	as.verifier, err = server.NewTokenRequestDPoPVerifier(server.TokenRequestDPoPConfig{
+		Limits:        server.TokenRequestDPoPLimits{MaxDPoPProofAge: time.Minute, MaxClockSkew: 5 * time.Second, DPoPNonceLifetime: 5 * time.Minute},
+		TokenEndpoint: cfg.TokenEndpoint, Assurance: server.AssuranceDevelopment,
+	}, server.TokenRequestDPoPDependencies{
+		Replay: memstore.NewReplayStore(), Nonces: memstore.NewNonceStore(), Clock: server.SystemClock{}, Random: rand.Reader,
+	})
+	if err != nil {
+		t.Fatalf("NewTokenRequestDPoPVerifier: %v", err)
+	}
+	return as, cfg, deps
+}
+
+func (a *preAuthorizedCodeAS) token(w http.ResponseWriter, r *http.Request) {
+	req, err := server.TokenEndpointRequestFromHTTP(r)
+	if err != nil {
+		writeTokenError(w, "invalid_request")
+		return
+	}
+	binding, err := a.verifier.Verify(r.Context(), req)
+	if err != nil {
+		a.refuseProof(w, err)
+		return
+	}
+	params, err := req.Parameters()
+	if err != nil {
+		writeTokenError(w, "invalid_request")
+		return
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	switch req.GrantType() {
+	case client.PreAuthorizedCodeGrantType:
+		if params["pre-authorized_code"] != "offer-code" || params["tx_code"] != "493536" {
+			writeTokenError(w, "invalid_grant")
+			return
+		}
+	case "refresh_token":
+		if a.bound[params["refresh_token"]] != binding.Thumbprint {
+			writeTokenError(w, "invalid_grant")
+			return
+		}
+	default:
+		writeTokenError(w, "unsupported_grant_type")
+		return
+	}
+	a.issued++
+	refresh := fmt.Sprintf("refresh-%d", a.issued)
+	a.bound[refresh] = binding.Thumbprint
+	w.Header().Set("DPoP-Nonce", binding.NextDPoPNonce)
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"access_token": fmt.Sprintf("access-%d", a.issued), "token_type": "DPoP", "expires_in": 300, "refresh_token": refresh,
+	})
+}
+
+// refuseProof answers a token request whose proof the verifier refused
+// with err, counting the nonce challenges.
+func (a *preAuthorizedCodeAS) refuseProof(w http.ResponseWriter, err error) {
+	var srvErr *server.Error
+	if !errors.As(err, &srvErr) {
+		a.t.Errorf("Verify: %v", err)
+		return
+	}
+	if srvErr.Code() == server.ErrorUseDPoPNonce {
+		a.mu.Lock()
+		a.nonceChallenges++
+		a.mu.Unlock()
+	}
+	srvErr.WriteJSON(w)
+}
+
+func (a *preAuthorizedCodeAS) revoke(_ http.ResponseWriter, r *http.Request) {
+	if err := r.ParseForm(); err != nil {
+		a.t.Error(err)
+	}
+	a.mu.Lock()
+	a.revoked = append(a.revoked, r.PostForm.Get("token"))
+	a.mu.Unlock()
+}
+
+// writeTokenError answers a token request with a 400 of the OAuth error
+// code.
+func writeTokenError(w http.ResponseWriter, code string) {
+	server.NewError(server.ErrorCode(code), http.StatusBadRequest, "").WriteJSON(w)
+}
+
 // TestPublicClientAgainstATokenRequestDPoPVerifier runs a PublicClient
 // against a token endpoint serving only the pre-authorized code grant,
 // as a Credential Issuer that is its own authorization server for it
@@ -463,90 +583,7 @@ func TestNewPublicClientAcceptsAWalletConfiguration(t *testing.T) {
 // redeemed after the nonce challenge, the tokens refresh with the same
 // key and not with another, and the refresh token is revoked.
 func TestPublicClientAgainstATokenRequestDPoPVerifier(t *testing.T) {
-	var (
-		mu              sync.Mutex
-		bound           = map[string]string{} // refresh token → the DPoP key's thumbprint
-		revoked         []string
-		nonceChallenges int
-		issued          int
-		verifier        *server.TokenRequestDPoPVerifier
-	)
-	tokenError := func(w http.ResponseWriter, code string) {
-		server.NewError(server.ErrorCode(code), http.StatusBadRequest, "").WriteJSON(w)
-	}
-	mux := http.NewServeMux()
-	mux.HandleFunc("/token", func(w http.ResponseWriter, r *http.Request) {
-		req, err := server.TokenEndpointRequestFromHTTP(r)
-		if err != nil {
-			tokenError(w, "invalid_request")
-			return
-		}
-		binding, err := verifier.Verify(r.Context(), req)
-		var srvErr *server.Error
-		if errors.As(err, &srvErr) {
-			if srvErr.Code() == server.ErrorUseDPoPNonce {
-				mu.Lock()
-				nonceChallenges++
-				mu.Unlock()
-			}
-			srvErr.WriteJSON(w)
-			return
-		} else if err != nil {
-			t.Errorf("Verify: %v", err)
-			return
-		}
-		params, err := req.Parameters()
-		if err != nil {
-			tokenError(w, "invalid_request")
-			return
-		}
-		mu.Lock()
-		defer mu.Unlock()
-		switch req.GrantType() {
-		case client.PreAuthorizedCodeGrantType:
-			if params["pre-authorized_code"] != "offer-code" || params["tx_code"] != "493536" {
-				tokenError(w, "invalid_grant")
-				return
-			}
-		case "refresh_token":
-			if bound[params["refresh_token"]] != binding.Thumbprint {
-				tokenError(w, "invalid_grant")
-				return
-			}
-		default:
-			tokenError(w, "unsupported_grant_type")
-			return
-		}
-		issued++
-		refresh := fmt.Sprintf("refresh-%d", issued)
-		bound[refresh] = binding.Thumbprint
-		w.Header().Set("DPoP-Nonce", binding.NextDPoPNonce)
-		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(map[string]any{
-			"access_token": fmt.Sprintf("access-%d", issued), "token_type": "DPoP", "expires_in": 300, "refresh_token": refresh,
-		})
-	})
-	mux.HandleFunc("/revoke", func(w http.ResponseWriter, r *http.Request) {
-		if err := r.ParseForm(); err != nil {
-			t.Error(err)
-		}
-		mu.Lock()
-		revoked = append(revoked, r.PostForm.Get("token"))
-		mu.Unlock()
-	})
-	ts := httptest.NewServer(mux)
-	t.Cleanup(ts.Close)
-	cfg, deps := publicClientSetup(t, ts)
-	var err error
-	verifier, err = server.NewTokenRequestDPoPVerifier(server.TokenRequestDPoPConfig{
-		Limits:        server.TokenRequestDPoPLimits{MaxDPoPProofAge: time.Minute, MaxClockSkew: 5 * time.Second, DPoPNonceLifetime: 5 * time.Minute},
-		TokenEndpoint: cfg.TokenEndpoint, Assurance: server.AssuranceDevelopment,
-	}, server.TokenRequestDPoPDependencies{
-		Replay: memstore.NewReplayStore(), Nonces: memstore.NewNonceStore(), Clock: server.SystemClock{}, Random: rand.Reader,
-	})
-	if err != nil {
-		t.Fatalf("NewTokenRequestDPoPVerifier: %v", err)
-	}
+	as, cfg, deps := newPreAuthorizedCodeAS(t)
 	c, err := client.NewPublicClient(cfg, deps)
 	if err != nil {
 		t.Fatalf("NewPublicClient: %v", err)
@@ -586,16 +623,16 @@ func TestPublicClientAgainstATokenRequestDPoPVerifier(t *testing.T) {
 	if err := c.RevokeToken(ctx, refreshed); err != nil {
 		t.Fatalf("RevokeToken: %v", err)
 	}
-	if !slices.Equal(revoked, []string{refreshed.RefreshToken.Reveal()}) {
-		t.Fatalf("revoked = %q", revoked)
+	if !slices.Equal(as.revoked, []string{refreshed.RefreshToken.Reveal()}) {
+		t.Fatalf("revoked = %q", as.revoked)
 	}
 	// Challenged: the first redemption, and the other client's refresh,
 	// from a cache of its own; not the second redemption, which keeps
 	// the nonce across the first's invalid_grant (RFC 9449 §8.2), nor
 	// the refresh, which presents the nonce the redemption's response
 	// carried.
-	if nonceChallenges != 2 {
-		t.Fatalf("nonce challenges = %d, want 2", nonceChallenges)
+	if as.nonceChallenges != 2 {
+		t.Fatalf("nonce challenges = %d, want 2", as.nonceChallenges)
 	}
 }
 

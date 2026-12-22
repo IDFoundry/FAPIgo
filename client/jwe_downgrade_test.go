@@ -163,31 +163,46 @@ func TestCompleteAuthorizationRefusesAnUnregisteredIDTokenEncryption(t *testing.
 	decrypter := newMultiAlgorithmDecrypter(t)
 	for name, c := range jweDowngrades {
 		t.Run(name, func(t *testing.T) {
-			ctx := context.Background()
-			decrypter.takeUnwraps()
-			cl, as := newClientForIDTokenEncryption(t, decrypter, c)
-			session, err := cl.BeginAuthorization(ctx, client.BeginAuthorizationRequest{Scope: []string{"openid", "accounts"}})
-			if err != nil {
-				t.Fatalf("BeginAuthorization: %v", err)
-			}
-			result, err := cl.CompleteAuthorization(ctx, client.AuthorizationCallback{RawQuery: as.callbackFor(t, as.lastState, "auth-code-downgrade", ""), Session: session.Handle()})
-			var cerr *client.Error
-			if !errors.As(err, &cerr) || cerr.Code() != client.ErrorInvalidResponse || cerr.PublicDescription() != "ID token decryption failed" {
-				t.Fatalf("CompleteAuthorization = (%T, %v), want ErrorInvalidResponse %q", result, err, "ID token decryption failed")
-			}
-			if got := decrypter.takeUnwraps(); len(got) != 0 {
-				t.Errorf("the Decrypter was asked to unwrap under %v, want no unwrap", got)
-			}
-
-			cl, as = newClientForIDTokenEncryption(t, decrypter, jweDowngrade{c.registeredAlg, c.registeredEnc, c.registeredAlg, c.registeredEnc})
-			tokens := completeFlow(t, cl, as, client.BeginAuthorizationRequest{Scope: []string{"openid", "accounts"}}, "auth-code-registered")
-			if !tokens.HasIDToken || strings.Count(tokens.IDToken.Reveal(), ".") != 4 {
-				t.Errorf("the registered pair's flow: HasIDToken=%v, %d segments, want an encrypted ID token", tokens.HasIDToken, strings.Count(tokens.IDToken.Reveal(), ".")+1)
-			}
-			if got := decrypter.takeUnwraps(); len(got) != 1 || got[0] != c.registeredAlg {
-				t.Errorf("the registered pair's flow unwrapped under %v, want once under %v", got, c.registeredAlg)
-			}
+			requireIDTokenDowngradeRefused(t, decrypter, c)
+			requireRegisteredIDTokenEncryption(t, decrypter, c)
 		})
+	}
+}
+
+// requireIDTokenDowngradeRefused fails unless a client registered for
+// c's registered pair refuses an ID token encrypted under its sent one,
+// and asks decrypter for nothing.
+func requireIDTokenDowngradeRefused(t *testing.T, decrypter *multiAlgorithmDecrypter, c jweDowngrade) {
+	t.Helper()
+	ctx := context.Background()
+	decrypter.takeUnwraps()
+	cl, as := newClientForIDTokenEncryption(t, decrypter, c)
+	session, err := cl.BeginAuthorization(ctx, client.BeginAuthorizationRequest{Scope: []string{"openid", "accounts"}})
+	if err != nil {
+		t.Fatalf("BeginAuthorization: %v", err)
+	}
+	result, err := cl.CompleteAuthorization(ctx, client.AuthorizationCallback{RawQuery: as.callbackFor(t, as.lastState, "auth-code-downgrade", ""), Session: session.Handle()})
+	var cerr *client.Error
+	if !errors.As(err, &cerr) || cerr.Code() != client.ErrorInvalidResponse || cerr.PublicDescription() != "ID token decryption failed" {
+		t.Fatalf("CompleteAuthorization = (%T, %v), want ErrorInvalidResponse %q", result, err, "ID token decryption failed")
+	}
+	if got := decrypter.takeUnwraps(); len(got) != 0 {
+		t.Errorf("the Decrypter was asked to unwrap under %v, want no unwrap", got)
+	}
+}
+
+// requireRegisteredIDTokenEncryption fails unless the flow completes when
+// the AS encrypts the ID token under c's registered pair, unwrapping it
+// once.
+func requireRegisteredIDTokenEncryption(t *testing.T, decrypter *multiAlgorithmDecrypter, c jweDowngrade) {
+	t.Helper()
+	cl, as := newClientForIDTokenEncryption(t, decrypter, jweDowngrade{c.registeredAlg, c.registeredEnc, c.registeredAlg, c.registeredEnc})
+	tokens := completeFlow(t, cl, as, client.BeginAuthorizationRequest{Scope: []string{"openid", "accounts"}}, "auth-code-registered")
+	if !tokens.HasIDToken || strings.Count(tokens.IDToken.Reveal(), ".") != 4 {
+		t.Errorf("the registered pair's flow: HasIDToken=%v, %d segments, want an encrypted ID token", tokens.HasIDToken, strings.Count(tokens.IDToken.Reveal(), ".")+1)
+	}
+	if got := decrypter.takeUnwraps(); len(got) != 1 || got[0] != c.registeredAlg {
+		t.Errorf("the registered pair's flow unwrapped under %v, want once under %v", got, c.registeredAlg)
 	}
 }
 

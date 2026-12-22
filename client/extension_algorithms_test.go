@@ -88,30 +88,7 @@ func TestNewFromDiscoveryPicksAnIDTokenAlgorithmItAccepts(t *testing.T) {
 func TestNewAcceptsMLDSAForItsPurposesOnly(t *testing.T) {
 	for _, ml := range []fapi.SignatureAlgorithm{fapi.MLDSA65, fapi.MLDSA87} {
 		t.Run(ml.String(), func(t *testing.T) {
-			params := mldsa.MLDSA65()
-			if ml == fapi.MLDSA87 {
-				params = mldsa.MLDSA87()
-			}
-			mlKey, err := mldsa.GenerateKey(params)
-			if err != nil {
-				t.Fatal(err)
-			}
-			dpopKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-			if err != nil {
-				t.Fatal(err)
-			}
-			withMLDSAKeys := func(t *testing.T, d *client.Dependencies) {
-				t.Helper()
-				manager, err := keys.NewKeyManagerFromSigners([]keys.SignerSpec{
-					{Purpose: keys.ClientAuthentication, Algorithm: ml, Signer: keys.HoldSigner(mlKey)},
-					{Purpose: keys.RequestObjectSigning, Algorithm: ml, Signer: keys.HoldSigner(mlKey)},
-					{Purpose: keys.DPoPProofSigning, Algorithm: fapi.ES256, Signer: keys.HoldSigner(dpopKey)},
-				})
-				if err != nil {
-					t.Fatalf("NewKeyManagerFromSigners: %v", err)
-				}
-				d.Keys = manager
-			}
+			manager := newMLDSAKeyManager(t, ml)
 			for _, tc := range []struct {
 				field  string // "" when accepted
 				mutate func(*client.Config)
@@ -135,21 +112,57 @@ func TestNewAcceptsMLDSAForItsPurposesOnly(t *testing.T) {
 				t.Run(name, func(t *testing.T) {
 					cfg, deps := validConfig(t), validDependencies(t)
 					cfg.ExtensionAlgorithms = true
-					withMLDSAKeys(t, &deps)
+					deps.Keys = manager
 					tc.mutate(&cfg)
 					_, err := client.New(cfg, deps)
-					if tc.field == "" {
-						if err != nil {
-							t.Fatalf("New = %v, want %v accepted", err, ml)
-						}
-						return
-					}
-					if err == nil || !strings.Contains(err.Error(), tc.field) || !strings.Contains(err.Error(), "client assertions, request objects and ID tokens only") {
-						t.Fatalf("New = %v, want %s refused", err, tc.field)
-					}
+					requireMLDSAOutcome(t, err, ml, tc.field)
 				})
 			}
 		})
+	}
+}
+
+// newMLDSAKeyManager signs client assertions and request objects with a
+// fresh ml key, and DPoP proofs, which can't use ML-DSA, with an ES256
+// one.
+func newMLDSAKeyManager(t *testing.T, ml fapi.SignatureAlgorithm) keys.KeyManager {
+	t.Helper()
+	params := mldsa.MLDSA65()
+	if ml == fapi.MLDSA87 {
+		params = mldsa.MLDSA87()
+	}
+	mlKey, err := mldsa.GenerateKey(params)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dpopKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	manager, err := keys.NewKeyManagerFromSigners([]keys.SignerSpec{
+		{Purpose: keys.ClientAuthentication, Algorithm: ml, Signer: keys.HoldSigner(mlKey)},
+		{Purpose: keys.RequestObjectSigning, Algorithm: ml, Signer: keys.HoldSigner(mlKey)},
+		{Purpose: keys.DPoPProofSigning, Algorithm: fapi.ES256, Signer: keys.HoldSigner(dpopKey)},
+	})
+	if err != nil {
+		t.Fatalf("NewKeyManagerFromSigners: %v", err)
+	}
+	return manager
+}
+
+// requireMLDSAOutcome fails unless err is what New returns for a config
+// using ml: nil when refusedField is "", and otherwise an error naming
+// that field and what ML-DSA may be used for.
+func requireMLDSAOutcome(t *testing.T, err error, ml fapi.SignatureAlgorithm, refusedField string) {
+	t.Helper()
+	if refusedField == "" {
+		if err != nil {
+			t.Fatalf("New = %v, want %v accepted", err, ml)
+		}
+		return
+	}
+	if err == nil || !strings.Contains(err.Error(), refusedField) || !strings.Contains(err.Error(), "client assertions, request objects and ID tokens only") {
+		t.Fatalf("New = %v, want %s refused", err, refusedField)
 	}
 }
 

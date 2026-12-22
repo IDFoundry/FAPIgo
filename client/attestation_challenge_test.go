@@ -438,11 +438,7 @@ func TestAttestationChallengeRetriedOnlyWithAttestation(t *testing.T) {
 		_, err = c.PollBackchannelAuthentication(ctx, session)
 		return err
 	}
-	for name, tc := range map[string]struct {
-		tweak  func(*client.Config)
-		before []string // what an earlier request the call makes takes
-		call   func(*client.Client) error
-	}{
+	for name, tc := range map[string]challengeRetryCase{
 		"revocation":                      {call: revoke},
 		"revocation under mTLS":           {tweak: mtls, call: revoke},
 		"mTLS token request":              {tweak: mtls, call: requestToken},
@@ -458,48 +454,70 @@ func TestAttestationChallengeRetriedOnlyWithAttestation(t *testing.T) {
 		for _, method := range []storage.ClientAuthMethod{
 			storage.ClientAuthMethodAttestation, storage.ClientAuthMethodPrivateKeyJWT, storage.ClientAuthMethodSelfSignedTLSClientAuth,
 		} {
-			t.Run(fmt.Sprint(name, "/", method), func(t *testing.T) {
-				as := &challengingAS{t: t, script: append(append([]string{}, tc.before...), "challenge", "ok"), pollPending: len(tc.before) > 0}
-				assertions := 0
-				as.seen = func(r *http.Request) {
-					if err := r.ParseForm(); err != nil {
-						t.Errorf("parse form: %v", err)
-					}
-					if r.PostForm.Get("client_assertion") != "" {
-						assertions++
-					}
-				}
-				c := newChallengedClientAuthenticating(t, as, method, tc.tweak)
-				err := tc.call(c)
-				if method == storage.ClientAuthMethodAttestation {
-					if err != nil {
-						t.Fatalf("call: %v", err)
-					}
-					if want := len(tc.before) + 2; as.requests != want {
-						t.Fatalf("requests = %d, want %d: the challenge retried once", as.requests, want)
-					}
-					return
-				}
-				var clientErr *client.Error
-				if !errors.As(err, &clientErr) {
-					t.Fatalf("err = %v, want a *client.Error", err)
-				}
-				if resp, ok := clientErr.ServerResponse(); !ok || resp.Code != "use_attestation_challenge" {
-					t.Fatalf("err = %v, want the server's use_attestation_challenge", err)
-				}
-				if want := len(tc.before) + 1; as.requests != want {
-					t.Fatalf("requests = %d, want %d: no retry", as.requests, want)
-				}
-				wantAssertions := 0
-				if method == storage.ClientAuthMethodPrivateKeyJWT {
-					wantAssertions = as.requests
-				}
-				if assertions != wantAssertions {
-					t.Fatalf("client assertions sent = %d, want %d", assertions, wantAssertions)
-				}
-			})
+			t.Run(fmt.Sprint(name, "/", method), func(t *testing.T) { testChallengeRetry(t, tc, method) })
 		}
 	}
+}
+
+// challengeRetryCase is a request answered with a Challenge: the call
+// that makes it, and what the client's configuration needs for it.
+type challengeRetryCase struct {
+	tweak  func(*client.Config)
+	before []string // what an earlier request the call makes takes
+	call   func(*client.Client) error
+}
+
+// testChallengeRetry makes tc's call as a client authenticating with
+// method. Only by attestation is the Challenge retried, once; otherwise
+// it is the call's error, after one request and at most the one client
+// assertion it carried.
+func testChallengeRetry(t *testing.T, tc challengeRetryCase, method storage.ClientAuthMethod) {
+	as := &challengingAS{t: t, script: append(append([]string{}, tc.before...), "challenge", "ok"), pollPending: len(tc.before) > 0}
+	assertions := countClientAssertions(t, as)
+	c := newChallengedClientAuthenticating(t, as, method, tc.tweak)
+	err := tc.call(c)
+	if method == storage.ClientAuthMethodAttestation {
+		if err != nil {
+			t.Fatalf("call: %v", err)
+		}
+		if want := len(tc.before) + 2; as.requests != want {
+			t.Fatalf("requests = %d, want %d: the challenge retried once", as.requests, want)
+		}
+		return
+	}
+	var clientErr *client.Error
+	if !errors.As(err, &clientErr) {
+		t.Fatalf("err = %v, want a *client.Error", err)
+	}
+	if resp, ok := clientErr.ServerResponse(); !ok || resp.Code != "use_attestation_challenge" {
+		t.Fatalf("err = %v, want the server's use_attestation_challenge", err)
+	}
+	if want := len(tc.before) + 1; as.requests != want {
+		t.Fatalf("requests = %d, want %d: no retry", as.requests, want)
+	}
+	wantAssertions := 0
+	if method == storage.ClientAuthMethodPrivateKeyJWT {
+		wantAssertions = as.requests
+	}
+	if *assertions != wantAssertions {
+		t.Fatalf("client assertions sent = %d, want %d", *assertions, wantAssertions)
+	}
+}
+
+// countClientAssertions has as count the requests it sees that carry a
+// client assertion.
+func countClientAssertions(t *testing.T, as *challengingAS) *int {
+	t.Helper()
+	assertions := new(int)
+	as.seen = func(r *http.Request) {
+		if err := r.ParseForm(); err != nil {
+			t.Errorf("parse form: %v", err)
+		}
+		if r.PostForm.Get("client_assertion") != "" {
+			*assertions++
+		}
+	}
+	return assertions
 }
 
 // TestAttestationChallengeAtCIBAPoll: a CIBA poll is retried once for a

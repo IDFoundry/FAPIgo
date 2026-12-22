@@ -280,7 +280,7 @@ func TestProtectedResourceDoRefusesLoopbackHostsUnderProduction(t *testing.T) {
 		for _, lo := range loopbackHTTPSOrigins {
 			t.Run(name+"/"+strings.TrimPrefix(lo.origin, "https://"), func(t *testing.T) {
 				err := doResourceRequest(t, rc, lo.origin+"/accounts")
-				if code := clientErrorCode(t, err); code != client.ErrorInvalidRequest {
+				if clientErrorCode(t, err) != client.ErrorInvalidRequest {
 					t.Fatalf("Do(production, %s) = %v, want %s", lo.origin, err, client.ErrorInvalidRequest)
 				}
 				if want := resourceLoopbackRefusal(lo.host); !strings.Contains(err.Error(), want) || !strings.Contains(err.Error(), "reach the resource server at another address") {

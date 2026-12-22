@@ -39,6 +39,7 @@ import (
 	"time"
 
 	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/internal/fieldpath"
 	"go.idfoundry.dev/fapigo/internal/resourceindicator"
 	"go.idfoundry.dev/fapigo/keys"
 	"go.idfoundry.dev/fapigo/pairwise"
@@ -157,12 +158,18 @@ type Options struct {
 //
 // Any other access-token issuer or revocation sink is an error rather
 // than a guess: build the resource.Verifier directly for those.
+//
+// An error names the field at fault by its path from cfg, deps or opts
+// (Config.Limits.MaxClockSkew, Options.ResourceURLs), as server.New's
+// do, including the resource package's refusals of the verifier
+// configuration built from them.
 func NewVerifier(cfg server.Config, deps server.Dependencies, opts Options) (*resource.Verifier, error) {
 	audience, err := verifierAudience(cfg, opts)
 	if err != nil {
 		return nil, err
 	}
-	accessTokens, err := accessTokenResolver(cfg, deps.AccessTokens, audience)
+	renames := resourceRenames(opts, deps.Revocation)
+	accessTokens, err := accessTokenResolver(cfg, deps.AccessTokens, audience, renames)
 	if err != nil {
 		return nil, err
 	}
@@ -216,9 +223,73 @@ func NewVerifier(cfg server.Config, deps server.Dependencies, opts Options) (*re
 	}
 	v, err := resource.NewVerifier(rcfg, rdeps)
 	if err != nil {
-		return nil, fmt.Errorf("serverresource: %w", err)
+		return nil, fieldpath.Rename(err, "serverresource", renames)
 	}
 	return v, nil
+}
+
+// resourceRenames names the fields of the resource.Config,
+// resource.Dependencies, resource.JWTAccessTokens and
+// resource.OpaqueAccessTokens NewVerifier builds by the cfg, deps and
+// opts fields it builds them from, for resource's errors: the
+// verifier's Config.ResourceURLs is Options.ResourceURLs, its
+// Dependencies.Nonces Options.Nonces, and so on. A field built from
+// none, or from more than one, isn't named: an error about it keeps
+// resource's own names.
+func resourceRenames(opts Options, revocation server.RevocationSink) func(fieldpath.Path) (fieldpath.Path, bool) {
+	nonceLifetime := fieldpath.Path("Options.NonceLifetime")
+	if opts.NonceLifetime == 0 {
+		nonceLifetime = "Config.Limits.DPoPNonceLifetime"
+	}
+	audience := fieldpath.Path("Options.Resource")
+	if opts.Resource == "" {
+		audience = "Config.Issuer"
+	}
+	renames := map[fieldpath.Path]fieldpath.Path{
+		"Config.Limits.MaxDPoPProofAge":   "Config.Limits.MaxDPoPProofAge",
+		"Config.Limits.MaxClockSkew":      "Config.Limits.MaxClockSkew",
+		"Config.Limits.MinRSAModulusBits": "Config.Limits.MinRSAModulusBits",
+		"Config.Limits.DPoPNonceLifetime": nonceLifetime,
+		"Config.Assurance":                "Config.Assurance",
+		"Config.Deployment":               "Config.Deployment",
+		"Config.ResourceURLs":             "Options.ResourceURLs",
+		"Config.DPoPProofAlgorithms":      "Config.Algorithms.DPoPProof",
+		"Config.ExtensionAlgorithms":      "Config.ExtensionAlgorithms",
+		"Config.PairwisePrefix":           "Config.Subjects.Prefix",
+
+		"Dependencies.Replay":                  "Dependencies.Replay",
+		"Dependencies.Revocation":              "Dependencies.Revocation",
+		"Dependencies.Clock":                   "Dependencies.Clock",
+		"Dependencies.Random":                  "Dependencies.Random",
+		"Dependencies.Nonces":                  "Options.Nonces",
+		"Dependencies.PairwiseSubjects":        "Dependencies.PairwiseSubjects",
+		"Dependencies.PairwiseSubjectResolver": "Dependencies.PairwiseSubjectResolver",
+	}
+	switch revocation.(type) {
+	case server.NoRevocation, *server.NoRevocation:
+		// The resource.NoRevocationUntilExpiry revocationChecker makes
+		// of it, which only that refuses: the server accepts any
+		// lifetime.
+		renames["Dependencies.Revocation: NoRevocationUntilExpiry.MaxTokenLifetime"] = "Config.Limits.AccessTokenLifetime, with Dependencies.Revocation NoRevocation,"
+	}
+	// The access-token resolvers', named from their own type
+	// (NewJWTAccessTokens) or from Dependencies.AccessTokens
+	// (NewVerifier). G101 false positive: gosec reads these field names
+	// (JWTAccessTokens.Keys) as credentials.
+	for field, to := range map[fieldpath.Path]fieldpath.Path{ //nolint:gosec
+		"JWTAccessTokens.IssuerKeys":       "Dependencies.AccessTokens: JWTAccessTokens.Keys",
+		"JWTAccessTokens.Issuer":           "Config.Issuer",
+		"JWTAccessTokens.Audience":         audience,
+		"JWTAccessTokens.Algorithm":        "Dependencies.AccessTokens: JWTAccessTokens.Algorithm",
+		"JWTAccessTokens.MaxTokenLifetime": "Config.Limits.AccessTokenLifetime",
+		"OpaqueAccessTokens.Store":         "Dependencies.AccessTokens: OpaqueAccessTokens.Store",
+		"OpaqueAccessTokens.Issuer":        "Config.Issuer",
+		"OpaqueAccessTokens.Audience":      audience,
+	} {
+		renames[field] = to
+		renames["Dependencies.AccessTokens: "+field] = to
+	}
+	return fieldpath.Renames(renames)
 }
 
 // resourceAssurance maps the server's assurance level to the
@@ -230,7 +301,7 @@ func resourceAssurance(level server.AssuranceLevel) (resource.AssuranceLevel, er
 	case server.AssuranceProduction:
 		return resource.AssuranceProduction, nil
 	}
-	return 0, errors.New("serverresource: the server's assurance level is invalid")
+	return 0, errors.New("serverresource: Config.Assurance is invalid")
 }
 
 // audience is the access-token audience a verifier accepts: its own
@@ -259,32 +330,43 @@ func verifierAudience(cfg server.Config, opts Options) (audience, error) {
 	return audience{primary: opts.Resource}, nil
 }
 
-func accessTokenResolver(cfg server.Config, issuer server.AccessTokenIssuer, aud audience) (resource.AccessTokenResolver, error) {
+// accessTokenResolver is the resource.AccessTokenResolver accepting the
+// tokens issuer, the server's Dependencies.AccessTokens, issues. Its
+// errors name fields as renames does.
+func accessTokenResolver(cfg server.Config, issuer server.AccessTokenIssuer, aud audience, renames func(fieldpath.Path) (fieldpath.Path, bool)) (resource.AccessTokenResolver, error) {
 	switch t := issuer.(type) {
 	case server.JWTAccessTokens:
-		return jwtAccessTokens(cfg, t, aud)
+		return jwtAccessTokens(cfg, t, aud, renames)
 	case *server.JWTAccessTokens:
 		if t != nil {
-			return jwtAccessTokens(cfg, *t, aud)
+			return jwtAccessTokens(cfg, *t, aud, renames)
 		}
 	case server.OpaqueAccessTokens:
-		return opaqueAccessTokens(cfg, t, aud)
+		return opaqueAccessTokens(cfg, t, aud, renames)
 	case *server.OpaqueAccessTokens:
 		if t != nil {
-			return opaqueAccessTokens(cfg, *t, aud)
+			return opaqueAccessTokens(cfg, *t, aud, renames)
 		}
 	}
-	return nil, fmt.Errorf("serverresource: access token issuer %T is not server.JWTAccessTokens or server.OpaqueAccessTokens", issuer)
+	return nil, fmt.Errorf("serverresource: Dependencies.AccessTokens (%T) is not server.JWTAccessTokens or server.OpaqueAccessTokens", issuer)
 }
 
-func jwtAccessTokens(cfg server.Config, t server.JWTAccessTokens, aud audience) (resource.AccessTokenResolver, error) {
+func jwtAccessTokens(cfg server.Config, t server.JWTAccessTokens, aud audience, renames func(fieldpath.Path) (fieldpath.Path, bool)) (resource.AccessTokenResolver, error) {
+	// keys.NewLocalIssuerKeys' own refusals of these name its
+	// parameters.
+	if cfg.Issuer.IsZero() {
+		return nil, errors.New("serverresource: Config.Issuer is required")
+	}
+	if t.Keys == nil {
+		return nil, errors.New("serverresource: Dependencies.AccessTokens: JWTAccessTokens.Keys is required")
+	}
 	issuerKeys, err := keys.NewLocalIssuerKeys(cfg.Issuer, t.Keys)
 	if err != nil {
 		return nil, fmt.Errorf("serverresource: %w", err)
 	}
 	resolver, err := resource.NewJWTAccessTokens(issuerKeys, cfg.Issuer, aud.primary, t.Algorithm, cfg.Limits.AccessTokenLifetime, maxKeyCandidates)
 	if err != nil {
-		return nil, fmt.Errorf("serverresource: %w", err)
+		return nil, fieldpath.Rename(err, "serverresource", renames)
 	}
 	resolver.AdditionalAudiences = aud.additional
 	// Accept every token the server issues: it refuses to issue one
@@ -293,10 +375,10 @@ func jwtAccessTokens(cfg server.Config, t server.JWTAccessTokens, aud audience) 
 	return resolver, nil
 }
 
-func opaqueAccessTokens(cfg server.Config, t server.OpaqueAccessTokens, aud audience) (resource.AccessTokenResolver, error) {
+func opaqueAccessTokens(cfg server.Config, t server.OpaqueAccessTokens, aud audience, renames func(fieldpath.Path) (fieldpath.Path, bool)) (resource.AccessTokenResolver, error) {
 	resolver, err := resource.NewOpaqueAccessTokens(t.Store, cfg.Issuer)
 	if err != nil {
-		return nil, fmt.Errorf("serverresource: %w", err)
+		return nil, fieldpath.Rename(err, "serverresource", renames)
 	}
 	resolver.Audience = aud.primary
 	resolver.AdditionalAudiences = aud.additional
@@ -310,7 +392,7 @@ func revocationChecker(sink server.RevocationSink, accessTokenLifetime time.Dura
 	}
 	checker, ok := sink.(resource.RevocationChecker)
 	if !ok {
-		return nil, fmt.Errorf("serverresource: revocation sink %T does not implement resource.RevocationChecker, so the verifier can't see what the server revokes", sink)
+		return nil, fmt.Errorf("serverresource: Dependencies.Revocation (%T) does not implement resource.RevocationChecker, so the verifier can't see what the server revokes", sink)
 	}
 	return checker, nil
 }
@@ -381,5 +463,5 @@ func resourceDeployment(d server.Deployment) (resource.Deployment, error) {
 	case server.DeploymentHorizontallyScaled:
 		return resource.DeploymentHorizontallyScaled, nil
 	}
-	return 0, errors.New("serverresource: the server's deployment is invalid")
+	return 0, errors.New("serverresource: Config.Deployment is invalid")
 }

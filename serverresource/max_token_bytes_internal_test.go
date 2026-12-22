@@ -25,7 +25,7 @@ func TestJWTAccessTokensInheritsMaxTokenBytes(t *testing.T) {
 	for _, claimsBytes := range []int{server.RecommendedLimits().MaxAccessTokenClaimsBytes, 64 << 10} {
 		cfg := server.Config{Issuer: issuer, Limits: server.RecommendedLimits()}
 		cfg.Limits.MaxAccessTokenClaimsBytes = claimsBytes
-		resolver, err := jwtAccessTokens(cfg, server.JWTAccessTokens{Keys: km, Algorithm: fapi.ES256}, audience{primary: issuer.String()})
+		resolver, err := jwtAccessTokens(cfg, server.JWTAccessTokens{Keys: km, Algorithm: fapi.ES256}, audience{primary: issuer.String()}, resourceRenames(Options{}, nil))
 		if err != nil {
 			t.Fatal(err)
 		}

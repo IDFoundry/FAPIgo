@@ -52,7 +52,7 @@ func (s keyManagerSigner) Sign(_ io.Reader, digestOrMessage []byte, _ crypto.Sig
 
 // errNoSigningKeys is newSigner's error for a client built without
 // Dependencies.Keys.
-var errNoSigningKeys = errors.New("client: no signing keys configured (dependencies.keys is nil)")
+var errNoSigningKeys = errors.New("client: no signing keys configured (Dependencies.Keys is nil)")
 
 // newSigner resolves the current public key for purpose/algorithm and
 // returns a crypto.Signer-shaped adapter over Dependencies.Keys, plus

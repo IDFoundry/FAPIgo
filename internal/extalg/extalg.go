@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/internal/fieldpath"
 )
 
 // modulePath is this module's path. Find descends only into struct
@@ -154,16 +155,18 @@ func TypeName(v any) string {
 }
 
 // Refused is the error a role's New returns for alg at path, with its
-// config's ExtensionAlgorithms off. role prefixes it ("server"); path is
-// the field's full Go path (Config.Algorithms.IDToken[1]), and optIn the
-// switch's (Config.ExtensionAlgorithms).
+// config's ExtensionAlgorithms off. role, the package's name, prefixes
+// it ("server"); path is the field's full Go path
+// (Config.Algorithms.IDToken[1]), and optIn the switch's
+// (Config.ExtensionAlgorithms), both fieldpath.Paths of the error.
 func Refused(role, path, optIn string, alg fapi.SignatureAlgorithm) error {
-	return fmt.Errorf("%s: %s is %v, which FAPI 2.0 Security Profile §5.4.1 doesn't list: set %s to allow it", role, path, alg, optIn)
+	return fieldpath.Errorf(role, "%v is %v, which FAPI 2.0 Security Profile §5.4.1 doesn't list: set %v to allow it", fieldpath.Path(path), alg, fieldpath.Path(optIn))
 }
 
 // RestrictedRefused is the error a role's New returns for alg, a
-// Restricted algorithm, at path, the field's full Go path. role prefixes
-// it ("server").
+// Restricted algorithm, at path, the field's full Go path and a
+// fieldpath.Path of the error. role, the package's name, prefixes it
+// ("server").
 func RestrictedRefused(role, path string, alg fapi.SignatureAlgorithm) error {
-	return fmt.Errorf("%s: %s is %v, which this module accepts for client assertions, request objects and ID tokens only", role, path, alg)
+	return fieldpath.Errorf(role, "%v is %v, which this module accepts for client assertions, request objects and ID tokens only", fieldpath.Path(path), alg)
 }

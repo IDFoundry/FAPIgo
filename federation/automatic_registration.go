@@ -21,6 +21,7 @@ import (
 	"go.idfoundry.dev/fapigo/internal/canonical"
 	"go.idfoundry.dev/fapigo/internal/extalg"
 	intfed "go.idfoundry.dev/fapigo/internal/federation"
+	"go.idfoundry.dev/fapigo/internal/fieldpath"
 	"go.idfoundry.dev/fapigo/internal/jose"
 	"go.idfoundry.dev/fapigo/internal/mtls"
 	"go.idfoundry.dev/fapigo/internal/resourceindicator"
@@ -771,16 +772,16 @@ func (c AutomaticRegistrationConfig) clone() AutomaticRegistrationConfig {
 // defaults for a zero FailureCacheAge or MaxConcurrentResolutions apply.
 func (c AutomaticRegistrationConfig) validate() error {
 	if len(c.AllowedScopes) == 0 {
-		return fmt.Errorf("federation: AutomaticRegistrationConfig.AllowedScopes is required")
+		return fieldpath.Errorf("federation", "%v is required", fieldpath.Path("AutomaticRegistrationConfig.AllowedScopes"))
 	}
 	if c.MaxCacheAge <= 0 {
-		return fmt.Errorf("federation: AutomaticRegistrationConfig.MaxCacheAge must be positive")
+		return fieldpath.Errorf("federation", "%v must be positive", fieldpath.Path("AutomaticRegistrationConfig.MaxCacheAge"))
 	}
 	if c.FailureCacheAge < 0 {
-		return fmt.Errorf("federation: AutomaticRegistrationConfig.FailureCacheAge must not be negative")
+		return fieldpath.Errorf("federation", "%v must not be negative", fieldpath.Path("AutomaticRegistrationConfig.FailureCacheAge"))
 	}
 	if c.MaxConcurrentResolutions < 0 {
-		return fmt.Errorf("federation: AutomaticRegistrationConfig.MaxConcurrentResolutions must not be negative")
+		return fieldpath.Errorf("federation", "%v must not be negative", fieldpath.Path("AutomaticRegistrationConfig.MaxConcurrentResolutions"))
 	}
 	if err := validateAllowedClientAuthMethods(c.AllowedClientAuthMethods); err != nil {
 		return err
@@ -798,7 +799,7 @@ func (c AutomaticRegistrationConfig) validate() error {
 // only algorithms this package implements.
 func validateAlgorithmSets(c AutomaticRegistrationConfig) error {
 	for _, set := range []struct {
-		name string
+		name fieldpath.Path
 		algs []fapi.SignatureAlgorithm
 	}{
 		{"AutomaticRegistrationConfig.ClientAssertionAlgorithms", c.ClientAssertionAlgorithms},
@@ -809,7 +810,7 @@ func validateAlgorithmSets(c AutomaticRegistrationConfig) error {
 	} {
 		for _, alg := range set.algs {
 			if !alg.IsValid() {
-				return fmt.Errorf("federation: %s: invalid algorithm %v", set.name, alg)
+				return fieldpath.Errorf("federation", "%v: invalid algorithm %v", set.name, alg)
 			}
 		}
 	}
@@ -821,10 +822,10 @@ func validateAlgorithmSets(c AutomaticRegistrationConfig) error {
 func validateAllowedResources(resources []string) error {
 	for i, r := range resources {
 		if err := resourceindicator.Check(r); err != nil {
-			return fmt.Errorf("federation: AutomaticRegistrationConfig.AllowedResources[%d]: %w", i, err)
+			return fieldpath.Errorf("federation", "%v: %w", fieldpath.Path(fmt.Sprintf("AutomaticRegistrationConfig.AllowedResources[%d]", i)), err)
 		}
 		if slices.Contains(resources[:i], r) {
-			return fmt.Errorf("federation: AutomaticRegistrationConfig.AllowedResources[%d]: %q is repeated", i, r)
+			return fieldpath.Errorf("federation", "%v: %q is repeated", fieldpath.Path(fmt.Sprintf("AutomaticRegistrationConfig.AllowedResources[%d]", i)), r)
 		}
 	}
 	return nil
@@ -1839,14 +1840,14 @@ func applyPKIClientAuthFields(cfg *storage.RegisteredClientConfig, authMethod st
 func validateAllowedClientAuthMethods(methods []storage.ClientAuthMethod) error {
 	for _, method := range methods {
 		if !method.IsValid() {
-			return fmt.Errorf("federation: AutomaticRegistrationConfig.AllowedClientAuthMethods: invalid client auth method %v", method)
+			return fieldpath.Errorf("federation", "%v: invalid client auth method %v", fieldpath.Path("AutomaticRegistrationConfig.AllowedClientAuthMethods"), method)
 		}
 		if method == storage.ClientAuthMethodAttestation {
 			// A client authenticated by attestation is bound to a trusted
 			// Attester (RegisteredClientConfig.ExpectedAttesterIssuer), a
 			// capability grant no RP metadata can make, so no RP could
 			// ever register with it.
-			return fmt.Errorf("federation: AutomaticRegistrationConfig.AllowedClientAuthMethods: %v can't be registered automatically: its attester is an operator's grant, not RP metadata", method)
+			return fieldpath.Errorf("federation", "%v: %v can't be registered automatically: its attester is an operator's grant, not RP metadata", fieldpath.Path("AutomaticRegistrationConfig.AllowedClientAuthMethods"), method)
 		}
 	}
 	return nil
@@ -2460,14 +2461,14 @@ func entitySector(id fapi.ClientID, redirectURIs []string) (string, error) {
 func validateSubjectTypes(types []fapi.SubjectType, def fapi.SubjectType) error {
 	for i, t := range types {
 		if !t.IsValid() {
-			return fmt.Errorf("federation: AutomaticRegistrationConfig.SubjectTypes: invalid subject type %v", t)
+			return fieldpath.Errorf("federation", "%v: invalid subject type %v", fieldpath.Path("AutomaticRegistrationConfig.SubjectTypes"), t)
 		}
 		if slices.Contains(types[:i], t) {
-			return fmt.Errorf("federation: AutomaticRegistrationConfig.SubjectTypes: %s is listed twice", t)
+			return fieldpath.Errorf("federation", "%v: %s is listed twice", fieldpath.Path("AutomaticRegistrationConfig.SubjectTypes"), t)
 		}
 	}
 	if def != 0 && !slices.Contains(effectiveSubjectTypes(types), def) {
-		return fmt.Errorf("federation: AutomaticRegistrationConfig.DefaultSubjectType %v is not one of AutomaticRegistrationConfig.SubjectTypes", def)
+		return fieldpath.Errorf("federation", "%v %v is not one of %v", fieldpath.Path("AutomaticRegistrationConfig.DefaultSubjectType"), def, fieldpath.Path("AutomaticRegistrationConfig.SubjectTypes"))
 	}
 	return nil
 }

@@ -373,7 +373,7 @@ func (c *Client) checkAuthorizationCodeFlow() error {
 		return err
 	}
 	if c.cfg.Endpoints.Authorization.IsZero() || c.deps.Sessions == nil {
-		return newError(ErrorInvalidRequest, "the authorization code flow is not configured: it needs endpoints.authorization and sessions", nil)
+		return newError(ErrorInvalidRequest, "the authorization code flow is not configured: it needs Config.Endpoints.Authorization and Dependencies.Sessions", nil)
 	}
 	return nil
 }

@@ -21,16 +21,19 @@ func validTransportConfig() fapihttp.TransportConfig {
 }
 
 func TestNewClientRejectsInvalidConfig(t *testing.T) {
-	cases := map[string]func(*fapihttp.TransportConfig){
-		"zero dial timeout":          func(c *fapihttp.TransportConfig) { c.DialTimeout = 0 },
-		"zero tls handshake timeout": func(c *fapihttp.TransportConfig) { c.TLSHandshakeTimeout = 0 },
+	cases := map[string]struct {
+		mutate func(*fapihttp.TransportConfig)
+		want   string
+	}{
+		"zero dial timeout":          {func(c *fapihttp.TransportConfig) { c.DialTimeout = 0 }, "fapihttp: TransportConfig.DialTimeout must be positive"},
+		"zero tls handshake timeout": {func(c *fapihttp.TransportConfig) { c.TLSHandshakeTimeout = 0 }, "fapihttp: TransportConfig.TLSHandshakeTimeout must be positive"},
 	}
-	for name, mutate := range cases {
+	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
 			cfg := validTransportConfig()
-			mutate(&cfg)
-			if _, err := fapihttp.NewClient(cfg); err == nil {
-				t.Fatalf("NewClient(%s) = nil error, want error", name)
+			tc.mutate(&cfg)
+			if _, err := fapihttp.NewClient(cfg); err == nil || err.Error() != tc.want {
+				t.Fatalf("NewClient(%s) = %v, want %q", name, err, tc.want)
 			}
 		})
 	}

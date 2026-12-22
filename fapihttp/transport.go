@@ -9,6 +9,8 @@ import (
 	"net/http"
 	"slices"
 	"time"
+
+	"go.idfoundry.dev/fapigo/internal/fieldpath"
 )
 
 // TransportConfig bounds the hardened transport NewClient builds. Its
@@ -163,10 +165,10 @@ const maxResponseHeaderBytes = 256 << 10
 // start from.
 func NewClient(cfg TransportConfig) (*http.Client, error) {
 	if cfg.DialTimeout <= 0 {
-		return nil, fmt.Errorf("fapihttp: transport config: dial timeout must be positive")
+		return nil, fieldpath.Errorf("fapihttp", "%v must be positive", fieldpath.Path("TransportConfig.DialTimeout"))
 	}
 	if cfg.TLSHandshakeTimeout <= 0 {
-		return nil, fmt.Errorf("fapihttp: transport config: tls handshake timeout must be positive")
+		return nil, fieldpath.Errorf("fapihttp", "%v must be positive", fieldpath.Path("TransportConfig.TLSHandshakeTimeout"))
 	}
 
 	// The dialer keeps its own copy of the host lists, so a caller that

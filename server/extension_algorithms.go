@@ -21,7 +21,7 @@ func checkExtensionAlgorithms(cfg Config, deps Dependencies) error {
 		return err
 	}
 	if path, alg, found := extalg.Find(deps.AccessTokens); found {
-		return extalg.Refused("server: Dependencies.AccessTokens", extalg.TypeName(deps.AccessTokens)+"."+path, "Config.ExtensionAlgorithms", alg)
+		return extalg.Refused("server", "Dependencies.AccessTokens: "+extalg.TypeName(deps.AccessTokens)+"."+path, "Config.ExtensionAlgorithms", alg)
 	}
 	return nil
 }
@@ -45,7 +45,7 @@ func checkRestrictedAlgorithms(cfg Config, deps Dependencies) error {
 		return err
 	}
 	if path, alg, found := extalg.FindRestricted(deps.AccessTokens); found {
-		return extalg.RestrictedRefused("server: Dependencies.AccessTokens", extalg.TypeName(deps.AccessTokens)+"."+path, alg)
+		return extalg.RestrictedRefused("server", "Dependencies.AccessTokens: "+extalg.TypeName(deps.AccessTokens)+"."+path, alg)
 	}
 	for _, set := range []struct {
 		field string

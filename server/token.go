@@ -1043,7 +1043,7 @@ func (s *Server) issueIDTokenForGrant(ctx context.Context, client storage.Regist
 		claims = merged
 	}
 	if size := claimsSize(claims); size > s.cfg.Limits.MaxIDTokenClaimsBytes {
-		return "", signedKey{}, newError(ErrorServerError, 500, fmt.Sprintf("ID token claims total %d bytes, over limits.max_id_token_claims_bytes (%d)", size, s.cfg.Limits.MaxIDTokenClaimsBytes), nil)
+		return "", signedKey{}, newError(ErrorServerError, 500, fmt.Sprintf("ID token claims total %d bytes, over Config.Limits.MaxIDTokenClaimsBytes (%d)", size, s.cfg.Limits.MaxIDTokenClaimsBytes), nil)
 	}
 	idToken, signed, err := s.issueIDToken(ctx, client, alg, grant, claims, nonce, accessToken)
 	if err != nil {

@@ -54,17 +54,20 @@ func noRedirectClient(ts *httptest.Server) *http.Client {
 }
 
 func TestNewRejectsInvalidConfig(t *testing.T) {
-	cases := map[string]func(*fapihttp.Config){
-		"zero max response bytes": func(c *fapihttp.Config) { c.MaxResponseBytes = 0 },
-		"zero request timeout":    func(c *fapihttp.Config) { c.RequestTimeout = 0 },
-		"negative max redirects":  func(c *fapihttp.Config) { c.MaxRedirects = -1 },
+	cases := map[string]struct {
+		mutate func(*fapihttp.Config)
+		want   string
+	}{
+		"zero max response bytes": {func(c *fapihttp.Config) { c.MaxResponseBytes = 0 }, "fapihttp: Config.MaxResponseBytes must be positive"},
+		"zero request timeout":    {func(c *fapihttp.Config) { c.RequestTimeout = 0 }, "fapihttp: Config.RequestTimeout must be positive"},
+		"negative max redirects":  {func(c *fapihttp.Config) { c.MaxRedirects = -1 }, "fapihttp: Config.MaxRedirects must not be negative"},
 	}
-	for name, mutate := range cases {
+	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
 			cfg := validConfig()
-			mutate(&cfg)
-			if _, err := fapihttp.New(http.DefaultClient, cfg); err == nil {
-				t.Fatalf("New(%s) = nil error, want error", name)
+			tc.mutate(&cfg)
+			if _, err := fapihttp.New(http.DefaultClient, cfg); err == nil || err.Error() != tc.want {
+				t.Fatalf("New(%s) = %v, want %q", name, err, tc.want)
 			}
 		})
 	}

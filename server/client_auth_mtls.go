@@ -209,7 +209,7 @@ func automaticClientAuthMethods(allowed []storage.ClientAuthMethod, trust Client
 	}
 	for _, method := range allowed {
 		if isPKICertificateAuthMethod(method) {
-			return nil, fmt.Errorf("AllowedClientAuthMethods names %v, which Dependencies.ClientCertificateTrust, NoPKIClientAuthentication{}, refuses", method)
+			return nil, fmt.Errorf("server: Config.AutomaticRegistration.AllowedClientAuthMethods names %v, which Dependencies.ClientCertificateTrust, NoPKIClientAuthentication{}, refuses", method)
 		}
 	}
 	return allowed, nil

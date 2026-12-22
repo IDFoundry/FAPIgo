@@ -125,7 +125,7 @@ func (s *Server) clientSubjectFor(ctx context.Context, client storage.Registered
 		return internal, "", nil
 	}
 	if s.deps.PairwiseSubjects == nil {
-		return "", "", newError(ErrorServerError, 500, "the client is registered for pairwise subjects, but dependencies.pairwise_subjects is nil", nil)
+		return "", "", newError(ErrorServerError, 500, "the client is registered for pairwise subjects, but Dependencies.PairwiseSubjects is nil", nil)
 	}
 	if prefix := effectiveSubjects(s.cfg).Prefix.String(); prefix != "" && strings.HasPrefix(internal, prefix) {
 		return "", "", newError(ErrorServerError, 500, "the end user's internal subject begins with subjects.prefix, so it would read as a pairwise sub: internal subjects must not begin with the prefix", nil)
@@ -171,7 +171,7 @@ func (s *Server) checkClientSubjectIssuable(client storage.RegisteredClient) *Er
 	case subjectType != fapi.SubjectTypePairwise:
 		return nil
 	case s.deps.PairwiseSubjects == nil:
-		return newError(ErrorServerError, 500, "the client is registered for pairwise subjects, but dependencies.pairwise_subjects is nil", nil)
+		return newError(ErrorServerError, 500, "the client is registered for pairwise subjects, but Dependencies.PairwiseSubjects is nil", nil)
 	case client.Sector() == "":
 		return newError(ErrorServerError, 500, "the client gets pairwise subjects but has no sector to derive them for (set its Sector)", nil)
 	}
@@ -185,7 +185,7 @@ func (s *Server) checkClientSubjectIssuable(client storage.RegisteredClient) *Er
 // ResolveClientSubject and ResolveIDTokenHint return it for a pairwise
 // client then; check a user the application knows with ClientSubject
 // instead.
-var ErrNoPairwiseSubjectLookup = errors.New("pairwise subjects are derived one way (pairwise_subjects doesn't implement pairwise.Lookup) and no pairwise_subject_resolver is set, so a pairwise sub can't be mapped back to its end user")
+var ErrNoPairwiseSubjectLookup = errors.New("pairwise subjects are derived one way (Dependencies.PairwiseSubjects doesn't implement pairwise.Lookup) and no Dependencies.PairwiseSubjectResolver is set, so a pairwise sub can't be mapped back to its end user")
 
 // internalSubjectFor maps sub, as the client client sees it, back to the
 // end user's internal subject: sub itself for a public client; for a

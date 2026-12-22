@@ -108,7 +108,7 @@ func TestVerifyNamesTheOptionsForAnUnmappablePairwiseSub(t *testing.T) {
 	if !errors.As(err, &rerr) || rerr.Code() != resource.ErrorServerError {
 		t.Fatalf("Verify = %v, want server_error", err)
 	}
-	for _, want := range []string{"pairwise_subjects", "pairwise_subject_resolver", "PairwiseClientSubjectsOnly"} {
+	for _, want := range []string{"Dependencies.PairwiseSubjects", "Dependencies.PairwiseSubjectResolver", "Config.PairwiseResolution PairwiseClientSubjectsOnly"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("error %q doesn't name %s", err, want)
 		}

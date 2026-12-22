@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"go.idfoundry.dev/fapigo/internal/canonical"
+	"go.idfoundry.dev/fapigo/internal/fieldpath"
 	"go.idfoundry.dev/fapigo/internal/nofollow"
 )
 
@@ -170,13 +171,13 @@ func New(http HTTPClient, cfg Config) (*Client, error) {
 		return nil, fmt.Errorf("fapihttp: http client is required")
 	}
 	if cfg.MaxResponseBytes <= 0 {
-		return nil, fmt.Errorf("fapihttp: config: max response bytes must be positive")
+		return nil, fieldpath.Errorf("fapihttp", "%v must be positive", fieldpath.Path("Config.MaxResponseBytes"))
 	}
 	if cfg.RequestTimeout <= 0 {
-		return nil, fmt.Errorf("fapihttp: config: request timeout must be positive")
+		return nil, fieldpath.Errorf("fapihttp", "%v must be positive", fieldpath.Path("Config.RequestTimeout"))
 	}
 	if cfg.MaxRedirects < 0 {
-		return nil, fmt.Errorf("fapihttp: config: max redirects must not be negative")
+		return nil, fieldpath.Errorf("fapihttp", "%v must not be negative", fieldpath.Path("Config.MaxRedirects"))
 	}
 	// Its own copy of the host lists: a caller changing the slices it
 	// passed in afterwards can't change what Fetch allows.

@@ -33,7 +33,7 @@ func isServerManagedIDTokenClaim(name string) bool {
 // non-standard ID token claim shares.
 func validateGrantedIDTokenClaims(claims map[string]json.RawMessage, maxBytes int) error {
 	if size := claimsSize(claims); size > maxBytes {
-		return fmt.Errorf("ID token claims total %d bytes, over limits.max_id_token_claims_bytes (%d)", size, maxBytes)
+		return fmt.Errorf("ID token claims total %d bytes, over Config.Limits.MaxIDTokenClaimsBytes (%d)", size, maxBytes)
 	}
 	for name, value := range claims {
 		if name == "" {

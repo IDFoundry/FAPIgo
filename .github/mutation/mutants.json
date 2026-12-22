@@ -11558,5 +11558,29 @@
     ],
     "run": "^TestNewVerifierNamesTheServersFields$",
     "why": "JWTAccessTokens without Keys is refused naming Dependencies.AccessTokens: JWTAccessTokens.Keys, not keys.NewLocalIssuerKeys' parameter"
+  },
+  {
+    "id": "srv-par-next-nonce-before-store",
+    "file": "server/par.go",
+    "old": "nextNonce, nonceErr := s.dpop.nextNonce(ctx, now)\n\tif nonceErr != nil {\n\t\treturn s.parFail(ctx, clientID, nonceErr)\n\t}\n\n\trequestURI, err := par.GenerateRequestURI(s.deps.Random)\n\tif err != nil {\n\t\treturn s.parFail(ctx, clientID, newError(ErrorServerError, 500, \"failed to generate request_uri\", err))\n\t}\n\treference, _ := par.SplitRequestURI(requestURI)\n\trecord.PushedAt = &now\n\trequest, err := s.encodeRequestRecord(record)\n\tif err != nil {\n\t\treturn s.parFail(ctx, clientID, newError(ErrorServerError, 500, \"failed to encode pushed authorization request\", err))\n\t}\n\tif err := s.deps.Transactions.CreatePAR(ctx, storage.NewPARRecord{\n\t\tReference: parReferenceKey(s.cfg.Issuer.String(), clientID, reference),\n\t\tClientID:  clientID,\n\t\tRequest:   request,\n\t\tExpiresAt: now.Add(s.cfg.Limits.PushedRequestLifetime),\n\t}); err != nil {\n\t\treturn s.parFail(ctx, clientID, newError(ErrorServerError, 500, \"failed to persist pushed authorization request\", err))\n\t}\n",
+    "new": "requestURI, err := par.GenerateRequestURI(s.deps.Random)\n\tif err != nil {\n\t\treturn s.parFail(ctx, clientID, newError(ErrorServerError, 500, \"failed to generate request_uri\", err))\n\t}\n\treference, _ := par.SplitRequestURI(requestURI)\n\trecord.PushedAt = &now\n\trequest, err := s.encodeRequestRecord(record)\n\tif err != nil {\n\t\treturn s.parFail(ctx, clientID, newError(ErrorServerError, 500, \"failed to encode pushed authorization request\", err))\n\t}\n\tif err := s.deps.Transactions.CreatePAR(ctx, storage.NewPARRecord{\n\t\tReference: parReferenceKey(s.cfg.Issuer.String(), clientID, reference),\n\t\tClientID:  clientID,\n\t\tRequest:   request,\n\t\tExpiresAt: now.Add(s.cfg.Limits.PushedRequestLifetime),\n\t}); err != nil {\n\t\treturn s.parFail(ctx, clientID, newError(ErrorServerError, 500, \"failed to persist pushed authorization request\", err))\n\t}\n\n\tnextNonce, nonceErr := s.dpop.nextNonce(ctx, now)\n\tif nonceErr != nil {\n\t\treturn s.parFail(ctx, clientID, nonceErr)\n\t}\n",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestPushStoresNothingWhenTheNextNonceFails$",
+    "why": "a pushed authorization request whose next DPoP nonce can't be issued fails before its request is stored, leaving no pushed request behind"
+  },
+  {
+    "id": "srv-par-next-nonce-failure-fails",
+    "file": "server/par.go",
+    "old": "if nonceErr != nil {\n\t\treturn s.parFail(ctx, clientID, nonceErr)\n\t}",
+    "new": "if nonceErr != nil {\n\t\tnextNonce = \"\"\n\t}",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestPushStoresNothingWhenTheNextNonceFails$",
+    "why": "a pushed authorization request whose next DPoP nonce can't be issued fails with server_error rather than answering without the nonce"
   }
 ]

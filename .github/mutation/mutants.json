@@ -1945,6 +1945,18 @@
     "why": "a host that resolves to no addresses is refused before any round trip"
   },
   {
+    "id": "fapihttp-loopback-exception-loopback-hosts-only",
+    "file": "fapihttp/client.go",
+    "old": "(p.literalHosts && loopback.IsHost(host))",
+    "new": "(p.literalHosts && (loopback.IsHost(host) || true))",
+    "module": "root",
+    "packages": [
+      "./fapihttp"
+    ],
+    "run": "^TestFetchLoopbackRules$",
+    "why": "AllowLoopbackHosts and AllowLoopbackHTTP admit only a host that is itself loopback, not any name that resolves to a loopback address"
+  },
+  {
     "id": "requestobject-nbf-future",
     "file": "internal/requestobject/verify.go",
     "old": "if policy.Now.Before(c.NotBefore.Add(-policy.MaxClockSkew)) {",
@@ -9361,6 +9373,54 @@
     ],
     "run": "^(TestNewResolverRejectsInvalidConfig|TestNewRejectsInvalidAutomaticRegistrationConfig)$",
     "why": "NewResolver, and so server.New, refuses a negative MaxResolutionDuration"
+  },
+  {
+    "id": "fed-trust-anchor-entity-id-valid",
+    "file": "federation/resolver.go",
+    "old": "if err := ValidEntityID(a.EntityID); err != nil {\n\t\treturn fieldpath.Errorf(\"federation\", \"%v: %w\", entityID, err)",
+    "new": "if err := ValidEntityID(a.EntityID); false {\n\t\treturn fieldpath.Errorf(\"federation\", \"%v: %w\", entityID, err)",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^TestNewResolverRefusesAMalformedTrustAnchorEntityID$",
+    "why": "NewResolver refuses a Trust Anchor whose EntityID isn't a valid Entity Identifier, whose Entity Configuration it would never fetch"
+  },
+  {
+    "id": "fed-loopback-trust-anchor-hardened-fetcher",
+    "file": "federation/resolver.go",
+    "old": "if u, err := url.Parse(a.EntityID); err == nil && loopback.IsHost(u.Hostname()) {",
+    "new": "if u, err := url.Parse(a.EntityID); err == nil && loopback.IsHost(u.Hostname()) && false {",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^TestNewResolverRefusesLoopbackTrustAnchorOverHardenedFetcher$",
+    "why": "NewResolver refuses a Trust Anchor on a loopback host over a HardenedForProduction fetcher, which would refuse every fetch from it"
+  },
+  {
+    "id": "fed-loopback-trust-anchor-any-fetcher",
+    "file": "federation/resolver.go",
+    "old": "\tif !fetcher.HardenedForProduction() {\n\t\treturn nil",
+    "new": "\tif false {\n\t\treturn nil",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^TestNewResolverAcceptsLoopbackTrustAnchorWithAnException$",
+    "why": "a fetcher with a loopback exception, on itself or its transport, is for development and may resolve through a loopback Trust Anchor"
+  },
+  {
+    "id": "fed-loopback-trust-anchor-any-host",
+    "file": "federation/resolver.go",
+    "old": "if u, err := url.Parse(a.EntityID); err == nil && loopback.IsHost(u.Hostname()) {",
+    "new": "if u, err := url.Parse(a.EntityID); err == nil && (loopback.IsHost(u.Hostname()) || true) {",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^TestNewResolverAcceptsNonLoopbackTrustAnchorOverHardenedFetcher$",
+    "why": "only a loopback Trust Anchor is refused over a hardened fetcher; a private address, reached once listed in AllowedPrivateHosts, passes"
   },
   {
     "id": "fed-resolution-deadline-failure-remembered",

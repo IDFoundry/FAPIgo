@@ -10711,8 +10711,8 @@
   {
     "id": "client-production-loopback-host-development",
     "file": "client/client.go",
-    "old": "\tif assurance == AssuranceProduction && isLoopbackHost(u.Hostname()) {",
-    "new": "\tif isLoopbackHost(u.Hostname()) {",
+    "old": "\tif assurance == AssuranceProduction && loopback.IsHost(u.Hostname()) {",
+    "new": "\tif loopback.IsHost(u.Hostname()) {",
     "module": "root",
     "packages": [
       "./client"
@@ -10722,7 +10722,7 @@
   },
   {
     "id": "client-loopback-host-localhost",
-    "file": "client/client.go",
+    "file": "internal/loopback/loopback.go",
     "old": "\tif name == \"localhost\" || strings.HasSuffix(name, \".localhost\") {",
     "new": "\tif strings.HasSuffix(name, \".localhost\") {",
     "module": "root",
@@ -10734,7 +10734,7 @@
   },
   {
     "id": "client-loopback-host-under-localhost",
-    "file": "client/client.go",
+    "file": "internal/loopback/loopback.go",
     "old": "\tif name == \"localhost\" || strings.HasSuffix(name, \".localhost\") {",
     "new": "\tif name == \"localhost\" {",
     "module": "root",
@@ -10746,7 +10746,7 @@
   },
   {
     "id": "client-loopback-host-label-boundary",
-    "file": "client/client.go",
+    "file": "internal/loopback/loopback.go",
     "old": "\tif name == \"localhost\" || strings.HasSuffix(name, \".localhost\") {",
     "new": "\tif name == \"localhost\" || strings.HasSuffix(name, \"localhost\") {",
     "module": "root",
@@ -10758,7 +10758,7 @@
   },
   {
     "id": "client-loopback-host-trailing-dot",
-    "file": "client/client.go",
+    "file": "internal/loopback/loopback.go",
     "old": "\tname := strings.TrimSuffix(canonical.LowerASCII(hostname), \".\")",
     "new": "\tname := canonical.LowerASCII(hostname)",
     "module": "root",
@@ -10770,7 +10770,7 @@
   },
   {
     "id": "client-loopback-host-ip-literal",
-    "file": "client/client.go",
+    "file": "internal/loopback/loopback.go",
     "old": "\treturn err == nil && addr.IsLoopback()",
     "new": "\treturn err == nil && addr.IsLoopback() && false",
     "module": "root",
@@ -10782,7 +10782,7 @@
   },
   {
     "id": "client-loopback-host-any-ip-literal",
-    "file": "client/client.go",
+    "file": "internal/loopback/loopback.go",
     "old": "\treturn err == nil && addr.IsLoopback()",
     "new": "\treturn err == nil && addr.IsValid()",
     "module": "root",

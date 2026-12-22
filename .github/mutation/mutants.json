@@ -9267,8 +9267,8 @@
   },
   {
     "id": "client-public-client-negative-clock-skew",
-    "file": "client/public_client.go",
-    "old": "\tif err := negativeClockSkewError(publicConfigLimits, core.Limits.MaxClockSkew); err != nil {",
+    "file": "client/core.go",
+    "old": "\tif err := negativeClockSkewError(n.limits(), core.Limits.MaxClockSkew); err != nil {",
     "new": "\tif err := error(nil); err != nil {",
     "module": "root",
     "packages": [
@@ -9279,8 +9279,8 @@
   },
   {
     "id": "client-public-client-production-clock-skew",
-    "file": "client/public_client.go",
-    "old": "\t\treturn productionClockSkewError(publicConfigLimits, core.Limits.MaxClockSkew)",
+    "file": "client/core.go",
+    "old": "\t\treturn productionClockSkewError(n.limits(), core.Limits.MaxClockSkew)",
     "new": "\t\treturn nil",
     "module": "root",
     "packages": [
@@ -10779,6 +10779,222 @@
     ],
     "run": "^TestPublicClientProtectedResourceBearer$",
     "why": "a token set's TokenType is Bearer in any casing (RFC 6749 §7.1)"
+  },
+  {
+    "id": "client-empty-access-token",
+    "file": "client/resource.go",
+    "old": "\tif token.Reveal() == \"\" {",
+    "new": "\tif false {",
+    "module": "root",
+    "packages": [
+      "./client"
+    ],
+    "run": "^TestResourceClientRefusesAnEmptyAccessToken$",
+    "why": "a ResourceClient made for a token set with no access token sends nothing, rather than the request with an empty Authorization credential"
+  },
+  {
+    "id": "client-resource-client-no-token",
+    "file": "client/resource_client.go",
+    "old": "case tokens.AccessToken.Reveal() == \"\":",
+    "new": "case false:",
+    "module": "root",
+    "packages": [
+      "./client"
+    ],
+    "run": "^TestNewResourceClientRefusesATokenSet$",
+    "why": "NewResourceClient refuses a token set with no access token"
+  },
+  {
+    "id": "client-resource-client-unknown-token-type",
+    "file": "client/resource_client.go",
+    "old": "case !strings.EqualFold(tokens.TokenType, \"Bearer\"):",
+    "new": "case false:",
+    "module": "root",
+    "packages": [
+      "./client"
+    ],
+    "run": "^TestNewResourceClientRefusesATokenSet$",
+    "why": "NewResourceClient refuses a token of a type that is neither DPoP nor Bearer (RFC 6749 §7.1), rather than presenting it as a Bearer one"
+  },
+  {
+    "id": "client-resource-client-bearer-refused",
+    "file": "client/resource_client.go",
+    "old": "case choice != BearerTokensAccepted:",
+    "new": "case false:",
+    "module": "root",
+    "packages": [
+      "./client"
+    ],
+    "run": "^TestNewResourceClientRefusesATokenSet$",
+    "why": "NewResourceClient refuses a Bearer token under BearerTokensRefused"
+  },
+  {
+    "id": "client-resource-client-bearer-scheme",
+    "file": "client/resource_client.go",
+    "old": "token: tokens.AccessToken, bearer: bearer}, nil",
+    "new": "token: tokens.AccessToken, bearer: false}, nil",
+    "module": "root",
+    "packages": [
+      "./client"
+    ],
+    "run": "^TestNewResourceClientPresentsABearerTokenWithoutAKey$",
+    "why": "a stored Bearer token is presented under the Bearer scheme, with no proof"
+  },
+  {
+    "id": "client-resource-client-typed-nil",
+    "file": "client/resource_client.go",
+    "old": "if found, ok := depcheck.FindTypedNil(deps); ok {",
+    "new": "if found, ok := depcheck.FindTypedNil(deps); ok && false {",
+    "module": "root",
+    "packages": [
+      "./client"
+    ],
+    "run": "^TestNewResourceClientRefusesBadSettings$",
+    "why": "NewResourceClient refuses a dependency holding a typed nil, which would panic on first use"
+  },
+  {
+    "id": "client-resource-client-clock-skew",
+    "file": "client/resource_client.go",
+    "old": "if err := resourceClientNames.checkClockSkew(core); err != nil {",
+    "new": "if err := error(nil); err != nil {",
+    "module": "root",
+    "packages": [
+      "./client"
+    ],
+    "run": "^TestNewResourceClientUnderProduction$",
+    "why": "NewResourceClient under AssuranceProduction holds MaxClockSkew to FAPI 2.0's 10 to 60 seconds"
+  },
+  {
+    "id": "client-resource-client-rsa-floor-range",
+    "file": "client/resource_client.go",
+    "old": "if _, err := jose.RSAModulusFloor(cfg.Limits.MinRSAModulusBits); err != nil {",
+    "new": "if _, err := jose.RSAModulusFloor(cfg.Limits.MinRSAModulusBits); err != nil && false {",
+    "module": "root",
+    "packages": [
+      "./client"
+    ],
+    "run": "^TestNewResourceClientRefusesBadSettings$",
+    "why": "NewResourceClient refuses a Limits.MinRSAModulusBits out of range"
+  },
+  {
+    "id": "client-resource-client-dpop-algorithm",
+    "file": "client/resource_client.go",
+    "old": "return resourceClientNames.checkDPoPAlgorithm(core)",
+    "new": "return nil",
+    "module": "root",
+    "packages": [
+      "./client"
+    ],
+    "run": "^TestNewResourceClientRefusesBadSettings$",
+    "why": "NewResourceClient refuses an extension algorithm without ExtensionAlgorithms, and ML-DSA, for DPoP proofs"
+  },
+  {
+    "id": "client-core-public-client-dpop-algorithm",
+    "file": "client/public_client.go",
+    "old": "if err := publicClientNames.checkDPoPAlgorithm(core); err != nil {",
+    "new": "if err := error(nil); err != nil {",
+    "module": "root",
+    "packages": [
+      "./client"
+    ],
+    "run": "^TestNewPublicClientRefusesIncompleteConfigs$",
+    "why": "NewPublicClient refuses an extension algorithm without ExtensionAlgorithms, and ML-DSA, for DPoP proofs"
+  },
+  {
+    "id": "client-core-no-redirects",
+    "file": "client/core.go",
+    "old": "\tdeps.HTTP = nofollow.Client(deps.HTTP)",
+    "new": "\t_ = nofollow.Client(deps.HTTP)",
+    "module": "root",
+    "packages": [
+      "./client"
+    ],
+    "run": "^TestNewResourceClientDoesNotFollowRedirect$",
+    "why": "a stored token and its proof don't follow a redirect the resource server sends"
+  },
+  {
+    "id": "client-core-nonce-cache-default",
+    "file": "client/core.go",
+    "old": "\tif deps.DPoPNonceCache == nil {",
+    "new": "\tif false {",
+    "module": "root",
+    "packages": [
+      "./client"
+    ],
+    "run": "^TestNewResourceClientPresentsAStoredToken$",
+    "why": "a ResourceClient given no DPoPNonceCache keeps the nonce a challenge carried in one of its own"
+  },
+  {
+    "id": "client-core-dpop-key-checked",
+    "file": "client/core.go",
+    "old": "signingKeyCheck{keys.DPoPProofSigning, alg}, minRSABits); err != nil {",
+    "new": "signingKeyCheck{keys.DPoPProofSigning, alg}, minRSABits); err != nil && false {",
+    "module": "root",
+    "packages": [
+      "./client"
+    ],
+    "run": "^(TestNewResourceClientRefusesBadSettings|TestNewResourceClientHoldsAnRSAKeyToTheFloor)$",
+    "why": "a missing DPoP key, or an RSA one under the floor, is refused when the client is built"
+  },
+  {
+    "id": "client-core-rsa-floor",
+    "file": "client/core.go",
+    "old": "core.Algorithms.DPoP, minRSAModulusBits(core))",
+    "new": "core.Algorithms.DPoP, 0)",
+    "module": "root",
+    "packages": [
+      "./client"
+    ],
+    "run": "^TestNewResourceClientHoldsAnRSAKeyToTheFloor$",
+    "why": "Limits.MinRSAModulusBits bounds an RSA DPoP key"
+  },
+  {
+    "id": "client-core-production-random",
+    "file": "client/core.go",
+    "old": "\t\tcheckRandom(n.deps, deps.Random),\n",
+    "new": "",
+    "module": "root",
+    "packages": [
+      "./client"
+    ],
+    "run": "^TestNewResourceClientUnderProduction$",
+    "why": "AssuranceProduction requires crypto/rand.Reader of a ResourceClient built on its own"
+  },
+  {
+    "id": "client-core-production-clock",
+    "file": "client/core.go",
+    "old": "\t\tcheckClock(n.deps, n.limits(), deps.Clock, core.Limits.MaxClockSkew),\n",
+    "new": "",
+    "module": "root",
+    "packages": [
+      "./client"
+    ],
+    "run": "^TestNewResourceClientUnderProduction$",
+    "why": "AssuranceProduction requires a clock declaring, and reading, the system's time of a ResourceClient built on its own"
+  },
+  {
+    "id": "client-core-production-key-custody",
+    "file": "client/core.go",
+    "old": "errs = append(errs, checkKeyCustody(n.deps+\".Keys\", deps.Keys))",
+    "new": "errs = append(errs, nil)",
+    "module": "root",
+    "packages": [
+      "./client"
+    ],
+    "run": "^TestNewResourceClientUnderProduction$",
+    "why": "AssuranceProduction requires durable custody of the DPoP key a stored token is bound to"
+  },
+  {
+    "id": "client-core-production-http",
+    "file": "client/core.go",
+    "old": "return errors.Join(append(errs, checkHTTPHardening(n.deps, deps.HTTP))...)",
+    "new": "return errors.Join(errs...)",
+    "module": "root",
+    "packages": [
+      "./client"
+    ],
+    "run": "^TestNewResourceClientUnderProduction$",
+    "why": "AssuranceProduction requires fapihttp.NewClient's transport, with no loopback exception, of a ResourceClient built on its own"
   },
   {
     "id": "client-resource-bearer-no-proof",

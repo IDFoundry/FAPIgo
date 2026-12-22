@@ -235,7 +235,8 @@ are things no constructor can check.
 - [ ] **`client.AssuranceProduction`**, with `Dependencies.HTTP` from
   `fapihttp.NewClient` and any client certificate or private roots given
   when it's built.
-  `client.NewPublicClient` applies the same checks to what it uses.
+  `client.NewPublicClient` and `client.NewResourceClient` apply the same
+  checks to what they use.
   [Step 10](../GETTING_STARTED.md#10-the-client-side-calling-a-fapi-20-authorization-server)
 - [ ] **A server on a private network address** listed in
   `AllowedPrivateHosts` on both the transport and any fetcher built over
@@ -307,6 +308,17 @@ FAPI 2.0 and HAIP 1.0.
   `PublicClient`s of one issuer that share sealing keys, one per DPoP
   key say, open each other's sets for the same owner, so name the one a
   set belongs to in its owner, or give each its own keys.
+- [ ] **`client.AssuranceProduction` for `client.NewResourceClient`**, if
+  the wallet presents a stored access token without its authorization
+  server's configuration, as when it polls for a deferred credential
+  after a restart. It checks what `NewPublicClient` does, other than the
+  issuer and endpoints it doesn't have, and the DPoP key only for a
+  DPoP-bound token.
+- [ ] *(yours)* **Store the Credential Issuer with each token kept that
+  way**, and present the token only there: `NewResourceClient` knows no
+  issuer, so it can't refuse another's token as `ProtectedResource`
+  does. Seal the token with a key of the wallet's own: a
+  `client.TokenSetSealer` needs the client that obtained it.
 
 ## Reaching a server on a private interface
 
@@ -355,22 +367,23 @@ loopback exception (`AllowLoopbackHosts`, `AllowLoopbackHTTP` or
 `AllowedLoopbackHosts`) on either layer makes `HardenedForProduction`
 false, and production refuses the source.
 
-Loopback is never reachable under production. `client.New` and
-`client.NewPublicClient` refuse a transport with a loopback exception,
-production refuses a key source over a fetcher with one, and without one
-the transport and the fetcher refuse every loopback address, even one
-listed in `AllowedPrivateHosts`. A loopback URL is refused where it's
-given, rather than at its first request: `client.New` and
-`client.NewPublicClient` refuse an issuer or endpoint on a loopback host
-(`localhost`, a name under `.localhost`, or a loopback IP literal), and
-`ResourceClient.Do` a request URL there. Over a fetcher that is
-`HardenedForProduction`, `keys.NewJWKSIssuerKeySource` refuses a JWKS
-URI there, and `server.New` and `federation.NewResolver` a Trust
-Anchor's Entity Identifier. The URLs these fetch can come from
-other parties (discovered metadata, a client's registered `jwks_uri`, a
-Trust Chain's statements), and loopback is where a machine's own
-services listen. A host with no private interface address can't run a
-production composition: keep its tests under development assurance.
+Loopback is never reachable under production. `client.New`,
+`client.NewPublicClient` and `client.NewResourceClient` refuse a
+transport with a loopback exception, production refuses a key source
+over a fetcher with one, and without one the transport and the fetcher
+refuse every loopback address, even one listed in `AllowedPrivateHosts`.
+A loopback URL is refused where it's given, rather than at its first
+request: `client.New` and `client.NewPublicClient` refuse an issuer or
+endpoint on a loopback host (`localhost`, a name under `.localhost`, or
+a loopback IP literal), and `ResourceClient.Do` a request URL there.
+Over a fetcher that is `HardenedForProduction`,
+`keys.NewJWKSIssuerKeySource` refuses a JWKS URI there, and `server.New`
+and `federation.NewResolver` a Trust Anchor's Entity Identifier. The
+URLs these fetch can come from other parties (discovered metadata, a
+client's registered `jwks_uri`, a Trust Chain's statements), and
+loopback is where a machine's own services listen. A host with no
+private interface address can't run a production composition: keep its
+tests under development assurance.
 
 A listed host is reachable through every URL the fetcher is given,
 including ones others choose: a federation resolver's fetcher should

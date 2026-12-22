@@ -216,6 +216,35 @@ storage; a browser-based client keeps the default binding, and
   first request needs no retry. A `PublicClient` sends a `Bearer`
   `TokenSet`, which it takes only under `BearerTokensAccepted`, as a
   Bearer token with no proof.
+- **Resume** with a stored access token alone, once the app no longer has
+  the configuration of the server that issued it, with
+  `client.NewResourceClient`. A wallet polling after a restart for a
+  deferred credential (OpenID4VCI 1.0 §9) is one case: it contacts only
+  the Credential Issuer.
+
+  ```go
+  rc, err := client.NewResourceClient(client.ResourceClientConfig{
+  	DPoPAlgorithm: fapi.ES256,
+  	BearerTokens:  client.BearerTokensRefused,
+  	Limits:        client.RecommendedLimits(),
+  	Assurance:     client.AssuranceProduction,
+  }, client.ResourceClientDependencies{
+  	Keys:   walletKeys, // hold the DPoP key the token is bound to
+  	HTTP:   transport,  // from fapihttp.NewClient
+  	Clock:  client.SystemClock{},
+  	Random: rand.Reader,
+  }, client.TokenSet{AccessToken: accessToken, TokenType: tokenType})
+  if err != nil {
+  	return err
+  }
+  res, err := rc.Do(ctx, req)
+  ```
+
+  It presents the token as `ProtectedResource` does, but knows no issuer,
+  so it can't refuse another's token: store the Credential Issuer with
+  the token, and send it nowhere else. Seal the stored token with a key of
+  the app's own, since a `TokenSetSealer` is made from the client that
+  obtained it. A `Bearer` token needs `BearerTokensAccepted`, and no key.
 - **Refresh** with `RefreshTokens`. When the client authenticates with a
   Client Attestation, the refresh token is bound to the instance key
   (attestation-based client authentication §10.3): only this

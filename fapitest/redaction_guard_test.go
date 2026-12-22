@@ -257,6 +257,7 @@ const (
 var exemptTypes = map[string]string{
 	"client.Algorithms": configuration, "client.Config": configuration, "client.Dependencies": configuration,
 	"client.PublicClientConfig": configuration, "client.PublicClientDependencies": configuration,
+	"client.ResourceClientConfig": configuration, "client.ResourceClientDependencies": configuration,
 	"client.Endpoints": configuration, "client.FederationConfig": configuration, "client.Limits": configuration,
 	"client.MTLSEndpoints": configuration, "sessioncookie.Options": configuration, "fapitest.Config": configuration,
 	"resource.Config": configuration, "resource.Dependencies": configuration, "resource.Limits": configuration,

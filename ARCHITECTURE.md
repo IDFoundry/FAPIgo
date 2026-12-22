@@ -234,6 +234,18 @@ hands it to the same `Do`. A caller with its own protected resource
 directly rather than reimplementing proof creation and nonce retry
 against `internal/dpop` itself.
 
+`NewResourceClient(cfg, deps, tokens)` returns the same `ResourceClient`
+for an application that stored an access token and its DPoP key, but not
+the configuration of the server that issued it: a wallet polling for a
+deferred credential after a restart contacts only the Credential Issuer.
+It takes no issuer or token endpoint, since a placeholder for either
+would make a client that looks able to redeem or refresh somewhere. It
+makes the checks `NewPublicClient` does of everything else, from the same
+code, and reports what `Do` couldn't send when it's built: no token, a
+`Bearer` one the configuration refuses, or a DPoP-bound one without its
+key. What it gives up is the issuer check `ProtectedResource` makes, so
+its caller has to know which resource server a stored token is for.
+
 ### 4. Client session storage is atomic-consume, not CRUD
 
 `storage.SessionStore.Create` / `Consume` — no `GetSession` /

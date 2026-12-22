@@ -630,7 +630,7 @@ func productionLimitErrors(l Limits) []error {
 // negativeClockSkewError is Limits.MaxClockSkew's rule at every
 // assurance level, and productionClockSkewError AssuranceProduction's
 // bound on it: each nil when skew keeps to it. limits names the Limits
-// in the error (Config.Limits or PublicClientConfig.Limits).
+// in the error (Config.Limits, or a coreNames' limits).
 func negativeClockSkewError(limits string, skew time.Duration) error {
 	if skew < 0 {
 		return fmt.Errorf("client: %s.MaxClockSkew must not be negative", limits)

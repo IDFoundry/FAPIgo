@@ -257,7 +257,8 @@ func resourceLoopbackRefusal(host string) string {
 // ErrorInvalidRequest naming the host, before building a proof or
 // sending anything, rather than failing (ErrorInternal) when the
 // hardened transport refuses to dial it. That holds for a DPoP token, a
-// token sent as Bearer under SenderConstrainMTLS, and a PublicClient's.
+// token sent as Bearer under SenderConstrainMTLS, a PublicClient's, and a
+// stored token NewResourceClient presents, of either type.
 func TestProtectedResourceDoRefusesLoopbackHostsUnderProduction(t *testing.T) {
 	clients := map[string]func(t *testing.T) *client.ResourceClient{
 		"DPoP": func(t *testing.T) *client.ResourceClient {
@@ -274,6 +275,8 @@ func TestProtectedResourceDoRefusesLoopbackHostsUnderProduction(t *testing.T) {
 			}
 			return pc.ProtectedResource(client.TokenSet{AccessToken: fapi.NewSecret("test-access-token")})
 		},
+		"NewResourceClient, DPoP":   func(t *testing.T) *client.ResourceClient { return productionStoredTokenClient(t, "DPoP") },
+		"NewResourceClient, Bearer": func(t *testing.T) *client.ResourceClient { return productionStoredTokenClient(t, "Bearer") },
 	}
 	for name, newResourceClient := range clients {
 		rc := newResourceClient(t)
@@ -289,6 +292,19 @@ func TestProtectedResourceDoRefusesLoopbackHostsUnderProduction(t *testing.T) {
 			})
 		}
 	}
+}
+
+// productionStoredTokenClient is a production ResourceClient for a stored
+// token of tokenType.
+func productionStoredTokenClient(t *testing.T, tokenType string) *client.ResourceClient {
+	t.Helper()
+	cfg, deps := productionResourceClientSetup(t)
+	cfg.BearerTokens = client.BearerTokensAccepted
+	rc, err := client.NewResourceClient(cfg, deps, storedToken(tokenType))
+	if err != nil {
+		t.Fatalf("NewResourceClient(production, %s): %v", tokenType, err)
+	}
+	return rc
 }
 
 // TestProtectedResourceDoSendsToLoopbackHostsUnderDevelopment:

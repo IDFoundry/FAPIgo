@@ -1,5 +1,37 @@
 # Changelog
 
+## [0.98.0](https://gitlab.com/idfoundry/fapigo/-/compare/v0.97.0...v0.98.0) (2026-12-22)
+
+
+### ⚠ BREAKING CHANGES
+
+* **client:** under AssuranceProduction, ResourceClient.Do refuses an https request URL on a loopback host, including a name under localhost that the resolver maps to a non-loopback address, which it sent before. See UPGRADING.md for the migration.
+* **keys:** NewJWKSIssuerKeySource and DiscoveredMetadata.IssuerKeySource refuse a jwks URI on a loopback host when the fetcher is fapihttp.Client.HardenedForProduction, which they accepted before. See UPGRADING.md for the migration.
+* **federation:** federation.NewResolver, and server.New with automatic registration, refuse a Trust Anchor whose EntityID isn't a valid Entity Identifier. See UPGRADING.md.
+* **federation:** federation.NewResolver, and server.New with automatic registration, refuse a Trust Anchor whose EntityID is on a loopback host when the fetcher is HardenedForProduction. See UPGRADING.md.
+
+
+### Features
+
+* **client:** seal a PublicClient's token sets ([50d3412](https://gitlab.com/idfoundry/fapigo/-/commit/50d3412a44473dce06ff69c8f0149a9d239decc1))
+
+
+### Bug Fixes
+
+* name the caller's field in wrapped constructor errors ([d21cea5](https://gitlab.com/idfoundry/fapigo/-/commit/d21cea5a360ea41de35eae5705297a9cd326b80c))
+* name fapihttp's config fields by Go path ([1dd89d8](https://gitlab.com/idfoundry/fapigo/-/commit/1dd89d85e3ff399ad085a21b9ea11f056237a165))
+* name Config and Dependencies fields by Go path at runtime too ([1704803](https://gitlab.com/idfoundry/fapigo/-/commit/17048035044add6f137f431557cd8958cbe79c93))
+* **server:** issue the next DPoP nonce before storing a pushed request ([2e122cb](https://gitlab.com/idfoundry/fapigo/-/commit/2e122cbef6e4fb466b34aab7fea7972875ad5537))
+* **client:** refuse a loopback resource URL in production before sending ([ad65b7d](https://gitlab.com/idfoundry/fapigo/-/commit/ad65b7dddfb63fad92d5828825f84eacb7cbfab9))
+* **keys:** refuse a loopback JWKS URI over a hardened fetcher ([841b0a0](https://gitlab.com/idfoundry/fapigo/-/commit/841b0a0f526f03b7c87f5bae56ef5d1bf8bfcb8e))
+* **storage:** name NewRegisteredClient's fields by their Go path ([ffe1464](https://gitlab.com/idfoundry/fapigo/-/commit/ffe1464d62fbe788ae0473d8ad012e7316db5085))
+* **federation:** name the metadata parameter behind a refused registration ([460d263](https://gitlab.com/idfoundry/fapigo/-/commit/460d2638528e13289c569599cffa6aac68786bcd))
+* name each constructor argument in its errors as Go does ([8268fa4](https://gitlab.com/idfoundry/fapigo/-/commit/8268fa44f974bc429b6f77d35f07a7acdf79c105))
+* **fapihttp:** treat localhost with a trailing dot as a loopback host ([be4487b](https://gitlab.com/idfoundry/fapigo/-/commit/be4487b91faeced5cbe9d5b44fe1b35666a604a3))
+* **federation:** refuse a malformed Trust Anchor entity ID at construction ([f6366fb](https://gitlab.com/idfoundry/fapigo/-/commit/f6366fb51f6f7aed5ebf3f94acf10608ca1abdd8))
+* **federation:** refuse a loopback Trust Anchor over a hardened fetcher ([43face4](https://gitlab.com/idfoundry/fapigo/-/commit/43face445125ac7ada7d661f89b1f34457430a6d))
+* name what a method refuses in its errors as Go does ([f8c5f2f](https://gitlab.com/idfoundry/fapigo/-/commit/f8c5f2fb93cd0a13d8de05a5f55064962eb9d324))
+
 ## [0.97.0](https://gitlab.com/idfoundry/fapigo/-/compare/v0.96.0...v0.97.0) (2026-12-20)
 
 

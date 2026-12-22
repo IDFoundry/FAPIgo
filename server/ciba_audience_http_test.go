@@ -107,10 +107,7 @@ func TestCIBAEndpointURLAudiencesOverHTTP(t *testing.T) {
 				return tokenRequestOverHTTP(t, h, ts, suiteStyleAssertion(t, h, aud), url.Values{"grant_type": {server.CIBAGrantType}, "auth_req_id": {authReqID}})
 			}, testTokenEndpoint, func(res wireResponse) {
 				t.Helper()
-				cibaRefreshToken, _ = res.requireTokens(t)["refresh_token"].(string)
-				if cibaRefreshToken == "" {
-					t.Fatalf("CIBA token response without a refresh token: %s", res.body)
-				}
+				cibaRefreshToken = res.requireRefreshToken(t, "CIBA token response")
 			})
 
 			endpointAudience("CIBA grant refresh", func(aud string) wireResponse {
@@ -119,13 +116,9 @@ func TestCIBAEndpointURLAudiencesOverHTTP(t *testing.T) {
 
 			// Not a CIBA grant: the issuer alone, under either setting.
 			code := completeSuccessfulAuthorization(t, h, []string{"openid", "accounts", "offline_access"})
-			exchanged := tokenRequestOverHTTP(t, h, ts, suiteStyleAssertion(t, h, testIssuer), url.Values{
+			codeRefreshToken := tokenRequestOverHTTP(t, h, ts, suiteStyleAssertion(t, h, testIssuer), url.Values{
 				"grant_type": {"authorization_code"}, "code": {code}, "redirect_uri": {testRedirectURI}, "code_verifier": {testCodeVerifier},
-			}).requireTokens(t)
-			codeRefreshToken, _ := exchanged["refresh_token"].(string)
-			if codeRefreshToken == "" {
-				t.Fatal("authorization code grant without a refresh token")
-			}
+			}).requireRefreshToken(t, "authorization code grant")
 			for _, aud := range []string{testTokenEndpoint, testBackchannelAuthenticationEndpoint} {
 				requireRefused401(t, "authorization code grant refresh naming "+aud, tokenRequestOverHTTP(t, h, ts, suiteStyleAssertion(t, h, aud),
 					url.Values{"grant_type": {"refresh_token"}, "refresh_token": {codeRefreshToken}}))
@@ -134,6 +127,17 @@ func TestCIBAEndpointURLAudiencesOverHTTP(t *testing.T) {
 				url.Values{"grant_type": {"refresh_token"}, "refresh_token": {codeRefreshToken}}).requireTokens(t)
 		})
 	}
+}
+
+// requireRefreshToken checks r, named what in the failure, is a
+// successful token response with a refresh token, and returns that.
+func (r wireResponse) requireRefreshToken(t *testing.T, what string) string {
+	t.Helper()
+	refreshToken, _ := r.requireTokens(t)["refresh_token"].(string)
+	if refreshToken == "" {
+		t.Fatalf("%s without a refresh token: %s", what, r.body)
+	}
+	return refreshToken
 }
 
 // acknowledgedAuthReqID checks res is CIBA §7.3's acknowledgement and

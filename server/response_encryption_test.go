@@ -110,37 +110,8 @@ func wantEncryptionServerError(t *testing.T, err error, field string) {
 // be spent.
 func TestIDTokenEncryptionPairCheckedBeforeTheEndUser(t *testing.T) {
 	for _, tc := range idTokenPairCases {
-		t.Run("PAR/"+tc.name, func(t *testing.T) {
-			h := newEncryptionHarness(t, tc.sets, encSets{})
-			h.clients.clients[testClientID] = encryptionClient(t, tc.pair, encPair{})
-			_, err := rsPush(t, h, testClientID, "openid accounts", nil)
-			if tc.field == "" {
-				if err != nil {
-					t.Fatalf("PushAuthorizationRequest: %v", err)
-				}
-				return
-			}
-			wantEncryptionServerError(t, err, tc.field)
-			if n := len(h.deps.Transactions.(*fakeTransactionStore).records); n != 0 {
-				t.Fatalf("%d pushed requests stored, want none", n)
-			}
-		})
-		t.Run("CIBA/"+tc.name, func(t *testing.T) {
-			h := newEncryptionHarness(t, tc.sets, encSets{})
-			h.clients.clients[testClientID] = encryptionClient(t, tc.pair, encPair{})
-			action := rsBeginCIBA(t, h, testClientID)
-			if tc.field == "" {
-				if _, ok := action.(server.BackchannelInteractionRequired); !ok {
-					t.Fatalf("action = %+v, want server.BackchannelInteractionRequired", action)
-				}
-				return
-			}
-			local, ok := action.(server.BackchannelAuthenticationLocalError)
-			if !ok {
-				t.Fatalf("action = %T, want server.BackchannelAuthenticationLocalError", action)
-			}
-			wantEncryptionServerError(t, local.Error, tc.field)
-		})
+		t.Run("PAR/"+tc.name, func(t *testing.T) { testIDTokenPairAtPAR(t, tc.sets, tc.pair, tc.field) })
+		t.Run("CIBA/"+tc.name, func(t *testing.T) { testIDTokenPairAtCIBA(t, tc.sets, tc.pair, tc.field) })
 	}
 	// A request without openid leads to no ID token, so its pair isn't
 	// checked.
@@ -151,6 +122,44 @@ func TestIDTokenEncryptionPairCheckedBeforeTheEndUser(t *testing.T) {
 			t.Fatalf("PushAuthorizationRequest(accounts): %v", err)
 		}
 	})
+}
+
+// testIDTokenPairAtPAR pushes an authorization request asking for openid
+// from a client registered for pair, to a server encrypting ID tokens
+// with sets, and checks it's accepted when field is "", and otherwise
+// refused naming field, with nothing stored.
+func testIDTokenPairAtPAR(t *testing.T, sets encSets, pair encPair, field string) {
+	h := newEncryptionHarness(t, sets, encSets{})
+	h.clients.clients[testClientID] = encryptionClient(t, pair, encPair{})
+	_, err := rsPush(t, h, testClientID, "openid accounts", nil)
+	if field == "" {
+		if err != nil {
+			t.Fatalf("PushAuthorizationRequest: %v", err)
+		}
+		return
+	}
+	wantEncryptionServerError(t, err, field)
+	if n := len(h.deps.Transactions.(*fakeTransactionStore).records); n != 0 {
+		t.Fatalf("%d pushed requests stored, want none", n)
+	}
+}
+
+// testIDTokenPairAtCIBA is testIDTokenPairAtPAR for a CIBA request.
+func testIDTokenPairAtCIBA(t *testing.T, sets encSets, pair encPair, field string) {
+	h := newEncryptionHarness(t, sets, encSets{})
+	h.clients.clients[testClientID] = encryptionClient(t, pair, encPair{})
+	action := rsBeginCIBA(t, h, testClientID)
+	if field == "" {
+		if _, ok := action.(server.BackchannelInteractionRequired); !ok {
+			t.Fatalf("action = %+v, want server.BackchannelInteractionRequired", action)
+		}
+		return
+	}
+	local, ok := action.(server.BackchannelAuthenticationLocalError)
+	if !ok {
+		t.Fatalf("action = %T, want server.BackchannelAuthenticationLocalError", action)
+	}
+	wantEncryptionServerError(t, local.Error, field)
 }
 
 // TestIDTokenEncryptionPairCheckedAgainForCIBA: a CIBA client that

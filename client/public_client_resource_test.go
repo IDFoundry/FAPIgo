@@ -162,19 +162,7 @@ func TestPublicClientProtectedResource(t *testing.T) {
 
 	rc := c.ProtectedResource(tokens)
 	for i := range 2 {
-		req, err := http.NewRequestWithContext(ctx, http.MethodPost, ci.ts.URL+"/credential", strings.NewReader(`{"credential_configuration_id":"pid"}`))
-		if err != nil {
-			t.Fatal(err)
-		}
-		res, err := rc.Do(ctx, req)
-		if err != nil {
-			t.Fatalf("Do %d: %v", i, err)
-		}
-		body, _ := io.ReadAll(res.Body)
-		_ = res.Body.Close()
-		if res.StatusCode != http.StatusOK || string(body) != "credential" {
-			t.Fatalf("Do %d: %d %q, want 200 credential", i, res.StatusCode, body)
-		}
+		ci.requireCredential(t, rc, i)
 	}
 	// The first Do: a challenge and its retry; the second: one request,
 	// with the nonce the challenge carried.
@@ -185,17 +173,7 @@ func TestPublicClientProtectedResource(t *testing.T) {
 		t.Errorf("proof nonces = %q, %q, %q; want none, then the challenge's twice",
 			proofNonce(t, ci.proofs[0]), proofNonce(t, ci.proofs[1]), proofNonce(t, ci.proofs[2]))
 	}
-	for i, proof := range ci.proofs {
-		if want := "DPoP " + tokens.AccessToken.Reveal(); ci.authorizations[i] != want {
-			t.Errorf("request %d: Authorization = %q, want %q", i, ci.authorizations[i], want)
-		}
-		if ath := dpopProofClaims(t, proof)["ath"]; ath != expectedATH(tokens.AccessToken.Reveal()) {
-			t.Errorf("proof %d: ath = %v, want the access token's hash", i, ath)
-		}
-		if got := proofThumbprint(t, proof); len(tokenThumbprints) != 1 || got != tokenThumbprints[0] {
-			t.Errorf("proof %d: key thumbprint %s, want the token request's %v", i, got, tokenThumbprints)
-		}
-	}
+	ci.checkTokenPresented(t, tokens.AccessToken.Reveal(), tokenThumbprints)
 
 	other := tokens
 	other.Issuer = "https://other.example"
@@ -209,6 +187,45 @@ func TestPublicClientProtectedResource(t *testing.T) {
 	}
 	if len(ci.proofs) != 3 {
 		t.Fatalf("another issuer's token set was sent")
+	}
+}
+
+// requireCredential requests a credential from ci with rc and fails
+// unless it is issued; i numbers the request in failure messages.
+func (ci *credentialIssuer) requireCredential(t *testing.T, rc *client.ResourceClient, i int) {
+	t.Helper()
+	ctx := context.Background()
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, ci.ts.URL+"/credential", strings.NewReader(`{"credential_configuration_id":"pid"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := rc.Do(ctx, req)
+	if err != nil {
+		t.Fatalf("Do %d: %v", i, err)
+	}
+	body, _ := io.ReadAll(res.Body)
+	_ = res.Body.Close()
+	if res.StatusCode != http.StatusOK || string(body) != "credential" {
+		t.Fatalf("Do %d: %d %q, want 200 credential", i, res.StatusCode, body)
+	}
+}
+
+// checkTokenPresented checks every request ci saw presented accessToken
+// under the DPoP scheme, with a proof carrying its hash and made with the
+// key of the token request's one proof, whose thumbprint
+// tokenThumbprints holds.
+func (ci *credentialIssuer) checkTokenPresented(t *testing.T, accessToken string, tokenThumbprints []string) {
+	t.Helper()
+	for i, proof := range ci.proofs {
+		if want := "DPoP " + accessToken; ci.authorizations[i] != want {
+			t.Errorf("request %d: Authorization = %q, want %q", i, ci.authorizations[i], want)
+		}
+		if ath := dpopProofClaims(t, proof)["ath"]; ath != expectedATH(accessToken) {
+			t.Errorf("proof %d: ath = %v, want the access token's hash", i, ath)
+		}
+		if got := proofThumbprint(t, proof); len(tokenThumbprints) != 1 || got != tokenThumbprints[0] {
+			t.Errorf("proof %d: key thumbprint %s, want the token request's %v", i, got, tokenThumbprints)
+		}
 	}
 }
 

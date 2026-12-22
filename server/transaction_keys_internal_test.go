@@ -20,14 +20,14 @@ func TestTransactionKeys(t *testing.T) {
 		return base64.RawURLEncoding.EncodeToString(sum[:])
 	}
 
-	if got := parReferenceKey(issuer, clientID, reference); got != digest(parReferenceKeyPrefix+"18:https://as.example"+"8:client-1"+reference) {
+	if parReferenceKey(issuer, clientID, reference) != digest(parReferenceKeyPrefix+"18:https://as.example"+"8:client-1"+reference) {
 		t.Error("parReferenceKey isn't the SHA-256 of the prefix, the length-prefixed issuer and client_id, and the reference")
 	}
 	if parReferenceKey(other, clientID, reference) == parReferenceKey(issuer, clientID, reference) {
 		t.Error("two issuers' request_uris of one reference and client_id share a key")
 	}
 
-	if got := interactionHandleKey(issuer, handle); got != digest(interactionHandleKeyPrefix+"18:https://as.example"+handle) {
+	if interactionHandleKey(issuer, handle) != digest(interactionHandleKeyPrefix+"18:https://as.example"+handle) {
 		t.Error("interactionHandleKey isn't the SHA-256 of the prefix, the length-prefixed issuer, and the handle")
 	}
 	if interactionHandleKey(other, handle) == interactionHandleKey(issuer, handle) {

@@ -2,6 +2,7 @@ package server_test
 
 import (
 	"context"
+	"crypto/ecdsa"
 	"crypto/rand"
 	"errors"
 	"strings"
@@ -108,18 +109,7 @@ func TestTokenRequestDPoPVerifierWritesForVerifiedProofsOnly(t *testing.T) {
 		t.Errorf("nonces stored for refused proofs = %d, want 0", got)
 	}
 
-	var current string
-	for i := range 3 {
-		_, err := v.Verify(ctx, clientlessTokenRequest(t, dpopProofAt(t, dpopKey, testTokenEndpoint, "", now)))
-		var challenge *server.Error
-		if !errors.As(err, &challenge) || challenge.Code() != server.ErrorUseDPoPNonce || challenge.HTTPStatus() != 400 || challenge.Nonce() == "" {
-			t.Fatalf("Verify(no nonce) #%d = %v, want a 400 use_dpop_nonce carrying a nonce", i+1, err)
-		}
-		if current != "" && challenge.Nonce() != current {
-			t.Errorf("challenge #%d nonce = %q, want the one challenge #1 carried, %q", i+1, challenge.Nonce(), current)
-		}
-		current = challenge.Nonce()
-	}
+	current := threeChallengesNonce(t, v, dpopKey, now)
 	if got := nonces.issues(); got != 1 {
 		t.Errorf("nonces stored for three challenges = %d, want 1", got)
 	}
@@ -138,6 +128,26 @@ func TestTokenRequestDPoPVerifierWritesForVerifiedProofsOnly(t *testing.T) {
 	if got := nonces.issues(); got != 1 {
 		t.Errorf("nonces stored after an accepted proof = %d, want still 1", got)
 	}
+}
+
+// threeChallengesNonce presents three proofs with no nonce to v, and
+// returns the nonce it challenges them with, failing unless each
+// challenge is a 400 use_dpop_nonce carrying that same one.
+func threeChallengesNonce(t *testing.T, v *server.TokenRequestDPoPVerifier, dpopKey *ecdsa.PrivateKey, now time.Time) string {
+	t.Helper()
+	var current string
+	for i := range 3 {
+		_, err := v.Verify(context.Background(), clientlessTokenRequest(t, dpopProofAt(t, dpopKey, testTokenEndpoint, "", now)))
+		var challenge *server.Error
+		if !errors.As(err, &challenge) || challenge.Code() != server.ErrorUseDPoPNonce || challenge.HTTPStatus() != 400 || challenge.Nonce() == "" {
+			t.Fatalf("Verify(no nonce) #%d = %v, want a 400 use_dpop_nonce carrying a nonce", i+1, err)
+		}
+		if current != "" && challenge.Nonce() != current {
+			t.Errorf("challenge #%d nonce = %q, want the one challenge #1 carried, %q", i+1, challenge.Nonce(), current)
+		}
+		current = challenge.Nonce()
+	}
+	return current
 }
 
 // TestTokenRequestDPoPVerifierChallengesANonceItNeverIssued: a proof

@@ -80,9 +80,14 @@ func checkHandleDigests(t *testing.T, a, b, clientID, issuer string) {
 	if interactionHandleKey(issuer, a) == parReferenceKey(issuer, fapi.ClientID(clientID), b) {
 		t.Fatalf("interaction handle %q shares a store key with client %q's request_uri %q", a, clientID, b)
 	}
-	// The length prefixes: moving bytes between the issuer and the
-	// client_id or handle, or between the client_id and the reference,
-	// changes the key.
+	checkDigestLengthPrefixes(t, a, clientID, issuer)
+}
+
+// checkDigestLengthPrefixes checks what the digests' length prefixes are
+// for: moving bytes between the issuer and the client_id or handle, or
+// between the client_id and the reference, changes the key.
+func checkDigestLengthPrefixes(t *testing.T, a, clientID, issuer string) {
+	t.Helper()
 	if len(issuer) > 0 {
 		shorter, moved := issuer[:len(issuer)-1], issuer[len(issuer)-1:]
 		if interactionHandleKey(shorter, moved+a) == interactionHandleKey(issuer, a) {

@@ -104,18 +104,26 @@ func TestTokenRequestDPoPRefusesAProofWithoutIssuedAt(t *testing.T) {
 				},
 			} {
 				_, err := verify(clientlessTokenRequest(t, dpopProofWithoutIssuedAt(t, testTokenEndpoint)))
-				var serr *server.Error
-				if !errors.As(err, &serr) || serr.Code() != server.ErrorInvalidDPoPProof || serr.HTTPStatus() != 400 || serr.PublicDescription() != "DPoP proof verification failed" {
-					t.Fatalf("%s = %v, want a 400 invalid_dpop_proof, %q", verifier, err, "DPoP proof verification failed")
-				}
-				if !errors.Is(err, dpop.ErrMalformedClaims) || errors.Is(err, dpop.ErrExpired) {
-					t.Fatalf("%s = %v, want it caused by dpop.ErrMalformedClaims, not dpop.ErrExpired", verifier, err)
-				}
+				requireMalformedProofRefusal(t, verifier, err)
 			}
 			if got := replay.uses.Load(); got != 0 {
 				t.Errorf("replay writes = %d, want 0", got)
 			}
 		})
+	}
+}
+
+// requireMalformedProofRefusal fails unless err, what verifier returned,
+// refuses a DPoP proof for its claims: a 400 invalid_dpop_proof caused by
+// dpop.ErrMalformedClaims, not dpop.ErrExpired.
+func requireMalformedProofRefusal(t *testing.T, verifier string, err error) {
+	t.Helper()
+	var serr *server.Error
+	if !errors.As(err, &serr) || serr.Code() != server.ErrorInvalidDPoPProof || serr.HTTPStatus() != 400 || serr.PublicDescription() != "DPoP proof verification failed" {
+		t.Fatalf("%s = %v, want a 400 invalid_dpop_proof, %q", verifier, err, "DPoP proof verification failed")
+	}
+	if !errors.Is(err, dpop.ErrMalformedClaims) || errors.Is(err, dpop.ErrExpired) {
+		t.Fatalf("%s = %v, want it caused by dpop.ErrMalformedClaims, not dpop.ErrExpired", verifier, err)
 	}
 }
 

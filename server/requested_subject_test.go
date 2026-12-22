@@ -539,53 +539,77 @@ func TestSignedUserInfoResponseAsIDTokenHint(t *testing.T) {
 		{name: "with exp and iat, under the ID token key", timeClaims: true, accepted: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			h := newHarness(t, server.ProfileFAPISecurity, true)
-			h.cfg.Algorithms.UserInfo = server.AlgorithmSet{fapi.ES256}
-			if tc.ownKey {
-				shared := &fakeKeyManager{key: h.serverKey, keyID: "as-key-1"}
-				h.deps.Keys = &multiKeyManager{byPurpose: map[keys.SigningPurpose]*fakeKeyManager{
-					keys.AccessTokenSigning: shared, keys.IDTokenSigning: shared, keys.JARMSigning: shared,
-					keys.UserInfoSigning: {key: generateKey(t), keyID: "userinfo-key"},
-				}}
-			}
-			srv, err := server.New(h.cfg, h.deps)
-			if err != nil {
-				t.Fatalf("server.New: %v", err)
-			}
-			h.server = srv
-
-			claims := map[string]json.RawMessage{"sub": json.RawMessage(`"user-1"`)}
-			if tc.timeClaims {
-				claims["iat"] = json.RawMessage(strconv.FormatInt(h.now.Add(-time.Minute).Unix(), 10))
-				claims["exp"] = json.RawMessage(strconv.FormatInt(h.now.Add(time.Hour).Unix(), 10))
-			}
-			response, serr := h.server.SignUserInfoResponse(context.Background(), h.clients.clients[testClientID], claims)
-			if serr != nil {
-				t.Fatalf("SignUserInfoResponse: %v", serr)
-			}
-			hint := map[string]string{"id_token_hint": response}
-
-			sub, err := h.server.VerifyIDTokenHint(context.Background(), response, testClientID)
+			h := newUserInfoSigningHarness(t, tc.ownKey)
+			response := signedUserInfoResponse(t, h, tc.timeClaims)
 			if !tc.accepted {
-				if code := serverErrorCode(t, err); code != server.ErrorInvalidRequest || sub != "" {
-					t.Errorf("VerifyIDTokenHint = %q, %q; want invalid_request", sub, code)
-				}
-				_, err := h.server.PushAuthorizationRequest(context.Background(), server.PushAuthorizationRequest{
-					HTTP: server.FormRequest{Parameters: plainFormParameters(t, h.clientAssertion(t), hint)},
-				})
-				if code := serverErrorCode(t, err); code != server.ErrorInvalidRequest {
-					t.Fatalf("PushAuthorizationRequest error code = %q, want invalid_request", code)
-				}
+				requireHintRefused(t, h, response)
 				return
 			}
+			sub, err := h.server.VerifyIDTokenHint(context.Background(), response, testClientID)
 			if err != nil || sub != "user-1" {
 				t.Fatalf("VerifyIDTokenHint = %q, %v; want the response's own sub", sub, err)
 			}
-			required := interactionFor(t, h, hint)
+			required := interactionFor(t, h, map[string]string{"id_token_hint": response})
 			if required.Interaction.RequiredSubject != "user-1" {
 				t.Fatalf("RequiredSubject = %q, want the response's own sub", required.Interaction.RequiredSubject)
 			}
 			assertCompletionOutcome(t, h, completeAs(t, h, required, "user-2"), "login_required")
 		})
+	}
+}
+
+// newUserInfoSigningHarness is newHarness signing UserInfo responses
+// ES256, with a key of their own if ownKey, and otherwise with the one
+// that signs everything else.
+func newUserInfoSigningHarness(t *testing.T, ownKey bool) harness {
+	t.Helper()
+	h := newHarness(t, server.ProfileFAPISecurity, true)
+	h.cfg.Algorithms.UserInfo = server.AlgorithmSet{fapi.ES256}
+	if ownKey {
+		shared := &fakeKeyManager{key: h.serverKey, keyID: "as-key-1"}
+		h.deps.Keys = &multiKeyManager{byPurpose: map[keys.SigningPurpose]*fakeKeyManager{
+			keys.AccessTokenSigning: shared, keys.IDTokenSigning: shared, keys.JARMSigning: shared,
+			keys.UserInfoSigning: {key: generateKey(t), keyID: "userinfo-key"},
+		}}
+	}
+	srv, err := server.New(h.cfg, h.deps)
+	if err != nil {
+		t.Fatalf("server.New: %v", err)
+	}
+	h.server = srv
+	return h
+}
+
+// signedUserInfoResponse is h's signed UserInfo response for user-1 to
+// testClientID, with the exp and iat of a live ID token added if
+// timeClaims.
+func signedUserInfoResponse(t *testing.T, h harness, timeClaims bool) string {
+	t.Helper()
+	claims := map[string]json.RawMessage{"sub": json.RawMessage(`"user-1"`)}
+	if timeClaims {
+		claims["iat"] = json.RawMessage(strconv.FormatInt(h.now.Add(-time.Minute).Unix(), 10))
+		claims["exp"] = json.RawMessage(strconv.FormatInt(h.now.Add(time.Hour).Unix(), 10))
+	}
+	response, err := h.server.SignUserInfoResponse(context.Background(), h.clients.clients[testClientID], claims)
+	if err != nil {
+		t.Fatalf("SignUserInfoResponse: %v", err)
+	}
+	return response
+}
+
+// requireHintRefused checks hint is refused as an id_token_hint with
+// invalid_request, by VerifyIDTokenHint, which names no subject for it,
+// and in a pushed authorization request.
+func requireHintRefused(t *testing.T, h harness, hint string) {
+	t.Helper()
+	sub, err := h.server.VerifyIDTokenHint(context.Background(), hint, testClientID)
+	if code := serverErrorCode(t, err); code != server.ErrorInvalidRequest || sub != "" {
+		t.Errorf("VerifyIDTokenHint = %q, %q; want invalid_request", sub, code)
+	}
+	_, err = h.server.PushAuthorizationRequest(context.Background(), server.PushAuthorizationRequest{
+		HTTP: server.FormRequest{Parameters: plainFormParameters(t, h.clientAssertion(t), map[string]string{"id_token_hint": hint})},
+	})
+	if code := serverErrorCode(t, err); code != server.ErrorInvalidRequest {
+		t.Fatalf("PushAuthorizationRequest error code = %q, want invalid_request", code)
 	}
 }

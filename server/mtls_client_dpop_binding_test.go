@@ -150,7 +150,7 @@ func requireNoStoredDPoPJKT(t *testing.T, h harness) {
 // dpop_jkt, nothing was stored, and the refusal was audited.
 func requirePARRefusedDPoPJKT(t *testing.T, h harness, err error) {
 	t.Helper()
-	if code := errorCodeOf(t, err); code != server.ErrorInvalidRequest {
+	if errorCodeOf(t, err) != server.ErrorInvalidRequest {
 		t.Fatalf("PushAuthorizationRequest error = %v, want invalid_request", err)
 	}
 	if got := serverErrorDescription(t, err); got != mtlsClientDPoPJKTRefusal {
@@ -204,10 +204,10 @@ func TestMTLSClientDPoPHeaderPolicyMatchesTokenEndpoint(t *testing.T) {
 			code := completeSuccessfulAuthorization(t, h, []string{"openid", "accounts"})
 			_, tokenErr := exchangeOverMTLS(t, h, code, selfSignedTestClientCert(t), tc.proofs(t, key, testTokenEndpoint, h.now))
 
-			if got := errorCodeOf(t, parErr); got != tc.want {
+			if errorCodeOf(t, parErr) != tc.want {
 				t.Errorf("PAR: error = %v, want %q", parErr, tc.want)
 			}
-			if got := errorCodeOf(t, tokenErr); got != tc.want {
+			if errorCodeOf(t, tokenErr) != tc.want {
 				t.Errorf("token endpoint: error = %v, want %q", tokenErr, tc.want)
 			}
 		})
@@ -385,7 +385,7 @@ func TestPushAuthorizationRequestBindsDPoPClientCode(t *testing.T) {
 			HTTP:       server.FormRequest{Parameters: pushedRequestParams(t, h)},
 			DPoPProofs: []string{dpopProofForURL(t, generateKey(t), testOtherDPoPURL, h.now)},
 		})
-		if code := errorCodeOf(t, err); code != server.ErrorInvalidDPoPProof {
+		if errorCodeOf(t, err) != server.ErrorInvalidDPoPProof {
 			t.Fatalf("PushAuthorizationRequest error = %v, want invalid_dpop_proof", err)
 		}
 	})

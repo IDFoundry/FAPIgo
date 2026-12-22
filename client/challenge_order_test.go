@@ -38,18 +38,25 @@ func TestDPoPNonceAndAttestationChallengesRetriedOnceEach(t *testing.T) {
 				t.Fatalf("request: %v", err)
 			}
 			if tc.wantErr != "" {
-				var clientErr *client.Error
-				if !errors.As(err, &clientErr) {
-					t.Fatalf("err = %v, want the server's %s", err, tc.wantErr)
-				}
-				if resp, ok := clientErr.ServerResponse(); !ok || resp.Code != tc.wantErr {
-					t.Fatalf("err = %v, want the server's %s", err, tc.wantErr)
-				}
+				requireServerErrorCode(t, err, tc.wantErr)
 			}
 			if fmt.Sprint(as.dpopNonces) != fmt.Sprint(tc.wantNonces) || fmt.Sprint(as.challenges) != fmt.Sprint(tc.wantChallenges) {
 				t.Fatalf("attempts: DPoP nonces %q, PoP challenges %q; want %q, %q", as.dpopNonces, as.challenges, tc.wantNonces, tc.wantChallenges)
 			}
 		})
+	}
+}
+
+// requireServerErrorCode fails unless err is a *client.Error reporting
+// the server's OAuth error code.
+func requireServerErrorCode(t *testing.T, err error, code string) {
+	t.Helper()
+	var clientErr *client.Error
+	if !errors.As(err, &clientErr) {
+		t.Fatalf("err = %v, want the server's %s", err, code)
+	}
+	if resp, ok := clientErr.ServerResponse(); !ok || resp.Code != code {
+		t.Fatalf("err = %v, want the server's %s", err, code)
 	}
 }
 

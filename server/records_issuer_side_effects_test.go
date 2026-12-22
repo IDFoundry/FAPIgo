@@ -37,31 +37,7 @@ func TestRecordsFromAnotherIssuerLeaveNoTrace(t *testing.T) {
 	ctx := context.Background()
 
 	for _, withLookup := range []bool{true, false} {
-		t.Run(fmt.Sprintf("request_uri/lookup=%t", withLookup), func(t *testing.T) {
-			a, tenantB := tenantsOverOneStore(t, withLookup)
-			req := server.BeginAuthorizationRequest{RequestURI: pushForInteractions(t, a.harness), ClientID: testClientID}
-			slots := interactionSlotRecords(a.replay.fakeReplayStore)
-			// As many GETs at tenant B as tenant A begins interactions for
-			// one request_uri: had any of them claimed one of tenant A's
-			// slots, tenant A could begin no more.
-			for i := range 8 {
-				stored := a.interactionRecords()
-				action, err := tenantB.BeginAuthorization(ctx, req)
-				if err != nil {
-					t.Fatalf("tenant B BeginAuthorization %d: %v", i+1, err)
-				}
-				wantRefusal(t, action, server.ErrorInvalidRequestURI, unusableRequestURIDescription)
-				if minted := a.interactionRecords() - stored; minted != 0 {
-					t.Fatalf("tenant B beginning tenant A's request_uri stored %d interactions, want none", minted)
-				}
-			}
-			if withLookup {
-				if claimed := interactionSlotRecords(a.replay.fakeReplayStore) - slots; claimed != 0 {
-					t.Fatalf("tenant B beginning tenant A's request_uri claimed %d interaction slots, want none", claimed)
-				}
-			}
-			completeInteraction(t, a.harness, req)
-		})
+		t.Run(fmt.Sprintf("request_uri/lookup=%t", withLookup), func(t *testing.T) { testForeignRequestURILeavesNoTrace(t, withLookup) })
 	}
 
 	t.Run("interaction handle", func(t *testing.T) {
@@ -85,6 +61,36 @@ func TestRecordsFromAnotherIssuerLeaveNoTrace(t *testing.T) {
 			t.Fatalf("stored %d codes, want 1", codes)
 		}
 	})
+}
+
+// testForeignRequestURILeavesNoTrace begins tenant A's request_uri at
+// tenant B, and checks nothing is stored for it and tenant A still
+// completes it.
+func testForeignRequestURILeavesNoTrace(t *testing.T, withLookup bool) {
+	ctx := context.Background()
+	a, tenantB := tenantsOverOneStore(t, withLookup)
+	req := server.BeginAuthorizationRequest{RequestURI: pushForInteractions(t, a.harness), ClientID: testClientID}
+	slots := interactionSlotRecords(a.replay.fakeReplayStore)
+	// As many GETs at tenant B as tenant A begins interactions for
+	// one request_uri: had any of them claimed one of tenant A's
+	// slots, tenant A could begin no more.
+	for i := range 8 {
+		stored := a.interactionRecords()
+		action, err := tenantB.BeginAuthorization(ctx, req)
+		if err != nil {
+			t.Fatalf("tenant B BeginAuthorization %d: %v", i+1, err)
+		}
+		wantRefusal(t, action, server.ErrorInvalidRequestURI, unusableRequestURIDescription)
+		if minted := a.interactionRecords() - stored; minted != 0 {
+			t.Fatalf("tenant B beginning tenant A's request_uri stored %d interactions, want none", minted)
+		}
+	}
+	if withLookup {
+		if claimed := interactionSlotRecords(a.replay.fakeReplayStore) - slots; claimed != 0 {
+			t.Fatalf("tenant B beginning tenant A's request_uri claimed %d interaction slots, want none", claimed)
+		}
+	}
+	completeInteraction(t, a.harness, req)
 }
 
 // tenantsOverMemstore is tenant A, h's server rebuilt over memstore's
@@ -119,38 +125,7 @@ func TestRecordsFromAnotherIssuerLeaveNoTraceInMemstore(t *testing.T) {
 	ctx := context.Background()
 
 	for _, withLookups := range []bool{true, false} {
-		t.Run(fmt.Sprintf("request_uri/lookups=%t", withLookups), func(t *testing.T) {
-			a, tenantB := tenantsOverMemstore(t, withLookups)
-			req := server.BeginAuthorizationRequest{RequestURI: pushForInteractions(t, a), ClientID: testClientID}
-			for i := range 8 {
-				action, err := tenantB.BeginAuthorization(ctx, req)
-				if err != nil {
-					t.Fatalf("tenant B BeginAuthorization %d: %v", i+1, err)
-				}
-				wantRefusal(t, action, server.ErrorInvalidRequestURI, unusableRequestURIDescription)
-			}
-			// Had any of tenant B's GETs claimed one of the request_uri's
-			// interaction slots, tenant A would begin fewer than eight.
-			var last server.InteractionHandle
-			for i := range 8 {
-				action, err := a.server.BeginAuthorization(ctx, req)
-				if err != nil {
-					t.Fatalf("tenant A BeginAuthorization %d: %v", i+1, err)
-				}
-				required, ok := action.(server.InteractionRequired)
-				if !ok {
-					t.Fatalf("tenant A beginning its own request_uri, GET %d after tenant B's = %#v, want InteractionRequired", i+1, action)
-				}
-				last = required.Handle
-			}
-			result, err := a.server.CompleteAuthorization(ctx, server.CompleteAuthorizationRequest{Handle: last, Result: authorizeResult(t)})
-			if err != nil {
-				t.Fatalf("tenant A CompleteAuthorization: %v", err)
-			}
-			if _, ok := result.(server.AuthorizationRedirect); !ok {
-				t.Fatalf("tenant A completing its own interaction = %#v, want an AuthorizationRedirect", result)
-			}
-		})
+		t.Run(fmt.Sprintf("request_uri/lookups=%t", withLookups), func(t *testing.T) { testForeignRequestURILeavesNoTraceInMemstore(t, withLookups) })
 	}
 
 	t.Run("interaction handle", func(t *testing.T) {
@@ -177,4 +152,41 @@ func TestRecordsFromAnotherIssuerLeaveNoTraceInMemstore(t *testing.T) {
 			t.Fatalf("tenant A completing its own interaction after tenant B tried = %#v, want an AuthorizationRedirect", result)
 		}
 	})
+}
+
+// testForeignRequestURILeavesNoTraceInMemstore begins tenant A's
+// request_uri at tenant B, and checks tenant A can still begin all eight
+// of its interactions and complete the last.
+func testForeignRequestURILeavesNoTraceInMemstore(t *testing.T, withLookups bool) {
+	ctx := context.Background()
+	a, tenantB := tenantsOverMemstore(t, withLookups)
+	req := server.BeginAuthorizationRequest{RequestURI: pushForInteractions(t, a), ClientID: testClientID}
+	for i := range 8 {
+		action, err := tenantB.BeginAuthorization(ctx, req)
+		if err != nil {
+			t.Fatalf("tenant B BeginAuthorization %d: %v", i+1, err)
+		}
+		wantRefusal(t, action, server.ErrorInvalidRequestURI, unusableRequestURIDescription)
+	}
+	// Had any of tenant B's GETs claimed one of the request_uri's
+	// interaction slots, tenant A would begin fewer than eight.
+	var last server.InteractionHandle
+	for i := range 8 {
+		action, err := a.server.BeginAuthorization(ctx, req)
+		if err != nil {
+			t.Fatalf("tenant A BeginAuthorization %d: %v", i+1, err)
+		}
+		required, ok := action.(server.InteractionRequired)
+		if !ok {
+			t.Fatalf("tenant A beginning its own request_uri, GET %d after tenant B's = %#v, want InteractionRequired", i+1, action)
+		}
+		last = required.Handle
+	}
+	result, err := a.server.CompleteAuthorization(ctx, server.CompleteAuthorizationRequest{Handle: last, Result: authorizeResult(t)})
+	if err != nil {
+		t.Fatalf("tenant A CompleteAuthorization: %v", err)
+	}
+	if _, ok := result.(server.AuthorizationRedirect); !ok {
+		t.Fatalf("tenant A completing its own interaction = %#v, want an AuthorizationRedirect", result)
+	}
 }

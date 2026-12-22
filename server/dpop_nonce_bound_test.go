@@ -26,7 +26,7 @@ func TestTokenRequestDPoPChallengesAMalformedNonceWithoutALookup(t *testing.T) {
 	}
 	for name, nonce := range presented {
 		_, err := v.Verify(context.Background(), clientlessTokenRequest(t, dpopProofAt(t, generateKey(t), testTokenEndpoint, nonce, now)))
-		if challenged := wantNonceChallenge(t, name+": Verify", err); challenged == nonce {
+		if wantNonceChallenge(t, name+": Verify", err) == nonce {
 			t.Errorf("%s: the challenge carries the presented nonce back", name)
 		}
 	}

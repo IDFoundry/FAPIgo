@@ -67,23 +67,38 @@ type capabilityDecrypter struct {
 // KeyCustody).
 func NewDecrypter(backends map[DecryptionPurpose]RecipientKey, opts ...CustodyOption) (Decrypter, error) {
 	if len(backends) == 0 {
-		return nil, fmt.Errorf("keys: NewDecrypter requires at least one backend")
+		return nil, fmt.Errorf("keys: NewDecrypter: backends must hold at least one RecipientKey")
 	}
 	for purpose, backend := range backends {
-		if backend == nil {
-			return nil, fmt.Errorf("keys: nil backend for decryption purpose %v", purpose)
-		}
-		_, agreer := backend.(ECDHAgreer)
-		_, decrypter := backend.(KeyDecrypter)
-		if !agreer && !decrypter {
-			return nil, fmt.Errorf("keys: backend for decryption purpose %v implements neither ECDHAgreer nor KeyDecrypter", purpose)
+		if err := checkRecipientKey("NewDecrypter", fmt.Sprintf("backends[%v]", purpose), backend); err != nil {
+			return nil, err
 		}
 	}
+	return newDecrypter(backends, opts), nil
+}
+
+// checkRecipientKey refuses a nil backend, and one implementing neither
+// ECDHAgreer nor KeyDecrypter. fn and name name the constructor and the
+// argument backend is, as its errors do.
+func checkRecipientKey(fn, name string, backend RecipientKey) error {
+	if backend == nil {
+		return fmt.Errorf("keys: %s: %s is nil", fn, name)
+	}
+	_, agreer := backend.(ECDHAgreer)
+	_, decrypter := backend.(KeyDecrypter)
+	if !agreer && !decrypter {
+		return fmt.Errorf("keys: %s: %s implements neither ECDHAgreer nor KeyDecrypter", fn, name)
+	}
+	return nil
+}
+
+// newDecrypter is NewDecrypter after its checks.
+func newDecrypter(backends map[DecryptionPurpose]RecipientKey, opts []CustodyOption) Decrypter {
 	d := &capabilityDecrypter{backends: backends}
 	if decl := applyCustodyOptions(opts); decl.declared {
-		return custodyDecrypter{capabilityDecrypter: d, custody: decl.custody}, nil
+		return custodyDecrypter{capabilityDecrypter: d, custody: decl.custody}
 	}
-	return d, nil
+	return d
 }
 
 // custodyDecrypter is a capabilityDecrypter whose caller declared its
@@ -100,10 +115,13 @@ func (d custodyDecrypter) KeyCustody() KeyCustody { return d.custody }
 // backend serves both IDTokenDecryption and UserInfoDecryption — the
 // only two DecryptionPurpose values this module defines today.
 func NewSingleKeyDecrypter(backend RecipientKey, opts ...CustodyOption) (Decrypter, error) {
-	return NewDecrypter(map[DecryptionPurpose]RecipientKey{
+	if err := checkRecipientKey("NewSingleKeyDecrypter", "backend", backend); err != nil {
+		return nil, err
+	}
+	return newDecrypter(map[DecryptionPurpose]RecipientKey{
 		IDTokenDecryption:  backend,
 		UserInfoDecryption: backend,
-	}, opts...)
+	}, opts), nil
 }
 
 // UnwrapContentEncryptionKey implements Decrypter.

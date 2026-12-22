@@ -485,8 +485,8 @@ func TestDiscoverRejectsNilFetcher(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ParseIssuerURL: %v", err)
 	}
-	if _, err := client.Discover(context.Background(), nil, issuer); err == nil {
-		t.Fatalf("Discover(nil fetcher) = nil error, want error")
+	if _, err := client.Discover(context.Background(), nil, issuer); err == nil || err.Error() != "client: Discover: fetcher is required" {
+		t.Fatalf("Discover(nil fetcher) = %v, want fetcher named", err)
 	}
 }
 

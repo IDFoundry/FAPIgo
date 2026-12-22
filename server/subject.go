@@ -37,14 +37,14 @@ const maxSubjectIDLength = 255
 // non-empty Config.Subjects Prefix, which would read as a pairwise sub.
 func NewSubjectID(value string) (SubjectID, error) {
 	if value == "" {
-		return SubjectID{}, fmt.Errorf("server: subject ID is empty")
+		return SubjectID{}, fmt.Errorf("server: NewSubjectID: value is empty")
 	}
 	if len(value) > maxSubjectIDLength {
-		return SubjectID{}, fmt.Errorf("server: subject ID is %d bytes, more than OIDC Core's %d ASCII characters", len(value), maxSubjectIDLength)
+		return SubjectID{}, fmt.Errorf("server: NewSubjectID: value is %d bytes, more than OIDC Core's %d ASCII characters", len(value), maxSubjectIDLength)
 	}
 	for i := range len(value) {
 		if c := value[i]; c < 0x20 || c > 0x7e {
-			return SubjectID{}, fmt.Errorf("server: subject ID has a byte (0x%02x at %d) that isn't printable ASCII", c, i)
+			return SubjectID{}, fmt.Errorf("server: NewSubjectID: value has a byte (0x%02x at %d) that isn't printable ASCII", c, i)
 		}
 	}
 	return SubjectID{value: value}, nil
@@ -65,7 +65,7 @@ type AuthenticatedSubject struct {
 // NewAuthenticatedSubject wraps id.
 func NewAuthenticatedSubject(id SubjectID) (AuthenticatedSubject, error) {
 	if id.value == "" {
-		return AuthenticatedSubject{}, fmt.Errorf("server: authenticated subject requires a non-zero SubjectID")
+		return AuthenticatedSubject{}, fmt.Errorf("server: NewAuthenticatedSubject: id is the zero SubjectID")
 	}
 	return AuthenticatedSubject{id: id}, nil
 }
@@ -94,19 +94,19 @@ type AuthenticationContext struct {
 // actually authenticated, never a session's expiry.
 func NewAuthenticationContext(authTime time.Time, acr string, amr []string) (AuthenticationContext, error) {
 	if authTime.IsZero() {
-		return AuthenticationContext{}, fmt.Errorf("server: authentication context requires a non-zero authTime")
+		return AuthenticationContext{}, fmt.Errorf("server: NewAuthenticationContext: authTime is zero")
 	}
 	if authTime.Before(unixEpoch) {
-		return AuthenticationContext{}, fmt.Errorf("server: authentication context authTime is before the Unix epoch")
+		return AuthenticationContext{}, fmt.Errorf("server: NewAuthenticationContext: authTime is before the Unix epoch")
 	}
 	// Same reason as NewSubjectID: acr and amr are JSON strings in the
 	// issued ID token.
 	if !utf8.ValidString(acr) {
-		return AuthenticationContext{}, fmt.Errorf("server: authentication context acr is not valid UTF-8")
+		return AuthenticationContext{}, fmt.Errorf("server: NewAuthenticationContext: acr is not valid UTF-8")
 	}
-	for _, method := range amr {
+	for i, method := range amr {
 		if !utf8.ValidString(method) {
-			return AuthenticationContext{}, fmt.Errorf("server: authentication context amr is not valid UTF-8")
+			return AuthenticationContext{}, fmt.Errorf("server: NewAuthenticationContext: amr[%d] is not valid UTF-8", i)
 		}
 	}
 	amrCopy := make([]string, len(amr))

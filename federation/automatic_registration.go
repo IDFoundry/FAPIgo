@@ -708,13 +708,13 @@ func NewAutomaticClientRepository(underlying storage.ClientRepository, resolver 
 	// Copied before anything reads it, so what's validated is what's kept.
 	cfg = cfg.clone()
 	if underlying == nil {
-		return nil, fmt.Errorf("federation: underlying client repository is required")
+		return nil, fmt.Errorf("federation: NewAutomaticClientRepository: underlying is required")
 	}
 	if resolver == nil {
-		return nil, fmt.Errorf("federation: resolver is required")
+		return nil, fmt.Errorf("federation: NewAutomaticClientRepository: resolver is required")
 	}
 	if fetcher == nil {
-		return nil, fmt.Errorf("federation: fetcher is required")
+		return nil, fmt.Errorf("federation: NewAutomaticClientRepository: fetcher is required")
 	}
 	if err := cfg.validate(); err != nil {
 		return nil, err
@@ -737,7 +737,7 @@ func NewAutomaticClientRepository(underlying storage.ClientRepository, resolver 
 		cfg.MaxConcurrentResolutions = DefaultMaxConcurrentResolutions
 	}
 	if clock == nil {
-		return nil, fmt.Errorf("federation: clock is required")
+		return nil, fmt.Errorf("federation: NewAutomaticClientRepository: clock is required")
 	}
 	return &AutomaticClientRepository{
 		underlying: underlying, resolver: resolver, fetcher: fetcher, cfg: cfg, clock: clock,
@@ -1311,10 +1311,10 @@ type AutomaticClientKeySource struct {
 // chain independently.
 func NewAutomaticClientKeySource(underlying keys.ClientKeySource, repo *AutomaticClientRepository) (*AutomaticClientKeySource, error) {
 	if underlying == nil {
-		return nil, fmt.Errorf("federation: underlying client key source is required")
+		return nil, fmt.Errorf("federation: NewAutomaticClientKeySource: underlying is required")
 	}
 	if repo == nil {
-		return nil, fmt.Errorf("federation: automatic client repository is required")
+		return nil, fmt.Errorf("federation: NewAutomaticClientKeySource: repo is required")
 	}
 	return &AutomaticClientKeySource{underlying: underlying, repo: repo}, nil
 }

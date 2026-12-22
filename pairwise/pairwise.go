@@ -59,17 +59,18 @@ type Prefix struct {
 	set   bool
 }
 
-// NewPrefix returns s as a Prefix: at most MaxPrefixLength printable
-// ASCII characters (0x21 to 0x7E), or empty. A non-empty s must be text
-// no internal subject of the deployment begins with (see Prefix).
-func NewPrefix(s string) (Prefix, error) {
-	if len(s) > MaxPrefixLength {
-		return Prefix{}, fmt.Errorf("pairwise: prefix is %d bytes, more than %d", len(s), MaxPrefixLength)
+// NewPrefix returns prefix as a Prefix: at most MaxPrefixLength
+// printable ASCII characters (0x21 to 0x7E), or empty. A non-empty
+// prefix must be text no internal subject of the deployment begins with
+// (see Prefix).
+func NewPrefix(prefix string) (Prefix, error) {
+	if len(prefix) > MaxPrefixLength {
+		return Prefix{}, fmt.Errorf("pairwise: NewPrefix: prefix is %d bytes, more than %d", len(prefix), MaxPrefixLength)
 	}
-	if i := firstNonGraphic(s); i >= 0 {
-		return Prefix{}, fmt.Errorf("pairwise: prefix has a byte (0x%02x at %d) that isn't printable ASCII", s[i], i)
+	if i := firstNonGraphic(prefix); i >= 0 {
+		return Prefix{}, fmt.Errorf("pairwise: NewPrefix: prefix has a byte (0x%02x at %d) that isn't printable ASCII", prefix[i], i)
 	}
-	return Prefix{value: s, set: true}, nil
+	return Prefix{value: prefix, set: true}, nil
 }
 
 // String returns the prefix text ("" for an empty or unset Prefix).
@@ -100,11 +101,11 @@ func NewInput(issuer, sector, subject string) (Input, error) {
 		return Input{}, err
 	}
 	if subject == "" || len(subject) > 255 {
-		return Input{}, fmt.Errorf("pairwise: subject must be 1 to 255 bytes, not %d", len(subject))
+		return Input{}, fmt.Errorf("pairwise: NewInput: subject must be 1 to 255 bytes, not %d", len(subject))
 	}
 	for i := range len(subject) {
 		if c := subject[i]; c < 0x20 || c > 0x7e {
-			return Input{}, fmt.Errorf("pairwise: subject has a byte (0x%02x at %d) that isn't printable ASCII", c, i)
+			return Input{}, fmt.Errorf("pairwise: NewInput: subject has a byte (0x%02x at %d) that isn't printable ASCII", c, i)
 		}
 	}
 	return Input{issuer: issuer, sector: sector, subject: subject}, nil
@@ -202,17 +203,18 @@ func firstNonGraphic(s string) int {
 }
 
 // checkText refuses an issuer or sector that is empty, too long, not
-// valid UTF-8, or holds a control character.
+// valid UTF-8, or holds a control character. name is the NewInput
+// argument s is, as its errors name it.
 func checkText(name, s string) error {
 	if s == "" || len(s) > MaxInputLength {
-		return fmt.Errorf("pairwise: %s must be 1 to %d bytes, not %d", name, MaxInputLength, len(s))
+		return fmt.Errorf("pairwise: NewInput: %s must be 1 to %d bytes, not %d", name, MaxInputLength, len(s))
 	}
 	if !utf8.ValidString(s) {
-		return fmt.Errorf("pairwise: %s is not valid UTF-8", name)
+		return fmt.Errorf("pairwise: NewInput: %s is not valid UTF-8", name)
 	}
 	for _, r := range s {
 		if r < 0x20 || r == 0x7f || (r >= 0x80 && r < 0xa0) {
-			return fmt.Errorf("pairwise: %s has a control character (%U)", name, r)
+			return fmt.Errorf("pairwise: NewInput: %s has a control character (%U)", name, r)
 		}
 	}
 	return nil

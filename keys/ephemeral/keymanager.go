@@ -46,14 +46,20 @@ type signingKey struct {
 // NewKeyManager generates one key per purpose in purposes, sized for
 // the paired algorithm (see GenerateSigner).
 func NewKeyManager(purposes map[keys.SigningPurpose]fapi.SignatureAlgorithm) (*KeyManager, error) {
+	return newKeyManager("NewKeyManager", "purposes", purposes)
+}
+
+// newKeyManager is NewKeyManager, fn and param naming the constructor
+// and the argument purposes is, as its errors do.
+func newKeyManager(fn, param string, purposes map[keys.SigningPurpose]fapi.SignatureAlgorithm) (*KeyManager, error) {
 	m := &KeyManager{
 		keys: make(map[keys.SigningPurpose]*signingKey, len(purposes)),
 		kid:  make(map[keys.SigningPurpose]string, len(purposes)),
 	}
 	for purpose, alg := range purposes {
-		signer, err := GenerateSigner(alg)
+		signer, err := generateSigner(fn, fmt.Sprintf("%s[%v]", param, purpose), alg)
 		if err != nil {
-			return nil, fmt.Errorf("generate key for purpose %v: %w", purpose, err)
+			return nil, err
 		}
 		m.keys[purpose] = &signingKey{signer: signer}
 		m.kid[purpose] = fmt.Sprintf("ephemeral-%d-%s", purpose, alg.String())
@@ -70,6 +76,12 @@ func NewKeyManager(purposes map[keys.SigningPurpose]fapi.SignatureAlgorithm) (*K
 // conformance-testing driver generating one-off keys per run) doesn't
 // have to duplicate this switch itself.
 func GenerateSigner(alg fapi.SignatureAlgorithm) (crypto.Signer, error) {
+	return generateSigner("GenerateSigner", "alg", alg)
+}
+
+// generateSigner is GenerateSigner, fn and name naming the function and
+// the argument alg is, as its errors do.
+func generateSigner(fn, name string, alg fapi.SignatureAlgorithm) (crypto.Signer, error) {
 	switch alg {
 	case fapi.ES256:
 		return ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
@@ -87,7 +99,7 @@ func GenerateSigner(alg fapi.SignatureAlgorithm) (crypto.Signer, error) {
 	case fapi.MLDSA87:
 		return mldsa.GenerateKey(mldsa.MLDSA87())
 	default:
-		return nil, fmt.Errorf("unsupported algorithm %v", alg)
+		return nil, fmt.Errorf("ephemeral: %s: %s is %q, which isn't a supported algorithm", fn, name, alg.String())
 	}
 }
 

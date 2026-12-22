@@ -406,10 +406,10 @@ func TestNewAutomaticClientEncryptionKeySourceRejectsMissingArguments(t *testing
 	if err != nil {
 		t.Fatalf("NewAutomaticClientRepository: %v", err)
 	}
-	if _, err := federation.NewAutomaticClientEncryptionKeySource(nil, repo); err == nil {
-		t.Errorf("NewAutomaticClientEncryptionKeySource(nil underlying) = nil error, want error")
+	if _, err := federation.NewAutomaticClientEncryptionKeySource(nil, repo); err == nil || err.Error() != "federation: NewAutomaticClientEncryptionKeySource: underlying is required" {
+		t.Errorf("NewAutomaticClientEncryptionKeySource(nil underlying) = %v, want underlying named", err)
 	}
-	if _, err := federation.NewAutomaticClientEncryptionKeySource(alwaysFailsEncryptionKeySource{}, nil); err == nil {
-		t.Errorf("NewAutomaticClientEncryptionKeySource(nil repository) = nil error, want error")
+	if _, err := federation.NewAutomaticClientEncryptionKeySource(alwaysFailsEncryptionKeySource{}, nil); err == nil || err.Error() != "federation: NewAutomaticClientEncryptionKeySource: repo is required" {
+		t.Errorf("NewAutomaticClientEncryptionKeySource(nil repository) = %v, want repo named", err)
 	}
 }

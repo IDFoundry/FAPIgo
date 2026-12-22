@@ -246,57 +246,86 @@ func NewJWTAccessTokens(issuerKeys keys.IssuerKeySource, issuer fapi.URL, audien
 		Algorithm: algorithm, MaxTokenLifetime: maxTokenLifetime,
 		MaxKeyCandidates: maxKeyCandidates,
 	}
-	if err := j.validate(""); err != nil {
+	if err := j.validate("resource: NewJWTAccessTokens", jwtAccessTokensParameter); err != nil {
 		return JWTAccessTokens{}, err
 	}
 	return j, nil
 }
 
+// jwtAccessTokensParameter names a JWTAccessTokens field by the
+// NewJWTAccessTokens parameter that sets it, or, for a field none sets,
+// as JWTAccessTokens.Field.
+func jwtAccessTokensParameter(field string) fieldpath.Path {
+	switch field {
+	case "IssuerKeys":
+		return "issuerKeys"
+	case "Issuer":
+		return "issuer"
+	case "Audience":
+		return "audience"
+	case "Algorithm":
+		return "algorithm"
+	case "MaxTokenLifetime":
+		return "maxTokenLifetime"
+	case "MaxKeyCandidates":
+		return "maxKeyCandidates"
+	}
+	return "JWTAccessTokens." + fieldpath.Path(field)
+}
+
+// jwtAccessTokensDependency names a JWTAccessTokens field by its path
+// from the Dependencies NewVerifier takes.
+func jwtAccessTokensDependency(field string) fieldpath.Path {
+	return "Dependencies.AccessTokens: JWTAccessTokens." + fieldpath.Path(field)
+}
+
 // validate checks every field, for NewJWTAccessTokens and for
 // NewVerifier, which refuses a JWTAccessTokens{...} literal it would
 // fail (or, for a nil IssuerKeys, panic) on every request. Its errors
-// name j's fields from at: "" for NewJWTAccessTokens, which returns
-// j, and "Dependencies.AccessTokens: " for NewVerifier.
-func (j JWTAccessTokens) validate(at fieldpath.Path) error {
-	field := func(name string) fieldpath.Path { return at + "JWTAccessTokens." + fieldpath.Path(name) }
+// start with pkg, and name j's fields as name does: by the parameter
+// that sets each for NewJWTAccessTokens, by its path from Dependencies
+// for NewVerifier.
+func (j JWTAccessTokens) validate(pkg string, name func(field string) fieldpath.Path) error {
 	// A typed nil (a nil *keys.JWKSIssuerKeySource, say) isn't == nil, so it
 	// would pass the check below and panic on the first request.
 	if found, ok := depcheck.FindTypedNil(j); ok {
-		return fieldpath.Errorf("resource", "%v is a nil %s", at+fieldpath.Path(found.Name), found.Type)
+		_, field, _ := strings.Cut(found.Name, ".")
+		return fieldpath.Errorf(pkg, "%v is a nil %s", name(field), found.Type)
 	}
 	switch {
 	case j.IssuerKeys == nil:
-		return fieldpath.Errorf("resource", "%v is required", field("IssuerKeys"))
+		return fieldpath.Errorf(pkg, "%v is required", name("IssuerKeys"))
 	case j.Issuer.IsZero():
-		return fieldpath.Errorf("resource", "%v is required", field("Issuer"))
+		return fieldpath.Errorf(pkg, "%v is required", name("Issuer"))
 	case j.Audience == "":
-		return fieldpath.Errorf("resource", "%v is required", field("Audience"))
+		return fieldpath.Errorf(pkg, "%v is required", name("Audience"))
 	case slices.Contains(j.AdditionalAudiences, ""):
-		return fieldpath.Errorf("resource", "%v must not hold an empty audience", field("AdditionalAudiences"))
+		return fieldpath.Errorf(pkg, "%v must not hold an empty audience", name("AdditionalAudiences"))
 	case !j.Algorithm.IsValid():
-		return fieldpath.Errorf("resource", "%v is invalid", field("Algorithm"))
+		return fieldpath.Errorf(pkg, "%v is invalid", name("Algorithm"))
 	case j.MaxTokenLifetime <= 0:
-		return fieldpath.Errorf("resource", "%v must be positive", field("MaxTokenLifetime"))
+		return fieldpath.Errorf(pkg, "%v must be positive", name("MaxTokenLifetime"))
 	case j.MaxKeyCandidates <= 0:
-		return fieldpath.Errorf("resource", "%v must be positive", field("MaxKeyCandidates"))
+		return fieldpath.Errorf(pkg, "%v must be positive", name("MaxKeyCandidates"))
 	case j.MaxTokenBytes < 0:
-		return fieldpath.Errorf("resource", "%v must not be negative", field("MaxTokenBytes"))
+		return fieldpath.Errorf(pkg, "%v must not be negative", name("MaxTokenBytes"))
 	}
-	return j.checkIssuerKeysBinding(at)
+	return j.checkIssuerKeysBinding(pkg, name)
 }
 
 // checkIssuerKeysBinding refuses an IssuerKeys bound (see
 // keys.IssuerBound) to an issuer other than Issuer: it would refuse
 // every lookup ResolveAccessToken makes, so no token could ever verify.
 // Issuers are compared exactly, as a token's "iss" is. An unbound
-// source, or one not implementing keys.IssuerBound, passes.
-func (j JWTAccessTokens) checkIssuerKeysBinding(at fieldpath.Path) error {
+// source, or one not implementing keys.IssuerBound, passes. pkg and name
+// are as for validate.
+func (j JWTAccessTokens) checkIssuerKeysBinding(pkg string, name func(field string) fieldpath.Path) error {
 	bound, ok := j.IssuerKeys.(keys.IssuerBound)
 	if !ok {
 		return nil
 	}
 	if iss := bound.BoundIssuer(); iss != "" && iss != j.Issuer.String() {
-		return fieldpath.Errorf("resource", "%v is bound to issuer %q, not %v %q", at+"JWTAccessTokens.IssuerKeys", iss, at+"JWTAccessTokens.Issuer", j.Issuer.String())
+		return fieldpath.Errorf(pkg, "%v is bound to issuer %q, not %v %q", name("IssuerKeys"), iss, name("Issuer"), j.Issuer.String())
 	}
 	return nil
 }
@@ -453,32 +482,51 @@ type OpaqueAccessTokens struct {
 // AssuranceProduction).
 func NewOpaqueAccessTokens(store storage.AccessTokenStore, issuer fapi.URL) (OpaqueAccessTokens, error) {
 	o := OpaqueAccessTokens{Store: store, Issuer: issuer}
-	if err := o.validate(""); err != nil {
+	if err := o.validate("resource: NewOpaqueAccessTokens", opaqueAccessTokensParameter); err != nil {
 		return OpaqueAccessTokens{}, err
 	}
 	return o, nil
 }
 
+// opaqueAccessTokensParameter names an OpaqueAccessTokens field by the
+// NewOpaqueAccessTokens parameter that sets it, or, for a field none
+// sets, as OpaqueAccessTokens.Field.
+func opaqueAccessTokensParameter(field string) fieldpath.Path {
+	switch field {
+	case "Store":
+		return "store"
+	case "Issuer":
+		return "issuer"
+	}
+	return "OpaqueAccessTokens." + fieldpath.Path(field)
+}
+
+// opaqueAccessTokensDependency names an OpaqueAccessTokens field by its
+// path from the Dependencies NewVerifier takes.
+func opaqueAccessTokensDependency(field string) fieldpath.Path {
+	return "Dependencies.AccessTokens: OpaqueAccessTokens." + fieldpath.Path(field)
+}
+
 // validate checks Store and Issuer, for NewOpaqueAccessTokens and for
 // NewVerifier, which refuses an OpaqueAccessTokens{} literal that would
-// panic, or refuse every token, on every request. Its errors name o's
-// fields from at, as JWTAccessTokens.validate's do.
-func (o OpaqueAccessTokens) validate(at fieldpath.Path) error {
-	field := func(name string) fieldpath.Path { return at + "OpaqueAccessTokens." + fieldpath.Path(name) }
+// panic, or refuse every token, on every request. pkg and name are as
+// for JWTAccessTokens.validate.
+func (o OpaqueAccessTokens) validate(pkg string, name func(field string) fieldpath.Path) error {
 	// A typed nil (a nil *memstore.AccessTokenStore, say) isn't == nil,
 	// so it would pass the check below and panic on the first request.
 	if found, ok := depcheck.FindTypedNil(o); ok {
-		return fieldpath.Errorf("resource", "%v is a nil %s", at+fieldpath.Path(found.Name), found.Type)
+		_, field, _ := strings.Cut(found.Name, ".")
+		return fieldpath.Errorf(pkg, "%v is a nil %s", name(field), found.Type)
 	}
 	switch {
 	case o.Store == nil:
-		return fieldpath.Errorf("resource", "%v is required", field("Store"))
+		return fieldpath.Errorf(pkg, "%v is required", name("Store"))
 	case o.Issuer.IsZero():
-		return fieldpath.Errorf("resource", "%v is required", field("Issuer"))
+		return fieldpath.Errorf(pkg, "%v is required", name("Issuer"))
 	case o.Audience == "" && len(o.AdditionalAudiences) > 0:
-		return fieldpath.Errorf("resource", "%v requires %v", field("AdditionalAudiences"), field("Audience"))
+		return fieldpath.Errorf(pkg, "%v requires %v", name("AdditionalAudiences"), name("Audience"))
 	case slices.Contains(o.AdditionalAudiences, ""):
-		return fieldpath.Errorf("resource", "%v must not hold an empty audience", field("AdditionalAudiences"))
+		return fieldpath.Errorf(pkg, "%v must not hold an empty audience", name("AdditionalAudiences"))
 	}
 	return nil
 }

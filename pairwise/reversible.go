@@ -149,7 +149,7 @@ type ReversibleOps interface {
 // for NewHMAC: server.AssuranceProduction requires a Durable one (and
 // CrossInstanceConsistent for a horizontally scaled deployment).
 func NewReversible(macKey, encKey []byte, opts ...keys.CustodyOption) (*ReversibleDeriver, error) {
-	if err := sealkeys.Check("pairwise: reversible", [][]byte{macKey, encKey}); err != nil {
+	if err := sealkeys.CheckEach("pairwise: NewReversible", []string{"macKey", "encKey"}, [][]byte{macKey, encKey}); err != nil {
 		return nil, err
 	}
 	return newReversible(macKey, encKey, opts...)
@@ -160,7 +160,7 @@ func NewReversible(macKey, encKey []byte, opts ...keys.CustodyOption) (*Reversib
 func newReversible(macKey, encKey []byte, opts ...keys.CustodyOption) (*ReversibleDeriver, error) {
 	block, err := aes.NewCipher(encKey)
 	if err != nil {
-		return nil, fmt.Errorf("pairwise: reversible: %w", err)
+		return nil, fmt.Errorf("pairwise: NewReversible: encKey: %w", err)
 	}
 	return NewReversibleWith(memoryReversibleOps{macKey: fapi.NewSecret(string(macKey)), block: block}, opts...)
 }
@@ -200,7 +200,7 @@ func newReversible(macKey, encKey []byte, opts ...keys.CustodyOption) (*Reversib
 // custody, as for NewReversible.
 func NewReversibleWith(ops ReversibleOps, opts ...keys.CustodyOption) (*ReversibleDeriver, error) {
 	if ops == nil {
-		return nil, errors.New("pairwise: reversible: ops is nil")
+		return nil, errors.New("pairwise: NewReversibleWith: ops is nil")
 	}
 	custody, _ := custodyFrom(opts)
 	return &ReversibleDeriver{ops: ops, custody: custody}, nil

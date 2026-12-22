@@ -158,7 +158,12 @@ func TestKeyManagerWithDecryptionStillSigns(t *testing.T) {
 func TestNewKeyManagerWithDecryptionRejectsUnsupportedAlgorithm(t *testing.T) {
 	if _, err := NewKeyManagerWithDecryption(nil, map[keys.DecryptionPurpose]fapi.KeyManagementAlgorithm{
 		keys.IDTokenDecryption: fapi.KeyManagementAlgorithm(0),
-	}); err == nil {
-		t.Fatal("NewKeyManagerWithDecryption(unsupported algorithm) = nil error, want error")
+	}); err == nil || err.Error() != `ephemeral: NewKeyManagerWithDecryption: decryptionPurposes[1] is "", which isn't a supported algorithm` {
+		t.Fatalf("NewKeyManagerWithDecryption(unsupported algorithm) = %v, want an error naming decryptionPurposes[1]", err)
+	}
+	if _, err := NewKeyManagerWithDecryption(map[keys.SigningPurpose]fapi.SignatureAlgorithm{
+		keys.AccessTokenSigning: fapi.SignatureAlgorithm(0),
+	}, nil); err == nil || err.Error() != `ephemeral: NewKeyManagerWithDecryption: signingPurposes[access_token_signing] is "", which isn't a supported algorithm` {
+		t.Fatalf("NewKeyManagerWithDecryption(unsupported signing algorithm) = %v, want an error naming signingPurposes", err)
 	}
 }

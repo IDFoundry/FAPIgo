@@ -21,10 +21,10 @@ func TestAccessTokensRefuseTypedNilFields(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := resource.NewJWTAccessTokens((*keys.JWKSIssuerKeySource)(nil), issuer, testIssuer, fapi.ES256, 5*time.Minute, 8); err == nil || !strings.Contains(err.Error(), "JWTAccessTokens.IssuerKeys is a nil *keys.JWKSIssuerKeySource") {
+	if _, err := resource.NewJWTAccessTokens((*keys.JWKSIssuerKeySource)(nil), issuer, testIssuer, fapi.ES256, 5*time.Minute, 8); err == nil || err.Error() != "resource: NewJWTAccessTokens: issuerKeys is a nil *keys.JWKSIssuerKeySource" {
 		t.Errorf("NewJWTAccessTokens(nil *JWKSIssuerKeySource) error = %v", err)
 	}
-	if _, err := resource.NewOpaqueAccessTokens((*memstore.AccessTokenStore)(nil), issuer); err == nil || !strings.Contains(err.Error(), "OpaqueAccessTokens.Store is a nil *memstore.AccessTokenStore") {
+	if _, err := resource.NewOpaqueAccessTokens((*memstore.AccessTokenStore)(nil), issuer); err == nil || err.Error() != "resource: NewOpaqueAccessTokens: store is a nil *memstore.AccessTokenStore" {
 		t.Errorf("NewOpaqueAccessTokens(nil *AccessTokenStore) error = %v", err)
 	}
 

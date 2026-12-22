@@ -19,11 +19,11 @@ func TestJarsOfAnotherPackageDontOpen(t *testing.T) {
 		t.Fatal(err)
 	}
 	now := time.Now()
-	sealer, err := New("interactioncookie", [][]byte{key}, "__Host-shared", "")
+	sealer, err := New("interactioncookie", "New", [][]byte{key}, "__Host-shared", "")
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
-	opener, err := New("sessioncookie", [][]byte{key}, "__Host-shared", "")
+	opener, err := New("sessioncookie", "New", [][]byte{key}, "__Host-shared", "")
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -52,11 +52,11 @@ func TestBindingsDontRunTogether(t *testing.T) {
 		t.Fatal(err)
 	}
 	now := time.Now()
-	sealer, err := New("a", [][]byte{key}, "bc", "")
+	sealer, err := New("a", "New", [][]byte{key}, "bc", "")
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
-	opener, err := New("ab", [][]byte{key}, "c", "")
+	opener, err := New("ab", "New", [][]byte{key}, "c", "")
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -81,7 +81,7 @@ func TestFormatOneDoesntOpen(t *testing.T) {
 		t.Fatal(err)
 	}
 	now := time.Now()
-	jar, err := New("sessioncookie", [][]byte{key}, "__Host-fapi-session", "")
+	jar, err := New("sessioncookie", "New", [][]byte{key}, "__Host-fapi-session", "")
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}

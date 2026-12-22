@@ -95,9 +95,9 @@ type BackchannelSessionSealer struct {
 // twelve days at 1,000 a second).
 func NewBackchannelSessionSealer(c *Client, keys [][]byte) (*BackchannelSessionSealer, error) {
 	if c == nil {
-		return nil, errors.New("client: NewBackchannelSessionSealer needs a Client")
+		return nil, errors.New("client: NewBackchannelSessionSealer: the *Client is nil")
 	}
-	ring, err := newSealKeyring("backchannel session", keys)
+	ring, err := newSealKeyring("NewBackchannelSessionSealer", keys)
 	if err != nil {
 		return nil, err
 	}

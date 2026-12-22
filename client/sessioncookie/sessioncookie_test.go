@@ -220,15 +220,16 @@ func TestClear(t *testing.T) {
 
 func TestNewRefuses(t *testing.T) {
 	for name, tc := range map[string]struct {
-		keys [][]byte
-		opts sessioncookie.Options
+		keys    [][]byte
+		opts    sessioncookie.Options
+		wantErr string
 	}{
-		"no keys":             {nil, sessioncookie.Options{}},
-		"short key":           {[][]byte{bytes.Repeat([]byte{1}, 16)}, sessioncookie.Options{}},
-		"__Host- with a path": {[][]byte{newKey(t)}, sessioncookie.Options{Path: "/callback"}},
+		"no keys":             {nil, sessioncookie.Options{}, "sessioncookie: New: keys must hold at least one key"},
+		"short key":           {[][]byte{bytes.Repeat([]byte{1}, 16)}, sessioncookie.Options{}, "sessioncookie: New: keys[0] is 16 bytes, want 32"},
+		"__Host- with a path": {[][]byte{newKey(t)}, sessioncookie.Options{Path: "/callback"}, "sessioncookie: Options.Path is \"/callback\", but the __Host- cookie"},
 	} {
-		if _, err := sessioncookie.New(tc.keys, tc.opts); err == nil {
-			t.Errorf("%s: New = nil error, want refusal", name)
+		if _, err := sessioncookie.New(tc.keys, tc.opts); err == nil || !strings.HasPrefix(err.Error(), tc.wantErr) {
+			t.Errorf("%s: New error = %v, want one starting %q", name, err, tc.wantErr)
 		}
 	}
 }

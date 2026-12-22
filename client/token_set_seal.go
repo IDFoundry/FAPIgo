@@ -62,9 +62,9 @@ type TokenSetSealer struct {
 // twelve days at 1,000 a second).
 func NewTokenSetSealer(c *Client, keys [][]byte) (*TokenSetSealer, error) {
 	if c == nil {
-		return nil, errors.New("client: NewTokenSetSealer needs a Client")
+		return nil, errors.New("client: NewTokenSetSealer: the *Client is nil")
 	}
-	ring, err := newSealKeyring("token set", keys)
+	ring, err := newSealKeyring("NewTokenSetSealer", keys)
 	if err != nil {
 		return nil, err
 	}
@@ -87,9 +87,9 @@ func NewTokenSetSealer(c *Client, keys [][]byte) (*TokenSetSealer, error) {
 // belongs to in owner, or give each its own keys.
 func NewPublicTokenSetSealer(p *PublicClient, keys [][]byte) (*TokenSetSealer, error) {
 	if p == nil || p.core == nil {
-		return nil, errors.New("client: NewPublicTokenSetSealer needs a PublicClient from NewPublicClient")
+		return nil, errors.New("client: NewPublicTokenSetSealer: the *PublicClient is nil or wasn't made by NewPublicClient")
 	}
-	ring, err := newSealKeyring("token set", keys)
+	ring, err := newSealKeyring("NewPublicTokenSetSealer", keys)
 	if err != nil {
 		return nil, err
 	}

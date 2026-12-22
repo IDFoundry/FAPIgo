@@ -74,8 +74,9 @@ func TestNewRejectsInvalidConfig(t *testing.T) {
 }
 
 func TestNewRejectsNilHTTPClient(t *testing.T) {
-	if _, err := fapihttp.New(nil, validConfig()); err == nil {
-		t.Fatalf("New(nil client) = nil error, want error")
+	const want = "fapihttp: New: http is required"
+	if _, err := fapihttp.New(nil, validConfig()); err == nil || err.Error() != want {
+		t.Fatalf("New(nil client) = %v, want %q", err, want)
 	}
 }
 

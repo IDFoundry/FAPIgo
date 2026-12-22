@@ -100,17 +100,17 @@ func WithIssuer(issuer fapi.URL) JWKSOption {
 // local development, a loopback jwksURI is accepted.
 func NewJWKSIssuerKeySource(fetcher *fapihttp.Client, jwksURI fapi.URL, cacheTTL time.Duration, opts ...JWKSOption) (*JWKSIssuerKeySource, error) {
 	if fetcher == nil {
-		return nil, fmt.Errorf("keys: fetcher is required")
+		return nil, fmt.Errorf("keys: NewJWKSIssuerKeySource: fetcher is required")
 	}
 	if jwksURI.IsZero() {
-		return nil, fmt.Errorf("keys: jwks URI is required")
+		return nil, fmt.Errorf("keys: NewJWKSIssuerKeySource: jwksURI is required")
 	}
 	if cacheTTL <= 0 {
-		return nil, fmt.Errorf("keys: cache TTL must be positive")
+		return nil, fmt.Errorf("keys: NewJWKSIssuerKeySource: cacheTTL must be positive")
 	}
 	u := jwksURI.URL()
 	if fetcher.HardenedForProduction() && loopback.IsHost(u.Hostname()) {
-		return nil, fmt.Errorf("keys: jwks URI's host %q is loopback, which fetcher never fetches from: it is HardenedForProduction, as AssuranceProduction requires, so neither it nor its transport (fapihttp.NewClient's) grants a loopback exception; serve the JWKS at another address, listing a private one in both fapihttp.Config.AllowedPrivateHosts and fapihttp.TransportConfig.AllowedPrivateHosts", u.Hostname())
+		return nil, fmt.Errorf("keys: NewJWKSIssuerKeySource: jwksURI's host %q is loopback, which fetcher never fetches from: it is HardenedForProduction, as AssuranceProduction requires, so neither it nor its transport (fapihttp.NewClient's) grants a loopback exception; serve the JWKS at another address, listing a private one in both fapihttp.Config.AllowedPrivateHosts and fapihttp.TransportConfig.AllowedPrivateHosts", u.Hostname())
 	}
 	s := &JWKSIssuerKeySource{
 		fetcher: fetcher,

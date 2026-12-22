@@ -161,18 +161,18 @@ func (m *signerKeyManager) backend(purpose SigningPurpose, algorithm fapi.Signat
 // accepted only under development assurance.
 func NewKeyManagerFromSigners(specs []SignerSpec, opts ...CustodyOption) (KeyManager, error) {
 	if len(specs) == 0 {
-		return nil, fmt.Errorf("keys: NewKeyManagerFromSigners requires at least one SignerSpec")
+		return nil, fmt.Errorf("keys: NewKeyManagerFromSigners: specs must hold at least one SignerSpec")
 	}
 	backends := make(map[signerSlot]*signerBackend, len(specs))
 	kids := make(map[string]crypto.PublicKey)
-	for _, spec := range specs {
-		backend, err := newSignerBackend(spec)
+	for i, spec := range specs {
+		backend, err := newSignerBackend(fmt.Sprintf("specs[%d]", i), spec)
 		if err != nil {
 			return nil, err
 		}
 		slot := signerSlot{spec.Purpose, spec.Algorithm}
 		if _, dup := backends[slot]; dup {
-			return nil, fmt.Errorf("keys: signing purpose %v appears in more than one SignerSpec for %v", spec.Purpose, spec.Algorithm)
+			return nil, fmt.Errorf("keys: NewKeyManagerFromSigners: specs[%d] repeats an earlier SignerSpec's signing purpose %v and algorithm %v", i, spec.Purpose, spec.Algorithm)
 		}
 		if err := claimKeyID(kids, backend.kid, backend.signer.Public()); err != nil {
 			return nil, err
@@ -191,27 +191,28 @@ func NewKeyManagerFromSigners(specs []SignerSpec, opts ...CustodyOption) (KeyMan
 	return km, nil
 }
 
-// newSignerBackend validates spec and resolves its kids.
-func newSignerBackend(spec SignerSpec) (signerBackend, error) {
+// newSignerBackend validates spec and resolves its kids. at names spec
+// in an error, as NewKeyManagerFromSigners's argument (specs[1]).
+func newSignerBackend(at string, spec SignerSpec) (signerBackend, error) {
 	if spec.Purpose == 0 {
-		return signerBackend{}, fmt.Errorf("keys: a SignerSpec has no signing purpose")
+		return signerBackend{}, fmt.Errorf("keys: NewKeyManagerFromSigners: %s.Purpose is required", at)
 	}
 	if spec.Signer.key == nil {
-		return signerBackend{}, fmt.Errorf("keys: nil signer for signing purpose %v", spec.Purpose)
+		return signerBackend{}, fmt.Errorf("keys: NewKeyManagerFromSigners: %s.Signer is nil, for signing purpose %v", at, spec.Purpose)
 	}
 	if spec.Algorithm == 0 {
-		return signerBackend{}, fmt.Errorf("keys: no algorithm specified for signing purpose %v", spec.Purpose)
+		return signerBackend{}, fmt.Errorf("keys: NewKeyManagerFromSigners: %s.Algorithm is required, for signing purpose %v", at, spec.Purpose)
 	}
 	signer := (*spec.Signer.key).signer
 	kid, err := keyIDFor(spec.KeyID, signer.Public(), spec.Algorithm)
 	if err != nil {
-		return signerBackend{}, fmt.Errorf("keys: signing purpose %v: %w", spec.Purpose, err)
+		return signerBackend{}, fmt.Errorf("keys: NewKeyManagerFromSigners: %s.Signer, for signing purpose %v: %w", at, spec.Purpose, err)
 	}
 	previous := make([]PublicKeyInfo, 0, len(spec.Previous))
 	for i, prev := range spec.Previous {
 		prevKID, err := keyIDFor(prev.KeyID, prev.PublicKey, spec.Algorithm)
 		if err != nil {
-			return signerBackend{}, fmt.Errorf("keys: signing purpose %v: previous key %d: %w", spec.Purpose, i, err)
+			return signerBackend{}, fmt.Errorf("keys: NewKeyManagerFromSigners: %s.Previous[%d], for signing purpose %v: %w", at, i, spec.Purpose, err)
 		}
 		previous = append(previous, PublicKeyInfo{KeyID: prevKID, PublicKey: prev.PublicKey})
 	}
@@ -239,7 +240,7 @@ func claimKeyID(kids map[string]crypto.PublicKey, kid string, pub crypto.PublicK
 		if eq, ok := existing.(interface{ Equal(crypto.PublicKey) bool }); ok && eq.Equal(pub) {
 			return nil
 		}
-		return fmt.Errorf("keys: kid %q names two different keys; give each key its own kid", kid)
+		return fmt.Errorf("keys: NewKeyManagerFromSigners: kid %q names two different keys in specs; give each key its own kid", kid)
 	}
 	kids[kid] = pub
 	return nil

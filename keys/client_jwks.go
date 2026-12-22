@@ -88,8 +88,8 @@ type ClientJWKSOption func(*ClientJWKSSource)
 // WithClientJWKSCacheTTL overrides how long a client's fetched JWK Set
 // is trusted before it is fetched again. Defaults to 5 minutes;
 // NewClientJWKSSource refuses a zero or negative duration.
-func WithClientJWKSCacheTTL(d time.Duration) ClientJWKSOption {
-	return func(s *ClientJWKSSource) { s.timing.cacheTTL = d }
+func WithClientJWKSCacheTTL(ttl time.Duration) ClientJWKSOption {
+	return func(s *ClientJWKSSource) { s.timing.cacheTTL = ttl }
 }
 
 // WithClientJWKSMinRefreshInterval bounds how often a request naming a
@@ -115,8 +115,8 @@ func WithClientJWKSRefreshBackoff(d time.Duration) ClientJWKSOption {
 // then an arbitrary one; a dropped set is simply fetched (or parsed)
 // again when next needed. Defaults to 10000; NewClientJWKSSource
 // refuses a zero or negative bound.
-func WithClientJWKSMaxClients(n int) ClientJWKSOption {
-	return func(s *ClientJWKSSource) { s.maxClients = n }
+func WithClientJWKSMaxClients(maxClients int) ClientJWKSOption {
+	return func(s *ClientJWKSSource) { s.maxClients = maxClients }
 }
 
 // NewClientJWKSSource returns a ClientJWKSSource resolving clients'
@@ -140,10 +140,10 @@ func NewClientJWKSSource(fetcher *fapihttp.Client, lookup ClientJWKSLookup, opts
 		opt(s)
 	}
 	if s.timing.cacheTTL <= 0 {
-		return nil, fmt.Errorf("keys: NewClientJWKSSource: cache TTL must be positive")
+		return nil, fmt.Errorf("keys: NewClientJWKSSource: WithClientJWKSCacheTTL: ttl must be positive")
 	}
 	if s.maxClients <= 0 {
-		return nil, fmt.Errorf("keys: NewClientJWKSSource: max clients must be positive")
+		return nil, fmt.Errorf("keys: NewClientJWKSSource: WithClientJWKSMaxClients: maxClients must be positive")
 	}
 	s.timing = s.timing.withDefaults()
 	return s, nil

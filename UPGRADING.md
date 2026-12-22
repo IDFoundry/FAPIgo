@@ -81,14 +81,14 @@ built, passed the role's production checks (it declares
 verified was refused instead, at runtime.
 
 **What fails:** `NewJWKSIssuerKeySource` (and so `IssuerKeySource`),
-with an error naming the host, such as `keys: jwks URI's host
-"127.0.0.1" is loopback, which fetcher never fetches from`. A JWKS URI
-on a loopback IP literal, or on a name resolving to a loopback address,
-was never fetched. What's new is `localhost`, or a name under
-`.localhost`, that your resolver maps elsewhere, such as through a
-hosts-file entry or a container network alias: the fetcher fetched from
-that address if it was public or listed in `AllowedPrivateHosts`, and
-the constructor now refuses the name itself.
+with an error naming the host, such as `keys: NewJWKSIssuerKeySource:
+jwksURI's host "127.0.0.1" is loopback, which fetcher never fetches
+from`. A JWKS URI on a loopback IP literal, or on a name resolving to a
+loopback address, was never fetched. What's new is `localhost`, or a
+name under `.localhost`, that your resolver maps elsewhere, such as
+through a hosts-file entry or a container network alias: the fetcher
+fetched from that address if it was public or listed in
+`AllowedPrivateHosts`, and the constructor now refuses the name itself.
 
 **What to change:** in production, serve the JWKS at a name or address
 that isn't loopback. For one on a private network, list its host in

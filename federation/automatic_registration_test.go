@@ -1067,11 +1067,42 @@ func TestNewAutomaticClientKeySourceRejectsInvalidArguments(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewAutomaticClientRepository: %v", err)
 	}
-	if _, err := federation.NewAutomaticClientKeySource(nil, repo); err == nil {
-		t.Fatalf("NewAutomaticClientKeySource(nil underlying) = nil error, want error")
+	if _, err := federation.NewAutomaticClientKeySource(nil, repo); err == nil || err.Error() != "federation: NewAutomaticClientKeySource: underlying is required" {
+		t.Fatalf("NewAutomaticClientKeySource(nil underlying) = %v, want underlying named", err)
 	}
-	if _, err := federation.NewAutomaticClientKeySource(alwaysFailsKeySource{}, nil); err == nil {
-		t.Fatalf("NewAutomaticClientKeySource(nil repo) = nil error, want error")
+	if _, err := federation.NewAutomaticClientKeySource(alwaysFailsKeySource{}, nil); err == nil || err.Error() != "federation: NewAutomaticClientKeySource: repo is required" {
+		t.Fatalf("NewAutomaticClientKeySource(nil repo) = %v, want repo named", err)
+	}
+}
+
+// TestNewAutomaticClientRepositoryNamesItsArguments: a missing argument
+// is named by its parameter, after the constructor.
+func TestNewAutomaticClientRepositoryNamesItsArguments(t *testing.T) {
+	f := setupAutomaticRegistrationFixture(t, nil)
+	resolver := f.newResolver(t)
+	cfg := validAutomaticRegistrationConfig()
+	clock := fixedClock{now: f.now}
+	for want, call := range map[string]func() error{
+		"underlying is required": func() error {
+			_, err := federation.NewAutomaticClientRepository(nil, resolver, f.fetcher, cfg, clock)
+			return err
+		},
+		"resolver is required": func() error {
+			_, err := federation.NewAutomaticClientRepository(alwaysFailsRepository{}, nil, f.fetcher, cfg, clock)
+			return err
+		},
+		"fetcher is required": func() error {
+			_, err := federation.NewAutomaticClientRepository(alwaysFailsRepository{}, resolver, nil, cfg, clock)
+			return err
+		},
+		"clock is required": func() error {
+			_, err := federation.NewAutomaticClientRepository(alwaysFailsRepository{}, resolver, f.fetcher, cfg, nil)
+			return err
+		},
+	} {
+		if err := call(); err == nil || err.Error() != "federation: NewAutomaticClientRepository: "+want {
+			t.Errorf("NewAutomaticClientRepository error = %v, want %q", err, want)
+		}
 	}
 }
 

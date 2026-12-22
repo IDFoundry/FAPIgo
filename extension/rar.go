@@ -359,21 +359,21 @@ type RARRegistry struct {
 // rather than silently permitting unbounded nesting or size.
 func NewRARRegistry(maxTotalBytes, maxDepth int, defs ...registeredRAR) (*RARRegistry, error) {
 	if maxTotalBytes <= 0 {
-		return nil, fmt.Errorf("extension: rar registry: max total bytes must be positive")
+		return nil, fmt.Errorf("extension: NewRARRegistry: maxTotalBytes must be positive")
 	}
 	if maxDepth <= 0 {
-		return nil, fmt.Errorf("extension: rar registry: max depth must be positive")
+		return nil, fmt.Errorf("extension: NewRARRegistry: maxDepth must be positive")
 	}
 	byType := make(map[string]registeredRAR, len(defs))
-	for _, d := range defs {
+	for i, d := range defs {
 		if d.rarType() == "" {
-			return nil, fmt.Errorf("extension: rar definition has an empty type")
+			return nil, fmt.Errorf("extension: NewRARRegistry: defs[%d].Type is empty", i)
 		}
 		if d.maxObjects() <= 0 {
-			return nil, fmt.Errorf("extension: rar definition %q: max objects must be positive", d.rarType())
+			return nil, fmt.Errorf("extension: NewRARRegistry: defs[%d].MaxObjects must be positive, for type %q", i, d.rarType())
 		}
 		if d.maxBytesPerObject() <= 0 {
-			return nil, fmt.Errorf("extension: rar definition %q: max bytes per object must be positive", d.rarType())
+			return nil, fmt.Errorf("extension: NewRARRegistry: defs[%d].MaxBytesPerObject must be positive, for type %q", i, d.rarType())
 		}
 		if _, exists := byType[d.rarType()]; exists {
 			return nil, fmt.Errorf("%w: type %q", ErrDuplicateDefinition, d.rarType())

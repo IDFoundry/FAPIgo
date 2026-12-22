@@ -36,9 +36,10 @@ type Error struct {
 
 // Errorf returns the error whose message is pkg, ": " and
 // fmt.Errorf(format, args...)'s, with each Path among args naming a
-// field. As with fmt.Errorf, the operands of format's %w verbs are what
-// it wraps, and errors.Unwrap returns the operand of a single %w, as it
-// does for fmt.Errorf's error.
+// field, or, with pkg "resource: NewJWTAccessTokens", a parameter of
+// that function. As with fmt.Errorf, the operands of format's %w verbs
+// are what it wraps, and errors.Unwrap returns the operand of a single
+// %w, as it does for fmt.Errorf's error.
 func Errorf(pkg, format string, args ...any) error {
 	e := &Error{pkg: pkg, format: format, args: args, msg: fmt.Errorf(format, args...)}
 	if _, single := e.msg.(interface{ Unwrap() error }); single {

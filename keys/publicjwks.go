@@ -104,9 +104,9 @@ func PublicJWKS(ctx context.Context, signing []SigningKeyUse, encryption []Encry
 	seen := make(map[string][]byte, len(signing)+len(encryption))
 	var result PublicKeySet
 
-	for _, use := range signing {
+	for i, use := range signing {
 		if use.Manager == nil {
-			return PublicKeySet{}, fmt.Errorf("keys: PublicJWKS: nil KeyManager for signing purpose %v", use.Purpose)
+			return PublicKeySet{}, fmt.Errorf("keys: PublicJWKS: signing[%d].Manager is nil, for signing purpose %v", i, use.Purpose)
 		}
 		infos, err := resolveSigningKeys(ctx, use)
 		if err != nil {
@@ -121,9 +121,9 @@ func PublicJWKS(ctx context.Context, signing []SigningKeyUse, encryption []Encry
 		}
 	}
 
-	for _, use := range encryption {
+	for i, use := range encryption {
 		if use.Decrypter == nil {
-			return PublicKeySet{}, fmt.Errorf("keys: PublicJWKS: nil Decrypter for decryption purpose %v", use.Purpose)
+			return PublicKeySet{}, fmt.Errorf("keys: PublicJWKS: encryption[%d].Decrypter is nil, for decryption purpose %v", i, use.Purpose)
 		}
 		info, err := use.Decrypter.EncryptionPublicKey(ctx, use.Purpose, use.Algorithm)
 		if err != nil {

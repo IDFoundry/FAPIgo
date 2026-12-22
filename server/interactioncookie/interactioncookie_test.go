@@ -182,15 +182,16 @@ func TestClear(t *testing.T) {
 func TestNewRefuses(t *testing.T) {
 	key := newKey(t)
 	for name, tc := range map[string]struct {
-		keys [][]byte
-		opts interactioncookie.Options
+		keys    [][]byte
+		opts    interactioncookie.Options
+		wantErr string
 	}{
-		"no keys":             {nil, interactioncookie.Options{}},
-		"short key":           {[][]byte{bytes.Repeat([]byte{1}, 16)}, interactioncookie.Options{}},
-		"__Host- with a path": {[][]byte{key}, interactioncookie.Options{Path: "/authorize"}},
+		"no keys":             {nil, interactioncookie.Options{}, "interactioncookie: New: keys must hold at least one key"},
+		"short key":           {[][]byte{bytes.Repeat([]byte{1}, 16)}, interactioncookie.Options{}, "interactioncookie: New: keys[0] is 16 bytes, want 32"},
+		"__Host- with a path": {[][]byte{key}, interactioncookie.Options{Path: "/authorize"}, "interactioncookie: Options.Path is \"/authorize\", but the __Host- cookie"},
 	} {
-		if _, err := interactioncookie.New(tc.keys, tc.opts); err == nil {
-			t.Errorf("%s: New = nil error, want refusal", name)
+		if _, err := interactioncookie.New(tc.keys, tc.opts); err == nil || !strings.HasPrefix(err.Error(), tc.wantErr) {
+			t.Errorf("%s: New error = %v, want one starting %q", name, err, tc.wantErr)
 		}
 	}
 	if _, err := interactioncookie.New([][]byte{key}, interactioncookie.Options{Name: "app_interaction", Path: "/authorize"}); err != nil {

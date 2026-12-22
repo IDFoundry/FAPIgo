@@ -31,7 +31,7 @@ func NewKeyManagerWithDecryption(
 	signingPurposes map[keys.SigningPurpose]fapi.SignatureAlgorithm,
 	decryptionPurposes map[keys.DecryptionPurpose]fapi.KeyManagementAlgorithm,
 ) (*KeyManager, error) {
-	m, err := NewKeyManager(signingPurposes)
+	m, err := newKeyManager("NewKeyManagerWithDecryption", "signingPurposes", signingPurposes)
 	if err != nil {
 		return nil, err
 	}
@@ -40,9 +40,9 @@ func NewKeyManagerWithDecryption(
 		kid:  make(map[keys.DecryptionPurpose]string, len(decryptionPurposes)),
 	}
 	for purpose, alg := range decryptionPurposes {
-		priv, err := generateDecryptionKey(alg)
+		priv, err := generateDecryptionKey(fmt.Sprintf("decryptionPurposes[%v]", purpose), alg)
 		if err != nil {
-			return nil, fmt.Errorf("generate decryption key for purpose %v: %w", purpose, err)
+			return nil, err
 		}
 		dk.keys[purpose] = priv
 		dk.kid[purpose] = fmt.Sprintf("ephemeral-dec-%d-%s", purpose, alg.String())
@@ -51,14 +51,16 @@ func NewKeyManagerWithDecryption(
 	return m, nil
 }
 
-func generateDecryptionKey(alg fapi.KeyManagementAlgorithm) (crypto.PrivateKey, error) {
+// generateDecryptionKey generates a key for alg, which name names as
+// NewKeyManagerWithDecryption's argument.
+func generateDecryptionKey(name string, alg fapi.KeyManagementAlgorithm) (crypto.PrivateKey, error) {
 	switch alg {
 	case fapi.RSAOAEP256:
 		return rsa.GenerateKey(rand.Reader, 2048)
 	case fapi.ECDHESA256KW:
 		return ecdh.P256().GenerateKey(rand.Reader)
 	default:
-		return nil, fmt.Errorf("unsupported algorithm %v", alg)
+		return nil, fmt.Errorf("ephemeral: NewKeyManagerWithDecryption: %s is %q, which isn't a supported algorithm", name, alg.String())
 	}
 }
 

@@ -122,10 +122,10 @@ func (c *Client) EntityConfiguration(ctx context.Context, metadata map[string]js
 // DiscoverViaFederation again, and build a new Client, before then.
 func DiscoverViaFederation(ctx context.Context, resolver *federation.Resolver, issuer string, opts ...fapi.URLOption) (DiscoveredMetadata, error) {
 	if resolver == nil {
-		return DiscoveredMetadata{}, fmt.Errorf("client: discover via federation: resolver is required")
+		return DiscoveredMetadata{}, fmt.Errorf("client: DiscoverViaFederation: resolver is required")
 	}
 	if issuer == "" {
-		return DiscoveredMetadata{}, fmt.Errorf("client: discover via federation: issuer is required")
+		return DiscoveredMetadata{}, fmt.Errorf("client: DiscoverViaFederation: issuer is required")
 	}
 
 	resolved, err := resolver.Resolve(ctx, issuer)

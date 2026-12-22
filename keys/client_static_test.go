@@ -179,17 +179,17 @@ func TestNewStaticClientKeysValidatesKeys(t *testing.T) {
 		clients map[fapi.ClientID]keys.ClientKeyMaterial
 		want    string
 	}{
-		{"empty client ID", map[fapi.ClientID]keys.ClientKeyMaterial{"": {}}, "no client ID"},
-		{"malformed jwks", map[fapi.ClientID]keys.ClientKeyMaterial{"a": {JWKS: []byte(`{"keys":`)}}, "jwks"},
+		{"empty client ID", map[fapi.ClientID]keys.ClientKeyMaterial{"": {}}, "keys: NewStaticClientKeys: clients holds an empty client ID"},
+		{"malformed jwks", map[fapi.ClientID]keys.ClientKeyMaterial{"a": {JWKS: []byte(`{"keys":`)}}, `keys: NewStaticClientKeys: clients["a"].JWKS: `},
 		{"jwks with no usable key", map[fapi.ClientID]keys.ClientKeyMaterial{"a": {JWKS: []byte(`{"keys":[{"kty":"oct","k":"AAAA"}]}`)}}, "no usable keys"},
-		{"missing algorithm", verification(keys.VerificationKey{PublicKey: &ec.PublicKey}), "unsupported algorithm"},
+		{"missing algorithm", verification(keys.VerificationKey{PublicKey: &ec.PublicKey}), `clients["a"].VerificationKeys[0] (kid ""): jose: unsupported algorithm`},
 		{"key type mismatch", verification(keys.VerificationKey{Algorithm: fapi.PS256, PublicKey: &ec.PublicKey}), "RSA public key"},
 		{"point off the curve", verification(keys.VerificationKey{Algorithm: fapi.ES256, PublicKey: offCurve}), "ecdsa public key"},
 		{"RSA key under 2048 bits", verification(keys.VerificationKey{Algorithm: fapi.PS256, PublicKey: rsaPublicKey(1024, 65537)}), "at least 2048"},
 		{"RSA key over 4096 bits", verification(keys.VerificationKey{Algorithm: fapi.PS256, PublicKey: rsaPublicKey(8192, 65537)}), "too large"},
 		{"RSA exponent other than 65537", verification(keys.VerificationKey{Algorithm: fapi.PS256, PublicKey: rsaPublicKey(2048, 3)}), "exponent"},
 		{"encryption key over 4096 bits", encryption(keys.ClientEncryptionKey{Algorithm: fapi.RSAOAEP256, PublicKey: rsaPublicKey(8192, 65537)}), "too large"},
-		{"encryption key type mismatch", encryption(keys.ClientEncryptionKey{Algorithm: fapi.RSAOAEP256, PublicKey: ecdhKey.PublicKey()}), "RSA public key"},
+		{"encryption key type mismatch", encryption(keys.ClientEncryptionKey{Algorithm: fapi.RSAOAEP256, PublicKey: ecdhKey.PublicKey()}), `clients["a"].EncryptionKeys[0] (kid ""): `},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

@@ -534,8 +534,8 @@ func TestCompleteAuthorizationAuditsOutcomes(t *testing.T) {
 }
 
 func TestNewSubjectIDRejectsEmpty(t *testing.T) {
-	if _, err := server.NewSubjectID(""); err == nil {
-		t.Fatalf("NewSubjectID(\"\") = nil error, want error")
+	if _, err := server.NewSubjectID(""); err == nil || err.Error() != "server: NewSubjectID: value is empty" {
+		t.Fatalf("NewSubjectID(\"\") = %v, want value named", err)
 	}
 }
 
@@ -574,22 +574,22 @@ func TestNewSubjectIDLimits(t *testing.T) {
 }
 
 func TestNewAuthenticationContextRejectsInvalidUTF8(t *testing.T) {
-	if _, err := server.NewAuthenticationContext(time.Now(), "acr\xff", nil); err == nil {
-		t.Fatalf("NewAuthenticationContext(invalid UTF-8 acr) = nil error, want error")
+	if _, err := server.NewAuthenticationContext(time.Now(), "acr\xff", nil); err == nil || err.Error() != "server: NewAuthenticationContext: acr is not valid UTF-8" {
+		t.Fatalf("NewAuthenticationContext(invalid UTF-8 acr) = %v, want acr named", err)
 	}
-	if _, err := server.NewAuthenticationContext(time.Now(), "", []string{"pwd", "otp\xff"}); err == nil {
-		t.Fatalf("NewAuthenticationContext(invalid UTF-8 amr) = nil error, want error")
+	if _, err := server.NewAuthenticationContext(time.Now(), "", []string{"pwd", "otp\xff"}); err == nil || err.Error() != "server: NewAuthenticationContext: amr[1] is not valid UTF-8" {
+		t.Fatalf("NewAuthenticationContext(invalid UTF-8 amr) = %v, want amr[1] named", err)
 	}
 }
 
 func TestNewAuthenticatedSubjectRejectsZeroValueID(t *testing.T) {
-	if _, err := server.NewAuthenticatedSubject(server.SubjectID{}); err == nil {
-		t.Fatalf("NewAuthenticatedSubject(zero SubjectID) = nil error, want error")
+	if _, err := server.NewAuthenticatedSubject(server.SubjectID{}); err == nil || err.Error() != "server: NewAuthenticatedSubject: id is the zero SubjectID" {
+		t.Fatalf("NewAuthenticatedSubject(zero SubjectID) = %v, want id named", err)
 	}
 }
 
 func TestNewAuthenticationContextRejectsZeroAuthTime(t *testing.T) {
-	if _, err := server.NewAuthenticationContext(time.Time{}, "", nil); err == nil {
-		t.Fatalf("NewAuthenticationContext(zero authTime) = nil error, want error")
+	if _, err := server.NewAuthenticationContext(time.Time{}, "", nil); err == nil || err.Error() != "server: NewAuthenticationContext: authTime is zero" {
+		t.Fatalf("NewAuthenticationContext(zero authTime) = %v, want authTime named", err)
 	}
 }

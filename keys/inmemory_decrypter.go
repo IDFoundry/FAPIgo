@@ -36,10 +36,10 @@ type inMemoryECDH struct {
 // non-empty, is reported as the key's PublicKeyInfo.KeyID.
 func NewInMemoryECDH(priv *ecdh.PrivateKey, kid string) (ECDHAgreer, error) {
 	if priv == nil {
-		return nil, fmt.Errorf("keys: NewInMemoryECDH requires a non-nil private key")
+		return nil, fmt.Errorf("keys: NewInMemoryECDH: priv is nil")
 	}
 	if priv.Curve() != ecdh.P256() {
-		return nil, fmt.Errorf("keys: NewInMemoryECDH requires a P-256 key, got curve %v", priv.Curve())
+		return nil, fmt.Errorf("keys: NewInMemoryECDH: priv's curve is %v, not P-256", priv.Curve())
 	}
 	return &inMemoryECDH{priv: priv, kid: kid}, nil
 }
@@ -77,10 +77,10 @@ type inMemoryRSA struct {
 // PublicKeyInfo.KeyID.
 func NewInMemoryRSA(priv *rsa.PrivateKey, kid string) (KeyDecrypter, error) {
 	if priv == nil {
-		return nil, fmt.Errorf("keys: NewInMemoryRSA requires a non-nil private key")
+		return nil, fmt.Errorf("keys: NewInMemoryRSA: priv is nil")
 	}
 	if priv.N == nil || priv.N.BitLen() < minRSAModulusBits {
-		return nil, fmt.Errorf("keys: NewInMemoryRSA requires an RSA key of at least %d bits", minRSAModulusBits)
+		return nil, fmt.Errorf("keys: NewInMemoryRSA: priv must be an RSA key of at least %d bits", minRSAModulusBits)
 	}
 	return &inMemoryRSA{priv: priv, kid: kid}, nil
 }

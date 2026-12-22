@@ -177,16 +177,19 @@ func TestSealBackchannelSessionFarFuture(t *testing.T) {
 }
 
 func TestNewBackchannelSessionSealerRefuses(t *testing.T) {
-	for name, keys := range map[string][][]byte{
-		"no keys":   nil,
-		"short key": {bytes.Repeat([]byte{1}, 16)},
+	for name, tc := range map[string]struct {
+		keys [][]byte
+		want string
+	}{
+		"no keys":   {nil, "client: NewBackchannelSessionSealer: keys must hold at least one key"},
+		"short key": {[][]byte{bytes.Repeat([]byte{1}, 16)}, "client: NewBackchannelSessionSealer: keys[0] is 16 bytes, want 32"},
 	} {
-		if _, err := NewBackchannelSessionSealer(&Client{}, keys); err == nil || !strings.Contains(err.Error(), "backchannel session") {
-			t.Errorf("NewBackchannelSessionSealer(%s) = %v, want an error naming the sealer", name, err)
+		if _, err := NewBackchannelSessionSealer(&Client{}, tc.keys); err == nil || err.Error() != tc.want {
+			t.Errorf("NewBackchannelSessionSealer(%s) = %v, want %q", name, err, tc.want)
 		}
 	}
-	if _, err := NewBackchannelSessionSealer(nil, [][]byte{sessionSealKey(1)}); err == nil {
-		t.Error("NewBackchannelSessionSealer(nil client) = nil error, want error")
+	if _, err := NewBackchannelSessionSealer(nil, [][]byte{sessionSealKey(1)}); err == nil || err.Error() != "client: NewBackchannelSessionSealer: the *Client is nil" {
+		t.Errorf("NewBackchannelSessionSealer(nil client) = %v, want the *Client named", err)
 	}
 }
 

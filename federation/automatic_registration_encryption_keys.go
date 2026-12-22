@@ -67,10 +67,10 @@ type AutomaticClientEncryptionKeySource struct {
 // it is served under, from one cache.
 func NewAutomaticClientEncryptionKeySource(underlying keys.ClientEncryptionKeySource, repo *AutomaticClientRepository) (*AutomaticClientEncryptionKeySource, error) {
 	if underlying == nil {
-		return nil, fmt.Errorf("federation: underlying client encryption key source is required")
+		return nil, fmt.Errorf("federation: NewAutomaticClientEncryptionKeySource: underlying is required")
 	}
 	if repo == nil {
-		return nil, fmt.Errorf("federation: automatic client repository is required")
+		return nil, fmt.Errorf("federation: NewAutomaticClientEncryptionKeySource: repo is required")
 	}
 	return &AutomaticClientEncryptionKeySource{underlying: underlying, repo: repo}, nil
 }

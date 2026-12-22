@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict'
 import * as client from 'openid-client'
 
-import { approveBackchannel, fetchUserInfoAndResource, sleep, urls } from '../lib/harness.mjs'
+import { approveBackchannel, fetchUserInfoAndResource, sleep } from '../lib/harness.mjs'
 import { cibaClient, signedAuthenticationRequest } from './ciba-common.mjs'
 
 const CLIENT_ID = 'fapigo-ciba-poll-pkjwt'

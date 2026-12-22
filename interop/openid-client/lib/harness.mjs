@@ -34,17 +34,24 @@ function tlsFetch(connect) {
   return (url, options) => undiciFetch(url, { ...options, dispatcher })
 }
 
+// importAlgorithm is the WebCrypto algorithm for a client's JWK: PS256
+// (RSA-PSS with SHA-256), ML-DSA-65 or ML-DSA-87 (an AKP JWK), or else
+// ES256 (P-256).
+function importAlgorithm(jwk) {
+  if (jwk.alg === 'PS256') {
+    return { name: 'RSA-PSS', hash: 'SHA-256' }
+  }
+  if (jwk.kty === 'AKP') {
+    return { name: jwk.alg }
+  }
+  return { name: 'ECDSA', namedCurve: 'P-256' }
+}
+
 // signingKey is the client's private key from clients.json, for its
-// JWK's alg: ES256 (P-256), PS256 (RSA-PSS with SHA-256) or ML-DSA-65
-// (an AKP JWK).
+// JWK's alg.
 export async function signingKey(run, clientId) {
   const jwk = run.registry.clients[clientId].privateJwk
-  const algorithm = jwk.alg === 'PS256'
-    ? { name: 'RSA-PSS', hash: 'SHA-256' }
-    : jwk.kty === 'AKP'
-      ? { name: jwk.alg }
-      : { name: 'ECDSA', namedCurve: 'P-256' }
-  const key = await webcrypto.subtle.importKey('jwk', jwk, algorithm, false, ['sign'])
+  const key = await webcrypto.subtle.importKey('jwk', jwk, importAlgorithm(jwk), false, ['sign'])
   return { key, kid: jwk.kid }
 }
 

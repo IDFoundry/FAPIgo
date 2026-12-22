@@ -7,7 +7,7 @@ import { randomBytes } from 'node:crypto'
 import { createServer } from 'node:https'
 import * as client from 'openid-client'
 
-import { approveBackchannel, fetchUserInfoAndResource, urls } from '../lib/harness.mjs'
+import { approveBackchannel, fetchUserInfoAndResource } from '../lib/harness.mjs'
 import { ports } from '../lib/env.mjs'
 import { cibaClient, signedAuthenticationRequest } from './ciba-common.mjs'
 

@@ -54,6 +54,40 @@ func check(t *testing.T, where string, got Outcome, w want) {
 	}
 }
 
+// stepWant is what one step of the walk-through should report: how each
+// relying party's sign-in and each variation ends, and what its notes
+// say.
+type stepWant struct {
+	step       int
+	outcomes   map[string]want
+	variations []want
+	notes      []string // each a note must contain
+}
+
+func checkStep(t *testing.T, s Step, w stepWant) {
+	t.Helper()
+	if len(s.Outcomes) != len(w.outcomes) {
+		t.Errorf("step %d: %d sign-ins, want %d", w.step, len(s.Outcomes), len(w.outcomes))
+	}
+	for _, o := range s.Outcomes {
+		check(t, s.Name+": "+o.RP, o, w.outcomes[o.RP])
+	}
+	if len(s.Variations) != len(w.variations) {
+		t.Errorf("step %d: %d variations, want %d", w.step, len(s.Variations), len(w.variations))
+	}
+	for i, v := range s.Variations {
+		if i < len(w.variations) {
+			check(t, s.Name+": "+v.What+": "+v.Outcome.RP, v.Outcome, w.variations[i])
+		}
+	}
+	notes := strings.Join(s.Notes, "\n")
+	for _, n := range w.notes {
+		if !strings.Contains(notes, n) {
+			t.Errorf("step %d: notes %q, want one mentioning %q", w.step, notes, n)
+		}
+	}
+}
+
 // TestWalkThrough runs the nine steps and checks every sign-in, the
 // variations' refusals, and the operator's notes.
 func TestWalkThrough(t *testing.T) {
@@ -71,12 +105,7 @@ func TestWalkThrough(t *testing.T) {
 	invalidClient := want{serverCode: "invalid_client"}
 	invalidRequestObject := want{serverCode: "invalid_request_object"}
 	serverError := want{serverCode: "server_error"}
-	for _, tc := range []struct {
-		step       int
-		outcomes   map[string]want
-		variations []want
-		notes      []string // each a note must contain
-	}{
+	for _, tc := range []stepWant{
 		{1, map[string]want{standardRP: signedIn(es, es), migratingRP: signedIn(es, es), enforcedRP: invalidClient}, nil,
 			[]string{`client "standard"`, "sets no IDTokenSigningAlgorithm"}},
 		{2, map[string]want{standardRP: signedIn(es, es), migratingRP: signedIn(es, es), enforcedRP: onES384}, nil,
@@ -102,27 +131,7 @@ func TestWalkThrough(t *testing.T) {
 			[]want{invalidClient},
 			[]string{"ML-DSA-87 requires an ML-DSA-87 key, got ML-DSA-65", "as-mldsa65, as-mldsa87", "[ES256 ES384 ML-DSA-65 ML-DSA-87]"}},
 	} {
-		s := steps[tc.step-1]
-		if len(s.Outcomes) != len(tc.outcomes) {
-			t.Errorf("step %d: %d sign-ins, want %d", tc.step, len(s.Outcomes), len(tc.outcomes))
-		}
-		for _, o := range s.Outcomes {
-			check(t, s.Name+": "+o.RP, o, tc.outcomes[o.RP])
-		}
-		if len(s.Variations) != len(tc.variations) {
-			t.Errorf("step %d: %d variations, want %d", tc.step, len(s.Variations), len(tc.variations))
-		}
-		for i, v := range s.Variations {
-			if i < len(tc.variations) {
-				check(t, s.Name+": "+v.What+": "+v.Outcome.RP, v.Outcome, tc.variations[i])
-			}
-		}
-		notes := strings.Join(s.Notes, "\n")
-		for _, n := range tc.notes {
-			if !strings.Contains(notes, n) {
-				t.Errorf("step %d: notes %q, want one mentioning %q", tc.step, notes, n)
-			}
-		}
+		checkStep(t, steps[tc.step-1], tc)
 	}
 
 	var out bytes.Buffer

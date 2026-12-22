@@ -10,6 +10,7 @@ import tempfile
 
 SERVER = Path(__file__).resolve().parents[1]
 CONFIG = SERVER / "oidf-config"
+CA_CERT = "ca.crt"
 
 
 def read(name):
@@ -66,15 +67,15 @@ def pki_material():
         openssl("req", "-new", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256",
                 "-nodes", "-sha256", "-days", "365", "-subj", "/CN=FAPIgo conformance client CA",
                 "-addext", "basicConstraints=critical,CA:TRUE", "-addext", "keyUsage=critical,keyCertSign",
-                "-keyout", "ca.key", "-out", "ca.crt")
+                "-keyout", "ca.key", "-out", CA_CERT)
         (path / "leaf.ext").write_text("basicConstraints=critical,CA:FALSE\n"
                                        "keyUsage=critical,digitalSignature\nextendedKeyUsage=clientAuth\n")
-        result = {"root": (path / "ca.crt").read_text(), "clients": []}
+        result = {"root": (path / CA_CERT).read_text(), "clients": []}
         for i in (1, 2):
             cn = f"fapigo-sp-mtls-dpop-pki-{i}"
             openssl("req", "-new", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-nodes",
                     "-subj", f"/CN={cn}", "-keyout", "client.key", "-out", "client.csr")
-            openssl("x509", "-req", "-sha256", "-days", "365", "-in", "client.csr", "-CA", "ca.crt",
+            openssl("x509", "-req", "-sha256", "-days", "365", "-in", "client.csr", "-CA", CA_CERT,
                     "-CAkey", "ca.key", "-set_serial", str(i), "-extfile", "leaf.ext", "-out", "client.crt")
             result["clients"].append({"cn": cn, "cert": (path / "client.crt").read_text(),
                                       "key": (path / "client.key").read_text()})

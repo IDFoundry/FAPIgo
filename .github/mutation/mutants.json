@@ -11486,5 +11486,77 @@
     ],
     "run": "^TestPublicTokenSetSealerRoundTrips$",
     "why": "Open restores a PublicClient's set with its issuer, which RefreshTokens and RevokeToken check"
+  },
+  {
+    "id": "fieldpath-unnamed-field-kept",
+    "file": "internal/fieldpath/fieldpath.go",
+    "old": "renamed, ok := rename(p)",
+    "new": "renamed, ok := rename(p); ok = true",
+    "module": "root",
+    "packages": [
+      "./internal/fieldpath"
+    ],
+    "run": "^TestRenameKeepsWhatItCantName$",
+    "why": "an error naming a field the wrapping constructor can't name for its caller keeps the inner package's name and paths"
+  },
+  {
+    "id": "fieldpath-joined-renamed",
+    "file": "internal/fieldpath/fieldpath.go",
+    "old": "if reflect.TypeOf(err) == joinedType {",
+    "new": "if false {",
+    "module": "root",
+    "packages": [
+      "./internal/fieldpath"
+    ],
+    "run": "^TestRenameKeepsJoinedErrorsJoined$",
+    "why": "each of errors.Join's errors is renamed, and they stay joined"
+  },
+  {
+    "id": "fieldpath-renames-whole-segments",
+    "file": "internal/fieldpath/fieldpath.go",
+    "old": "return ok && (rest == \"\" || rest[0] == '.' || rest[0] == '[' || strings.HasPrefix(rest, \": \"))",
+    "new": "return ok || rest == \"\"",
+    "module": "root",
+    "packages": [
+      "./internal/fieldpath"
+    ],
+    "run": "^TestRenamesMatchesWholeSegments$",
+    "why": "a rename covers its field and the paths within it, not a field whose name merely starts with it"
+  },
+  {
+    "id": "fieldpath-renames-longest-key",
+    "file": "internal/fieldpath/fieldpath.go",
+    "old": "(!found || len(k) > len(from))",
+    "new": "(!found || len(k) < len(from))",
+    "module": "root",
+    "packages": [
+      "./internal/fieldpath"
+    ],
+    "run": "^TestRenamesMatchesWholeSegments$",
+    "why": "the most specific rename of a path wins over one of the struct holding it"
+  },
+  {
+    "id": "serverresource-issuer-named",
+    "file": "serverresource/serverresource.go",
+    "old": "if cfg.Issuer.IsZero() {",
+    "new": "if false {",
+    "module": "root",
+    "packages": [
+      "./serverresource"
+    ],
+    "run": "^TestNewVerifierNamesTheServersFields$",
+    "why": "a server Config without an Issuer is refused naming Config.Issuer, not keys.NewLocalIssuerKeys' parameter"
+  },
+  {
+    "id": "serverresource-jwt-keys-named",
+    "file": "serverresource/serverresource.go",
+    "old": "if t.Keys == nil {",
+    "new": "if false {",
+    "module": "root",
+    "packages": [
+      "./serverresource"
+    ],
+    "run": "^TestNewVerifierNamesTheServersFields$",
+    "why": "JWTAccessTokens without Keys is refused naming Dependencies.AccessTokens: JWTAccessTokens.Keys, not keys.NewLocalIssuerKeys' parameter"
   }
 ]

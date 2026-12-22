@@ -140,7 +140,7 @@ func (s *Server) withAutomaticRegistrationMetadata(metadata map[string]json.RawM
 	}
 	var op map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &op); err != nil || op == nil {
-		return nil, fmt.Errorf("server: entity configuration: %s metadata must be a JSON object", openIDProviderEntityType)
+		return nil, fmt.Errorf("server: Server.EntityConfiguration: metadata[%q] must be a JSON object", openIDProviderEntityType)
 	}
 	types, err := json.Marshal(s.AutomaticRegistrationSubjectTypes())
 	if err != nil {
@@ -168,7 +168,7 @@ func withAutomaticRegistrationType(raw json.RawMessage) (json.RawMessage, error)
 	var types []string
 	if len(raw) > 0 {
 		if err := json.Unmarshal(raw, &types); err != nil {
-			return nil, fmt.Errorf("server: entity configuration: %s client_registration_types_supported must be an array of strings: %w", openIDProviderEntityType, err)
+			return nil, fmt.Errorf("server: Server.EntityConfiguration: metadata[%q]: client_registration_types_supported must be an array of strings: %w", openIDProviderEntityType, err)
 		}
 	}
 	if !slices.Contains(types, "automatic") {

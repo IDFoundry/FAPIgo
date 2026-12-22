@@ -70,7 +70,7 @@ type encodedInteractionRequest struct {
 // same, so what the end user sees is what was asked.
 func (r InteractionRequest) MarshalText() ([]byte, error) {
 	if r.ClientID == "" {
-		return nil, errors.New("server: an interaction request without a client can't be encoded")
+		return nil, errors.New("server: InteractionRequest.ClientID is empty: an interaction request without a client can't be encoded")
 	}
 	var maxAge *int64
 	if r.HasMaxAge {

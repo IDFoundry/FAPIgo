@@ -284,7 +284,7 @@ func TestResolveViaEndpointRequiresFields(t *testing.T) {
 			// The expected-issuer cases must be refused by its own
 			// validation, before anything is fetched.
 			if strings.HasPrefix(name, "no expected issuer") || strings.HasPrefix(name, "expected issuer") {
-				if !strings.Contains(err.Error(), "expected resolver issuer") {
+				if !strings.Contains(err.Error(), "ResolveRequest.ExpectedIssuer") {
 					t.Errorf("ResolveViaEndpoint(%s) = %v, want the expected issuer refused as such", name, err)
 				}
 			}

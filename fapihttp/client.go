@@ -268,22 +268,17 @@ type FetchRequest struct {
 // PostRequest's.
 const maxAcceptLength = 1024
 
-// checkAccept refuses an Accept header value that isn't printable ASCII,
-// or is longer than maxAcceptLength, so a caller can't smuggle another
-// header or a line break into the request.
-func checkAccept(accept string) error {
-	return checkHeaderValue("accept", accept)
-}
-
-// checkHeaderValue applies checkAccept's rules to the value of the
-// header name names.
-func checkHeaderValue(name, value string) error {
+// checkHeaderValue refuses a header value that isn't printable ASCII, or
+// is longer than maxAcceptLength, so a caller can't smuggle another
+// header or a line break into the request. field names the request's
+// field holding it, for an error ("FetchRequest.Accept").
+func checkHeaderValue(field, value string) error {
 	if len(value) > maxAcceptLength {
-		return fmt.Errorf("fapihttp: %s is %d bytes, more than %d", name, len(value), maxAcceptLength)
+		return fmt.Errorf("fapihttp: %s is %d bytes, more than %d", field, len(value), maxAcceptLength)
 	}
 	for i := 0; i < len(value); i++ {
 		if c := value[i]; c < 0x20 || c > 0x7e {
-			return fmt.Errorf("fapihttp: %s has a byte (0x%02x at %d) that isn't printable ASCII", name, c, i)
+			return fmt.Errorf("fapihttp: %s has a byte (0x%02x at %d) that isn't printable ASCII", field, c, i)
 		}
 	}
 	return nil
@@ -294,12 +289,13 @@ type requestHeaders struct {
 	accept, acceptLanguage string
 }
 
-// check applies checkHeaderValue to each.
-func (h requestHeaders) check() error {
-	if err := checkAccept(h.accept); err != nil {
+// check applies checkHeaderValue to each, request naming the type whose
+// Accept and AcceptLanguage fields they are ("FetchRequest").
+func (h requestHeaders) check(request string) error {
+	if err := checkHeaderValue(request+".Accept", h.accept); err != nil {
 		return err
 	}
-	return checkHeaderValue("accept-language", h.acceptLanguage)
+	return checkHeaderValue(request+".AcceptLanguage", h.acceptLanguage)
 }
 
 // FetchResponse is a successfully fetched, size- and content-type-
@@ -319,20 +315,20 @@ type FetchResponse struct {
 // FetchRequest along the way.
 func (c *Client) Fetch(ctx context.Context, req FetchRequest) (FetchResponse, error) {
 	if req.URL == nil {
-		return FetchResponse{}, fmt.Errorf("fapihttp: url is required")
+		return FetchResponse{}, fmt.Errorf("fapihttp: FetchRequest.URL is required")
 	}
 	if req.ExpectedContentType == "" {
-		return FetchResponse{}, fmt.Errorf("fapihttp: expected content type is required")
+		return FetchResponse{}, fmt.Errorf("fapihttp: FetchRequest.ExpectedContentType is required")
 	}
 	headers := requestHeaders{accept: req.Accept, acceptLanguage: req.AcceptLanguage}
-	if err := headers.check(); err != nil {
+	if err := headers.check("FetchRequest"); err != nil {
 		return FetchResponse{}, err
 	}
 
 	ctx, cancel := context.WithTimeout(ctx, c.cfg.RequestTimeout)
 	defer cancel()
 
-	if err := c.validateFetchURL(ctx, req.URL); err != nil {
+	if err := c.validateFetchURL(ctx, "FetchRequest.URL", req.URL); err != nil {
 		return FetchResponse{}, err
 	}
 
@@ -427,23 +423,23 @@ type PostRequest struct {
 // bounded, origin-checked redirect handling does for GET.
 func (c *Client) Post(ctx context.Context, req PostRequest) (FetchResponse, error) {
 	if req.URL == nil {
-		return FetchResponse{}, fmt.Errorf("fapihttp: url is required")
+		return FetchResponse{}, fmt.Errorf("fapihttp: PostRequest.URL is required")
 	}
 	if req.ContentType == "" {
-		return FetchResponse{}, fmt.Errorf("fapihttp: content type is required")
+		return FetchResponse{}, fmt.Errorf("fapihttp: PostRequest.ContentType is required")
 	}
 	if req.ExpectedContentType == "" {
-		return FetchResponse{}, fmt.Errorf("fapihttp: expected content type is required")
+		return FetchResponse{}, fmt.Errorf("fapihttp: PostRequest.ExpectedContentType is required")
 	}
 	headers := requestHeaders{accept: req.Accept, acceptLanguage: req.AcceptLanguage}
-	if err := headers.check(); err != nil {
+	if err := headers.check("PostRequest"); err != nil {
 		return FetchResponse{}, err
 	}
 
 	ctx, cancel := context.WithTimeout(ctx, c.cfg.RequestTimeout)
 	defer cancel()
 
-	if err := c.validateFetchURL(ctx, req.URL); err != nil {
+	if err := c.validateFetchURL(ctx, "PostRequest.URL", req.URL); err != nil {
 		return FetchResponse{}, err
 	}
 
@@ -528,7 +524,7 @@ func (c *Client) resolveRedirect(ctx context.Context, current *url.URL, location
 	if requestOrigin(next) != origin {
 		return nil, ErrRedirectOriginMismatch
 	}
-	if err := c.validateFetchURL(ctx, next); err != nil {
+	if err := c.validateFetchURL(ctx, "redirect target", next); err != nil {
 		return nil, err
 	}
 	return next, nil
@@ -574,13 +570,14 @@ func (c *Client) HardenedForProduction() bool {
 // check that every address its host resolves to is allowed — loopback
 // only for a host the loopback fields permit, and http only under
 // AllowLoopbackHTTP. See FetchRequest.URL and HTTPClient's doc comments
-// for what this does and does not guarantee.
-func (c *Client) validateFetchURL(ctx context.Context, u *url.URL) error {
+// for what this does and does not guarantee. name names u in an error
+// about its shape: the request's field, or the redirect target.
+func (c *Client) validateFetchURL(ctx context.Context, name string, u *url.URL) error {
 	if !u.IsAbs() || u.Host == "" {
-		return fmt.Errorf("fapihttp: url must be absolute")
+		return fmt.Errorf("fapihttp: %s must be absolute", name)
 	}
 	if u.User != nil {
-		return fmt.Errorf("fapihttp: url must not contain embedded credentials")
+		return fmt.Errorf("fapihttp: %s must not contain embedded credentials", name)
 	}
 	loopback := c.loopback().permits(u.Hostname())
 	switch canonical.LowerASCII(u.Scheme) {

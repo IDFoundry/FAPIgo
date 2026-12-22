@@ -129,13 +129,13 @@ func TestFetchAndPostRefuseAnInvalidAccept(t *testing.T) {
 			// Refused by Fetch and Post themselves, not left to net/http.
 			if _, err := c.Fetch(context.Background(), fapihttp.FetchRequest{
 				URL: mustParseURL(t, ts.URL+"/b"), Accept: accept, ExpectedContentType: "application/jwt",
-			}); err == nil || !strings.Contains(err.Error(), "fapihttp: accept") {
+			}); err == nil || !strings.HasPrefix(err.Error(), "fapihttp: FetchRequest.Accept ") {
 				t.Errorf("Fetch = %v, want the accept refusal", err)
 			}
 			if _, err := c.Post(context.Background(), fapihttp.PostRequest{
 				URL: mustParseURL(t, ts.URL+"/b"), Body: []byte("x"), ContentType: "text/plain",
 				Accept: accept, ExpectedContentType: "application/jwt",
-			}); err == nil || !strings.Contains(err.Error(), "fapihttp: accept") {
+			}); err == nil || !strings.HasPrefix(err.Error(), "fapihttp: PostRequest.Accept ") {
 				t.Errorf("Post = %v, want the accept refusal", err)
 			}
 		})

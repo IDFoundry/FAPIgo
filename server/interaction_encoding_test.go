@@ -137,8 +137,8 @@ func TestParseInteractionRequestRejects(t *testing.T) {
 	if err := r.UnmarshalText([]byte("v1.!!!")); err == nil {
 		t.Error("UnmarshalText(malformed) = nil error, want error")
 	}
-	if _, err := (server.InteractionRequest{}).MarshalText(); err == nil {
-		t.Error("MarshalText(zero) = nil error, want error")
+	if _, err := (server.InteractionRequest{}).MarshalText(); err == nil || !strings.HasPrefix(err.Error(), "server: InteractionRequest.ClientID is empty") {
+		t.Errorf("MarshalText(zero) = %v, want ClientID named", err)
 	}
 }
 

@@ -184,7 +184,7 @@ func (s *SubordinateIssuer) SubordinateStatement(p SubordinateStatementParams) (
 		return "", newError(ErrorInvalidRequest, http.StatusBadRequest, `"sub" must not equal the issuing entity's own identifier`, nil)
 	}
 	if len(p.JWKS) == 0 {
-		return "", fmt.Errorf("federation: subordinate statement: jwks is required")
+		return "", fmt.Errorf("federation: SubordinateStatementParams.JWKS is required")
 	}
 
 	token, err := intfed.Create(intfed.CreateParams{

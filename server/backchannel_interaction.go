@@ -55,7 +55,7 @@ func (h BackchannelAuthenticationHandle) String() string { return h.value.Reveal
 // validation contract this mirrors exactly.
 func ParseBackchannelAuthenticationHandle(value string) (BackchannelAuthenticationHandle, error) {
 	if value == "" {
-		return BackchannelAuthenticationHandle{}, fmt.Errorf("server: backchannel authentication handle is empty")
+		return BackchannelAuthenticationHandle{}, fmt.Errorf("server: ParseBackchannelAuthenticationHandle: value is empty")
 	}
 	return BackchannelAuthenticationHandle{value: redact.MakeHandle(value)}, nil
 }

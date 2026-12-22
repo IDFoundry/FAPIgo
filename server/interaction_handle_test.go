@@ -41,8 +41,8 @@ func TestParseInteractionHandleRoundTrip(t *testing.T) {
 // wire value BeginAuthorization ever produces is empty), not a handle
 // CompleteAuthorization could ever have accepted anyway.
 func TestParseInteractionHandleRejectsEmpty(t *testing.T) {
-	if _, err := server.ParseInteractionHandle(""); err == nil {
-		t.Fatal("ParseInteractionHandle(\"\") = nil error, want error")
+	if _, err := server.ParseInteractionHandle(""); err == nil || err.Error() != "server: ParseInteractionHandle: value is empty" {
+		t.Fatalf("ParseInteractionHandle(\"\") = %v, want value named", err)
 	}
 }
 

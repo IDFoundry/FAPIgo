@@ -174,7 +174,7 @@ func TestNewResolverCopiesTrustAnchorEntityIDs(t *testing.T) {
 	// before anything is fetched.
 	request.TrustAnchor, request.ExpectedIssuer = anchor.entityID, ""
 	_, err = r.ResolveViaEndpoint(context.Background(), request)
-	if err == nil || !strings.Contains(err.Error(), "expected resolver issuer") {
+	if err == nil || !strings.Contains(err.Error(), "ResolveRequest.ExpectedIssuer") {
 		t.Errorf("ResolveViaEndpoint(trust_anchor = the configured one) = %v, want it past the Trust Anchor check", err)
 	}
 }

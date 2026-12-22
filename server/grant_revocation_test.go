@@ -106,8 +106,8 @@ func TestRevokeGrantRecordsUntilEverythingFromTheGrantExpires(t *testing.T) {
 	if err := h.server.RevokeGrant(context.Background(), "grant-1"); err != nil {
 		t.Fatalf("RevokeGrant: %v", err)
 	}
-	if err := h.server.RevokeGrant(context.Background(), ""); err == nil {
-		t.Error("RevokeGrant(\"\") = nil error, want error")
+	if err := h.server.RevokeGrant(context.Background(), ""); err == nil || err.Error() != "server: Server.RevokeGrant: grantID is empty" {
+		t.Errorf("RevokeGrant(\"\") = %v, want grantID named", err)
 	}
 	// The harness's lifetimes are minutes long: the record lasts 400 days.
 	if got, want := h.revocation.until["grant:grant-1@"+testIssuer], h.now.Add(400*24*time.Hour); !got.Equal(want) {

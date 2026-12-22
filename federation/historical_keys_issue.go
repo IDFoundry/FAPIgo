@@ -190,11 +190,11 @@ func NewHistoricalKeysIssuer(cfg HistoricalKeysIssueConfig, deps HistoricalKeysI
 func (i *HistoricalKeysIssuer) Response(keys []HistoricalKeyParams) (string, error) {
 	seen := make(map[string]bool, len(keys))
 	for n, k := range keys {
-		if err := i.checkRetiredKey(k); err != nil {
-			return "", fmt.Errorf("federation: historical keys response: keys[%d]: %w", n, err)
+		if err := i.checkRetiredKey(fmt.Sprintf("keys[%d]", n), k); err != nil {
+			return "", fmt.Errorf("federation: HistoricalKeysIssuer.Response: %w", err)
 		}
 		if seen[k.KeyID] {
-			return "", fmt.Errorf("federation: historical keys response: keys[%d]: duplicate kid %q", n, k.KeyID)
+			return "", fmt.Errorf("federation: HistoricalKeysIssuer.Response: keys[%d].KeyID %q repeats an earlier key's", n, k.KeyID)
 		}
 		seen[k.KeyID] = true
 	}
@@ -211,62 +211,63 @@ func (i *HistoricalKeysIssuer) Response(keys []HistoricalKeyParams) (string, err
 
 // checkRetiredKey applies Response's per-key rules beyond the shape
 // checks intfed.CreateHistoricalKeysResponse already makes (kid,
-// algorithm, key-type-for-algorithm, exp, revoked_at).
-func (i *HistoricalKeysIssuer) checkRetiredKey(k HistoricalKeyParams) error {
-	if err := checkRetiredKeyShape(k); err != nil {
+// algorithm, key-type-for-algorithm, exp, revoked_at). at names k in an
+// error, as an element of Response's keys ("keys[0]").
+func (i *HistoricalKeysIssuer) checkRetiredKey(at string, k HistoricalKeyParams) error {
+	if err := checkRetiredKeyShape(at, k); err != nil {
 		return err
 	}
-	if err := i.checkRevocation(k); err != nil {
+	if err := i.checkRevocation(at, k); err != nil {
 		return err
 	}
-	return i.checkNotActive(k)
+	return i.checkNotActive(at, k)
 }
 
 // checkRetiredKeyShape checks k's own members: a kid, a public (never
 // private) key, and an exp not before its iat or nbf.
-func checkRetiredKeyShape(k HistoricalKeyParams) error {
+func checkRetiredKeyShape(at string, k HistoricalKeyParams) error {
 	if k.KeyID == "" {
-		return fmt.Errorf("kid is required")
+		return fmt.Errorf("%s.KeyID is required", at)
 	}
 	if k.PublicKey == nil {
-		return fmt.Errorf("kid %q: public key is required", k.KeyID)
+		return fmt.Errorf("%s.PublicKey is required, for kid %q", at, k.KeyID)
 	}
 	if _, ok := k.PublicKey.(crypto.Signer); ok {
-		return fmt.Errorf("kid %q: a private key was passed where a public key is required", k.KeyID)
+		return fmt.Errorf("%s.PublicKey, for kid %q, is a private key: pass the public key", at, k.KeyID)
 	}
 	if k.ExpiresAt.IsZero() {
-		return fmt.Errorf("kid %q: exp is required", k.KeyID)
+		return fmt.Errorf("%s.ExpiresAt is required, for kid %q", at, k.KeyID)
 	}
 	if (!k.IssuedAt.IsZero() && k.ExpiresAt.Before(k.IssuedAt)) || (!k.NotBefore.IsZero() && k.ExpiresAt.Before(k.NotBefore)) {
-		return fmt.Errorf("kid %q: exp is before iat or nbf", k.KeyID)
+		return fmt.Errorf("%s.ExpiresAt, for kid %q, is before its IssuedAt or NotBefore", at, k.KeyID)
 	}
 	return nil
 }
 
 // checkRevocation checks k's "revoked" object, when present: a
 // revoked_at, and a reason Response accepts.
-func (i *HistoricalKeysIssuer) checkRevocation(k HistoricalKeyParams) error {
+func (i *HistoricalKeysIssuer) checkRevocation(at string, k HistoricalKeyParams) error {
 	if k.Revoked == nil {
 		return nil
 	}
 	if k.Revoked.RevokedAt.IsZero() {
-		return fmt.Errorf("kid %q: revoked_at is required", k.KeyID)
+		return fmt.Errorf("%s.Revoked.RevokedAt is required, for kid %q", at, k.KeyID)
 	}
 	if !i.knownRevocationReason(k.Revoked.Reason) {
-		return fmt.Errorf("kid %q: unknown revocation reason %q", k.KeyID, k.Revoked.Reason)
+		return fmt.Errorf("%s.Revoked.Reason, for kid %q, is %q, which isn't a known reason", at, k.KeyID, k.Revoked.Reason)
 	}
 	return nil
 }
 
 // checkNotActive refuses k when it is still an active key: Signer's own
 // key or KeyID, or one published in Dependencies.JWKS.
-func (i *HistoricalKeysIssuer) checkNotActive(k HistoricalKeyParams) error {
+func (i *HistoricalKeysIssuer) checkNotActive(at string, k HistoricalKeyParams) error {
 	if k.KeyID == i.deps.KeyID || samePublicKey(k.PublicKey, i.deps.Signer.Public()) {
-		return fmt.Errorf("kid %q: is the active signing key", k.KeyID)
+		return fmt.Errorf("%s, kid %q, is the active signing key", at, k.KeyID)
 	}
 	for _, active := range i.active {
 		if k.KeyID == active.KeyID || samePublicKey(k.PublicKey, active.PublicKey) {
-			return fmt.Errorf("kid %q: is still published in the entity's jwks", k.KeyID)
+			return fmt.Errorf("%s, kid %q, is still published in the entity's jwks", at, k.KeyID)
 		}
 	}
 	return nil

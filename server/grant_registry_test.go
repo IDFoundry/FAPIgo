@@ -313,10 +313,33 @@ func TestListGrantsRefusesUnreadableEntries(t *testing.T) {
 	}
 }
 
-func TestListGrantsRefusesAnEmptySubject(t *testing.T) {
-	h := stubRegistryHarness(t, &stubRegistry{})
-	if _, err := h.server.ListGrants(context.Background(), server.SubjectID{}); err == nil {
-		t.Fatal("ListGrants(zero SubjectID) = nil error, want error")
+// TestGrantListingMethodsNameWhatTheyRefuse: ListGrants,
+// RevokeListedGrant and RevokeSubjectGrants each refuse the zero
+// SubjectID, and a server with no GrantRegistry, naming the method called
+// and what's at fault.
+func TestGrantListingMethodsNameWhatTheyRefuse(t *testing.T) {
+	registered := stubRegistryHarness(t, &stubRegistry{}).server
+	unregistered := newHarness(t, server.ProfileFAPISecurity, true).server
+	subject := mustSubjectID(t, "user-1")
+	for method, call := range map[string]func(*server.Server, server.SubjectID) error{
+		"ListGrants": func(s *server.Server, subject server.SubjectID) error {
+			_, err := s.ListGrants(context.Background(), subject)
+			return err
+		},
+		"RevokeListedGrant": func(s *server.Server, subject server.SubjectID) error {
+			return s.RevokeListedGrant(context.Background(), subject, "id")
+		},
+		"RevokeSubjectGrants": func(s *server.Server, subject server.SubjectID) error {
+			_, err := s.RevokeSubjectGrants(context.Background(), subject)
+			return err
+		},
+	} {
+		if err, want := call(registered, server.SubjectID{}), "server: Server."+method+": subject is the zero SubjectID"; err == nil || err.Error() != want {
+			t.Errorf("%s(zero SubjectID) = %v, want %q", method, err, want)
+		}
+		if err, want := call(unregistered, subject), "server: Server."+method+": Dependencies.GrantRegistry isn't set"; err == nil || err.Error() != want {
+			t.Errorf("%s without a GrantRegistry = %v, want %q", method, err, want)
+		}
 	}
 }
 

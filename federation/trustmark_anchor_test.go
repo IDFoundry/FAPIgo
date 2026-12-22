@@ -177,7 +177,7 @@ func TestVerifyTrustMarkRefusesAnUnconfiguredTrustAnchor(t *testing.T) {
 		t.Fatalf("Resolve(subject): %v", err)
 	}
 	subject.TrustAnchor = "https://elsewhere.example"
-	if _, err := f.resolver.VerifyTrustMark(context.Background(), subject, subject.TrustMarks[0], federation.RequireFederationAccreditation); err == nil || !strings.Contains(err.Error(), "not one of this resolver's trust anchors") {
+	if _, err := f.resolver.VerifyTrustMark(context.Background(), subject, subject.TrustMarks[0], federation.RequireFederationAccreditation); err == nil || !strings.Contains(err.Error(), "not one of this Resolver's Config.TrustAnchors") {
 		t.Fatalf("VerifyTrustMark(unconfigured trust anchor) = %v, want refused", err)
 	}
 }

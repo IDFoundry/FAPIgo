@@ -310,12 +310,33 @@ func TestListBackchannelInteractionsFails(t *testing.T) {
 			t.Fatal("ListBackchannelInteractions = nil error, want error")
 		}
 	})
-	t.Run("no subject", func(t *testing.T) {
-		h := inboxHarness(t, memstore.NewBackchannelInbox())
-		if _, err := h.server.ListBackchannelInteractions(context.Background(), server.SubjectID{}); err == nil {
-			t.Fatal("ListBackchannelInteractions(zero SubjectID) = nil error, want error")
+}
+
+// TestBackchannelListingMethodsNameWhatTheyRefuse:
+// ListBackchannelInteractions and DenyBackchannelInteractions each refuse
+// the zero SubjectID, and a server with no BackchannelInbox, naming the
+// method called and what's at fault.
+func TestBackchannelListingMethodsNameWhatTheyRefuse(t *testing.T) {
+	filing := inboxHarness(t, memstore.NewBackchannelInbox()).server
+	plain := newHarness(t, server.ProfileFAPISecurity, true).server
+	subject := mustSubjectID(t, "user-1")
+	for method, call := range map[string]func(*server.Server, server.SubjectID) error{
+		"ListBackchannelInteractions": func(s *server.Server, subject server.SubjectID) error {
+			_, err := s.ListBackchannelInteractions(context.Background(), subject)
+			return err
+		},
+		"DenyBackchannelInteractions": func(s *server.Server, subject server.SubjectID) error {
+			_, err := s.DenyBackchannelInteractions(context.Background(), subject, "account closed")
+			return err
+		},
+	} {
+		if err, want := call(filing, server.SubjectID{}), "server: Server."+method+": subject is the zero SubjectID"; err == nil || err.Error() != want {
+			t.Errorf("%s(zero SubjectID) = %v, want %q", method, err, want)
 		}
-	})
+		if err, want := call(plain, subject), "server: Server."+method+": Dependencies.BackchannelInbox isn't set"; err == nil || err.Error() != want {
+			t.Errorf("%s without a BackchannelInbox = %v, want %q", method, err, want)
+		}
+	}
 }
 
 // TestListBackchannelInteractionsListsWhatItCanRead: an entry it can't

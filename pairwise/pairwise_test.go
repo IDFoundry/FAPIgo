@@ -187,8 +187,8 @@ func TestCheckBody(t *testing.T) {
 		}
 	}
 	for _, bad := range []string{"", strings.Repeat("a", pairwise.MaxBodyLength+1), "a b", "a\n", "ä"} {
-		if err := pairwise.CheckBody(bad); err == nil {
-			t.Errorf("CheckBody(%.20q) succeeded", bad)
+		if err := pairwise.CheckBody(bad); err == nil || !strings.HasPrefix(err.Error(), "pairwise: CheckBody: body ") {
+			t.Errorf("CheckBody(%.20q) = %v, want body named", bad, err)
 		}
 	}
 }

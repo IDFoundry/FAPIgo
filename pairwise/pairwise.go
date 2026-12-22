@@ -183,10 +183,10 @@ type SubjectResolver interface {
 // space (0x21 to 0x7E).
 func CheckBody(body string) error {
 	if body == "" || len(body) > MaxBodyLength {
-		return fmt.Errorf("pairwise: body must be 1 to %d bytes, not %d", MaxBodyLength, len(body))
+		return fmt.Errorf("pairwise: CheckBody: body must be 1 to %d bytes, not %d", MaxBodyLength, len(body))
 	}
 	if i := firstNonGraphic(body); i >= 0 {
-		return fmt.Errorf("pairwise: body has a byte (0x%02x at %d) that isn't printable ASCII", body[i], i)
+		return fmt.Errorf("pairwise: CheckBody: body has a byte (0x%02x at %d) that isn't printable ASCII", body[i], i)
 	}
 	return nil
 }

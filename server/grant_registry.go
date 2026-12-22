@@ -262,6 +262,9 @@ const (
 // ListGrants doesn't check who is asking: the application must make sure
 // the user is subject.
 func (s *Server) ListGrants(ctx context.Context, subject SubjectID) ([]ListedGrant, error) {
+	if err := s.checkGrantListing("ListGrants", subject); err != nil {
+		return nil, err
+	}
 	l, err := s.listGrants(ctx, subject)
 	if err != nil {
 		return nil, err
@@ -278,15 +281,22 @@ func (s *Server) ListGrants(ctx context.Context, subject SubjectID) ([]ListedGra
 	return out, nil
 }
 
+// checkGrantListing refuses what listGrants can't list, for the Server
+// method that calls it next: a server with no Dependencies.GrantRegistry,
+// or the zero SubjectID.
+func (s *Server) checkGrantListing(method string, subject SubjectID) error {
+	if s.deps.GrantRegistry == nil {
+		return fmt.Errorf("server: Server.%s: Dependencies.GrantRegistry isn't set", method)
+	}
+	if subject.String() == "" {
+		return fmt.Errorf("server: Server.%s: subject is the zero SubjectID", method)
+	}
+	return nil
+}
+
 // listGrants reads subject's grants from Dependencies.GrantRegistry (see
 // grantListing). err is for a listing that failed as a whole.
 func (s *Server) listGrants(ctx context.Context, subject SubjectID) (grantListing, error) {
-	if s.deps.GrantRegistry == nil {
-		return grantListing{}, errors.New("server: list grants: Dependencies.GrantRegistry isn't set")
-	}
-	if subject.String() == "" {
-		return grantListing{}, errors.New("server: list grants: subject is empty")
-	}
 	l := grantListing{now: s.deps.Clock.Now()}
 	entries, err := s.deps.GrantRegistry.ListGrants(ctx, storage.GrantListing{SubjectKey: s.grantSubjectKey(subject.String()), Now: l.now})
 	if err != nil {
@@ -390,6 +400,9 @@ func (s *Server) refreshTokenExpiry(issuedAt, storedExpiry time.Time) time.Time 
 // grant of the subject the application has authenticated: the
 // application must still make sure the user is subject.
 func (s *Server) RevokeListedGrant(ctx context.Context, subject SubjectID, id string) error {
+	if err := s.checkGrantListing("RevokeListedGrant", subject); err != nil {
+		return err
+	}
 	l, err := s.listGrants(ctx, subject)
 	if err != nil {
 		return fmt.Errorf("server: revoke listed grant: %w", err)
@@ -551,6 +564,9 @@ func (s *Server) forgetRevokedRefreshToken(ctx context.Context, refreshTokenHash
 // RevokeSubjectGrants doesn't check who is asking: the application must
 // make sure the request is subject's own, or an administrator's.
 func (s *Server) RevokeSubjectGrants(ctx context.Context, subject SubjectID) (int, error) {
+	if err := s.checkGrantListing("RevokeSubjectGrants", subject); err != nil {
+		return 0, err
+	}
 	l, err := s.listGrants(ctx, subject)
 	if err != nil {
 		return 0, fmt.Errorf("server: revoke subject grants: %w", err)

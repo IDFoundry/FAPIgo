@@ -18,6 +18,26 @@ Most production-assurance changes only affect `Config.Assurance =
 AssuranceProduction`. A development-assurance setup built on `memstore`
 and `keys/ephemeral` needs only the steps not marked *production only*.
 
+## v0.99.0
+
+### Presenting an empty access token is refused before anything is sent (client)
+
+**Affects:** an application that calls `Do` on a `ResourceClient` made
+for a token set, or a client credentials result, with no access token,
+such as the zero `TokenSet` of a user with no stored tokens, or that
+calls `FetchUserInfo` with one.
+
+**Why:** the request went out, its body included, with an
+`Authorization` header naming a scheme and no token, and `Do` returned
+whatever the resource server answered: a 401, from one that checks.
+
+**What fails:** `Do` and `FetchUserInfo`, with `ErrorInvalidRequest` and
+`there is no access token to present`, before anything is sent. A token
+set or result this library obtained always has an access token.
+
+**What to change:** if you relied on the 401 to have the user sign in,
+do that when you find no stored tokens instead, or on this error.
+
 ## v0.98.0
 
 ### A production client's `Do` refuses a loopback resource URL over https too (client, *production only*)

@@ -54,8 +54,8 @@ type ResourceClient struct {
 	// SenderConstrainMTLS.
 	bearer bool
 	// err, when set, is returned by every Do: ProtectedResource was
-	// given a token set another issuer issued, or a Bearer token set a
-	// PublicClient refuses.
+	// given a token set another issuer issued, one with no access token,
+	// or a Bearer one a PublicClient refuses.
 	err *Error
 }
 
@@ -73,28 +73,41 @@ type ResourceClient struct {
 // TokenSet.Issuer, or its ID token's iss) gives a ResourceClient whose
 // every Do fails with ErrorInvalidRequest, sending nothing, so a
 // multi-issuer application can't present one issuer's token through
-// another's client. A set built by hand that records no issuer at all
-// is used as given.
+// another's client. So does a set with no access token, such as the zero
+// TokenSet of a user who hasn't signed in. A set built by hand that
+// records no issuer at all is used as given.
 func (c *Client) ProtectedResource(tokens TokenSet) *ResourceClient {
 	if tokenSetIssuer(tokens) != "" {
 		if issuerErr := c.checkTokenSetIssuer(tokens); issuerErr != nil {
 			return &ResourceClient{client: c, err: issuerErr}
 		}
 	}
-	return &ResourceClient{client: c, token: tokens.AccessToken}
+	return c.resourceClient(tokens.AccessToken)
+}
+
+// resourceClient is a ResourceClient that presents token as c does, or,
+// when token is empty, one whose every Do fails: Do would otherwise send
+// the request, its body included, with an Authorization header naming no
+// token.
+func (c *Client) resourceClient(token fapi.Secret) *ResourceClient {
+	if token.Reveal() == "" {
+		return &ResourceClient{client: c, err: newError(ErrorInvalidRequest, "there is no access token to present", nil)}
+	}
+	return &ResourceClient{client: c, token: token}
 }
 
 // ClientCredentialsResource is ProtectedResource for an access token
 // from RequestClientCredentialsToken: a ResourceClient bound to
 // result's access token, sender-constrained the same way. A result whose
-// Issuer is another issuer than this client's gives a ResourceClient
-// whose every Do fails with ErrorInvalidRequest, as ProtectedResource's
-// does; one built by hand without an Issuer is used as given.
+// Issuer is another issuer than this client's, or that has no access
+// token, gives a ResourceClient whose every Do fails with
+// ErrorInvalidRequest, as ProtectedResource's does; one built by hand
+// without an Issuer is used as given.
 func (c *Client) ClientCredentialsResource(result ClientCredentialsTokenResult) *ResourceClient {
 	if result.Issuer != "" && result.Issuer != c.cfg.Issuer.String() {
 		return &ResourceClient{client: c, err: newError(ErrorInvalidRequest, "the token was issued by a different issuer than this client's", nil)}
 	}
-	return &ResourceClient{client: c, token: result.AccessToken}
+	return c.resourceClient(result.AccessToken)
 }
 
 // UseDPoPNonce has the next Do to resource's origin present nonce in its

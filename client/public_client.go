@@ -389,10 +389,11 @@ func (p *PublicClient) RevokeToken(ctx context.Context, tokens TokenSet) error {
 // other token set, including one built by hand with no TokenType, is
 // sent with a DPoP proof.
 //
-// A token set that records another issuer than PublicClientConfig.Issuer
-// gives a ResourceClient whose every Do fails with ErrorInvalidRequest,
-// sending nothing, as Client.ProtectedResource's does; one built by hand
-// that records no issuer is used as given.
+// A token set that records another issuer than PublicClientConfig.Issuer,
+// or that has no access token, gives a ResourceClient whose every Do
+// fails with ErrorInvalidRequest, sending nothing, as
+// Client.ProtectedResource's does; one built by hand that records no
+// issuer is used as given.
 func (p *PublicClient) ProtectedResource(tokens TokenSet) *ResourceClient {
 	bearer := strings.EqualFold(tokens.TokenType, "Bearer")
 	if bearer && p.cfg.BearerTokens != BearerTokensAccepted {

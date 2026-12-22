@@ -119,40 +119,52 @@ func TestResourceIndicatorsRefresh(t *testing.T) {
 	for _, opaque := range []bool{false, true} {
 		t.Run(fmt.Sprintf("opaque=%v", opaque), func(t *testing.T) {
 			h := fapitest.New(t, fapitest.Config{Profile: server.ProfileFAPISecurity, Resources: servedResources, OpaqueAccessTokens: opaque})
-			ctx := context.Background()
 			first := runResourceFlow(t, h, []string{payments, accounts})
 
-			// No Resource: the refresh names the original ones again.
-			again, err := h.Client.RefreshTokens(ctx, client.RefreshTokenRequest{Tokens: first})
-			if err != nil {
-				t.Fatalf("RefreshTokens: %v", err)
-			}
-			if !slices.Equal(again.Resource, []string{payments, accounts}) {
-				t.Errorf("refreshed Resource = %q, want the original resources", again.Resource)
-			}
-			checkVerifierAudience(t, h, again, accounts, []string{payments, accounts})
-
-			narrowed, err := h.Client.RefreshTokens(ctx, client.RefreshTokenRequest{Tokens: first, Resource: []string{accounts}})
-			if err != nil {
-				t.Fatalf("RefreshTokens(narrowed): %v", err)
-			}
-			if !slices.Equal(narrowed.Resource, []string{accounts}) {
-				t.Errorf("narrowed Resource = %q, want %q", narrowed.Resource, accounts)
-			}
-			if !opaque {
-				checkJWTAudience(t, narrowed, `"`+accounts+`"`)
-			}
-			checkVerifierAudience(t, h, narrowed, accounts, []string{accounts})
-			refuseAtResource(t, h, narrowed, serverresource.Options{Resource: payments})
-
-			// Narrowing one refresh doesn't narrow the grant: the
-			// original token set still refreshes for its other resource.
-			if _, err := h.Client.RefreshTokens(ctx, client.RefreshTokenRequest{Tokens: first, Resource: []string{payments}}); err != nil {
-				t.Errorf("RefreshTokens(the other original resource): %v", err)
-			}
-
+			checkRefreshKeepsResources(t, h, first)
+			checkRefreshNarrows(t, h, first, opaque)
 			checkRefreshCantWiden(t, h, first)
 		})
+	}
+}
+
+// checkRefreshKeepsResources shows a refresh of first, issued for
+// payments and accounts, that names no Resource is for both again.
+func checkRefreshKeepsResources(t *testing.T, h *fapitest.Harness, first client.TokenSet) {
+	t.Helper()
+	// No Resource: the refresh names the original ones again.
+	again, err := h.Client.RefreshTokens(context.Background(), client.RefreshTokenRequest{Tokens: first})
+	if err != nil {
+		t.Fatalf("RefreshTokens: %v", err)
+	}
+	if !slices.Equal(again.Resource, []string{payments, accounts}) {
+		t.Errorf("refreshed Resource = %q, want the original resources", again.Resource)
+	}
+	checkVerifierAudience(t, h, again, accounts, []string{payments, accounts})
+}
+
+// checkRefreshNarrows shows a refresh of first, issued for payments and
+// accounts, can be for one of them, leaving the grant good for both.
+func checkRefreshNarrows(t *testing.T, h *fapitest.Harness, first client.TokenSet, opaque bool) {
+	t.Helper()
+	ctx := context.Background()
+	narrowed, err := h.Client.RefreshTokens(ctx, client.RefreshTokenRequest{Tokens: first, Resource: []string{accounts}})
+	if err != nil {
+		t.Fatalf("RefreshTokens(narrowed): %v", err)
+	}
+	if !slices.Equal(narrowed.Resource, []string{accounts}) {
+		t.Errorf("narrowed Resource = %q, want %q", narrowed.Resource, accounts)
+	}
+	if !opaque {
+		checkJWTAudience(t, narrowed, `"`+accounts+`"`)
+	}
+	checkVerifierAudience(t, h, narrowed, accounts, []string{accounts})
+	refuseAtResource(t, h, narrowed, serverresource.Options{Resource: payments})
+
+	// Narrowing one refresh doesn't narrow the grant: the
+	// original token set still refreshes for its other resource.
+	if _, err := h.Client.RefreshTokens(ctx, client.RefreshTokenRequest{Tokens: first, Resource: []string{payments}}); err != nil {
+		t.Errorf("RefreshTokens(the other original resource): %v", err)
 	}
 }
 

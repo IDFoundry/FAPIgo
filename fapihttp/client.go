@@ -15,6 +15,7 @@ import (
 
 	"go.idfoundry.dev/fapigo/internal/canonical"
 	"go.idfoundry.dev/fapigo/internal/fieldpath"
+	"go.idfoundry.dev/fapigo/internal/loopback"
 	"go.idfoundry.dev/fapigo/internal/nofollow"
 )
 
@@ -75,11 +76,12 @@ type Config struct {
 
 	// AllowLoopbackHosts permits fetching from a host that is itself a
 	// loopback name or address — "localhost", a name under ".localhost"
-	// (both reserved for loopback by RFC 6761), 127.0.0.0/8 or ::1 —
-	// over https. Only those: a name that merely resolves to a loopback
-	// address stays blocked unless it's listed in AllowedLoopbackHosts,
-	// so a URL an attacker supplies can't reach this machine's own
-	// services through a DNS name they control. Local development only.
+	// (both reserved for loopback by RFC 6761), with a trailing dot or
+	// without, 127.0.0.0/8 or ::1 — over https. Only those: a name that
+	// merely resolves to a loopback address stays blocked unless it's
+	// listed in AllowedLoopbackHosts, so a URL an attacker supplies can't
+	// reach this machine's own services through a DNS name they control.
+	// Local development only.
 	AllowLoopbackHosts bool
 
 	// AllowLoopbackHTTP is AllowLoopbackHosts plus the plain http scheme
@@ -582,12 +584,12 @@ func (c *Client) validateFetchURL(ctx context.Context, u *url.URL) error {
 	if u.User != nil {
 		return fmt.Errorf("fapihttp: url must not contain embedded credentials")
 	}
-	loopback := c.loopback().permits(u.Hostname())
+	allowLoopback := c.loopback().permits(u.Hostname())
 	switch canonical.LowerASCII(u.Scheme) {
 	case "https":
-		return c.checkHostIPs(ctx, u.Hostname(), loopback)
+		return c.checkHostIPs(ctx, u.Hostname(), allowLoopback)
 	case "http":
-		if c.cfg.AllowLoopbackHTTP && loopback {
+		if c.cfg.AllowLoopbackHTTP && allowLoopback {
 			return c.checkHostIPs(ctx, u.Hostname(), true)
 		}
 		return ErrInsecureURL
@@ -641,21 +643,10 @@ type loopbackPolicy struct {
 	named        []string
 }
 
+// permits reports whether host, a URL's Hostname(), may reach a loopback
+// address.
 func (p loopbackPolicy) permits(host string) bool {
-	return (p.literalHosts && isLoopbackHost(host)) || hostListed(host, p.named)
-}
-
-// isLoopbackHost reports whether hostname — a URL's Hostname(), with any
-// port and IPv6 brackets already removed — is itself a loopback name or
-// address: "localhost", a name under ".localhost" (RFC 6761), or a
-// loopback IP literal.
-func isLoopbackHost(hostname string) bool {
-	lower := canonical.LowerASCII(hostname)
-	if lower == "localhost" || strings.HasSuffix(lower, ".localhost") {
-		return true
-	}
-	ip := net.ParseIP(hostname)
-	return ip != nil && ip.IsLoopback()
+	return (p.literalHosts && loopback.IsHost(host)) || hostListed(host, p.named)
 }
 
 // hostListed reports whether host (stripped of any port) exactly

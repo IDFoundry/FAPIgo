@@ -1,8 +1,8 @@
-// Package loopback recognises a URL host naming the loopback interface,
-// for the production checks in client and keys: fapihttp's transport and
-// fetcher, with no loopback exception, never reach a loopback address,
-// so a URL on such a host is refused when it's configured rather than
-// failing at every request.
+// Package loopback recognises a URL host naming the loopback interface.
+// fapihttp's loopback exceptions admit exactly these hosts. Without an
+// exception, its transport and fetcher never reach a loopback address,
+// so client and keys refuse a URL on such a host when it's configured
+// rather than failing at every request.
 package loopback
 
 import (
@@ -18,8 +18,7 @@ import (
 // ::1), IPv4-mapped or with an IPv6 zone included. Every name under
 // ".localhost" counts: RFC 6761 §6.3 reserves them for loopback, has
 // name resolution answer them with a loopback address and registries
-// never delegate them, and fapihttp's loopback exceptions treat them as
-// loopback hosts too.
+// never delegate them.
 func IsHost(hostname string) bool {
 	name := strings.TrimSuffix(canonical.LowerASCII(hostname), ".")
 	if name == "localhost" || strings.HasSuffix(name, ".localhost") {

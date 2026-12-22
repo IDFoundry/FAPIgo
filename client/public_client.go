@@ -12,9 +12,6 @@ import (
 	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/fapihttp"
 	"go.idfoundry.dev/fapigo/internal/depcheck"
-	"go.idfoundry.dev/fapigo/internal/extalg"
-	"go.idfoundry.dev/fapigo/internal/jose"
-	"go.idfoundry.dev/fapigo/internal/nofollow"
 	"go.idfoundry.dev/fapigo/internal/par"
 	"go.idfoundry.dev/fapigo/keys"
 	"go.idfoundry.dev/fapigo/storage"
@@ -146,6 +143,10 @@ func NewPublicClient(cfg PublicClientConfig, deps PublicClientDependencies) (*Pu
 	return &PublicClient{cfg: cfg, core: core}, nil
 }
 
+// publicClientNames names a PublicClient's settings in the errors of
+// checks it shares with other constructors.
+var publicClientNames = coreNames{config: "PublicClientConfig", deps: "PublicClientDependencies"}
+
 // publicClientCore is the Client whose machinery a PublicClient sends
 // with: its issuer, endpoints, DPoP algorithm and limits, and no client
 // authentication of its own (a PublicClient builds every form itself).
@@ -166,41 +167,15 @@ func publicClientCore(cfg PublicClientConfig, deps PublicClientDependencies) (*C
 	if err := validatePublicClientCore(core); err != nil {
 		return nil, err
 	}
-	if !cfg.ExtensionAlgorithms {
-		if path, alg, found := extalg.Find(core); found {
-			return nil, extalg.Refused("client", publicClientConfigPath(path), "PublicClientConfig.ExtensionAlgorithms", alg)
-		}
-	}
-	if path, alg, found := extalg.FindRestricted(core); found {
-		return nil, extalg.RestrictedRefused("client", publicClientConfigPath(path), alg)
-	}
-	if err := jose.CheckAlgorithmAvailable(cfg.DPoPAlgorithm); err != nil {
-		return nil, fmt.Errorf("client: PublicClientConfig.DPoPAlgorithm: %w", err)
-	}
-	if err := validatePublicClientDependencies(cfg, deps); err != nil {
+	if err := publicClientNames.checkDPoPAlgorithm(core); err != nil {
 		return nil, err
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), keyCheckTimeout)
-	defer cancel()
-	if err := checkSigningKey(ctx, deps.Keys, signingKeyCheck{keys.DPoPProofSigning, cfg.DPoPAlgorithm}, minRSAModulusBits(core)); err != nil {
-		return nil, fmt.Errorf("client: PublicClientDependencies.Keys has no usable %v key for %v: %w", keys.DPoPProofSigning, cfg.DPoPAlgorithm, err)
+	if found, ok := depcheck.FindTypedNil(deps); ok {
+		return nil, fmt.Errorf("client: %s is a nil %s", found.Name, found.Type)
 	}
-	coreDeps := Dependencies{Keys: deps.Keys, HTTP: nofollow.Client(deps.HTTP), Clock: deps.Clock, Random: deps.Random, DPoPNonceCache: deps.DPoPNonceCache}
-	if coreDeps.DPoPNonceCache == nil {
-		coreDeps.DPoPNonceCache = NewInMemoryDPoPNonceCache()
-	}
-	return &Client{cfg: core, deps: coreDeps, challenge: &latestChallenge{}}, nil
-}
-
-// publicClientConfigPath names the PublicClientConfig field behind path,
-// a field of the core Config publicClientCore builds (as extalg reports
-// one): Algorithms.DPoP is PublicClientConfig.DPoPAlgorithm, and every
-// other field the core takes keeps its name.
-func publicClientConfigPath(path string) string {
-	if path == "Algorithms.DPoP" {
-		return "PublicClientConfig.DPoPAlgorithm"
-	}
-	return "PublicClientConfig." + path
+	return publicClientNames.newCore(core, Dependencies{
+		Keys: deps.Keys, HTTP: deps.HTTP, Clock: deps.Clock, Random: deps.Random, DPoPNonceCache: deps.DPoPNonceCache,
+	}, true)
 }
 
 func validatePublicClientConfig(cfg PublicClientConfig) error {
@@ -211,23 +186,14 @@ func validatePublicClientConfig(cfg PublicClientConfig) error {
 		return errors.New("client: PublicClientConfig.TokenEndpoint is required")
 	case !cfg.DPoPAlgorithm.IsValid():
 		return errors.New("client: PublicClientConfig.DPoPAlgorithm is required")
-	case cfg.BearerTokens != BearerTokensRefused && cfg.BearerTokens != BearerTokensAccepted:
-		return errors.New("client: PublicClientConfig.BearerTokens must be BearerTokensRefused or BearerTokensAccepted")
-	case cfg.Limits.HTTPTimeout <= 0:
-		return errors.New("client: PublicClientConfig.Limits.HTTPTimeout must be positive")
-	case cfg.Limits.MaxHTTPResponseBytes <= 0:
-		return errors.New("client: PublicClientConfig.Limits.MaxHTTPResponseBytes must be positive")
-	case cfg.Assurance != AssuranceDevelopment && cfg.Assurance != AssuranceProduction:
-		return errors.New("client: PublicClientConfig.Assurance must be AssuranceDevelopment or AssuranceProduction")
 	}
-	return nil
+	return publicClientNames.checkChoices(cfg.BearerTokens, cfg.Limits, cfg.Assurance)
 }
 
 // validatePublicClientCore makes New's checks of the Config fields a
 // PublicClient sets: an issuer without a query, AssuranceProduction's
 // https and non-loopback rules for the issuer and endpoints, and
-// MaxClockSkew's bounds, before checkClock compares the clock with it.
-// Its errors name PublicClientConfig's fields.
+// MaxClockSkew's bounds. Its errors name PublicClientConfig's fields.
 func validatePublicClientCore(core Config) error {
 	if err := checkIssuerHasNoQuery("PublicClientConfig", core.Issuer); err != nil {
 		return err
@@ -244,39 +210,7 @@ func validatePublicClientCore(core Config) error {
 			return err
 		}
 	}
-	if err := negativeClockSkewError(publicConfigLimits, core.Limits.MaxClockSkew); err != nil {
-		return err
-	}
-	if core.Assurance == AssuranceProduction {
-		return productionClockSkewError(publicConfigLimits, core.Limits.MaxClockSkew)
-	}
-	return nil
-}
-
-// publicConfigLimits is PublicClientConfig.Limits as an error names it.
-const publicConfigLimits = "PublicClientConfig.Limits"
-
-func validatePublicClientDependencies(cfg PublicClientConfig, deps PublicClientDependencies) error {
-	if found, ok := depcheck.FindTypedNil(deps); ok {
-		return fmt.Errorf("client: %s is a nil %s", found.Name, found.Type)
-	}
-	switch {
-	case deps.Keys == nil:
-		return errors.New("client: PublicClientDependencies.Keys is required")
-	case deps.HTTP == nil:
-		return errors.New("client: PublicClientDependencies.HTTP is required")
-	case deps.Clock == nil:
-		return errors.New("client: PublicClientDependencies.Clock is required")
-	case deps.Random == nil:
-		return errors.New("client: PublicClientDependencies.Random is required")
-	}
-	if cfg.Assurance != AssuranceProduction {
-		return nil
-	}
-	return errors.Join(
-		checkRandom("PublicClientDependencies", deps.Random), checkClock("PublicClientDependencies", publicConfigLimits, deps.Clock, cfg.Limits.MaxClockSkew),
-		checkKeyCustody("PublicClientDependencies.Keys", deps.Keys), checkHTTPHardening("PublicClientDependencies", deps.HTTP),
-	)
+	return publicClientNames.checkClockSkew(core)
 }
 
 // ExchangePreAuthorizedCode redeems an OpenID4VCI 1.0 pre-authorized

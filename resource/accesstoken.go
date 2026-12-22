@@ -279,6 +279,11 @@ func jwtAccessTokensDependency(field string) fieldpath.Path {
 	return "Dependencies.AccessTokens: JWTAccessTokens." + fieldpath.Path(field)
 }
 
+// requiredError reports that field is unset, from pkg.
+func requiredError(pkg string, field fieldpath.Path) error {
+	return fieldpath.Errorf(pkg, "%v is required", field)
+}
+
 // validate checks every field, for NewJWTAccessTokens and for
 // NewVerifier, which refuses a JWTAccessTokens{...} literal it would
 // fail (or, for a nil IssuerKeys, panic) on every request. Its errors
@@ -294,11 +299,11 @@ func (j JWTAccessTokens) validate(pkg string, name func(field string) fieldpath.
 	}
 	switch {
 	case j.IssuerKeys == nil:
-		return fieldpath.Errorf(pkg, "%v is required", name("IssuerKeys"))
+		return requiredError(pkg, name("IssuerKeys"))
 	case j.Issuer.IsZero():
-		return fieldpath.Errorf(pkg, "%v is required", name("Issuer"))
+		return requiredError(pkg, name("Issuer"))
 	case j.Audience == "":
-		return fieldpath.Errorf(pkg, "%v is required", name("Audience"))
+		return requiredError(pkg, name("Audience"))
 	case slices.Contains(j.AdditionalAudiences, ""):
 		return fieldpath.Errorf(pkg, "%v must not hold an empty audience", name("AdditionalAudiences"))
 	case !j.Algorithm.IsValid():
@@ -520,9 +525,9 @@ func (o OpaqueAccessTokens) validate(pkg string, name func(field string) fieldpa
 	}
 	switch {
 	case o.Store == nil:
-		return fieldpath.Errorf(pkg, "%v is required", name("Store"))
+		return requiredError(pkg, name("Store"))
 	case o.Issuer.IsZero():
-		return fieldpath.Errorf(pkg, "%v is required", name("Issuer"))
+		return requiredError(pkg, name("Issuer"))
 	case o.Audience == "" && len(o.AdditionalAudiences) > 0:
 		return fieldpath.Errorf(pkg, "%v requires %v", name("AdditionalAudiences"), name("Audience"))
 	case slices.Contains(o.AdditionalAudiences, ""):

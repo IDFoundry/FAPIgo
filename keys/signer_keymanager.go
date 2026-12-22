@@ -277,13 +277,7 @@ var mldsaAlgorithms = map[fapi.SignatureAlgorithm]mldsa.Parameters{
 func validatePublicKeyForAlgorithm(public crypto.PublicKey, algorithm fapi.SignatureAlgorithm) error {
 	switch algorithm {
 	case fapi.ES256, fapi.ES384, fapi.ES512:
-		pub, ok := public.(*ecdsa.PublicKey)
-		if !ok {
-			return fmt.Errorf("%v requires an *ecdsa.PublicKey, got %T", algorithm, public)
-		}
-		if curve := ecdsaAlgorithms[algorithm].curve; pub.Curve != curve {
-			return fmt.Errorf("%v requires a %s key", algorithm, curve.Params().Name)
-		}
+		return validateECDSAKey(public, algorithm)
 	case fapi.PS256:
 		pub, ok := public.(*rsa.PublicKey)
 		if !ok {
@@ -297,15 +291,35 @@ func validatePublicKeyForAlgorithm(public crypto.PublicKey, algorithm fapi.Signa
 			return fmt.Errorf("%v requires an ed25519.PublicKey, got %T", algorithm, public)
 		}
 	case fapi.MLDSA65, fapi.MLDSA87:
-		pub, ok := public.(*mldsa.PublicKey)
-		if !ok {
-			return fmt.Errorf("%v requires an *mldsa.PublicKey, got %T", algorithm, public)
-		}
-		if pub.Parameters() != mldsaAlgorithms[algorithm] {
-			return fmt.Errorf("%v requires an %v key, got %s", algorithm, algorithm, pub.Parameters())
-		}
+		return validateMLDSAKey(public, algorithm)
 	default:
 		return fmt.Errorf("unsupported signature algorithm %v", algorithm)
+	}
+	return nil
+}
+
+// validateECDSAKey checks that public is an ECDSA key on algorithm's
+// curve.
+func validateECDSAKey(public crypto.PublicKey, algorithm fapi.SignatureAlgorithm) error {
+	pub, ok := public.(*ecdsa.PublicKey)
+	if !ok {
+		return fmt.Errorf("%v requires an *ecdsa.PublicKey, got %T", algorithm, public)
+	}
+	if curve := ecdsaAlgorithms[algorithm].curve; pub.Curve != curve {
+		return fmt.Errorf("%v requires a %s key", algorithm, curve.Params().Name)
+	}
+	return nil
+}
+
+// validateMLDSAKey checks that public is an ML-DSA key of algorithm's
+// parameter set.
+func validateMLDSAKey(public crypto.PublicKey, algorithm fapi.SignatureAlgorithm) error {
+	pub, ok := public.(*mldsa.PublicKey)
+	if !ok {
+		return fmt.Errorf("%v requires an *mldsa.PublicKey, got %T", algorithm, public)
+	}
+	if pub.Parameters() != mldsaAlgorithms[algorithm] {
+		return fmt.Errorf("%v requires an %v key, got %s", algorithm, algorithm, pub.Parameters())
 	}
 	return nil
 }
@@ -334,21 +348,13 @@ func (m *signerKeyManager) Sign(_ context.Context, req SigningRequest) (Signatur
 		}
 		return Signature{KeyID: backend.kid, Value: sig}, nil
 
-	case fapi.EdDSA, fapi.Ed25519:
+	case fapi.EdDSA, fapi.Ed25519, fapi.MLDSA65, fapi.MLDSA87:
+		// These sign the message itself, req.SigningInput, unhashed, per
+		// SigningRequest's own doc comment. For an Ed25519 key,
 		// crypto.Hash(0) signals pure Ed25519 (RFC 8037 §3.1), not
-		// Ed25519ph — the message is req.SigningInput, unhashed, per
-		// SigningRequest's own doc comment. Ed25519 (RFC 9864) is the
-		// same algorithm under its fully-specified name.
-		sig, err := backend.signer.Sign(rand.Reader, req.SigningInput, crypto.Hash(0))
-		if err != nil {
-			return Signature{}, fmt.Errorf("keys: %v sign: %w", req.Algorithm, err)
-		}
-		return Signature{KeyID: backend.kid, Value: sig}, nil
-
-	case fapi.MLDSA65, fapi.MLDSA87:
-		// crypto.Hash(0) has an *mldsa.PrivateKey sign the message
-		// itself with an empty context: pure ML-DSA over
-		// req.SigningInput (RFC 9964 §5).
+		// Ed25519ph; Ed25519 (RFC 9864) is EdDSA under its
+		// fully-specified name. For an *mldsa.PrivateKey, it means pure
+		// ML-DSA with an empty context (RFC 9964 §5).
 		sig, err := backend.signer.Sign(rand.Reader, req.SigningInput, crypto.Hash(0))
 		if err != nil {
 			return Signature{}, fmt.Errorf("keys: %v sign: %w", req.Algorithm, err)

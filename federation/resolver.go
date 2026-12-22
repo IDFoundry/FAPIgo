@@ -292,23 +292,8 @@ func NewResolver(cfg Config, deps Dependencies) (*Resolver, error) {
 		}
 		byID[a.EntityID] = a
 	}
-	if cfg.Limits.MaxPathLength <= 0 {
-		return nil, fieldpath.Errorf("federation", "%v must be positive", fieldpath.Path("Config.Limits.MaxPathLength"))
-	}
-	if cfg.Limits.MaxAuthorityHints <= 0 {
-		return nil, fieldpath.Errorf("federation", "%v must be positive", fieldpath.Path("Config.Limits.MaxAuthorityHints"))
-	}
-	if cfg.Limits.MaxStatementLifetime <= 0 {
-		return nil, fieldpath.Errorf("federation", "%v must be positive", fieldpath.Path("Config.Limits.MaxStatementLifetime"))
-	}
-	if cfg.Limits.MaxClockSkew < 0 {
-		return nil, fieldpath.Errorf("federation", "%v must not be negative", fieldpath.Path("Config.Limits.MaxClockSkew"))
-	}
-	if cfg.Limits.MaxTrustMarkStatusAge < 0 {
-		return nil, fieldpath.Errorf("federation", "%v must not be negative", fieldpath.Path("Config.Limits.MaxTrustMarkStatusAge"))
-	}
-	if cfg.Limits.MaxResolutionDuration < 0 {
-		return nil, fieldpath.Errorf("federation", "%v must not be negative", fieldpath.Path("Config.Limits.MaxResolutionDuration"))
+	if err := cfg.Limits.validate(); err != nil {
+		return nil, err
 	}
 	if deps.HTTP == nil {
 		return nil, fieldpath.Errorf("federation", "%v is required", fieldpath.Path("Dependencies.HTTP"))
@@ -319,14 +304,9 @@ func NewResolver(cfg Config, deps Dependencies) (*Resolver, error) {
 	if err := checkTrustAnchorHosts(cfg.TrustAnchors, deps.HTTP); err != nil {
 		return nil, err
 	}
-	algorithms := defaultAlgorithms
-	if len(cfg.Algorithms) > 0 {
-		for _, a := range cfg.Algorithms {
-			if !a.IsValid() {
-				return nil, fieldpath.Errorf("federation", "%v contains an invalid algorithm", fieldpath.Path("Config.Algorithms"))
-			}
-		}
-		algorithms = cfg.Algorithms
+	algorithms, err := resolverAlgorithms(cfg.Algorithms)
+	if err != nil {
+		return nil, err
 	}
 	if !cfg.ExtensionAlgorithms {
 		if path, alg, found := extalg.Find(cfg); found {
@@ -338,6 +318,46 @@ func NewResolver(cfg Config, deps Dependencies) (*Resolver, error) {
 		return nil, extalg.RestrictedRefused("federation", "Config."+path, alg)
 	}
 	return &Resolver{cfg: cfg, deps: deps, trustAnchorsByID: byID, algorithms: algorithms}, nil
+}
+
+// validate refuses a limit of Config.Limits out of range: one that must
+// be positive and isn't, or one that may be zero and is negative.
+func (l Limits) validate() error {
+	positive := func(field fieldpath.Path) error {
+		return fieldpath.Errorf("federation", "%v must be positive", field)
+	}
+	notNegative := func(field fieldpath.Path) error {
+		return fieldpath.Errorf("federation", "%v must not be negative", field)
+	}
+	switch {
+	case l.MaxPathLength <= 0:
+		return positive("Config.Limits.MaxPathLength")
+	case l.MaxAuthorityHints <= 0:
+		return positive("Config.Limits.MaxAuthorityHints")
+	case l.MaxStatementLifetime <= 0:
+		return positive("Config.Limits.MaxStatementLifetime")
+	case l.MaxClockSkew < 0:
+		return notNegative("Config.Limits.MaxClockSkew")
+	case l.MaxTrustMarkStatusAge < 0:
+		return notNegative("Config.Limits.MaxTrustMarkStatusAge")
+	case l.MaxResolutionDuration < 0:
+		return notNegative("Config.Limits.MaxResolutionDuration")
+	}
+	return nil
+}
+
+// resolverAlgorithms returns the algorithms a Resolver accepts:
+// configured, Config.Algorithms, or defaultAlgorithms when that's empty.
+func resolverAlgorithms(configured []fapi.SignatureAlgorithm) ([]fapi.SignatureAlgorithm, error) {
+	if len(configured) == 0 {
+		return defaultAlgorithms, nil
+	}
+	for _, a := range configured {
+		if !a.IsValid() {
+			return nil, fieldpath.Errorf("federation", "%v contains an invalid algorithm", fieldpath.Path("Config.Algorithms"))
+		}
+	}
+	return configured, nil
 }
 
 // checkTrustAnchor refuses a, Config.TrustAnchors[i], without a JWKS, or

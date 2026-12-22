@@ -237,13 +237,14 @@ func NewVerifier(cfg server.Config, deps server.Dependencies, opts Options) (*re
 // none, or from more than one, isn't named: an error about it keeps
 // resource's own names.
 func resourceRenames(opts Options, revocation server.RevocationSink) func(fieldpath.Path) (fieldpath.Path, bool) {
+	const issuer = fieldpath.Path("Config.Issuer")
 	nonceLifetime := fieldpath.Path("Options.NonceLifetime")
 	if opts.NonceLifetime == 0 {
 		nonceLifetime = "Config.Limits.DPoPNonceLifetime"
 	}
 	audience := fieldpath.Path("Options.Resource")
 	if opts.Resource == "" {
-		audience = "Config.Issuer"
+		audience = issuer
 	}
 	renames := map[fieldpath.Path]fieldpath.Path{
 		"Config.Limits.MaxDPoPProofAge":   "Config.Limits.MaxDPoPProofAge",
@@ -278,12 +279,12 @@ func resourceRenames(opts Options, revocation server.RevocationSink) func(fieldp
 	// field names (JWTAccessTokens.Keys) as credentials.
 	for _, field := range []struct{ field, parameter, to fieldpath.Path }{ //nolint:gosec
 		{"JWTAccessTokens.IssuerKeys", "issuerKeys", "Dependencies.AccessTokens: JWTAccessTokens.Keys"},
-		{"JWTAccessTokens.Issuer", "issuer", "Config.Issuer"},
+		{"JWTAccessTokens.Issuer", "issuer", issuer},
 		{"JWTAccessTokens.Audience", "audience", audience},
 		{"JWTAccessTokens.Algorithm", "algorithm", "Dependencies.AccessTokens: JWTAccessTokens.Algorithm"},
 		{"JWTAccessTokens.MaxTokenLifetime", "maxTokenLifetime", "Config.Limits.AccessTokenLifetime"},
 		{"OpaqueAccessTokens.Store", "store", "Dependencies.AccessTokens: OpaqueAccessTokens.Store"},
-		{"OpaqueAccessTokens.Issuer", "issuer", "Config.Issuer"},
+		{"OpaqueAccessTokens.Issuer", "issuer", issuer},
 		{"OpaqueAccessTokens.Audience", "audience", audience},
 	} {
 		renames["Dependencies.AccessTokens: "+field.field] = field.to

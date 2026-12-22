@@ -119,6 +119,9 @@ func validatePairwiseResolution(cfg Config, deps Dependencies) error {
 	return nil
 }
 
+// accessTokensField is Dependencies.AccessTokens as an error names it.
+const accessTokensField = fieldpath.Path("Dependencies.AccessTokens")
+
 func validateDependencies(deps Dependencies) error {
 	// A typed nil (a nil *memstore.ReplayStore, say) isn't == nil, so it
 	// would pass every check below and fail only on the first request.
@@ -126,7 +129,7 @@ func validateDependencies(deps Dependencies) error {
 		return fieldpath.Errorf("resource", "%v is a nil %s", fieldpath.Path(found.Name), found.Type)
 	}
 	if deps.AccessTokens == nil {
-		return fieldpath.Errorf("resource", "%v is required (pass JWTAccessTokens{...} or OpaqueAccessTokens{...})", fieldpath.Path("Dependencies.AccessTokens"))
+		return fieldpath.Errorf("resource", "%v is required (pass JWTAccessTokens{...} or OpaqueAccessTokens{...})", accessTokensField)
 	}
 	if err := validateBundledResolver(deps.AccessTokens); err != nil {
 		return err
@@ -163,14 +166,14 @@ func validateBundledResolver(r AccessTokenResolver) error {
 		return t.validate("resource", jwtAccessTokensDependency)
 	case *JWTAccessTokens:
 		if t == nil {
-			return fieldpath.Errorf("resource", "%v is a nil *JWTAccessTokens", fieldpath.Path("Dependencies.AccessTokens"))
+			return fieldpath.Errorf("resource", "%v is a nil *JWTAccessTokens", accessTokensField)
 		}
 		return t.validate("resource", jwtAccessTokensDependency)
 	case OpaqueAccessTokens:
 		return t.validate("resource", opaqueAccessTokensDependency)
 	case *OpaqueAccessTokens:
 		if t == nil {
-			return fieldpath.Errorf("resource", "%v is a nil *OpaqueAccessTokens", fieldpath.Path("Dependencies.AccessTokens"))
+			return fieldpath.Errorf("resource", "%v is a nil *OpaqueAccessTokens", accessTokensField)
 		}
 		return t.validate("resource", opaqueAccessTokensDependency)
 	}

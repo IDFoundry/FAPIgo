@@ -11428,6 +11428,30 @@
     "why": "a declared token_endpoint_auth_signing_alg outside the policy on token_endpoint_auth_signing_alg_values_supported fails the registration"
   },
   {
+    "id": "fed-reg-metadata-parameter-named",
+    "file": "federation/automatic_registration.go",
+    "old": "fieldpath.Annotate(err, metadataParameter)",
+    "new": "err",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^TestAutomaticRegistrationRefusalsNameTheMetadataParameter$",
+    "why": "a registration storage.NewRegisteredClient refuses is reported with the RP's metadata parameter, not only the RegisteredClientConfig field"
+  },
+  {
+    "id": "fed-reg-metadata-parameter-index",
+    "file": "federation/automatic_registration.go",
+    "old": "if name == \"\" || !indexed {",
+    "new": "if name == \"\" || indexed {",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^TestAutomaticRegistrationRefusalsNameTheMetadataParameter$",
+    "why": "a refused redirect URI is reported by its index in redirect_uris"
+  },
+  {
     "id": "client-public-token-set-sealer-nil",
     "file": "client/token_set_seal.go",
     "old": "if p == nil || p.core == nil {",
@@ -11594,6 +11618,18 @@
     ],
     "run": "^TestRenamesMatchesWholeSegments$",
     "why": "the most specific rename of a path wins over one of the struct holding it"
+  },
+  {
+    "id": "fieldpath-annotate-without-note",
+    "file": "internal/fieldpath/fieldpath.go",
+    "old": "if n := note(p); n != \"\" {",
+    "new": "if n := note(p); true {",
+    "module": "root",
+    "packages": [
+      "./internal/fieldpath"
+    ],
+    "run": "^TestAnnotateNotesEachPath$",
+    "why": "a path with no note is left as it is, with no empty parentheses"
   },
   {
     "id": "serverresource-issuer-named",

@@ -53,28 +53,44 @@ func TestSignVerifyExtensionAlgorithms(t *testing.T) {
 			if err := c.Verify(&key.PublicKey, alg); err != nil {
 				t.Fatalf("Verify: %v", err)
 			}
-			other := fapi.ES512
-			if alg == fapi.ES512 {
-				other = fapi.ES384
-			}
-			if err := c.Verify(&key.PublicKey, other); !errors.Is(err, ErrAlgorithmMismatch) {
-				t.Errorf("Verify under %v = %v, want ErrAlgorithmMismatch", other, err)
-			}
-			if err := c.Verify(&extensionKey(t, other).PublicKey, alg); !errors.Is(err, ErrInvalidSignature) {
-				t.Errorf("Verify with a key on another curve = %v, want ErrInvalidSignature", err)
-			}
-			flipped := append([]byte(nil), sig...)
-			flipped[len(flipped)/2] ^= 0x01
-			for name, bad := range map[string][]byte{"a flipped bit": flipped, "one octet short": sig[1:], "one octet more": append(append([]byte(nil), sig...), 0)} {
-				tampered, err := ParseCompact(token[:dot+1] + base64.RawURLEncoding.EncodeToString(bad))
-				if err != nil {
-					t.Fatalf("%s: ParseCompact: %v", name, err)
-				}
-				if err := tampered.Verify(&key.PublicKey, alg); !errors.Is(err, ErrInvalidSignature) {
-					t.Errorf("%s: Verify = %v, want ErrInvalidSignature", name, err)
-				}
-			}
+			checkOtherExtensionAlgorithmRefused(t, c, &key.PublicKey, alg)
+			checkTamperedExtensionSignaturesRefused(t, token, sig, &key.PublicKey, alg)
 		})
+	}
+}
+
+// checkOtherExtensionAlgorithmRefused fails the test unless c, which pub
+// verifies under alg (ES384 or ES512), is refused under the other
+// algorithm's name and with a key on the other's curve.
+func checkOtherExtensionAlgorithmRefused(t *testing.T, c Compact, pub *ecdsa.PublicKey, alg fapi.SignatureAlgorithm) {
+	t.Helper()
+	other := fapi.ES512
+	if alg == fapi.ES512 {
+		other = fapi.ES384
+	}
+	if err := c.Verify(pub, other); !errors.Is(err, ErrAlgorithmMismatch) {
+		t.Errorf("Verify under %v = %v, want ErrAlgorithmMismatch", other, err)
+	}
+	if err := c.Verify(&extensionKey(t, other).PublicKey, alg); !errors.Is(err, ErrInvalidSignature) {
+		t.Errorf("Verify with a key on another curve = %v, want ErrInvalidSignature", err)
+	}
+}
+
+// checkTamperedExtensionSignaturesRefused fails the test unless token,
+// whose signature sig pub verifies under alg, is refused with a bit of
+// sig flipped and with one octet less or more.
+func checkTamperedExtensionSignaturesRefused(t *testing.T, token string, sig []byte, pub *ecdsa.PublicKey, alg fapi.SignatureAlgorithm) {
+	t.Helper()
+	flipped := append([]byte(nil), sig...)
+	flipped[len(flipped)/2] ^= 0x01
+	for name, bad := range map[string][]byte{"a flipped bit": flipped, "one octet short": sig[1:], "one octet more": append(append([]byte(nil), sig...), 0)} {
+		tampered, err := ParseCompact(withSignature(token, bad))
+		if err != nil {
+			t.Fatalf("%s: ParseCompact: %v", name, err)
+		}
+		if err := tampered.Verify(pub, alg); !errors.Is(err, ErrInvalidSignature) {
+			t.Errorf("%s: Verify = %v, want ErrInvalidSignature", name, err)
+		}
 	}
 }
 
@@ -99,7 +115,6 @@ func TestSignRefusesTheWrongCurve(t *testing.T) {
 func TestExtensionJWKs(t *testing.T) {
 	for _, alg := range []fapi.SignatureAlgorithm{fapi.ES384, fapi.ES512} {
 		t.Run(alg.String(), func(t *testing.T) {
-			p, _ := ecdsaParamsFor(alg)
 			key := extensionKey(t, alg)
 			jwk, err := NewJWK(&key.PublicKey, alg)
 			if err != nil {
@@ -116,34 +131,60 @@ func TestExtensionJWKs(t *testing.T) {
 			if !key.PublicKey.Equal(parsed.PublicKey()) {
 				t.Fatalf("ParseJWK = %v, want the key", parsed.PublicKey())
 			}
-			x := base64.RawURLEncoding.EncodeToString(key.X.FillBytes(make([]byte, p.coordSize)))
-			y := base64.RawURLEncoding.EncodeToString(key.Y.FillBytes(make([]byte, p.coordSize)))
-			canonical := fmt.Sprintf(`{"crv":%q,"kty":"EC","x":%q,"y":%q}`, p.curve.Params().Name, x, y)
-			if got, err := jwk.Thumbprint(); err != nil || got != Thumbprint(sha256.Sum256([]byte(canonical))) {
-				t.Errorf("Thumbprint = %v, %v; want the SHA-256 of %s", got, err, canonical)
-			}
-			for _, other := range []fapi.SignatureAlgorithm{fapi.ES256, fapi.ES384, fapi.ES512} {
-				if other == alg {
-					continue
-				}
-				if _, err := ParseJWK(data, other); err == nil {
-					t.Errorf("ParseJWK under %v = nil error, want the %s key refused", other, p.curve.Params().Name)
-				}
-			}
-			short := base64.RawURLEncoding.EncodeToString(key.X.FillBytes(make([]byte, p.coordSize))[1:])
-			yFlipped := key.Y.FillBytes(make([]byte, p.coordSize))
-			yFlipped[len(yFlipped)-1] ^= 0x01
-			offCurve := base64.RawURLEncoding.EncodeToString(yFlipped)
-			for name, raw := range map[string]map[string]string{
-				"a short x":     {"kty": "EC", "crv": p.curve.Params().Name, "x": short, "y": y},
-				"off the curve": {"kty": "EC", "crv": p.curve.Params().Name, "x": x, "y": offCurve},
-			} {
-				doc, _ := json.Marshal(raw)
-				if _, err := ParseJWK(doc, alg); err == nil {
-					t.Errorf("ParseJWK(%s) = nil error, want it refused", name)
-				}
-			}
+			checkExtensionThumbprint(t, jwk, key, alg)
+			checkRefusedUnderOtherAlgorithms(t, data, alg)
+			checkBadCoordinatesRefused(t, key, alg)
 		})
+	}
+}
+
+// checkExtensionThumbprint fails the test unless jwk, key's for alg, has
+// the RFC 7638 thumbprint of its "crv", "kty", "x" and "y".
+func checkExtensionThumbprint(t *testing.T, jwk JWK, key *ecdsa.PrivateKey, alg fapi.SignatureAlgorithm) {
+	t.Helper()
+	p, _ := ecdsaParamsFor(alg)
+	x := base64.RawURLEncoding.EncodeToString(key.X.FillBytes(make([]byte, p.coordSize)))
+	y := base64.RawURLEncoding.EncodeToString(key.Y.FillBytes(make([]byte, p.coordSize)))
+	canonical := fmt.Sprintf(`{"crv":%q,"kty":"EC","x":%q,"y":%q}`, p.curve.Params().Name, x, y)
+	if got, err := jwk.Thumbprint(); err != nil || got != Thumbprint(sha256.Sum256([]byte(canonical))) {
+		t.Errorf("Thumbprint = %v, %v; want the SHA-256 of %s", got, err, canonical)
+	}
+}
+
+// checkRefusedUnderOtherAlgorithms fails the test unless data, a JWK for
+// alg, is refused for every other ECDSA algorithm.
+func checkRefusedUnderOtherAlgorithms(t *testing.T, data []byte, alg fapi.SignatureAlgorithm) {
+	t.Helper()
+	p, _ := ecdsaParamsFor(alg)
+	for _, other := range []fapi.SignatureAlgorithm{fapi.ES256, fapi.ES384, fapi.ES512} {
+		if other == alg {
+			continue
+		}
+		if _, err := ParseJWK(data, other); err == nil {
+			t.Errorf("ParseJWK under %v = nil error, want the %s key refused", other, p.curve.Params().Name)
+		}
+	}
+}
+
+// checkBadCoordinatesRefused fails the test unless key's JWK for alg is
+// refused with an "x" one octet short, and with a "y" that puts the
+// point off the curve.
+func checkBadCoordinatesRefused(t *testing.T, key *ecdsa.PrivateKey, alg fapi.SignatureAlgorithm) {
+	t.Helper()
+	p, _ := ecdsaParamsFor(alg)
+	xOctets, yOctets := key.X.FillBytes(make([]byte, p.coordSize)), key.Y.FillBytes(make([]byte, p.coordSize))
+	x, y := base64.RawURLEncoding.EncodeToString(xOctets), base64.RawURLEncoding.EncodeToString(yOctets)
+	short := base64.RawURLEncoding.EncodeToString(xOctets[1:])
+	yOctets[len(yOctets)-1] ^= 0x01
+	offCurve := base64.RawURLEncoding.EncodeToString(yOctets)
+	for name, raw := range map[string]map[string]string{
+		"a short x":     {"kty": "EC", "crv": p.curve.Params().Name, "x": short, "y": y},
+		"off the curve": {"kty": "EC", "crv": p.curve.Params().Name, "x": x, "y": offCurve},
+	} {
+		doc, _ := json.Marshal(raw)
+		if _, err := ParseJWK(doc, alg); err == nil {
+			t.Errorf("ParseJWK(%s) = nil error, want it refused", name)
+		}
 	}
 }
 

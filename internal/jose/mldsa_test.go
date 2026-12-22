@@ -67,6 +67,20 @@ func withSignature(token string, sig []byte) string {
 	return token[:strings.LastIndex(token, ".")+1] + base64.RawURLEncoding.EncodeToString(sig)
 }
 
+// checkSignatureRefused fails the test unless token, with sig as its
+// signature, parses and pub refuses it under alg with
+// ErrInvalidSignature.
+func checkSignatureRefused(t *testing.T, token string, sig []byte, pub crypto.PublicKey, alg fapi.SignatureAlgorithm) {
+	t.Helper()
+	c, err := ParseCompact(withSignature(token, sig))
+	if err != nil {
+		t.Fatalf("ParseCompact: %v", err)
+	}
+	if err := c.Verify(pub, alg); !errors.Is(err, ErrInvalidSignature) {
+		t.Errorf("Verify = %v, want ErrInvalidSignature", err)
+	}
+}
+
 // TestSignVerifyMLDSA: ML-DSA-65 and ML-DSA-87 sign the JWS Signing
 // Input into a FIPS 204 signature of 3,309 or 4,627 bytes (RFC 9964 §5),
 // which verifies; one with a flipped bit, a byte more or less, under
@@ -92,33 +106,40 @@ func TestSignVerifyMLDSA(t *testing.T) {
 			if err := c.Verify(key.Public(), alg); err != nil {
 				t.Fatalf("Verify: %v", err)
 			}
-			for _, other := range []fapi.SignatureAlgorithm{fapi.ES256, otherMLDSA(alg)} {
-				if err := c.Verify(key.Public(), other); !errors.Is(err, ErrAlgorithmMismatch) {
-					t.Errorf("Verify as %v = %v, want ErrAlgorithmMismatch", other, err)
-				}
-			}
-			if err := c.Verify(mldsaKey(t, alg).Public(), alg); !errors.Is(err, ErrInvalidSignature) {
-				t.Errorf("Verify with another key = %v, want ErrInvalidSignature", err)
-			}
-
-			flipped := append([]byte(nil), sig...)
-			flipped[len(flipped)/2] ^= 1
-			for name, bad := range map[string][]byte{
-				"a flipped bit":   flipped,
-				"a byte short":    sig[:len(sig)-1],
-				"a byte too many": append(append([]byte(nil), sig...), 0),
-			} {
-				t.Run(name, func(t *testing.T) {
-					c, err := ParseCompact(withSignature(token, bad))
-					if err != nil {
-						t.Fatalf("ParseCompact: %v", err)
-					}
-					if err := c.Verify(key.Public(), alg); !errors.Is(err, ErrInvalidSignature) {
-						t.Errorf("Verify = %v, want ErrInvalidSignature", err)
-					}
-				})
-			}
+			checkOtherAlgorithmOrKeyRefused(t, c, key.Public(), alg)
+			checkTamperedSignaturesRefused(t, token, sig, key.Public(), alg)
 		})
+	}
+}
+
+// checkOtherAlgorithmOrKeyRefused fails the test unless c, which pub
+// verifies under alg, an ML-DSA algorithm, is refused under another
+// algorithm's name, and against another key for alg.
+func checkOtherAlgorithmOrKeyRefused(t *testing.T, c Compact, pub crypto.PublicKey, alg fapi.SignatureAlgorithm) {
+	t.Helper()
+	for _, other := range []fapi.SignatureAlgorithm{fapi.ES256, otherMLDSA(alg)} {
+		if err := c.Verify(pub, other); !errors.Is(err, ErrAlgorithmMismatch) {
+			t.Errorf("Verify as %v = %v, want ErrAlgorithmMismatch", other, err)
+		}
+	}
+	if err := c.Verify(mldsaKey(t, alg).Public(), alg); !errors.Is(err, ErrInvalidSignature) {
+		t.Errorf("Verify with another key = %v, want ErrInvalidSignature", err)
+	}
+}
+
+// checkTamperedSignaturesRefused runs a subtest for each change to sig,
+// token's signature, which pub verifies under alg, that is to have it
+// refused: a flipped bit, and a byte less or more.
+func checkTamperedSignaturesRefused(t *testing.T, token string, sig []byte, pub crypto.PublicKey, alg fapi.SignatureAlgorithm) {
+	t.Helper()
+	flipped := append([]byte(nil), sig...)
+	flipped[len(flipped)/2] ^= 1
+	for name, bad := range map[string][]byte{
+		"a flipped bit":   flipped,
+		"a byte short":    sig[:len(sig)-1],
+		"a byte too many": append(append([]byte(nil), sig...), 0),
+	} {
+		t.Run(name, func(t *testing.T) { checkSignatureRefused(t, token, bad, pub, alg) })
 	}
 }
 
@@ -150,25 +171,33 @@ func TestMLDSAInteroperates(t *testing.T) {
 				"a context":     {&mldsa.Options{Context: "jose"}, false},
 				"a zero octet":  {&mldsa.Options{Context: "\x00"}, false},
 			} {
-				t.Run(name, func(t *testing.T) {
-					theirs, err := key.Sign(rand.Reader, []byte(input), tc.opts)
-					if err != nil {
-						t.Fatalf("mldsa Sign: %v", err)
-					}
-					c, err := ParseCompact(withSignature(token, theirs))
-					if err != nil {
-						t.Fatalf("ParseCompact: %v", err)
-					}
-					err = c.Verify(key.Public(), alg)
-					if tc.ok && err != nil {
-						t.Errorf("Verify = %v, want nil", err)
-					}
-					if !tc.ok && !errors.Is(err, ErrInvalidSignature) {
-						t.Errorf("Verify = %v, want ErrInvalidSignature", err)
-					}
-				})
+				t.Run(name, func(t *testing.T) { checkSignatureByCryptoMLDSA(t, key, alg, token, tc.opts, tc.ok) })
 			}
 		})
+	}
+}
+
+// checkSignatureByCryptoMLDSA replaces token's signature with one key
+// makes over its signing input under opts, calling crypto/mldsa itself,
+// and fails the test unless that verifies here under alg, if ok, or is
+// refused with ErrInvalidSignature.
+func checkSignatureByCryptoMLDSA(t *testing.T, key *mldsa.PrivateKey, alg fapi.SignatureAlgorithm, token string, opts *mldsa.Options, ok bool) {
+	t.Helper()
+	input, _ := splitCompact(t, token)
+	theirs, err := key.Sign(rand.Reader, []byte(input), opts)
+	if err != nil {
+		t.Fatalf("mldsa Sign: %v", err)
+	}
+	c, err := ParseCompact(withSignature(token, theirs))
+	if err != nil {
+		t.Fatalf("ParseCompact: %v", err)
+	}
+	err = c.Verify(key.Public(), alg)
+	if ok && err != nil {
+		t.Errorf("Verify = %v, want nil", err)
+	}
+	if !ok && !errors.Is(err, ErrInvalidSignature) {
+		t.Errorf("Verify = %v, want ErrInvalidSignature", err)
 	}
 }
 
@@ -262,19 +291,8 @@ func TestMLDSAJWK(t *testing.T) {
 			if err != nil {
 				t.Fatalf("Marshal: %v", err)
 			}
-			var members map[string]string
-			if err := json.Unmarshal(raw, &members); err != nil {
-				t.Fatalf("unmarshal %s: %v", raw, err)
-			}
 			pub := base64.RawURLEncoding.EncodeToString(key.PublicKey().Bytes())
-			for name, want := range map[string]string{"kty": "AKP", "alg": alg.String(), "pub": pub, "use": "sig", "kid": "k1"} {
-				if members[name] != want {
-					t.Errorf("marshalled %s = %.40q, want %.40q", name, members[name], want)
-				}
-			}
-			if len(members) != 5 {
-				t.Errorf("marshalled members %v, want kty, alg, pub, use and kid only", members)
-			}
+			checkMLDSAJWKMembers(t, raw, map[string]string{"kty": "AKP", "alg": alg.String(), "pub": pub, "use": "sig", "kid": "k1"})
 
 			parsed, err := ParseJWK(raw, alg)
 			if err != nil {
@@ -284,48 +302,91 @@ func TestMLDSAJWK(t *testing.T) {
 				t.Errorf("ParseJWK gave another key")
 			}
 
-			thumb, err := jwk.Thumbprint()
-			if err != nil {
-				t.Fatalf("Thumbprint: %v", err)
-			}
-			want := sha256.Sum256(fmt.Appendf(nil, `{"alg":%q,"kty":"AKP","pub":%q}`, alg.String(), pub))
-			if thumb != Thumbprint(want) {
-				t.Errorf("Thumbprint = %s, want the SHA-256 of alg, kty and pub", thumb)
-			}
+			checkMLDSAThumbprint(t, jwk, alg, pub)
+			checkMLDSAJWKRefusals(t, key, raw, alg)
+			checkNoJWKOfOtherParameterSets(t, ml44.Public(), alg)
+		})
+	}
+}
 
-			other := otherMLDSA(alg)
-			otherPub := base64.RawURLEncoding.EncodeToString(mldsaKey(t, other).PublicKey().Bytes())
-			name := alg.String()
-			for desc, tc := range map[string]struct {
-				data []byte
-				alg  fapi.SignatureAlgorithm
-			}{
-				"parsed for ES256":            {raw, fapi.ES256},
-				"parsed for the other ML-DSA": {raw, other},
-				"no alg":                      {akpJWK(`"pub":"` + pub + `"`), alg},
-				"another alg":                 {akpJWK(`"alg":"ML-DSA-44","pub":"` + pub + `"`), alg},
-				"the other ML-DSA's alg":      {akpJWK(`"alg":"` + other.String() + `","pub":"` + pub + `"`), alg},
-				"the other ML-DSA's pub":      {akpJWK(`"alg":"` + name + `","pub":"` + otherPub + `"`), alg},
-				"no pub":                      {akpJWK(`"alg":"` + name + `"`), alg},
-				"a short pub":                 {akpJWK(`"alg":"` + name + `","pub":"` + pub[:len(pub)-4] + `"`), alg},
-				"a pub not base64url":         {akpJWK(`"alg":"` + name + `","pub":"` + strings.Repeat("+", len(pub)) + `"`), alg},
-				"a priv":                      {akpJWK(`"alg":"` + name + `","pub":"` + pub + `","priv":"` + base64.RawURLEncoding.EncodeToString(key.Bytes()) + `"`), alg},
-			} {
-				t.Run(desc, func(t *testing.T) {
-					if _, err := ParseJWK(tc.data, tc.alg); err == nil {
-						t.Fatalf("ParseJWK = nil error, want a refusal")
-					}
-				})
-			}
-			if _, err := ParseJWK(akpJWK(`"alg":"`+name+`","pub":"`+pub+`","priv":"AA"`), alg); !errors.Is(err, ErrPrivateKeyMaterial) {
-				t.Errorf("ParseJWK with priv = %v, want ErrPrivateKeyMaterial", err)
-			}
-			for keyName, pub := range map[string]crypto.PublicKey{"ML-DSA-44": ml44.Public(), other.String(): mldsaKey(t, other).Public()} {
-				if _, err := NewJWK(pub, alg); err == nil {
-					t.Errorf("NewJWK(an %s key, %v) = nil error, want a refusal", keyName, alg)
-				}
+// checkNoJWKOfOtherParameterSets fails the test unless NewJWK refuses,
+// for alg, ml44, an ML-DSA-44 key, and a key for the other ML-DSA
+// algorithm.
+func checkNoJWKOfOtherParameterSets(t *testing.T, ml44 crypto.PublicKey, alg fapi.SignatureAlgorithm) {
+	t.Helper()
+	other := otherMLDSA(alg)
+	for keyName, pub := range map[string]crypto.PublicKey{"ML-DSA-44": ml44, other.String(): mldsaKey(t, other).Public()} {
+		if _, err := NewJWK(pub, alg); err == nil {
+			t.Errorf("NewJWK(an %s key, %v) = nil error, want a refusal", keyName, alg)
+		}
+	}
+}
+
+// checkMLDSAJWKMembers fails the test unless raw, a marshalled AKP JWK,
+// has exactly the members want.
+func checkMLDSAJWKMembers(t *testing.T, raw []byte, want map[string]string) {
+	t.Helper()
+	var members map[string]string
+	if err := json.Unmarshal(raw, &members); err != nil {
+		t.Fatalf("unmarshal %s: %v", raw, err)
+	}
+	for name, value := range want {
+		if members[name] != value {
+			t.Errorf("marshalled %s = %.40q, want %.40q", name, members[name], value)
+		}
+	}
+	if len(members) != len(want) {
+		t.Errorf("marshalled members %v, want kty, alg, pub, use and kid only", members)
+	}
+}
+
+// checkMLDSAThumbprint fails the test unless jwk, alg's with the given
+// "pub", has the thumbprint covering alg, kty and pub (RFC 9964 §6).
+func checkMLDSAThumbprint(t *testing.T, jwk JWK, alg fapi.SignatureAlgorithm, pub string) {
+	t.Helper()
+	thumb, err := jwk.Thumbprint()
+	if err != nil {
+		t.Fatalf("Thumbprint: %v", err)
+	}
+	want := sha256.Sum256(fmt.Appendf(nil, `{"alg":%q,"kty":"AKP","pub":%q}`, alg.String(), pub))
+	if thumb != Thumbprint(want) {
+		t.Errorf("Thumbprint = %s, want the SHA-256 of alg, kty and pub", thumb)
+	}
+}
+
+// checkMLDSAJWKRefusals runs a subtest for each AKP JWK ParseJWK is to
+// refuse: raw, key's JWK for alg, under another algorithm, and ones for
+// alg with "alg" or "pub" missing or wrong, or carrying a "priv", which
+// is refused with ErrPrivateKeyMaterial.
+func checkMLDSAJWKRefusals(t *testing.T, key *mldsa.PrivateKey, raw []byte, alg fapi.SignatureAlgorithm) {
+	t.Helper()
+	pub := base64.RawURLEncoding.EncodeToString(key.PublicKey().Bytes())
+	other := otherMLDSA(alg)
+	otherPub := base64.RawURLEncoding.EncodeToString(mldsaKey(t, other).PublicKey().Bytes())
+	name := alg.String()
+	for desc, tc := range map[string]struct {
+		data []byte
+		alg  fapi.SignatureAlgorithm
+	}{
+		"parsed for ES256":            {raw, fapi.ES256},
+		"parsed for the other ML-DSA": {raw, other},
+		"no alg":                      {akpJWK(`"pub":"` + pub + `"`), alg},
+		"another alg":                 {akpJWK(`"alg":"ML-DSA-44","pub":"` + pub + `"`), alg},
+		"the other ML-DSA's alg":      {akpJWK(`"alg":"` + other.String() + `","pub":"` + pub + `"`), alg},
+		"the other ML-DSA's pub":      {akpJWK(`"alg":"` + name + `","pub":"` + otherPub + `"`), alg},
+		"no pub":                      {akpJWK(`"alg":"` + name + `"`), alg},
+		"a short pub":                 {akpJWK(`"alg":"` + name + `","pub":"` + pub[:len(pub)-4] + `"`), alg},
+		"a pub not base64url":         {akpJWK(`"alg":"` + name + `","pub":"` + strings.Repeat("+", len(pub)) + `"`), alg},
+		"a priv":                      {akpJWK(`"alg":"` + name + `","pub":"` + pub + `","priv":"` + base64.RawURLEncoding.EncodeToString(key.Bytes()) + `"`), alg},
+	} {
+		t.Run(desc, func(t *testing.T) {
+			if _, err := ParseJWK(tc.data, tc.alg); err == nil {
+				t.Fatalf("ParseJWK = nil error, want a refusal")
 			}
 		})
+	}
+	if _, err := ParseJWK(akpJWK(`"alg":"`+name+`","pub":"`+pub+`","priv":"AA"`), alg); !errors.Is(err, ErrPrivateKeyMaterial) {
+		t.Errorf("ParseJWK with priv = %v, want ErrPrivateKeyMaterial", err)
 	}
 }
 
@@ -403,43 +464,12 @@ func TestMLDSARefusesMalformedHints(t *testing.T) {
 	for _, alg := range mldsaAlgorithms {
 		t.Run(alg.String(), func(t *testing.T) {
 			key := mldsaKey(t, alg)
-			shape := mldsaHintShape[alg]
-			// A signature with at least one hint, room for one more,
-			// and a row holding two: nearly every one.
-			var token string
-			var sig []byte
-			var hint []byte
-			pairRow := -1
-			for range 32 {
-				var err error
-				token, err = Sign(key, Header{Algorithm: alg}, []byte(`{"sub":"hints"}`))
-				if err != nil {
-					t.Fatalf("Sign: %v", err)
-				}
-				_, sig = splitCompact(t, token)
-				hint = sig[len(sig)-shape.omega-shape.k:]
-				total := int(hint[shape.omega+shape.k-1])
-				pairRow = -1
-				for row, start := 0, 0; row < shape.k; row++ {
-					end := int(hint[shape.omega+row])
-					if end-start >= 2 {
-						pairRow = row
-						break
-					}
-					start = end
-				}
-				if total >= 1 && total < shape.omega && pairRow >= 0 {
-					break
-				}
+			signed := signWithEditableHint(t, key, alg)
+			omega, k := signed.omega, signed.k
+			if err := checkMLDSAHint(signed.hint(), omega, k); err != nil {
+				t.Fatalf("the signature's last %d octets aren't a well-formed hint: %v", omega+k, err)
 			}
-			total := int(hint[shape.omega+shape.k-1])
-			if total < 1 || total >= shape.omega || pairRow < 0 {
-				t.Fatalf("no signature in 32 with a hint, room for another and a row of two")
-			}
-			if err := checkMLDSAHint(hint, shape.omega, shape.k); err != nil {
-				t.Fatalf("the signature's last %d octets aren't a well-formed hint: %v", shape.omega+shape.k, err)
-			}
-			c, err := ParseCompact(token)
+			c, err := ParseCompact(signed.token)
 			if err != nil {
 				t.Fatalf("ParseCompact: %v", err)
 			}
@@ -447,57 +477,124 @@ func TestMLDSARefusesMalformedHints(t *testing.T) {
 				t.Fatalf("Verify of the signature: %v", err)
 			}
 
-			hintAt := len(sig) - shape.omega - shape.k
-			edit := func(change func(h []byte)) []byte {
-				out := append([]byte(nil), sig...)
-				change(out[hintAt:])
-				return out
-			}
 			for name, tc := range map[string]struct {
 				sig []byte
 				// sameHint says a lax decoder reads the same hint
 				// vector from sig as from the signature it came from.
 				sameHint bool
 			}{
-				"nonzero padding after the last index": {edit(func(h []byte) { h[shape.omega-1] = 1 }), true},
-				"the last index repeated": {edit(func(h []byte) {
-					h[total] = h[total-1]
-					// Every row from the one holding that index on
-					// counts one more.
-					for row := 0; row < shape.k; row++ {
-						if int(h[shape.omega+row]) == total {
-							h[shape.omega+row]++
-						}
-					}
-				}), true},
-				"a row's first two indices swapped": {edit(func(h []byte) {
-					start := 0
-					if pairRow > 0 {
-						start = int(h[shape.omega+pairRow-1])
-					}
-					h[start], h[start+1] = h[start+1], h[start]
-				}), true},
-				"a last count past omega": {edit(func(h []byte) { h[shape.omega+shape.k-1] = byte(shape.omega + 1) }), false},
+				"nonzero padding after the last index": {signed.edit(signed.padAfterLastIndex), true},
+				"the last index repeated":              {signed.edit(signed.repeatLastIndex), true},
+				"a row's first two indices swapped":    {signed.edit(signed.swapFirstTwoOfARow), true},
+				"a last count past omega":              {signed.edit(func(h []byte) { h[omega+k-1] = byte(omega + 1) }), false},
 			} {
 				t.Run(name, func(t *testing.T) {
-					edited := tc.sig[hintAt:]
-					if checkMLDSAHint(edited, shape.omega, shape.k) == nil {
-						t.Fatalf("the edited hint is well-formed")
-					}
-					if tc.sameHint && !maps.Equal(laxMLDSAHint(edited, shape.omega, shape.k), laxMLDSAHint(hint, shape.omega, shape.k)) {
-						t.Fatalf("a lax decoder reads another hint vector from the edited hint")
-					}
-					c, err := ParseCompact(withSignature(token, tc.sig))
-					if err != nil {
-						t.Fatalf("ParseCompact: %v", err)
-					}
-					if err := c.Verify(key.Public(), alg); !errors.Is(err, ErrInvalidSignature) {
-						t.Errorf("Verify = %v, want ErrInvalidSignature", err)
-					}
+					signed.checkEdit(t, tc.sig, tc.sameHint)
+					checkSignatureRefused(t, signed.token, tc.sig, key.Public(), alg)
 				})
 			}
 		})
 	}
+}
+
+// hintedMLDSA is a token signed under an ML-DSA algorithm whose hint
+// TestMLDSARefusesMalformedHints can edit in each of its ways: one with
+// at least one index, room for one more, and a row holding two.
+type hintedMLDSA struct {
+	token string
+	// sig is token's signature; its last omega+k octets are the hint
+	// (mldsaHintShape).
+	sig      []byte
+	omega, k int
+	// total is how many indices the hint holds, and pairRow a row
+	// holding at least two of them.
+	total, pairRow int
+}
+
+// signWithEditableHint signs with key under alg until the signature's
+// hint is one hintedMLDSA describes, as nearly every one is.
+func signWithEditableHint(t *testing.T, key *mldsa.PrivateKey, alg fapi.SignatureAlgorithm) hintedMLDSA {
+	t.Helper()
+	shape := mldsaHintShape[alg]
+	for range 32 {
+		token, err := Sign(key, Header{Algorithm: alg}, []byte(`{"sub":"hints"}`))
+		if err != nil {
+			t.Fatalf("Sign: %v", err)
+		}
+		_, sig := splitCompact(t, token)
+		signed := hintedMLDSA{token: token, sig: sig, omega: shape.omega, k: shape.k}
+		signed.total = int(signed.hint()[shape.omega+shape.k-1])
+		signed.pairRow = rowOfTwoIndices(signed.hint(), shape.omega, shape.k)
+		if signed.total >= 1 && signed.total < shape.omega && signed.pairRow >= 0 {
+			return signed
+		}
+	}
+	t.Fatalf("no signature in 32 with a hint, room for another and a row of two")
+	return hintedMLDSA{}
+}
+
+// rowOfTwoIndices is the first row of hint, a signature's last omega+k
+// octets, holding at least two indices, or -1 if none does.
+func rowOfTwoIndices(hint []byte, omega, k int) int {
+	for row, start := 0, 0; row < k; row++ {
+		end := int(hint[omega+row])
+		if end-start >= 2 {
+			return row
+		}
+		start = end
+	}
+	return -1
+}
+
+// hintAt is where the hint starts in s.sig.
+func (s hintedMLDSA) hintAt() int { return len(s.sig) - s.omega - s.k }
+
+// hint is s.sig's hint.
+func (s hintedMLDSA) hint() []byte { return s.sig[s.hintAt():] }
+
+// edit is a copy of s.sig with change made to its hint.
+func (s hintedMLDSA) edit(change func(h []byte)) []byte {
+	out := append([]byte(nil), s.sig...)
+	change(out[s.hintAt():])
+	return out
+}
+
+// checkEdit fails the test unless the hint of sig, an edit of s.sig, is
+// malformed, and, for a sameHint, a lax decoder reads from it the hint
+// vector it reads from s.sig's.
+func (s hintedMLDSA) checkEdit(t *testing.T, sig []byte, sameHint bool) {
+	t.Helper()
+	edited := sig[s.hintAt():]
+	if checkMLDSAHint(edited, s.omega, s.k) == nil {
+		t.Fatalf("the edited hint is well-formed")
+	}
+	if sameHint && !maps.Equal(laxMLDSAHint(edited, s.omega, s.k), laxMLDSAHint(s.hint(), s.omega, s.k)) {
+		t.Fatalf("a lax decoder reads another hint vector from the edited hint")
+	}
+}
+
+// padAfterLastIndex makes the last octet of h's padding, the index
+// octets after its last index, nonzero.
+func (s hintedMLDSA) padAfterLastIndex(h []byte) { h[s.omega-1] = 1 }
+
+// repeatLastIndex repeats h's last index in its row.
+func (s hintedMLDSA) repeatLastIndex(h []byte) {
+	h[s.total] = h[s.total-1]
+	// Every row from the one holding that index on counts one more.
+	for row := 0; row < s.k; row++ {
+		if int(h[s.omega+row]) == s.total {
+			h[s.omega+row]++
+		}
+	}
+}
+
+// swapFirstTwoOfARow swaps the first two indices of h's row pairRow.
+func (s hintedMLDSA) swapFirstTwoOfARow(h []byte) {
+	start := 0
+	if s.pairRow > 0 {
+		start = int(h[s.omega+s.pairRow-1])
+	}
+	h[start], h[start+1] = h[start+1], h[start]
 }
 
 // checkMLDSAHint is HintBitUnpack's (FIPS 204 Algorithm 21) checks on

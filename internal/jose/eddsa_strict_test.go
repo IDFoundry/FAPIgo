@@ -1,6 +1,7 @@
 package jose
 
 import (
+	"crypto"
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/base64"
@@ -113,7 +114,6 @@ func TestEd25519RefusesNonCanonicalS(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GenerateKey: %v", err)
 	}
-	limit := new(big.Int).Lsh(big.NewInt(1), 256)
 	for _, alg := range []fapi.SignatureAlgorithm{fapi.EdDSA, fapi.Ed25519} {
 		t.Run(alg.String(), func(t *testing.T) {
 			token, err := Sign(priv, Header{Algorithm: alg}, []byte(`{"sub":"canonical"}`))
@@ -127,31 +127,40 @@ func TestEd25519RefusesNonCanonicalS(t *testing.T) {
 			if err := c.Verify(priv.Public(), alg); err != nil {
 				t.Fatalf("Verify of the canonical signature: %v", err)
 			}
-			_, sig := splitCompact(t, token)
-			s := new(big.Int).SetBytes(reverse(sig[32:]))
-			if s.Cmp(ed25519L) >= 0 {
-				t.Fatalf("Sign produced S = %v, not below L", s)
-			}
-			tried := 0
-			for k := int64(1); ; k++ {
-				sk := new(big.Int).Add(s, new(big.Int).Mul(big.NewInt(k), ed25519L))
-				if sk.Cmp(limit) >= 0 {
-					break
-				}
-				tried++
-				malleated := append(append([]byte(nil), sig[:32]...), reverse(sk.FillBytes(make([]byte, 32)))...)
-				c, err := ParseCompact(withSignature(token, malleated))
-				if err != nil {
-					t.Fatalf("S + %dL: ParseCompact: %v", k, err)
-				}
-				if err := c.Verify(priv.Public(), alg); !errors.Is(err, ErrInvalidSignature) {
-					t.Errorf("S + %dL: Verify = %v, want ErrInvalidSignature", k, err)
-				}
-			}
-			// L is just above 2^252, so at least fourteen multiples fit.
-			if tried < 14 {
-				t.Fatalf("tried %d multiples of L, want at least 14", tried)
-			}
+			checkMalleatedSRefused(t, token, priv.Public(), alg)
 		})
+	}
+}
+
+// checkMalleatedSRefused fails the test unless token, which pub verifies
+// under alg, is refused with S + kL in place of its signature's S, for
+// every k with which that fits in 256 bits.
+func checkMalleatedSRefused(t *testing.T, token string, pub crypto.PublicKey, alg fapi.SignatureAlgorithm) {
+	t.Helper()
+	_, sig := splitCompact(t, token)
+	s := new(big.Int).SetBytes(reverse(sig[32:]))
+	if s.Cmp(ed25519L) >= 0 {
+		t.Fatalf("Sign produced S = %v, not below L", s)
+	}
+	limit := new(big.Int).Lsh(big.NewInt(1), 256)
+	tried := 0
+	for k := int64(1); ; k++ {
+		sk := new(big.Int).Add(s, new(big.Int).Mul(big.NewInt(k), ed25519L))
+		if sk.Cmp(limit) >= 0 {
+			break
+		}
+		tried++
+		malleated := append(append([]byte(nil), sig[:32]...), reverse(sk.FillBytes(make([]byte, 32)))...)
+		c, err := ParseCompact(withSignature(token, malleated))
+		if err != nil {
+			t.Fatalf("S + %dL: ParseCompact: %v", k, err)
+		}
+		if err := c.Verify(pub, alg); !errors.Is(err, ErrInvalidSignature) {
+			t.Errorf("S + %dL: Verify = %v, want ErrInvalidSignature", k, err)
+		}
+	}
+	// L is just above 2^252, so at least fourteen multiples fit.
+	if tried < 14 {
+		t.Fatalf("tried %d multiples of L, want at least 14", tried)
 	}
 }

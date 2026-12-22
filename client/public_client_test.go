@@ -282,10 +282,10 @@ func TestNewPublicClientRefusesIncompleteConfigs(t *testing.T) {
 		"no Bearer choice":  {func(c *client.PublicClientConfig, _ *client.PublicClientDependencies) { c.BearerTokens = 0 }, "PublicClientConfig.BearerTokens"},
 		"no HTTP timeout":   {func(c *client.PublicClientConfig, _ *client.PublicClientDependencies) { c.Limits.HTTPTimeout = 0 }, "PublicClientConfig.Limits.HTTPTimeout"},
 		"no assurance":      {func(c *client.PublicClientConfig, _ *client.PublicClientDependencies) { c.Assurance = 0 }, "PublicClientConfig.Assurance"},
-		"an extension alg":  {func(c *client.PublicClientConfig, _ *client.PublicClientDependencies) { c.DPoPAlgorithm = fapi.ES384 }, "ES384"},
+		"an extension alg":  {func(c *client.PublicClientConfig, _ *client.PublicClientDependencies) { c.DPoPAlgorithm = fapi.ES384 }, "PublicClientConfig.DPoPAlgorithm is ES384, which FAPI 2.0 Security Profile §5.4.1 doesn't list"},
 		"ML-DSA": {func(c *client.PublicClientConfig, _ *client.PublicClientDependencies) {
 			c.DPoPAlgorithm, c.ExtensionAlgorithms = fapi.MLDSA65, true
-		}, "ML-DSA-65"},
+		}, "PublicClientConfig.DPoPAlgorithm is ML-DSA-65, which this module accepts for client assertions, request objects and ID tokens only"},
 		"no keys":     {func(_ *client.PublicClientConfig, d *client.PublicClientDependencies) { d.Keys = nil }, "PublicClientDependencies.Keys"},
 		"no DPoP key": {func(_ *client.PublicClientConfig, d *client.PublicClientDependencies) { d.Keys = newFakeKeyManager(t) }, "PublicClientDependencies.Keys"},
 		"no clock":    {func(_ *client.PublicClientConfig, d *client.PublicClientDependencies) { d.Clock = nil }, "PublicClientDependencies.Clock"},

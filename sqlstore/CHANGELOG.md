@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.16.1](https://gitlab.com/idfoundry/fapigo/-/compare/sqlstore/v0.16.0...sqlstore/v0.16.1) (2026-12-22)
+
+
+### Bug Fixes
+
+* **sqlstore:** name each constructor argument in its errors as Go does ([b5a2f14](https://gitlab.com/idfoundry/fapigo/-/commit/b5a2f14f7bf805adad35433b8e59f596a8a984e1))
+* **sqlstore:** name what SealRecords and Put refuse as Go does ([17a8876](https://gitlab.com/idfoundry/fapigo/-/commit/17a8876916383b4820d93d489fca5e5732808667))
+
 ## [0.16.0](https://gitlab.com/idfoundry/fapigo/-/compare/sqlstore/v0.15.1...sqlstore/v0.16.0) (2026-12-09)
 
 

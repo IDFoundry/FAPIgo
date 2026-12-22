@@ -180,7 +180,7 @@ function clientSignsMLDSA(alg) {
     // with alg, retries included (a DPoP nonce challenge repeats the
     // pushed request), at both endpoints.
     const paths = new Set(recorded.seen.map((entry) => entry.split(' ')[0]))
-    assert.deepEqual([...paths].sort(), ['/par', '/token'], `client assertions at PAR and the token endpoint: ${recorded.seen}`)
+    assert.deepEqual(paths, new Set(['/par', '/token']), `client assertions at PAR and the token endpoint: ${recorded.seen}`)
     assert.ok(recorded.seen.every((entry) => entry.endsWith(` ${alg}`)), `every client assertion signed with ${alg}: ${recorded.seen}`)
   }
 }

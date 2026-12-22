@@ -46,10 +46,10 @@ func TestFetchAndPostNameTheRequestField(t *testing.T) {
 // credentials is refused as the redirect target's fault, not the
 // request's.
 func TestFetchNamesARedirectTargetAsSuch(t *testing.T) {
-	ts := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Location", "https://user:pass@"+r.Host+"/next")
-		w.WriteHeader(http.StatusFound)
-	}))
+	ts := httptest.NewUnstartedServer(nil)
+	location := "https://user:pass@" + ts.Listener.Addr().String() + "/next"
+	ts.Config.Handler = http.RedirectHandler(location, http.StatusFound)
+	ts.StartTLS()
 	defer ts.Close()
 	c, err := fapihttp.New(noRedirectClient(ts), validLoopbackConfig())
 	if err != nil {

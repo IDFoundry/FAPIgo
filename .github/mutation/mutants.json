@@ -11366,5 +11366,125 @@
     ],
     "run": "^TestAutomaticRegistrationHoldsTheSingularToSubsetOfOnThePlural$",
     "why": "a declared token_endpoint_auth_signing_alg outside the policy on token_endpoint_auth_signing_alg_values_supported fails the registration"
+  },
+  {
+    "id": "client-public-token-set-sealer-nil",
+    "file": "client/token_set_seal.go",
+    "old": "if p == nil || p.core == nil {",
+    "new": "if p.core == nil {",
+    "module": "root",
+    "packages": [
+      "./client"
+    ],
+    "run": "^TestPublicTokenSetSealerRefusesMisuse$",
+    "why": "NewPublicTokenSetSealer refuses a nil PublicClient with an error rather than panicking"
+  },
+  {
+    "id": "client-public-token-set-sealer-zero",
+    "file": "client/token_set_seal.go",
+    "old": "if p == nil || p.core == nil {",
+    "new": "if p == nil {",
+    "module": "root",
+    "packages": [
+      "./client"
+    ],
+    "run": "^TestPublicTokenSetSealerRefusesMisuse$",
+    "why": "NewPublicTokenSetSealer refuses a PublicClient that NewPublicClient didn't build, whose sealer would panic on Seal"
+  },
+  {
+    "id": "client-public-token-set-sealer-domain",
+    "file": "client/token_set_seal.go",
+    "old": "return &TokenSetSealer{client: p.core, public: true, keys: ring}, nil",
+    "new": "return &TokenSetSealer{client: p.core, public: false, keys: ring}, nil",
+    "module": "root",
+    "packages": [
+      "./client"
+    ],
+    "run": "^TestPublicTokenSetSealerIsKeptApartFromAnyClients$",
+    "why": "a PublicClient's sealed set and a Client's of the same issuer never open as each other"
+  },
+  {
+    "id": "client-public-token-set-sealer-domain-name",
+    "file": "client/token_set_seal.go",
+    "old": "\"fapigo public client token set\"",
+    "new": "\"fapigo token set\"",
+    "module": "root",
+    "packages": [
+      "./client"
+    ],
+    "run": "^TestPublicTokenSetSealedByAnEarlierVersionOpens$",
+    "why": "a PublicClient's sealed format, its additional-data domain included, stays fixed, so sets already stored keep opening"
+  },
+  {
+    "id": "client-public-token-set-sealer-binds-issuer",
+    "file": "client/token_set_seal.go",
+    "old": "\"fapigo public client token set\", tokenSetSealVersion, s.client.cfg.Issuer.String(), owner)",
+    "new": "\"fapigo public client token set\", tokenSetSealVersion, owner)",
+    "module": "root",
+    "packages": [
+      "./client"
+    ],
+    "run": "^TestPublicTokenSetSealerRefuses$",
+    "why": "a PublicClient's sealed set doesn't open for a PublicClient of another issuer under the same keys"
+  },
+  {
+    "id": "client-public-token-set-sealer-binds-owner",
+    "file": "client/token_set_seal.go",
+    "old": "\"fapigo public client token set\", tokenSetSealVersion, s.client.cfg.Issuer.String(), owner)",
+    "new": "\"fapigo public client token set\", tokenSetSealVersion, s.client.cfg.Issuer.String(), \"\")",
+    "module": "root",
+    "packages": [
+      "./client"
+    ],
+    "run": "^TestPublicTokenSetSealerRefuses$",
+    "why": "a PublicClient's sealed set opens only for the owner it was sealed for"
+  },
+  {
+    "id": "client-public-token-set-sealer-seal-owner",
+    "file": "client/token_set_seal.go",
+    "old": "\tif owner == \"\" {\n\t\treturn nil, newError(ErrorInvalidRequest, \"a token set is sealed for an owner\", nil)",
+    "new": "\tif false {\n\t\treturn nil, newError(ErrorInvalidRequest, \"a token set is sealed for an owner\", nil)",
+    "module": "root",
+    "packages": [
+      "./client"
+    ],
+    "run": "^TestPublicTokenSetSealerRefusesMisuse$",
+    "why": "a PublicClient's sealer, like a Client's, refuses to seal a set for no owner"
+  },
+  {
+    "id": "client-public-token-set-sealer-seal-issuer",
+    "file": "client/token_set_seal.go",
+    "old": "if issuerErr := s.client.checkTokenSetIssuer(t); issuerErr != nil {",
+    "new": "if issuerErr := (*Error)(nil); issuerErr != nil {",
+    "module": "root",
+    "packages": [
+      "./client"
+    ],
+    "run": "^TestPublicTokenSetSealerRefusesMisuse$",
+    "why": "a PublicClient's sealer, like a Client's, refuses a set from another issuer or recording none rather than relabelling it"
+  },
+  {
+    "id": "client-public-token-set-sealer-seal-resources",
+    "file": "client/token_set_seal.go",
+    "old": "if resourceErr := checkResources(t.Resource); resourceErr != nil {",
+    "new": "if resourceErr := (*Error)(nil); resourceErr != nil {",
+    "module": "root",
+    "packages": [
+      "./client"
+    ],
+    "run": "^TestPublicTokenSetSealerRefusesMisuse$",
+    "why": "a PublicClient's sealer, like a Client's, refuses resources RFC 8707 doesn't allow"
+  },
+  {
+    "id": "client-public-token-set-sealer-open-issuer",
+    "file": "client/token_set_seal.go",
+    "old": "\tt.Issuer = s.client.cfg.Issuer.String()\n",
+    "new": "\tt.Issuer = \"\"\n",
+    "module": "root",
+    "packages": [
+      "./client"
+    ],
+    "run": "^TestPublicTokenSetSealerRoundTrips$",
+    "why": "Open restores a PublicClient's set with its issuer, which RefreshTokens and RevokeToken check"
   }
 ]

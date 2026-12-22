@@ -74,9 +74,10 @@
 // redeems a code, refreshes and revokes, with DPoP proofs, over a
 // Client's own transport and nonce handling, and presents the access
 // token to a resource server, such as the Credential Issuer's Credential
-// Endpoint, with ProtectedResource, as a Client does. It does nothing
-// else: no browser flow, CIBA or client credentials. Whether it takes a
-// Bearer access token is a choice NewPublicClient requires
+// Endpoint, with ProtectedResource, as a Client does, and
+// NewPublicTokenSetSealer keeps its tokens between launches. It does
+// nothing else: no browser flow, CIBA or client credentials. Whether it
+// takes a Bearer access token is a choice NewPublicClient requires
 // (BearerTokens); ProtectedResource sends one with no DPoP proof.
 //
 // FetchUserInfo, VerifyIssuerJWS and ProtectedResource (a Client's or a
@@ -173,12 +174,12 @@
 //     CallbackBindingDeviceLocalStore so it needs no SessionHandle, or
 //     save Handle().String() on the device when the flow begins and
 //     pass it back.
-//   - Tokens. Keep them between launches sealed, with a TokenSetSealer.
-//     When the app no longer needs a refresh token, call RevokeToken
-//     with its TokenSet before deleting the key it is bound to, so the
-//     server ends the grant too; ErrorRevocationNotSupported means the
-//     server offers no revocation endpoint, and the token can only be
-//     forgotten.
+//   - Tokens. Keep them between launches sealed, with a TokenSetSealer
+//     (NewPublicTokenSetSealer for a PublicClient's). When the app no
+//     longer needs a refresh token, call RevokeToken with its TokenSet
+//     before deleting the key it is bound to, so the server ends the
+//     grant too; ErrorRevocationNotSupported means the server offers no
+//     revocation endpoint, and the token can only be forgotten.
 //   - Errors. Error() may include text the authorization server wrote.
 //     An app that hands errors to platform code — gomobile turns a Go
 //     error into an NSError with Error() as its message — should map an

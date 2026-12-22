@@ -297,10 +297,12 @@ FAPI 2.0 and HAIP 1.0.
   the refresh token included, which a server binds to the DPoP key of a
   public client (RFC 9449 §5). Revoke the refresh token with
   `RevokeToken` before discarding the key.
-- [ ] *(yours)* **Seal stored tokens.** `client.TokenSetSealer` takes a
-  `Client`, so it doesn't seal a `PublicClient`'s: keep those in storage
-  the platform encrypts, and restore the `TokenSet` with its `Issuer`,
-  which `RefreshTokens` and `RevokeToken` check.
+- [ ] *(yours)* **Seal stored tokens** with a `client.TokenSetSealer`
+  from `client.NewPublicTokenSetSealer`. A `PublicClient` has no client
+  ID, so a sealed set is bound to the issuer and the owner you name:
+  `PublicClient`s of one issuer that share sealing keys, one per DPoP
+  key say, open each other's sets for the same owner, so name the one a
+  set belongs to in its owner, or give each its own keys.
 
 ## Reaching a server on a private interface
 

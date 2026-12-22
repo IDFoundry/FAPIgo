@@ -78,7 +78,10 @@ components=(
 	"sqlstore|sqlstore/v|sqlstore/CHANGELOG.md|--include-path sqlstore/**"
 )
 
-manifest_version() { sed -nE "s/^[[:space:]]*\"$1\":[[:space:]]*\"([^\"]+)\".*/\\1/p" .release-manifest.json; }
+manifest_version() {
+	local component=$1
+	sed -nE "s/^[[:space:]]*\"$component\":[[:space:]]*\"([^\"]+)\".*/\\1/p" .release-manifest.json
+}
 
 released=()
 for entry in "${components[@]}"; do

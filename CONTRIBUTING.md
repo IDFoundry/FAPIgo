@@ -173,8 +173,9 @@ such as a store's: what it was passed came from the request.
 CI runs on GitLab, from [`.gitlab-ci.yml`](.gitlab-ci.yml); its
 header comment describes the runners. A merge request's pipeline runs:
 
-- `lint`: `gofmt -l`, golangci-lint, and two checks of files under
-  `.github/` (see below);
+- `lint`: `gofmt -l`, golangci-lint, two checks of files under
+  `.github/`, and a check that the merge request makes no function too
+  complex (see below for all three);
 - `docs-snippets`: type-checks the Go blocks in `GETTING_STARTED.md`,
   `README.md` and `docs/` against the current API (see below);
 - `test`: `go vet`, `go build` and `go test -race` with coverage, and
@@ -249,6 +250,12 @@ The rest of `.github/` is still used:
   target still needs an entry in `fuzz.yml`, although the `fuzz` job
   finds targets itself, and a new PostgreSQL pin goes into both
   workflows as well as the Dockerfile.
+- `scripts/check-complexity.sh`, also in the `lint` job, fails if a
+  function the merge request adds, or makes more complex, has a
+  cognitive complexity over 15. Functions already over that can stay.
+  Run it before pushing with `.github/scripts/check-complexity.sh`; it
+  compares your branch with `origin/main`. It stands in for SonarCloud's
+  go:S3776, since `sonar` runs only on `main`.
 - `scripts/docs-snippets.go` is the `docs-snippets` job: it wraps each
   Go code block of the documentation into a file and type-checks it,
   reporting errors at their Markdown lines. A block that is

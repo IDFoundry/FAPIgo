@@ -5,6 +5,7 @@ import (
 	"crypto/ecdsa"
 	"encoding/json"
 	"errors"
+	"net/http/httptest"
 	"net/url"
 	"sync"
 	"sync/atomic"
@@ -269,4 +270,64 @@ func TestClientCredentialsIssueNothingWhenTheNextNonceFails(t *testing.T) {
 	f.rotate()
 	result, err := request(nonce)
 	f.checkNothingIssued(t, f.h.grants, result, err)
+}
+
+// parEndpointProof is a DPoP proof by key for the PAR endpoint,
+// carrying nonce.
+func parEndpointProof(t *testing.T, key *ecdsa.PrivateKey, now time.Time, nonce string) string {
+	t.Helper()
+	parURL, err := url.Parse(testPAREndpoint)
+	if err != nil {
+		t.Fatal(err)
+	}
+	proof, err := dpop.CreateProof(dpop.ProofRequest{Signer: key, Algorithm: fapi.ES256, Method: "POST", URL: parURL, Now: now, Nonce: nonce})
+	if err != nil {
+		t.Fatalf("dpop.CreateProof: %v", err)
+	}
+	return proof
+}
+
+// TestPushStoresNothingWhenTheNextNonceFails: a pushed authorization
+// request whose next DPoP-Nonce can't be issued answers server_error,
+// audited as a failure, and stores nothing, rather than storing the
+// pushed request first and leaving it behind a request_uri never
+// delivered. While the nonce can be issued, a push stores its request
+// and answers with the nonce, in its DPoP-Nonce header.
+func TestPushStoresNothingWhenTheNextNonceFails(t *testing.T) {
+	f := newNonceRotationFailure(t, newHarness(t, server.ProfileFAPISecurity, true))
+	dpopKey := generateKey(t)
+	push := func(nonce string) (server.PushAuthorizationResult, error) {
+		return f.h.server.PushAuthorizationRequest(context.Background(), server.PushAuthorizationRequest{
+			HTTP:       server.FormRequest{Parameters: parFormParams(t, f.h)},
+			DPoPProofs: []string{parEndpointProof(t, dpopKey, f.h.now, nonce)},
+		})
+	}
+	_, err := push("")
+	nonce := challengeNonce(t, err)
+	pushed, err := push(nonce)
+	if err != nil || pushed.NextDPoPNonce != nonce {
+		t.Fatalf("PushAuthorizationRequest = nonce %q, %v; want the current nonce %q", pushed.NextDPoPNonce, err, nonce)
+	}
+	rec := httptest.NewRecorder()
+	pushed.WriteJSON(rec)
+	if got := rec.Header().Get("DPoP-Nonce"); got != nonce {
+		t.Fatalf("DPoP-Nonce header = %q, want %q", got, nonce)
+	}
+
+	f.rotate()
+	result, err := push(nonce)
+	var srvErr *server.Error
+	if !errors.As(err, &srvErr) || srvErr.Code() != server.ErrorServerError || srvErr.HTTPStatus() != 500 || srvErr.PublicDescription() != "failed to issue dpop nonce" || srvErr.Nonce() != "" {
+		t.Fatalf("PushAuthorizationRequest = %v, want a 500 server_error, failed to issue dpop nonce, carrying no nonce", err)
+	}
+	if result.RequestURI != (server.RequestURI{}) || result.NextDPoPNonce != "" {
+		t.Errorf("PushAuthorizationRequest = %v, want no request_uri and no nonce", result)
+	}
+	if n := len(f.h.transactions.records); n != 1 {
+		t.Errorf("%d pushed requests stored, want only the first: none once the next nonce failed", n)
+	}
+	events := f.h.audit.all()
+	if last := events[len(events)-1]; last.Type != server.AuditEventPushAuthorizationRequest || last.Outcome != server.AuditOutcomeFailure || last.Description != string(server.ErrorServerError) {
+		t.Errorf("last audit event = %+v, want a failed push, server_error", last)
+	}
 }

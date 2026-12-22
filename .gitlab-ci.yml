@@ -182,6 +182,14 @@ lint:
         exit 1
       fi
     - !reference [.golangci-lint, script]
+    # Compares a merge request's functions with the commit it branched
+    # from, which this shallow clone may not have.
+    - |
+      if [ -n "${CI_MERGE_REQUEST_DIFF_BASE_SHA:-}" ]; then
+        git cat-file -e "$CI_MERGE_REQUEST_DIFF_BASE_SHA^{commit}" 2>/dev/null ||
+          git fetch --quiet --depth=1 origin "$CI_MERGE_REQUEST_DIFF_BASE_SHA"
+        .github/scripts/check-complexity.sh "$CI_MERGE_REQUEST_DIFF_BASE_SHA"
+      fi
 
 # The Go blocks in GETTING_STARTED.md, README.md and docs/, type-checked
 # against this checkout's API (and sqlstore's), so a renamed function or
@@ -415,8 +423,11 @@ codecov:
 # Default branch only, for now: the SonarCloud project is still bound to
 # the GitHub repository, so a merge request's analysis (which the
 # scanner configures as pull request <iid>) fails looking for a GitHub
-# pull request with that number. Once the project is bound to GitLab,
-# drop these rules to analyse merge requests too.
+# pull request with that number. Its organization is bound to GitHub too,
+# so binding to GitLab takes a new organization, and analysing merge
+# requests as branches instead takes a paid plan. Once the project is
+# bound to GitLab, drop these rules to analyse merge requests too. Until
+# then, the lint job's check-complexity.sh catches the commonest finding.
 sonar:
   extends: .report
   rules:

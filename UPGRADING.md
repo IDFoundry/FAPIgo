@@ -18,6 +18,45 @@ Most production-assurance changes only affect `Config.Assurance =
 AssuranceProduction`. A development-assurance setup built on `memstore`
 and `keys/ephemeral` needs only the steps not marked *production only*.
 
+## v0.98.0
+
+### A production client's `Do` refuses a loopback resource URL over https too (client, *production only*)
+
+**Affects:** under `AssuranceProduction`, a request whose URL is https
+on a loopback host, sent with `Do` on a `ResourceClient` from
+`Client.ProtectedResource`, `Client.ClientCredentialsResource` or
+`PublicClient.ProtectedResource`. A loopback host is the same as for
+the issuer and endpoints since v0.97.0: `localhost` or a name under
+`.localhost`, with or without a trailing dot, or a loopback IP literal
+(`127.0.0.0/8`, `[::1]`, or an IPv4-mapped `[::ffff:127.0.0.1]`).
+
+**Why:** `AssuranceProduction` requires `Dependencies.HTTP` from
+`fapihttp.NewClient` with no loopback exception, and that transport
+refuses to dial any loopback address. `Do` refused only plain http
+there, so a request to `https://127.0.0.1:8443/accounts` got as far as
+the transport, its DPoP proof signed, and failed there with
+`ErrorInternal` and "fapihttp: target address is not allowed".
+
+**What fails:** `Do`, with `ErrorInvalidRequest`, before any proof is
+built or anything is sent, and an error naming the host, such as
+`client: invalid_request: protected resource URL is not allowed:
+client: protected resource URL's host "127.0.0.1" is loopback, which is
+not permitted under AssuranceProduction`. A request to a loopback IP
+literal, or to a name resolving to a loopback address, already failed.
+What's new is `localhost`, or a name under `.localhost`, that your
+resolver maps elsewhere, such as through a hosts-file entry or a
+container network alias (`api.localhost`): the transport dialed that
+address if it was public or listed in `AllowedPrivateHosts`, and `Do`
+now refuses the name itself.
+
+**What to change:** in production, reach the resource server at a name
+or address that isn't loopback. For one on a private network, list its
+host in `fapihttp.TransportConfig.AllowedPrivateHosts`: see [Reaching a
+server on a private interface](docs/PRODUCTION_CHECKLIST.md#reaching-a-server-on-a-private-interface).
+If you told the failure apart by `ErrorInternal`, expect
+`ErrorInvalidRequest`. A loopback test server belongs under
+`AssuranceDevelopment`.
+
 ## v0.97.0
 
 ### Withdrawing `offline_access` from a client stops its refreshes (server)

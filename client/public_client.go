@@ -370,8 +370,9 @@ func (p *PublicClient) RevokeToken(ctx context.Context, tokens TokenSet) error {
 // to, carrying "ath" for the token (RFC 9449 §7.1); it retries once for
 // a use_dpop_nonce challenge, keeps the resource server's nonce in
 // Dependencies.DPoPNonceCache, is bounded by Limits.HTTPTimeout and
-// Limits.MaxHTTPResponseBytes, needs an https URL (loopback http only
-// under AssuranceDevelopment), and never follows a redirect.
+// Limits.MaxHTTPResponseBytes, needs an https URL on a host that isn't
+// loopback (loopback, over http or https, only under
+// AssuranceDevelopment), and never follows a redirect.
 //
 // A Bearer token set (TokenType "Bearer", which ExchangePreAuthorizedCode
 // and RefreshTokens return only under BearerTokensAccepted) is sent as

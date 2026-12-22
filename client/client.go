@@ -350,7 +350,7 @@ func checkProductionURL(assurance AssuranceLevel, name string, u url.URL) error 
 	if err := checkProductionScheme(assurance, name, u); err != nil {
 		return err
 	}
-	return checkProductionHost(assurance, name, u)
+	return checkProductionHost(assurance, name, "the authorization server", u)
 }
 
 // checkProductionHost refuses, under AssuranceProduction, a URL on a
@@ -360,11 +360,13 @@ func checkProductionURL(assurance AssuranceLevel, name string, u url.URL) error 
 // a client configured with one would fail at its first request there
 // instead of here. The issuer and the authorization endpoint aren't
 // dialed by that client, but name the authorization server its other
-// endpoints belong to, and are held to the same rule. name identifies
-// the URL in the error. An unset URL has no host and passes.
-func checkProductionHost(assurance AssuranceLevel, name string, u url.URL) error {
+// endpoints belong to, and are held to the same rule; so is the URL of
+// each request ResourceClient.Do sends. name identifies the URL in the
+// error, and server, the server the error says to reach elsewhere. An
+// unset URL has no host and passes.
+func checkProductionHost(assurance AssuranceLevel, name, server string, u url.URL) error {
 	if assurance == AssuranceProduction && loopback.IsHost(u.Hostname()) {
-		return fmt.Errorf("client: %s's host %q is loopback, which is not permitted under AssuranceProduction: the transport production requires (fapihttp.NewClient's, with no loopback exception) never dials a loopback address; reach the authorization server at another address, listing a private one in fapihttp.TransportConfig.AllowedPrivateHosts", name, u.Hostname())
+		return fmt.Errorf("client: %s's host %q is loopback, which is not permitted under AssuranceProduction: the transport production requires (fapihttp.NewClient's, with no loopback exception) never dials a loopback address; reach %s at another address, listing a private one in fapihttp.TransportConfig.AllowedPrivateHosts", name, u.Hostname(), server)
 	}
 	return nil
 }

@@ -59,9 +59,9 @@ const (
 	// fapi.AllowLoopbackHTTP is refused), on a host that isn't loopback:
 	// "localhost", a name under ".localhost" (RFC 6761 §6.3), or a
 	// loopback IP literal, which Dependencies.HTTP's transport never
-	// dials. ProtectedResource's Do refuses a loopback http resource
-	// URL before sending anything. A native app's loopback redirect URI
-	// is unaffected.
+	// dials. ProtectedResource's Do refuses a resource URL on a loopback
+	// host, over http or https, before sending anything. A native app's
+	// loopback redirect URI is unaffected.
 	// Dependencies.Clock must declare ClockAssurance (SystemClock does),
 	// and read within Limits.MaxClockSkew of time.Now when New runs: a
 	// fixed or offset test clock would accept what has long expired.

@@ -1,13 +1,19 @@
 package client_test
 
 import (
+	"context"
+	"crypto/tls"
+	"errors"
 	"fmt"
+	"net/http"
 	"strings"
 	"testing"
 	"time"
 
 	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/client"
+	"go.idfoundry.dev/fapigo/fapihttp"
+	"go.idfoundry.dev/fapigo/storage"
 )
 
 // loopbackHTTPSOrigins are https origins on a loopback host, with the
@@ -223,4 +229,120 @@ func TestNewPublicClientRefusesLoopbackHostsUnderProduction(t *testing.T) {
 			}
 		})
 	}
+}
+
+// doResourceRequest sends a GET to rawURL through rc, returning Do's
+// error. A response, which none of these tests expect, is closed.
+func doResourceRequest(t *testing.T, rc *client.ResourceClient, rawURL string) error {
+	t.Helper()
+	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, rawURL, nil)
+	if err != nil {
+		t.Fatalf("NewRequestWithContext(%q): %v", rawURL, err)
+	}
+	res, err := rc.Do(context.Background(), req)
+	if res != nil {
+		_ = res.Body.Close()
+	}
+	return err
+}
+
+// resourceLoopbackRefusal is the error refusing a protected resource
+// URL's loopback host under AssuranceProduction.
+func resourceLoopbackRefusal(host string) string {
+	return fmt.Sprintf("client: protected resource URL's host %q is loopback, which is not permitted under AssuranceProduction", host)
+}
+
+// TestProtectedResourceDoRefusesLoopbackHostsUnderProduction: under
+// AssuranceProduction Do refuses an https URL on a loopback host with
+// ErrorInvalidRequest naming the host, before building a proof or
+// sending anything, rather than failing (ErrorInternal) when the
+// hardened transport refuses to dial it. That holds for a DPoP token, a
+// token sent as Bearer under SenderConstrainMTLS, and a PublicClient's.
+func TestProtectedResourceDoRefusesLoopbackHostsUnderProduction(t *testing.T) {
+	clients := map[string]func(t *testing.T) *client.ResourceClient{
+		"DPoP": func(t *testing.T) *client.ResourceClient {
+			return productionResourceClient(t, storage.SenderConstrainDPoP)
+		},
+		"Bearer under mTLS": func(t *testing.T) *client.ResourceClient {
+			return productionResourceClient(t, storage.SenderConstrainMTLS)
+		},
+		"PublicClient": func(t *testing.T) *client.ResourceClient {
+			cfg, deps := productionPublicClientSetup(t)
+			pc, err := client.NewPublicClient(cfg, deps)
+			if err != nil {
+				t.Fatalf("NewPublicClient(production): %v", err)
+			}
+			return pc.ProtectedResource(client.TokenSet{AccessToken: fapi.NewSecret("test-access-token")})
+		},
+	}
+	for name, newResourceClient := range clients {
+		rc := newResourceClient(t)
+		for _, lo := range loopbackHTTPSOrigins {
+			t.Run(name+"/"+strings.TrimPrefix(lo.origin, "https://"), func(t *testing.T) {
+				err := doResourceRequest(t, rc, lo.origin+"/accounts")
+				if code := clientErrorCode(t, err); code != client.ErrorInvalidRequest {
+					t.Fatalf("Do(production, %s) = %v, want %s", lo.origin, err, client.ErrorInvalidRequest)
+				}
+				if want := resourceLoopbackRefusal(lo.host); !strings.Contains(err.Error(), want) || !strings.Contains(err.Error(), "reach the resource server at another address") {
+					t.Fatalf("Do(production, %s) = %v, want %q", lo.origin, err, want)
+				}
+			})
+		}
+	}
+}
+
+// TestProtectedResourceDoSendsToLoopbackHostsUnderDevelopment:
+// AssuranceDevelopment, whose transport may allow loopback, sends the
+// request.
+func TestProtectedResourceDoSendsToLoopbackHostsUnderDevelopment(t *testing.T) {
+	var calls int
+	deps := validDependencies(t)
+	deps.HTTP = countingHTTP{calls: &calls}
+	c, err := client.New(validConfig(t), deps)
+	if err != nil {
+		t.Fatalf("New(development): %v", err)
+	}
+	rc := c.ProtectedResource(client.TokenSet{AccessToken: fapi.NewSecret("test-access-token")})
+	for _, lo := range loopbackHTTPSOrigins {
+		before := calls
+		err := doResourceRequest(t, rc, lo.origin+"/accounts")
+		if calls != before+1 || clientErrorCode(t, err) != client.ErrorInternal {
+			t.Fatalf("Do(development, %s) = %v after %d request(s), want it sent once and failing in the HTTP client", lo.origin, err, calls-before)
+		}
+	}
+}
+
+// TestProtectedResourceDoPassesPrivateHostsUnderProduction: a private
+// address isn't loopback, so Do hands the request to the transport,
+// which refuses to dial it here only because it isn't listed in
+// fapihttp.TransportConfig.AllowedPrivateHosts.
+func TestProtectedResourceDoPassesPrivateHostsUnderProduction(t *testing.T) {
+	rc := productionResourceClient(t, storage.SenderConstrainDPoP)
+	for _, origin := range []string{"https://10.30.1.126:9443", "https://192.168.1.20", "https://[fd00::20]:9443"} {
+		err := doResourceRequest(t, rc, origin+"/accounts")
+		if clientErrorCode(t, err) != client.ErrorInternal || !errors.Is(err, fapihttp.ErrSSRFBlocked) {
+			t.Fatalf("Do(production, %s) = %v, want the transport's fapihttp.ErrSSRFBlocked", origin, err)
+		}
+	}
+}
+
+// productionResourceClient is a production Client's ResourceClient for
+// an access token sender-constrained by sc.
+func productionResourceClient(t *testing.T, sc storage.SenderConstrain) *client.ResourceClient {
+	t.Helper()
+	cfg := validConfig(t)
+	asProduction(&cfg)
+	cfg.AuthorizationResponseIssPolicy = client.RequireAuthorizationResponseIss
+	cfg.SenderConstrain = sc
+	deps := productionDeps(t)
+	if sc == storage.SenderConstrainMTLS {
+		withCert := fapihttp.RecommendedTransportConfig()
+		withCert.Certificates = []tls.Certificate{{}} // production requires one for mutual TLS
+		deps.HTTP = hardenedHTTPClient(t, withCert)
+	}
+	c, err := client.New(cfg, deps)
+	if err != nil {
+		t.Fatalf("New(production, sender constraint %v): %v", sc, err)
+	}
+	return c.ProtectedResource(client.TokenSet{AccessToken: fapi.NewSecret("test-access-token")})
 }

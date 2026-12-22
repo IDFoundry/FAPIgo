@@ -194,8 +194,14 @@ storage; a browser-based client keeps the default binding, and
 
 ## Tokens over the app's lifetime
 
-- **Keep them** between launches with a `TokenSetSealer`: `Seal` before
-  writing them to storage, `Open` to read them back, bound to their owner.
+- **Keep them** between launches with a `TokenSetSealer`, from
+  `NewTokenSetSealer` for a `Client` or `NewPublicTokenSetSealer` for a
+  `PublicClient`: `Seal` before writing them to storage, `Open` to read
+  them back, bound to their issuer and owner. A `PublicClient` has no
+  client ID to bind as well, so `PublicClient`s of one issuer that share
+  sealing keys, one per DPoP key say, open each other's sets for the
+  same owner: name the one a set belongs to in its owner, or give each
+  its own keys.
 - **Present** the access token, at the Credential Issuer's Credential
   Endpoint say, with `ProtectedResource(tokens).Do(ctx, req)` on the
   `Client` or `PublicClient` that obtained it. It signs a DPoP proof

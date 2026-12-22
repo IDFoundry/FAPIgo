@@ -130,7 +130,8 @@ type PublicClientDependencies struct {
 // Its requests carry DPoP proofs from Dependencies.Keys, retry once for
 // a DPoP nonce challenge, and travel over the same hardened transport as
 // a Client's. It's bound to one authorization server: create one per
-// server, and per DPoP key.
+// server, and per DPoP key. NewPublicTokenSetSealer seals its token sets
+// for storage.
 type PublicClient struct {
 	cfg  PublicClientConfig
 	core *Client // the transport, DPoP and nonce machinery a Client uses

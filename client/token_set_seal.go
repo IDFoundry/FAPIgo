@@ -27,14 +27,23 @@ var ErrUnreadableTokenSet = errors.New("client: the sealed token set doesn't ope
 // A sealed set is AES-256-GCM, bound to this client's issuer and client
 // ID and to an owner the caller names (the user, account or connection
 // whose tokens they are), so one row can't be swapped into another's:
-// it opens only for the owner it was sealed for.
+// it opens only for the owner it was sealed for. A PublicClient's
+// sealer (NewPublicTokenSetSealer) binds its issuer and the owner, as a
+// PublicClient has no client ID, and its sets and a Client's never open
+// as each other.
 //
 // The restored access token is still sender-constrained: to the DPoP key
 // or TLS client certificate this client presented for it
-// (Dependencies.Keys). Another instance needs the same key, or must
-// refresh first.
+// (Dependencies.Keys, or PublicClientDependencies.Keys). Another
+// instance needs the same key, or must refresh first.
 type TokenSetSealer struct {
+	// client is the Client whose issuer a set is checked against
+	// (checkTokenSetIssuer) and bound to: for a PublicClient, its core.
 	client *Client
+	// public is a PublicClient's sealer: its sets are bound to the
+	// issuer and owner under a domain of their own, so they and a
+	// Client's never open as each other.
+	public bool
 	keys   sealKeyring
 }
 
@@ -60,6 +69,31 @@ func NewTokenSetSealer(c *Client, keys [][]byte) (*TokenSetSealer, error) {
 		return nil, err
 	}
 	return &TokenSetSealer{client: c, keys: ring}, nil
+}
+
+// NewPublicTokenSetSealer returns a TokenSetSealer for p's token sets,
+// so a wallet keeps a PublicClient's tokens between launches. keys are
+// as NewTokenSetSealer takes them: keys[0] seals, any of them opens, and
+// the same rotation and per-key seal budget apply. Seal and Open work as
+// for a Client's sets: Seal refuses a set from another issuer than
+// PublicClientConfig.Issuer, or recording none, and Open restores that
+// issuer as TokenSet.Issuer, which RefreshTokens and RevokeToken check.
+//
+// A PublicClient has no client ID, so a set is bound to the issuer and
+// owner alone, and is kept apart from a Client's: neither opens as the
+// other, even under the same keys and issuer. The sealers of two
+// PublicClients of one issuer, one per DPoP key say, under the same
+// keys open each other's sets for the same owner: name the one a set
+// belongs to in owner, or give each its own keys.
+func NewPublicTokenSetSealer(p *PublicClient, keys [][]byte) (*TokenSetSealer, error) {
+	if p == nil || p.core == nil {
+		return nil, errors.New("client: NewPublicTokenSetSealer needs a PublicClient from NewPublicClient")
+	}
+	ring, err := newSealKeyring("token set", keys)
+	if err != nil {
+		return nil, err
+	}
+	return &TokenSetSealer{client: p.core, public: true, keys: ring}, nil
 }
 
 // Seal encrypts t, its tokens and validated ID token claims included,
@@ -114,8 +148,14 @@ func errUnreadableTokenSet() *Error {
 
 // additionalData binds a sealed set to the format, this client's issuer
 // and client ID, and owner, each length-prefixed so no two differ only
-// in where one ends.
+// in where one ends. A PublicClient's set has a domain of its own and
+// no client ID, in the same envelope and version as a Client's, whose
+// additional data is unchanged: a Client's set sealed before
+// PublicClients had a sealer still opens.
 func (s *TokenSetSealer) additionalData(owner string) []byte {
+	if s.public {
+		return sealAdditionalData("fapigo public client token set", tokenSetSealVersion, s.client.cfg.Issuer.String(), owner)
+	}
 	return sealAdditionalData("fapigo token set", tokenSetSealVersion, s.client.cfg.Issuer.String(), s.client.cfg.ClientID.String(), owner)
 }
 

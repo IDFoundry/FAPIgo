@@ -49,7 +49,7 @@ func TestVerifyTrustMarkAgainstJWKSRefusesUnlistedAlgorithm(t *testing.T) {
 			r := testResolver()
 			r.algorithms = tc.algorithms
 			_, err := r.verifyTrustMarkAgainstJWKS(tm, jwks, "https://rp.example.org", "https://federation.example.org/marks/certified", fapi.ES256, now)
-			if refused := err != nil && strings.Contains(err.Error(), "Config.Algorithms"); refused != tc.refused {
+			if (err != nil && strings.Contains(err.Error(), "Config.Algorithms")) != tc.refused {
 				t.Fatalf("verifyTrustMarkAgainstJWKS = %v, want refused %v", err, tc.refused)
 			}
 			if !tc.refused && err != nil {

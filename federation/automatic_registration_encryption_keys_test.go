@@ -121,6 +121,18 @@ func (k rpEncryptionKeys) publicKey(kid string) crypto.PublicKey {
 	return nil
 }
 
+// checkPublished fails the test unless every key in set is, for alg, the
+// key the Relying Party's JWK Set publishes under its kid.
+func (k rpEncryptionKeys) checkPublished(t *testing.T, set keys.ClientEncryptionKeySet, alg fapi.KeyManagementAlgorithm) {
+	t.Helper()
+	for _, got := range set.Keys {
+		want, ok := k.publicKey(got.KeyID).(interface{ Equal(crypto.PublicKey) bool })
+		if !ok || !want.Equal(got.PublicKey) || got.Algorithm != alg {
+			t.Errorf("key %q = %v %T, want the Relying Party's published %v key", got.KeyID, got.Algorithm, got.PublicKey, alg)
+		}
+	}
+}
+
 // encryptingRPMetadata is rpMetadataBuilder's metadata publishing jwks
 // inline, or, with jwksURI, at the fixture's "/jwks.json".
 func encryptingRPMetadata(t *testing.T, jwks func(rpOIDCKey *ecdsa.PrivateKey) json.RawMessage, jwksURI bool) func(rpID string, rpOIDCKey *ecdsa.PrivateKey) json.RawMessage {
@@ -248,12 +260,7 @@ func TestAutomaticClientEncryptionKeySourceResolvesFromRelyingPartyMetadata(t *t
 					if got := keyIDs(set); !slices.Equal(got, tc.want) {
 						t.Fatalf("ResolveEncryptionKeys kids = %q, want %q", got, tc.want)
 					}
-					for _, k := range set.Keys {
-						want, ok := encKeys.publicKey(k.KeyID).(interface{ Equal(crypto.PublicKey) bool })
-						if !ok || !want.Equal(k.PublicKey) || k.Algorithm != tc.alg {
-							t.Errorf("key %q = %v %T, want the Relying Party's published %v key", k.KeyID, k.Algorithm, k.PublicKey, tc.alg)
-						}
-					}
+					encKeys.checkPublished(t, set, tc.alg)
 				})
 			}
 		})

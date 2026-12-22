@@ -32,15 +32,19 @@ func testNotification(t *testing.T, endpointURL string) server.BackchannelNotifi
 // servers, which listen on loopback.
 var loopbackTransport = fapihttp.TransportConfig{DialTimeout: time.Second, TLSHandshakeTimeout: time.Second, AllowLoopbackHTTP: true}
 
+// TestNewRejectsZeroTransport: fapihttp.NewClient's refusal of
+// Config.Transport names the field by its path from Config.
 func TestNewRejectsZeroTransport(t *testing.T) {
-	if _, err := backchannelhttp.New(backchannelhttp.Config{Timeout: time.Second}); err == nil {
-		t.Fatal("New(zero Transport) = nil error, want error")
+	const want = "backchannelhttp: Config.Transport.DialTimeout must be positive"
+	if _, err := backchannelhttp.New(backchannelhttp.Config{Timeout: time.Second}); err == nil || err.Error() != want {
+		t.Fatalf("New(zero Transport) = %v, want %q", err, want)
 	}
 }
 
 func TestNewRejectsNonPositiveTimeout(t *testing.T) {
-	if _, err := backchannelhttp.New(backchannelhttp.Config{Timeout: 0, Transport: loopbackTransport}); err == nil {
-		t.Fatal("New(..., Timeout: 0) = nil error, want error")
+	const want = "backchannelhttp: Config.Timeout must be positive"
+	if _, err := backchannelhttp.New(backchannelhttp.Config{Timeout: 0, Transport: loopbackTransport}); err == nil || err.Error() != want {
+		t.Fatalf("New(..., Timeout: 0) = %v, want %q", err, want)
 	}
 }
 

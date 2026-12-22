@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"go.idfoundry.dev/fapigo/fapihttp"
+	"go.idfoundry.dev/fapigo/internal/fieldpath"
 	"go.idfoundry.dev/fapigo/server"
 )
 
@@ -55,19 +56,24 @@ type Notifier struct {
 
 // New returns a Notifier that sends every notification through an
 // SSRF-guarded client built from cfg.Transport by fapihttp.NewClient,
-// bounded by cfg.Timeout.
+// bounded by cfg.Timeout. An error names the field of cfg at fault
+// (Config.Transport.DialTimeout).
 func New(cfg Config) (*Notifier, error) {
 	if cfg.Timeout <= 0 {
-		return nil, fmt.Errorf("backchannelhttp: config: timeout must be positive")
+		return nil, fmt.Errorf("backchannelhttp: Config.Timeout must be positive")
 	}
 	client, err := fapihttp.NewClient(cfg.Transport)
 	if err != nil {
-		return nil, fmt.Errorf("backchannelhttp: config: %w", err)
+		return nil, fieldpath.Rename(err, "backchannelhttp", transportRenames)
 	}
 	n := newWithClient(client, cfg.Timeout)
 	n.hardened = !cfg.Transport.AllowsLoopback()
 	return n, nil
 }
+
+// transportRenames names the fields of the fapihttp.TransportConfig New
+// passes fapihttp.NewClient, Config.Transport, from Config.
+var transportRenames = fieldpath.Renames(map[fieldpath.Path]fieldpath.Path{"TransportConfig": "Config.Transport"})
 
 // newWithClient returns a Notifier over an arbitrary client, which it
 // can't vouch for: it doesn't declare OutboundHardened.

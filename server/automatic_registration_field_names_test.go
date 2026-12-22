@@ -96,3 +96,17 @@ func TestNewNamesAutomaticRegistrationFields(t *testing.T) {
 		})
 	}
 }
+
+// TestNewRefusesAMalformedTrustAnchorEntityID: New refuses a Trust Anchor
+// whose EntityID isn't a valid Entity Identifier by its place in Config.
+func TestNewRefusesAMalformedTrustAnchorEntityID(t *testing.T) {
+	f := setupAutomaticRegistrationFixture(t, testRedirectURI)
+	cfg, deps := validConfig(t), validDependencies()
+	cfg.AutomaticRegistration = validAutomaticRegistrationServerConfig(f)
+	cfg.AutomaticRegistration.TrustAnchors = append(cfg.AutomaticRegistration.TrustAnchors, federation.TrustAnchor{EntityID: "http://ta.example.org", JWKS: f.taJWKS})
+	deps.FederationHTTP, deps.Clock = f.fetcher, fixedClock{now: f.now}
+	const want = `server: Config.AutomaticRegistration.TrustAnchors[1].EntityID: federation: entity identifier "http://ta.example.org" must be an https URL with a host`
+	if _, err := server.New(cfg, deps); err == nil || err.Error() != want {
+		t.Fatalf("New = %v, want %q", err, want)
+	}
+}

@@ -100,6 +100,30 @@ For a loopback test server, give the fetcher a loopback exception
 for a verifier in the authorization server's own process, use
 `keys.NewLocalIssuerKeys`, which fetches nothing.
 
+### A malformed Trust Anchor Entity Identifier is refused when the resolver is built (federation, server)
+
+**Affects:** `federation.NewResolver`, and `server.New` with
+`Config.AutomaticRegistration.TrustAnchors` set, given a Trust Anchor
+whose `EntityID` isn't a valid Entity Identifier (OpenID Federation 1.0
+§1.2, `federation.ValidEntityID`): one that isn't an `https` URL with a
+host, has a query, fragment or userinfo, ends its host with a dot, or
+has a host that isn't ASCII.
+
+**Why:** resolving a Trust Chain fetches its Trust Anchor's own Entity
+Configuration, and the resolver never fetches one for such an
+identifier. It was accepted, and then every resolution through that
+Trust Anchor failed.
+
+**What fails:** the constructor, with an error naming the Trust Anchor,
+such as `server: Config.AutomaticRegistration.TrustAnchors[0].EntityID:
+federation: entity identifier "http://ta.example.org" must be an https
+URL with a host`. It fails even if other Trust Anchors in the list work,
+and with any fetcher, one with a loopback exception included.
+
+**What to change:** give `EntityID` exactly as the Trust Anchor
+publishes it, as the `iss` and `sub` of its own Entity Configuration, or
+remove the entry: no Trust Chain could end at it.
+
 ## v0.97.0
 
 ### Withdrawing `offline_access` from a client stops its refreshes (server)

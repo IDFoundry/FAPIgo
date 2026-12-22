@@ -32,6 +32,9 @@ import (
 // always additionally checked against this pre-configured JWKS, never
 // trusted from that fetch alone.
 type TrustAnchor struct {
+	// EntityID is the Trust Anchor's Entity Identifier, whose Entity
+	// Configuration is fetched as above. NewResolver refuses one
+	// ValidEntityID does.
 	EntityID string
 
 	// JWKS is EntityID's own federation signing keys, as a JWK Set (RFC
@@ -278,11 +281,8 @@ func NewResolver(cfg Config, deps Dependencies) (*Resolver, error) {
 	}
 	byID := make(map[string]TrustAnchor, len(cfg.TrustAnchors))
 	for i, a := range cfg.TrustAnchors {
-		if a.EntityID == "" {
-			return nil, fieldpath.Errorf("federation", "%v is empty", fieldpath.Path(fmt.Sprintf("Config.TrustAnchors[%d].EntityID", i)))
-		}
-		if len(a.JWKS) == 0 {
-			return nil, fieldpath.Errorf("federation", "%v is empty, for Trust Anchor %q", fieldpath.Path(fmt.Sprintf("Config.TrustAnchors[%d].JWKS", i)), a.EntityID)
+		if err := checkTrustAnchor(i, a); err != nil {
+			return nil, err
 		}
 		byID[a.EntityID] = a
 	}
@@ -329,6 +329,24 @@ func NewResolver(cfg Config, deps Dependencies) (*Resolver, error) {
 		return nil, extalg.RestrictedRefused("federation", "Config."+path, alg)
 	}
 	return &Resolver{cfg: cfg, deps: deps, trustAnchorsByID: byID, algorithms: algorithms}, nil
+}
+
+// checkTrustAnchor refuses a, Config.TrustAnchors[i], without a JWKS, or
+// with an EntityID that isn't a valid Entity Identifier: resolving
+// through a Trust Anchor fetches its Entity Configuration, from a URL
+// built from that identifier only when it's valid (wellKnownURL).
+func checkTrustAnchor(i int, a TrustAnchor) error {
+	entityID := fieldpath.Path(fmt.Sprintf("Config.TrustAnchors[%d].EntityID", i))
+	if a.EntityID == "" {
+		return fieldpath.Errorf("federation", "%v is empty", entityID)
+	}
+	if err := ValidEntityID(a.EntityID); err != nil {
+		return fieldpath.Errorf("federation", "%v: %w", entityID, err)
+	}
+	if len(a.JWKS) == 0 {
+		return fieldpath.Errorf("federation", "%v is empty, for Trust Anchor %q", fieldpath.Path(fmt.Sprintf("Config.TrustAnchors[%d].JWKS", i)), a.EntityID)
+	}
+	return nil
 }
 
 // clone returns c with a copy of TrustAnchors, and of each anchor's

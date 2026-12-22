@@ -246,29 +246,38 @@ func TestClientIssuerOwnsRegistrationAndKeys(t *testing.T) {
 		must(t, err)
 		wantKIDs(t, source, cfg.ID, "a")
 		for _, foreign := range []*sqlstore.DB{other, legacy} {
-			if _, err := foreign.Clients().ResolveClient(ctx, cfg.ID); !errors.Is(err, sqlstore.ErrNotFound) {
-				t.Fatalf("foreign registration: %v", err)
-			}
-			source, err := foreign.ClientKeys(nil)
-			must(t, err)
-			if _, err := resolveKIDs(source, cfg.ID); !errors.Is(err, sqlstore.ErrNotFound) {
-				t.Fatalf("foreign client keys: %v", err)
-			}
-			for c, err := range foreign.Clients().All(ctx) {
-				t.Fatalf("foreign listing yielded client %s, error %v", c.ID(), err)
-			}
-			if err := foreign.Clients().Put(ctx, cfg); !errors.Is(err, sqlstore.ErrClientConfig) {
-				t.Fatalf("foreign update: %v", err)
-			}
-			if deleted, err := foreign.Clients().Delete(ctx, cfg.ID); deleted || err != nil {
-				t.Fatalf("foreign delete = %t, %v", deleted, err)
-			}
+			checkForeignRegistration(t, foreign, cfg)
 		}
 		deleted, err := owner.Clients().Delete(ctx, cfg.ID)
 		if !deleted || err != nil {
 			t.Fatalf("owner delete = %t, %v", deleted, err)
 		}
 	})
+}
+
+// checkForeignRegistration fails the test unless cfg's registration,
+// owned by another issuer, is out of foreign's reach: its client and
+// keys aren't found or listed, and it's neither updated nor deleted.
+func checkForeignRegistration(t *testing.T, foreign *sqlstore.DB, cfg storage.RegisteredClientConfig) {
+	t.Helper()
+	ctx := t.Context()
+	if _, err := foreign.Clients().ResolveClient(ctx, cfg.ID); !errors.Is(err, sqlstore.ErrNotFound) {
+		t.Fatalf("foreign registration: %v", err)
+	}
+	source, err := foreign.ClientKeys(nil)
+	must(t, err)
+	if _, err := resolveKIDs(source, cfg.ID); !errors.Is(err, sqlstore.ErrNotFound) {
+		t.Fatalf("foreign client keys: %v", err)
+	}
+	for c, err := range foreign.Clients().All(ctx) {
+		t.Fatalf("foreign listing yielded client %s, error %v", c.ID(), err)
+	}
+	if err := foreign.Clients().Put(ctx, cfg); !errors.Is(err, sqlstore.ErrClientConfig) {
+		t.Fatalf("foreign update: %v", err)
+	}
+	if deleted, err := foreign.Clients().Delete(ctx, cfg.ID); deleted || err != nil {
+		t.Fatalf("foreign delete = %t, %v", deleted, err)
+	}
 }
 
 // TestPutNamesTheClientID: a client ID the clients table can't hold is

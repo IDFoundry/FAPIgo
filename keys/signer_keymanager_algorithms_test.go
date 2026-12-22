@@ -2,6 +2,7 @@ package keys_test
 
 import (
 	"context"
+	"crypto"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -58,18 +59,7 @@ func TestNewKeyManagerFromSignersServesEachAlgorithmOfAPurpose(t *testing.T) {
 		if info.KeyID != kid {
 			t.Errorf("PublicKey(%v) kid = %q, want %q", alg, info.KeyID, kid)
 		}
-		switch pub := info.PublicKey.(type) {
-		case *ecdsa.PublicKey:
-			if alg != fapi.ES256 || !ecdsa.VerifyASN1(pub, digest[:], sig.Value) {
-				t.Errorf("%v: ES256 key reported, or its signature doesn't verify", alg)
-			}
-		case *rsa.PublicKey:
-			if alg != fapi.PS256 {
-				t.Errorf("%v: RSA key reported", alg)
-			}
-		default:
-			t.Errorf("PublicKey(%v) = %T", alg, info.PublicKey)
-		}
+		checkReportedKey(t, alg, info.PublicKey, digest[:], sig.Value)
 		rotating, ok := m.(keys.RotatingKeyManager)
 		if !ok {
 			t.Fatal("KeyManager isn't a RotatingKeyManager")
@@ -78,6 +68,25 @@ func TestNewKeyManagerFromSignersServesEachAlgorithmOfAPurpose(t *testing.T) {
 		if err != nil || len(set.Keys) != 1 || set.Keys[0].KeyID != kid {
 			t.Errorf("PublicKeys(%v) = %+v, %v, want only %q", alg, set, err, kid)
 		}
+	}
+}
+
+// checkReportedKey fails the test unless pub, the public key a KeyManager
+// reports for alg, is of alg's type and, for ES256, verifies sig over
+// digest.
+func checkReportedKey(t *testing.T, alg fapi.SignatureAlgorithm, pub crypto.PublicKey, digest, sig []byte) {
+	t.Helper()
+	switch key := pub.(type) {
+	case *ecdsa.PublicKey:
+		if alg != fapi.ES256 || !ecdsa.VerifyASN1(key, digest, sig) {
+			t.Errorf("%v: ES256 key reported, or its signature doesn't verify", alg)
+		}
+	case *rsa.PublicKey:
+		if alg != fapi.PS256 {
+			t.Errorf("%v: RSA key reported", alg)
+		}
+	default:
+		t.Errorf("PublicKey(%v) = %T", alg, pub)
 	}
 }
 

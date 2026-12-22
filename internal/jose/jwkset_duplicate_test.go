@@ -112,12 +112,20 @@ func TestJWKSetSkipsAnEntryRepeatingAMember(t *testing.T) {
 			if len(skipped) != 1 || skipped[0].KeyID != "" || !errors.Is(skipped[0].Reason, strictjson.ErrDuplicateMember) {
 				t.Fatalf("skipped = %+v, want one entry, with no kid, skipped for ErrDuplicateMember", skipped)
 			}
-			for name, parse := range map[string]func([]byte) ([]ParsedJWK, error){"ParseJWKSet": ParseJWKSet, "ParseTrustedJWKSet": ParseTrustedJWKSet} {
-				if keys, err := parse(set); err != nil || len(keys) != 1 || keys[0].KeyID != "good" {
-					t.Errorf("%s = %+v, %v; want only the entry with kid good", name, keys, err)
-				}
-			}
+			checkOnlyGoodKeyParsed(t, set)
 		})
+	}
+}
+
+// checkOnlyGoodKeyParsed fails the test unless the JWK Set parsers that
+// report no skipped entries each give set's entry with kid good and no
+// other.
+func checkOnlyGoodKeyParsed(t *testing.T, set []byte) {
+	t.Helper()
+	for name, parse := range map[string]func([]byte) ([]ParsedJWK, error){"ParseJWKSet": ParseJWKSet, "ParseTrustedJWKSet": ParseTrustedJWKSet} {
+		if keys, err := parse(set); err != nil || len(keys) != 1 || keys[0].KeyID != "good" {
+			t.Errorf("%s = %+v, %v; want only the entry with kid good", name, keys, err)
+		}
 	}
 }
 

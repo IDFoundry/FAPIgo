@@ -228,20 +228,9 @@ func TestEntityRequirementsNarrowTheChoice(t *testing.T) {
 		{"assertions: declared outside", `"token_endpoint_auth_signing_alg":"ES256","token_endpoint_auth_signing_alg_values_supported":["ES256","PS256"],`, signingAlgorithms{}, nil, "entity's requirements"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			cfg := offersES256AndPS256
-			var asked []string
-			cfg.EntityRequirements = func(_ context.Context, entityID string) (EntityRequirements, error) {
-				asked = append(asked, entityID)
-				return requirePS256, nil
-			}
-			reg, err := registerWithMetadata(t, newTestAutomaticClientRepository(cfg), tc.members, choiceLimits{})
-			if !slices.Equal(asked, []string{"https://rp.example.org"}) {
-				t.Errorf("EntityRequirements asked about %q, want the RP's Entity Identifier once", asked)
-			}
+			reg, err := registerUnderRequirements(t, requirePS256, tc.members)
 			if tc.wantErrPart != "" {
-				if err == nil || !strings.Contains(err.Error(), tc.wantErrPart) {
-					t.Fatalf("registration = %+v, %v; want an error naming %s", registeredSigningAlgorithms(reg.cfg), err, tc.wantErrPart)
-				}
+				wantRegistrationRefused(t, reg, err, tc.wantErrPart)
 				return
 			}
 			if err != nil {
@@ -254,6 +243,34 @@ func TestEntityRequirementsNarrowTheChoice(t *testing.T) {
 				t.Errorf("ClientAssertionAlgorithms = %v, want %v", reg.cfg.ClientAssertionAlgorithms, tc.wantClient)
 			}
 		})
+	}
+}
+
+// registerUnderRequirements is the registration, with the fixture RP's
+// metadata plus members, by an OP whose EntityRequirements hook returns
+// requirements. It fails the test unless the hook is asked about that RP
+// once.
+func registerUnderRequirements(t *testing.T, requirements EntityRequirements, members string) (registration, error) {
+	t.Helper()
+	cfg := offersES256AndPS256
+	var asked []string
+	cfg.EntityRequirements = func(_ context.Context, entityID string) (EntityRequirements, error) {
+		asked = append(asked, entityID)
+		return requirements, nil
+	}
+	reg, err := registerWithMetadata(t, newTestAutomaticClientRepository(cfg), members, choiceLimits{})
+	if !slices.Equal(asked, []string{"https://rp.example.org"}) {
+		t.Errorf("EntityRequirements asked about %q, want the RP's Entity Identifier once", asked)
+	}
+	return reg, err
+}
+
+// wantRegistrationRefused fails the test unless err, returned with reg,
+// refuses the registration with a message containing part.
+func wantRegistrationRefused(t *testing.T, reg registration, err error, part string) {
+	t.Helper()
+	if err == nil || !strings.Contains(err.Error(), part) {
+		t.Fatalf("registration = %+v, %v; want an error naming %s", registeredSigningAlgorithms(reg.cfg), err, part)
 	}
 }
 
@@ -367,33 +384,48 @@ func TestChoiceLimitsHoldTheSingularToItsPlural(t *testing.T) {
 			{name: "plural value null", single: `{"one_of":["a","b"]}`, plural: `{"value":null}`, want: []string{"a", "b"}},
 		} {
 			t.Run(pair.single+"/"+tc.name, func(t *testing.T) {
-				policy := map[string]intfed.PolicyOperators{}
-				for param, raw := range map[string]string{pair.single: tc.single, pair.plural: tc.plural} {
-					if raw == "" {
-						continue
-					}
-					var ops intfed.PolicyOperators
-					if err := json.Unmarshal([]byte(raw), &ops); err != nil {
-						t.Fatalf("unmarshal %s: %v", raw, err)
-					}
-					policy[param] = ops
-				}
-				limits, err := choiceLimitsFromPolicy(policy)
+				limits, err := choiceLimitsFromPolicy(policyOnParameters(t, map[string]string{pair.single: tc.single, pair.plural: tc.plural}))
 				if err != nil {
 					t.Fatalf("choiceLimitsFromPolicy: %v", err)
 				}
-				got := pair.limit(limits)
-				if tc.want == nil {
-					if got != nil {
-						t.Fatalf("limit = %q, want none", got.values)
-					}
-					return
-				}
-				if got == nil || !slices.Equal(got.values, tc.want) {
-					t.Fatalf("limit = %+v, want %q", got, tc.want)
-				}
+				checkLimit(t, pair.limit(limits), tc.want)
 			})
 		}
+	}
+}
+
+// policyOnParameters is the metadata policy whose operators on each
+// parameter are the JSON object given for it, leaving out a parameter
+// given "".
+func policyOnParameters(t *testing.T, operators map[string]string) map[string]intfed.PolicyOperators {
+	t.Helper()
+	policy := map[string]intfed.PolicyOperators{}
+	for param, raw := range operators {
+		if raw == "" {
+			continue
+		}
+		var ops intfed.PolicyOperators
+		if err := json.Unmarshal([]byte(raw), &ops); err != nil {
+			t.Fatalf("unmarshal %s: %v", raw, err)
+		}
+		policy[param] = ops
+	}
+	return policy
+}
+
+// checkLimit fails the test unless got permits exactly the values want,
+// in order, or, when want is nil, there is no limit. An empty want is a
+// limit that permits nothing.
+func checkLimit(t *testing.T, got *permittedValues, want []string) {
+	t.Helper()
+	if want == nil {
+		if got != nil {
+			t.Fatalf("limit = %q, want none", got.values)
+		}
+		return
+	}
+	if got == nil || !slices.Equal(got.values, want) {
+		t.Fatalf("limit = %+v, want %q", got, want)
 	}
 }
 

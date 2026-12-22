@@ -54,13 +54,22 @@ func TestVerifyTrustMarkRefusesANullIssuerList(t *testing.T) {
 				t.Fatalf("Resolve(subject): %v", err)
 			}
 			_, err = resolver.VerifyTrustMark(context.Background(), subject, selfIssued, federation.RequireFederationAccreditation)
-			if tc.wantVerified && err != nil {
-				t.Fatalf("VerifyTrustMark(self-issued mark, trust_mark_issuers %s): %v", tc.raw, err)
-			}
-			if !tc.wantVerified && err == nil {
-				t.Fatalf("VerifyTrustMark(self-issued mark, trust_mark_issuers %s) = nil error, want it refused", tc.raw)
-			}
+			checkSelfIssuedMark(t, tc.raw, err, tc.wantVerified)
 		})
+	}
+}
+
+// checkSelfIssuedMark fails the test unless err, VerifyTrustMark's of a
+// self-issued mark under rawIssuers as the Trust Anchor's
+// trust_mark_issuers, is nil when the mark is to verify and an error
+// when it isn't.
+func checkSelfIssuedMark(t *testing.T, rawIssuers string, err error, wantVerified bool) {
+	t.Helper()
+	if wantVerified && err != nil {
+		t.Fatalf("VerifyTrustMark(self-issued mark, trust_mark_issuers %s): %v", rawIssuers, err)
+	}
+	if !wantVerified && err == nil {
+		t.Fatalf("VerifyTrustMark(self-issued mark, trust_mark_issuers %s) = nil error, want it refused", rawIssuers)
 	}
 }
 

@@ -539,22 +539,7 @@ func TestServerConcurrentPushesOfOneRequestObject(t *testing.T) {
 				PeerCertificate: r.cert,
 			}
 			before := r.pushes.Load()
-			var mu sync.Mutex
-			var accepted []server.PushAuthorizationResult
-			errs := concurrently(serverRaceCallers, func() error {
-				pushed, err := r.srv.PushAuthorizationRequest(context.Background(), push)
-				if err == nil {
-					mu.Lock()
-					defer mu.Unlock()
-					accepted = append(accepted, pushed)
-				}
-				return err
-			})
-			for _, err := range errs {
-				if err != nil && errorCode(err) != server.ErrorInvalidRequestObject {
-					t.Errorf("a concurrent push of one request object = %v, want invalid_request_object", err)
-				}
-			}
+			accepted := r.concurrentPushes(push)
 			if len(accepted) != 1 {
 				t.Fatalf("%d concurrent pushes of one request object: %d accepted, want 1", serverRaceCallers, len(accepted))
 			}
@@ -568,6 +553,30 @@ func TestServerConcurrentPushesOfOneRequestObject(t *testing.T) {
 			}
 		}
 	})
+}
+
+// concurrentPushes sends push serverRaceCallers times at once, returning
+// the results of those accepted, and fails r's test if any was refused
+// with anything but invalid_request_object.
+func (r *cibaRace) concurrentPushes(push server.PushAuthorizationRequest) []server.PushAuthorizationResult {
+	r.t.Helper()
+	var mu sync.Mutex
+	var accepted []server.PushAuthorizationResult
+	errs := concurrently(serverRaceCallers, func() error {
+		pushed, err := r.srv.PushAuthorizationRequest(context.Background(), push)
+		if err == nil {
+			mu.Lock()
+			defer mu.Unlock()
+			accepted = append(accepted, pushed)
+		}
+		return err
+	})
+	for _, err := range errs {
+		if err != nil && errorCode(err) != server.ErrorInvalidRequestObject {
+			r.t.Errorf("a concurrent push of one request object = %v, want invalid_request_object", err)
+		}
+	}
+	return accepted
 }
 
 // --- Concurrent begins and completions of one request_uri ---------------

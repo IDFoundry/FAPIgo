@@ -335,32 +335,9 @@ func TestParseCompactDeferringJWK(t *testing.T) {
 		t.Fatalf("Sign: %v", err)
 	}
 
-	deferred, err := ParseCompactDeferringJWK(withKey)
-	if err != nil || deferred.Header.JWK != nil || !deferred.HasHeaderJWK() {
-		t.Fatalf("ParseCompactDeferringJWK(with jwk): JWK %v, HasHeaderJWK %v, err %v; want an unparsed jwk", deferred.Header.JWK, deferred.HasHeaderJWK(), err)
-	}
-	if err := deferred.ParseHeaderJWK(); err != nil || deferred.Header.JWK == nil || !deferred.HasHeaderJWK() {
-		t.Fatalf("ParseHeaderJWK: JWK %v, HasHeaderJWK %v, err %v; want the key", deferred.Header.JWK, deferred.HasHeaderJWK(), err)
-	}
-	if err := deferred.Verify(deferred.Header.JWK.PublicKey(), fapi.ES256); err != nil {
-		t.Fatalf("Verify with the parsed jwk: %v", err)
-	}
-
-	eager, err := ParseCompact(withKey)
-	if err != nil || eager.Header.JWK == nil || !eager.HasHeaderJWK() {
-		t.Fatalf("ParseCompact(with jwk): JWK %v, HasHeaderJWK %v, err %v; want the key", eager.Header.JWK, eager.HasHeaderJWK(), err)
-	}
-	if err := eager.ParseHeaderJWK(); err != nil || eager.Header.JWK == nil {
-		t.Fatalf("ParseHeaderJWK after ParseCompact: JWK %v, err %v; want the key kept", eager.Header.JWK, err)
-	}
-
-	none, err := ParseCompactDeferringJWK(withoutKey)
-	if err != nil || none.HasHeaderJWK() {
-		t.Fatalf("ParseCompactDeferringJWK(no jwk): HasHeaderJWK %v, err %v; want false, nil", none.HasHeaderJWK(), err)
-	}
-	if err := none.ParseHeaderJWK(); err != nil || none.Header.JWK != nil {
-		t.Fatalf("ParseHeaderJWK(no jwk): JWK %v, err %v; want nil, nil", none.Header.JWK, err)
-	}
+	checkDeferredHeaderJWK(t, withKey)
+	checkEagerHeaderJWK(t, withKey)
+	checkAbsentHeaderJWK(t, withoutKey)
 
 	ecJSON, err := jwk.MarshalJSON()
 	if err != nil {
@@ -378,26 +355,75 @@ func TestParseCompactDeferringJWK(t *testing.T) {
 	if err != nil {
 		t.Fatalf("MarshalJSON(Ed25519): %v", err)
 	}
-	b64 := base64.RawURLEncoding
 	for name, raw := range map[string]string{
 		"private key member":           strings.TrimSuffix(string(ecJSON), "}") + `,"d":"AQ"}`,
 		"another algorithm's key type": string(edJSON),
 		"null":                         `null`,
 		"not an object":                `"key"`,
 	} {
-		t.Run(name, func(t *testing.T) {
-			token := b64.EncodeToString([]byte(`{"alg":"ES256","jwk":`+raw+`}`)) + "." + b64.EncodeToString([]byte(`{}`)) + "." + b64.EncodeToString([]byte("sig"))
-			_, want := ParseCompact(token)
-			if want == nil {
-				t.Fatalf("ParseCompact accepted jwk %s", raw)
-			}
-			c, err := ParseCompactDeferringJWK(token)
-			if err != nil || !c.HasHeaderJWK() {
-				t.Fatalf("ParseCompactDeferringJWK: HasHeaderJWK %v, err %v; want an unparsed jwk", c.HasHeaderJWK(), err)
-			}
-			if err := c.ParseHeaderJWK(); err == nil || err.Error() != want.Error() || c.Header.JWK != nil {
-				t.Fatalf("ParseHeaderJWK = %v, JWK %v; want ParseCompact's %v", err, c.Header.JWK, want)
-			}
-		})
+		t.Run(name, func(t *testing.T) { checkRefusedHeaderJWK(t, raw) })
+	}
+}
+
+// checkDeferredHeaderJWK: ParseCompactDeferringJWK leaves the "jwk" in
+// token's header unparsed, and ParseHeaderJWK then gives the key token's
+// signature verifies against.
+func checkDeferredHeaderJWK(t *testing.T, token string) {
+	t.Helper()
+	deferred, err := ParseCompactDeferringJWK(token)
+	if err != nil || deferred.Header.JWK != nil || !deferred.HasHeaderJWK() {
+		t.Fatalf("ParseCompactDeferringJWK(with jwk): JWK %v, HasHeaderJWK %v, err %v; want an unparsed jwk", deferred.Header.JWK, deferred.HasHeaderJWK(), err)
+	}
+	if err := deferred.ParseHeaderJWK(); err != nil || deferred.Header.JWK == nil || !deferred.HasHeaderJWK() {
+		t.Fatalf("ParseHeaderJWK: JWK %v, HasHeaderJWK %v, err %v; want the key", deferred.Header.JWK, deferred.HasHeaderJWK(), err)
+	}
+	if err := deferred.Verify(deferred.Header.JWK.PublicKey(), fapi.ES256); err != nil {
+		t.Fatalf("Verify with the parsed jwk: %v", err)
+	}
+}
+
+// checkEagerHeaderJWK: ParseCompact parses the "jwk" in token's header,
+// and ParseHeaderJWK keeps the key it gave.
+func checkEagerHeaderJWK(t *testing.T, token string) {
+	t.Helper()
+	eager, err := ParseCompact(token)
+	if err != nil || eager.Header.JWK == nil || !eager.HasHeaderJWK() {
+		t.Fatalf("ParseCompact(with jwk): JWK %v, HasHeaderJWK %v, err %v; want the key", eager.Header.JWK, eager.HasHeaderJWK(), err)
+	}
+	if err := eager.ParseHeaderJWK(); err != nil || eager.Header.JWK == nil {
+		t.Fatalf("ParseHeaderJWK after ParseCompact: JWK %v, err %v; want the key kept", eager.Header.JWK, err)
+	}
+}
+
+// checkAbsentHeaderJWK: token's header has no "jwk", so there is none
+// for ParseHeaderJWK to parse, which isn't an error.
+func checkAbsentHeaderJWK(t *testing.T, token string) {
+	t.Helper()
+	none, err := ParseCompactDeferringJWK(token)
+	if err != nil || none.HasHeaderJWK() {
+		t.Fatalf("ParseCompactDeferringJWK(no jwk): HasHeaderJWK %v, err %v; want false, nil", none.HasHeaderJWK(), err)
+	}
+	if err := none.ParseHeaderJWK(); err != nil || none.Header.JWK != nil {
+		t.Fatalf("ParseHeaderJWK(no jwk): JWK %v, err %v; want nil, nil", none.Header.JWK, err)
+	}
+}
+
+// checkRefusedHeaderJWK: a header "jwk" of raw, which ParseCompact
+// refuses, gets past ParseCompactDeferringJWK unparsed, and
+// ParseHeaderJWK refuses it with ParseCompact's error.
+func checkRefusedHeaderJWK(t *testing.T, raw string) {
+	t.Helper()
+	b64 := base64.RawURLEncoding
+	token := b64.EncodeToString([]byte(`{"alg":"ES256","jwk":`+raw+`}`)) + "." + b64.EncodeToString([]byte(`{}`)) + "." + b64.EncodeToString([]byte("sig"))
+	_, want := ParseCompact(token)
+	if want == nil {
+		t.Fatalf("ParseCompact accepted jwk %s", raw)
+	}
+	c, err := ParseCompactDeferringJWK(token)
+	if err != nil || !c.HasHeaderJWK() {
+		t.Fatalf("ParseCompactDeferringJWK: HasHeaderJWK %v, err %v; want an unparsed jwk", c.HasHeaderJWK(), err)
+	}
+	if err := c.ParseHeaderJWK(); err == nil || err.Error() != want.Error() || c.Header.JWK != nil {
+		t.Fatalf("ParseHeaderJWK = %v, JWK %v; want ParseCompact's %v", err, c.Header.JWK, want)
 	}
 }

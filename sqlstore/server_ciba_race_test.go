@@ -498,28 +498,8 @@ func TestServerCIBAInboxCapUnderConcurrentRequests(t *testing.T) {
 		r := newCIBARace(t, dialect, cibaRaceConfig{pendingCap: cibaPendingCap})
 		var admittedAtOnce int
 		for range serverRaceIterations {
-			requests := make([]server.BeginBackchannelAuthenticationRequest, 2*serverRaceCallers)
-			for i := range requests {
-				requests[i] = r.beginRequest()
-			}
-			admitted, problems := r.concurrentRequests(requests)
-			for _, problem := range problems {
-				t.Error(problem)
-			}
-			if admitted > cibaPendingCap {
-				t.Fatalf("%d concurrent requests for one end user admitted %d, over the cap of %d", len(requests), admitted, cibaPendingCap)
-			}
-			if listed := len(r.inbox()); listed != admitted {
-				t.Fatalf("the end user's inbox lists %d requests after %d were admitted", listed, admitted)
-			}
-			for range cibaPendingCap - admitted {
-				r.begin()
-			}
-			action, err := r.srv.BeginBackchannelAuthentication(context.Background(), r.beginRequest())
-			must(t, err)
-			if refused, ok := action.(server.BackchannelAuthenticationLocalError); !ok || refused.Error.Code() != server.ErrorAccessDenied {
-				t.Fatalf("a request past the cap = %+v, want access_denied", action)
-			}
+			admitted := r.raceTheInboxCap()
+			r.wantInboxFilledToTheCap(admitted)
 			if denied, err := r.denyAll(context.Background()); denied != cibaPendingCap || err != nil {
 				t.Fatalf("DenyBackchannelInteractions = %d, %v, want %d, nil", denied, err, cibaPendingCap)
 			}
@@ -528,6 +508,46 @@ func TestServerCIBAInboxCapUnderConcurrentRequests(t *testing.T) {
 		}
 		t.Logf("%s: %d races of %d requests, %d admitted", dialect, serverRaceIterations, 2*serverRaceCallers, admittedAtOnce)
 	})
+}
+
+// raceTheInboxCap sends 2*serverRaceCallers requests at once for the
+// flow's end user, whose inbox is empty, returning how many were
+// accepted. It fails r's test if that's over cibaPendingCap or isn't
+// what the inbox lists, or a request was refused with anything but
+// access_denied (403).
+func (r *cibaRace) raceTheInboxCap() int {
+	r.t.Helper()
+	requests := make([]server.BeginBackchannelAuthenticationRequest, 2*serverRaceCallers)
+	for i := range requests {
+		requests[i] = r.beginRequest()
+	}
+	admitted, problems := r.concurrentRequests(requests)
+	for _, problem := range problems {
+		r.t.Error(problem)
+	}
+	if admitted > cibaPendingCap {
+		r.t.Fatalf("%d concurrent requests for one end user admitted %d, over the cap of %d", len(requests), admitted, cibaPendingCap)
+	}
+	if listed := len(r.inbox()); listed != admitted {
+		r.t.Fatalf("the end user's inbox lists %d requests after %d were admitted", listed, admitted)
+	}
+	return admitted
+}
+
+// wantInboxFilledToTheCap sends requests one at a time to fill the flow's
+// end user's inbox, holding admitted, to cibaPendingCap, and fails r's
+// test unless each is accepted and one more is refused with
+// access_denied.
+func (r *cibaRace) wantInboxFilledToTheCap(admitted int) {
+	r.t.Helper()
+	for range cibaPendingCap - admitted {
+		r.begin()
+	}
+	action, err := r.srv.BeginBackchannelAuthentication(context.Background(), r.beginRequest())
+	must(r.t, err)
+	if refused, ok := action.(server.BackchannelAuthenticationLocalError); !ok || refused.Error.Code() != server.ErrorAccessDenied {
+		r.t.Fatalf("a request past the cap = %+v, want access_denied", action)
+	}
 }
 
 // concurrentRequests sends requests at once, returning how many were

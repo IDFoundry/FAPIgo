@@ -7931,8 +7931,8 @@
   {
     "id": "srv-par-audit-client-key",
     "file": "server/par.go",
-    "old": "return s.pushedResult(ctx, client.ID(), clientKey(authn), requestURI, now)",
-    "new": "return s.pushedResult(ctx, client.ID(), signedKey{}, requestURI, now)",
+    "old": "return s.storePushedRequest(ctx, client.ID(), clientKey(authn), requestRecord{",
+    "new": "return s.storePushedRequest(ctx, client.ID(), signedKey{}, requestRecord{",
     "module": "root",
     "packages": [
       "./server"

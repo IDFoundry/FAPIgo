@@ -255,7 +255,7 @@ func TestFetchLoopbackRules(t *testing.T) {
 				http: failIfCalledHTTPClient{t: t}, cfg: tc.cfg,
 				resolveIPs: func(context.Context, string) ([]net.IP, error) { return tc.ips, nil },
 			}
-			err := c.validateFetchURL(context.Background(), mustParseTestURL(t, tc.url))
+			err := c.validateFetchURL(context.Background(), "FetchRequest.URL", mustParseTestURL(t, tc.url))
 			if !errors.Is(err, tc.want) || (tc.want == nil && err != nil) {
 				t.Errorf("validateFetchURL = %v, want %v", err, tc.want)
 			}

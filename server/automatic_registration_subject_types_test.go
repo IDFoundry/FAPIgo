@@ -277,8 +277,8 @@ func TestEntityConfigurationRefusesMalformedOpenIDProviderMetadata(t *testing.T)
 		"client_registration_types_supported number": `{"issuer":"` + testIssuer + `","client_registration_types_supported":[1]}`,
 	} {
 		t.Run(name, func(t *testing.T) {
-			if _, err := srv.EntityConfiguration(context.Background(), map[string]json.RawMessage{"openid_provider": json.RawMessage(op)}); err == nil {
-				t.Errorf("EntityConfiguration(openid_provider %s) = nil error, want an error", op)
+			if _, err := srv.EntityConfiguration(context.Background(), map[string]json.RawMessage{"openid_provider": json.RawMessage(op)}); err == nil || !strings.HasPrefix(err.Error(), `server: Server.EntityConfiguration: metadata["openid_provider"]`) {
+				t.Errorf("EntityConfiguration(openid_provider %s) = %v, want metadata[\"openid_provider\"] refused", op, err)
 			}
 		})
 	}

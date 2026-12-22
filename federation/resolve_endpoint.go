@@ -104,30 +104,30 @@ type ResolveRequest struct {
 // implemented in this first version.
 func (r *Resolver) ResolveViaEndpoint(ctx context.Context, req ResolveRequest) (ResolveResponseClaims, error) {
 	if req.Endpoint == "" {
-		return ResolveResponseClaims{}, fmt.Errorf("federation: resolve endpoint is empty")
+		return ResolveResponseClaims{}, fmt.Errorf("federation: ResolveRequest.Endpoint is empty")
 	}
 	if req.Subject == "" {
-		return ResolveResponseClaims{}, fmt.Errorf("federation: subject entity ID is empty")
+		return ResolveResponseClaims{}, fmt.Errorf("federation: ResolveRequest.Subject is empty")
 	}
 	if req.TrustAnchor == "" {
-		return ResolveResponseClaims{}, fmt.Errorf("federation: trust anchor is empty")
+		return ResolveResponseClaims{}, fmt.Errorf("federation: ResolveRequest.TrustAnchor is empty")
 	}
 	if !slices.ContainsFunc(r.cfg.TrustAnchors, func(ta TrustAnchor) bool { return ta.EntityID == req.TrustAnchor }) {
 		// The resolver would answer for a Trust Anchor this Resolver
 		// doesn't trust, and the caller would take the metadata as
 		// resolved under one it does.
-		return ResolveResponseClaims{}, fmt.Errorf("federation: trust anchor %q is not one of this Resolver's Config.TrustAnchors", req.TrustAnchor)
+		return ResolveResponseClaims{}, fmt.Errorf("federation: ResolveRequest.TrustAnchor %q is not one of this Resolver's Config.TrustAnchors", req.TrustAnchor)
 	}
 	if err := ValidEntityID(req.ExpectedIssuer); err != nil {
-		return ResolveResponseClaims{}, fmt.Errorf("federation: expected resolver issuer: %w", err)
+		return ResolveResponseClaims{}, fmt.Errorf("federation: ResolveRequest.ExpectedIssuer: %w", err)
 	}
 
 	target, err := url.Parse(req.Endpoint)
 	if err != nil {
-		return ResolveResponseClaims{}, fmt.Errorf("federation: invalid resolve endpoint %q: %w", req.Endpoint, err)
+		return ResolveResponseClaims{}, fmt.Errorf("federation: ResolveRequest.Endpoint %q is not a URL: %w", req.Endpoint, err)
 	}
 	if target.Scheme != "https" {
-		return ResolveResponseClaims{}, fmt.Errorf("federation: resolve endpoint %q must use https", req.Endpoint)
+		return ResolveResponseClaims{}, fmt.Errorf("federation: ResolveRequest.Endpoint %q must use https", req.Endpoint)
 	}
 	q := target.Query()
 	q.Set("sub", req.Subject)

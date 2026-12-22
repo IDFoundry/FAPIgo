@@ -852,6 +852,30 @@
     "why": "a CIBA inbox listing whose context ended fails, rather than returning part of the inbox"
   },
   {
+    "id": "srv-ciba-inbox-listing-zero-subject",
+    "file": "server/backchannel_inbox.go",
+    "old": "if subject.String() == \"\" {\n\t\treturn fmt.Errorf(\"server: Server.%s: subject is the zero SubjectID\", method)",
+    "new": "if false {\n\t\treturn fmt.Errorf(\"server: Server.%s: subject is the zero SubjectID\", method)",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestBackchannelListingMethodsNameWhatTheyRefuse$",
+    "why": "listing or denying the CIBA requests of the zero SubjectID is refused rather than answered with none"
+  },
+  {
+    "id": "srv-ciba-deny-zero-subject",
+    "file": "server/backchannel_inbox.go",
+    "old": "if err := s.checkBackchannelListing(\"DenyBackchannelInteractions\", subject); err != nil {",
+    "new": "if err := s.checkBackchannelListing(\"DenyBackchannelInteractions\", subject); false {",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestBackchannelListingMethodsNameWhatTheyRefuse$",
+    "why": "denying the CIBA requests of the zero SubjectID fails rather than reporting that none was left to deny"
+  },
+  {
     "id": "srv-ciba-decision-before-ping",
     "file": "server/complete_backchannel_authentication.go",
     "old": "s.unfileBackchannelRequest(ctx, handleHash)\n\ts.audit(ctx, AuditEventCompleteBackchannelAuthentication, decided.ClientID, AuditOutcomeSuccess, \"\")",
@@ -1463,6 +1487,30 @@
     ],
     "run": "^TestListGrantsJudgesExpiryByTheCurrentRefreshLifetime$",
     "why": "ListGrants leaves out a grant whose refresh token was issued longer ago than the current refresh token lifetime"
+  },
+  {
+    "id": "srv-grant-listing-zero-subject",
+    "file": "server/grant_registry.go",
+    "old": "if subject.String() == \"\" {\n\t\treturn fmt.Errorf(\"server: Server.%s: subject is the zero SubjectID\", method)",
+    "new": "if false {\n\t\treturn fmt.Errorf(\"server: Server.%s: subject is the zero SubjectID\", method)",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestGrantListingMethodsNameWhatTheyRefuse$",
+    "why": "listing or revoking the grants of the zero SubjectID is refused rather than answered with none"
+  },
+  {
+    "id": "srv-revoke-subject-grants-zero-subject",
+    "file": "server/grant_registry.go",
+    "old": "if err := s.checkGrantListing(\"RevokeSubjectGrants\", subject); err != nil {",
+    "new": "if err := s.checkGrantListing(\"RevokeSubjectGrants\", subject); false {",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestGrantListingMethodsNameWhatTheyRefuse$",
+    "why": "revoking the grants of the zero SubjectID fails rather than reporting that nothing was left to revoke"
   },
   {
     "id": "srv-revoked-grants-swept-by-subject",

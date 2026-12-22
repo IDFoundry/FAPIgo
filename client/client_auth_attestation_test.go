@@ -574,8 +574,8 @@ func TestStaticAttestation(t *testing.T) {
 	if err != nil || got != testAttestationJWT {
 		t.Fatalf("CurrentAttestation() = %q, %v; want %q, nil", got, err, testAttestationJWT)
 	}
-	if _, err := client.StaticAttestation("").CurrentAttestation(context.Background()); err == nil {
-		t.Fatal("StaticAttestation(\"\").CurrentAttestation() = nil error, want error")
+	if _, err := client.StaticAttestation("").CurrentAttestation(context.Background()); err == nil || err.Error() != "client: StaticAttestation: jwt is empty" {
+		t.Fatalf("StaticAttestation(\"\").CurrentAttestation() = %v, want jwt named", err)
 	}
 }
 

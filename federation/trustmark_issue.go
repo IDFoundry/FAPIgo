@@ -137,13 +137,13 @@ type TrustMarkParams struct {
 // way it reaches a caller.
 func (i *TrustMarkIssuer) TrustMark(p TrustMarkParams) (string, error) {
 	if p.Subject == "" {
-		return "", fmt.Errorf("federation: trust mark: subject is required")
+		return "", fmt.Errorf("federation: TrustMarkParams.Subject is required")
 	}
 	if err := ValidEntityID(p.Subject); err != nil {
-		return "", fmt.Errorf("federation: trust mark: subject: %w", err)
+		return "", fmt.Errorf("federation: TrustMarkParams.Subject: %w", err)
 	}
 	if p.TrustMarkType == "" {
-		return "", fmt.Errorf("federation: trust mark: trust mark type is required")
+		return "", fmt.Errorf("federation: TrustMarkParams.TrustMarkType is required")
 	}
 
 	token, err := intfed.CreateTrustMark(intfed.CreateTrustMarkParams{
@@ -183,16 +183,16 @@ type DelegationParams struct {
 // on every Trust Mark it subsequently issues under this type.
 func (i *TrustMarkIssuer) Delegation(p DelegationParams) (string, error) {
 	if p.Subject == "" {
-		return "", fmt.Errorf("federation: trust mark delegation: subject is required")
+		return "", fmt.Errorf("federation: DelegationParams.Subject is required")
 	}
 	if err := ValidEntityID(p.Subject); err != nil {
-		return "", fmt.Errorf("federation: trust mark delegation: subject: %w", err)
+		return "", fmt.Errorf("federation: DelegationParams.Subject: %w", err)
 	}
 	if p.Subject == i.cfg.EntityID {
-		return "", fmt.Errorf("federation: trust mark delegation: subject must not equal the owner's own identifier")
+		return "", fmt.Errorf("federation: DelegationParams.Subject must not equal TrustMarkIssueConfig.EntityID, the owner's own identifier")
 	}
 	if p.TrustMarkType == "" {
-		return "", fmt.Errorf("federation: trust mark delegation: trust mark type is required")
+		return "", fmt.Errorf("federation: DelegationParams.TrustMarkType is required")
 	}
 
 	token, err := intfed.CreateTrustMarkDelegation(intfed.CreateTrustMarkDelegationParams{
@@ -232,10 +232,10 @@ type StatusResponseParams struct {
 // TrustMarkFromStatusRequest already validated.
 func (i *TrustMarkIssuer) StatusResponse(p StatusResponseParams) (string, error) {
 	if p.TrustMark == "" {
-		return "", fmt.Errorf("federation: trust mark status response: trust mark is required")
+		return "", fmt.Errorf("federation: StatusResponseParams.TrustMark is required")
 	}
 	if p.Status == "" {
-		return "", fmt.Errorf("federation: trust mark status response: status is required")
+		return "", fmt.Errorf("federation: StatusResponseParams.Status is required")
 	}
 
 	token, err := intfed.CreateTrustMarkStatusResponse(intfed.CreateTrustMarkStatusResponseParams{

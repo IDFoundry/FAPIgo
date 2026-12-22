@@ -263,11 +263,27 @@ func (s *Server) checkPendingBackchannelRequests(ctx context.Context, clientID f
 // application must make sure the user is subject, as it does before
 // approving.
 func (s *Server) ListBackchannelInteractions(ctx context.Context, subject SubjectID) ([]PendingBackchannelInteraction, error) {
+	if err := s.checkBackchannelListing("ListBackchannelInteractions", subject); err != nil {
+		return nil, err
+	}
 	pending, unreadable, err := s.listBackchannelInteractions(ctx, subject)
 	if err != nil {
 		return nil, err
 	}
 	return pending, unreadable
+}
+
+// checkBackchannelListing refuses what listBackchannelInteractions can't
+// list, for the Server method that calls it next: a server with no
+// Dependencies.BackchannelInbox, or the zero SubjectID.
+func (s *Server) checkBackchannelListing(method string, subject SubjectID) error {
+	if s.deps.BackchannelInbox == nil {
+		return fmt.Errorf("server: Server.%s: Dependencies.BackchannelInbox isn't set", method)
+	}
+	if subject.String() == "" {
+		return fmt.Errorf("server: Server.%s: subject is the zero SubjectID", method)
+	}
+	return nil
 }
 
 // listBackchannelInteractions returns the requests awaiting subject,
@@ -278,12 +294,6 @@ func (s *Server) ListBackchannelInteractions(ctx context.Context, subject Subjec
 // DenyBackchannelInteractions. err is for a listing that failed as a
 // whole, ctx ending before it finished among them.
 func (s *Server) listBackchannelInteractions(ctx context.Context, subject SubjectID) (pending []PendingBackchannelInteraction, unreadable, err error) {
-	if s.deps.BackchannelInbox == nil {
-		return nil, nil, errors.New("server: list backchannel interactions: Dependencies.BackchannelInbox isn't set")
-	}
-	if subject.String() == "" {
-		return nil, nil, errors.New("server: list backchannel interactions: subject is empty")
-	}
 	entries, err := s.deps.BackchannelInbox.ListBackchannelRequests(ctx, storage.BackchannelInboxListing{
 		SubjectKey: s.backchannelInboxSubjectKey(subject.String()), Now: s.deps.Clock.Now(),
 	})
@@ -439,6 +449,9 @@ func (s *Server) unfileBackchannelRequest(ctx context.Context, handleHash [32]by
 // application must make sure the request is subject's own, or an
 // administrator's.
 func (s *Server) DenyBackchannelInteractions(ctx context.Context, subject SubjectID, reason string) (int, error) {
+	if err := s.checkBackchannelListing("DenyBackchannelInteractions", subject); err != nil {
+		return 0, err
+	}
 	pending, unreadable, err := s.listBackchannelInteractions(ctx, subject)
 	if err != nil {
 		return 0, fmt.Errorf("server: deny backchannel interactions: %w", err)

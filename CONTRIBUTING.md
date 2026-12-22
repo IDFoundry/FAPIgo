@@ -81,21 +81,23 @@ PostgreSQL as well as SQLite: see [sqlstore/README.md](sqlstore/README.md).
 
 ## Error messages
 
-An error about something a caller passed to a constructor, an option
-or a setup function names it the way Go does, so a search for it in an
-IDE or on pkg.go.dev finds it:
+An error about something a caller passed to a function, a method or an
+option names it the way Go does, so a search for it in an IDE or on
+pkg.go.dev finds it:
 
-- A field of a struct a constructor takes (its `Config`,
-  `Dependencies` or `Options`, say) is named by its Go selector path
-  from that struct's type, after the package:
-  `server: Config.Limits.MaxClockSkew must not be negative`. The
-  documentation of each `Config` says so. A constructor that builds
-  another package's configuration from its own reports that package's
-  errors by its own caller's fields: see `internal/fieldpath`.
+- A field of a struct argument (a constructor's `Config`,
+  `Dependencies` or `Options`, or a method's request, say) is named by
+  its Go selector path from that struct's type, after the package:
+  `server: Config.Limits.MaxClockSkew must not be negative`,
+  `fapihttp: FetchRequest.URL is required`. The documentation of each
+  `Config` says so. A constructor that builds another package's
+  configuration from its own reports that package's errors by its own
+  caller's fields: see `internal/fieldpath`.
 - Any other argument is named after the package and the exported
   function (or `Type.Method`) by its parameter name, spelled as in the
-  signature: `keys: NewJWKSIssuerKeySource: jwksURI is required`. A
-  one-letter parameter is named by its type instead:
+  signature: `keys: NewJWKSIssuerKeySource: jwksURI is required`,
+  `server: Server.RevokeGrant: grantID is empty`. A one-letter
+  parameter is named by its type instead:
   `client: NewTokenSetSealer: the *Client is nil`. An element of a
   slice or map argument is `param[i]` or `param[key]`
   (`client: NewTokenSetSealer: keys[1] is 31 bytes, want 32`), its
@@ -107,8 +109,11 @@ IDE or on pkg.go.dev finds it:
   function's and the argument's names from its caller, rather than the
   caller rewording the message afterwards.
 
-The errors of a request (an OAuth error's description, say) describe
-the request instead.
+Two kinds of error describe the request instead. One is a typed error
+with a description that may be shown to someone else, such as
+`server.Error` (an OAuth error's description) or `client.Error`
+(`PublicDescription`). The other is a method the library calls itself,
+such as a store's: what it was passed came from the request.
 
 ## Before you open a merge request
 

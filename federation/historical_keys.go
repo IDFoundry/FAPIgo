@@ -50,18 +50,18 @@ const HistoricalKeysContentType = "application/jwk-set+jwt"
 // implemented in this first version.
 func (r *Resolver) FetchHistoricalKeys(ctx context.Context, endpoint, entityID string) (HistoricalKeysClaims, error) {
 	if endpoint == "" {
-		return HistoricalKeysClaims{}, fmt.Errorf("federation: historical keys endpoint is empty")
+		return HistoricalKeysClaims{}, fmt.Errorf("federation: Resolver.FetchHistoricalKeys: endpoint is empty")
 	}
 	if entityID == "" {
-		return HistoricalKeysClaims{}, fmt.Errorf("federation: entity ID is empty")
+		return HistoricalKeysClaims{}, fmt.Errorf("federation: Resolver.FetchHistoricalKeys: entityID is empty")
 	}
 
 	target, err := url.Parse(endpoint)
 	if err != nil {
-		return HistoricalKeysClaims{}, fmt.Errorf("federation: invalid historical keys endpoint %q: %w", endpoint, err)
+		return HistoricalKeysClaims{}, fmt.Errorf("federation: Resolver.FetchHistoricalKeys: endpoint %q is not a URL: %w", endpoint, err)
 	}
 	if target.Scheme != "https" {
-		return HistoricalKeysClaims{}, fmt.Errorf("federation: historical keys endpoint %q must use https", endpoint)
+		return HistoricalKeysClaims{}, fmt.Errorf("federation: Resolver.FetchHistoricalKeys: endpoint %q must use https", endpoint)
 	}
 
 	res, err := r.deps.HTTP.Fetch(ctx, fapihttp.FetchRequest{URL: target, ExpectedContentType: HistoricalKeysContentType})

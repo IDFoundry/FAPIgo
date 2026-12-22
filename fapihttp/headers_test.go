@@ -83,12 +83,12 @@ func TestFetchAndPostRefuseAnInvalidAcceptLanguage(t *testing.T) {
 	for _, value := range []string{"en\r\nCookie: x", strings.Repeat("a", 1025)} {
 		if _, err := c.Fetch(context.Background(), fapihttp.FetchRequest{
 			URL: mustParseURL(t, "https://127.0.0.1/x"), AcceptLanguage: value, ExpectedContentType: "application/json",
-		}); err == nil || !strings.Contains(err.Error(), "accept-language") {
+		}); err == nil || !strings.HasPrefix(err.Error(), "fapihttp: FetchRequest.AcceptLanguage ") {
 			t.Errorf("Fetch(AcceptLanguage %q) = %v, want refused", value, err)
 		}
 		if _, err := c.Post(context.Background(), fapihttp.PostRequest{
 			URL: mustParseURL(t, "https://127.0.0.1/x"), ContentType: "text/plain", AcceptLanguage: value, ExpectedContentType: "application/json",
-		}); err == nil || !strings.Contains(err.Error(), "accept-language") {
+		}); err == nil || !strings.HasPrefix(err.Error(), "fapihttp: PostRequest.AcceptLanguage ") {
 			t.Errorf("Post(AcceptLanguage %q) = %v, want refused", value, err)
 		}
 	}

@@ -146,10 +146,10 @@ func (s *Server) grantRevocationReader() (revocationReader, bool) {
 // checked, rather than revoking nothing.
 func (s *Server) RevokeGrant(ctx context.Context, grantID string) error {
 	if grantID == "" {
-		return errors.New("server: revoke grant: grant ID is empty")
+		return errors.New("server: Server.RevokeGrant: grantID is empty")
 	}
 	if _, ok := s.grantRevocationReader(); !ok {
-		return errors.New("server: revoke grant: Dependencies.Revocation can't revoke grants (it's NoRevocation, or doesn't implement IsRevoked)")
+		return errors.New("server: Server.RevokeGrant: Dependencies.Revocation can't revoke grants (it's NoRevocation, or doesn't implement IsRevoked)")
 	}
 	key := grantrevocation.Key(s.cfg.Issuer.String(), grantID)
 	if err := s.deps.Revocation.Revoke(ctx, key, s.deps.Clock.Now().Add(s.grantRevocationRecordLifetime())); err != nil {

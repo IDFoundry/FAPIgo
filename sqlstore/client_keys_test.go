@@ -270,3 +270,14 @@ func TestClientIssuerOwnsRegistrationAndKeys(t *testing.T) {
 		}
 	})
 }
+
+// TestPutNamesTheClientID: a client ID the clients table can't hold is
+// refused naming the RegisteredClientConfig field.
+func TestPutNamesTheClientID(t *testing.T) {
+	forEachDialect(t, func(t *testing.T, dialect sqlstore.Dialect) {
+		const want = "sqlstore: RegisteredClientConfig.ID isn't valid UTF-8 without NUL"
+		if err := freshDB(t, dialect).Clients().Put(t.Context(), scoped("c\x00", "a")); err == nil || err.Error() != want {
+			t.Fatalf("Put(client ID with a NUL) = %v, want %q", err, want)
+		}
+	})
+}

@@ -86,7 +86,7 @@ func (h InteractionHandle) String() string { return h.value.Reveal() }
 // CompleteAuthorization itself, the same as any other invalid one.
 func ParseInteractionHandle(value string) (InteractionHandle, error) {
 	if value == "" {
-		return InteractionHandle{}, fmt.Errorf("server: interaction handle is empty")
+		return InteractionHandle{}, fmt.Errorf("server: ParseInteractionHandle: value is empty")
 	}
 	return InteractionHandle{value: redact.MakeHandle(value)}, nil
 }

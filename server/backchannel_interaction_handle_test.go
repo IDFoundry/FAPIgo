@@ -50,8 +50,8 @@ func TestParseBackchannelAuthenticationHandleRoundTrip(t *testing.T) {
 // TestParseBackchannelAuthenticationHandleRejectsEmpty mirrors
 // TestParseInteractionHandleRejectsEmpty.
 func TestParseBackchannelAuthenticationHandleRejectsEmpty(t *testing.T) {
-	if _, err := server.ParseBackchannelAuthenticationHandle(""); err == nil {
-		t.Fatal("ParseBackchannelAuthenticationHandle(\"\") = nil error, want error")
+	if _, err := server.ParseBackchannelAuthenticationHandle(""); err == nil || err.Error() != "server: ParseBackchannelAuthenticationHandle: value is empty" {
+		t.Fatalf("ParseBackchannelAuthenticationHandle(\"\") = %v, want value named", err)
 	}
 }
 

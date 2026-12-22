@@ -146,10 +146,10 @@ type VerifiedTrustMark struct {
 // already-expired response.
 func (i *ResolveIssuer) Response(resolved ResolvedEntity, trustAnchors, entityTypes []string, trustMarks []VerifiedTrustMark) (string, error) {
 	if len(resolved.Tokens) == 0 {
-		return "", fmt.Errorf("federation: resolved entity has no trust chain tokens")
+		return "", fmt.Errorf("federation: ResolvedEntity.Tokens is empty: pass the ResolvedEntity a Resolver returned")
 	}
 	if !slices.Contains(trustAnchors, resolved.TrustAnchor) {
-		return "", fmt.Errorf("federation: resolved trust anchor %q is not among the requested trust anchors %q", resolved.TrustAnchor, trustAnchors)
+		return "", fmt.Errorf("federation: ResolvedEntity.TrustAnchor %q is not among trustAnchors, the requested trust anchors %q", resolved.TrustAnchor, trustAnchors)
 	}
 
 	metadata := resolved.Metadata

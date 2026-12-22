@@ -70,7 +70,7 @@ var (
 // CheckRevocation implements ClientCertificateRevocation.
 func (c ClientCertificateCRLs) CheckRevocation(ctx context.Context, check ClientCertificateRevocationCheck) error {
 	if c.Lists == nil {
-		return errors.New("client certificate CRLs: lists is required")
+		return errors.New("server: ClientCertificateCRLs.Lists is required")
 	}
 	lists, err := c.Lists(ctx)
 	if err != nil {

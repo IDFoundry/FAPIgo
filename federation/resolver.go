@@ -644,7 +644,7 @@ func (r *Resolver) checkChainUnexpired(subjectID string, expiresAt, now time.Tim
 // starts, without checking the chain at the time it finishes.
 func (r *Resolver) resolveFrom(ctx context.Context, subjectID string) (ResolvedEntity, error) {
 	if subjectID == "" {
-		return ResolvedEntity{}, fmt.Errorf("federation: subject entity ID is empty")
+		return ResolvedEntity{}, fmt.Errorf("federation: Resolver.Resolve: subjectID is empty")
 	}
 	now := r.deps.Clock.Now()
 

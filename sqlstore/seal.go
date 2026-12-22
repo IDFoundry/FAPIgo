@@ -433,7 +433,7 @@ const sealBatchSize = 100
 // doesn't open, or if it keeps reading rows it can't seal.
 func (d *DB) SealRecords(ctx context.Context) (int64, error) {
 	if d.sealer == nil {
-		return 0, errors.New("sqlstore: seal records: the DB has no Sealer")
+		return 0, errors.New("sqlstore: DB.SealRecords: Options.Sealer isn't set")
 	}
 	var total int64
 	for _, c := range sealedColumns {

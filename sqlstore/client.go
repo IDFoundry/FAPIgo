@@ -159,7 +159,7 @@ func (r *ClientRepository) PutWithKeys(ctx context.Context, cfg storage.Register
 		return fmt.Errorf("sqlstore: put client: %w", err)
 	}
 	if !validTextKey(string(cfg.ID)) {
-		return errors.New("sqlstore: put client: client_id isn't valid UTF-8 without NUL")
+		return errors.New("sqlstore: RegisteredClientConfig.ID isn't valid UTF-8 without NUL")
 	}
 	config, err := MarshalClientConfigWithKeys(cfg, reg)
 	if err != nil {

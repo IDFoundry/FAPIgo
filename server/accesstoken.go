@@ -270,7 +270,7 @@ func NewOpaqueAccessTokens(store storage.AccessTokenStore) (OpaqueAccessTokens, 
 func (o OpaqueAccessTokens) IssueAccessToken(ctx context.Context, p AccessTokenParams) (string, string, error) {
 	if p.Issuer == "" {
 		// resource.OpaqueAccessTokens refuses a record without one.
-		return "", "", errors.New("server: OpaqueAccessTokens: issuer is required")
+		return "", "", errors.New("server: AccessTokenParams.Issuer is required")
 	}
 	raw, err := generateOpaqueAccessToken(p.Random)
 	if err != nil {

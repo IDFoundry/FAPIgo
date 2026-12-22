@@ -51,14 +51,14 @@ import (
 // Listing (§8.5) support this package has.
 func (r *Resolver) VerifyTrustMark(ctx context.Context, subject ResolvedEntity, raw RawTrustMark, accreditation TrustMarkAccreditation) (TrustMarkClaims, error) {
 	if subject.EntityID == "" {
-		return TrustMarkClaims{}, fmt.Errorf("federation: subject entity ID is empty")
+		return TrustMarkClaims{}, fmt.Errorf("federation: ResolvedEntity.EntityID is empty: pass the ResolvedEntity Resolve returned for the subject")
 	}
 	anchor, ok := r.trustAnchorsByID[subject.TrustAnchor]
 	if !ok {
-		return TrustMarkClaims{}, fmt.Errorf("federation: subject's trust anchor %q is not one of this resolver's trust anchors", subject.TrustAnchor)
+		return TrustMarkClaims{}, fmt.Errorf("federation: ResolvedEntity.TrustAnchor %q is not one of this Resolver's Config.TrustAnchors", subject.TrustAnchor)
 	}
 	if accreditation != RequireFederationAccreditation && accreditation != AcceptAnyFederationIssuer {
-		return TrustMarkClaims{}, fmt.Errorf("federation: trust mark accreditation policy is required (RequireFederationAccreditation or AcceptAnyFederationIssuer)")
+		return TrustMarkClaims{}, fmt.Errorf("federation: Resolver.VerifyTrustMark: accreditation must be RequireFederationAccreditation or AcceptAnyFederationIssuer")
 	}
 	tm, err := intfed.ParseTrustMark(raw.TrustMark)
 	if err != nil {
@@ -270,7 +270,7 @@ func (r *Resolver) verifyTrustMarkDelegationAgainstJWKS(d intfed.TrustMarkDelega
 // typed error in this first version.
 func (r *Resolver) CheckTrustMarkStatus(ctx context.Context, trustMarkToken string) (TrustMarkStatusResponseClaims, error) {
 	if trustMarkToken == "" {
-		return TrustMarkStatusResponseClaims{}, fmt.Errorf("federation: trust mark is empty")
+		return TrustMarkStatusResponseClaims{}, fmt.Errorf("federation: Resolver.CheckTrustMarkStatus: trustMarkToken is empty")
 	}
 	tm, err := intfed.ParseTrustMark(trustMarkToken)
 	if err != nil {

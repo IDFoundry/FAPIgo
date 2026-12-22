@@ -49,7 +49,7 @@ type staticAttestation string
 
 func (s staticAttestation) CurrentAttestation(context.Context) (string, error) {
 	if s == "" {
-		return "", errors.New("client: StaticAttestation has no attestation JWT")
+		return "", errors.New("client: StaticAttestation: jwt is empty")
 	}
 	return string(s), nil
 }

@@ -776,13 +776,11 @@ func TestNewRegisteredClientResponseSigningAlgorithms(t *testing.T) {
 		name     string
 		set      func(*RegisteredClientConfig, fapi.SignatureAlgorithm)
 		accessor func(RegisteredClient) fapi.SignatureAlgorithm
-		refusal  string
 	}{
 		{
 			name:     "IDTokenSigningAlgorithm",
 			set:      func(c *RegisteredClientConfig, a fapi.SignatureAlgorithm) { c.IDTokenSigningAlgorithm = a },
 			accessor: RegisteredClient.IDTokenSigningAlgorithm,
-			refusal:  "ID token signing algorithm",
 		},
 		{
 			name: "AuthorizationResponseSigningAlgorithm",
@@ -790,13 +788,11 @@ func TestNewRegisteredClientResponseSigningAlgorithms(t *testing.T) {
 				c.AuthorizationResponseSigningAlgorithm = a
 			},
 			accessor: RegisteredClient.AuthorizationResponseSigningAlgorithm,
-			refusal:  "authorization response signing algorithm",
 		},
 		{
 			name:     "UserInfoSigningAlgorithm",
 			set:      func(c *RegisteredClientConfig, a fapi.SignatureAlgorithm) { c.UserInfoSigningAlgorithm = a },
 			accessor: RegisteredClient.UserInfoSigningAlgorithm,
-			refusal:  "UserInfo signing algorithm",
 		},
 	}
 	for _, field := range fields {
@@ -814,8 +810,8 @@ func TestNewRegisteredClientResponseSigningAlgorithms(t *testing.T) {
 			}
 			cfg := base()
 			field.set(&cfg, fapi.SignatureAlgorithm(99))
-			if _, err := NewRegisteredClient(cfg); err == nil || !strings.Contains(err.Error(), "invalid "+field.refusal) {
-				t.Fatalf("NewRegisteredClient(invalid %s) = %v, want an error naming the %s", field.name, err, field.refusal)
+			if _, err := NewRegisteredClient(cfg); err == nil || !strings.Contains(err.Error(), "RegisteredClientConfig."+field.name+" is 99") {
+				t.Fatalf("NewRegisteredClient(invalid %s) = %v, want an error naming RegisteredClientConfig.%s and its value", field.name, err, field.name)
 			}
 		})
 	}

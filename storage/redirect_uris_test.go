@@ -166,8 +166,8 @@ func TestNewRegisteredClientRefusesRedirectURINotWrittenAsSent(t *testing.T) {
 			if (err == nil) != tc.want {
 				t.Fatalf("NewRegisteredClient(%q) = %v, want accepted %v", tc.uri, err, tc.want)
 			}
-			if !tc.want && !strings.Contains(err.Error(), "redirect URI") {
-				t.Errorf("NewRegisteredClient(%q) = %v, want it to name the redirect URI", tc.uri, err)
+			if !tc.want && !strings.Contains(err.Error(), "RegisteredClientConfig.RedirectURIs[0]") {
+				t.Errorf("NewRegisteredClient(%q) = %v, want it to name RegisteredClientConfig.RedirectURIs[0]", tc.uri, err)
 			}
 		})
 	}

@@ -50,7 +50,7 @@ func checkApplicationTypeAndSector(cfg RegisteredClientConfig) (string, error) {
 // URIs, or "". A client registered as pairwise must end up with one.
 func clientSector(cfg RegisteredClientConfig) (string, error) {
 	if cfg.SubjectType != 0 && !cfg.SubjectType.IsValid() {
-		return "", fmt.Errorf("storage: client %q has an invalid subject type", cfg.ID)
+		return "", fmt.Errorf("storage: client %q: RegisteredClientConfig.SubjectType is %d, not a fapi.SubjectType", cfg.ID, cfg.SubjectType)
 	}
 	sector := cfg.Sector
 	if sector != "" {
@@ -62,7 +62,7 @@ func clientSector(cfg RegisteredClientConfig) (string, error) {
 		sector = derivedSector(cfg)
 	}
 	if cfg.SubjectType == fapi.SubjectTypePairwise && sector == "" {
-		return "", fmt.Errorf("storage: client %q is pairwise but has no sector: set Sector (a native client, one permitted CIBA, one that may authenticate by attestation, one with no redirect URIs, or one whose redirect URIs span several hosts, has none to derive)", cfg.ID)
+		return "", fmt.Errorf("storage: client %q: RegisteredClientConfig.Sector is required when RegisteredClientConfig.SubjectType is fapi.SubjectTypePairwise, unless one can be derived from the redirect URIs (a native client, one permitted CIBA, one that may authenticate by attestation, one with no redirect URIs, or one whose redirect URIs span several hosts, has none to derive)", cfg.ID)
 	}
 	return sector, nil
 }
@@ -76,15 +76,15 @@ func clientSector(cfg RegisteredClientConfig) (string, error) {
 // is, so "RP.example" and "rp.example" are one sector.
 func checkSector(sector string) error {
 	if len(sector) > maxSectorLength {
-		return fmt.Errorf("sector is %d bytes, more than %d", len(sector), maxSectorLength)
+		return fmt.Errorf("RegisteredClientConfig.Sector is %d bytes, more than %d", len(sector), maxSectorLength)
 	}
 	for i := range len(sector) {
 		if c := sector[i]; !isHostByte(c) {
-			return fmt.Errorf("sector has a byte (%q at %d) that can't be in a host name: set the host alone, such as \"rp.example\"", c, i)
+			return fmt.Errorf("RegisteredClientConfig.Sector has a byte (%q at %d) that can't be in a host name: set the host alone, such as \"rp.example\"", c, i)
 		}
 	}
 	if slices.Contains(strings.Split(sector, "."), "") {
-		return fmt.Errorf("sector %q has an empty label: set a host name, such as \"rp.example\"", sector)
+		return fmt.Errorf("RegisteredClientConfig.Sector %q has an empty label: set a host name, such as \"rp.example\"", sector)
 	}
 	return nil
 }

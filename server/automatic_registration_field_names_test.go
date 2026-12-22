@@ -6,6 +6,7 @@ import (
 	"time"
 
 	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/fapihttp"
 	"go.idfoundry.dev/fapigo/federation"
 	"go.idfoundry.dev/fapigo/server"
 	"go.idfoundry.dev/fapigo/storage"
@@ -30,6 +31,10 @@ func TestNewNamesAutomaticRegistrationFields(t *testing.T) {
 		{"trust anchor JWKS", func(c *server.Config, _ *server.Dependencies) {
 			c.AutomaticRegistration.TrustAnchors = append(c.AutomaticRegistration.TrustAnchors, federation.TrustAnchor{EntityID: "https://ta2.example.com"})
 		}, `server: Config.AutomaticRegistration.TrustAnchors[1].JWKS is empty, for Trust Anchor "https://ta2.example.com"`},
+		{"loopback trust anchor over a hardened fetcher", func(c *server.Config, d *server.Dependencies) {
+			c.AutomaticRegistration.TrustAnchors = []federation.TrustAnchor{{EntityID: "https://localhost:8443", JWKS: f.taJWKS}}
+			d.FederationHTTP = hardenedFederationHTTP(t)
+		}, `server: Config.AutomaticRegistration.TrustAnchors[0].EntityID's host "localhost" is loopback, which Dependencies.FederationHTTP never fetches from`},
 		{"max path length", func(c *server.Config, _ *server.Dependencies) {
 			c.AutomaticRegistration.MaxPathLength = 0
 		}, "server: Config.AutomaticRegistration.MaxPathLength must be positive"},
@@ -109,4 +114,19 @@ func TestNewRefusesAMalformedTrustAnchorEntityID(t *testing.T) {
 	if _, err := server.New(cfg, deps); err == nil || err.Error() != want {
 		t.Fatalf("New = %v, want %q", err, want)
 	}
+}
+
+// hardenedFederationHTTP is a fetcher that is HardenedForProduction, as
+// AssuranceProduction requires of Dependencies.FederationHTTP.
+func hardenedFederationHTTP(t *testing.T) *fapihttp.Client {
+	t.Helper()
+	transport, err := fapihttp.NewClient(fapihttp.RecommendedTransportConfig())
+	if err != nil {
+		t.Fatalf("fapihttp.NewClient: %v", err)
+	}
+	fetcher, err := fapihttp.New(transport, fapihttp.RecommendedConfig())
+	if err != nil {
+		t.Fatalf("fapihttp.New: %v", err)
+	}
+	return fetcher
 }

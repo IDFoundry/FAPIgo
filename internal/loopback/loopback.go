@@ -1,8 +1,8 @@
 // Package loopback recognises a URL host naming the loopback interface.
 // fapihttp's loopback exceptions admit exactly these hosts. Without an
 // exception, its transport and fetcher never reach a loopback address,
-// so client and keys refuse a URL on such a host when it's configured
-// rather than failing at every request.
+// so client, keys and federation refuse a URL on such a host when it's
+// configured rather than failing at every request.
 package loopback
 
 import (

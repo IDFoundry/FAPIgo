@@ -124,6 +124,44 @@ and with any fetcher, one with a loopback exception included.
 publishes it, as the `iss` and `sub` of its own Entity Configuration, or
 remove the entry: no Trust Chain could end at it.
 
+### A federation resolver over a hardened fetcher refuses a loopback Trust Anchor (federation, server)
+
+**Affects:** `federation.NewResolver`, and `server.New` with
+`Config.AutomaticRegistration.TrustAnchors` set, given a
+`Dependencies.HTTP` (for `server.New`, `Dependencies.FederationHTTP`)
+that is `fapihttp.Client.HardenedForProduction`, as
+`AssuranceProduction` requires of the server's, and a Trust Anchor
+whose `EntityID` is on a loopback host: `localhost` or a name under
+`.localhost`, or a loopback IP literal (`127.0.0.0/8`, `[::1]`, or an
+IPv4-mapped `[::ffff:127.0.0.1]`). A fetcher with a loopback exception,
+for development, is unaffected.
+
+**Why:** resolving a Trust Chain fetches its Trust Anchor's own Entity
+Configuration, and such a fetcher never reaches a loopback address. The
+resolver was built, and then every resolution through that Trust Anchor
+failed with `fapihttp.ErrSSRFBlocked`, so no client registered through
+it.
+
+**What fails:** the constructor, with an error naming the Trust Anchor
+and its host, such as `server:
+Config.AutomaticRegistration.TrustAnchors[0].EntityID's host "127.0.0.1"
+is loopback, which Dependencies.FederationHTTP never fetches from`. It
+fails even if other Trust Anchors in the list work. A Trust Anchor on a
+loopback IP literal, or on a name resolving to a loopback address, was
+never fetched. What's new is `localhost`, or a name under `.localhost`,
+that your resolver maps elsewhere, such as through a hosts-file entry or
+a container network alias: the fetcher fetched from that address if it
+was public or listed in `AllowedPrivateHosts`, and the constructor now
+refuses the name itself.
+
+**What to change:** remove a loopback Trust Anchor left over from
+development. If it's a real one, serve its Entity Configuration under an
+Entity Identifier that isn't loopback, and list a private host in
+`AllowedPrivateHosts` on both `fapihttp.Config` and
+`fapihttp.TransportConfig`. For a loopback test federation, give the
+fetcher and its transport a loopback exception
+(`AllowLoopbackHosts` on both) under development assurance.
+
 ## v0.97.0
 
 ### Withdrawing `offline_access` from a client stops its refreshes (server)

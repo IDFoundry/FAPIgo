@@ -280,8 +280,8 @@ func TestSealerFailures(t *testing.T) {
 	if err == nil {
 		t.Fatal("CreateRefreshToken(a grant starting with byte 3, no Sealer) = nil error, want a refusal")
 	}
-	if _, err := plain.SealRecords(ctx); err == nil {
-		t.Fatal("SealRecords without a Sealer = nil error, want an error")
+	if _, err := plain.SealRecords(ctx); err == nil || err.Error() != "sqlstore: DB.SealRecords: Options.Sealer isn't set" {
+		t.Fatalf("SealRecords without a Sealer = %v, want Options.Sealer named", err)
 	}
 	if _, err := sqlstore.New(&sql.DB{}, sqlstore.SQLite, sqlstore.Options{ReadUnsealed: true}); err == nil || err.Error() != "sqlstore: Options.ReadUnsealed is set without Options.Sealer" {
 		t.Fatalf("New(ReadUnsealed without a Sealer) = %v, want Options.ReadUnsealed named", err)

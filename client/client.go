@@ -4,18 +4,16 @@ import (
 	"crypto"
 	"errors"
 	"fmt"
-	"net/netip"
 	"net/url"
 	"slices"
-	"strings"
 	"time"
 
 	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/federation"
-	"go.idfoundry.dev/fapigo/internal/canonical"
 	"go.idfoundry.dev/fapigo/internal/depcheck"
 	"go.idfoundry.dev/fapigo/internal/extalg"
 	"go.idfoundry.dev/fapigo/internal/jose"
+	"go.idfoundry.dev/fapigo/internal/loopback"
 	"go.idfoundry.dev/fapigo/internal/nofollow"
 	"go.idfoundry.dev/fapigo/internal/querystring"
 	"go.idfoundry.dev/fapigo/internal/validation"
@@ -356,7 +354,7 @@ func checkProductionURL(assurance AssuranceLevel, name string, u url.URL) error 
 }
 
 // checkProductionHost refuses, under AssuranceProduction, a URL on a
-// loopback host (isLoopbackHost). Production requires Dependencies.HTTP
+// loopback host (loopback.IsHost). Production requires Dependencies.HTTP
 // to be fapihttp.NewClient's client with no loopback exception
 // (checkHTTPHardening), whose dialer refuses every loopback address, so
 // a client configured with one would fail at its first request there
@@ -365,27 +363,10 @@ func checkProductionURL(assurance AssuranceLevel, name string, u url.URL) error 
 // endpoints belong to, and are held to the same rule. name identifies
 // the URL in the error. An unset URL has no host and passes.
 func checkProductionHost(assurance AssuranceLevel, name string, u url.URL) error {
-	if assurance == AssuranceProduction && isLoopbackHost(u.Hostname()) {
+	if assurance == AssuranceProduction && loopback.IsHost(u.Hostname()) {
 		return fmt.Errorf("client: %s's host %q is loopback, which is not permitted under AssuranceProduction: the transport production requires (fapihttp.NewClient's, with no loopback exception) never dials a loopback address; reach the authorization server at another address, listing a private one in fapihttp.TransportConfig.AllowedPrivateHosts", name, u.Hostname())
 	}
 	return nil
-}
-
-// isLoopbackHost reports whether hostname, a URL's Hostname(), names
-// the loopback interface: "localhost" or a name under ".localhost",
-// with a trailing dot or without, or a loopback IP literal (in
-// 127.0.0.0/8, or ::1), IPv4-mapped or with an IPv6 zone included.
-// Every name under ".localhost" counts: RFC 6761 §6.3 reserves them
-// for loopback, has name resolution answer them with a loopback
-// address and registries never delegate them, and fapihttp's loopback
-// exceptions treat them as loopback hosts too.
-func isLoopbackHost(hostname string) bool {
-	name := strings.TrimSuffix(canonical.LowerASCII(hostname), ".")
-	if name == "localhost" || strings.HasSuffix(name, ".localhost") {
-		return true
-	}
-	addr, err := netip.ParseAddr(hostname)
-	return err == nil && addr.IsLoopback()
 }
 
 // checkProductionScheme is this client's rule for plain http, which

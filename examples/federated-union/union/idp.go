@@ -75,32 +75,11 @@ func (w *World) newIdentityProvider(c country, ta *entity) (*identityProvider, e
 	if err != nil {
 		return nil, err
 	}
-	tokenSigner, err := ephemeral.GenerateSigner(fapi.ES256)
-	if err != nil {
-		return nil, err
-	}
-	specs := []keys.SignerSpec{
-		{Purpose: keys.FederationEntitySigning, Algorithm: fapi.ES256, Signer: keys.HoldSigner(fedKey.signer), KeyID: fedKey.kid},
-		{Purpose: keys.IDTokenSigning, Algorithm: fapi.ES256, Signer: keys.HoldSigner(tokenSigner), KeyID: c.key + "-id-token-1"},
-		{Purpose: keys.AccessTokenSigning, Algorithm: fapi.ES256, Signer: keys.HoldSigner(tokenSigner), KeyID: c.key + "-id-token-1"},
-	}
-	// A key for each other algorithm it signs ID tokens with: EastID's
-	// P-521 key for ES512.
 	idTokenAlgorithms := c.idTokenAlgorithms
 	if len(idTokenAlgorithms) == 0 {
 		idTokenAlgorithms = []fapi.SignatureAlgorithm{fapi.ES256}
 	}
-	for _, alg := range idTokenAlgorithms {
-		if alg == fapi.ES256 {
-			continue
-		}
-		signer, err := ephemeral.GenerateSigner(alg)
-		if err != nil {
-			return nil, err
-		}
-		specs = append(specs, keys.SignerSpec{Purpose: keys.IDTokenSigning, Algorithm: alg, Signer: keys.HoldSigner(signer), KeyID: c.key + "-id-token-" + strings.ToLower(alg.String())})
-	}
-	manager, err := keys.NewKeyManagerFromSigners(specs)
+	manager, err := identityProviderKeys(c, fedKey, idTokenAlgorithms)
 	if err != nil {
 		return nil, err
 	}
@@ -261,6 +240,34 @@ func (w *World) newIdentityProvider(c country, ta *entity) (*identityProvider, e
 	mux.Handle("POST "+authorizePath, server.AuthorizationPageHeaders(http.NewCrossOriginProtection().Handler(http.HandlerFunc(idp.decide))))
 	mux.HandleFunc("POST /token", idp.token)
 	return idp, nil
+}
+
+// identityProviderKeys holds the signing keys of c's identity provider:
+// fedKey for its federation statements, and generated ones for its
+// tokens.
+func identityProviderKeys(c country, fedKey signingKey, idTokenAlgorithms []fapi.SignatureAlgorithm) (keys.KeyManager, error) {
+	tokenSigner, err := ephemeral.GenerateSigner(fapi.ES256)
+	if err != nil {
+		return nil, err
+	}
+	specs := []keys.SignerSpec{
+		{Purpose: keys.FederationEntitySigning, Algorithm: fapi.ES256, Signer: keys.HoldSigner(fedKey.signer), KeyID: fedKey.kid},
+		{Purpose: keys.IDTokenSigning, Algorithm: fapi.ES256, Signer: keys.HoldSigner(tokenSigner), KeyID: c.key + "-id-token-1"},
+		{Purpose: keys.AccessTokenSigning, Algorithm: fapi.ES256, Signer: keys.HoldSigner(tokenSigner), KeyID: c.key + "-id-token-1"},
+	}
+	// A key for each other algorithm it signs ID tokens with: EastID's
+	// P-521 key for ES512.
+	for _, alg := range idTokenAlgorithms {
+		if alg == fapi.ES256 {
+			continue
+		}
+		signer, err := ephemeral.GenerateSigner(alg)
+		if err != nil {
+			return nil, err
+		}
+		specs = append(specs, keys.SignerSpec{Purpose: keys.IDTokenSigning, Algorithm: alg, Signer: keys.HoldSigner(signer), KeyID: c.key + "-id-token-" + strings.ToLower(alg.String())})
+	}
+	return keys.NewKeyManagerFromSigners(specs)
 }
 
 // identityProviderEndpoints is the authorization server endpoints of the

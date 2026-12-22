@@ -203,7 +203,9 @@ are things no constructor can check.
   `JWTAccessTokens.IssuerKeys` fetches its JWKS: list it on both
   `fapihttp` layers, as
   [Reaching a server on a private interface](#reaching-a-server-on-a-private-interface)
-  describes; production refuses a source whose fetcher allows loopback.
+  describes; production refuses a source whose fetcher allows loopback,
+  and `keys.NewJWKSIssuerKeySource` refuses a loopback JWKS URI over a
+  hardened one.
   Opaque access tokens, and `keys.NewLocalIssuerKeys` in the
   authorization server's own process, fetch nothing and need none of it.
 - [ ] **The same revocation store as the authorization server**, or
@@ -239,7 +241,9 @@ are things no constructor can check.
   `AllowedPrivateHosts` on both the transport and any fetcher built over
   it, as
   [Reaching a server on a private interface](#reaching-a-server-on-a-private-interface)
-  describes. A production client never reaches a server on loopback.
+  describes. A production client never reaches a server on loopback:
+  `client.New` and `client.NewPublicClient` refuse an issuer or
+  endpoint there, and `ResourceClient.Do` a request.
 - [ ] **A durable session store** that passes
   `storage.TestSessionStoreContract` (`sqlstore`'s `Sessions()` does;
   for a native app with `CallbackBindingDeviceLocalStore`, on SQLite),
@@ -278,7 +282,7 @@ FAPI 2.0 and HAIP 1.0.
   durable custody (`keys.DeclareCustody`), `Limits.MaxClockSkew` from 10
   to 60 seconds (`client.RecommendedLimits()` sets it, with the two
   other limits a `PublicClient` uses), and https for the issuer, token
-  endpoint and revocation endpoint.
+  endpoint and revocation endpoint, on a host that isn't loopback.
 - [ ] **`BearerTokens: client.BearerTokensRefused`** for a
   `PublicClient`, unless the one authorization server you need doesn't
   support DPoP. A Bearer access token works for whoever holds it, and an
@@ -353,7 +357,13 @@ Loopback is never reachable under production. `client.New` and
 `client.NewPublicClient` refuse a transport with a loopback exception,
 production refuses a key source over a fetcher with one, and without one
 the transport and the fetcher refuse every loopback address, even one
-listed in `AllowedPrivateHosts`. The URLs these fetch can come from
+listed in `AllowedPrivateHosts`. A loopback URL is refused where it's
+given, rather than at its first request: `client.New` and
+`client.NewPublicClient` refuse an issuer or endpoint on a loopback host
+(`localhost`, a name under `.localhost`, or a loopback IP literal),
+`ResourceClient.Do` a request URL there, and
+`keys.NewJWKSIssuerKeySource` a JWKS URI there over a fetcher that is
+`HardenedForProduction`. The URLs these fetch can come from
 other parties (discovered metadata, a client's registered `jwks_uri`, a
 Trust Chain's statements), and loopback is where a machine's own
 services listen. A host with no private interface address can't run a

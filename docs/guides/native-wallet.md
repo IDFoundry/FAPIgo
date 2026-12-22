@@ -159,8 +159,12 @@ c, err := client.New(client.Config{
   `IssuerKeys`, `Random` to be `crypto/rand.Reader`, `Clock` to be
   `client.SystemClock{}` (or declare `client.ClockAssurance`), `Limits`
   within its bounds (`RecommendedLimits` is), and an https issuer and
-  endpoints. A loopback redirect URI is still fine; a plain-http
-  loopback authorization server, as in local testing, is not.
+  endpoints on a host that isn't loopback (`localhost`, a name under
+  `.localhost`, or a loopback IP literal), which the transport from
+  `fapihttp.NewClient` never dials. A loopback redirect URI is still
+  fine; a loopback authorization server, as in local testing, is not,
+  over https or plain http, and `ProtectedResource`'s `Do` refuses a
+  request to a loopback host before sending it.
   `CallbackBindingDeviceLocalStore` is accepted only with a native app's
   redirect URI — a private-use scheme, or loopback http to `127.0.0.1`
   or `[::1]` — and a session store that doesn't declare
@@ -168,10 +172,10 @@ c, err := client.New(client.Config{
   rules to what a `PublicClient` uses: the DPoP key's custody, `Random`,
   `Clock`, `HTTP` from `fapihttp.NewClient`, `Limits.MaxClockSkew` from
   10 to 60 seconds, and an https issuer, token endpoint and revocation
-  endpoint. It checks nothing else: refusing Bearer tokens
-  (`BearerTokensRefused`), the authorization server each code goes to,
-  and keeping the DPoP key as long as its tokens are yours, as the
-  production checklist's
+  endpoint on a host that isn't loopback. It checks nothing else:
+  refusing Bearer tokens (`BearerTokensRefused`), the authorization
+  server each code goes to, and keeping the DPoP key as long as its
+  tokens are yours, as the production checklist's
   [wallet items](../PRODUCTION_CHECKLIST.md#a-wallet-redeeming-pre-authorized-codes)
   list.
 

@@ -22,25 +22,26 @@ func TestNewRefusesBadOptions(t *testing.T) {
 		dialect sqlstore.Dialect
 		opts    sqlstore.Options
 		nilDB   bool
+		want    string // the argument the error names
 	}{
-		"nil db":            {sqlstore.SQLite, sqlstore.Options{}, true},
-		"no dialect":        {0, sqlstore.Options{}, false},
-		"unknown dialect":   {3, sqlstore.Options{}, false},
-		"upper-case prefix": {sqlstore.SQLite, sqlstore.Options{TablePrefix: "Fapigo_"}, false},
-		"quoting prefix":    {sqlstore.SQLite, sqlstore.Options{TablePrefix: `x"; DROP TABLE y; --`}, false},
-		"space in prefix":   {sqlstore.SQLite, sqlstore.Options{TablePrefix: "a b"}, false},
-		"digit first":       {sqlstore.SQLite, sqlstore.Options{TablePrefix: "1x"}, false},
-		"underscore first":  {sqlstore.SQLite, sqlstore.Options{TablePrefix: "_x"}, false},
-		"hyphen":            {sqlstore.SQLite, sqlstore.Options{TablePrefix: "a-b"}, false},
-		"too long":          {sqlstore.SQLite, sqlstore.Options{TablePrefix: "a23456789012345678901234567890123"}, false},
-		"negative timeout":  {sqlstore.SQLite, sqlstore.Options{SQLiteBusyTimeout: -time.Second}, false},
+		"nil db":            {sqlstore.SQLite, sqlstore.Options{}, true, "New: db"},
+		"no dialect":        {0, sqlstore.Options{}, false, "New: dialect"},
+		"unknown dialect":   {3, sqlstore.Options{}, false, "New: dialect"},
+		"upper-case prefix": {sqlstore.SQLite, sqlstore.Options{TablePrefix: "Fapigo_"}, false, "Options.TablePrefix"},
+		"quoting prefix":    {sqlstore.SQLite, sqlstore.Options{TablePrefix: `x"; DROP TABLE y; --`}, false, "Options.TablePrefix"},
+		"space in prefix":   {sqlstore.SQLite, sqlstore.Options{TablePrefix: "a b"}, false, "Options.TablePrefix"},
+		"digit first":       {sqlstore.SQLite, sqlstore.Options{TablePrefix: "1x"}, false, "Options.TablePrefix"},
+		"underscore first":  {sqlstore.SQLite, sqlstore.Options{TablePrefix: "_x"}, false, "Options.TablePrefix"},
+		"hyphen":            {sqlstore.SQLite, sqlstore.Options{TablePrefix: "a-b"}, false, "Options.TablePrefix"},
+		"too long":          {sqlstore.SQLite, sqlstore.Options{TablePrefix: "a23456789012345678901234567890123"}, false, "Options.TablePrefix"},
+		"negative timeout":  {sqlstore.SQLite, sqlstore.Options{SQLiteBusyTimeout: -time.Second}, false, "Options.SQLiteBusyTimeout"},
 	} {
 		d := db
 		if c.nilDB {
 			d = nil
 		}
-		if _, err := sqlstore.New(d, c.dialect, c.opts); err == nil {
-			t.Errorf("%s: New = nil error, want an error", name)
+		if _, err := sqlstore.New(d, c.dialect, c.opts); err == nil || !strings.HasPrefix(err.Error(), "sqlstore: "+c.want+" ") {
+			t.Errorf("%s: New = %v, want an error naming %s", name, err, c.want)
 		}
 	}
 	for _, prefix := range []string{"", "a", "fapigo_", "a23456789012345678901234567890_2"} {

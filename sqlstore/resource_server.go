@@ -57,10 +57,12 @@ type ResourceServerStores struct {
 // the tables they share, and the resource server on own.
 func ResourceServer(server, own *DB) (ResourceServerStores, error) {
 	switch {
-	case server == nil || own == nil:
-		return ResourceServerStores{}, errors.New("sqlstore: resource server: nil DB")
+	case server == nil:
+		return ResourceServerStores{}, errors.New("sqlstore: ResourceServer: server is nil")
+	case own == nil:
+		return ResourceServerStores{}, errors.New("sqlstore: ResourceServer: own is nil")
 	case server == own || server.prefix == own.prefix:
-		return ResourceServerStores{}, errors.New("sqlstore: resource server: own is on the server's TablePrefix, " + server.prefix + ", so its nonces would be the server's: give it a TablePrefix of its own")
+		return ResourceServerStores{}, errors.New("sqlstore: ResourceServer: own is on server's TablePrefix, " + server.prefix + ", so its nonces would be the server's: give it a TablePrefix of its own")
 	}
 	return ResourceServerStores{
 		Revocation:         server.Revocation(),

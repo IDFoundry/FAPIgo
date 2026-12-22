@@ -83,15 +83,15 @@ func openWithContext(ctx context.Context, s Sealer, sealed, ad []byte) ([]byte, 
 // sealed under it expire.
 func AESGCMSealer(key []byte) (Sealer, error) {
 	if err := checkSealKey(key); err != nil {
-		return nil, fmt.Errorf("sqlstore: record sealer: %w", err)
+		return nil, fmt.Errorf("sqlstore: AESGCMSealer: %w", err)
 	}
 	block, err := aes.NewCipher(key)
 	if err != nil {
-		return nil, fmt.Errorf("sqlstore: record sealer: %w", err)
+		return nil, fmt.Errorf("sqlstore: AESGCMSealer: key: %w", err)
 	}
 	aead, err := cipher.NewGCMWithRandomNonce(block)
 	if err != nil {
-		return nil, fmt.Errorf("sqlstore: record sealer: %w", err)
+		return nil, fmt.Errorf("sqlstore: AESGCMSealer: %w", err)
 	}
 	return gcmSealer{aead, sha256.Sum256(key)}, nil
 }
@@ -146,10 +146,20 @@ func checkSealKey(key []byte) error {
 // request pushed at one and authorized at another, say), and those
 // requests fail until the deploy completes.
 func RotatingSealer(current Sealer, previous ...Sealer) (Sealer, error) {
-	if current == nil || slices.Contains(previous, nil) {
-		return nil, errors.New("sqlstore: rotating sealer: nil Sealer")
+	if current == nil {
+		return nil, errors.New("sqlstore: RotatingSealer: current is nil")
+	}
+	if i := slices.Index(previous, nil); i >= 0 {
+		return nil, fmt.Errorf("sqlstore: RotatingSealer: previous[%d] is nil", i)
 	}
 	sealers := append([]Sealer{current}, previous...)
+	// name names sealers[i] as RotatingSealer's argument.
+	name := func(i int) string {
+		if i == 0 {
+			return "current"
+		}
+		return fmt.Sprintf("previous[%d]", i-1)
+	}
 	seen := map[[sha256.Size]byte]int{}
 	for i, s := range sealers {
 		g, ok := s.(gcmSealer)
@@ -157,7 +167,7 @@ func RotatingSealer(current Sealer, previous ...Sealer) (Sealer, error) {
 			continue
 		}
 		if j, ok := seen[g.keyID]; ok {
-			return nil, fmt.Errorf("sqlstore: rotating sealer: sealer %d has the same key as sealer %d", i, j)
+			return nil, fmt.Errorf("sqlstore: RotatingSealer: %s has the same key as %s", name(i), name(j))
 		}
 		seen[g.keyID] = i
 	}

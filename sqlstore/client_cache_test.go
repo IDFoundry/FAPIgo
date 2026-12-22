@@ -517,8 +517,8 @@ func TestNewRefusesNegativeClientCacheTTL(t *testing.T) {
 	db, err := sql.Open("sqlite", sqliteDSN(t.TempDir()+"/x.db"))
 	must(t, err)
 	defer func() { _ = db.Close() }()
-	if _, err := sqlstore.New(db, sqlstore.SQLite, sqlstore.Options{ClientCacheTTL: -time.Second}); err == nil {
-		t.Fatal("New with a negative ClientCacheTTL = nil error, want an error")
+	if _, err := sqlstore.New(db, sqlstore.SQLite, sqlstore.Options{ClientCacheTTL: -time.Second}); err == nil || err.Error() != "sqlstore: Options.ClientCacheTTL is negative" {
+		t.Fatalf("New with a negative ClientCacheTTL = %v, want Options.ClientCacheTTL named", err)
 	}
 }
 

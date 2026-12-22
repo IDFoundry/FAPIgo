@@ -85,9 +85,9 @@ func TestResourceServerRefusals(t *testing.T) {
 		server, own *sqlstore.DB
 		want        string
 	}{
-		"nil server":     {nil, serverDB, "nil DB"},
-		"nil own":        {serverDB, nil, "nil DB"},
-		"one DB":         {serverDB, serverDB, "TablePrefix of its own"},
+		"nil server":     {nil, serverDB, "sqlstore: ResourceServer: server is nil"},
+		"nil own":        {serverDB, nil, "sqlstore: ResourceServer: own is nil"},
+		"one DB":         {serverDB, serverDB, "sqlstore: ResourceServer: own is on server's TablePrefix"},
 		"same prefix":    {serverDB, samePrefix, "TablePrefix of its own"},
 		"default prefix": {defaultPrefix, defaultPrefix2, "TablePrefix of its own"},
 	} {

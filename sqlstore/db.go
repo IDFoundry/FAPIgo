@@ -189,17 +189,17 @@ var (
 // using its stores, or CheckSchema where a deployment step migrates.
 func New(db *sql.DB, dialect Dialect, opts Options) (*DB, error) {
 	if db == nil {
-		return nil, errors.New("sqlstore: nil *sql.DB")
+		return nil, errors.New("sqlstore: New: db is nil")
 	}
 	if dialect != Postgres && dialect != SQLite {
-		return nil, fmt.Errorf("sqlstore: unknown dialect %v", dialect)
+		return nil, fmt.Errorf("sqlstore: New: dialect %v is unknown", dialect)
 	}
 	prefix := opts.TablePrefix
 	if prefix == "" {
 		prefix = defaultTablePrefix
 	}
 	if !tablePrefixPattern.MatchString(prefix) {
-		return nil, fmt.Errorf("sqlstore: table prefix %q must be lower-case letters, digits and underscores, starting with a letter, at most 32 characters", prefix)
+		return nil, fmt.Errorf("sqlstore: Options.TablePrefix %q must be lower-case letters, digits and underscores, starting with a letter, at most 32 characters", prefix)
 	}
 	if err := validateSchema(dialect, opts.Schema); err != nil {
 		return nil, err
@@ -207,24 +207,24 @@ func New(db *sql.DB, dialect Dialect, opts Options) (*DB, error) {
 	issuer := opts.ClientIssuer.String()
 	if !opts.ClientIssuer.IsZero() {
 		if _, err := fapi.ParseIssuerURL(issuer, fapi.AllowLoopbackHTTP()); err != nil {
-			return nil, fmt.Errorf("sqlstore: client issuer: %w", err)
+			return nil, fmt.Errorf("sqlstore: Options.ClientIssuer: %w", err)
 		}
 	}
 	busy := opts.SQLiteBusyTimeout
 	if busy < 0 {
-		return nil, errors.New("sqlstore: negative SQLiteBusyTimeout")
+		return nil, errors.New("sqlstore: Options.SQLiteBusyTimeout is negative")
 	}
 	if busy == 0 {
 		busy = 10 * time.Second
 	}
 	if opts.ReadUnsealed && opts.Sealer == nil {
-		return nil, errors.New("sqlstore: ReadUnsealed without a Sealer")
+		return nil, errors.New("sqlstore: Options.ReadUnsealed is set without Options.Sealer")
 	}
 	if opts.ClientCacheTTL < 0 {
-		return nil, errors.New("sqlstore: negative ClientCacheTTL")
+		return nil, errors.New("sqlstore: Options.ClientCacheTTL is negative")
 	}
 	if opts.ClientCacheTTL > MaxClientCacheTTL {
-		return nil, fmt.Errorf("sqlstore: ClientCacheTTL %v is over %v: a client removed or rekeyed through another instance would go on authenticating here that long", opts.ClientCacheTTL, MaxClientCacheTTL)
+		return nil, fmt.Errorf("sqlstore: Options.ClientCacheTTL %v is over %v: a client removed or rekeyed through another instance would go on authenticating here that long", opts.ClientCacheTTL, MaxClientCacheTTL)
 	}
 	d := &DB{db: db, dialect: dialect, prefix: prefix, schema: opts.Schema, clientIssuer: issuer, busy: busy, sealer: opts.Sealer, readUnsealed: opts.ReadUnsealed, sqliteWrites: make(chan struct{}, 1)}
 	d.clients.ttl = opts.ClientCacheTTL
@@ -232,16 +232,17 @@ func New(db *sql.DB, dialect Dialect, opts Options) (*DB, error) {
 	return d, nil
 }
 
-// validateSchema checks the optional schema used to qualify table names.
+// validateSchema checks the optional schema used to qualify table names
+// (Options.Schema).
 func validateSchema(dialect Dialect, schema string) error {
 	if schema == "" {
 		return nil
 	}
 	if dialect != Postgres {
-		return errors.New("sqlstore: Schema requires PostgreSQL")
+		return errors.New("sqlstore: Options.Schema requires PostgreSQL")
 	}
 	if !schemaPattern.MatchString(schema) || strings.HasPrefix(schema, "pg_") || schema == "information_schema" {
-		return fmt.Errorf("sqlstore: invalid PostgreSQL schema %q: use a non-system identifier of up to 63 lower-case letters, digits and underscores, starting with a letter", schema)
+		return fmt.Errorf("sqlstore: Options.Schema %q isn't a valid PostgreSQL schema: use a non-system identifier of up to 63 lower-case letters, digits and underscores, starting with a letter", schema)
 	}
 	return nil
 }

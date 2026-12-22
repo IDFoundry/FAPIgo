@@ -77,7 +77,6 @@ type Variation struct {
 
 // walk is the state the walk-through carries from step to step.
 type walk struct {
-	ctx    context.Context
 	as     *authServer
 	rps    []*rp
 	setups map[string]setup
@@ -115,12 +114,12 @@ func Run(ctx context.Context) ([]Step, error) {
 	}
 	defer as.Close()
 
-	w := &walk{ctx: ctx, as: as, rps: rps, setups: map[string]setup{
+	w := &walk{as: as, rps: rps, setups: map[string]setup{
 		standardRP: onES256(), migratingRP: onES256(), enforcedRP: onES384(),
 	}}
 	var steps []Step
-	for _, step := range []func() (Step, error){w.pin, w.prepare, w.transition, w.enforce, w.narrow, w.retire, w.postQuantumAssertions, w.postQuantumIDTokens, w.moveToMLDSA87} {
-		s, err := step()
+	for _, step := range []func(context.Context) (Step, error){w.pin, w.prepare, w.transition, w.enforce, w.narrow, w.retire, w.postQuantumAssertions, w.postQuantumIDTokens, w.moveToMLDSA87} {
+		s, err := step(ctx)
 		if err != nil {
 			return steps, fmt.Errorf("step %d: %w", len(steps)+1, err)
 		}
@@ -147,10 +146,10 @@ func (w *walk) apply(idToken, clientAssertion []fapi.SignatureAlgorithm) error {
 }
 
 // signInAll signs each relying party in under its current setup.
-func (w *walk) signInAll() ([]Outcome, error) {
+func (w *walk) signInAll(ctx context.Context) ([]Outcome, error) {
 	var out []Outcome
 	for _, p := range w.rps {
-		o, err := p.signIn(w.ctx, w.as, w.setups[p.name])
+		o, err := p.signIn(ctx, w.as, w.setups[p.name])
 		if err != nil {
 			return nil, err
 		}
@@ -161,8 +160,8 @@ func (w *walk) signInAll() ([]Outcome, error) {
 
 // vary signs name in under s, a deviation from its step described by
 // what, and adds the outcome to step's variations.
-func (w *walk) vary(step *Step, what, name string, s setup) error {
-	o, err := w.rp(name).signIn(w.ctx, w.as, s)
+func (w *walk) vary(ctx context.Context, step *Step, what, name string, s setup) error {
+	o, err := w.rp(name).signIn(ctx, w.as, s)
 	if err != nil {
 		return err
 	}
@@ -185,7 +184,7 @@ func (w *walk) rp(name string) *rp {
 // none, which a single-algorithm server reads as its one algorithm; the
 // operator's check against the next step's configuration finds it. The
 // enforced relying party is refused: the server offers no ES384 yet.
-func (w *walk) pin() (Step, error) {
+func (w *walk) pin(ctx context.Context) (Step, error) {
 	step := Step{Number: 1, Name: "Pin", IDToken: onlyES256, ClientSigning: onlyES256,
 		Summary: "Every client gets an explicit algorithm before the server offers a second one. Nothing visible changes."}
 
@@ -212,32 +211,32 @@ func (w *walk) pin() (Step, error) {
 	if err := w.apply(onlyES256, onlyES256); err != nil {
 		return step, err
 	}
-	step.Outcomes, err = w.signInAll()
+	step.Outcomes, err = w.signInAll(ctx)
 	return step, err
 }
 
 // prepare is step 2: the server adds a P-384 key and offers ES384, with
 // ExtensionAlgorithms on, but no client is moved yet.
-func (w *walk) prepare() (Step, error) {
+func (w *walk) prepare(ctx context.Context) (Step, error) {
 	step := Step{Number: 2, Name: "Prepare", IDToken: both, ClientSigning: both,
 		Summary: "A P-384 key is added. The JWKS and discovery now list ES384, but no client that names ES256 uses it."}
 	if err := w.apply(both, both); err != nil {
 		return step, err
 	}
-	notes, err := w.published()
+	notes, err := w.published(ctx)
 	if err != nil {
 		return step, err
 	}
 	step.Notes = append(step.Notes, notes...)
-	step.Outcomes, err = w.signInAll()
+	step.Outcomes, err = w.signInAll(ctx)
 	return step, err
 }
 
 // published describes what the server publishes: its JWKS's keys, and
 // the ID token algorithms discovery lists.
-func (w *walk) published() ([]string, error) {
+func (w *walk) published(ctx context.Context) ([]string, error) {
 	srv := w.as.current()
-	set, err := srv.PublicJWKS(w.ctx)
+	set, err := srv.PublicJWKS(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -247,14 +246,14 @@ func (w *walk) published() ([]string, error) {
 	}
 	return []string{
 		fmt.Sprintf("The JWKS publishes %s.", strings.Join(kids, ", ")),
-		fmt.Sprintf("Discovery lists id_token_signing_alg_values_supported %v.", srv.Metadata(w.ctx).IDTokenSigningAlgValuesSupported),
+		fmt.Sprintf("Discovery lists id_token_signing_alg_values_supported %v.", srv.Metadata(ctx).IDTokenSigningAlgValuesSupported),
 	}, nil
 }
 
 // transition is step 3: the migrating relying party accepts either
 // algorithm, and its record allows either for its client assertions,
 // while both stay ES256.
-func (w *walk) transition() (Step, error) {
+func (w *walk) transition(ctx context.Context) (Step, error) {
 	step := Step{Number: 3, Name: "Transition", IDToken: both, ClientSigning: both,
 		Summary: "The migrating relying party accepts either algorithm. Audit events still show ES256."}
 	s := w.setups[migratingRP]
@@ -265,7 +264,7 @@ func (w *walk) transition() (Step, error) {
 		return step, err
 	}
 	var err error
-	step.Outcomes, err = w.signInAll()
+	step.Outcomes, err = w.signInAll(ctx)
 	return step, err
 }
 
@@ -273,7 +272,7 @@ func (w *walk) transition() (Step, error) {
 // tokens with ES384, and it signs its client assertions with ES384.
 // With the P-384 key withdrawn, issuance fails rather than falling back
 // to ES256, while the standard relying party carries on.
-func (w *walk) enforce() (Step, error) {
+func (w *walk) enforce(ctx context.Context) (Step, error) {
 	step := Step{Number: 4, Name: "Enforce", IDToken: both, ClientSigning: both,
 		Summary: "The server signs the migrating relying party's ID tokens with ES384. A missing P-384 key now fails issuance rather than falling back."}
 	s := w.setups[migratingRP]
@@ -283,14 +282,14 @@ func (w *walk) enforce() (Step, error) {
 		return step, err
 	}
 	var err error
-	if step.Outcomes, err = w.signInAll(); err != nil {
+	if step.Outcomes, err = w.signInAll(ctx); err != nil {
 		return step, err
 	}
 
 	w.as.keys.withdraw(true)
 	defer w.as.keys.withdraw(false)
 	for _, name := range []string{migratingRP, standardRP} {
-		if err := w.vary(&step, "with the P-384 key withdrawn", name, w.setups[name]); err != nil {
+		if err := w.vary(ctx, &step, "with the P-384 key withdrawn", name, w.setups[name]); err != nil {
 			return step, err
 		}
 	}
@@ -302,7 +301,7 @@ func (w *walk) enforce() (Step, error) {
 // is then refused, even one the server signed: rolling back the record
 // alone, without the relying party, shows it. So is an ES256 client
 // assertion.
-func (w *walk) narrow() (Step, error) {
+func (w *walk) narrow(ctx context.Context) (Step, error) {
 	step := Step{Number: 5, Name: "Narrow", IDToken: both, ClientSigning: both,
 		Summary: "The migrating relying party refuses an ES256 ID token, even one validly signed by the server."}
 	s := w.setups[migratingRP]
@@ -313,7 +312,7 @@ func (w *walk) narrow() (Step, error) {
 		return step, err
 	}
 	var err error
-	if step.Outcomes, err = w.signInAll(); err != nil {
+	if step.Outcomes, err = w.signInAll(ctx); err != nil {
 		return step, err
 	}
 
@@ -326,7 +325,7 @@ func (w *walk) narrow() (Step, error) {
 		return step, err
 	}
 	w.as.records.set(record)
-	if err := w.vary(&step, "with the server's record rolled back to ES256 ID tokens, but not the relying party", migratingRP, rolledBack); err != nil {
+	if err := w.vary(ctx, &step, "with the server's record rolled back to ES256 ID tokens, but not the relying party", migratingRP, rolledBack); err != nil {
 		return step, err
 	}
 
@@ -337,7 +336,7 @@ func (w *walk) narrow() (Step, error) {
 	}
 	es256Assertion := s
 	es256Assertion.SignsWith = fapi.ES256
-	if err := w.vary(&step, "with the relying party signing its client assertion with ES256 again", migratingRP, es256Assertion); err != nil {
+	if err := w.vary(ctx, &step, "with the relying party signing its client assertion with ES256 again", migratingRP, es256Assertion); err != nil {
 		return step, err
 	}
 	return step, nil
@@ -347,7 +346,7 @@ func (w *walk) narrow() (Step, error) {
 // once no client names it. The standard relying party still does, so
 // CheckClientRegistration reports it, and retiring anyway leaves it
 // unable to sign in while the others carry on.
-func (w *walk) retire() (Step, error) {
+func (w *walk) retire(ctx context.Context) (Step, error) {
 	step := Step{Number: 6, Name: "Retire", IDToken: onlyES384, ClientSigning: both,
 		Summary: "ES256 leaves the server's ID token algorithms only once no client names it. One still does, so retiring now strands it: move it first."}
 	if err := w.as.keys.hold(onlyES384...); err != nil {
@@ -365,7 +364,7 @@ func (w *walk) retire() (Step, error) {
 	if err := w.apply(onlyES384, both); err != nil {
 		return step, err
 	}
-	step.Outcomes, err = w.signInAll()
+	step.Outcomes, err = w.signInAll(ctx)
 	return step, err
 }
 
@@ -376,7 +375,7 @@ func (w *walk) retire() (Step, error) {
 // the standard relying party still names it (step 6). A request object
 // signed with ES384 is then refused, though the server still accepts
 // ES384 from other clients: the record names one algorithm.
-func (w *walk) postQuantumAssertions() (Step, error) {
+func (w *walk) postQuantumAssertions(ctx context.Context) (Step, error) {
 	step := Step{Number: 7, Name: "Post-quantum assertions", IDToken: both, ClientSigning: withMLDSA65,
 		Summary: "The enforced relying party signs its client assertions and request objects with ML-DSA-65. Its ID tokens stay ES384.",
 		Notes:   []string{"ES256 is back in the server's ID token algorithms: the standard relying party still names it, so ES256 stays until that client moves (step 6)."}}
@@ -388,13 +387,13 @@ func (w *walk) postQuantumAssertions() (Step, error) {
 		return step, err
 	}
 	var err error
-	if step.Outcomes, err = w.signInAll(); err != nil {
+	if step.Outcomes, err = w.signInAll(ctx); err != nil {
 		return step, err
 	}
 
 	es384Request := s
 	es384Request.SignsRequestsWith = fapi.ES384
-	if err := w.vary(&step, "with the relying party signing its request object with ES384 again", enforcedRP, es384Request); err != nil {
+	if err := w.vary(ctx, &step, "with the relying party signing its request object with ES384 again", enforcedRP, es384Request); err != nil {
 		return step, err
 	}
 	return step, nil
@@ -407,7 +406,7 @@ func (w *walk) postQuantumAssertions() (Step, error) {
 // reading the server's keys directly; one that fetches the JWKS must
 // accept a set holding a key type it doesn't use (the guide's
 // "Post-quantum signatures" section).
-func (w *walk) postQuantumIDTokens() (Step, error) {
+func (w *walk) postQuantumIDTokens(ctx context.Context) (Step, error) {
 	step := Step{Number: 8, Name: "Post-quantum ID tokens", IDToken: withMLDSA65, ClientSigning: withMLDSA65,
 		Summary: "An ML-DSA-65 key is added, and the server signs the enforced relying party's ID tokens with it. The other relying parties are unaffected."}
 	s := w.setups[enforcedRP]
@@ -416,12 +415,12 @@ func (w *walk) postQuantumIDTokens() (Step, error) {
 	if err := w.apply(withMLDSA65, withMLDSA65); err != nil {
 		return step, err
 	}
-	notes, err := w.published()
+	notes, err := w.published(ctx)
 	if err != nil {
 		return step, err
 	}
 	step.Notes = append(step.Notes, notes...)
-	step.Outcomes, err = w.signInAll()
+	step.Outcomes, err = w.signInAll(ctx)
 	return step, err
 }
 
@@ -434,7 +433,7 @@ func (w *walk) postQuantumIDTokens() (Step, error) {
 // 6). A key of one parameter set is refused for the other: the server
 // can't sign ML-DSA-87 ID tokens with its ML-DSA-65 key, and an ML-DSA-65
 // client assertion is refused once the record names ML-DSA-87 alone.
-func (w *walk) moveToMLDSA87() (Step, error) {
+func (w *walk) moveToMLDSA87(ctx context.Context) (Step, error) {
 	step := Step{Number: 9, Name: "ML-DSA-87", IDToken: withMLDSA87, ClientSigning: withMLDSA87,
 		Summary: "For CNSA 2.0, the enforced relying party moves to ML-DSA-87 for its client assertions, request objects and ID tokens. ML-DSA-65 stays in the server's sets until no client names it."}
 
@@ -453,18 +452,18 @@ func (w *walk) moveToMLDSA87() (Step, error) {
 	if err := w.apply(withMLDSA87, withMLDSA87); err != nil {
 		return step, err
 	}
-	notes, err := w.published()
+	notes, err := w.published(ctx)
 	if err != nil {
 		return step, err
 	}
 	step.Notes = append(step.Notes, notes...)
-	if step.Outcomes, err = w.signInAll(); err != nil {
+	if step.Outcomes, err = w.signInAll(ctx); err != nil {
 		return step, err
 	}
 
 	mldsa65Assertion := s
 	mldsa65Assertion.SignsWith = fapi.MLDSA65
-	if err := w.vary(&step, "with the relying party signing its client assertion with ML-DSA-65 again", enforcedRP, mldsa65Assertion); err != nil {
+	if err := w.vary(ctx, &step, "with the relying party signing its client assertion with ML-DSA-65 again", enforcedRP, mldsa65Assertion); err != nil {
 		return step, err
 	}
 	return step, nil

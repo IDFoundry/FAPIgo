@@ -127,28 +127,37 @@ func TestDPoPProofAlgorithmsGuardExtensionAlgorithms(t *testing.T) {
 			"extensions on, listed":     {[]fapi.SignatureAlgorithm{fapi.ES256, alg}, true, true},
 		} {
 			t.Run(alg.String()+"/"+name, func(t *testing.T) {
-				f, proof := extensionFixture(t, newFixture(t), fapi.ES256, alg)
-				if tc.accepted {
-					f, proof = extensionFixture(t, newFixture(t), alg, alg)
-				}
-				v, err := newExtensionVerifier(t, f, tc.policy, tc.extensions)
-				if err != nil {
-					t.Fatalf("NewVerifier: %v", err)
-				}
-				f.verifier = v
-				req := resource.VerifyRequest{Method: "GET", URL: f.target, Authorization: "DPoP " + f.accessToken, DPoPProofs: []string{proof}}
-				if tc.accepted {
-					if _, err := v.Verify(context.Background(), req); err != nil {
-						t.Fatalf("Verify: %v", err)
-					}
-					return
-				}
-				rerr, _ := challengeFor(t, f, req)
-				if rerr.Code() != resource.ErrorInvalidDPoPProof {
-					t.Fatalf("Code = %q, want %q", rerr.Code(), resource.ErrorInvalidDPoPProof)
-				}
+				checkExtensionProof(t, alg, tc.policy, tc.extensions, tc.accepted)
 			})
 		}
+	}
+}
+
+// checkExtensionProof sends a DPoP proof signed under alg to a verifier
+// with DPoPProofAlgorithms policy and ExtensionAlgorithms extensions,
+// and fails the test unless it's accepted, with an access token signed
+// under alg too, or else refused as an invalid DPoP proof.
+func checkExtensionProof(t *testing.T, alg fapi.SignatureAlgorithm, policy []fapi.SignatureAlgorithm, extensions, accepted bool) {
+	t.Helper()
+	f, proof := extensionFixture(t, newFixture(t), fapi.ES256, alg)
+	if accepted {
+		f, proof = extensionFixture(t, newFixture(t), alg, alg)
+	}
+	v, err := newExtensionVerifier(t, f, policy, extensions)
+	if err != nil {
+		t.Fatalf("NewVerifier: %v", err)
+	}
+	f.verifier = v
+	req := resource.VerifyRequest{Method: "GET", URL: f.target, Authorization: "DPoP " + f.accessToken, DPoPProofs: []string{proof}}
+	if accepted {
+		if _, err := v.Verify(context.Background(), req); err != nil {
+			t.Fatalf("Verify: %v", err)
+		}
+		return
+	}
+	rerr, _ := challengeFor(t, f, req)
+	if rerr.Code() != resource.ErrorInvalidDPoPProof {
+		t.Fatalf("Code = %q, want %q", rerr.Code(), resource.ErrorInvalidDPoPProof)
 	}
 }
 

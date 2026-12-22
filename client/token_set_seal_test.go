@@ -176,8 +176,8 @@ func TestTokenSetSealerRefusesMisuse(t *testing.T) {
 			t.Errorf("NewTokenSetSealer(%s) = nil error", name)
 		}
 	}
-	if _, err := client.NewTokenSetSealer(nil, [][]byte{sealKey(1)}); err == nil {
-		t.Error("NewTokenSetSealer(nil client) = nil error")
+	if _, err := client.NewTokenSetSealer(nil, [][]byte{sealKey(1)}); err == nil || err.Error() != "client: NewTokenSetSealer: the *Client is nil" {
+		t.Errorf("NewTokenSetSealer(nil client) = %v, want the *Client named", err)
 	}
 	var cerr *client.Error
 	if _, err := sealer(t, testClientID, sealKey(1)).Seal(fullTokenSet(), ""); !errors.As(err, &cerr) || cerr.Code() != client.ErrorInvalidRequest {

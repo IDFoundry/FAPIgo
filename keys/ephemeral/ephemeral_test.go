@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -165,8 +166,11 @@ func TestKeyManagerEdDSAIgnoresDigestField(t *testing.T) {
 func TestKeyManagerRejectsUnsupportedAlgorithm(t *testing.T) {
 	if _, err := NewKeyManager(map[keys.SigningPurpose]fapi.SignatureAlgorithm{
 		keys.AccessTokenSigning: fapi.SignatureAlgorithm(0),
-	}); err == nil {
-		t.Fatal("NewKeyManager(unsupported algorithm) = nil error, want error")
+	}); err == nil || err.Error() != `ephemeral: NewKeyManager: purposes[access_token_signing] is "", which isn't a supported algorithm` {
+		t.Fatalf("NewKeyManager(unsupported algorithm) = %v, want an error naming purposes", err)
+	}
+	if _, err := GenerateSigner(fapi.SignatureAlgorithm(0)); err == nil || err.Error() != `ephemeral: GenerateSigner: alg is "", which isn't a supported algorithm` {
+		t.Fatalf("GenerateSigner(unsupported algorithm) = %v, want an error naming alg", err)
 	}
 }
 
@@ -412,17 +416,20 @@ func TestNewClientKeySourceRejectsUnusableSpecs(t *testing.T) {
 	for name, tc := range map[string]struct {
 		fetcher *fapihttp.Client
 		specs   []ClientKeySpec
+		opts    []Option
+		want    string // the start of the error
 	}{
 		// Previously accepted, then a nil-pointer panic on first use.
-		"jwks_uri without a fetcher": {nil, []ClientKeySpec{{ClientID: "c", JWKSURI: "https://rp.example/jwks"}}},
-		"relative jwks_uri":          {fetcher, []ClientKeySpec{{ClientID: "c", JWKSURI: "/jwks"}}},
-		"unparseable jwks_uri":       {fetcher, []ClientKeySpec{{ClientID: "c", JWKSURI: "https://rp.example/%zz"}}},
-		"malformed inline jwks":      {nil, []ClientKeySpec{{ClientID: "c", JWKS: []byte(`{"keys":`)}}},
-		"no client ID":               {nil, []ClientKeySpec{{JWKS: jwks}}},
-		"duplicate client ID":        {nil, []ClientKeySpec{{ClientID: "c", JWKS: jwks}, {ClientID: "c", JWKS: jwks}}},
+		"jwks_uri without a fetcher": {nil, []ClientKeySpec{{ClientID: "c", JWKSURI: "https://rp.example/jwks"}}, nil, `ephemeral: NewClientKeySource: specs[0].JWKSURI is set, for client "c", but fetcher is nil`},
+		"relative jwks_uri":          {fetcher, []ClientKeySpec{{ClientID: "c", JWKSURI: "/jwks"}}, nil, `ephemeral: NewClientKeySource: specs[0].JWKSURI "/jwks" is not an absolute URL`},
+		"unparseable jwks_uri":       {fetcher, []ClientKeySpec{{ClientID: "c", JWKSURI: "https://rp.example/%zz"}}, nil, `ephemeral: NewClientKeySource: specs[0].JWKSURI, for client "c": `},
+		"malformed inline jwks":      {nil, []ClientKeySpec{{ClientID: "c", JWKS: []byte(`{"keys":`)}}, nil, `ephemeral: NewClientKeySource: specs[0].JWKS, for client "c": `},
+		"no client ID":               {nil, []ClientKeySpec{{JWKS: jwks}}, nil, "ephemeral: NewClientKeySource: specs[0].ClientID is empty"},
+		"duplicate client ID":        {nil, []ClientKeySpec{{ClientID: "c", JWKS: jwks}, {ClientID: "c", JWKS: jwks}}, nil, `ephemeral: NewClientKeySource: specs[1].ClientID "c" repeats an earlier spec's`},
+		"zero cache TTL":             {nil, nil, []Option{WithCacheTTL(0)}, "ephemeral: NewClientKeySource: WithCacheTTL: ttl must be positive"},
 	} {
-		if _, err := NewClientKeySource(tc.fetcher, tc.specs); err == nil {
-			t.Errorf("%s: NewClientKeySource = nil error, want error", name)
+		if _, err := NewClientKeySource(tc.fetcher, tc.specs, tc.opts...); err == nil || !strings.HasPrefix(err.Error(), tc.want) {
+			t.Errorf("%s: NewClientKeySource = %v, want an error starting %q", name, err, tc.want)
 		}
 	}
 

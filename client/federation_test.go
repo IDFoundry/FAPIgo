@@ -276,15 +276,15 @@ func mustMarshal(t *testing.T, v any) json.RawMessage {
 }
 
 func TestDiscoverViaFederationRejectsNilResolver(t *testing.T) {
-	if _, err := client.DiscoverViaFederation(context.Background(), nil, "https://as.example.org"); err == nil {
-		t.Fatalf("DiscoverViaFederation(nil resolver) = nil error, want error")
+	if _, err := client.DiscoverViaFederation(context.Background(), nil, "https://as.example.org"); err == nil || err.Error() != "client: DiscoverViaFederation: resolver is required" {
+		t.Fatalf("DiscoverViaFederation(nil resolver) = %v, want resolver named", err)
 	}
 }
 
 func TestDiscoverViaFederationRejectsEmptyIssuer(t *testing.T) {
 	_, resolver := selfAnchoredOpenIDProvider(t, nil)
-	if _, err := client.DiscoverViaFederation(context.Background(), resolver, ""); err == nil {
-		t.Fatalf("DiscoverViaFederation(empty issuer) = nil error, want error")
+	if _, err := client.DiscoverViaFederation(context.Background(), resolver, ""); err == nil || err.Error() != "client: DiscoverViaFederation: issuer is required" {
+		t.Fatalf("DiscoverViaFederation(empty issuer) = %v, want issuer named", err)
 	}
 }
 

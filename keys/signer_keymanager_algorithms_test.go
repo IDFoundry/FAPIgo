@@ -112,7 +112,7 @@ func TestNewKeyManagerFromSignersRefusesAPurposeAndAlgorithmTwice(t *testing.T) 
 		{Purpose: keys.IDTokenSigning, Algorithm: fapi.ES256, Signer: keys.HoldSigner(newKey())},
 		{Purpose: keys.IDTokenSigning, Algorithm: fapi.ES256, Signer: keys.HoldSigner(newKey())},
 	})
-	if err == nil || !strings.Contains(err.Error(), "more than one SignerSpec for ES256") {
+	if err == nil || !strings.Contains(err.Error(), "specs[1] repeats an earlier SignerSpec's signing purpose id_token_signing and algorithm ES256") {
 		t.Fatalf("NewKeyManagerFromSigners(same purpose and algorithm twice) = %v, want an error", err)
 	}
 }

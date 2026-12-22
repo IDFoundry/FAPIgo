@@ -57,19 +57,21 @@ type key struct {
 
 // New returns a Jar for the cookie name at path ("/" if empty), sealing
 // with keys[0] and opening with any of keys, each 32 bytes, as
-// sealkeys.Check requires. pkg names the package using the Jar: it
+// sealkeys.CheckList requires. pkg names the package using the Jar: it
 // prefixes the Jar's errors, and is bound into every value the Jar
 // seals, so another package's Jar doesn't open them even under the same
-// key and name. Give each package its own.
-func New(pkg string, keys [][]byte, name, path string) (*Jar, error) {
-	if err := sealkeys.Check(pkg, keys); err != nil {
+// key and name. Give each package its own. fn names the package's
+// constructor that calls New with its own keys argument as keys and its
+// Options.Path as path; New's errors name them so.
+func New(pkg, fn string, keys [][]byte, name, path string) (*Jar, error) {
+	if err := sealkeys.CheckList(pkg+": "+fn, "keys", keys); err != nil {
 		return nil, err
 	}
 	if path == "" {
 		path = "/"
 	}
 	if strings.HasPrefix(name, "__Host-") && path != "/" {
-		return nil, fmt.Errorf("%s: a __Host- cookie must have Path /", pkg)
+		return nil, fmt.Errorf("%s: Options.Path is %q, but the __Host- cookie %q must have Path /", pkg, path, name)
 	}
 	j := &Jar{pkg: pkg, name: name, path: path}
 	for _, k := range keys {

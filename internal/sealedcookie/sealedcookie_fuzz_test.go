@@ -16,7 +16,7 @@ func FuzzJarOpen(f *testing.F) {
 	for i := range key {
 		key[i] = byte(i + 1)
 	}
-	jar, err := New("fuzz", [][]byte{key}, "__Host-fuzz", "/")
+	jar, err := New("fuzz", "New", [][]byte{key}, "__Host-fuzz", "/")
 	if err != nil {
 		f.Fatal(err)
 	}

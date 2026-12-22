@@ -283,8 +283,8 @@ func TestSealerFailures(t *testing.T) {
 	if _, err := plain.SealRecords(ctx); err == nil {
 		t.Fatal("SealRecords without a Sealer = nil error, want an error")
 	}
-	if _, err := sqlstore.New(&sql.DB{}, sqlstore.SQLite, sqlstore.Options{ReadUnsealed: true}); err == nil {
-		t.Fatal("New(ReadUnsealed without a Sealer) = nil error, want an error")
+	if _, err := sqlstore.New(&sql.DB{}, sqlstore.SQLite, sqlstore.Options{ReadUnsealed: true}); err == nil || err.Error() != "sqlstore: Options.ReadUnsealed is set without Options.Sealer" {
+		t.Fatalf("New(ReadUnsealed without a Sealer) = %v, want Options.ReadUnsealed named", err)
 	}
 }
 
@@ -352,7 +352,7 @@ func TestAESGCMSealerRefusesWeakKeys(t *testing.T) {
 		"text":       {printable, "printable text"},
 	} {
 		_, err := sqlstore.AESGCMSealer(c.key)
-		if err == nil || !strings.Contains(err.Error(), c.want) || !strings.HasPrefix(err.Error(), "sqlstore: record sealer: ") {
+		if err == nil || !strings.Contains(err.Error(), c.want) || !strings.HasPrefix(err.Error(), "sqlstore: AESGCMSealer: key is ") {
 			t.Errorf("AESGCMSealer(%s key) = %v, want an error saying %q", name, err, c.want)
 		}
 	}
@@ -364,7 +364,7 @@ func TestAESGCMSealerRefusesWeakKeys(t *testing.T) {
 	must(t, err)
 	b, err := sqlstore.AESGCMSealer(bytes.Clone(key))
 	must(t, err)
-	if _, err := sqlstore.RotatingSealer(a, testSealer(t), b); err == nil || !strings.Contains(err.Error(), "same key") {
+	if _, err := sqlstore.RotatingSealer(a, testSealer(t), b); err == nil || err.Error() != "sqlstore: RotatingSealer: previous[1] has the same key as current" {
 		t.Errorf("RotatingSealer(one key twice) = %v, want an error", err)
 	}
 	if _, err := sqlstore.RotatingSealer(a, testSealer(t)); err != nil {
@@ -442,11 +442,11 @@ func TestRotatingSealer(t *testing.T) {
 	_, err = p.migratedWith(sqlstore.Options{Sealer: other}).Grants().RedeemRefreshToken(ctx, storage.RefreshTokenRedemption{TokenHash: oldHash})
 	wantUnreadable(t, "RedeemRefreshToken(under keys the rotating sealer doesn't hold)", err)
 
-	if _, err := sqlstore.RotatingSealer(nil); err == nil {
-		t.Error("RotatingSealer(nil) = nil error, want an error")
+	if _, err := sqlstore.RotatingSealer(nil); err == nil || err.Error() != "sqlstore: RotatingSealer: current is nil" {
+		t.Errorf("RotatingSealer(nil) = %v, want current named", err)
 	}
-	if _, err := sqlstore.RotatingSealer(newKey, nil); err == nil {
-		t.Error("RotatingSealer(current, nil) = nil error, want an error")
+	if _, err := sqlstore.RotatingSealer(newKey, nil); err == nil || err.Error() != "sqlstore: RotatingSealer: previous[0] is nil" {
+		t.Errorf("RotatingSealer(current, nil) = %v, want previous[0] named", err)
 	}
 }
 

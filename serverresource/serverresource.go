@@ -272,22 +272,22 @@ func resourceRenames(opts Options, revocation server.RevocationSink) func(fieldp
 		// lifetime.
 		renames["Dependencies.Revocation: NoRevocationUntilExpiry.MaxTokenLifetime"] = "Config.Limits.AccessTokenLifetime, with Dependencies.Revocation NoRevocation,"
 	}
-	// The access-token resolvers', named from their own type
-	// (NewJWTAccessTokens) or from Dependencies.AccessTokens
-	// (NewVerifier). G101 false positive: gosec reads these field names
-	// (JWTAccessTokens.Keys) as credentials.
-	for field, to := range map[fieldpath.Path]fieldpath.Path{ //nolint:gosec
-		"JWTAccessTokens.IssuerKeys":       "Dependencies.AccessTokens: JWTAccessTokens.Keys",
-		"JWTAccessTokens.Issuer":           "Config.Issuer",
-		"JWTAccessTokens.Audience":         audience,
-		"JWTAccessTokens.Algorithm":        "Dependencies.AccessTokens: JWTAccessTokens.Algorithm",
-		"JWTAccessTokens.MaxTokenLifetime": "Config.Limits.AccessTokenLifetime",
-		"OpaqueAccessTokens.Store":         "Dependencies.AccessTokens: OpaqueAccessTokens.Store",
-		"OpaqueAccessTokens.Issuer":        "Config.Issuer",
-		"OpaqueAccessTokens.Audience":      audience,
+	// The access-token resolvers', named by NewVerifier from
+	// Dependencies.AccessTokens, and by their constructors by the
+	// parameter setting each. G101 false positive: gosec reads these
+	// field names (JWTAccessTokens.Keys) as credentials.
+	for _, field := range []struct{ field, parameter, to fieldpath.Path }{ //nolint:gosec
+		{"JWTAccessTokens.IssuerKeys", "issuerKeys", "Dependencies.AccessTokens: JWTAccessTokens.Keys"},
+		{"JWTAccessTokens.Issuer", "issuer", "Config.Issuer"},
+		{"JWTAccessTokens.Audience", "audience", audience},
+		{"JWTAccessTokens.Algorithm", "algorithm", "Dependencies.AccessTokens: JWTAccessTokens.Algorithm"},
+		{"JWTAccessTokens.MaxTokenLifetime", "maxTokenLifetime", "Config.Limits.AccessTokenLifetime"},
+		{"OpaqueAccessTokens.Store", "store", "Dependencies.AccessTokens: OpaqueAccessTokens.Store"},
+		{"OpaqueAccessTokens.Issuer", "issuer", "Config.Issuer"},
+		{"OpaqueAccessTokens.Audience", "audience", audience},
 	} {
-		renames[field] = to
-		renames["Dependencies.AccessTokens: "+field] = to
+		renames["Dependencies.AccessTokens: "+field.field] = field.to
+		renames[field.parameter] = field.to
 	}
 	return fieldpath.Renames(renames)
 }

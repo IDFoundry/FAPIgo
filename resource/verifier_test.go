@@ -229,20 +229,23 @@ func TestNewJWTAccessTokensRejectsInvalid(t *testing.T) {
 	valid := func() params {
 		return params{&fakeIssuerKeySource{}, issuer, testIssuer, fapi.ES256, 5 * time.Minute, 8}
 	}
-	cases := map[string]func(*params){
-		"nil issuer keys":         func(p *params) { p.issuerKeys = nil },
-		"zero issuer":             func(p *params) { p.issuer = fapi.URL{} },
-		"empty audience":          func(p *params) { p.audience = "" },
-		"invalid algorithm":       func(p *params) { p.algorithm = 0 },
-		"zero max token lifetime": func(p *params) { p.maxTokenLifetime = 0 },
-		"zero max key candidates": func(p *params) { p.maxKeyCandidates = 0 },
+	cases := map[string]struct {
+		mutate func(*params)
+		want   string
+	}{
+		"nil issuer keys":         {func(p *params) { p.issuerKeys = nil }, "issuerKeys is required"},
+		"zero issuer":             {func(p *params) { p.issuer = fapi.URL{} }, "issuer is required"},
+		"empty audience":          {func(p *params) { p.audience = "" }, "audience is required"},
+		"invalid algorithm":       {func(p *params) { p.algorithm = 0 }, "algorithm is invalid"},
+		"zero max token lifetime": {func(p *params) { p.maxTokenLifetime = 0 }, "maxTokenLifetime must be positive"},
+		"zero max key candidates": {func(p *params) { p.maxKeyCandidates = 0 }, "maxKeyCandidates must be positive"},
 	}
-	for name, mutate := range cases {
+	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
 			p := valid()
-			mutate(&p)
-			if _, err := resource.NewJWTAccessTokens(p.issuerKeys, p.issuer, p.audience, p.algorithm, p.maxTokenLifetime, p.maxKeyCandidates); err == nil {
-				t.Fatalf("NewJWTAccessTokens(%s) = nil error, want error", name)
+			tc.mutate(&p)
+			if _, err := resource.NewJWTAccessTokens(p.issuerKeys, p.issuer, p.audience, p.algorithm, p.maxTokenLifetime, p.maxKeyCandidates); err == nil || err.Error() != "resource: NewJWTAccessTokens: "+tc.want {
+				t.Fatalf("NewJWTAccessTokens(%s) = %v, want %q", name, err, tc.want)
 			}
 		})
 	}
@@ -348,11 +351,11 @@ func TestResolveAccessTokenKeyResolutionFailureIsServerError(t *testing.T) {
 // constructor entirely, so its one check (reject a nil store) had
 // never actually run.
 func TestNewOpaqueAccessTokensRejectsInvalid(t *testing.T) {
-	if _, err := resource.NewOpaqueAccessTokens(nil, testIssuerURL); err == nil {
-		t.Fatalf("NewOpaqueAccessTokens(nil store) = nil error, want error")
+	if _, err := resource.NewOpaqueAccessTokens(nil, testIssuerURL); err == nil || err.Error() != "resource: NewOpaqueAccessTokens: store is required" {
+		t.Fatalf("NewOpaqueAccessTokens(nil store) = %v, want store named", err)
 	}
-	if _, err := resource.NewOpaqueAccessTokens(memstore.NewAccessTokenStore(), fapi.URL{}); err == nil {
-		t.Fatalf("NewOpaqueAccessTokens(no issuer) = nil error, want error")
+	if _, err := resource.NewOpaqueAccessTokens(memstore.NewAccessTokenStore(), fapi.URL{}); err == nil || err.Error() != "resource: NewOpaqueAccessTokens: issuer is required" {
+		t.Fatalf("NewOpaqueAccessTokens(no issuer) = %v, want issuer named", err)
 	}
 }
 

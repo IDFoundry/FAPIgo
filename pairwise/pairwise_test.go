@@ -143,8 +143,8 @@ func TestNewPrefix(t *testing.T) {
 		}
 	}
 	for _, bad := range []string{strings.Repeat("a", 17), "pp id", "ppid:\n", "ppid\x7f", "ppïd"} {
-		if p, err := pairwise.NewPrefix(bad); err == nil {
-			t.Errorf("NewPrefix(%q) = %v, want an error", bad, p)
+		if p, err := pairwise.NewPrefix(bad); err == nil || !strings.HasPrefix(err.Error(), "pairwise: NewPrefix: prefix ") {
+			t.Errorf("NewPrefix(%q) = %v, %v, want an error naming the string", bad, p, err)
 		}
 	}
 	if (pairwise.Prefix{}).IsSet() {
@@ -154,23 +154,24 @@ func TestNewPrefix(t *testing.T) {
 
 func TestNewInput(t *testing.T) {
 	long := strings.Repeat("a", pairwise.MaxInputLength+1)
-	bad := []struct{ issuer, sector, subject string }{
-		{"", "rp.example", "u"},
-		{"https://op.example", "", "u"},
-		{"https://op.example", "rp.example", ""},
-		{long, "rp.example", "u"},
-		{"https://op.example", long, "u"},
-		{"https://op.example", "rp.example", strings.Repeat("u", 256)},
-		{"https://op.example", "rp.example", "u\x00"},
-		{"https://op.example", "rp.example", "ü"},
-		{"https://op.example\n", "rp.example", "u"},
-		{"https://op.example", "rp\u0085.example", "u"}, // C1 control (NEL), valid UTF-8
-		{"https://op.example", "rp\x7f.example", "u"},   // DEL
-		{"https://op.example", "rp.example\xff", "u"},
+	// want is the argument the error names.
+	bad := []struct{ issuer, sector, subject, want string }{
+		{"", "rp.example", "u", "issuer"},
+		{"https://op.example", "", "u", "sector"},
+		{"https://op.example", "rp.example", "", "subject"},
+		{long, "rp.example", "u", "issuer"},
+		{"https://op.example", long, "u", "sector"},
+		{"https://op.example", "rp.example", strings.Repeat("u", 256), "subject"},
+		{"https://op.example", "rp.example", "u\x00", "subject"},
+		{"https://op.example", "rp.example", "ü", "subject"},
+		{"https://op.example\n", "rp.example", "u", "issuer"},
+		{"https://op.example", "rp\u0085.example", "u", "sector"}, // C1 control (NEL), valid UTF-8
+		{"https://op.example", "rp\x7f.example", "u", "sector"},   // DEL
+		{"https://op.example", "rp.example\xff", "u", "sector"},
 	}
 	for _, b := range bad {
-		if in, err := pairwise.NewInput(b.issuer, b.sector, b.subject); err == nil {
-			t.Errorf("NewInput(%.30q, %.30q, %.30q) = %v, want an error", b.issuer, b.sector, b.subject, in)
+		if in, err := pairwise.NewInput(b.issuer, b.sector, b.subject); err == nil || !strings.HasPrefix(err.Error(), "pairwise: NewInput: "+b.want+" ") {
+			t.Errorf("NewInput(%.30q, %.30q, %.30q) = %v, %v, want an error naming %s", b.issuer, b.sector, b.subject, in, err, b.want)
 		}
 	}
 	in, err := pairwise.NewInput("https://op.example/ü", "rp.example", strings.Repeat("u", 255))
@@ -259,13 +260,13 @@ func TestDeriversRefuseTextKeys(t *testing.T) {
 		"with whitespace": []byte("correct horse battery staple\n\tok"),
 	} {
 		t.Run(name, func(t *testing.T) {
-			if _, err := pairwise.NewHMAC(key[:32]); err == nil || !strings.Contains(err.Error(), "printable text") {
+			if _, err := pairwise.NewHMAC(key[:32]); err == nil || !strings.HasPrefix(err.Error(), "pairwise: NewHMAC: key is all printable text") {
 				t.Errorf("NewHMAC(%q) = %v, want refused as text", key[:32], err)
 			}
-			if _, err := pairwise.NewReversible(random, key[:32]); err == nil || !strings.Contains(err.Error(), "printable text") {
+			if _, err := pairwise.NewReversible(random, key[:32]); err == nil || !strings.HasPrefix(err.Error(), "pairwise: NewReversible: encKey is all printable text") {
 				t.Errorf("NewReversible(_, %q) = %v, want refused as text", key[:32], err)
 			}
-			if _, err := pairwise.NewReversible(key[:32], random); err == nil || !strings.Contains(err.Error(), "printable text") {
+			if _, err := pairwise.NewReversible(key[:32], random); err == nil || !strings.HasPrefix(err.Error(), "pairwise: NewReversible: macKey is all printable text") {
 				t.Errorf("NewReversible(%q, _) = %v, want refused as text", key[:32], err)
 			}
 		})

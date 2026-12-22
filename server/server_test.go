@@ -174,11 +174,11 @@ func TestNewRejectsInvalidConfig(t *testing.T) {
 // Config.Algorithms.AccessToken before that field and its validation
 // moved into JWTAccessTokens itself (see server/accesstoken.go).
 func TestNewJWTAccessTokensRejectsInvalid(t *testing.T) {
-	if _, err := server.NewJWTAccessTokens(nil, fapi.ES256); err == nil {
-		t.Fatalf("NewJWTAccessTokens(nil keys) = nil error, want error")
+	if _, err := server.NewJWTAccessTokens(nil, fapi.ES256); err == nil || err.Error() != "server: NewJWTAccessTokens: keys is required" {
+		t.Fatalf("NewJWTAccessTokens(nil keys) = %v, want keys named", err)
 	}
-	if _, err := server.NewJWTAccessTokens(newTestKeyManager(), 0); err == nil {
-		t.Fatalf("NewJWTAccessTokens(invalid algorithm) = nil error, want error")
+	if _, err := server.NewJWTAccessTokens(newTestKeyManager(), 0); err == nil || err.Error() != "server: NewJWTAccessTokens: algorithm is invalid" {
+		t.Fatalf("NewJWTAccessTokens(invalid algorithm) = %v, want algorithm named", err)
 	}
 }
 
@@ -188,8 +188,8 @@ func TestNewJWTAccessTokensRejectsInvalid(t *testing.T) {
 // constructor entirely, so its one check (reject a nil store) had
 // never actually run.
 func TestNewOpaqueAccessTokensRejectsInvalid(t *testing.T) {
-	if _, err := server.NewOpaqueAccessTokens(nil); err == nil {
-		t.Fatalf("NewOpaqueAccessTokens(nil store) = nil error, want error")
+	if _, err := server.NewOpaqueAccessTokens(nil); err == nil || err.Error() != "server: NewOpaqueAccessTokens: store is required" {
+		t.Fatalf("NewOpaqueAccessTokens(nil store) = %v, want store named", err)
 	}
 }
 

@@ -296,10 +296,10 @@ func (d DiscoveredMetadata) IssuerKeySource(fetcher *fapihttp.Client, cacheTTL t
 // (IssuerKeySource, New); the fetch itself isn't.
 func Discover(ctx context.Context, fetcher *fapihttp.Client, issuer fapi.URL, opts ...fapi.URLOption) (DiscoveredMetadata, error) {
 	if fetcher == nil {
-		return DiscoveredMetadata{}, fmt.Errorf("client: discover: fetcher is required")
+		return DiscoveredMetadata{}, fmt.Errorf("client: Discover: fetcher is required")
 	}
 	if issuer.IsZero() {
-		return DiscoveredMetadata{}, fmt.Errorf("client: discover: issuer is required")
+		return DiscoveredMetadata{}, fmt.Errorf("client: Discover: issuer is required")
 	}
 
 	issuerURL := issuer.URL()

@@ -25,10 +25,11 @@ type sealKey struct {
 	aead cipher.AEAD
 }
 
-// newSealKeyring builds a keyring from keys, as sealkeys.Check requires
-// them; what names the keys in an error ("token set", say).
-func newSealKeyring(what string, keys [][]byte) (sealKeyring, error) {
-	if err := sealkeys.Check("client: "+what+" sealer", keys); err != nil {
+// newSealKeyring builds a keyring from keys, as sealkeys.CheckList
+// requires them; fn names the constructor whose keys argument keys is
+// ("NewTokenSetSealer", say), as its errors do.
+func newSealKeyring(fn string, keys [][]byte) (sealKeyring, error) {
+	if err := sealkeys.CheckList("client: "+fn, "keys", keys); err != nil {
 		return sealKeyring{}, err
 	}
 	var r sealKeyring

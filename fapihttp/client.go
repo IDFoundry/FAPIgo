@@ -168,7 +168,7 @@ type Client struct {
 // server.Dependencies.FederationHTTP) refuse any other.
 func New(http HTTPClient, cfg Config) (*Client, error) {
 	if http == nil {
-		return nil, fmt.Errorf("fapihttp: http client is required")
+		return nil, fmt.Errorf("fapihttp: New: http is required")
 	}
 	if cfg.MaxResponseBytes <= 0 {
 		return nil, fieldpath.Errorf("fapihttp", "%v must be positive", fieldpath.Path("Config.MaxResponseBytes"))

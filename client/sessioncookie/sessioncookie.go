@@ -97,7 +97,7 @@ func New(keys [][]byte, opts Options) (*Cookie, error) {
 	if name == "" {
 		name = DefaultName
 	}
-	jar, err := sealedcookie.New("sessioncookie", keys, name, opts.Path)
+	jar, err := sealedcookie.New("sessioncookie", "New", keys, name, opts.Path)
 	if err != nil {
 		return nil, err
 	}

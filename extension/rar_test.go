@@ -130,23 +130,24 @@ func TestNewRARRegistryRejectsDuplicateType(t *testing.T) {
 }
 
 func TestNewRARRegistryRejectsInvalidBounds(t *testing.T) {
-	if _, err := extension.NewRARRegistry(0, 4, paymentDef); err == nil {
-		t.Fatalf("NewRARRegistry(zero max total bytes) = nil error, want error")
-	}
-	if _, err := extension.NewRARRegistry(4096, 0, paymentDef); err == nil {
-		t.Fatalf("NewRARRegistry(zero max depth) = nil error, want error")
-	}
 	zeroObjects := extension.RARDefinition[paymentDetail]{Type: "x", MaxObjects: 0, MaxBytesPerObject: 64}
-	if _, err := extension.NewRARRegistry(4096, 4, zeroObjects); err == nil {
-		t.Fatalf("NewRARRegistry(zero max objects) = nil error, want error")
-	}
 	zeroBytes := extension.RARDefinition[paymentDetail]{Type: "x", MaxObjects: 1, MaxBytesPerObject: 0}
-	if _, err := extension.NewRARRegistry(4096, 4, zeroBytes); err == nil {
-		t.Fatalf("NewRARRegistry(zero max bytes per object) = nil error, want error")
-	}
 	emptyType := extension.RARDefinition[paymentDetail]{Type: "", MaxObjects: 1, MaxBytesPerObject: 64}
-	if _, err := extension.NewRARRegistry(4096, 4, emptyType); err == nil {
-		t.Fatalf("NewRARRegistry(empty type) = nil error, want error")
+	for name, tc := range map[string]struct {
+		call func() error
+		want string
+	}{
+		"zero max total bytes": {func() error { _, err := extension.NewRARRegistry(0, 4, paymentDef); return err }, "maxTotalBytes must be positive"},
+		"zero max depth":       {func() error { _, err := extension.NewRARRegistry(4096, 0, paymentDef); return err }, "maxDepth must be positive"},
+		"zero max objects": {func() error { _, err := extension.NewRARRegistry(4096, 4, paymentDef, zeroObjects); return err },
+			`defs[1].MaxObjects must be positive, for type "x"`},
+		"zero max bytes per object": {func() error { _, err := extension.NewRARRegistry(4096, 4, zeroBytes); return err },
+			`defs[0].MaxBytesPerObject must be positive, for type "x"`},
+		"empty type": {func() error { _, err := extension.NewRARRegistry(4096, 4, emptyType); return err }, "defs[0].Type is empty"},
+	} {
+		if err := tc.call(); err == nil || err.Error() != "extension: NewRARRegistry: "+tc.want {
+			t.Errorf("NewRARRegistry(%s) = %v, want %q", name, err, tc.want)
+		}
 	}
 }
 

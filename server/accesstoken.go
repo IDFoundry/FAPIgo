@@ -156,10 +156,10 @@ type JWTAccessTokens struct {
 // value), the same shallow check every other Dependencies field gets.
 func NewJWTAccessTokens(keys keys.KeyManager, algorithm fapi.SignatureAlgorithm) (JWTAccessTokens, error) {
 	if keys == nil {
-		return JWTAccessTokens{}, fmt.Errorf("server: JWTAccessTokens: keys is required")
+		return JWTAccessTokens{}, fmt.Errorf("server: NewJWTAccessTokens: keys is required")
 	}
 	if !algorithm.IsValid() {
-		return JWTAccessTokens{}, fmt.Errorf("server: JWTAccessTokens: algorithm is invalid")
+		return JWTAccessTokens{}, fmt.Errorf("server: NewJWTAccessTokens: algorithm is invalid")
 	}
 	return JWTAccessTokens{Keys: keys, Algorithm: algorithm}, nil
 }
@@ -261,7 +261,7 @@ type OpaqueAccessTokens struct {
 // NewJWTAccessTokens.
 func NewOpaqueAccessTokens(store storage.AccessTokenStore) (OpaqueAccessTokens, error) {
 	if store == nil {
-		return OpaqueAccessTokens{}, fmt.Errorf("server: OpaqueAccessTokens: store is required")
+		return OpaqueAccessTokens{}, fmt.Errorf("server: NewOpaqueAccessTokens: store is required")
 	}
 	return OpaqueAccessTokens{Store: store}, nil
 }

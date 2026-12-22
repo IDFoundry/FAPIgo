@@ -46,8 +46,8 @@ type Option func(*ClientKeySource)
 // WithCacheTTL overrides how long a fetched client JWKS is trusted
 // before being re-fetched. Defaults to 5 minutes; NewClientKeySource
 // refuses a zero or negative duration.
-func WithCacheTTL(d time.Duration) Option {
-	return func(s *ClientKeySource) { s.cacheTTL = d }
+func WithCacheTTL(ttl time.Duration) Option {
+	return func(s *ClientKeySource) { s.cacheTTL = ttl }
 }
 
 // WithMinRefreshInterval bounds how often a request naming a kid the
@@ -142,21 +142,21 @@ func NewClientKeySource(fetcher *fapihttp.Client, specs []ClientKeySpec, opts ..
 		opt(s)
 	}
 	if s.cacheTTL <= 0 {
-		return nil, fmt.Errorf("ephemeral: cache TTL must be positive")
+		return nil, fmt.Errorf("ephemeral: NewClientKeySource: WithCacheTTL: ttl must be positive")
 	}
 	if s.minRefreshInterval <= 0 {
 		s.minRefreshInterval = min(s.cacheTTL, defaultMinRefreshInterval)
 	}
-	for _, spec := range specs {
+	for i, spec := range specs {
 		if spec.ClientID == "" {
-			return nil, fmt.Errorf("ephemeral: client key spec has no client ID")
+			return nil, fmt.Errorf("ephemeral: NewClientKeySource: specs[%d].ClientID is empty", i)
 		}
 		if _, dup := s.clients[spec.ClientID]; dup {
-			return nil, fmt.Errorf("ephemeral: client %q has more than one key spec", spec.ClientID)
+			return nil, fmt.Errorf("ephemeral: NewClientKeySource: specs[%d].ClientID %q repeats an earlier spec's", i, spec.ClientID)
 		}
-		entry, err := newClientKeyEntry(spec, fetcher != nil)
+		entry, err := newClientKeyEntry(fmt.Sprintf("specs[%d]", i), spec, fetcher != nil)
 		if err != nil {
-			return nil, fmt.Errorf("ephemeral: client %q: %w", spec.ClientID, err)
+			return nil, fmt.Errorf("ephemeral: NewClientKeySource: %w", err)
 		}
 		s.clients[spec.ClientID] = entry
 	}
@@ -164,12 +164,13 @@ func NewClientKeySource(fetcher *fapihttp.Client, specs []ClientKeySpec, opts ..
 }
 
 // newClientKeyEntry builds spec's entry: its parsed inline JWKS, its
-// JWKS URI to fetch (which needs a fetcher), or no keys at all.
-func newClientKeyEntry(spec ClientKeySpec, haveFetcher bool) (*clientKeyEntry, error) {
+// JWKS URI to fetch (which needs a fetcher), or no keys at all. at
+// names spec in an error, as NewClientKeySource's argument (specs[1]).
+func newClientKeyEntry(at string, spec ClientKeySpec, haveFetcher bool) (*clientKeyEntry, error) {
 	if len(spec.JWKS) > 0 {
 		parsed, err := parseClientKeys(spec.JWKS)
 		if err != nil {
-			return nil, fmt.Errorf("parse inline jwks: %w", err)
+			return nil, fmt.Errorf("%s.JWKS, for client %q: %w", at, spec.ClientID, err)
 		}
 		return &clientKeyEntry{static: parsed}, nil
 	}
@@ -178,13 +179,13 @@ func newClientKeyEntry(spec ClientKeySpec, haveFetcher bool) (*clientKeyEntry, e
 	}
 	u, err := url.Parse(spec.JWKSURI)
 	if err != nil {
-		return nil, fmt.Errorf("parse jwks_uri: %w", err)
+		return nil, fmt.Errorf("%s.JWKSURI, for client %q: %w", at, spec.ClientID, err)
 	}
 	if !u.IsAbs() || u.Host == "" {
-		return nil, fmt.Errorf("jwks_uri %q is not an absolute URL", spec.JWKSURI)
+		return nil, fmt.Errorf("%s.JWKSURI %q is not an absolute URL", at, spec.JWKSURI)
 	}
 	if !haveFetcher {
-		return nil, fmt.Errorf("jwks_uri needs a fetcher, and none was given")
+		return nil, fmt.Errorf("%s.JWKSURI is set, for client %q, but fetcher is nil", at, spec.ClientID)
 	}
 	return &clientKeyEntry{jwksURL: u}, nil
 }

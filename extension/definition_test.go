@@ -82,8 +82,8 @@ func TestNewRegistryRejectsEmptyName(t *testing.T) {
 		Name:        "", Cardinality: extension.Single,
 		AllowedSources: extension.SourcePlainParameter, MaxBytes: 64,
 	}
-	if _, err := extension.NewRegistry(unnamed); err == nil {
-		t.Fatalf("NewRegistry(empty name) = nil error, want error")
+	if _, err := extension.NewRegistry(unnamed); err == nil || err.Error() != "extension: NewRegistry: defs[0].Name is empty" {
+		t.Fatalf("NewRegistry(empty name) = %v, want defs[0].Name named", err)
 	}
 }
 
@@ -317,8 +317,8 @@ func TestNewRegistryRequiresSensitivity(t *testing.T) {
 	for _, s := range []extension.Sensitivity{0, extension.Sensitive + 1} {
 		def := base
 		def.Sensitivity = s
-		if _, err := extension.NewRegistry(def); err == nil {
-			t.Fatalf("NewRegistry(sensitivity %d) = nil error, want it refused", s)
+		if _, err := extension.NewRegistry(def); err == nil || err.Error() != `extension: NewRegistry: defs[0].Sensitivity is required (NotSensitive or Sensitive), for "x_flag"` {
+			t.Fatalf("NewRegistry(sensitivity %d) = %v, want it refused, naming defs[0].Sensitivity", s, err)
 		}
 	}
 	for _, s := range []extension.Sensitivity{extension.NotSensitive, extension.Sensitive} {

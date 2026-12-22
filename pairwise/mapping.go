@@ -50,10 +50,10 @@ func NewMapping(store storage.PairwiseSubjectStore) (*MappingDeriver, error) {
 // newMapping is NewMapping with its random source, for tests.
 func newMapping(store storage.PairwiseSubjectStore, random io.Reader) (*MappingDeriver, error) {
 	if store == nil {
-		return nil, errors.New("pairwise: mapping store is nil")
+		return nil, errors.New("pairwise: NewMapping: store is nil")
 	}
 	if random == nil {
-		return nil, errors.New("pairwise: mapping random source is nil")
+		return nil, errors.New("pairwise: newMapping: random is nil")
 	}
 	return &MappingDeriver{store: store, random: random}, nil
 }

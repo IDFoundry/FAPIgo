@@ -24,8 +24,8 @@ type Registry struct {
 // (ErrReservedTokenClaim).
 func NewRegistry(defs ...Registered) (*Registry, error) {
 	byName := make(map[string]Registered, len(defs))
-	for _, d := range defs {
-		if err := checkDefinition(d); err != nil {
+	for i, d := range defs {
+		if err := checkDefinition(i, d); err != nil {
 			return nil, err
 		}
 		if _, exists := byName[d.name()]; exists {
@@ -36,16 +36,17 @@ func NewRegistry(defs ...Registered) (*Registry, error) {
 	return &Registry{byName: byName}, nil
 }
 
-// checkDefinition is NewRegistry's check of one Definition on its own.
-func checkDefinition(d Registered) error {
+// checkDefinition is NewRegistry's check of one Definition on its own,
+// defs[i].
+func checkDefinition(i int, d Registered) error {
 	if d.name() == "" {
-		return fmt.Errorf("extension: definition has an empty name")
+		return fmt.Errorf("extension: NewRegistry: defs[%d].Name is empty", i)
 	}
 	if !d.cardinalityOK() {
 		return definitionError(ErrCardinalityMismatch, d)
 	}
 	if !d.sensitivityOK() {
-		return fmt.Errorf("extension: definition %q: sensitivity is required (NotSensitive or Sensitive)", d.name())
+		return fmt.Errorf("extension: NewRegistry: defs[%d].Sensitivity is required (NotSensitive or Sensitive), for %q", i, d.name())
 	}
 	if d.returnInTokenClaims() && d.sensitive() {
 		return definitionError(ErrSensitiveTokenClaim, d)

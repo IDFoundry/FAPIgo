@@ -158,22 +158,21 @@ func validateDependencies(deps Dependencies) error {
 // key source or store, panicking — on every request. Any other
 // AccessTokenResolver is the application's own to validate.
 func validateBundledResolver(r AccessTokenResolver) error {
-	const at = "Dependencies.AccessTokens: "
 	switch t := r.(type) {
 	case JWTAccessTokens:
-		return t.validate(at)
+		return t.validate("resource", jwtAccessTokensDependency)
 	case *JWTAccessTokens:
 		if t == nil {
 			return fieldpath.Errorf("resource", "%v is a nil *JWTAccessTokens", fieldpath.Path("Dependencies.AccessTokens"))
 		}
-		return t.validate(at)
+		return t.validate("resource", jwtAccessTokensDependency)
 	case OpaqueAccessTokens:
-		return t.validate(at)
+		return t.validate("resource", opaqueAccessTokensDependency)
 	case *OpaqueAccessTokens:
 		if t == nil {
 			return fieldpath.Errorf("resource", "%v is a nil *OpaqueAccessTokens", fieldpath.Path("Dependencies.AccessTokens"))
 		}
-		return t.validate(at)
+		return t.validate("resource", opaqueAccessTokensDependency)
 	}
 	return nil
 }

@@ -336,14 +336,15 @@ func TestPublicTokenSetSealerRefusesMisuse(t *testing.T) {
 	for name, tc := range map[string]struct {
 		p    *client.PublicClient
 		keys [][]byte
+		want string
 	}{
-		"nil PublicClient":  {nil, [][]byte{sealKey(1)}},
-		"zero PublicClient": {&client.PublicClient{}, [][]byte{sealKey(1)}},
-		"no keys":           {p, nil},
-		"16-byte key":       {p, [][]byte{sealKey(1)[:16]}},
+		"nil PublicClient":  {nil, [][]byte{sealKey(1)}, "the *PublicClient is nil or wasn't made by NewPublicClient"},
+		"zero PublicClient": {&client.PublicClient{}, [][]byte{sealKey(1)}, "the *PublicClient is nil or wasn't made by NewPublicClient"},
+		"no keys":           {p, nil, "keys must hold at least one key"},
+		"16-byte key":       {p, [][]byte{sealKey(1)[:16]}, "keys[0] is 16 bytes, want 32"},
 	} {
-		if _, err := client.NewPublicTokenSetSealer(tc.p, tc.keys); err == nil {
-			t.Errorf("NewPublicTokenSetSealer(%s) = nil error", name)
+		if _, err := client.NewPublicTokenSetSealer(tc.p, tc.keys); err == nil || err.Error() != "client: NewPublicTokenSetSealer: "+tc.want {
+			t.Errorf("NewPublicTokenSetSealer(%s) = %v, want %q", name, err, tc.want)
 		}
 	}
 

@@ -95,11 +95,11 @@ func NewStaticClientKeys(clients map[fapi.ClientID]ClientKeyMaterial) (*StaticCl
 	s := &StaticClientKeys{clients: make(map[fapi.ClientID]clientKeySet, len(clients))}
 	for id, material := range clients {
 		if id == "" {
-			return nil, fmt.Errorf("keys: NewStaticClientKeys: a client has no client ID")
+			return nil, fmt.Errorf("keys: NewStaticClientKeys: clients holds an empty client ID")
 		}
-		set, err := validateClientKeyMaterial(material)
+		set, err := validateClientKeyMaterial(fmt.Sprintf("clients[%q]", id), material)
 		if err != nil {
-			return nil, fmt.Errorf("keys: NewStaticClientKeys: client %q: %w", id, err)
+			return nil, fmt.Errorf("keys: NewStaticClientKeys: %w", err)
 		}
 		s.clients[id] = set
 	}
@@ -107,27 +107,29 @@ func NewStaticClientKeys(clients map[fapi.ClientID]ClientKeyMaterial) (*StaticCl
 }
 
 // validateClientKeyMaterial parses material's JWKS and checks its
-// directly given keys, returning all of them as one set.
-func validateClientKeyMaterial(material ClientKeyMaterial) (clientKeySet, error) {
+// directly given keys, returning all of them as one set. at names
+// material in an error, as NewStaticClientKeys's argument
+// (clients["rp"]).
+func validateClientKeyMaterial(at string, material ClientKeyMaterial) (clientKeySet, error) {
 	var set clientKeySet
 	if len(material.JWKS) > 0 {
 		parsed, err := parseClientJWKS(material.JWKS)
 		if err != nil {
-			return clientKeySet{}, fmt.Errorf("jwks: %w", err)
+			return clientKeySet{}, fmt.Errorf("%s.JWKS: %w", at, err)
 		}
 		set = parsed
 	}
 	for i, k := range material.VerificationKeys {
 		if err := jose.ValidateCallerVerificationKey(k.PublicKey, k.Algorithm); err != nil {
-			return clientKeySet{}, fmt.Errorf("verification key %d (kid %q): %w", i, k.KeyID, err)
+			return clientKeySet{}, fmt.Errorf("%s.VerificationKeys[%d] (kid %q): %w", at, i, k.KeyID, err)
 		}
 		if err := set.addVerificationKey(k); err != nil {
-			return clientKeySet{}, fmt.Errorf("verification key %d: %w", i, err)
+			return clientKeySet{}, fmt.Errorf("%s.VerificationKeys[%d]: %w", at, i, err)
 		}
 	}
 	for i, k := range material.EncryptionKeys {
 		if err := jose.ValidateCallerEncryptionKey(k.PublicKey, k.Algorithm); err != nil {
-			return clientKeySet{}, fmt.Errorf("encryption key %d (kid %q): %w", i, k.KeyID, err)
+			return clientKeySet{}, fmt.Errorf("%s.EncryptionKeys[%d] (kid %q): %w", at, i, k.KeyID, err)
 		}
 		set.encryption = append(set.encryption, k)
 	}

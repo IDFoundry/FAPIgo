@@ -44,7 +44,7 @@ const HMACBodyLength = 43
 // every instance must derive the same sub; without one, KeyCustody
 // reports none.
 func NewHMAC(key []byte, opts ...keys.CustodyOption) (*HMACDeriver, error) {
-	if err := sealkeys.Check("pairwise: HMAC", [][]byte{key}); err != nil {
+	if err := sealkeys.CheckEach("pairwise: NewHMAC", []string{"key"}, [][]byte{key}); err != nil {
 		return nil, err
 	}
 	return NewHMACWith(memoryHMACOps{key: fapi.NewSecret(string(key))}, opts...)
@@ -83,7 +83,7 @@ type HMACOps interface {
 // declare the key's custody, as for NewHMAC.
 func NewHMACWith(ops HMACOps, opts ...keys.CustodyOption) (*HMACDeriver, error) {
 	if ops == nil {
-		return nil, errors.New("pairwise: HMAC: ops is nil")
+		return nil, errors.New("pairwise: NewHMACWith: ops is nil")
 	}
 	custody, _ := custodyFrom(opts)
 	return &HMACDeriver{ops: ops, custody: custody}, nil

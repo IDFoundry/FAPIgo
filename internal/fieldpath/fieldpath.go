@@ -16,6 +16,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 )
 
@@ -128,6 +129,29 @@ func Rename(err error, pkg string, rename func(Path) (Path, bool)) error {
 		return Errorf(pkg, e.format, args...)
 	}
 	return fmt.Errorf("%s: %w", pkg, err)
+}
+
+// Annotate returns err with the note note gives for each Path it names
+// after that path, in parentheses, for a reader who knows the field by
+// another name; note returns "" for a path to leave as it is. An error
+// Errorf didn't make is returned unchanged. As for Rename, the errors
+// err wraps are the same.
+func Annotate(err error, note func(Path) string) error {
+	e, ok := asError(err)
+	if !ok {
+		return err
+	}
+	args := slices.Clone(e.args)
+	for i, arg := range args {
+		p, isPath := arg.(Path)
+		if !isPath {
+			continue
+		}
+		if n := note(p); n != "" {
+			args[i] = p + Path(" ("+n+")")
+		}
+	}
+	return Errorf(e.pkg, e.format, args...)
 }
 
 // Renames returns a rename function for Rename that renames a path

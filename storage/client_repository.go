@@ -12,6 +12,7 @@ import (
 	"unicode/utf8"
 
 	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/internal/fieldpath"
 	"go.idfoundry.dev/fapigo/internal/querystring"
 	"go.idfoundry.dev/fapigo/internal/resourceindicator"
 )
@@ -799,6 +800,19 @@ func NewRegisteredClient(cfg RegisteredClientConfig) (RegisteredClient, error) {
 	}, nil
 }
 
+// clientFieldErrorf is NewRegisteredClient's refusal of client id over a
+// field a client's own metadata can set wrong in federation's automatic
+// registration, each field a fieldpath.Path among args, so federation
+// can add the metadata parameter's name to it.
+func clientFieldErrorf(id fapi.ClientID, format string, args ...any) error {
+	return fieldpath.Errorf("storage", "client %q: "+format, append([]any{id}, args...)...)
+}
+
+// redirectURIPath names cfg.RedirectURIs[i] in clientFieldErrorf.
+func redirectURIPath(i int) fieldpath.Path {
+	return fieldpath.Path(fmt.Sprintf("RegisteredClientConfig.RedirectURIs[%d]", i))
+}
+
 // clientAuthMethods is every method cfg allows: ClientAuthMethods when
 // set (which must include a non-default ClientAuthMethod), otherwise
 // ClientAuthMethod alone. Duplicates are dropped.
@@ -917,7 +931,7 @@ func validateSANIPField(cfg RegisteredClientConfig) error {
 		return fmt.Errorf("storage: client %q: RegisteredClientConfig.ExpectedSANIP is required for %s", cfg.ID, ClientAuthMethodTLSClientAuthSANIP)
 	}
 	if net.ParseIP(cfg.ExpectedSANIP) == nil {
-		return fmt.Errorf("storage: client %q: RegisteredClientConfig.ExpectedSANIP %q is not an IP address", cfg.ID, cfg.ExpectedSANIP)
+		return clientFieldErrorf(cfg.ID, "%v %q is not an IP address", fieldpath.Path("RegisteredClientConfig.ExpectedSANIP"), cfg.ExpectedSANIP)
 	}
 	return nil
 }
@@ -947,7 +961,7 @@ func validateAttestationFields(cfg RegisteredClientConfig) error {
 // validateClientAuthMethodFields is.
 func validateRequestAndDeliveryFields(cfg RegisteredClientConfig) error {
 	if cfg.RequireSignedRequestObject && cfg.RequestObjectAlgorithm == 0 {
-		return fmt.Errorf("storage: client %q: RegisteredClientConfig.RequestObjectAlgorithm is required when RegisteredClientConfig.RequireSignedRequestObject is set", cfg.ID)
+		return clientFieldErrorf(cfg.ID, "%v is required when %v is set", fieldpath.Path("RegisteredClientConfig.RequestObjectAlgorithm"), fieldpath.Path("RegisteredClientConfig.RequireSignedRequestObject"))
 	}
 	if cfg.RequestObjectAlgorithm != 0 && !cfg.RequestObjectAlgorithm.IsValid() {
 		return fmt.Errorf("storage: client %q: RegisteredClientConfig.RequestObjectAlgorithm is %d, not a fapi.SignatureAlgorithm", cfg.ID, cfg.RequestObjectAlgorithm)
@@ -969,14 +983,14 @@ func validateBackchannelTokenDeliveryMode(cfg RegisteredClientConfig) error {
 	switch cfg.BackchannelTokenDeliveryMode {
 	case BackchannelTokenDeliveryModePoll:
 		if !cfg.BackchannelClientNotificationEndpoint.IsZero() {
-			return fmt.Errorf("storage: client %q: RegisteredClientConfig.BackchannelClientNotificationEndpoint must not be set when RegisteredClientConfig.BackchannelTokenDeliveryMode is BackchannelTokenDeliveryModePoll", cfg.ID)
+			return clientFieldErrorf(cfg.ID, "%v must not be set when %v is BackchannelTokenDeliveryModePoll", fieldpath.Path("RegisteredClientConfig.BackchannelClientNotificationEndpoint"), fieldpath.Path("RegisteredClientConfig.BackchannelTokenDeliveryMode"))
 		}
 	case BackchannelTokenDeliveryModePing:
 		if cfg.BackchannelAuthenticationRequestAlgorithm == 0 {
 			return fmt.Errorf("storage: client %q: RegisteredClientConfig.BackchannelAuthenticationRequestAlgorithm, which permits the client to use CIBA, is required when RegisteredClientConfig.BackchannelTokenDeliveryMode is BackchannelTokenDeliveryModePing", cfg.ID)
 		}
 		if cfg.BackchannelClientNotificationEndpoint.IsZero() {
-			return fmt.Errorf("storage: client %q: RegisteredClientConfig.BackchannelClientNotificationEndpoint is required when RegisteredClientConfig.BackchannelTokenDeliveryMode is BackchannelTokenDeliveryModePing", cfg.ID)
+			return clientFieldErrorf(cfg.ID, "%v is required when %v is BackchannelTokenDeliveryModePing", fieldpath.Path("RegisteredClientConfig.BackchannelClientNotificationEndpoint"), fieldpath.Path("RegisteredClientConfig.BackchannelTokenDeliveryMode"))
 		}
 	default:
 		return fmt.Errorf("storage: client %q: RegisteredClientConfig.BackchannelTokenDeliveryMode is %d, not a BackchannelTokenDeliveryMode", cfg.ID, cfg.BackchannelTokenDeliveryMode)
@@ -1097,7 +1111,7 @@ var authorizationResponseParameters = []string{"code", "state", "iss", "error", 
 func checkRedirectURIFragments(cfg RegisteredClientConfig) error {
 	for i, uri := range cfg.RedirectURIs {
 		if strings.Contains(string(uri), "#") {
-			return fmt.Errorf("storage: client %q: RegisteredClientConfig.RedirectURIs[%d] %q has a fragment, which a redirect URI must not (RFC 6749 §3.1.2)", cfg.ID, i, uri)
+			return clientFieldErrorf(cfg.ID, "%v %q has a fragment, which a redirect URI must not (RFC 6749 §3.1.2)", redirectURIPath(i), uri)
 		}
 	}
 	return nil
@@ -1116,7 +1130,7 @@ func checkRedirectURIQueries(cfg RegisteredClientConfig) error {
 			continue // refused for what it is where it's parsed as a redirect URI
 		}
 		if name, found := querystring.FirstReserved(u.RawQuery, authorizationResponseParameters...); found {
-			return fmt.Errorf("storage: client %q: RegisteredClientConfig.RedirectURIs[%d] %q: its query names %q, which the authorization response adds (RFC 6749 §3.1.2)", cfg.ID, i, uri, name)
+			return clientFieldErrorf(cfg.ID, "%v %q: its query names %q, which the authorization response adds (RFC 6749 §3.1.2)", redirectURIPath(i), uri, name)
 		}
 	}
 	return nil
@@ -1137,7 +1151,7 @@ func checkRedirectURIQueries(cfg RegisteredClientConfig) error {
 func checkRedirectURIsWrittenAsSent(cfg RegisteredClientConfig) error {
 	for i, uri := range cfg.RedirectURIs {
 		if err := fapi.CheckRedirectURIForm(string(uri)); err != nil {
-			return fmt.Errorf("storage: client %q: RegisteredClientConfig.RedirectURIs[%d] %q: %w", cfg.ID, i, uri, err)
+			return clientFieldErrorf(cfg.ID, "%v %q: %w", redirectURIPath(i), uri, err)
 		}
 	}
 	return nil

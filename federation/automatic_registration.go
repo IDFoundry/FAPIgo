@@ -391,7 +391,9 @@ type AutomaticRegistrationConfig struct {
 	// a token_endpoint_auth_method outside AllowedClientAuthMethods).
 	// The client itself only ever sees a generic invalid-client error
 	// (server_error if this hook panics, below), so this is how an
-	// operator finds out why.
+	// operator finds out why. Where err names a
+	// storage.RegisteredClientConfig field, the metadata parameter it was
+	// read from follows in parentheses.
 	//
 	// err can carry text from the RP's own statements and metadata: log
 	// it, never return it to the client. It runs on the goroutine this
@@ -1226,7 +1228,7 @@ func (a *AutomaticClientRepository) register(ctx context.Context, id fapi.Client
 	}
 	client, err := storage.NewRegisteredClient(reg.cfg)
 	if err != nil {
-		return cachedClient{}, RegisteredAlgorithms{}, fmt.Errorf("federation: %q: %w", id, err)
+		return cachedClient{}, RegisteredAlgorithms{}, fmt.Errorf("federation: %q: %w", id, fieldpath.Annotate(err, metadataParameter))
 	}
 
 	// Building the registration can fetch (its jwks_uri), so the chain
@@ -1243,6 +1245,33 @@ func (a *AutomaticClientRepository) register(ctx context.Context, id fapi.Client
 	}
 	superior, branch := chainPosition(resolved.Chain)
 	return cachedClient{client: client, jwks: reg.jwks, expiresAt: expiresAt, superior: superior, branch: branch}, reg.algorithms, nil
+}
+
+// metadataParameters is the openid_relying_party metadata parameter each
+// storage.RegisteredClientConfig field is read from, for the fields
+// storage.NewRegisteredClient can refuse in what
+// registeredClientConfigFromMetadata builds: any other parameter it
+// can't use, it refuses itself, by the parameter's name.
+var metadataParameters = map[string]string{
+	"RegisteredClientConfig.RedirectURIs":                          "redirect_uris",
+	"RegisteredClientConfig.ExpectedSANIP":                         "tls_client_auth_san_ip",
+	"RegisteredClientConfig.RequestObjectAlgorithm":                "request_object_signing_alg",
+	"RegisteredClientConfig.RequireSignedRequestObject":            "require_signed_request_object",
+	"RegisteredClientConfig.BackchannelTokenDeliveryMode":          "backchannel_token_delivery_mode",
+	"RegisteredClientConfig.BackchannelClientNotificationEndpoint": "backchannel_client_notification_endpoint",
+}
+
+// metadataParameter is the metadata parameter the RegisteredClientConfig
+// field at path was read from, with path's index, if any, or "" for one
+// not in metadataParameters: what an operator reading
+// OnResolutionFailure's error can tell the Relying Party to correct.
+func metadataParameter(path fieldpath.Path) string {
+	field, index, indexed := strings.Cut(string(path), "[")
+	name := metadataParameters[field]
+	if name == "" || !indexed {
+		return name
+	}
+	return name + "[" + index
 }
 
 // fetchJWKS fetches and parses a client's remote jwks_uri, mirroring

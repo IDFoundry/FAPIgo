@@ -147,8 +147,8 @@ func TestAutomaticRegistrationCIBADeliveryModes(t *testing.T) {
 	}{
 		{name: "poll", mode: "poll", want: storage.BackchannelTokenDeliveryModePoll},
 		{name: "ping with a notification endpoint", mode: "ping", notify: endpoint, want: storage.BackchannelTokenDeliveryModePing},
-		{name: "ping without a notification endpoint", mode: "ping", wantRefusal: "RegisteredClientConfig.BackchannelClientNotificationEndpoint is required when RegisteredClientConfig.BackchannelTokenDeliveryMode is BackchannelTokenDeliveryModePing"},
-		{name: "poll with a notification endpoint", mode: "poll", notify: endpoint, wantRefusal: "RegisteredClientConfig.BackchannelClientNotificationEndpoint must not be set when RegisteredClientConfig.BackchannelTokenDeliveryMode is BackchannelTokenDeliveryModePoll"},
+		{name: "ping without a notification endpoint", mode: "ping", wantRefusal: "(backchannel_client_notification_endpoint) is required when RegisteredClientConfig.BackchannelTokenDeliveryMode (backchannel_token_delivery_mode) is BackchannelTokenDeliveryModePing"},
+		{name: "poll with a notification endpoint", mode: "poll", notify: endpoint, wantRefusal: "(backchannel_client_notification_endpoint) must not be set when RegisteredClientConfig.BackchannelTokenDeliveryMode (backchannel_token_delivery_mode) is BackchannelTokenDeliveryModePoll"},
 		{name: "push", mode: "push", notify: endpoint, wantRefusal: `unrecognized backchannel token delivery mode "push"`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

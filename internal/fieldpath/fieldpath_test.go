@@ -150,3 +150,29 @@ func TestRenamesMatchesWholeSegments(t *testing.T) {
 		}
 	}
 }
+
+// TestAnnotateNotesEachPath: a note follows each Path note gives one
+// for, and only a Path, never the same text in another operand; the
+// package, the wrapped error and the other paths stay as they were.
+func TestAnnotateNotesEachPath(t *testing.T) {
+	note := func(p Path) string {
+		if p == "Config.Endpoint" {
+			return "endpoint"
+		}
+		return ""
+	}
+	err := Errorf("storage", "client %q: %v is required when %v is set: %w", "Config.Endpoint", Path("Config.Endpoint"), Path("Config.Mode"), errCause)
+	annotated := Annotate(err, note)
+	if got, want := annotated.Error(), `storage: client "Config.Endpoint": Config.Endpoint (endpoint) is required when Config.Mode is set: the cause`; got != want {
+		t.Errorf("Error = %q, want %q", got, want)
+	}
+	if errors.Unwrap(annotated) != errCause {
+		t.Errorf("errors.Unwrap(%v) isn't errCause", annotated)
+	}
+	if got, want := err.Error(), `storage: client "Config.Endpoint": Config.Endpoint is required when Config.Mode is set: the cause`; got != want {
+		t.Errorf("Annotate changed err to %q, want %q", got, want)
+	}
+	if got := Annotate(errCause, note); got != errCause {
+		t.Errorf("Annotate(%v) = %v, want it unchanged", errCause, got)
+	}
+}

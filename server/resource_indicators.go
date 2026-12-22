@@ -54,8 +54,9 @@ type ResourcePolicy interface {
 // a resource: invalid_target.
 var ErrResourceNotAllowed = errors.New("server: resource not allowed")
 
-// errConfinedWithoutResourceIndicators is a deployment error: a client
-// (or Config.AutomaticRegistration) lists AllowedResources while this
+// errConfinedWithoutResourceIndicators is a deployment error, after
+// "AllowedResources is set, but ": a client (or
+// Config.AutomaticRegistration) lists AllowedResources while this
 // server accepts no resource indicators, neither Config.Resources nor a
 // ResourcePolicy. Every access token would then be addressed to the
 // issuer, which every resource server accepting the issuer as an
@@ -63,7 +64,7 @@ var ErrResourceNotAllowed = errors.New("server: resource not allowed")
 // would be silently lifted. New refuses it for automatically-registered
 // clients, CheckClientRegistration reports it for a registered one, and
 // each request from such a client is refused with server_error.
-var errConfinedWithoutResourceIndicators = errors.New("AllowedResources is set, but resource indicators are disabled (neither Config.Resources nor Dependencies.ResourcePolicy is set)")
+var errConfinedWithoutResourceIndicators = errors.New("resource indicators are disabled (neither Config.Resources nor Dependencies.ResourcePolicy is set)")
 
 // resourceIndicatorsEnabled reports whether this server accepts RFC
 // 8707 resource indicators: when Config.Resources or a ResourcePolicy is
@@ -208,7 +209,7 @@ func (s *Server) defaultResources(client storage.RegisteredClient) ([]string, *E
 	allowed := client.AllowedResources()
 	if !s.resourceIndicatorsEnabled() {
 		if len(allowed) > 0 {
-			return nil, newError(ErrorServerError, 500, "client is confined by AllowedResources, but this server accepts no resource indicators", errConfinedWithoutResourceIndicators)
+			return nil, newError(ErrorServerError, 500, "client is confined by AllowedResources, but this server accepts no resource indicators", fmt.Errorf("AllowedResources is set, but %w", errConfinedWithoutResourceIndicators))
 		}
 		return nil, nil
 	}

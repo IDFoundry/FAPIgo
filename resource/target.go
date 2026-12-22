@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"go.idfoundry.dev/fapigo/internal/canonical"
+	"go.idfoundry.dev/fapigo/internal/fieldpath"
 )
 
 // resourceURL is one of Config.ResourceURLs, prepared for matching: its
@@ -26,21 +27,22 @@ type resourceURL struct {
 // matching.
 func prepareResourceURLs(cfg Config) ([]resourceURL, error) {
 	if len(cfg.ResourceURLs) == 0 {
-		return nil, errors.New("resource: Config.ResourceURLs is required: this resource server's own external URLs (origins, optionally with a path prefix), which a DPoP proof's htu must name")
+		return nil, fieldpath.Errorf("resource", "%v is required: this resource server's own external URLs (origins, optionally with a path prefix), which a DPoP proof's htu must name", fieldpath.Path("Config.ResourceURLs"))
 	}
 	out := make([]resourceURL, 0, len(cfg.ResourceURLs))
 	for i, ru := range cfg.ResourceURLs {
+		field := fieldpath.Path(fmt.Sprintf("Config.ResourceURLs[%d]", i))
 		if ru.IsZero() {
-			return nil, fmt.Errorf("resource: Config.ResourceURLs[%d] is unset", i)
+			return nil, fieldpath.Errorf("resource", "%v is unset", field)
 		}
 		u := ru.URL()
 		switch {
 		case u.Scheme == "http" && cfg.Assurance == AssuranceProduction:
-			return nil, fmt.Errorf("resource: Config.ResourceURLs[%d] was parsed with fapi.AllowLoopbackHTTP, which is not permitted under AssuranceProduction", i)
+			return nil, fieldpath.Errorf("resource", "%v was parsed with fapi.AllowLoopbackHTTP, which is not permitted under AssuranceProduction", field)
 		case u.RawQuery != "" || u.ForceQuery:
-			return nil, fmt.Errorf("resource: Config.ResourceURLs[%d] must not have a query: it is an origin, optionally with a path prefix", i)
+			return nil, fieldpath.Errorf("resource", "%v must not have a query: it is an origin, optionally with a path prefix", field)
 		case !canonical.HasNormalPath(&u):
-			return nil, fmt.Errorf("resource: Config.ResourceURLs[%d] has a path with dot segments or percent-encoded unreserved characters", i)
+			return nil, fieldpath.Errorf("resource", "%v has a path with dot segments or percent-encoded unreserved characters", field)
 		}
 		origin := url.URL{Scheme: u.Scheme, Host: u.Host}
 		out = append(out, resourceURL{

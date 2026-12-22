@@ -180,8 +180,8 @@ func TestNewVerifierRejectsWhatItCannotMirror(t *testing.T) {
 	}{
 		"revocation sink that can't be checked": {mutate: func(d *server.Dependencies) { d.Revocation = revokeOnly{} }, wantErr: "RevocationChecker"},
 		"nil revocation sink":                   {mutate: func(d *server.Dependencies) { d.Revocation = nil }, wantErr: "RevocationChecker"},
-		"custom access token issuer":            {mutate: func(d *server.Dependencies) { d.AccessTokens = customIssuer{} }, wantErr: "access token issuer"},
-		"nil access token issuer pointer":       {mutate: func(d *server.Dependencies) { d.AccessTokens = nilJWT }, wantErr: "access token issuer"},
+		"custom access token issuer":            {mutate: func(d *server.Dependencies) { d.AccessTokens = customIssuer{} }, wantErr: "serverresource: Dependencies.AccessTokens (serverresource_test.customIssuer) is not"},
+		"nil access token issuer pointer":       {mutate: func(d *server.Dependencies) { d.AccessTokens = nilJWT }, wantErr: "serverresource: Dependencies.AccessTokens (*server.JWTAccessTokens) is not"},
 		"server's own nonce store": {
 			mutate:  func(d *server.Dependencies) { d.Nonces = nonces },
 			opts:    serverresource.Options{Nonces: nonces, NonceLifetime: time.Minute},
@@ -247,8 +247,8 @@ func TestNewVerifierDerivesNonces(t *testing.T) {
 		"options decline with server's":        {server: memstore.NewNonceStore(), opts: server.NoDPoPNonces{}},
 		"server's own decline as options":      {server: server.NoDPoPNonces{}, opts: server.NoDPoPNonces{}},
 		"server nonces, none of its own":       {server: memstore.NewNonceStore(), wantErr: "Options.Nonces is required under AssuranceProduction"},
-		"neither":                              {wantErr: "Dependencies.Nonces is required under AssuranceProduction"},
-		"options a nil *resource.NoDPoPNonces": {opts: (*resource.NoDPoPNonces)(nil), wantErr: "Dependencies.Nonces is a nil *NoDPoPNonces"},
+		"neither":                              {wantErr: "serverresource: Options.Nonces is required under AssuranceProduction"},
+		"options a nil *resource.NoDPoPNonces": {opts: (*resource.NoDPoPNonces)(nil), wantErr: "serverresource: Options.Nonces is a nil *NoDPoPNonces"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			deps := serverDependencies(t, jwtAccessTokens(t), time.Now())
@@ -299,7 +299,7 @@ func TestNewVerifierInheritsAssurance(t *testing.T) {
 
 	t.Run("production refuses an undeclared replay store", func(t *testing.T) {
 		_, err := serverresource.NewVerifier(production, serverDependencies(t, jwt, now), withURLs(t, serverresource.Options{}))
-		if err == nil || !strings.Contains(err.Error(), "resource: Dependencies.Replay must implement storage.StoreAssurance under AssuranceProduction") {
+		if err == nil || !strings.Contains(err.Error(), "serverresource: Dependencies.Replay must implement storage.StoreAssurance under AssuranceProduction") {
 			t.Fatalf("NewVerifier = %v, want the production replay check", err)
 		}
 	})
@@ -308,7 +308,7 @@ func TestNewVerifierInheritsAssurance(t *testing.T) {
 		deps.Replay = declaredReplay{memstore.NewReplayStore()}
 		deps.Revocation = server.NoRevocation{}
 		_, err := serverresource.NewVerifier(production, deps, withURLs(t, serverresource.Options{Nonces: memstore.NewNonceStore(), NonceLifetime: time.Minute}))
-		if err == nil || !strings.Contains(err.Error(), "resource: Dependencies.Nonces must implement storage.StoreAssurance") {
+		if err == nil || !strings.Contains(err.Error(), "serverresource: Options.Nonces must implement storage.StoreAssurance") {
 			t.Fatalf("NewVerifier = %v, want the production nonces check", err)
 		}
 	})
@@ -328,7 +328,7 @@ func TestNewVerifierInheritsAssurance(t *testing.T) {
 		long := production
 		long.Limits.AccessTokenLifetime = 16 * time.Minute
 		_, err := serverresource.NewVerifier(long, deps, withURLs(t, serverresource.Options{}))
-		if err == nil || !strings.Contains(err.Error(), "NoRevocationUntilExpiry.MaxTokenLifetime must be at most") {
+		if err == nil || !strings.Contains(err.Error(), "serverresource: Config.Limits.AccessTokenLifetime, with Dependencies.Revocation NoRevocation, must be at most 15m0s under AssuranceProduction") {
 			t.Fatalf("NewVerifier(AccessTokenLifetime 16m) = %v, want the unrevocable lifetime refused", err)
 		}
 		long.Assurance = server.AssuranceDevelopment
@@ -351,7 +351,7 @@ func TestNewVerifierInheritsAssurance(t *testing.T) {
 		invalid := serverConfig(t)
 		invalid.Assurance = 0
 		_, err := serverresource.NewVerifier(invalid, serverDependencies(t, jwt, now), withURLs(t, serverresource.Options{}))
-		if err == nil || !strings.Contains(err.Error(), "assurance level is invalid") {
+		if err == nil || !strings.Contains(err.Error(), "serverresource: Config.Assurance is invalid") {
 			t.Fatalf("NewVerifier = %v, want the level refused", err)
 		}
 	})
@@ -363,7 +363,7 @@ func TestNewVerifierRefusesInvalidDeployment(t *testing.T) {
 	cfg := serverConfig(t)
 	cfg.Deployment = server.DeploymentHorizontallyScaled + 1
 	deps := serverDependencies(t, jwtAccessTokens(t), time.Now())
-	if _, err := serverresource.NewVerifier(cfg, deps, withURLs(t, serverresource.Options{})); err == nil || !strings.Contains(err.Error(), "deployment is invalid") {
+	if _, err := serverresource.NewVerifier(cfg, deps, withURLs(t, serverresource.Options{})); err == nil || !strings.Contains(err.Error(), "serverresource: Config.Deployment is invalid") {
 		t.Fatalf("NewVerifier(invalid deployment) = %v, want refusal", err)
 	}
 }
@@ -517,8 +517,8 @@ func TestNewVerifierPassesTheServersSubjectResolver(t *testing.T) {
 // no protected endpoint, so the verifier's own URLs must be given.
 func TestNewVerifierRequiresResourceURLs(t *testing.T) {
 	deps := serverDependencies(t, jwtAccessTokens(t), time.Now())
-	if _, err := serverresource.NewVerifier(serverConfig(t), deps, serverresource.Options{}); err == nil || !strings.Contains(err.Error(), "Config.ResourceURLs is required") {
-		t.Fatalf("NewVerifier(no ResourceURLs) = %v, want Config.ResourceURLs required", err)
+	if _, err := serverresource.NewVerifier(serverConfig(t), deps, serverresource.Options{}); err == nil || !strings.Contains(err.Error(), "serverresource: Options.ResourceURLs is required") {
+		t.Fatalf("NewVerifier(no ResourceURLs) = %v, want Options.ResourceURLs required", err)
 	}
 }
 

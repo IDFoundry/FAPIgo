@@ -14,6 +14,7 @@ import (
 	"go.idfoundry.dev/fapigo/fapihttp"
 	"go.idfoundry.dev/fapigo/internal/extalg"
 	intfed "go.idfoundry.dev/fapigo/internal/federation"
+	"go.idfoundry.dev/fapigo/internal/fieldpath"
 	"go.idfoundry.dev/fapigo/internal/jose"
 )
 
@@ -273,47 +274,47 @@ func NewResolver(cfg Config, deps Dependencies) (*Resolver, error) {
 	// Copied before anything reads it, so what's validated is what's kept.
 	cfg = cfg.clone()
 	if len(cfg.TrustAnchors) == 0 {
-		return nil, fmt.Errorf("federation: Config.TrustAnchors is required: at least one Trust Anchor")
+		return nil, fieldpath.Errorf("federation", "%v is required: at least one Trust Anchor", fieldpath.Path("Config.TrustAnchors"))
 	}
 	byID := make(map[string]TrustAnchor, len(cfg.TrustAnchors))
 	for i, a := range cfg.TrustAnchors {
 		if a.EntityID == "" {
-			return nil, fmt.Errorf("federation: Config.TrustAnchors[%d].EntityID is empty", i)
+			return nil, fieldpath.Errorf("federation", "%v is empty", fieldpath.Path(fmt.Sprintf("Config.TrustAnchors[%d].EntityID", i)))
 		}
 		if len(a.JWKS) == 0 {
-			return nil, fmt.Errorf("federation: Config.TrustAnchors[%d].JWKS is empty, for Trust Anchor %q", i, a.EntityID)
+			return nil, fieldpath.Errorf("federation", "%v is empty, for Trust Anchor %q", fieldpath.Path(fmt.Sprintf("Config.TrustAnchors[%d].JWKS", i)), a.EntityID)
 		}
 		byID[a.EntityID] = a
 	}
 	if cfg.Limits.MaxPathLength <= 0 {
-		return nil, fmt.Errorf("federation: Config.Limits.MaxPathLength must be positive")
+		return nil, fieldpath.Errorf("federation", "%v must be positive", fieldpath.Path("Config.Limits.MaxPathLength"))
 	}
 	if cfg.Limits.MaxAuthorityHints <= 0 {
-		return nil, fmt.Errorf("federation: Config.Limits.MaxAuthorityHints must be positive")
+		return nil, fieldpath.Errorf("federation", "%v must be positive", fieldpath.Path("Config.Limits.MaxAuthorityHints"))
 	}
 	if cfg.Limits.MaxStatementLifetime <= 0 {
-		return nil, fmt.Errorf("federation: Config.Limits.MaxStatementLifetime must be positive")
+		return nil, fieldpath.Errorf("federation", "%v must be positive", fieldpath.Path("Config.Limits.MaxStatementLifetime"))
 	}
 	if cfg.Limits.MaxClockSkew < 0 {
-		return nil, fmt.Errorf("federation: Config.Limits.MaxClockSkew must not be negative")
+		return nil, fieldpath.Errorf("federation", "%v must not be negative", fieldpath.Path("Config.Limits.MaxClockSkew"))
 	}
 	if cfg.Limits.MaxTrustMarkStatusAge < 0 {
-		return nil, fmt.Errorf("federation: Config.Limits.MaxTrustMarkStatusAge must not be negative")
+		return nil, fieldpath.Errorf("federation", "%v must not be negative", fieldpath.Path("Config.Limits.MaxTrustMarkStatusAge"))
 	}
 	if cfg.Limits.MaxResolutionDuration < 0 {
-		return nil, fmt.Errorf("federation: Config.Limits.MaxResolutionDuration must not be negative")
+		return nil, fieldpath.Errorf("federation", "%v must not be negative", fieldpath.Path("Config.Limits.MaxResolutionDuration"))
 	}
 	if deps.HTTP == nil {
-		return nil, fmt.Errorf("federation: Dependencies.HTTP is required")
+		return nil, fieldpath.Errorf("federation", "%v is required", fieldpath.Path("Dependencies.HTTP"))
 	}
 	if deps.Clock == nil {
-		return nil, fmt.Errorf("federation: Dependencies.Clock is required")
+		return nil, fieldpath.Errorf("federation", "%v is required", fieldpath.Path("Dependencies.Clock"))
 	}
 	algorithms := defaultAlgorithms
 	if len(cfg.Algorithms) > 0 {
 		for _, a := range cfg.Algorithms {
 			if !a.IsValid() {
-				return nil, fmt.Errorf("federation: Config.Algorithms contains an invalid algorithm")
+				return nil, fieldpath.Errorf("federation", "%v contains an invalid algorithm", fieldpath.Path("Config.Algorithms"))
 			}
 		}
 		algorithms = cfg.Algorithms

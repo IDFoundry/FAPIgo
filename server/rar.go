@@ -372,7 +372,7 @@ func (s *Server) CheckClientRegistration(client storage.RegisteredClient) error 
 		return fmt.Errorf("server: client %q: authorization_details_types %q aren't registered in Config.RAR", client.ID(), unknown)
 	}
 	if len(client.AllowedResources()) > 0 && !s.resourceIndicatorsEnabled() {
-		return fmt.Errorf("server: client %q: %w", client.ID(), errConfinedWithoutResourceIndicators)
+		return fmt.Errorf("server: client %q: AllowedResources is set, but %w", client.ID(), errConfinedWithoutResourceIndicators)
 	}
 	if client.BackchannelTokenDeliveryMode() == storage.BackchannelTokenDeliveryModePing && !s.backchannelPingSupported() {
 		return fmt.Errorf("server: client %q: backchannel_token_delivery_mode ping needs a BackchannelNotifier, not NoBackchannelNotifications", client.ID())

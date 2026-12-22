@@ -11,6 +11,7 @@ import (
 	"go.idfoundry.dev/fapigo/federation"
 	"go.idfoundry.dev/fapigo/internal/depcheck"
 	"go.idfoundry.dev/fapigo/internal/dpopnonce"
+	"go.idfoundry.dev/fapigo/internal/fieldpath"
 	"go.idfoundry.dev/fapigo/internal/jose"
 	"go.idfoundry.dev/fapigo/keys"
 	"go.idfoundry.dev/fapigo/storage"
@@ -90,11 +91,11 @@ func New(cfg Config, deps Dependencies) (*Server, error) {
 		return nil, fmt.Errorf("server: Config.AutomaticRegistration.AuthorizationDetailsTypes %q aren't registered in Config.RAR", unknown)
 	}
 	if len(cfg.AutomaticRegistration.AllowedResources) > 0 && len(cfg.Resources) == 0 && deps.ResourcePolicy == nil {
-		return nil, fmt.Errorf("server: Config.AutomaticRegistration: %w", errConfinedWithoutResourceIndicators)
+		return nil, fmt.Errorf("server: Config.AutomaticRegistration.AllowedResources is set, but %w", errConfinedWithoutResourceIndicators)
 	}
 	deps, err := withAutomaticRegistration(cfg, deps)
 	if err != nil {
-		return nil, fmt.Errorf("server: Config.AutomaticRegistration: %w", err)
+		return nil, err
 	}
 	s := &Server{cfg: cfg, deps: deps, auditFailsClosed: auditFailsClosed(deps.Audit)}
 	s.dpop = serverDPoPProofCheck(cfg, deps)
@@ -134,7 +135,8 @@ func serverDPoPProofCheck(cfg Config, deps Dependencies) *dpopProofCheck {
 // possible. The original deps.Clients/ClientKeys/ClientEncryptionKeys
 // (statically registered clients) are passed in as Underlying, so they
 // always take priority — see AutomaticRegistrationConfig's own doc
-// comment.
+// comment. Its errors name the fields of cfg and deps at fault, a
+// federation constructor's included (federationRenames).
 func withAutomaticRegistration(cfg Config, deps Dependencies) (Dependencies, error) {
 	if len(cfg.AutomaticRegistration.TrustAnchors) == 0 {
 		return deps, nil
@@ -152,7 +154,7 @@ func withAutomaticRegistration(cfg Config, deps Dependencies) (Dependencies, err
 		ExtensionAlgorithms: cfg.ExtensionAlgorithms,
 	}, federation.Dependencies{HTTP: deps.FederationHTTP, Clock: deps.Clock})
 	if err != nil {
-		return Dependencies{}, err
+		return Dependencies{}, fieldpath.Rename(err, "server", federationRenames)
 	}
 	// Checked by validateDependencies (validateSubjects).
 	automaticSubjectTypes, automaticDefaultSubjectType, _ := automaticRegistrationSubjects(cfg, deps.PairwiseSubjects)
@@ -187,21 +189,57 @@ func withAutomaticRegistration(cfg Config, deps Dependencies) (Dependencies, err
 		UserInfoEncryptionContentEncryptionAlgorithms: cfg.Algorithms.UserInfoEncryptionContentEncryption,
 	}, deps.Clock)
 	if err != nil {
-		return Dependencies{}, err
+		return Dependencies{}, fieldpath.Rename(err, "server", federationRenames)
 	}
 	automaticClientKeys, err := federation.NewAutomaticClientKeySource(deps.ClientKeys, automaticClients)
 	if err != nil {
-		return Dependencies{}, err
+		return Dependencies{}, fmt.Errorf("server: %w", err)
 	}
 	automaticEncryptionKeys, err := automaticClientEncryptionKeys(deps.ClientEncryptionKeys, automaticClients)
 	if err != nil {
-		return Dependencies{}, err
+		return Dependencies{}, fmt.Errorf("server: %w", err)
 	}
 	deps.Clients = automaticClients
 	deps.ClientKeys = automaticClientKeys
 	deps.ClientEncryptionKeys = automaticEncryptionKeys
 	return deps, nil
 }
+
+// federationRenames names the fields of the federation.Config,
+// federation.Dependencies and federation.AutomaticRegistrationConfig
+// withAutomaticRegistration builds by the Config and Dependencies
+// fields it builds them from, for the federation constructors' errors.
+// A field built from more than one of them, or from none, isn't named:
+// an error about one keeps federation's own names.
+//
+// G101 false positive: gosec reads these field names (ClientAssertion,
+// IDTokenSigningAlgorithms) as credentials.
+var federationRenames = fieldpath.Renames(map[fieldpath.Path]fieldpath.Path{ //nolint:gosec
+	"Config.TrustAnchors":                 "Config.AutomaticRegistration.TrustAnchors",
+	"Config.Limits.MaxPathLength":         "Config.AutomaticRegistration.MaxPathLength",
+	"Config.Limits.MaxAuthorityHints":     "Config.AutomaticRegistration.MaxAuthorityHints",
+	"Config.Limits.MaxStatementLifetime":  "Config.AutomaticRegistration.MaxStatementLifetime",
+	"Config.Limits.MaxClockSkew":          "Config.AutomaticRegistration.MaxClockSkew",
+	"Config.Limits.MaxResolutionDuration": "Config.AutomaticRegistration.MaxResolutionDuration",
+	"Config.Algorithms":                   "Config.AutomaticRegistration.FederationAlgorithms",
+	"Config.ExtensionAlgorithms":          "Config.ExtensionAlgorithms",
+	"Dependencies.HTTP":                   "Dependencies.FederationHTTP",
+	"Dependencies.Clock":                  "Dependencies.Clock",
+
+	"AutomaticRegistrationConfig.AllowedScopes":             "Config.AutomaticRegistration.AllowedScopes",
+	"AutomaticRegistrationConfig.AuthorizationDetailsTypes": "Config.AutomaticRegistration.AuthorizationDetailsTypes",
+	"AutomaticRegistrationConfig.AllowedResources":          "Config.AutomaticRegistration.AllowedResources",
+	"AutomaticRegistrationConfig.MaxCacheAge":               "Config.AutomaticRegistration.MaxCacheAge",
+	"AutomaticRegistrationConfig.FailureCacheAge":           "Config.AutomaticRegistration.FailureCacheAge",
+	"AutomaticRegistrationConfig.MaxConcurrentResolutions":  "Config.AutomaticRegistration.MaxConcurrentResolutions",
+	"AutomaticRegistrationConfig.AllowedClientAuthMethods":  "Config.AutomaticRegistration.AllowedClientAuthMethods",
+	"AutomaticRegistrationConfig.ClientAssertionAlgorithms": "Config.Algorithms.ClientAssertion",
+	"AutomaticRegistrationConfig.RequestObjectAlgorithms":   "Config.Algorithms.RequestObject",
+	"AutomaticRegistrationConfig.IDTokenSigningAlgorithms":  "Config.Algorithms.IDToken",
+	"AutomaticRegistrationConfig.UserInfoSigningAlgorithms": "Config.Algorithms.UserInfo",
+
+	"AutomaticRegistrationConfig.AuthorizationResponseSigningAlgorithms": "Config.Algorithms.JARM",
+})
 
 // automaticClientEncryptionKeys is underlying, the source of statically
 // registered clients' encryption keys, wrapped so an automatically

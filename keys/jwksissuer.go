@@ -9,6 +9,7 @@ import (
 	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/fapihttp"
 	"go.idfoundry.dev/fapigo/internal/jose"
+	"go.idfoundry.dev/fapigo/internal/loopback"
 )
 
 // jwksContentType is the content type this package primarily expects a
@@ -88,6 +89,15 @@ func WithIssuer(issuer fapi.URL) JWKSOption {
 
 // NewJWKSIssuerKeySource returns a JWKSIssuerKeySource fetching from
 // jwksURI via fetcher, caching the result for cacheTTL.
+//
+// It refuses a jwksURI on a loopback host ("localhost", a name under
+// ".localhost", or a loopback IP literal) when fetcher is
+// fapihttp.Client.HardenedForProduction, as AssuranceProduction
+// requires of every role taking this source: such a fetcher grants no
+// loopback exception, on itself or its transport, so it would refuse
+// every fetch from that URL, leaving each verification to fail instead
+// of this constructor. Over a fetcher with a loopback exception, for
+// local development, a loopback jwksURI is accepted.
 func NewJWKSIssuerKeySource(fetcher *fapihttp.Client, jwksURI fapi.URL, cacheTTL time.Duration, opts ...JWKSOption) (*JWKSIssuerKeySource, error) {
 	if fetcher == nil {
 		return nil, fmt.Errorf("keys: fetcher is required")
@@ -99,6 +109,9 @@ func NewJWKSIssuerKeySource(fetcher *fapihttp.Client, jwksURI fapi.URL, cacheTTL
 		return nil, fmt.Errorf("keys: cache TTL must be positive")
 	}
 	u := jwksURI.URL()
+	if fetcher.HardenedForProduction() && loopback.IsHost(u.Hostname()) {
+		return nil, fmt.Errorf("keys: jwks URI's host %q is loopback, which fetcher never fetches from: it is HardenedForProduction, as AssuranceProduction requires, so neither it nor its transport (fapihttp.NewClient's) grants a loopback exception; serve the JWKS at another address, listing a private one in both fapihttp.Config.AllowedPrivateHosts and fapihttp.TransportConfig.AllowedPrivateHosts", u.Hostname())
+	}
 	s := &JWKSIssuerKeySource{
 		fetcher: fetcher,
 		jwksURI: &u,

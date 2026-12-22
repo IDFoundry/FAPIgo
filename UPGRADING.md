@@ -18,6 +18,88 @@ Most production-assurance changes only affect `Config.Assurance =
 AssuranceProduction`. A development-assurance setup built on `memstore`
 and `keys/ephemeral` needs only the steps not marked *production only*.
 
+## v0.98.0
+
+### A production client's `Do` refuses a loopback resource URL over https too (client, *production only*)
+
+**Affects:** under `AssuranceProduction`, a request whose URL is https
+on a loopback host, sent with `Do` on a `ResourceClient` from
+`Client.ProtectedResource`, `Client.ClientCredentialsResource` or
+`PublicClient.ProtectedResource`. A loopback host is the same as for
+the issuer and endpoints since v0.97.0: `localhost` or a name under
+`.localhost`, with or without a trailing dot, or a loopback IP literal
+(`127.0.0.0/8`, `[::1]`, or an IPv4-mapped `[::ffff:127.0.0.1]`).
+
+**Why:** `AssuranceProduction` requires `Dependencies.HTTP` from
+`fapihttp.NewClient` with no loopback exception, and that transport
+refuses to dial any loopback address. `Do` refused only plain http
+there, so a request to `https://127.0.0.1:8443/accounts` got as far as
+the transport, its DPoP proof signed, and failed there with
+`ErrorInternal` and "fapihttp: target address is not allowed".
+
+**What fails:** `Do`, with `ErrorInvalidRequest`, before any proof is
+built or anything is sent, and an error naming the host, such as
+`client: invalid_request: protected resource URL is not allowed:
+client: protected resource URL's host "127.0.0.1" is loopback, which is
+not permitted under AssuranceProduction`. A request to a loopback IP
+literal, or to a name resolving to a loopback address, already failed.
+What's new is `localhost`, or a name under `.localhost`, that your
+resolver maps elsewhere, such as through a hosts-file entry or a
+container network alias (`api.localhost`): the transport dialed that
+address if it was public or listed in `AllowedPrivateHosts`, and `Do`
+now refuses the name itself.
+
+**What to change:** in production, reach the resource server at a name
+or address that isn't loopback. For one on a private network, list its
+host in `fapihttp.TransportConfig.AllowedPrivateHosts`: see [Reaching a
+server on a private interface](docs/PRODUCTION_CHECKLIST.md#reaching-a-server-on-a-private-interface).
+If you told the failure apart by `ErrorInternal`, expect
+`ErrorInvalidRequest`. A loopback test server belongs under
+`AssuranceDevelopment`.
+
+### A JWKS key source over a hardened fetcher refuses a loopback JWKS URI (keys, client)
+
+**Affects:** `keys.NewJWKSIssuerKeySource`, and
+`client.DiscoveredMetadata.IssuerKeySource`, which calls it, given a
+fetcher that is `fapihttp.Client.HardenedForProduction` (`fapihttp.New`
+over `fapihttp.NewClient`'s client, with no loopback exception on
+either) and a JWKS URI on a loopback host: `localhost` or a name under
+`.localhost`, with or without a trailing dot, or a loopback IP literal
+(`127.0.0.0/8`, `[::1]`, or an IPv4-mapped `[::ffff:127.0.0.1]`). That
+fetcher is the one `AssuranceProduction` requires of the source, as
+`client.Dependencies.IssuerKeys` or a `resource.JWTAccessTokens`'
+`IssuerKeys`. A fetcher with a loopback exception, for development, is
+unaffected, and so is `keys.ClientJWKSSource`, which takes each
+client's `jwks_uri` when it resolves the client's keys, not when it's
+built.
+
+**Why:** such a fetcher refuses a loopback host before it connects, and
+its transport refuses to dial a loopback address, so the source was
+built, passed the role's production checks (it declares
+`LiveFetchHardened`), and then every fetch failed with
+`fapihttp.ErrSSRFBlocked`: each token or ID token it should have
+verified was refused instead, at runtime.
+
+**What fails:** `NewJWKSIssuerKeySource` (and so `IssuerKeySource`),
+with an error naming the host, such as `keys: jwks URI's host
+"127.0.0.1" is loopback, which fetcher never fetches from`. A JWKS URI
+on a loopback IP literal, or on a name resolving to a loopback address,
+was never fetched. What's new is `localhost`, or a name under
+`.localhost`, that your resolver maps elsewhere, such as through a
+hosts-file entry or a container network alias: the fetcher fetched from
+that address if it was public or listed in `AllowedPrivateHosts`, and
+the constructor now refuses the name itself.
+
+**What to change:** in production, serve the JWKS at a name or address
+that isn't loopback. For one on a private network, list its host in
+`AllowedPrivateHosts` on both `fapihttp.Config` and
+`fapihttp.TransportConfig`: see [Reaching a server on a private
+interface](docs/PRODUCTION_CHECKLIST.md#reaching-a-server-on-a-private-interface).
+For a loopback test server, give the fetcher a loopback exception
+(`fapihttp.Config.AllowLoopbackHosts`) under development assurance, or,
+for a verifier in the authorization server's own process, use
+`keys.NewLocalIssuerKeys`, which fetches nothing.
+
 ## v0.97.0
 
 ### Withdrawing `offline_access` from a client stops its refreshes (server)

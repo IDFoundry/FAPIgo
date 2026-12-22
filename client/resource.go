@@ -149,10 +149,15 @@ func (rc *ResourceClient) UseDPoPNonce(ctx context.Context, resource *url.URL, n
 // nothing, so there is no proof to send.
 //
 // req's URL must be https, or, under AssuranceDevelopment only, http to
-// a loopback host ("localhost", 127.0.0.0/8 or ::1) — the rule
-// fapi.AllowLoopbackHTTP and Config.Assurance apply to this client's
-// own endpoints — and without embedded credentials; an https response
-// must arrive over TLS (fapihttp.ErrMissingTLS otherwise). A redirect
+// a loopback host ("localhost", 127.0.0.0/8 or ::1), and without
+// embedded credentials. Under AssuranceProduction its host mustn't be
+// loopback over https either: not "localhost", a name under
+// ".localhost" or a loopback IP literal, which the transport production
+// requires never dials. These are the rules fapi.AllowLoopbackHTTP and
+// Config.Assurance apply to this client's own endpoints, and a URL that
+// breaks one fails with ErrorInvalidRequest, naming the rule, before a
+// DPoP proof is signed or anything is sent. An https response must
+// arrive over TLS (fapihttp.ErrMissingTLS otherwise). A redirect
 // is returned as the response, never followed: following it would send
 // the access token, and under DPoP the proof, to wherever the resource
 // server pointed (see Dependencies.HTTP). If Dependencies.HTTP follows
@@ -315,9 +320,11 @@ func (rc *ResourceClient) do(req *http.Request) (*http.Response, error) {
 
 // checkResourceURL applies fapi.ParseEndpointURL's rules, with loopback
 // http allowed, to a protected resource request's URL — ignoring a
-// fragment, which is never sent — and then checkProductionScheme's, so
-// loopback http is refused under AssuranceProduction as it is for the
-// client's own endpoints.
+// fragment, which is never sent — and then AssuranceProduction's rules
+// for the client's own endpoints: no loopback http
+// (checkProductionScheme), and no loopback host over https either
+// (checkProductionHost), which the transport production requires would
+// refuse to dial.
 func checkResourceURL(assurance AssuranceLevel, u *url.URL) error {
 	if u == nil {
 		return errors.New("request has no URL")
@@ -328,7 +335,11 @@ func checkResourceURL(assurance AssuranceLevel, u *url.URL) error {
 	if err != nil {
 		return err
 	}
-	return checkProductionScheme(assurance, "protected resource URL", parsed.URL())
+	const name = "protected resource URL"
+	if err := checkProductionScheme(assurance, name, parsed.URL()); err != nil {
+		return err
+	}
+	return checkProductionHost(assurance, name, "the resource server", parsed.URL())
 }
 
 // isResourceDPoPNonceChallenge reports whether status/header is a

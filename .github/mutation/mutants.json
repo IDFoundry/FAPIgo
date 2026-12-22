@@ -5830,6 +5830,42 @@
     "why": "JWKSIssuerKeySource reports the issuer WithIssuer bound it to"
   },
   {
+    "id": "keys-jwks-loopback-uri-hardened-fetcher",
+    "file": "keys/jwksissuer.go",
+    "old": "\tif fetcher.HardenedForProduction() && loopback.IsHost(u.Hostname()) {",
+    "new": "\tif false && loopback.IsHost(u.Hostname()) {",
+    "module": "root",
+    "packages": [
+      "./keys"
+    ],
+    "run": "^TestNewJWKSIssuerKeySourceRefusesLoopbackOverHardenedFetcher$",
+    "why": "NewJWKSIssuerKeySource refuses a loopback jwks URI over a HardenedForProduction fetcher, which would refuse every fetch from it"
+  },
+  {
+    "id": "keys-jwks-loopback-uri-any-fetcher",
+    "file": "keys/jwksissuer.go",
+    "old": "\tif fetcher.HardenedForProduction() && loopback.IsHost(u.Hostname()) {",
+    "new": "\tif loopback.IsHost(u.Hostname()) {",
+    "module": "root",
+    "packages": [
+      "./keys"
+    ],
+    "run": "^TestNewJWKSIssuerKeySourceAcceptsLoopbackWithAnException$",
+    "why": "a fetcher with a loopback exception, on itself or its transport, is for development and may fetch from a loopback jwks URI"
+  },
+  {
+    "id": "keys-jwks-loopback-uri-any-host",
+    "file": "keys/jwksissuer.go",
+    "old": "\tif fetcher.HardenedForProduction() && loopback.IsHost(u.Hostname()) {",
+    "new": "\tif fetcher.HardenedForProduction() && (loopback.IsHost(u.Hostname()) || true) {",
+    "module": "root",
+    "packages": [
+      "./keys"
+    ],
+    "run": "^TestNewJWKSIssuerKeySourceAcceptsNonLoopbackOverHardenedFetcher$",
+    "why": "only a loopback jwks URI is refused over a hardened fetcher; a private address, reached once listed in AllowedPrivateHosts, passes"
+  },
+  {
     "id": "keys-local-bound-issuer",
     "file": "keys/localissuer.go",
     "old": "return l.issuer\n",
@@ -10711,8 +10747,8 @@
   {
     "id": "client-production-loopback-host-development",
     "file": "client/client.go",
-    "old": "\tif assurance == AssuranceProduction && isLoopbackHost(u.Hostname()) {",
-    "new": "\tif isLoopbackHost(u.Hostname()) {",
+    "old": "\tif assurance == AssuranceProduction && loopback.IsHost(u.Hostname()) {",
+    "new": "\tif loopback.IsHost(u.Hostname()) {",
     "module": "root",
     "packages": [
       "./client"
@@ -10722,7 +10758,7 @@
   },
   {
     "id": "client-loopback-host-localhost",
-    "file": "client/client.go",
+    "file": "internal/loopback/loopback.go",
     "old": "\tif name == \"localhost\" || strings.HasSuffix(name, \".localhost\") {",
     "new": "\tif strings.HasSuffix(name, \".localhost\") {",
     "module": "root",
@@ -10734,7 +10770,7 @@
   },
   {
     "id": "client-loopback-host-under-localhost",
-    "file": "client/client.go",
+    "file": "internal/loopback/loopback.go",
     "old": "\tif name == \"localhost\" || strings.HasSuffix(name, \".localhost\") {",
     "new": "\tif name == \"localhost\" {",
     "module": "root",
@@ -10746,7 +10782,7 @@
   },
   {
     "id": "client-loopback-host-label-boundary",
-    "file": "client/client.go",
+    "file": "internal/loopback/loopback.go",
     "old": "\tif name == \"localhost\" || strings.HasSuffix(name, \".localhost\") {",
     "new": "\tif name == \"localhost\" || strings.HasSuffix(name, \"localhost\") {",
     "module": "root",
@@ -10758,7 +10794,7 @@
   },
   {
     "id": "client-loopback-host-trailing-dot",
-    "file": "client/client.go",
+    "file": "internal/loopback/loopback.go",
     "old": "\tname := strings.TrimSuffix(canonical.LowerASCII(hostname), \".\")",
     "new": "\tname := canonical.LowerASCII(hostname)",
     "module": "root",
@@ -10770,7 +10806,7 @@
   },
   {
     "id": "client-loopback-host-ip-literal",
-    "file": "client/client.go",
+    "file": "internal/loopback/loopback.go",
     "old": "\treturn err == nil && addr.IsLoopback()",
     "new": "\treturn err == nil && addr.IsLoopback() && false",
     "module": "root",
@@ -10782,7 +10818,7 @@
   },
   {
     "id": "client-loopback-host-any-ip-literal",
-    "file": "client/client.go",
+    "file": "internal/loopback/loopback.go",
     "old": "\treturn err == nil && addr.IsLoopback()",
     "new": "\treturn err == nil && addr.IsValid()",
     "module": "root",
@@ -10791,6 +10827,30 @@
     ],
     "run": "^TestNewAcceptsNonLoopbackHostsUnderProduction$",
     "why": "only a loopback IP literal is refused; a private address, which the transport dials once listed in AllowedPrivateHosts, passes construction"
+  },
+  {
+    "id": "client-resource-production-loopback-host",
+    "file": "client/resource.go",
+    "old": "\treturn checkProductionHost(assurance, name, \"the resource server\", parsed.URL())",
+    "new": "\treturn nil",
+    "module": "root",
+    "packages": [
+      "./client"
+    ],
+    "run": "^TestProtectedResourceDoRefusesLoopbackHostsUnderProduction$",
+    "why": "ResourceClient.Do under AssuranceProduction refuses an https URL on a loopback host before building a proof or sending, rather than failing in the hardened transport"
+  },
+  {
+    "id": "client-resource-production-loopback-host-development",
+    "file": "client/resource.go",
+    "old": "\treturn checkProductionHost(assurance, name, \"the resource server\", parsed.URL())",
+    "new": "\treturn checkProductionHost(AssuranceProduction, name, \"the resource server\", parsed.URL())",
+    "module": "root",
+    "packages": [
+      "./client"
+    ],
+    "run": "^TestProtectedResourceDoSendsToLoopbackHostsUnderDevelopment$",
+    "why": "only AssuranceProduction refuses a loopback resource URL; AssuranceDevelopment, whose transport may allow loopback, sends the request"
   },
   {
     "id": "fapitest-production-needs-private-network",

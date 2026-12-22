@@ -11642,5 +11642,89 @@
     ],
     "run": "^TestPushStoresNothingWhenTheNextNonceFails$",
     "why": "a pushed authorization request whose next DPoP nonce can't be issued fails with server_error rather than answering without the nonce"
+  },
+  {
+    "id": "keys-decrypter-checks-each-backend",
+    "file": "keys/capability_decrypter.go",
+    "old": "if err := checkRecipientKey(\"NewDecrypter\", fmt.Sprintf(\"backends[%v]\", purpose), backend); err != nil {",
+    "new": "if err := checkRecipientKey(\"NewDecrypter\", fmt.Sprintf(\"backends[%v]\", purpose), backend); err != nil && false {",
+    "module": "root",
+    "packages": [
+      "./keys"
+    ],
+    "run": "^(TestNewDecrypterRejectsNilBackend|TestNewDecrypterRejectsBackendWithNoCapability)$",
+    "why": "NewDecrypter refuses a nil backend, and one that can't decrypt, at construction rather than on the first request"
+  },
+  {
+    "id": "keys-single-key-decrypter-checks-backend",
+    "file": "keys/capability_decrypter.go",
+    "old": "if err := checkRecipientKey(\"NewSingleKeyDecrypter\", \"backend\", backend); err != nil {",
+    "new": "if err := checkRecipientKey(\"NewSingleKeyDecrypter\", \"backend\", backend); err != nil && false {",
+    "module": "root",
+    "packages": [
+      "./keys"
+    ],
+    "run": "^TestConstructorsNameTheirArguments$",
+    "why": "NewSingleKeyDecrypter refuses a nil backend, and one that can't decrypt, at construction rather than on the first request"
+  },
+  {
+    "id": "sealkeys-list-not-empty",
+    "file": "internal/sealkeys/sealkeys.go",
+    "old": "if len(keys) == 0 {",
+    "new": "if len(keys) == 0 && false {",
+    "module": "root",
+    "packages": [
+      "./internal/sealkeys"
+    ],
+    "run": "^TestCheck$",
+    "why": "a sealer or sealed cookie given no key is refused, not built with nothing to seal under"
+  },
+  {
+    "id": "sqlstore-rotating-sealer-current-required",
+    "file": "sqlstore/seal.go",
+    "old": "if current == nil {",
+    "new": "if current == nil && false {",
+    "module": "sqlstore",
+    "packages": [
+      "."
+    ],
+    "run": "^TestRotatingSealer$",
+    "why": "RotatingSealer refuses a nil current Sealer, which would fail every seal"
+  },
+  {
+    "id": "sqlstore-rotating-sealer-previous-required",
+    "file": "sqlstore/seal.go",
+    "old": "if i := slices.Index(previous, nil); i >= 0 {",
+    "new": "if i := slices.Index(previous, nil); i >= 0 && false {",
+    "module": "sqlstore",
+    "packages": [
+      "."
+    ],
+    "run": "^TestRotatingSealer$",
+    "why": "RotatingSealer refuses a nil previous Sealer, which would fail opening any record the others can't"
+  },
+  {
+    "id": "sqlstore-resource-server-server-required",
+    "file": "sqlstore/resource_server.go",
+    "old": "case server == nil:",
+    "new": "case server == nil && false:",
+    "module": "sqlstore",
+    "packages": [
+      "."
+    ],
+    "run": "^TestResourceServerRefusals$",
+    "why": "ResourceServer refuses a nil server DB"
+  },
+  {
+    "id": "sqlstore-resource-server-own-required",
+    "file": "sqlstore/resource_server.go",
+    "old": "case own == nil:",
+    "new": "case own == nil && false:",
+    "module": "sqlstore",
+    "packages": [
+      "."
+    ],
+    "run": "^TestResourceServerRefusals$",
+    "why": "ResourceServer refuses a nil own DB"
   }
 ]

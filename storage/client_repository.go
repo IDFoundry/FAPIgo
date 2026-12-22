@@ -252,7 +252,10 @@ type RegisteredClient struct {
 	sector      string
 }
 
-// RegisteredClientConfig is the input to NewRegisteredClient.
+// RegisteredClientConfig is the input to NewRegisteredClient, whose
+// errors name a field by its Go path from this struct, after the
+// client's ID: RegisteredClientConfig.IDTokenSigningAlgorithm,
+// RegisteredClientConfig.RedirectURIs[1], RegisteredClientConfig.Display.Name.
 type RegisteredClientConfig struct {
 	ID fapi.ClientID
 
@@ -694,16 +697,15 @@ func (cfg RegisteredClientConfig) NeedsJWKS() bool {
 // it, so a ClientRepository may build a client under the id it was
 // asked to resolve (see ClientRepository) and keep it. Each thematic
 // group of checks is split into its own function purely to keep this
-// constructor's own cognitive complexity manageable — the checks, their
-// order and their error messages are unchanged.
+// constructor's own cognitive complexity manageable.
 func NewRegisteredClient(cfg RegisteredClientConfig) (RegisteredClient, error) {
 	if cfg.ID == "" {
-		return RegisteredClient{}, fmt.Errorf("storage: client ID is empty")
+		return RegisteredClient{}, fmt.Errorf("storage: RegisteredClientConfig.ID is required")
 	}
 	// Only the authorization code grant redirects: a client registered
 	// only for CIBA or client credentials needs no redirect URI.
 	if len(cfg.RedirectURIs) == 0 && cfg.BackchannelAuthenticationRequestAlgorithm == 0 && !cfg.AllowsClientCredentialsGrant {
-		return RegisteredClient{}, fmt.Errorf("storage: client %q has no registered redirect URIs, and isn't registered for CIBA or client credentials", cfg.ID)
+		return RegisteredClient{}, fmt.Errorf("storage: client %q: RegisteredClientConfig.RedirectURIs is required unless RegisteredClientConfig.BackchannelAuthenticationRequestAlgorithm (CIBA) or RegisteredClientConfig.AllowsClientCredentialsGrant is set", cfg.ID)
 	}
 	methods, err := clientAuthMethods(cfg)
 	if err != nil {
@@ -723,7 +725,7 @@ func NewRegisteredClient(cfg RegisteredClientConfig) (RegisteredClient, error) {
 		primaryAlg = algs[0]
 	}
 	if err := ValidateClientName(cfg.Display.Name); err != nil {
-		return RegisteredClient{}, fmt.Errorf("storage: client %q: %w", cfg.ID, err)
+		return RegisteredClient{}, fmt.Errorf("storage: client %q: RegisteredClientConfig.Display.Name: %w", cfg.ID, err)
 	}
 	if err := validateRequestAndDeliveryFields(cfg); err != nil {
 		return RegisteredClient{}, err
@@ -805,7 +807,7 @@ func clientAuthMethods(cfg RegisteredClientConfig) ([]ClientAuthMethod, error) {
 		return []ClientAuthMethod{cfg.ClientAuthMethod}, nil
 	}
 	if cfg.ClientAuthMethod != ClientAuthMethodPrivateKeyJWT && !slices.Contains(cfg.ClientAuthMethods, cfg.ClientAuthMethod) {
-		return nil, fmt.Errorf("storage: client %q's ClientAuthMethod is not among its ClientAuthMethods", cfg.ID)
+		return nil, fmt.Errorf("storage: client %q: RegisteredClientConfig.ClientAuthMethod is not among RegisteredClientConfig.ClientAuthMethods", cfg.ID)
 	}
 	var methods []ClientAuthMethod
 	for _, m := range cfg.ClientAuthMethods {
@@ -828,7 +830,7 @@ func clientAssertionAlgorithms(cfg RegisteredClientConfig) ([]fapi.SignatureAlgo
 		return []fapi.SignatureAlgorithm{cfg.ClientAssertionAlgorithm}, nil
 	}
 	if cfg.ClientAssertionAlgorithm != 0 && !slices.Contains(cfg.ClientAssertionAlgorithms, cfg.ClientAssertionAlgorithm) {
-		return nil, fmt.Errorf("storage: client %q's ClientAssertionAlgorithm is not among its ClientAssertionAlgorithms", cfg.ID)
+		return nil, fmt.Errorf("storage: client %q: RegisteredClientConfig.ClientAssertionAlgorithm is not among RegisteredClientConfig.ClientAssertionAlgorithms", cfg.ID)
 	}
 	var algs []fapi.SignatureAlgorithm
 	for _, a := range cfg.ClientAssertionAlgorithms {
@@ -846,7 +848,7 @@ func clientAssertionAlgorithms(cfg RegisteredClientConfig) ([]fapi.SignatureAlgo
 func validateClientAuthMethodFields(cfg RegisteredClientConfig, method ClientAuthMethod, algs []fapi.SignatureAlgorithm) error {
 	switch method {
 	case ClientAuthMethodPrivateKeyJWT:
-		return validatePrivateKeyJWTAlgorithms(cfg.ID, algs)
+		return validatePrivateKeyJWTAlgorithms(cfg, algs)
 	case ClientAuthMethodSelfSignedTLSClientAuth:
 		return requireField(cfg.ID, cfg.ExpectedCertificateThumbprint, "ExpectedCertificateThumbprint", method)
 	case ClientAuthMethodTLSClientAuth:
@@ -862,29 +864,46 @@ func validateClientAuthMethodFields(cfg RegisteredClientConfig, method ClientAut
 	case ClientAuthMethodAttestation:
 		return validateAttestationFields(cfg)
 	default:
-		return fmt.Errorf("storage: client %q has an invalid client auth method", cfg.ID)
+		return fmt.Errorf("storage: client %q: RegisteredClientConfig.%s is %d, not a ClientAuthMethod", cfg.ID, clientAuthMethodField(cfg, method), method)
 	}
+}
+
+// clientAuthMethodField is the path from RegisteredClientConfig of the
+// field method, one of the methods cfg allows, came from:
+// ClientAuthMethods[i] when that is set, otherwise ClientAuthMethod.
+func clientAuthMethodField(cfg RegisteredClientConfig, method ClientAuthMethod) string {
+	if len(cfg.ClientAuthMethods) == 0 {
+		return "ClientAuthMethod"
+	}
+	return fmt.Sprintf("ClientAuthMethods[%d]", slices.Index(cfg.ClientAuthMethods, method))
 }
 
 // validatePrivateKeyJWTAlgorithms checks that a private_key_jwt client
 // has at least one client assertion algorithm, and only valid ones.
-func validatePrivateKeyJWTAlgorithms(id fapi.ClientID, algs []fapi.SignatureAlgorithm) error {
+// algs is cfg's resolved list (clientAssertionAlgorithms), so an invalid
+// one is named in ClientAssertionAlgorithms when that is set, otherwise
+// as ClientAssertionAlgorithm.
+func validatePrivateKeyJWTAlgorithms(cfg RegisteredClientConfig, algs []fapi.SignatureAlgorithm) error {
 	if len(algs) == 0 {
-		return fmt.Errorf("storage: client %q has no valid client assertion algorithm", id)
+		return fmt.Errorf("storage: client %q: RegisteredClientConfig.ClientAssertionAlgorithm or RegisteredClientConfig.ClientAssertionAlgorithms is required for %s", cfg.ID, ClientAuthMethodPrivateKeyJWT)
 	}
 	for _, a := range algs {
 		if !a.IsValid() {
-			return fmt.Errorf("storage: client %q has no valid client assertion algorithm", id)
+			field := "ClientAssertionAlgorithm"
+			if len(cfg.ClientAssertionAlgorithms) > 0 {
+				field = fmt.Sprintf("ClientAssertionAlgorithms[%d]", slices.Index(cfg.ClientAssertionAlgorithms, a))
+			}
+			return fmt.Errorf("storage: client %q: RegisteredClientConfig.%s is %d, not a fapi.SignatureAlgorithm", cfg.ID, field, a)
 		}
 	}
 	return nil
 }
 
-// requireField checks that value, the field named field, is set, as
-// method requires.
+// requireField checks that value, RegisteredClientConfig's field named
+// field, is set, as method requires.
 func requireField(id fapi.ClientID, value, field string, method ClientAuthMethod) error {
 	if value == "" {
-		return fmt.Errorf("storage: client %q must set %s for %s", id, field, method)
+		return fmt.Errorf("storage: client %q: RegisteredClientConfig.%s is required for %s", id, field, method)
 	}
 	return nil
 }
@@ -895,10 +914,10 @@ func requireField(id fapi.ClientID, value, field string, method ClientAuthMethod
 // manageable (this case alone has two checks, unlike its siblings).
 func validateSANIPField(cfg RegisteredClientConfig) error {
 	if cfg.ExpectedSANIP == "" {
-		return fmt.Errorf("storage: client %q must set ExpectedSANIP for tls_client_auth_san_ip", cfg.ID)
+		return fmt.Errorf("storage: client %q: RegisteredClientConfig.ExpectedSANIP is required for %s", cfg.ID, ClientAuthMethodTLSClientAuthSANIP)
 	}
 	if net.ParseIP(cfg.ExpectedSANIP) == nil {
-		return fmt.Errorf("storage: client %q has an invalid ExpectedSANIP %q", cfg.ID, cfg.ExpectedSANIP)
+		return fmt.Errorf("storage: client %q: RegisteredClientConfig.ExpectedSANIP %q is not an IP address", cfg.ID, cfg.ExpectedSANIP)
 	}
 	return nil
 }
@@ -909,10 +928,13 @@ func validateSANIPField(cfg RegisteredClientConfig) error {
 // for the same reason validateSANIPField is.
 func validateAttestationFields(cfg RegisteredClientConfig) error {
 	if cfg.ExpectedAttesterIssuer == "" {
-		return fmt.Errorf("storage: client %q must set ExpectedAttesterIssuer for attest_jwt_client_auth", cfg.ID)
+		return fmt.Errorf("storage: client %q: RegisteredClientConfig.ExpectedAttesterIssuer is required for %s", cfg.ID, ClientAuthMethodAttestation)
 	}
 	if !cfg.ClientAttestationAlgorithm.IsValid() {
-		return fmt.Errorf("storage: client %q has no valid client attestation algorithm", cfg.ID)
+		if cfg.ClientAttestationAlgorithm == 0 {
+			return fmt.Errorf("storage: client %q: RegisteredClientConfig.ClientAttestationAlgorithm is required for %s", cfg.ID, ClientAuthMethodAttestation)
+		}
+		return fmt.Errorf("storage: client %q: RegisteredClientConfig.ClientAttestationAlgorithm is %d, not a fapi.SignatureAlgorithm", cfg.ID, cfg.ClientAttestationAlgorithm)
 	}
 	return nil
 }
@@ -925,16 +947,16 @@ func validateAttestationFields(cfg RegisteredClientConfig) error {
 // validateClientAuthMethodFields is.
 func validateRequestAndDeliveryFields(cfg RegisteredClientConfig) error {
 	if cfg.RequireSignedRequestObject && cfg.RequestObjectAlgorithm == 0 {
-		return fmt.Errorf("storage: client %q requires a signed request object but has no request object algorithm", cfg.ID)
+		return fmt.Errorf("storage: client %q: RegisteredClientConfig.RequestObjectAlgorithm is required when RegisteredClientConfig.RequireSignedRequestObject is set", cfg.ID)
 	}
 	if cfg.RequestObjectAlgorithm != 0 && !cfg.RequestObjectAlgorithm.IsValid() {
-		return fmt.Errorf("storage: client %q has an invalid request object algorithm", cfg.ID)
+		return fmt.Errorf("storage: client %q: RegisteredClientConfig.RequestObjectAlgorithm is %d, not a fapi.SignatureAlgorithm", cfg.ID, cfg.RequestObjectAlgorithm)
 	}
 	if cfg.SenderConstrain != SenderConstrainDPoP && cfg.SenderConstrain != SenderConstrainMTLS {
-		return fmt.Errorf("storage: client %q has an invalid sender_constrain value", cfg.ID)
+		return fmt.Errorf("storage: client %q: RegisteredClientConfig.SenderConstrain is %d, not a SenderConstrain", cfg.ID, cfg.SenderConstrain)
 	}
 	if cfg.BackchannelAuthenticationRequestAlgorithm != 0 && !cfg.BackchannelAuthenticationRequestAlgorithm.IsValid() {
-		return fmt.Errorf("storage: client %q has an invalid backchannel authentication request algorithm", cfg.ID)
+		return fmt.Errorf("storage: client %q: RegisteredClientConfig.BackchannelAuthenticationRequestAlgorithm is %d, not a fapi.SignatureAlgorithm", cfg.ID, cfg.BackchannelAuthenticationRequestAlgorithm)
 	}
 	return validateBackchannelTokenDeliveryMode(cfg)
 }
@@ -947,17 +969,17 @@ func validateBackchannelTokenDeliveryMode(cfg RegisteredClientConfig) error {
 	switch cfg.BackchannelTokenDeliveryMode {
 	case BackchannelTokenDeliveryModePoll:
 		if !cfg.BackchannelClientNotificationEndpoint.IsZero() {
-			return fmt.Errorf("storage: client %q must not set BackchannelClientNotificationEndpoint for poll delivery", cfg.ID)
+			return fmt.Errorf("storage: client %q: RegisteredClientConfig.BackchannelClientNotificationEndpoint must not be set when RegisteredClientConfig.BackchannelTokenDeliveryMode is BackchannelTokenDeliveryModePoll", cfg.ID)
 		}
 	case BackchannelTokenDeliveryModePing:
 		if cfg.BackchannelAuthenticationRequestAlgorithm == 0 {
-			return fmt.Errorf("storage: client %q must be permitted to use CIBA (set BackchannelAuthenticationRequestAlgorithm) to use ping delivery", cfg.ID)
+			return fmt.Errorf("storage: client %q: RegisteredClientConfig.BackchannelAuthenticationRequestAlgorithm, which permits the client to use CIBA, is required when RegisteredClientConfig.BackchannelTokenDeliveryMode is BackchannelTokenDeliveryModePing", cfg.ID)
 		}
 		if cfg.BackchannelClientNotificationEndpoint.IsZero() {
-			return fmt.Errorf("storage: client %q must set BackchannelClientNotificationEndpoint for ping delivery", cfg.ID)
+			return fmt.Errorf("storage: client %q: RegisteredClientConfig.BackchannelClientNotificationEndpoint is required when RegisteredClientConfig.BackchannelTokenDeliveryMode is BackchannelTokenDeliveryModePing", cfg.ID)
 		}
 	default:
-		return fmt.Errorf("storage: client %q has an invalid backchannel token delivery mode", cfg.ID)
+		return fmt.Errorf("storage: client %q: RegisteredClientConfig.BackchannelTokenDeliveryMode is %d, not a BackchannelTokenDeliveryMode", cfg.ID, cfg.BackchannelTokenDeliveryMode)
 	}
 	return nil
 }
@@ -969,13 +991,13 @@ func validateBackchannelTokenDeliveryMode(cfg RegisteredClientConfig) error {
 // with one is the server's own check, where it's used.
 func validateResponseSigningFields(cfg RegisteredClientConfig) error {
 	if cfg.IDTokenSigningAlgorithm != 0 && !cfg.IDTokenSigningAlgorithm.IsValid() {
-		return fmt.Errorf("storage: client %q has an invalid ID token signing algorithm", cfg.ID)
+		return fmt.Errorf("storage: client %q: RegisteredClientConfig.IDTokenSigningAlgorithm is %d, not a fapi.SignatureAlgorithm", cfg.ID, cfg.IDTokenSigningAlgorithm)
 	}
 	if cfg.AuthorizationResponseSigningAlgorithm != 0 && !cfg.AuthorizationResponseSigningAlgorithm.IsValid() {
-		return fmt.Errorf("storage: client %q has an invalid authorization response signing algorithm", cfg.ID)
+		return fmt.Errorf("storage: client %q: RegisteredClientConfig.AuthorizationResponseSigningAlgorithm is %d, not a fapi.SignatureAlgorithm", cfg.ID, cfg.AuthorizationResponseSigningAlgorithm)
 	}
 	if cfg.UserInfoSigningAlgorithm != 0 && !cfg.UserInfoSigningAlgorithm.IsValid() {
-		return fmt.Errorf("storage: client %q has an invalid UserInfo signing algorithm", cfg.ID)
+		return fmt.Errorf("storage: client %q: RegisteredClientConfig.UserInfoSigningAlgorithm is %d, not a fapi.SignatureAlgorithm", cfg.ID, cfg.UserInfoSigningAlgorithm)
 	}
 	return nil
 }
@@ -989,16 +1011,16 @@ func validateIDTokenEncryptionFields(cfg RegisteredClientConfig) error {
 	keyMgmtSet := cfg.IDTokenEncryptionKeyManagement != 0
 	contentEncSet := cfg.IDTokenEncryptionContentEncryption != 0
 	if keyMgmtSet != contentEncSet {
-		return fmt.Errorf("storage: client %q must set both IDTokenEncryptionKeyManagement and IDTokenEncryptionContentEncryption, or neither", cfg.ID)
+		return fmt.Errorf("storage: client %q: RegisteredClientConfig.IDTokenEncryptionKeyManagement and RegisteredClientConfig.IDTokenEncryptionContentEncryption must both be set, or both left zero", cfg.ID)
 	}
 	if !keyMgmtSet {
 		return nil
 	}
 	if !cfg.IDTokenEncryptionKeyManagement.IsValid() {
-		return fmt.Errorf("storage: client %q has an invalid ID token encryption key management algorithm", cfg.ID)
+		return fmt.Errorf("storage: client %q: RegisteredClientConfig.IDTokenEncryptionKeyManagement is %d, not a fapi.KeyManagementAlgorithm", cfg.ID, cfg.IDTokenEncryptionKeyManagement)
 	}
 	if !cfg.IDTokenEncryptionContentEncryption.IsValid() {
-		return fmt.Errorf("storage: client %q has an invalid ID token encryption content encryption algorithm", cfg.ID)
+		return fmt.Errorf("storage: client %q: RegisteredClientConfig.IDTokenEncryptionContentEncryption is %d, not a fapi.ContentEncryptionAlgorithm", cfg.ID, cfg.IDTokenEncryptionContentEncryption)
 	}
 	return nil
 }
@@ -1009,16 +1031,16 @@ func validateUserInfoEncryptionFields(cfg RegisteredClientConfig) error {
 	keyMgmtSet := cfg.UserInfoEncryptionKeyManagement != 0
 	contentEncSet := cfg.UserInfoEncryptionContentEncryption != 0
 	if keyMgmtSet != contentEncSet {
-		return fmt.Errorf("storage: client %q must set both UserInfoEncryptionKeyManagement and UserInfoEncryptionContentEncryption, or neither", cfg.ID)
+		return fmt.Errorf("storage: client %q: RegisteredClientConfig.UserInfoEncryptionKeyManagement and RegisteredClientConfig.UserInfoEncryptionContentEncryption must both be set, or both left zero", cfg.ID)
 	}
 	if !keyMgmtSet {
 		return nil
 	}
 	if !cfg.UserInfoEncryptionKeyManagement.IsValid() {
-		return fmt.Errorf("storage: client %q has an invalid UserInfo encryption key management algorithm", cfg.ID)
+		return fmt.Errorf("storage: client %q: RegisteredClientConfig.UserInfoEncryptionKeyManagement is %d, not a fapi.KeyManagementAlgorithm", cfg.ID, cfg.UserInfoEncryptionKeyManagement)
 	}
 	if !cfg.UserInfoEncryptionContentEncryption.IsValid() {
-		return fmt.Errorf("storage: client %q has an invalid UserInfo encryption content encryption algorithm", cfg.ID)
+		return fmt.Errorf("storage: client %q: RegisteredClientConfig.UserInfoEncryptionContentEncryption is %d, not a fapi.ContentEncryptionAlgorithm", cfg.ID, cfg.UserInfoEncryptionContentEncryption)
 	}
 	return nil
 }
@@ -1073,9 +1095,9 @@ var authorizationResponseParameters = []string{"code", "state", "iss", "error", 
 // §3.1.2 says "The endpoint URI MUST NOT include a fragment component",
 // and RFC 3986 §3.5 makes everything after the first "#" one.
 func checkRedirectURIFragments(cfg RegisteredClientConfig) error {
-	for _, uri := range cfg.RedirectURIs {
+	for i, uri := range cfg.RedirectURIs {
 		if strings.Contains(string(uri), "#") {
-			return fmt.Errorf("storage: client %q: redirect URI %q has a fragment, which a redirect URI must not (RFC 6749 §3.1.2)", cfg.ID, uri)
+			return fmt.Errorf("storage: client %q: RegisteredClientConfig.RedirectURIs[%d] %q has a fragment, which a redirect URI must not (RFC 6749 §3.1.2)", cfg.ID, i, uri)
 		}
 	}
 	return nil
@@ -1088,13 +1110,13 @@ func checkRedirectURIFragments(cfg RegisteredClientConfig) error {
 // parameter twice — or, rewritten, a registered "state" in place of the
 // client's — and a client can't tell which one is the response's.
 func checkRedirectURIQueries(cfg RegisteredClientConfig) error {
-	for _, uri := range cfg.RedirectURIs {
+	for i, uri := range cfg.RedirectURIs {
 		u, err := url.Parse(string(uri))
 		if err != nil {
 			continue // refused for what it is where it's parsed as a redirect URI
 		}
 		if name, found := querystring.FirstReserved(u.RawQuery, authorizationResponseParameters...); found {
-			return fmt.Errorf("storage: client %q: redirect URI %q: its query names %q, which the authorization response adds (RFC 6749 §3.1.2)", cfg.ID, uri, name)
+			return fmt.Errorf("storage: client %q: RegisteredClientConfig.RedirectURIs[%d] %q: its query names %q, which the authorization response adds (RFC 6749 §3.1.2)", cfg.ID, i, uri, name)
 		}
 	}
 	return nil
@@ -1113,9 +1135,9 @@ func checkRedirectURIQueries(cfg RegisteredClientConfig) error {
 // every client, so a web client's is refused at registration, not first
 // at a pushed authorization request.
 func checkRedirectURIsWrittenAsSent(cfg RegisteredClientConfig) error {
-	for _, uri := range cfg.RedirectURIs {
+	for i, uri := range cfg.RedirectURIs {
 		if err := fapi.CheckRedirectURIForm(string(uri)); err != nil {
-			return fmt.Errorf("storage: client %q: redirect URI %q: %w", cfg.ID, uri, err)
+			return fmt.Errorf("storage: client %q: RegisteredClientConfig.RedirectURIs[%d] %q: %w", cfg.ID, i, uri, err)
 		}
 	}
 	return nil
@@ -1130,21 +1152,21 @@ func checkApplicationType(cfg RegisteredClientConfig) error {
 		return nil
 	case ApplicationTypeNative:
 	default:
-		return fmt.Errorf("storage: client %q has an unknown application type %d", cfg.ID, cfg.ApplicationType)
+		return fmt.Errorf("storage: client %q: RegisteredClientConfig.ApplicationType is %d, not an ApplicationType", cfg.ID, cfg.ApplicationType)
 	}
-	for _, uri := range cfg.RedirectURIs {
+	for i, uri := range cfg.RedirectURIs {
 		parsed, err := fapi.ParseRedirectURL(string(uri), fapi.AllowLoopbackHTTP(), fapi.AllowPrivateUseScheme())
 		if err != nil {
-			return fmt.Errorf("storage: client %q: native redirect URI %q: %w", cfg.ID, uri, err)
+			return fmt.Errorf("storage: client %q: RegisteredClientConfig.RedirectURIs[%d] %q is not a native app's redirect URI: %w", cfg.ID, i, uri, err)
 		}
 		if u := parsed.URL(); u.Scheme == "http" {
 			if !isLoopbackLiteral(u.Hostname()) {
-				return fmt.Errorf("storage: client %q: native redirect URI %q: loopback redirects use the IP literal 127.0.0.1 or [::1], not a name (RFC 8252 §8.3)", cfg.ID, uri)
+				return fmt.Errorf("storage: client %q: RegisteredClientConfig.RedirectURIs[%d] %q: a native app's loopback redirect URI uses the IP literal 127.0.0.1 or [::1] (RFC 8252 §8.3)", cfg.ID, i, uri)
 			}
 			// Matched on any port, but the port written has to be one:
 			// an empty, 0 or out-of-range port would never match.
 			if !validRegisteredPort(u.Host, u.Port()) {
-				return fmt.Errorf("storage: client %q: native redirect URI %q: give a port from 1 to 65535, or none", cfg.ID, uri)
+				return fmt.Errorf("storage: client %q: RegisteredClientConfig.RedirectURIs[%d] %q: a native app's loopback redirect URI gives a port from 1 to 65535, or none", cfg.ID, i, uri)
 			}
 		}
 	}
@@ -1473,13 +1495,13 @@ func (c RegisteredClient) AuthorizationDetailsTypes() []string {
 	return types
 }
 
-// stringSet builds the set values lists for client id, refusing an
-// empty entry, which what describes.
-func stringSet(id fapi.ClientID, what string, values []string) (map[string]struct{}, error) {
+// stringSet builds the set values, RegisteredClientConfig's field named
+// field, lists for client id, refusing an empty entry.
+func stringSet(id fapi.ClientID, field string, values []string) (map[string]struct{}, error) {
 	set := make(map[string]struct{}, len(values))
-	for _, v := range values {
+	for i, v := range values {
 		if v == "" {
-			return nil, fmt.Errorf("storage: client %q has an empty %s", id, what)
+			return nil, fmt.Errorf("storage: client %q: RegisteredClientConfig.%s[%d] is empty", id, field, i)
 		}
 		set[v] = struct{}{}
 	}
@@ -1499,10 +1521,10 @@ func joinedLength(set map[string]struct{}) int {
 // allowedSets validates and collects cfg's AllowedScopes,
 // AuthorizationDetailsTypes and AllowedResources.
 func allowedSets(cfg RegisteredClientConfig) (scopes, rarTypes, resources map[string]struct{}, err error) {
-	if scopes, err = stringSet(cfg.ID, "allowed scope", cfg.AllowedScopes); err != nil {
+	if scopes, err = stringSet(cfg.ID, "AllowedScopes", cfg.AllowedScopes); err != nil {
 		return nil, nil, nil, err
 	}
-	if rarTypes, err = stringSet(cfg.ID, "authorization details type", cfg.AuthorizationDetailsTypes); err != nil {
+	if rarTypes, err = stringSet(cfg.ID, "AuthorizationDetailsTypes", cfg.AuthorizationDetailsTypes); err != nil {
 		return nil, nil, nil, err
 	}
 	if resources, err = resourceSet(cfg.ID, cfg.AllowedResources); err != nil {
@@ -1514,9 +1536,9 @@ func allowedSets(cfg RegisteredClientConfig) (scopes, rarTypes, resources map[st
 // resourceSet validates and collects a client's AllowedResources.
 func resourceSet(id fapi.ClientID, values []string) (map[string]struct{}, error) {
 	set := make(map[string]struct{}, len(values))
-	for _, v := range values {
+	for i, v := range values {
 		if err := resourceindicator.Check(v); err != nil {
-			return nil, fmt.Errorf("storage: client %q allowed resource %q: %w", id, v, err)
+			return nil, fmt.Errorf("storage: client %q: RegisteredClientConfig.AllowedResources[%d] %q: %w", id, i, v, err)
 		}
 		set[v] = struct{}{}
 	}

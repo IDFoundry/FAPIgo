@@ -2126,53 +2126,59 @@ func TestErrorAccessorsWithoutCause(t *testing.T) {
 
 func TestNarrowPARScopes(t *testing.T) {
 	for _, signed := range []bool{false, true} {
-		t.Run(fmt.Sprintf("signed=%t", signed), func(t *testing.T) {
-			h := newHarness(t, server.ProfileFAPISecurity, true)
-			h = rebuild(t, h, func(cfg *server.Config) {
-				cfg.IgnoreUnregisteredPARScopes = true
-				cfg.OAuthOnly = true
-			}, h.deps)
-			const scope = "openid accounts other"
-			params := plainFormParametersWith(t, h.clientAssertion(t), map[string]string{"scope": scope})
-			if signed {
-				claims := standardAuthParams(t)
-				claims["scope"], _ = json.Marshal(scope)
-				params = []server.FormParameter{
-					formParam("client_assertion", h.clientAssertion(t)),
-					formParam("client_assertion_type", clientassertion.AssertionType),
-					formParam("request", h.requestObject(t, claims)),
-				}
-			}
-			pushed, err := h.server.PushAuthorizationRequest(t.Context(), server.PushAuthorizationRequest{HTTP: server.FormRequest{Parameters: params}})
-			if err != nil {
-				t.Fatal(err)
-			}
-			action, err := h.server.BeginAuthorization(t.Context(), server.BeginAuthorizationRequest{ClientID: testClientID, RequestURI: pushed.RequestURI.String()})
-			if err != nil {
-				t.Fatal(err)
-			}
-			interaction := action.(server.InteractionRequired)
-			if got := strings.Join(interaction.Interaction.Scope, " "); got != "accounts" {
-				t.Fatalf("consent scope = %q", got)
-			}
-			result, err := h.server.CompleteAuthorization(t.Context(), server.CompleteAuthorizationRequest{
-				Handle: interaction.Handle,
-				Result: server.Authorize(testAuthenticatedSubject(t), testAuthenticationContext(t, h), server.GrantedAuthorization{Scope: interaction.Interaction.Scope}),
-			})
-			if err != nil {
-				t.Fatal(err)
-			}
-			dest := result.(server.AuthorizationRedirect).Destination().URL()
-			tokens, err := exchangeCode(t, h, dest.Query().Get("code"), generateKey(t))
-			if err != nil || tokens.Scope != "accounts" || tokens.HasIDToken {
-				t.Fatalf("token scope = %q, ID token = %t, error = %v", tokens.Scope, tokens.HasIDToken, err)
-			}
-			for _, invalid := range []string{"other", "accounts invalid\tvalue"} {
-				if code := serverErrorCode(t, pushScope(t, h, invalid)); code != server.ErrorInvalidScope {
-					t.Errorf("scope %q: %s", invalid, code)
-				}
-			}
-		})
+		t.Run(fmt.Sprintf("signed=%t", signed), func(t *testing.T) { testNarrowPARScopes(t, signed) })
+	}
+}
+
+// testNarrowPARScopes pushes "openid accounts other", in a request object
+// if signed, to an OAuth-only server ignoring unregistered scopes, and
+// checks only accounts reaches the consent and the token, and that a
+// scope with nothing registered in it, or a malformed one, is refused.
+func testNarrowPARScopes(t *testing.T, signed bool) {
+	h := newHarness(t, server.ProfileFAPISecurity, true)
+	h = rebuild(t, h, func(cfg *server.Config) {
+		cfg.IgnoreUnregisteredPARScopes = true
+		cfg.OAuthOnly = true
+	}, h.deps)
+	const scope = "openid accounts other"
+	params := plainFormParametersWith(t, h.clientAssertion(t), map[string]string{"scope": scope})
+	if signed {
+		claims := standardAuthParams(t)
+		claims["scope"], _ = json.Marshal(scope)
+		params = []server.FormParameter{
+			formParam("client_assertion", h.clientAssertion(t)),
+			formParam("client_assertion_type", clientassertion.AssertionType),
+			formParam("request", h.requestObject(t, claims)),
+		}
+	}
+	pushed, err := h.server.PushAuthorizationRequest(t.Context(), server.PushAuthorizationRequest{HTTP: server.FormRequest{Parameters: params}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	action, err := h.server.BeginAuthorization(t.Context(), server.BeginAuthorizationRequest{ClientID: testClientID, RequestURI: pushed.RequestURI.String()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	interaction := action.(server.InteractionRequired)
+	if got := strings.Join(interaction.Interaction.Scope, " "); got != "accounts" {
+		t.Fatalf("consent scope = %q", got)
+	}
+	result, err := h.server.CompleteAuthorization(t.Context(), server.CompleteAuthorizationRequest{
+		Handle: interaction.Handle,
+		Result: server.Authorize(testAuthenticatedSubject(t), testAuthenticationContext(t, h), server.GrantedAuthorization{Scope: interaction.Interaction.Scope}),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	dest := result.(server.AuthorizationRedirect).Destination().URL()
+	tokens, err := exchangeCode(t, h, dest.Query().Get("code"), generateKey(t))
+	if err != nil || tokens.Scope != "accounts" || tokens.HasIDToken {
+		t.Fatalf("token scope = %q, ID token = %t, error = %v", tokens.Scope, tokens.HasIDToken, err)
+	}
+	for _, invalid := range []string{"other", "accounts invalid\tvalue"} {
+		if code := serverErrorCode(t, pushScope(t, h, invalid)); code != server.ErrorInvalidScope {
+			t.Errorf("scope %q: %s", invalid, code)
+		}
 	}
 }
 

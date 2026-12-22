@@ -128,18 +128,26 @@ func TestNewAcceptsMLDSAForItsPurposesOnly(t *testing.T) {
 					cfg.ExtensionAlgorithms = true
 					tc.mutate(&cfg, &deps)
 					_, err := server.New(cfg, deps)
-					if tc.field == "" {
-						if err != nil {
-							t.Fatalf("New = %v, want %v accepted", err, ml)
-						}
-						return
-					}
-					if err == nil || !strings.Contains(err.Error(), tc.field) || !strings.Contains(err.Error(), "client assertions, request objects and ID tokens only") {
-						t.Fatalf("New = %v, want %s refused", err, tc.field)
-					}
+					requireMLDSAOutcome(t, err, ml, tc.field)
 				})
 			}
 		})
+	}
+}
+
+// requireMLDSAOutcome fails unless err is what New returns for a config
+// using ml: nil when refusedField is "", and otherwise an error naming
+// that field and what ML-DSA may be used for.
+func requireMLDSAOutcome(t *testing.T, err error, ml fapi.SignatureAlgorithm, refusedField string) {
+	t.Helper()
+	if refusedField == "" {
+		if err != nil {
+			t.Fatalf("New = %v, want %v accepted", err, ml)
+		}
+		return
+	}
+	if err == nil || !strings.Contains(err.Error(), refusedField) || !strings.Contains(err.Error(), "client assertions, request objects and ID tokens only") {
+		t.Fatalf("New = %v, want %s refused", err, refusedField)
 	}
 }
 

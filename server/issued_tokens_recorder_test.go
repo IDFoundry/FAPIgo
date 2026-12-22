@@ -404,13 +404,7 @@ func TestRecordIssuedTokensFailureLeavesNoTokenPastAReuse(t *testing.T) {
 			store.failRecordIssuedTokens = errors.New("store down")
 			code := completeSuccessfulAuthorization(t, h, []string{"openid", "accounts", "offline_access"})
 			dpopKey := generateKey(t)
-			first, err := exchangeCode(t, h, code, dpopKey)
-			if err != nil || !first.HasRefreshToken {
-				t.Fatalf("ExchangeAuthorizationCode = %v (refresh token %v), want both tokens despite the failed record", err, first.HasRefreshToken)
-			}
-			if got := store.loggedCalls(); !slices.Equal(got, []string{"CreateRefreshToken", "RecordIssuedTokens"}) {
-				t.Fatalf("grant store calls = %v, want the refresh token stored, then the failed record", got)
-			}
+			first := exchangeDespiteFailedRecord(t, h, store, code, dpopKey)
 			if reuse {
 				_, err := exchangeCode(t, h, code, generateKey(t))
 				requireInvalidGrant(t, err)
@@ -432,6 +426,21 @@ func TestRecordIssuedTokensFailureLeavesNoTokenPastAReuse(t *testing.T) {
 			}
 		})
 	}
+}
+
+// exchangeDespiteFailedRecord exchanges code for its tokens, store
+// failing the record of what the exchange issued, and fails unless both
+// tokens are delivered all the same, the refresh token stored first.
+func exchangeDespiteFailedRecord(t *testing.T, h harness, store *recordingGrantStore, code string, dpopKey *ecdsa.PrivateKey) server.TokenResult {
+	t.Helper()
+	result, err := exchangeCode(t, h, code, dpopKey)
+	if err != nil || !result.HasRefreshToken {
+		t.Fatalf("ExchangeAuthorizationCode = %v (refresh token %v), want both tokens despite the failed record", err, result.HasRefreshToken)
+	}
+	if got := store.loggedCalls(); !slices.Equal(got, []string{"CreateRefreshToken", "RecordIssuedTokens"}) {
+		t.Fatalf("grant store calls = %v, want the refresh token stored, then the failed record", got)
+	}
+	return result
 }
 
 // TestUnwithdrawnRefreshTokenIsRevokedByARetry: with a

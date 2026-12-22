@@ -58,28 +58,13 @@ func TestNewWiresAutomaticRegistrationAlgorithmHooks(t *testing.T) {
 				}
 			})
 
-			assertion, err := clientassertion.CreateAssertion(clientassertion.AssertionRequest{
-				Signer: f.rpOIDCKey, Algorithm: fapi.ES256, KeyID: "rp-oidc",
-				ClientID: f.rpID, Audience: testIssuer,
-				Now: f.now, Lifetime: 30 * time.Second,
-			})
-			if err != nil {
-				t.Fatalf("CreateAssertion: %v", err)
-			}
-			_, err = srv.PushAuthorizationRequest(context.Background(), server.PushAuthorizationRequest{
-				HTTP: server.FormRequest{Parameters: plainFormParameters(t, assertion, nil)},
-			})
+			err := pushAsFederatedClient(t, srv, f, f.rpOIDCKey, fapi.ES256)
 
 			if !slices.Equal(asked, []string{f.rpID}) {
 				t.Errorf("EntityRequirements asked about %q, want the RP's Entity Identifier once", asked)
 			}
 			if tc.wantCode != "" {
-				if code := serverErrorCode(t, err); code != tc.wantCode {
-					t.Fatalf("error code = %q, want %q", code, tc.wantCode)
-				}
-				if len(registered) != 0 {
-					t.Errorf("OnRegistered called for a failed registration: %+v", registered)
-				}
+				requireRegistrationRefused(t, err, tc.wantCode, registered)
 				return
 			}
 			if err != nil {
@@ -89,6 +74,37 @@ func TestNewWiresAutomaticRegistrationAlgorithmHooks(t *testing.T) {
 				t.Errorf("OnRegistered = %+v, want one registration with PS256 ID tokens", registered)
 			}
 		})
+	}
+}
+
+// pushAsFederatedClient pushes an authorization request to srv as f's
+// Relying Party, authenticated by a client assertion signer signs with
+// alg, and returns the error it is answered with.
+func pushAsFederatedClient(t *testing.T, srv *server.Server, f *automaticRegistrationFixture, signer crypto.Signer, alg fapi.SignatureAlgorithm) error {
+	t.Helper()
+	assertion, err := clientassertion.CreateAssertion(clientassertion.AssertionRequest{
+		Signer: signer, Algorithm: alg, KeyID: "rp-oidc",
+		ClientID: f.rpID, Audience: testIssuer,
+		Now: f.now, Lifetime: 30 * time.Second,
+	})
+	if err != nil {
+		t.Fatalf("CreateAssertion(%v): %v", alg, err)
+	}
+	_, err = srv.PushAuthorizationRequest(context.Background(), server.PushAuthorizationRequest{
+		HTTP: server.FormRequest{Parameters: plainFormParameters(t, assertion, nil)},
+	})
+	return err
+}
+
+// requireRegistrationRefused fails unless err, a pushed authorization
+// request's, has code, and OnRegistered was told of no registration.
+func requireRegistrationRefused(t *testing.T, err error, code server.ErrorCode, registered []federation.RegisteredAlgorithms) {
+	t.Helper()
+	if got := serverErrorCode(t, err); got != code {
+		t.Fatalf("PushAuthorizationRequest error code = %q, want %q", got, code)
+	}
+	if len(registered) != 0 {
+		t.Errorf("OnRegistered called for a refused registration: %+v", registered)
 	}
 }
 
@@ -200,49 +216,38 @@ func TestAutomaticRegistrationRefusesAssertionAlgorithmNotOffered(t *testing.T) 
 					failures = append(failures, err)
 				}
 			})
-			push := func() error {
-				t.Helper()
-				assertion, err := clientassertion.CreateAssertion(clientassertion.AssertionRequest{
-					Signer: signer, Algorithm: alg, KeyID: "rp-oidc",
-					ClientID: f.rpID, Audience: testIssuer,
-					Now: f.now, Lifetime: 30 * time.Second,
-				})
-				if err != nil {
-					t.Fatalf("CreateAssertion(%v): %v", alg, err)
-				}
-				_, err = srv.PushAuthorizationRequest(context.Background(), server.PushAuthorizationRequest{
-					HTTP: server.FormRequest{Parameters: plainFormParameters(t, assertion, nil)},
-				})
-				return err
-			}
 
-			err := push()
+			err := pushAsFederatedClient(t, srv, f, signer, alg)
 			if alg == fapi.ES256 {
-				if err != nil {
-					t.Fatalf("PushAuthorizationRequest: %v (resolution failures: %v)", err, failures)
-				}
-				if len(registered) != 1 || !slices.Equal(registered[0].ClientAssertion.Registered, []fapi.SignatureAlgorithm{fapi.ES256}) {
-					t.Errorf("OnRegistered = %+v, want one registration with ES256 client assertions", registered)
-				}
+				requireES256AssertionsRegistered(t, err, registered, failures)
 				return
 			}
-			if code := serverErrorCode(t, err); code != server.ErrorInvalidClient {
-				t.Fatalf("PushAuthorizationRequest = %q, want invalid_client", code)
-			}
-			if len(registered) != 0 {
-				t.Errorf("OnRegistered called for a refused registration: %+v", registered)
-			}
+			requireRegistrationRefused(t, err, server.ErrorInvalidClient, registered)
 			want := `token_endpoint_auth_signing_alg "` + alg.String() + `" is not one this OP accepts`
 			if len(failures) != 1 || !strings.Contains(failures[0].Error(), want) {
 				t.Fatalf("OnResolutionFailure = %v, want one error containing %q", failures, want)
 			}
-			if code := serverErrorCode(t, push()); code != server.ErrorInvalidClient {
+			if code := serverErrorCode(t, pushAsFederatedClient(t, srv, f, signer, alg)); code != server.ErrorInvalidClient {
 				t.Fatalf("retried PushAuthorizationRequest = %q, want invalid_client", code)
 			}
 			if len(failures) != 1 {
 				t.Errorf("OnResolutionFailure called %d times, want once: the failure is remembered for FailureCacheAge", len(failures))
 			}
 		})
+	}
+}
+
+// requireES256AssertionsRegistered fails unless err, a pushed
+// authorization request's, is nil, and OnRegistered was told of one
+// registration, with ES256 client assertions. failures are the
+// resolution failures reported, for the message.
+func requireES256AssertionsRegistered(t *testing.T, err error, registered []federation.RegisteredAlgorithms, failures []error) {
+	t.Helper()
+	if err != nil {
+		t.Fatalf("PushAuthorizationRequest: %v (resolution failures: %v)", err, failures)
+	}
+	if len(registered) != 1 || !slices.Equal(registered[0].ClientAssertion.Registered, []fapi.SignatureAlgorithm{fapi.ES256}) {
+		t.Errorf("OnRegistered = %+v, want one registration with ES256 client assertions", registered)
 	}
 }
 

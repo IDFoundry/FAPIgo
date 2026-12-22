@@ -177,14 +177,7 @@ func TestExternalAlgorithmsOverHTTP(t *testing.T) {
 			}
 			res := clientCredentialsOverHTTP(t, as, ed25519Assertion(t, clientKey, "Ed25519", h.now),
 				externalDPoPProof(t, dpopKey, tc.alg, http.MethodPost, testTokenEndpoint, now, nil))
-			tokens := res.requireTokens(t)
-			if tokens["token_type"] != "DPoP" {
-				t.Fatalf("token_type = %v, want DPoP", tokens["token_type"])
-			}
-			accessToken := tokens["access_token"].(string)
-			if got, want := accessTokenThumbprint(t, accessToken), externalThumbprint(t, dpopKey.Public()); got != want {
-				t.Fatalf("cnf.jkt = %q, want the client's own thumbprint %q", got, want)
-			}
+			accessToken := res.requireDPoPBoundToken(t, dpopKey.Public())
 
 			ath := map[string]any{"ath": accessTokenHash(accessToken)}
 			if got := callResource(t, rs, accessToken, externalDPoPProof(t, dpopKey, tc.alg, http.MethodGet, testResourceURL, now, ath)); got.status != http.StatusNoContent {
@@ -198,11 +191,7 @@ func TestExternalAlgorithmsOverHTTP(t *testing.T) {
 				"a proof for another method": externalDPoPProof(t, dpopKey, tc.alg, http.MethodPost, testResourceURL, now, ath),
 			} {
 				t.Run("resource refuses "+name, func(t *testing.T) {
-					got := callResource(t, rs, accessToken, proof)
-					challenge := got.header.Get("WWW-Authenticate")
-					if got.status != http.StatusUnauthorized || !strings.HasPrefix(challenge, "DPoP ") || !strings.Contains(challenge, `algs="ES384 ES512"`) {
-						t.Fatalf("status %d, WWW-Authenticate %q; want 401 with a DPoP challenge naming algs ES384 and ES512", got.status, challenge)
-					}
+					requireDPoPAlgsChallenge(t, callResource(t, rs, accessToken, proof))
 				})
 			}
 		})
@@ -264,6 +253,33 @@ func TestExternalAlgorithmsOverHTTP(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			clientCredentialsOverHTTP(t, as, tc.assertion(t), tc.proof(t)).requireError(t, tc.status, tc.code)
 		})
+	}
+}
+
+// requireDPoPBoundToken checks r issued a DPoP access token bound to the
+// RFC 7638 thumbprint the client computes for its key pub, and returns
+// it.
+func (r wireResponse) requireDPoPBoundToken(t *testing.T, pub crypto.PublicKey) string {
+	t.Helper()
+	tokens := r.requireTokens(t)
+	if tokens["token_type"] != "DPoP" {
+		t.Fatalf("token_type = %v, want DPoP", tokens["token_type"])
+	}
+	accessToken := tokens["access_token"].(string)
+	if got, want := accessTokenThumbprint(t, accessToken), externalThumbprint(t, pub); got != want {
+		t.Fatalf("cnf.jkt = %q, want the client's own thumbprint %q", got, want)
+	}
+	return accessToken
+}
+
+// requireDPoPAlgsChallenge checks r is a resource server's 401 with a
+// DPoP challenge naming the only proof algorithms newEd25519ClientServer
+// accepts.
+func requireDPoPAlgsChallenge(t *testing.T, r wireResponse) {
+	t.Helper()
+	challenge := r.header.Get("WWW-Authenticate")
+	if r.status != http.StatusUnauthorized || !strings.HasPrefix(challenge, "DPoP ") || !strings.Contains(challenge, `algs="ES384 ES512"`) {
+		t.Fatalf("status %d, WWW-Authenticate %q; want 401 with a DPoP challenge naming algs ES384 and ES512", r.status, challenge)
 	}
 }
 

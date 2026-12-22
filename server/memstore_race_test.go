@@ -567,41 +567,46 @@ func TestCompletingAnInteractionAfterAnotherOfItsRequestURICompleted(t *testing.
 	}
 	for name, second := range seconds {
 		for _, laterFirst := range []bool{false, true} {
-			t.Run(fmt.Sprintf("%s/later handle first %v", name, laterFirst), func(t *testing.T) {
-				r := newMemRace(t, memRaceConfig{})
-				requestURI := r.push()
-				handles := []server.InteractionHandle{r.interaction(requestURI).Handle, r.interaction(requestURI).Handle}
-				if laterFirst {
-					handles[0], handles[1] = handles[1], handles[0]
-				}
-				first, err := r.complete(handles[0], r.approval(""))
-				if err != nil {
-					t.Fatalf("the first CompleteAuthorization: %v", err)
-				}
-				code := codeOf(first)
-				if code == "" {
-					t.Fatalf("the first CompleteAuthorization = %+v, want a redirect with a code", first)
-				}
-				result, err := r.complete(handles[1], second(r))
-				if err != nil {
-					t.Fatalf("the second CompleteAuthorization: %v", err)
-				}
-				local, ok := result.(server.AuthorizationLocalError)
-				if !ok {
-					t.Fatalf("the second CompleteAuthorization = %+v, want an AuthorizationLocalError", result)
-				}
-				if local.Error.Code() != server.ErrorInvalidRequest {
-					t.Errorf("the second CompleteAuthorization's error = %s, want invalid_request", local.Error.Code())
-				}
-				if _, err := r.h.server.ExchangeAuthorizationCode(context.Background(), r.exchangeRequest(code)); err != nil {
-					t.Errorf("exchange of the first completion's code: %v", err)
-				}
-				action, err := r.begin(requestURI)
-				if refused, ok := action.(server.LocalErrorResponse); err != nil || !ok || refused.Error.Code() != server.ErrorInvalidRequestURI {
-					t.Errorf("BeginAuthorization after a completion = %+v, %v, want invalid_request_uri", action, err)
-				}
-			})
+			t.Run(fmt.Sprintf("%s/later handle first %v", name, laterFirst), func(t *testing.T) { testSecondCompletionRefused(t, second, laterFirst) })
 		}
+	}
+}
+
+// testSecondCompletionRefused begins two interactions of one request_uri
+// and completes both, the later-begun one first if laterFirst: the first
+// by an approval, the second by the result second returns.
+func testSecondCompletionRefused(t *testing.T, second func(*memRace) server.InteractionResult, laterFirst bool) {
+	r := newMemRace(t, memRaceConfig{})
+	requestURI := r.push()
+	handles := []server.InteractionHandle{r.interaction(requestURI).Handle, r.interaction(requestURI).Handle}
+	if laterFirst {
+		handles[0], handles[1] = handles[1], handles[0]
+	}
+	first, err := r.complete(handles[0], r.approval(""))
+	if err != nil {
+		t.Fatalf("the first CompleteAuthorization: %v", err)
+	}
+	code := codeOf(first)
+	if code == "" {
+		t.Fatalf("the first CompleteAuthorization = %+v, want a redirect with a code", first)
+	}
+	result, err := r.complete(handles[1], second(r))
+	if err != nil {
+		t.Fatalf("the second CompleteAuthorization: %v", err)
+	}
+	local, ok := result.(server.AuthorizationLocalError)
+	if !ok {
+		t.Fatalf("the second CompleteAuthorization = %+v, want an AuthorizationLocalError", result)
+	}
+	if local.Error.Code() != server.ErrorInvalidRequest {
+		t.Errorf("the second CompleteAuthorization's error = %s, want invalid_request", local.Error.Code())
+	}
+	if _, err := r.h.server.ExchangeAuthorizationCode(context.Background(), r.exchangeRequest(code)); err != nil {
+		t.Errorf("exchange of the first completion's code: %v", err)
+	}
+	action, err := r.begin(requestURI)
+	if refused, ok := action.(server.LocalErrorResponse); err != nil || !ok || refused.Error.Code() != server.ErrorInvalidRequestURI {
+		t.Errorf("BeginAuthorization after a completion = %+v, %v, want invalid_request_uri", action, err)
 	}
 }
 

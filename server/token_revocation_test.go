@@ -734,26 +734,36 @@ func TestRevokeTokenAnswersExpiredOwnAccessTokensWith200(t *testing.T) {
 					later := withDependencies(t, h, func(d *server.Dependencies) { d.Clock = fixedClock{now: at.now} })
 					later.now = at.now
 					instance := &attestedInstance{t: t, h: later, attesterKey: attesterKey, instanceKey: owner.instanceKey}
-					for _, hint := range []string{"", "access_token"} {
-						params := []server.FormParameter{formParam("token", accessToken)}
-						if hint != "" {
-							params = append(params, formParam("token_type_hint", hint))
-						}
-						what := fmt.Sprintf("revoking the client's own %s access token with token_type_hint %q", format.name, hint)
-						result, err := instance.revokeResult(params...)
-						if at.live {
-							assertRequestErrorCode(t, what, err, server.ErrorUnsupportedTokenType)
-							continue
-						}
-						if err != nil || result.Revoked {
-							t.Fatalf("%s = %+v, %v; want 200 with nothing revoked", what, result, err)
-						}
-						if last := lastAudit(t, later); last.Type != server.AuditEventRevokeToken || last.Outcome != server.AuditOutcomeSuccess || last.Description != "not revoked" {
-							t.Errorf("%s: last audit event = %+v, want a RevokeToken success described as not revoked", what, last)
-						}
-					}
+					instance.checkOwnAccessTokenRevocation(format.name, accessToken, at.live)
 				})
 			}
 		})
+	}
+}
+
+// checkOwnAccessTokenRevocation revokes accessToken, one of format issued
+// to this instance's client, with and without token_type_hint
+// access_token. Either way it checks the answer is
+// unsupported_token_type if the token is live, and otherwise 200 with
+// nothing revoked, audited as such.
+func (i *attestedInstance) checkOwnAccessTokenRevocation(format, accessToken string, live bool) {
+	i.t.Helper()
+	for _, hint := range []string{"", "access_token"} {
+		params := []server.FormParameter{formParam("token", accessToken)}
+		if hint != "" {
+			params = append(params, formParam("token_type_hint", hint))
+		}
+		what := fmt.Sprintf("revoking the client's own %s access token with token_type_hint %q", format, hint)
+		result, err := i.revokeResult(params...)
+		if live {
+			assertRequestErrorCode(i.t, what, err, server.ErrorUnsupportedTokenType)
+			continue
+		}
+		if err != nil || result.Revoked {
+			i.t.Fatalf("%s = %+v, %v; want 200 with nothing revoked", what, result, err)
+		}
+		if last := lastAudit(i.t, i.h); last.Type != server.AuditEventRevokeToken || last.Outcome != server.AuditOutcomeSuccess || last.Description != "not revoked" {
+			i.t.Errorf("%s: last audit event = %+v, want a RevokeToken success described as not revoked", what, last)
+		}
 	}
 }

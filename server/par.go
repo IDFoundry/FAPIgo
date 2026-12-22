@@ -315,44 +315,52 @@ func (s *Server) PushAuthorizationRequest(ctx context.Context, req PushAuthoriza
 		return s.parFail(ctx, client.ID(), bindErr)
 	}
 
-	requestURI, err := par.GenerateRequestURI(s.deps.Random)
-	if err != nil {
-		return s.parFail(ctx, client.ID(), newError(ErrorServerError, 500, "failed to generate request_uri", err))
-	}
-	reference, _ := par.SplitRequestURI(requestURI)
-
-	now := s.deps.Clock.Now()
-	expiresAt := now.Add(s.cfg.Limits.PushedRequestLifetime)
-
 	source := extension.SourcePlainParameter
 	if _, hasRequestObject := params["request"]; hasRequestObject {
 		source = extension.SourceRequestObject
 	}
 	essentialACR, _ := essentialACRValues(validated)
-	request, err := s.encodeRequestRecord(requestRecord{Parameters: validated, TokenClaims: tokenClaims, ExtensionSource: source, PushedAt: &now, EssentialACRValues: essentialACR, RequiredSubject: requiredSubject, RequiredInternalSubject: requiredInternal, Resources: resources, ClientInstanceKey: authn.InstanceKey})
-	if err != nil {
-		return s.parFail(ctx, client.ID(), newError(ErrorServerError, 500, "failed to encode pushed authorization request", err))
-	}
-	if err := s.deps.Transactions.CreatePAR(ctx, storage.NewPARRecord{
-		Reference: parReferenceKey(s.cfg.Issuer.String(), client.ID(), reference),
-		ClientID:  client.ID(),
-		Request:   request,
-		ExpiresAt: expiresAt,
-	}); err != nil {
-		return s.parFail(ctx, client.ID(), newError(ErrorServerError, 500, "failed to persist pushed authorization request", err))
-	}
-
-	return s.pushedResult(ctx, client.ID(), clientKey(authn), requestURI, now)
+	return s.storePushedRequest(ctx, client.ID(), clientKey(authn), requestRecord{Parameters: validated, TokenClaims: tokenClaims, ExtensionSource: source, EssentialACRValues: essentialACR, RequiredSubject: requiredSubject, RequiredInternalSubject: requiredInternal, Resources: resources, ClientInstanceKey: authn.InstanceKey})
 }
 
-// pushedResult is PushAuthorizationRequest's result for a request it
-// stored under requestURI: with the DPoP nonce this server hands out,
-// once nonces are configured, and audited as a success, recording
-// authenticatedWith, the key of the JWT the client authenticated with.
-func (s *Server) pushedResult(ctx context.Context, clientID fapi.ClientID, authenticatedWith signedKey, requestURI string, now time.Time) (PushAuthorizationResult, error) {
-	nextNonce, err := s.dpop.nextNonce(ctx, now)
+// storePushedRequest stores record, a pushed request
+// PushAuthorizationRequest validated, under a new request_uri, and is
+// PushAuthorizationRequest's result for it: with the DPoP nonce this
+// server hands out, once nonces are configured, and audited as a
+// success, recording authenticatedWith, the key of the JWT the client
+// authenticated with.
+//
+// The nonce comes first, before the request_uri is generated, so a
+// nonce the store can't issue fails the request with nothing stored.
+// Asked for once the request was stored, it would leave a pushed
+// request behind a request_uri never delivered, which no one can use
+// but which stays in the TransactionStore until it expires. The nonce
+// is the server's current one (dpopNonces.current), whatever the
+// request, so asking for it first changes nothing in the response.
+func (s *Server) storePushedRequest(ctx context.Context, clientID fapi.ClientID, authenticatedWith signedKey, record requestRecord) (PushAuthorizationResult, error) {
+	now := s.deps.Clock.Now()
+	nextNonce, nonceErr := s.dpop.nextNonce(ctx, now)
+	if nonceErr != nil {
+		return s.parFail(ctx, clientID, nonceErr)
+	}
+
+	requestURI, err := par.GenerateRequestURI(s.deps.Random)
 	if err != nil {
-		return s.parFail(ctx, clientID, err)
+		return s.parFail(ctx, clientID, newError(ErrorServerError, 500, "failed to generate request_uri", err))
+	}
+	reference, _ := par.SplitRequestURI(requestURI)
+	record.PushedAt = &now
+	request, err := s.encodeRequestRecord(record)
+	if err != nil {
+		return s.parFail(ctx, clientID, newError(ErrorServerError, 500, "failed to encode pushed authorization request", err))
+	}
+	if err := s.deps.Transactions.CreatePAR(ctx, storage.NewPARRecord{
+		Reference: parReferenceKey(s.cfg.Issuer.String(), clientID, reference),
+		ClientID:  clientID,
+		Request:   request,
+		ExpiresAt: now.Add(s.cfg.Limits.PushedRequestLifetime),
+	}); err != nil {
+		return s.parFail(ctx, clientID, newError(ErrorServerError, 500, "failed to persist pushed authorization request", err))
 	}
 
 	s.auditKeyed(ctx, AuditEventPushAuthorizationRequest, clientID, AuditOutcomeSuccess, "", auditKeys{client: authenticatedWith})

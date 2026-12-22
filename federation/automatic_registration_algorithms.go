@@ -147,12 +147,7 @@ func (c signingChoice) choose(declared string, supported []string, pinAbsent boo
 		if !pinAbsent {
 			return 0, nil
 		}
-		for _, alg := range c.offered {
-			if c.permits(alg) {
-				return alg, nil
-			}
-		}
-		return 0, fmt.Errorf("%s is absent, and no algorithm this OP %s is permitted by the entity's requirements and the metadata policy", c.single, c.what)
+		return c.pin()
 	}
 	for _, alg := range c.offered {
 		if slices.Contains(supported, alg.String()) && c.permits(alg) {
@@ -160,6 +155,17 @@ func (c signingChoice) choose(declared string, supported []string, pinAbsent boo
 		}
 	}
 	return 0, fmt.Errorf("no algorithm %s or %s names is one this OP %s, permitted by the entity's requirements and the metadata policy", c.single, c.plural, c.what)
+}
+
+// pin returns the first algorithm c permits, for a Relying Party whose
+// metadata names none.
+func (c signingChoice) pin() (fapi.SignatureAlgorithm, error) {
+	for _, alg := range c.offered {
+		if c.permits(alg) {
+			return alg, nil
+		}
+	}
+	return 0, fmt.Errorf("%s is absent, and no algorithm this OP %s is permitted by the entity's requirements and the metadata policy", c.single, c.what)
 }
 
 // requirementsFor returns the EntityRequirements id is held to: those

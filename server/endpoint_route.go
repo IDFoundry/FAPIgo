@@ -157,7 +157,7 @@ func (c *dpopProofCheck) verify(ctx context.Context, proof string, primary, alia
 	}
 	verified, verifyErr := dpop.Verify(ctx, req)
 	if verifyErr != nil {
-		return dpop.VerifiedProof{}, newError(ErrorInvalidDPoPProof, 400, "DPoP proof verification failed", unroutedMismatch(verifyErr, primary, alias, route))
+		return dpop.VerifiedProof{}, newError(ErrorInvalidDPoPProof, 400, dpopProofRefused, unroutedMismatch(verifyErr, primary, alias, route))
 	}
 	if c.nonces != nil {
 		if challenge := c.nonces.check(ctx, verified.Nonce, c.clock.Now()); challenge != nil {
@@ -165,10 +165,14 @@ func (c *dpopProofCheck) verify(ctx context.Context, proof string, primary, alia
 		}
 	}
 	if err := (dpopReplayChecker{store: c.replay}).UseOnce(ctx, verified.Thumbprint, verified.JTI, dpop.ReplayExpiresAt(verified.IssuedAt, c.maxProofAge, c.maxClockSkew)); err != nil {
-		return dpop.VerifiedProof{}, storeFailure(ctx, err, "failed to check DPoP proof replay", newError(ErrorInvalidDPoPProof, 400, "DPoP proof verification failed", fmt.Errorf("dpop: replay check: %w", err)))
+		return dpop.VerifiedProof{}, storeFailure(ctx, err, "failed to check DPoP proof replay", newError(ErrorInvalidDPoPProof, 400, dpopProofRefused, fmt.Errorf("dpop: replay check: %w", err)))
 	}
 	return verified, nil
 }
+
+// dpopProofRefused is the error_description when a proof fails
+// verification.
+const dpopProofRefused = "DPoP proof verification failed"
 
 // nextNonce is the DPoP-Nonce the next proof should carry, or "" when
 // nonces are declined.
@@ -205,7 +209,7 @@ func (c *dpopProofCheck) target(primary, alias fapi.URL, route EndpointRoute) (u
 		if c.noAliasCause != "" {
 			return url.URL{}, newError(ErrorServerError, 500, "cannot determine DPoP request target", errors.New("the request's endpoint route is MTLSEndpointAlias, but "+c.noAliasCause+": set that route, with "+endpointRouteSetters+", only for requests received at an mTLS alias"))
 		}
-		return url.URL{}, newError(ErrorInvalidDPoPProof, 400, "DPoP proof verification failed", errors.New("the request was received at the mTLS alias route, but Config.MTLSEndpoints configures no alias for this endpoint, so no URL there is one a DPoP proof can name"))
+		return url.URL{}, newError(ErrorInvalidDPoPProof, 400, dpopProofRefused, errors.New("the request was received at the mTLS alias route, but Config.MTLSEndpoints configures no alias for this endpoint, so no URL there is one a DPoP proof can name"))
 	default:
 		return url.URL{}, newError(ErrorServerError, 500, "cannot determine DPoP request target", fmt.Errorf("the request's endpoint route %v is not one this package defines: set PrimaryEndpoint or MTLSEndpointAlias with %s", route, endpointRouteSetters))
 	}

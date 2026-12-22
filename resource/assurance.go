@@ -277,27 +277,27 @@ func productionAccessTokenAssurance(resolver AccessTokenResolver) (AccessTokenAs
 		return AccessTokenAssurance{IssuerKeys: t.IssuerKeys}, nil
 	case *JWTAccessTokens:
 		if t == nil {
-			return AccessTokenAssurance{}, fieldpath.Errorf("resource", "%v is a nil *JWTAccessTokens", fieldpath.Path("Dependencies.AccessTokens"))
+			return AccessTokenAssurance{}, fieldpath.Errorf("resource", "%v is a nil *JWTAccessTokens", accessTokensField)
 		}
 		return AccessTokenAssurance{IssuerKeys: t.IssuerKeys}, nil
 	case OpaqueAccessTokens:
 		return AccessTokenAssurance{Store: t.Store}, nil
 	case *OpaqueAccessTokens:
 		if t == nil {
-			return AccessTokenAssurance{}, fieldpath.Errorf("resource", "%v is a nil *OpaqueAccessTokens", fieldpath.Path("Dependencies.AccessTokens"))
+			return AccessTokenAssurance{}, fieldpath.Errorf("resource", "%v is a nil *OpaqueAccessTokens", accessTokensField)
 		}
 		return AccessTokenAssurance{Store: t.Store}, nil
 	case AccessTokenResolverAssurance:
 		declared := t.AccessTokenAssurance()
 		if declared.IssuerKeys == nil && declared.Store == nil {
-			return AccessTokenAssurance{}, fieldpath.Errorf("resource", "%v' AccessTokenAssurance() must name its IssuerKeys or Store under AssuranceProduction", fieldpath.Path("Dependencies.AccessTokens"))
+			return AccessTokenAssurance{}, fieldpath.Errorf("resource", "%v' AccessTokenAssurance() must name its IssuerKeys or Store under AssuranceProduction", accessTokensField)
 		}
 		if found, ok := depcheck.FindTypedNil(declared); ok {
-			return AccessTokenAssurance{}, fieldpath.Errorf("resource", "%v' %s is a nil %s", fieldpath.Path("Dependencies.AccessTokens"), found.Name, found.Type)
+			return AccessTokenAssurance{}, fieldpath.Errorf("resource", "%v' %s is a nil %s", accessTokensField, found.Name, found.Type)
 		}
 		return declared, nil
 	}
-	return AccessTokenAssurance{}, fieldpath.Errorf("resource", "%v must be JWTAccessTokens, OpaqueAccessTokens, or implement resource.AccessTokenResolverAssurance under AssuranceProduction", fieldpath.Path("Dependencies.AccessTokens"))
+	return AccessTokenAssurance{}, fieldpath.Errorf("resource", "%v must be JWTAccessTokens, OpaqueAccessTokens, or implement resource.AccessTokenResolverAssurance under AssuranceProduction", accessTokensField)
 }
 
 // accessTokenAssuranceField names the field of resolver,

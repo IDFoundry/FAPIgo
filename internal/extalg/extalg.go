@@ -87,30 +87,43 @@ func (w walker) find(v reflect.Value, path string) (string, fapi.SignatureAlgori
 		w.seen[v.Pointer()] = true
 		return w.find(v.Elem(), path)
 	case reflect.Struct:
-		if !ownType(v.Type()) {
-			return "", 0, false
-		}
-		for i := range v.NumField() {
-			field := v.Type().Field(i)
-			if !field.IsExported() {
-				continue
-			}
-			fieldPath := join(path, field.Name)
-			if slices.Contains(w.allowed, fieldPath) {
-				continue
-			}
-			if p, alg, ok := w.find(v.Field(i), fieldPath); ok {
-				return p, alg, true
-			}
-		}
+		return w.findInStruct(v, path)
 	case reflect.Slice, reflect.Array:
-		if !mayHold(v.Type().Elem()) {
-			return "", 0, false
+		return w.findInList(v, path)
+	}
+	return "", 0, false
+}
+
+// findInStruct is find for a struct: its exported fields, in order, if
+// this module declares its type.
+func (w walker) findInStruct(v reflect.Value, path string) (string, fapi.SignatureAlgorithm, bool) {
+	if !ownType(v.Type()) {
+		return "", 0, false
+	}
+	for i := range v.NumField() {
+		field := v.Type().Field(i)
+		if !field.IsExported() {
+			continue
 		}
-		for i := range v.Len() {
-			if p, alg, ok := w.find(v.Index(i), fmt.Sprintf("%s[%d]", path, i)); ok {
-				return p, alg, true
-			}
+		fieldPath := join(path, field.Name)
+		if slices.Contains(w.allowed, fieldPath) {
+			continue
+		}
+		if p, alg, ok := w.find(v.Field(i), fieldPath); ok {
+			return p, alg, true
+		}
+	}
+	return "", 0, false
+}
+
+// findInList is find for a slice or array: its elements, in order.
+func (w walker) findInList(v reflect.Value, path string) (string, fapi.SignatureAlgorithm, bool) {
+	if !mayHold(v.Type().Elem()) {
+		return "", 0, false
+	}
+	for i := range v.Len() {
+		if p, alg, ok := w.find(v.Index(i), fmt.Sprintf("%s[%d]", path, i)); ok {
+			return p, alg, true
 		}
 	}
 	return "", 0, false

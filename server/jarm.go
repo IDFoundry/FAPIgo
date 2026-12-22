@@ -9,6 +9,10 @@ import (
 	"go.idfoundry.dev/fapigo/storage"
 )
 
+// jarmSigningFailed is the error_description when a response can't be
+// signed.
+const jarmSigningFailed = "failed to sign authorization response"
+
 // signJARMResponse signs an authorization response for client carrying
 // params as top-level claims, under the algorithm chosen for it
 // (signingAlgorithm) — chosen afresh here, whatever was chosen when the
@@ -23,7 +27,7 @@ func (s *Server) signJARMResponse(ctx context.Context, client storage.Registered
 	}
 	signer, kid, err := s.newSigner(ctx, jarmSigning.purpose, alg)
 	if err != nil {
-		return "", signedKey{}, newError(ErrorServerError, 500, "failed to sign authorization response", err)
+		return "", signedKey{}, newError(ErrorServerError, 500, jarmSigningFailed, err)
 	}
 
 	jsonParams := make(map[string]json.RawMessage, len(params))
@@ -33,7 +37,7 @@ func (s *Server) signJARMResponse(ctx context.Context, client storage.Registered
 		}
 		encoded, err := json.Marshal(v)
 		if err != nil {
-			return "", signedKey{}, newError(ErrorServerError, 500, "failed to sign authorization response", fmt.Errorf("marshal %q: %w", k, err))
+			return "", signedKey{}, newError(ErrorServerError, 500, jarmSigningFailed, fmt.Errorf("marshal %q: %w", k, err))
 		}
 		jsonParams[k] = encoded
 	}
@@ -49,7 +53,7 @@ func (s *Server) signJARMResponse(ctx context.Context, client storage.Registered
 		Parameters: jsonParams,
 	})
 	if err != nil {
-		return "", signedKey{}, newError(ErrorServerError, 500, "failed to sign authorization response", err)
+		return "", signedKey{}, newError(ErrorServerError, 500, jarmSigningFailed, err)
 	}
 	return signed, signedKey{algorithm: alg, keyID: kid}, nil
 }

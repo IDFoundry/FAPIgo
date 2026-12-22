@@ -2488,16 +2488,17 @@ func entitySector(id fapi.ClientID, redirectURIs []string) (string, error) {
 // validateSubjectTypes checks AutomaticRegistrationConfig's SubjectTypes
 // and DefaultSubjectType.
 func validateSubjectTypes(types []fapi.SubjectType, def fapi.SubjectType) error {
+	const typesField = fieldpath.Path("AutomaticRegistrationConfig.SubjectTypes")
 	for i, t := range types {
 		if !t.IsValid() {
-			return fieldpath.Errorf("federation", "%v: invalid subject type %v", fieldpath.Path("AutomaticRegistrationConfig.SubjectTypes"), t)
+			return fieldpath.Errorf("federation", "%v: invalid subject type %v", typesField, t)
 		}
 		if slices.Contains(types[:i], t) {
-			return fieldpath.Errorf("federation", "%v: %s is listed twice", fieldpath.Path("AutomaticRegistrationConfig.SubjectTypes"), t)
+			return fieldpath.Errorf("federation", "%v: %s is listed twice", typesField, t)
 		}
 	}
 	if def != 0 && !slices.Contains(effectiveSubjectTypes(types), def) {
-		return fieldpath.Errorf("federation", "%v %v is not one of %v", fieldpath.Path("AutomaticRegistrationConfig.DefaultSubjectType"), def, fieldpath.Path("AutomaticRegistrationConfig.SubjectTypes"))
+		return fieldpath.Errorf("federation", "%v %v is not one of %v", fieldpath.Path("AutomaticRegistrationConfig.DefaultSubjectType"), def, typesField)
 	}
 	return nil
 }

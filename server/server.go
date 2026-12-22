@@ -517,7 +517,7 @@ func validateLimits(cfg Config, cibaEnabled bool) error {
 	if cfg.Limits.RefreshTokenLifetime <= 0 {
 		return fmt.Errorf("server: Config.Limits.RefreshTokenLifetime must be positive")
 	}
-	if err := validateDPoPProofLimits("Config.Limits", cfg.Limits.MaxDPoPProofAge, cfg.Limits.MaxClockSkew, cfg.Limits.MinRSAModulusBits); err != nil {
+	if err := validateDPoPProofLimits(configLimits, cfg.Limits.MaxDPoPProofAge, cfg.Limits.MaxClockSkew, cfg.Limits.MinRSAModulusBits); err != nil {
 		return err
 	}
 	if err := validateCIBALimits(cfg, cibaEnabled); err != nil {
@@ -698,7 +698,7 @@ func fapiLimitErrors(l Limits, cibaEnabled, attestationEnabled bool) []error {
 	if l.PushedRequestLifetime >= fapiPushedRequestLifetimeBound {
 		errs = append(errs, fmt.Errorf("server: Config.Limits.PushedRequestLifetime must be less than %v under AssuranceProduction (FAPI 2.0 §5.3.2.2)", fapiPushedRequestLifetimeBound))
 	}
-	errs = appendIfErr(errs, productionClockSkewError("Config.Limits", l.MaxClockSkew))
+	errs = appendIfErr(errs, productionClockSkewError(configLimits, l.MaxClockSkew))
 	if l.MaxRequestObjectLifetime > fapiMaxRequestObjectLifetime {
 		errs = append(errs, fmt.Errorf("server: Config.Limits.MaxRequestObjectLifetime must be at most %v under AssuranceProduction", fapiMaxRequestObjectLifetime))
 	}
@@ -722,8 +722,8 @@ func validateProductionLifetimes(l Limits, attestationEnabled bool) []error {
 	if l.MaxClientAssertionLifetime > fapiMaxClientAssertionLifetime {
 		errs = append(errs, fmt.Errorf("server: Config.Limits.MaxClientAssertionLifetime must be at most %v under AssuranceProduction", fapiMaxClientAssertionLifetime))
 	}
-	errs = appendIfErr(errs, productionDPoPProofAgeError("Config.Limits", l.MaxDPoPProofAge))
-	errs = appendIfErr(errs, productionDPoPNonceLifetimeError("Config.Limits", l.DPoPNonceLifetime))
+	errs = appendIfErr(errs, productionDPoPProofAgeError(configLimits, l.MaxDPoPProofAge))
+	errs = appendIfErr(errs, productionDPoPNonceLifetimeError(configLimits, l.DPoPNonceLifetime))
 	if l.JARMResponseLifetime > fapiMaxJARMResponseLifetime {
 		errs = append(errs, fmt.Errorf("server: Config.Limits.JARMResponseLifetime must be at most %v under AssuranceProduction (JARM §2.1)", fapiMaxJARMResponseLifetime))
 	}
@@ -988,11 +988,14 @@ func validateRequiredDependencies(deps Dependencies) error {
 	return checkEmbeddedJWTAccessTokens(deps.AccessTokens)
 }
 
+// configLimits is Config.Limits as an error names it.
+const configLimits = "Config.Limits"
+
 func validateConditionalDependencies(cfg Config, deps Dependencies) error {
 	if err := validateEncryptionDependencies(cfg, deps); err != nil {
 		return err
 	}
-	if err := validateDPoPNonceLifetime("Config.Limits", "Dependencies", deps.Nonces, cfg.Limits.DPoPNonceLifetime); err != nil {
+	if err := validateDPoPNonceLifetime(configLimits, "Dependencies", deps.Nonces, cfg.Limits.DPoPNonceLifetime); err != nil {
 		return err
 	}
 	cibaEnabled := !cfg.Endpoints.BackchannelAuthentication.IsZero()
@@ -1081,7 +1084,7 @@ func validateProductionAssurance(cfg Config, deps Dependencies, cibaEnabled bool
 	if deps.Audit == nil {
 		errs = append(errs, productionAuditRequired("Dependencies"))
 	}
-	errs = append(errs, checkRandom("Dependencies", deps.Random), checkClock("Dependencies", "Config.Limits", deps.Clock, cfg.Limits.MaxClockSkew))
+	errs = append(errs, checkRandom("Dependencies", deps.Random), checkClock("Dependencies", configLimits, deps.Clock, cfg.Limits.MaxClockSkew))
 	scaled := cfg.Deployment == DeploymentHorizontallyScaled
 	issuer, err := productionAccessTokenAssurance(deps.AccessTokens)
 	errs = append(errs, err)
@@ -1175,7 +1178,7 @@ func checkProductionStateStores(deps Dependencies, scaled, cibaEnabled bool) []e
 			errs = append(errs, checkStoreAssurance("Dependencies.BackchannelInbox", deps.BackchannelInbox, false, scaled))
 		}
 	}
-	return append(errs, checkProductionNonces("Dependencies", "Config.Limits", deps.Nonces, scaled))
+	return append(errs, checkProductionNonces("Dependencies", configLimits, deps.Nonces, scaled))
 }
 
 // checkProductionReplay is AssuranceProduction's check of a replay

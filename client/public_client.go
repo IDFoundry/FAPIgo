@@ -244,14 +244,17 @@ func validatePublicClientCore(core Config) error {
 			return err
 		}
 	}
-	if err := negativeClockSkewError("PublicClientConfig.Limits", core.Limits.MaxClockSkew); err != nil {
+	if err := negativeClockSkewError(publicConfigLimits, core.Limits.MaxClockSkew); err != nil {
 		return err
 	}
 	if core.Assurance == AssuranceProduction {
-		return productionClockSkewError("PublicClientConfig.Limits", core.Limits.MaxClockSkew)
+		return productionClockSkewError(publicConfigLimits, core.Limits.MaxClockSkew)
 	}
 	return nil
 }
+
+// publicConfigLimits is PublicClientConfig.Limits as an error names it.
+const publicConfigLimits = "PublicClientConfig.Limits"
 
 func validatePublicClientDependencies(cfg PublicClientConfig, deps PublicClientDependencies) error {
 	if found, ok := depcheck.FindTypedNil(deps); ok {
@@ -271,7 +274,7 @@ func validatePublicClientDependencies(cfg PublicClientConfig, deps PublicClientD
 		return nil
 	}
 	return errors.Join(
-		checkRandom("PublicClientDependencies", deps.Random), checkClock("PublicClientDependencies", "PublicClientConfig.Limits", deps.Clock, cfg.Limits.MaxClockSkew),
+		checkRandom("PublicClientDependencies", deps.Random), checkClock("PublicClientDependencies", publicConfigLimits, deps.Clock, cfg.Limits.MaxClockSkew),
 		checkKeyCustody("PublicClientDependencies.Keys", deps.Keys), checkHTTPHardening("PublicClientDependencies", deps.HTTP),
 	)
 }

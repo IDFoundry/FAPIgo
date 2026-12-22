@@ -556,7 +556,7 @@ func validateClientLimits(cfg Config) error {
 	if idTokensPossible(cfg) && cfg.Limits.MaxIDTokenLifetime <= 0 {
 		return fmt.Errorf("client: Config.Limits.MaxIDTokenLifetime must be positive when Config.Endpoints.Authorization or Config.Endpoints.BackchannelAuthentication is set, unless Config.OAuthOnly is set")
 	}
-	if err := negativeClockSkewError("Config.Limits", cfg.Limits.MaxClockSkew); err != nil {
+	if err := negativeClockSkewError(configLimits, cfg.Limits.MaxClockSkew); err != nil {
 		return err
 	}
 	if cfg.Limits.HTTPTimeout <= 0 {
@@ -601,11 +601,14 @@ const (
 	productionMaxJARMResponseLifetime = 10 * time.Minute
 )
 
+// configLimits is Config.Limits as an error names it.
+const configLimits = "Config.Limits"
+
 // productionLimitErrors checks l against AssuranceProduction's bounds,
 // reporting every one exceeded.
 func productionLimitErrors(l Limits) []error {
 	var errs []error
-	if err := productionClockSkewError("Config.Limits", l.MaxClockSkew); err != nil {
+	if err := productionClockSkewError(configLimits, l.MaxClockSkew); err != nil {
 		errs = append(errs, err)
 	}
 	for _, bound := range []struct {
@@ -779,7 +782,7 @@ func validateProductionDependencies(cfg Config, deps Dependencies) error {
 		errs = append(errs, checkStoreAssurance("Dependencies.Sessions", deps.Sessions))
 	}
 	errs = append(errs, checkDeviceLocalSessions(cfg, deps.Sessions))
-	errs = append(errs, checkRandom("Dependencies", deps.Random), checkClock("Dependencies", "Config.Limits", deps.Clock, cfg.Limits.MaxClockSkew))
+	errs = append(errs, checkRandom("Dependencies", deps.Random), checkClock("Dependencies", configLimits, deps.Clock, cfg.Limits.MaxClockSkew))
 	if deps.Keys != nil {
 		errs = append(errs, checkKeyCustody("Dependencies.Keys", deps.Keys))
 	}

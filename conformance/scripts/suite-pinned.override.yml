@@ -3,6 +3,8 @@
 # digest, rather than the :latest images (built from the suite's master)
 # the compose file names. Used by the conformance job in .gitlab-ci.yml
 # and recommended for local runs (conformance/server/scripts/README.md).
+# conformance/server/docker-compose.yml's CIBA approval relay takes its
+# image from nginx below.
 #
 # The suite release is pinned in suite-version.env (SUITE_TAG and
 # SUITE_COMMIT); these are that release's images. Move all three

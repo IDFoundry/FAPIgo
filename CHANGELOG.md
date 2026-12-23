@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.99.0](https://gitlab.com/idfoundry/fapigo/-/compare/v0.98.0...v0.99.0) (2026-12-23)
+
+
+### Features
+
+* **client:** present a stored access token without its server's client ([dad4079](https://gitlab.com/idfoundry/fapigo/-/commit/dad40797c3aa81da09e41128aab672a266ac7ceb))
+
+
+### Bug Fixes
+
+* **client:** refuse to present an empty access token ([37d5344](https://gitlab.com/idfoundry/fapigo/-/commit/37d534443decfce92b456d6870159dffae38cab4))
+
 ## [0.98.0](https://gitlab.com/idfoundry/fapigo/-/compare/v0.97.0...v0.98.0) (2026-12-22)
 
 

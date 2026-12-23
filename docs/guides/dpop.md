@@ -48,6 +48,11 @@ its own `ProtectedResource`. A `Bearer` token it took under
 with no proof; under `client.BearerTokensRefused` a `Bearer` token set
 is refused before anything is sent.
 
+An application that stored an access token and its DPoP key, but not the
+configuration of the server that issued it, presents the token with
+`client.NewResourceClient`, as
+[Native wallet](native-wallet.md#tokens-over-the-apps-lifetime) shows.
+
 ## Authorization server: verified for you
 
 Register the client with `storage.SenderConstrainDPoP` (the default).

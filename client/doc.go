@@ -80,10 +80,18 @@
 // takes a Bearer access token is a choice NewPublicClient requires
 // (BearerTokens); ProtectedResource sends one with no DPoP proof.
 //
+// NewResourceClient presents a stored access token with neither client,
+// for an application that kept the token and its DPoP key but not the
+// configuration of the server that issued it: a wallet polling after a
+// restart for a deferred credential (OpenID4VCI 1.0 §9), say, which
+// contacts only the Credential Issuer. It returns the ResourceClient a
+// client's ProtectedResource does, except that it knows no issuer to hold
+// the token to.
+//
 // FetchUserInfo, VerifyIssuerJWS and ProtectedResource (a Client's or a
-// PublicClient's) or ClientCredentialsResource (via ResourceClient.Do)
-// are the deliberate exceptions: a caller that reaches a protected
-// resource beyond token issuance (the UserInfo endpoint, most commonly,
+// PublicClient's), ClientCredentialsResource or NewResourceClient (via
+// ResourceClient.Do) are the deliberate exceptions: a caller that reaches
+// a protected resource beyond token issuance (the UserInfo endpoint, most commonly,
 // which FetchUserInfo covers directly) needs both to sign a DPoP proof
 // bound to that request and to check something else the authorization
 // server signed, and the alternative —
@@ -179,7 +187,10 @@
 //     longer needs a refresh token, call RevokeToken with its TokenSet
 //     before deleting the key it is bound to, so the server ends the
 //     grant too; ErrorRevocationNotSupported means the server offers no
-//     revocation endpoint, and the token can only be forgotten.
+//     revocation endpoint, and the token can only be forgotten. An app
+//     that keeps an access token without its server's configuration
+//     presents it with NewResourceClient, and seals it itself: a
+//     TokenSetSealer is made from the client that obtained the tokens.
 //   - Errors. Error() may include text the authorization server wrote.
 //     An app that hands errors to platform code — gomobile turns a Go
 //     error into an NSError with Error() as its message — should map an

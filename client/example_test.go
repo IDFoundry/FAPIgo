@@ -3,6 +3,7 @@ package client_test
 import (
 	"bytes"
 	"context"
+	"crypto"
 	"crypto/rand"
 	"encoding/json"
 	"fmt"
@@ -286,6 +287,59 @@ func ExamplePublicClient() {
 	}
 	req.Header.Set("Content-Type", "application/json")
 	res, err := wallet.ProtectedResource(tokens).Do(ctx, req)
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer res.Body.Close()
+}
+
+// An application presents an access token it stored, having kept the
+// token, its type and its DPoP key, but not the configuration of the
+// authorization server that issued it. Here a wallet that restarted polls
+// for a deferred credential (OpenID4VCI 1.0 §9), which takes only the
+// Credential Issuer. An application that can still build the Client or
+// PublicClient that obtained the token uses its ProtectedResource
+// instead, which also refuses another issuer's tokens.
+func ExampleNewResourceClient() {
+	var (
+		accessToken      string        // stored sealed, along with the Credential Issuer it's for
+		tokenType        string        // its TokenSet.TokenType
+		dpopKey          crypto.Signer // the key the token is bound to, in the platform's key store
+		deferredEndpoint string        // from that Credential Issuer's metadata
+		deferredRequest  []byte        // the Deferred Credential Request
+	)
+	ctx := context.Background()
+	transport, err := fapihttp.NewClient(fapihttp.RecommendedTransportConfig())
+	if err != nil {
+		log.Fatal(err)
+	}
+	walletKeys, err := keys.NewKeyManagerFromSigners([]keys.SignerSpec{
+		{Purpose: keys.DPoPProofSigning, Algorithm: fapi.ES256, Signer: keys.HoldSigner(dpopKey)},
+	}, keys.DeclareCustody(keys.KeyCustody{Durable: true}))
+	if err != nil {
+		log.Fatal(err)
+	}
+	rc, err := client.NewResourceClient(client.ResourceClientConfig{
+		DPoPAlgorithm: fapi.ES256,
+		BearerTokens:  client.BearerTokensRefused,
+		Limits:        client.RecommendedLimits(),
+		Assurance:     client.AssuranceProduction,
+	}, client.ResourceClientDependencies{
+		Keys:   walletKeys,
+		HTTP:   transport,
+		Clock:  client.SystemClock{},
+		Random: rand.Reader,
+	}, client.TokenSet{AccessToken: fapi.NewSecret(accessToken), TokenType: tokenType})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, deferredEndpoint, bytes.NewReader(deferredRequest))
+	if err != nil {
+		log.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	res, err := rc.Do(ctx, req)
 	if err != nil {
 		log.Fatal(err)
 	}

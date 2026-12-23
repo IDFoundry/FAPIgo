@@ -101,9 +101,9 @@ func checkStoreAssurance(name string, store any) error {
 	return nil
 }
 
-// checkClock requires clock, deps' Clock (Dependencies or
-// PublicClientDependencies), to declare ClockAssurance, and its reading
-// to be within skew, limits' MaxClockSkew, of the system's time now.
+// checkClock requires clock, deps' Clock (Dependencies, or a coreNames'
+// deps), to declare ClockAssurance, and its reading to be within skew,
+// limits' MaxClockSkew, of the system's time now.
 func checkClock(deps, limits string, clock Clock, skew time.Duration) error {
 	if !depcheck.ReadsSystemTime(clock) {
 		return fmt.Errorf("client: %s.Clock must be SystemClock, or declare client.ClockAssurance, under AssuranceProduction", deps)

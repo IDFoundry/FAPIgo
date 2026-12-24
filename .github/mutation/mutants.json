@@ -7533,6 +7533,30 @@
     "why": "New refuses a decryption key of the client's own under Limits.MinRSAModulusBits"
   },
   {
+    "id": "client-publicjwks-backchannel-request-key",
+    "file": "client/jwks.go",
+    "old": "\tif !c.cfg.Endpoints.BackchannelAuthentication.IsZero() {\n\t\tsigning = append(signing, keys.SigningKeyUse{Manager: c.deps.Keys, Purpose: keys.BackchannelAuthenticationRequestSigning,",
+    "new": "\tif false {\n\t\tsigning = append(signing, keys.SigningKeyUse{Manager: c.deps.Keys, Purpose: keys.BackchannelAuthenticationRequestSigning,",
+    "module": "root",
+    "packages": [
+      "./client"
+    ],
+    "run": "^TestPublicJWKSIncludesBackchannelAuthenticationRequestKey$",
+    "why": "PublicJWKS leaves out the key a CIBA client signs its authentication requests with"
+  },
+  {
+    "id": "client-publicjwks-backchannel-request-key-flow",
+    "file": "client/jwks.go",
+    "old": "\tif !c.cfg.Endpoints.BackchannelAuthentication.IsZero() {\n\t\tsigning = append(signing, keys.SigningKeyUse{Manager: c.deps.Keys, Purpose: keys.BackchannelAuthenticationRequestSigning,",
+    "new": "\tif false {\n\t\tsigning = append(signing, keys.SigningKeyUse{Manager: c.deps.Keys, Purpose: keys.BackchannelAuthenticationRequestSigning,",
+    "module": "root",
+    "packages": [
+      "./fapitest"
+    ],
+    "run": "^TestServerAcceptsCIBARequestsWithOnlyThePublishedClientKeys$",
+    "why": "a server holding only what PublicJWKS publishes refuses a CIBA client's signed authentication request, for want of its key"
+  },
+  {
     "id": "client-min-rsa-bits-validated",
     "file": "client/client.go",
     "old": "if _, err := jose.RSAModulusFloor(cfg.Limits.MinRSAModulusBits); err != nil {",

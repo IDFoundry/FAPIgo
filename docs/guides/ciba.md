@@ -196,12 +196,15 @@ timeouts and a bounded response read) — or `server.New` refuses it.
 `backchannelhttp.New` declares it only when its `Config.Transport` grants
 no loopback exception (`AllowsLoopback`). `Dependencies.BackchannelHints`
 can refuse a hint naming nobody (`unknown_user_id`) before the request is
-stored. Without it, hints aren't checked at all: the request is stored
-and acknowledged whatever its hint names, and your application finds
-out only when it tries to reach that user. A hint only says whose device to ask: the user's approval there
-is what authenticates them. The binding message is free text the client
-wrote, so show it as such, beside what you describe from the request
-itself.
+stored. Without it, a `login_hint` or `login_hint_token` isn't checked
+at all: the request is stored and acknowledged whatever it names, and
+your application finds out only when it tries to reach that user. An
+`id_token_hint` is always verified: one that isn't an ID token this
+server issued to the client is refused with `invalid_request`, and only
+the user it names can approve the request. A hint only says whose
+device to ask: the user's approval there is what authenticates them.
+The binding message is free text the client wrote, so show it as such,
+beside what you describe from the request itself.
 
 **The user's device: what's waiting for them.** The authentication
 device has to find the requests awaiting its user, on whichever

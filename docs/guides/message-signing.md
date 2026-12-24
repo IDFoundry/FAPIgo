@@ -80,7 +80,9 @@ callback, so a plain response can't stand in for a signed one.
   [PAR guide](par.md#authorization-server-the-endpoint-and-the-authorization-step)
   for which source to use), name this server as its audience, carry `nbf` (Message
   Signing §5.3.1), be within `Limits.MaxRequestObjectLifetime`, be
-  unused before, and not carry a `request_uri` of its own.
+  unused before when it carries a `jti` (one without isn't checked for
+  replay; only an automatically registered federation client must send
+  one), and not carry a `request_uri` of its own.
 - **The authorization response**, success or error, is a JWT signed with
   `keys.JARMSigning`, addressed to the client and valid for
   `Limits.JARMResponseLifetime`.

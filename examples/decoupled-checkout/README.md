@@ -157,9 +157,9 @@ The code:
   keys and `keys/ephemeral` client key source don't declare
   `storage.StoreAssurance`, `keys.KeyCustodyAssurance` or
   `keys.KeySourceAssurance`, and its ping notifier isn't
-  `backchannelhttp.New`'s. `client.NewFromDiscovery` refuses the till's
-  and Pocketwise's in-memory sessions and generated keys, and the demo's
-  HTTP client and issuer key fetcher, which allow loopback addresses.
-  Work through the [production
-  checklist](../../docs/PRODUCTION_CHECKLIST.md) before copying this
-  wiring.
+  `backchannelhttp.New`'s. `client.NewFromDiscovery` refuses the bank's
+  `*.localhost` issuer first, and then the till's and Pocketwise's
+  in-memory sessions and generated keys, and the demo's HTTP client and
+  issuer key fetcher, which allow loopback addresses. Work through the
+  [production checklist](../../docs/PRODUCTION_CHECKLIST.md) before
+  copying this wiring.

@@ -196,9 +196,10 @@ The code:
   sink, and its in-memory stores, generated signing keys and
   `keys/ephemeral` client key source don't declare
   `storage.StoreAssurance`, `keys.KeyCustodyAssurance` or
-  `keys.KeySourceAssurance`. `client.NewFromDiscovery` refuses only
-  Ledgerline's HTTP client: the demo's, which allows loopback addresses,
-  rather than one from `fapihttp.NewClient` with the certificate in
+  `keys.KeySourceAssurance`. `client.NewFromDiscovery` refuses the
+  bank's `*.localhost` issuer first, and then only Ledgerline's HTTP
+  client: the demo's, which allows loopback addresses, rather than one
+  from `fapihttp.NewClient` with the certificate in
   `TransportConfig.Certificates`. Work through the [production
   checklist](../../docs/PRODUCTION_CHECKLIST.md) before copying this
   wiring.

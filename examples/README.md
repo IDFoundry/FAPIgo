@@ -55,7 +55,7 @@ including the refusals that keep a migration safe. Run it with
 
 - **A console** at `https://console.localhost:<port>/`, with a guided
   tour ("Start here") and a log of the traffic between the parties.
-- **An attack lab** (federated-union calls them attack scenes) that
+- **An attack lab** (federated-union calls them scenes) that
   misuses what the demo shows — a stolen token, a swapped ID token, a
   tampered request, a revoked certificate — and shows each one refused,
   with the reason.

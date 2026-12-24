@@ -208,8 +208,9 @@ The code:
   `keys/ephemeral` client key source don't declare
   `storage.StoreAssurance`, `keys.KeyCustodyAssurance` or
   `keys.KeySourceAssurance`, and its pairwise keys don't declare durable
-  custody. `client.NewFromDiscovery` refuses each relying party's
-  in-memory sessions and generated keys, and the demo's HTTP client and
-  issuer key fetcher, which allow loopback addresses. Work through the
-  [production checklist](../../docs/PRODUCTION_CHECKLIST.md) before
-  copying this wiring.
+  custody. `client.NewFromDiscovery` refuses the bank's `*.localhost`
+  issuer first, and then each relying party's in-memory sessions and
+  generated keys, and the demo's HTTP client and issuer key fetcher,
+  which allow loopback addresses. Work through the [production
+  checklist](../../docs/PRODUCTION_CHECKLIST.md) before copying this
+  wiring.

@@ -295,7 +295,9 @@ or a remote signing service without the module ever holding private key
 material in process. `client.PublicJWKS` is this same publication
 surface on the RP side — its `ClientAuthentication` key under
 `private_key_jwt`, its `RequestObjectSigning` key when it signs request
-objects (message-signing, or `PushedRequestEncodingRequestObject`), and its
+objects (message-signing, or `PushedRequestEncodingRequestObject`), its
+`BackchannelAuthenticationRequestSigning` key when it has a backchannel
+authentication endpoint (every CIBA request is signed), and its
 `IDTokenDecryption`/`UserInfoDecryption` encryption key when configured,
 never its `DPoPProofSigning` key (RFC 9449 embeds that one directly in
 each proof, not via a discoverable JWKS). Resolving a *client's*

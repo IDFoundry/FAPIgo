@@ -155,13 +155,20 @@ func (a *authServer) handleJWKS(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// handlePAR serves RFC 9126 pushed authorization requests. It reads the
+// request with server.PushAuthorizationRequestFromHTTP, as an embedding
+// application's own endpoint does, rather than filling the struct field
+// by field: that reads the DPoP proof along with the form and the client
+// certificate, so the server verifies the proof here, asks for a nonce
+// under Config.DPoPNonces, and binds the authorization code to the
+// proof's key (RFC 9449 §10).
 func (a *authServer) handlePAR(w http.ResponseWriter, r *http.Request) {
-	form, err := server.FormRequestFromHTTP(r)
+	req, err := server.PushAuthorizationRequestFromHTTP(r)
 	if err != nil {
-		a.writeOAuthError(w, http.StatusBadRequest, "invalid_request", err.Error())
+		a.writeServerError(w, err)
 		return
 	}
-	result, pushErr := a.srv.PushAuthorizationRequest(r.Context(), server.PushAuthorizationRequest{HTTP: form, PeerCertificate: server.PeerCertificateFromHTTP(r)})
+	result, pushErr := a.srv.PushAuthorizationRequest(r.Context(), req)
 	if pushErr != nil {
 		a.writeServerError(w, pushErr)
 		return

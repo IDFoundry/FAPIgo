@@ -11249,6 +11249,30 @@
     "why": "the harness's UserInfo endpoint challenges for a DPoP nonce without sending one, so no client can answer it"
   },
   {
+    "id": "fapitest-par-passes-dpop-proof-nonce",
+    "file": "fapitest/authserver.go",
+    "old": "\treq, err := server.PushAuthorizationRequestFromHTTP(r)\n",
+    "new": "\treq, err := server.PushAuthorizationRequestFromHTTP(r)\n\treq.DPoPProofs = nil\n",
+    "module": "root",
+    "packages": [
+      "./fapitest"
+    ],
+    "run": "^TestPushedRequestIsChallengedForADPoPNonce$",
+    "why": "the harness's PAR endpoint drops the client's DPoP proof, so the server never demands a nonce there, whatever Config.DPoPNonces says"
+  },
+  {
+    "id": "fapitest-par-passes-dpop-proof-binding",
+    "file": "fapitest/authserver.go",
+    "old": "\treq, err := server.PushAuthorizationRequestFromHTTP(r)\n",
+    "new": "\treq, err := server.PushAuthorizationRequestFromHTTP(r)\n\treq.DPoPProofs = nil\n",
+    "module": "root",
+    "packages": [
+      "./fapitest"
+    ],
+    "run": "^TestAuthorizationCodeIsBoundToThePushedRequestsDPoPKey$",
+    "why": "the harness's PAR endpoint drops the client's DPoP proof, so no authorization code is bound to the key that pushed its request and another key's holder can redeem it"
+  },
+  {
     "id": "server-par-reference-key-covers-issuer",
     "file": "server/transaction_keys.go",
     "old": "parReferenceKeyPrefix + lengthPrefixed(issuer) +",

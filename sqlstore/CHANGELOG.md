@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.17.0](https://gitlab.com/idfoundry/fapigo/-/compare/sqlstore/v0.16.1...sqlstore/v0.17.0) (2026-12-24)
+
+
+### ⚠ BREAKING CHANGES
+
+* **sqlstore:** sqlstore requires FAPIgo v0.99.0, so upgrading it brings in FAPIgo's own breaking changes since v0.94.0. See UPGRADING.md for the migration.
+
+
+### Bug Fixes
+
+* **sqlstore:** require FAPIgo v0.99.0 ([e5a02ef](https://gitlab.com/idfoundry/fapigo/-/commit/e5a02eff4797e46192c7a5a0bcefeb48297b5e87))
+
 ## [0.16.1](https://gitlab.com/idfoundry/fapigo/-/compare/sqlstore/v0.16.0...sqlstore/v0.16.1) (2026-12-22)
 
 

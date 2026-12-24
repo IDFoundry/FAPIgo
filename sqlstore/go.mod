@@ -27,6 +27,6 @@ require (
 
 // In-repo development builds against this checkout. A released sqlstore
 // is built against the version required above (a replace in a
-// dependency's go.mod is ignored), which ci.yml's sqlstore job checks by
+// dependency's go.mod is ignored), which CI's sqlstore job checks by
 // testing with this replace dropped.
 replace go.idfoundry.dev/fapigo => ../

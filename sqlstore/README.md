@@ -66,7 +66,8 @@ up. On SQLite each is a durable commit on the one writer, which the
 replay checks of real requests then queue behind. With the lookup, a
 `request_uri` that is unknown, expired, already used or presented with
 another `client_id` is refused after one read, and nothing is written.
-It needs FAPIgo v0.80.0, which this module requires.
+It needs FAPIgo v0.80.0 or later, which this module's own requirement
+covers.
 
 SQLite (for example [modernc.org/sqlite](https://pkg.go.dev/modernc.org/sqlite),
 pure Go, no cgo) needs WAL mode and a busy timeout:
@@ -90,9 +91,10 @@ anything else uses the file.
 ## Sealing records
 
 Set `Options.Sealer` to encrypt every record blob the stores write —
-pushed requests, grants behind codes and refresh tokens, opaque access
-tokens, CIBA requests and decisions, a relying party's sessions — with
-an AEAD bound to its row:
+pushed requests and interactions, grants behind codes and refresh
+tokens, opaque access tokens, CIBA requests and decisions, grant
+registry and CIBA inbox entries, a relying party's sessions — with an
+AEAD bound to its row:
 
 ```go
 sealer, err := sqlstore.AESGCMSealer(key) // 32 random bytes, from a secrets manager or KMS, never the database
@@ -374,7 +376,8 @@ between instances: use SQLite there.
   `srv.CheckClientRegistration` on every client at startup and after
   each `Put`, for what only the server knows (RAR types it doesn't
   register, `AllowedResources` without resource indicators, CIBA ping
-  without a notifier); `Clients().All(ctx)` lists them.
+  without a notifier, a signing or encryption algorithm it doesn't
+  offer); `Clients().All(ctx)` lists them.
 
 ## Performance and scaling
 
@@ -399,9 +402,10 @@ and measure your own deployment.
   (`storage.IssuedTokensRecorder`, `storage.RevocationBatchChecker`): a
   code exchange records its tokens in one `UPDATE` rather than two, and
   a token's or grant's revocation keys are checked in one statement
-  rather than one each. A resource server's check drops from 5
+  rather than one each. A resource server's check dropped from 5
   statements to 3 (about 40% more checks a second, and 30% less
-  database CPU each), a login from 31 to 29 and a refresh from 9 to 8.
+  database CPU each; since FAPIgo v0.85.0 an unbatched check is 6), a
+  login from 31 to 29 and a refresh from 9 to 8.
   They're methods of `DB`, kept off the stores themselves, so that a
   wrapper of your own embedding `*GrantStore` or `*RevocationStore`
   and overriding its single-key methods can't inherit them, or a way to

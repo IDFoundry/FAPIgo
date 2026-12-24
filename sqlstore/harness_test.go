@@ -21,7 +21,7 @@ import (
 // postgresDSNEnv names the environment variable holding a PostgreSQL
 // DSN (a postgres:// URL) the tests run against too. Without it they
 // run against SQLite alone — except under CI (the CI environment
-// variable set, as GitHub Actions sets it), where a missing DSN fails
+// variable set, as GitLab CI sets it), where a missing DSN fails
 // the run rather than silently skipping PostgreSQL.
 const postgresDSNEnv = "FAPIGO_SQLSTORE_POSTGRES_DSN"
 

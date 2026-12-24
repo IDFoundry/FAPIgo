@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.99.1](https://gitlab.com/idfoundry/fapigo/-/compare/v0.99.0...v0.99.1) (2026-12-24)
+
+
+### Bug Fixes
+
+* **fapitest:** pass the DPoP proof to the pushed authorization request ([b5c372f](https://gitlab.com/idfoundry/fapigo/-/commit/b5c372fcfe6c87e2fa600ba1a395e61640b637a6))
+* **client:** publish the CIBA request key in PublicJWKS ([549d6cb](https://gitlab.com/idfoundry/fapigo/-/commit/549d6cbc609337f2b7653b6206a628ef4dd0a51b))
+
 ## [0.99.0](https://gitlab.com/idfoundry/fapigo/-/compare/v0.98.0...v0.99.0) (2026-12-23)
 
 

@@ -395,17 +395,18 @@ contract — client_credentials tokens here are registered for `accounts`
 scope only, so every resource-calling module got `403
 insufficient_scope`. Fixed by giving `cmd/conformance-as` a second,
 genuinely non-OIDC protected-resource endpoint, `/accounts`
-(`accountsHandler`, `resource.go`) — only the client_credentials plans'
-`resource.resourceUrl` points there; every other profile still uses
-`/userinfo` unchanged.
+(`accountsHandler`, `resource.go`) — the client_credentials plans'
+`resource.resourceUrl` points there, as the later `plain-oauth` plan's
+does; every OIDC profile still uses `/userinfo`.
 
 Also required each combo's plan to register two clients, not one:
 `GetStaticClient2Configuration` interrupts every module outright
 ("Definition for client2 not present in supplied configuration")
 regardless of `fapi_profile` — client1 alone is ever actually used to
-request a token; client2 (PS256/RSA for the `private_key_jwt` combos,
+request a token (it is PS256/RSA for the `private_key_jwt` combos,
 matching the same RS256-negative-test-un-skip reasoning `ciba-mtls`
-already established) is structural-only. Full breakdown in
+already established); client2, plain ES256, is structural-only. Full
+breakdown in
 [`server/oidf-config/README.md`](server/oidf-config/README.md#client-credentials-grant).
 Wired into `scripts/run-all.sh` as its own four
 "AS {baseline,mtls,client-auth-mtls,client-auth-mtls-and-mtls}

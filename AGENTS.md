@@ -2,36 +2,38 @@
 
 This file is for AI coding agents working in this repo. It doesn't
 replace [CONTRIBUTING.md](CONTRIBUTING.md) — read that first for the
-conformance-first philosophy, commit message format, and pre-PR
-checklist. This file adds agent-specific process notes and points at
-where deeper, hard-won knowledge already lives.
+conformance-first philosophy, commit message format, and the checklist
+to go through before a merge request. This file adds agent-specific
+process notes and points at where deeper, hard-won knowledge already
+lives.
 
 ## Workflow
 
 - Never push directly to `main`, even if asked to just "push" —
-  always work on a feature branch, open a PR, and wait for CI to go
-  green before merging.
-- Only sync a local `main` after the user has confirmed the PR is
-  actually merged (e.g. via `gh pr view <n> --json state,mergedAt`) —
-  don't assume, and don't merge a PR yourself unless explicitly told
-  to.
+  always work on a feature branch, open a merge request, and wait for
+  CI to go green before merging.
+- Only sync a local `main` after the user has confirmed the merge
+  request is actually merged (e.g. via `glab mr view <n> -F json`, whose
+  `state` is then `merged`) — don't assume, and don't merge a merge
+  request yourself unless explicitly told to.
 - Releases are computed from commit messages (git-cliff, `cliff.toml`):
   every commit message must be a real [Conventional Commits](https://www.conventionalcommits.org/)
   type (`fix:`, `feat:`, `feat!:`/`fix!:` for breaking, or `docs:`/
   `chore:`/`test:`/`refactor:`/`ci:` for anything that shouldn't bump
   the version) — see CONTRIBUTING.md's "Commit messages" section for
   the full rationale. Don't invent non-standard types.
-- A breaking PR (`feat!:`/`fix!:`) also adds its section to
-  [UPGRADING.md](UPGRADING.md) in the same PR — see CONTRIBUTING.md.
+- A breaking merge request (`feat!:`/`fix!:`) also adds its section to
+  [UPGRADING.md](UPGRADING.md) in the same merge request — see
+  CONTRIBUTING.md.
 - Nothing is released until someone prepares a release merge request
   with `.gitlab/scripts/release-prep.sh` and it's merged (by a human,
   or on explicit instruction); the `release` job then tags it. See
   CONTRIBUTING.md's "Releasing" section.
-- Write PR descriptions (and commit messages) as a focused summary of
-  what changed and why — never narrate the conversation that produced
-  it (no "the user asked...", "I was told to...", etc.). A reviewer
-  wants the change's own rationale, not a transcript of how it was
-  requested.
+- Write merge request descriptions (and commit messages) as a focused
+  summary of what changed and why — never narrate the conversation
+  that produced it (no "the user asked...", "I was told to...", etc.).
+  A reviewer wants the change's own rationale, not a transcript of how
+  it was requested.
 
 ## Where conformance-suite knowledge already lives
 

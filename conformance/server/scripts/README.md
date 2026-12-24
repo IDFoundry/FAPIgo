@@ -19,13 +19,15 @@ Foundation conformance suite and collect results.
   JS that would otherwise unblock a waiting module.
 - `retry-flaky-modules.py` — `conformance/scripts/run-all.sh` runs this
   automatically after any non-clean AS suite; not something you invoke
-  by hand. Detects and auto-retries two known, non-deterministic
-  suite-internal races so neither needs a full re-run, or gets mistaken
+  by hand. Detects and auto-retries three known, non-deterministic
+  suite-internal races so none needs a full re-run, or gets mistaken
   for an AS regression, every time it happens: a stale implicit-submit
   callback from an already-abandoned module landing on the current
-  alias owner, and a stale HTTP response (a /token grant error)
+  alias owner; a stale HTTP response (a /token grant error)
   delivered as the answer to an unrelated request, first seen on the
-  GitHub Actions runners CI used before it moved to GitLab — see its
+  GitHub Actions runners CI used before it moved to GitLab; and a
+  module's own implicit-submit callback arriving again while it
+  finalises — see its
   own doc comment for the full forensic detail on why each is entirely
   a suite-internal race, never traced to cmd/conformance-as.
 
@@ -278,18 +280,17 @@ counterpart.
 1. Bring up the suite (as in step 1 above) and `conformance-as-federation`
    / `conformance-federation-trust-anchor` (`docker compose up --build
    conformance-as-federation conformance-federation-trust-anchor`, same
-   `SUITE_NETWORK` as every other service here).
+   `SUITE_NETWORK` as every other service here, and with
+   `FEDERATION_TRUST_ANCHOR_ADMIN_TOKEN` set, to any random value:
+   `conformance-as-federation` refuses to start without it).
 2. `conformance-as-federation`'s own federation signing key is
-   ephemeral — freshly random on every start, never pinned (see
-   `federationSigningAlgorithm`'s own doc comment in
-   `cmd/conformance-as/wiring.go` for why nothing needs it pinned across
-   restarts *except* the standing Trust Anchor's own "who do I vouch
-   for, with which key" list). After every restart, recapture its
-   current public key and feed it to the Trust Anchor:
+   ephemeral — freshly random on every start, never pinned (nothing
+   needs it pinned across restarts *except* the standing Trust Anchor's
+   own "who do I vouch for, with which key" list). After every restart,
+   recapture its current public key and feed it to the Trust Anchor:
    ```
-   curl -sk https://localhost:18456/.well-known/openid-federation \
-     | cut -d. -f2 | base64 -d 2>/dev/null | python3 -c \
-     "import json,sys; print(json.dumps(json.load(sys.stdin)['jwks']))"
+   curl -sk https://localhost:18456/.well-known/openid-federation | python3 -c \
+     "import base64,json,sys; p=sys.stdin.read().strip().split('.')[1]; print(json.dumps(json.loads(base64.urlsafe_b64decode(p+'='*(-len(p)%4)))['jwks']))"
    ```
    Copy `oidf-config/federation-trust-anchor-subordinates.json` somewhere
    outside the repo, paste that into the copy's one `subordinates[].jwks`
@@ -384,7 +385,7 @@ the manual flow above has), so
 `*-plan.json` files (and updates the matching `oidf-config/*.config.json`)
 in one shot — see [../oidf-config/README.md](../oidf-config/README.md)'s
 "Quick start". `conformance/scripts/run-all.sh`, which drives this
-CI-style flow for all twenty-four test configurations at once (including
+CI-style flow for all twenty-seven test configurations at once (including
 the federation legs above), expects exactly the files that command
 produces.
 
@@ -432,7 +433,7 @@ limitation (a couple of modules with multi-visit login semantics a
 generic empty-body POST can't fully emulate).
 
 **Known, accepted warnings**: `expected-warnings-baseline.json` and
-`expected-skips-baseline.json` (this directory) tell `run-test-plan.py`
+`expected-skips-baseline.json` (in `conformance/server/`) tell `run-test-plan.py`
 which non-`PASSED` results are expected, so it only exits non-zero for
 genuinely new regressions — the same mechanism OIDF's own CI uses
 (`.gitlab-ci/expected-failures-fapi.json` in the suite checkout).
@@ -459,10 +460,11 @@ running it (this used to be this file's third `expected-skips` entry,
 before `client2`'s scope was corrected to include it).
 
 Both plans also register a **third** client, `client_assertion_algorithm`
-and `request_object_algorithm` both `PS256` (this AS's own
-`algorithms.client_assertion`/`algorithms.request_object` policy lists
-now include `PS256` alongside `ES256` to make that registration valid
-at all — see `oidf-config/*.config.json`), used only via a per-module
+and `request_object_algorithm` both `PS256` (valid because
+`server.RecommendedAlgorithms()`, which `cmd/conformance-as` always
+runs on, accepts `PS256` beside `ES256` for client assertions and
+request objects; the config files carry no algorithm lists), used only
+via a per-module
 `override` for `ensure-signed-client-assertion-with-RS256-fails` and
 (message-signing only) `ensure-signed-request-object-with-RS256-fails`.
 Both used to be permanent `SKIPPED` results: each needs its base
@@ -499,10 +501,8 @@ deliberate, understood tradeoff rather than a bug.
 
 The message-signing profile has its own analogous pair,
 `expected-warnings-message-signing.json` and
-`expected-skips-message-signing.json` — same two entries as baseline's,
-plus one extra deterministic skip
-(`ensure-signed-request-object-with-RS256-fails`, only reachable under a
-profile that actually sends signed request objects).
+`expected-skips-message-signing.json` — today the same as baseline's:
+no expected warnings, and the one expected skip.
 
 ### Running both profiles together
 
@@ -528,12 +528,13 @@ command:
 ```
 
 `--expected-failures-file`/`--expected-skips-file` each take only one
-file, but every entry in both profiles' files is already scoped by
-`configuration-filename`, so concatenating the two JSON arrays into a
-combined file works correctly — each entry still only matches its own
-profile's results. Generate that combined file on the fly rather than
-committing a static copy, so there's one source of truth per profile
-and nothing to keep in sync by hand:
+file. Today the two profiles' files hold the same entries (each with
+`"configuration-filename": "*"`, so it matches either profile's
+results), and either profile's file serves for the combined run. If
+they come to differ, give each entry its own `configuration-filename`
+and combine the files on the fly rather than committing a static copy,
+so there's one source of truth per profile and nothing to keep in sync
+by hand:
 
 ```
 python3 -c "

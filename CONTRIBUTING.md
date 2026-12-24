@@ -127,8 +127,9 @@ such as a store's: what it was passed came from the request.
   with. This module has no third-party dependencies, so a finding is
   almost always a standard-library CVE fixed in a newer Go patch
   release, not something to fix in this repo's own code — raise the
-  `go` directive in `go.mod`, `sqlstore/go.mod` and every
-  `examples/*/go.mod` instead.
+  `go` directive in every `go.mod` in the repository instead: the
+  root's, `sqlstore/`'s, `interop/fapigo-client/`'s and each one under
+  `examples/`.
 - CI runs the tests under the minimum Go version in `go.mod` (the
   `test` job) and again under the latest stable release
   (`test-latest-go`), and the standard library can behave
@@ -174,8 +175,9 @@ CI runs on GitLab, from [`.gitlab-ci.yml`](.gitlab-ci.yml); its
 header comment describes the runners. A merge request's pipeline runs:
 
 - `lint`: `gofmt -l`, golangci-lint, two checks of files under
-  `.github/`, and a check that the merge request makes no function too
-  complex (see below for all three);
+  `.github/`, a check that the merge request makes no function too
+  complex (see below for all three), and a check that nothing under
+  `docs/` builds an `*http.Client` by hand;
 - `docs-snippets`: type-checks the Go blocks in `GETTING_STARTED.md`,
   `README.md` and `docs/` against the current API (see below);
 - `test`: `go vet`, `go build` and `go test -race` with coverage, and
@@ -193,7 +195,9 @@ header comment describes the runners. A merge request's pipeline runs:
   `.github/mutation/mutants.json` or `.github/scripts/mutation-check.go`;
 - an interop job (`interop-openid-client`, `interop-huskarl`,
   `interop-oidc-provider`, `interop-keycloak`), when the merge request
-  changes that suite or the FAPIgo packages it exercises.
+  changes that suite or the FAPIgo packages it exercises;
+- `badges`, as a dry run, when the merge request changes
+  `.gitlab/scripts/badges/`.
 
 `codecov` and the interop jobs are allowed to fail: a failure shows as
 a warning and doesn't block the merge. Anything else failing does, as
@@ -205,7 +209,7 @@ status badges).
 
 Pipeline schedules on `main` run the slower suites. Each sets a
 `SCHEDULE` variable, and a pipeline with `SCHEDULE` set runs only the
-jobs that value selects:
+jobs that value selects, and then `badges` to publish their results:
 
 | `SCHEDULE` | Jobs | When |
 | --- | --- | --- |
@@ -242,7 +246,7 @@ The rest of `.github/` is still used:
   `scripts/test-sqlstore-tenant-pools.sh` is part of the `sqlstore`
   job.
 - `scripts/check-fuzz-matrix.sh` and `scripts/check-postgres-pin.sh`,
-  which the `lint` job runs, still read two of the old workflows: the
+  which the `lint` job runs, still read the old workflows: the
   first fails unless `.github/workflows/fuzz.yml`'s matrix lists
   exactly the fuzz targets outside `examples/`, and the second unless
   the PostgreSQL images in `.github/workflows/ci.yml` and

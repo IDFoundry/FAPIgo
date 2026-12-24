@@ -66,9 +66,10 @@ fapigo/                    // package fapi: shared value types only
 │   └── memstore/           // in-memory reference implementation (dev/test only, never production)
 ├── keys/                  // operation-based signing/verification contracts (Sign, never Signer)
 │   └── ephemeral/          // in-memory reference KeyManager/ClientKeySource (dev/test only, never production)
-├── fapihttp/               // hardened HTTP transport used by all three roles
+├── fapihttp/               // hardened HTTP transport for client, server, keys, federation and backchannelhttp
 ├── backchannelhttp/        // fapihttp-backed CIBA §10.2 ping-delivery Notifier
 ├── fapitest/               // in-process interop harness (test-only)
+├── sqlstore/               // PostgreSQL and SQLite stores, a module of its own
 ├── internal/
 │   ├── jose/                 // JWT/JWS/JWK parsing & algorithm policy
 │   ├── jwe/                   // JWE (RFC 7516) encryption/decryption
@@ -82,17 +83,32 @@ fapigo/                    // package fapi: shared value types only
 │   ├── clientattestation/      // OAuth 2.0 attestation-based client authentication
 │   ├── federation/             // OpenID Federation 1.0 Entity Statement wire primitives
 │   ├── token/                 // token issue (server) / validate (client, resource)
-│   ├── metadata/               // AS/client metadata parsing
+│   ├── metadata/               // AS metadata document parsing (the client's discovery)
 │   ├── httperror/               // shared error-type (server/resource/federation) mechanical bookkeeping
 │   ├── resourceerr/             // the store-outage check and error builder resource and serverresource share
 │   ├── nofollow/                // outbound requests that never follow a redirect or resend a body
 │   ├── critical/                 // JWS/JWE "crit" header parameter check (RFC 7515/7516)
 │   ├── authchallenge/           // WWW-Authenticate challenge parsing (RFC 9110 §11)
 │   ├── grantrevocation/         // the grant_id claim and revocation key shared by server and resource
-│   ├── canonical/               // URL/JSON canonicalization
+│   ├── canonical/               // URI canonicalization and ASCII case folding
 │   ├── strictb64/               // canonical base64 decoding for JOSE segments, JWK members and x5c
 │   ├── strictjson/              // case-sensitive, unrepeated JSON member names for JOSE/metadata decoding
 │   ├── sealedcookie/            // the encrypted cookie behind interactioncookie and sessioncookie
+│   ├── sealkeys/                // key-list checks for the sealers
+│   ├── claimnames/              // the reserved claim names of the JWTs this module issues
+│   ├── claimvalues/             // the "claims" parameter's value/values matching (OIDC Core §5.5.1)
+│   ├── numericdate/             // RFC 7519 NumericDate decoding
+│   ├── dpopnonce/               // the DPoP nonces server and resource issue
+│   ├── replaykey/               // replay-record digests scoped to who presented the value
+│   ├── timeutil/                // duration arithmetic for replay and revocation records
+│   ├── resourceindicator/       // RFC 8707 resource indicator syntax
+│   ├── loopback/                // recognises loopback hosts
+│   ├── querystring/             // adds query parameters without re-encoding the rest
+│   ├── extalg/                  // finds an algorithm outside FAPI 2.0 in a role's configuration
+│   ├── depcheck/                // the Dependencies checks the three constructors share
+│   ├── fieldpath/               // Go field paths in constructor errors
+│   ├── redact/                  // the redacted renderings client, server and resource share
+│   ├── rendertest/              // renders a value every way a log can reach it (test-only)
 │   └── validation/               // generic strict-parsing helpers
 ├── cmd/
 │   ├── conformance-as/             // the AS (and its RS) the OIDF suite tests, built on server/resource
@@ -103,6 +119,7 @@ fapigo/                    // package fapi: shared value types only
 │   ├── server/                  // OIDF AS test plan config + scripts
 │   ├── resource/                 // placeholder: the RS is tested by the resource package's own tests (not covered by OIDF)
 │   └── scripts/                  // run-all.sh: every AS, RP and federation plan in one run
+├── interop/                     // suites against other implementations (see interop/README.md)
 └── examples/                    // runnable demos, each its own module, public API only (see examples/README.md)
     └── internal/demokit/          // the demos' shared local TLS, CA and host routing
 ```
@@ -136,8 +153,9 @@ identically:
 
 - **`Secret`** — wraps any token, code or credential value that could
   end up in a log line by accident. fmt prints `[REDACTED]` under every
-  verb and flag (`Format`), log/slog logs it (`LogValue`), and
-  `String()`, `GoString()` and `MarshalText()` all redact; `Reveal()` is
+  verb and flag (`Format`), log/slog logs it (`LogValue`), `String()`
+  and `GoString()` redact, and `MarshalText()` fails, so encoding/json
+  refuses a struct holding one; `Reveal()` is
   the only way to get the raw value out. The value sits in no string
   field: a `Secret` holds a pointer to it, so where fmt calls no method
   — `%p`, `%w` on a non-error, a `Secret` in an unexported field at any
@@ -261,20 +279,23 @@ is missing.
 ### 5. Keys are handles and operations, never raw private keys
 
 `KeyManager.Sign` / `KeyManager.PublicKey`, keyed by purpose
-(`ClientAuthentication`, `RequestObjectSigning`, `DPoPProofSigning`). A
+(`ClientAuthentication`, `RequestObjectSigning`, `DPoPProofSigning`) and
+algorithm. A
 client's DPoP proofs are signed through its `KeyManager` under the
 `DPoPProofSigning` purpose, never with a `crypto.PrivateKey` this module
 holds — DPoP's value depends on the private key never leaving its
 holder ([RFC 9449][dpop]).
 
 `keys.KeyManager` never hands back a `crypto.Signer`, only a `Sign`
-operation and a public JWK — the same model `server` uses for its own
+operation and a public key with its kid — the same model `server` uses
+for its own
 signing keys (`KeyManager.Sign`, published through `Server.PublicJWKS`),
 so both a client's and a server's key material can be backed by an HSM
 or a remote signing service without the module ever holding private key
 material in process. `client.PublicJWKS` is this same publication
-surface on the RP side — its `ClientAuthentication` key always, its
-`RequestObjectSigning` key under message-signing, and its
+surface on the RP side — its `ClientAuthentication` key under
+`private_key_jwt`, its `RequestObjectSigning` key when it signs request
+objects (message-signing, or `PushedRequestEncodingRequestObject`), and its
 `IDTokenDecryption`/`UserInfoDecryption` encryption key when configured,
 never its `DPoPProofSigning` key (RFC 9449 embeds that one directly in
 each proof, not via a discoverable JWKS). Resolving a *client's*
@@ -370,7 +391,8 @@ the pre-authorized code grant, as its own authorization server for it,
 has no clients, grants or signing keys for `New` to require. As
 `resource.NewVerifier` does for a resource server, it takes only what
 its one check uses: the token endpoint's URL, the DPoP algorithms and
-limits, replay and nonce stores, a clock and an audit sink. It isn't a
+limits, replay and nonce stores, a clock, a random source (with a nonce
+store) and an audit sink. It isn't a
 second implementation (`VerifyTokenRequestDPoP` is a
 `TokenRequestDPoPVerifier` the `Server` builds from its own `Config`),
 and it isn't for running beside a `Server`: where one serves the token
@@ -384,8 +406,9 @@ caller to assemble correctly.
 
 **Raw request boundary.** `PushAuthorizationRequest` and
 `AuthorizationCodeExchangeRequest` carry an `HTTP FormRequest` — an
-ordered list of `FormParameter{Name, Value}` plus method, URL, content
-type, body size, client certificate and DPoP proofs — not a pre-parsed
+ordered list of `FormParameter{Name, Value}` and the `EndpointRoute`
+the request arrived at, beside the request's own DPoP proofs, client
+attestation headers and TLS client certificate — not a pre-parsed
 `url.Values` or `map[string]string`. A map can silently collapse
 duplicate parameters before the engine ever sees them; `server` needs
 the lossless form to detect duplicate/conflicting values, malformed
@@ -403,6 +426,7 @@ type has a constructor that reads everything it needs from the
 `*http.Request` at once — the form, every DPoP header, the client
 attestation headers and the TLS client certificate:
 `server.PushAuthorizationRequestFromHTTP`, `TokenEndpointRequestFromHTTP`,
+`TokenRevocationRequestFromHTTP`,
 `BeginBackchannelAuthenticationRequestFromHTTP`,
 `BeginAuthorizationRequestFromHTTP` and `resource.VerifyRequestFromHTTP`.
 Filling a request struct field by field compiles just as well with one
@@ -441,14 +465,15 @@ never import each other (design rule 14) and the helper is small enough
 that a shared package would cost more than it saves. Behind a
 TLS-terminating proxy, `fapihttp.ForwardedClientCertificate` reads the
 RFC 9440 `Client-Cert` header instead, refusing a request its caller's
-trust check says didn't come from the proxy; it lives in `fapihttp`,
-which both packages already import, because it is the same for both.
-`server`/`resource` compare it — thumbprint for
-`ClientAuthMethodSelfSignedTLSClientAuth` and `SenderConstrainMTLS`
-(RFC 8705 §3), subject DN or a SAN field for
+trust check says didn't come from the proxy; it lives in `fapihttp`
+because it is the same for both, and the adapter calls it, not either
+package. `server` compares the certificate with the client's
+registration in `storage.RegisteredClientConfig` — thumbprint for
+`ClientAuthMethodSelfSignedTLSClientAuth`, subject DN or a SAN field for
 `ClientAuthMethodTLSClientAuth`/`...SANDNS`/`...SANURI`/`...SANIP`/
-`...SANEmail` (RFC 8705 §2.1) — against the client's registration in
-`storage.RegisteredClientConfig`. Neither package owns a TLS listener,
+`...SANEmail` (RFC 8705 §2.1) — and under `SenderConstrainMTLS` (RFC
+8705 §3) binds the access token to its thumbprint, which `resource`
+compares with the token's own. Neither package owns a TLS listener,
 so by default chain trust can only come from whichever
 `tls.Config.ClientCAs`/`ClientAuth` mode the embedding HTTP server
 configures before a request ever reaches this library — a
@@ -501,9 +526,11 @@ so that reference binary performs zero chain verification — a
 production deployment must configure one or the other in its own
 adapter.
 
-**Opaque identifiers.** `PushAuthorizationResult.RequestURI` and the
-`InteractionHandle` handed to the embedding application's login UI have
-no public constructor — only `server` can produce one. The interaction
+**Opaque identifiers.** `PushAuthorizationResult.RequestURI` has no
+public constructor, and only `BeginAuthorization` issues the
+`InteractionHandle` handed to the embedding application's login UI
+(`ParseInteractionHandle` restores one from its `String` form, a
+cookie's say). The interaction
 handle is high-entropy, short-lived, bound to one authorization
 transaction, single-use, and deliberately unsuitable as an authorization
 code; the PAR identifier or any storage primary key must never reach the
@@ -525,7 +552,8 @@ looks like a normal redirect:
   to redirect to, so don't log it (see rule 18).
 - `InteractionResult` — built only via constructor functions
   (`Authorize(subject, authContext, grant)`, `Deny(reason)`,
-  `AuthenticationFailed(reason)`, and `InteractionNeeded(need, reason)`
+  `DenyLocally(reason)`, `AuthenticationFailed(reason)`, and
+  `InteractionNeeded(need, reason)`
   for a `prompt=none` request the application can't complete without
   showing a page) passed to `CompleteAuthorization`, so invalid
   combinations of subject/grant/denial can't be constructed.
@@ -543,10 +571,11 @@ client lookup or authorization-code storage. Under
 `AssuranceProduction`, `New` additionally requires every dependency to
 declare what production depends on — stores durable and atomically
 consuming (`storage.StoreAssurance`), key sources with hardened live
-fetches (`keys.KeySourceAssurance`), signing keys and decryption keys
-held durably (`keys.KeyCustodyAssurance`; an HSM or KMS is not required,
-only that the keys survive a restart), each also cross-instance
-consistent under `DeploymentHorizontallyScaled` — plus an audit sink,
+fetches (`keys.KeySourceAssurance`), signing keys, and a pairwise
+deriver's, held durably (`keys.KeyCustodyAssurance`; an HSM or KMS is
+not required, only that the keys survive a restart), the stores and
+keys also cross-instance consistent under
+`DeploymentHorizontallyScaled` — plus an audit sink,
 `crypto/rand.Reader` itself as `Dependencies.Random` (an `io.Reader`
 can't declare that it is a CSPRNG), with CIBA a ping notifier
 declaring hardened outbound sending (`server.BackchannelNotifierAssurance`)
@@ -586,10 +615,12 @@ restrictions.
 client ID, outcome, a short safe description such as an error code,
 and the algorithm and key ID of the signatures behind the event —
 never a bare `map[string]any`, a raw internal error, or anything that
-could carry a token, key or assertion value). Recording is best-effort:
-a failing `AuditSink.Record` never fails the request it describes, so a
-sink that must not lose events has to provide its own durability (a
-local outbox, for example).
+could carry a token, key or assertion value). Recording is best-effort
+by default: a failing `AuditSink.Record` doesn't fail the request it
+describes. A sink that must not lose events provides its own durability
+(a local outbox, for example), or implements `FailClosedAuditSink`,
+under which an unrecorded token issuance, token revocation or code
+reuse answers `server_error`.
 
 **Dynamic client registration ([RFC 7591][dcr] / [RFC 7592][dcrm]), if
 added, extends this state machine — it doesn't bypass it.** Not
@@ -649,8 +680,8 @@ string-match.
 
 **Access-token format is pluggable, verification is not.**
 `server.AccessTokenIssuer` and `resource.AccessTokenResolver` let an
-integrator choose a self-contained JWT (RFC 9068 — `JWTAccessTokens`,
-the default) or an opaque, storage-backed token (`OpaqueAccessTokens`)
+integrator choose a self-contained JWT (RFC 9068 — `JWTAccessTokens`)
+or an opaque, storage-backed token (`OpaqueAccessTokens`)
 — FAPI 2.0 doesn't mandate a format, so this isn't the library's own
 opinion to impose. But `AccessTokenResolver` only resolves a token's
 claims and its own claimed DPoP-binding thumbprint — it cannot check
@@ -868,9 +899,10 @@ first carries it.
 Because a storage backend's atomicity/durability guarantees are
 self-asserted, `storage` also defines a `StoreAssurance.Capabilities`
 interface (durable, atomic-consume, serializable-redemption,
-cross-instance-consistent, encrypted-at-rest) that the `server`,
-`client` and `resource` `AssuranceProduction` levels check at
-construction time, and a reusable
+cross-instance-consistent, encrypted-at-rest), of which the `server`,
+`client` and `resource` `AssuranceProduction` levels check durable,
+atomic-consume and, for a horizontally scaled server or resource
+server, cross-instance-consistent at construction time, and a reusable
 contract test suite (e.g. a `storage.TestGrantStoreContract(t,
 factory)` helper) that any storage implementation — first-party or
 downstream — runs for single-use redemption under concurrency, field
@@ -908,8 +940,8 @@ behaviour that in-process shortcuts would hide. It is test-only and must
 never be reachable from a production, customer-deployed application's
 own code paths.
 
-This repo's own `cmd/conformance-as`/`cmd/conformance-client`/
-`cmd/conformance-federation-trust-anchor` binaries import `fapitest`
+This repo's own `cmd/conformance-as` and `cmd/conformance-client`
+binaries import `fapitest`
 directly (`fapitest.SelfSignedServerCert`, `fapitest.PeerTLSConfig`,
 ...) without violating this rule: those binaries exist solely to drive
 OIDF conformance suites against this module's own `client`/`server`
@@ -1084,13 +1116,13 @@ What still carries a value, on purpose:
 - `client.IDTokenClaims.Nonce`, the validated claim of a completed flow.
 
 Log the library's values themselves, never those. fapitest's redaction
-guard checks what each exported struct type of the root package,
-`client`, `client/sessioncookie`, `server`, `server/interactioncookie`,
-`resource`, `storage`, `storage/memstore`, `extension` and `fapitest`
-prints, configuration and engines aside, against
-`fapitest/testdata/redaction.golden`. It doesn't parse `federation`,
-`keys`, `keys/ephemeral`, `pairwise`, `fapihttp`, `serverresource` or
-`backchannelhttp`.
+guard checks what each exported struct type of every public package
+(the root package, `client`, `client/sessioncookie`, `server`,
+`server/interactioncookie`, `resource`, `serverresource`, `storage`,
+`storage/memstore`, `extension`, `federation`, `keys`,
+`keys/ephemeral`, `pairwise`, `fapihttp`, `backchannelhttp` and
+`fapitest`) prints, configuration and engines aside, against
+`fapitest/testdata/redaction.golden`.
 
 ### Conformance strategy
 
@@ -1104,11 +1136,13 @@ passing its suite is not evidence the other role conforms, even where
 both share internal JOSE code — protocol behaviour and negative-test
 expectations differ per role.
 
-**Current results.** `conformance/scripts/run-all.sh` runs 24 test
+**Current results.** `conformance/scripts/run-all.sh` runs 27 test
 configurations, and the `conformance` job in `.gitlab-ci.yml`, run
 nightly by the `SCHEDULE=conformance` pipeline schedule, executes all
-of them. The 24th, AS pairwise (added for v0.55.0), runs the baseline plan
-against an AS that gives every client pairwise subject identifiers. As
+of them. AS pairwise (added for v0.55.0) runs the baseline plan
+against an AS that gives every client pairwise subject identifiers; AS
+rar, AS plain-oauth and AS client-auth-pki were added after the run
+below. As
 of the 2026-10-13 run (v0.55.0), all 15 AS configurations (baseline,
 message-signing, mtls, message-signing-mtls, client-auth-mtls,
 client-auth-mtls-and-mtls, four CIBA poll/ping variants, four
@@ -1166,10 +1200,12 @@ log, not assumed) is 456 Unicode code points of emoji, CJK text, and a
 Lorem Ipsum paragraph — clearly disqualified on length/renderability
 grounds alone, nothing content-specific. `server/backchannel_authentication.go`'s
 `isAcceptableBindingMessage` now rejects a `binding_message` over 100
-Unicode code points or containing a control/line-separator character,
+Unicode code points or containing a control/line-separator character
+(and, since then, a format or other default-ignorable one, which also
+refuses an emoji sequence joined with U+200D),
 returning the new `ErrorInvalidBindingMessage` (`"invalid_binding_message"`)
-— length and renderability only; ordinary punctuation, emoji, and
-non-Latin scripts remain fully accepted, confirmed by a dedicated unit
+— length and renderability only; ordinary punctuation, single emoji, and
+non-Latin scripts remain accepted, confirmed by a dedicated unit
 test using the exact same emoji/CJK content the failing probe sends,
 just under the length bound. (The 3 modules
 requiring an RS256-signed probe — `...-signature-algorithm-is-RS256-fails`
@@ -1302,8 +1338,9 @@ and in `client.validateConfig`), which made a CIBA-only client
 deployment shape) impossible to construct at all. Fixed by making the
 pair conditionally required — mirroring
 `Endpoints.BackchannelAuthentication`'s own optionality — with
-`client.New` now requiring at least one of the two flows to be
-configured.
+`client.New` then requiring at least one of the two flows to be
+configured (it no longer does: a client with neither is a
+client_credentials-only client).
 
 Once `client.Config` gained `storage.SenderConstrainMTLS` support, the
 token-endpoint MTLS wall above was worth a genuine re-attempt too
@@ -1530,8 +1567,9 @@ for the full list and links to each listing.
 
 Rich Authorization Requests (RFC 9396) has no plan of its own, but the
 FAPI 2.0 Security Profile and Message Signing plans have an
-`authorization_request_type=rar` variant. No leg of the automated
-live-suite loop selects it yet, so RAR is validated instead by
+`authorization_request_type=rar` variant. The AS rar leg of
+`run-all.sh` selects it for the authorization code flow; the rest of
+RAR is validated by
 `extension/rar_test.go`, `server/rar_test.go` and `cmd/conformance-as`'s
 own end-to-end smoke tests (`conformance/README.md#rar`).
 
@@ -1539,8 +1577,8 @@ One more entry in that matrix review turned out not to be a gap at all
 on inspection: the register's separate "...OpenID Connect" AS/RP
 profiles aren't a distinct plan to add — they're the `openid`
 (AS)/`fapi_client_type` (RP) variant value every non-client_credentials
-leg this repo already runs selects (`openid_connect`/`oidc`, never
-`plain_oauth`). Confirmed live via `GET /api/plan/{id}`'s own
+leg this repo already runs, but AS plain-oauth, selects
+(`openid_connect`/`oidc`). Confirmed live via `GET /api/plan/{id}`'s own
 `certificationProfileName` field against the already-running AS and RP
 baseline plans: `["FAPI2SP OP OpenID Connect", "FAPI2SP OP private
 key + DPoP"]` and `["FAPI2SP RP OpenID Connect", "FAPI2SP RP private
@@ -1548,10 +1586,10 @@ key + DPoP"]` respectively — the same `openid_connect`/`oidc` value
 `run-all.sh` and `cmd/conformance-client`'s `profiles` map already
 request on every leg. Every "...OpenID Connect" register-profile entry
 this matrix covers is earned this way already, as a byproduct of the
-plans this repo runs for other reasons — the only variant that
-deliberately opts out is `openid=plain_oauth`, required by (and only
-by) the client_credentials grant below, since that grant has no
-end-user to ever produce an ID token for.
+plans this repo runs for other reasons — the legs that opt out select
+`openid=plain_oauth`: the client_credentials ones below, which require
+it, since that grant has no end-user to ever produce an ID token for,
+and AS plain-oauth, which exercises it on the authorization code flow.
 
 The RFC 6749 §4.4 client_credentials grant closed the last real AS-side
 conformance gap this repo's own 15-profile OIDF matrix review surfaced
@@ -1723,7 +1761,7 @@ outside the exact protocol context it was validated for and end up with
 a verification path missing an issuer, audience, lifetime or replay
 check. Everything JOSE-shaped stays under `internal/jose` (plus
 `internal/jwe` for encryption) and its asymmetric callers
-(`internal/dpop`, `internal/mtls`, `internal/jarm`,
+(`internal/dpop`, `internal/jarm`,
 `internal/requestobject`, `internal/clientassertion`,
 `internal/clientattestation`, `internal/federation`, `internal/token`);
 the public surface is limited to `keys.KeyManager`, registered public

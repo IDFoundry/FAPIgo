@@ -691,6 +691,17 @@ func recorded[T any](t *testing.T, f *cibaFlow) T {
 
 func newCIBAFlow(t *testing.T) *cibaFlow {
 	t.Helper()
+	return newCIBAFlowWithClientKeys(t, func(_ *cibaFlow, clientKeys keys.KeyManager) keys.ClientKeySource {
+		return cibaClientKeys{manager: clientKeys}
+	})
+}
+
+// newCIBAFlowWithClientKeys is newCIBAFlow with the server resolving the
+// client's keys from the source clientKeysFor returns, given the flow
+// (whose client is set by the time the source is first used) and the
+// client's key manager.
+func newCIBAFlowWithClientKeys(t *testing.T, clientKeysFor func(f *cibaFlow, clientKeys keys.KeyManager) keys.ClientKeySource) *cibaFlow {
+	t.Helper()
 	f := &cibaFlow{clock: &lockedClock{now: time.Unix(1_800_000_000, 0)}}
 	f.rp = httptest.NewServer(http.HandlerFunc(f.notify))
 	t.Cleanup(f.rp.Close)
@@ -703,7 +714,7 @@ func newCIBAFlow(t *testing.T) *cibaFlow {
 	asKeys := newAlgorithmKeyManager(t, fapi.ES256, keys.IDTokenSigning, keys.AccessTokenSigning)
 	clientKeys := newAlgorithmKeyManager(t, fapi.ES256, keys.ClientAuthentication, keys.BackchannelAuthenticationRequestSigning, keys.DPoPProofSigning)
 	issuer, endpoints := cibaEndpoints(t, as.URL)
-	f.srv = newCIBAServer(t, f, issuer, endpoints, asKeys, clientKeys)
+	f.srv = newCIBAServer(t, f, issuer, endpoints, asKeys, clientKeysFor(f, clientKeys))
 	f.c, f.capture = newCIBAClient(t, f.clock, issuer, endpoints, asKeys, clientKeys)
 	return f
 }
@@ -727,7 +738,7 @@ func cibaEndpoints(t *testing.T, base string) (fapi.URL, server.Endpoints) {
 	}
 }
 
-func newCIBAServer(t *testing.T, f *cibaFlow, issuer fapi.URL, endpoints server.Endpoints, asKeys, clientKeys keys.KeyManager) *server.Server {
+func newCIBAServer(t *testing.T, f *cibaFlow, issuer fapi.URL, endpoints server.Endpoints, asKeys keys.KeyManager, clientKeys keys.ClientKeySource) *server.Server {
 	t.Helper()
 	notifyURL, err := fapi.ParseEndpointURL(f.rp.URL+"/notify", fapi.AllowLoopbackHTTP())
 	if err != nil {
@@ -755,7 +766,7 @@ func newCIBAServer(t *testing.T, f *cibaFlow, issuer fapi.URL, endpoints server.
 		Limits: limits, Assurance: server.AssuranceDevelopment,
 	}, server.Dependencies{
 		Clients: &memClientRepository{client: registered}, Transactions: memstore.NewTransactionStore(),
-		Grants: memstore.NewGrantStore(), Replay: memstore.NewReplayStore(), ClientKeys: cibaClientKeys{manager: clientKeys},
+		Grants: memstore.NewGrantStore(), Replay: memstore.NewReplayStore(), ClientKeys: clientKeys,
 		Keys: asKeys, AccessTokens: server.JWTAccessTokens{Keys: asKeys, Algorithm: fapi.ES256},
 		Revocation: memstore.NewRevocationStore(), ClientCertificateTrust: server.NoClientCertificateChainTrust{},
 		Clock: f.clock, Random: rand.Reader, Backchannel: memstore.NewBackchannelAuthenticationStore(),

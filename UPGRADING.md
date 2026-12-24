@@ -18,6 +18,42 @@ Most production-assurance changes only affect `Config.Assurance =
 AssuranceProduction`. A development-assurance setup built on `memstore`
 and `keys/ephemeral` needs only the steps not marked *production only*.
 
+## v0.99.1
+
+### `Client.PublicJWKS` publishes the CIBA request key (client)
+
+**Affects:** a client with `Config.Endpoints.BackchannelAuthentication`
+set that calls `Client.PublicJWKS`. The set gains the client's
+`keys.BackchannelAuthenticationRequestSigning` key, unless that key is
+one it already publishes for another purpose (the same `kid` and
+algorithm), and then nothing changes.
+
+**Why:** a CIBA client signs every authentication request with that
+key, and the server verifies the signature against the client's
+registered keys. `PublicJWKS` left the key out. A client that keeps a
+key of its own for CIBA requests (`keys/ephemeral` generates one per
+purpose) and registered what `PublicJWKS` returned had every request
+refused. A FAPIgo server answers `invalid_request`, `no matching client
+key`.
+
+**What fails:** `PublicJWKS` holds this key to the rules it holds every
+key it publishes to. Where it returned the other keys, it now returns
+an error for a CIBA request key that
+
+- has no `kid`, with `keys: key manager returned an empty kid`. `New`
+  accepts such a key;
+- shares its `kid` with the client assertion or request object key
+  while `Config.Algorithms.BackchannelAuthenticationRequest` names a
+  different algorithm from that purpose's, with `kid "…" names two
+  different keys`.
+
+**What to change:** give the key a `kid`, and one of its own unless it
+is the same key under the same algorithm. A server that holds a copy of
+what `PublicJWKS` returned earlier (a static `jwks` registration) needs
+the result registered again to have the key. One that fetches the
+client's `jwks_uri` gets it on its next fetch. Nothing to do if you
+assemble the set yourself with `keys.PublicJWKS`.
+
 ## sqlstore v0.17.0
 
 ### FAPIgo v0.99.0 is the minimum (sqlstore)

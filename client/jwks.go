@@ -27,13 +27,23 @@ type PublicKeySet = keys.PublicKeySet
 // authentication methods have no assertion-signing key to publish at
 // all), its RequestObjectSigning key (only when it signs request
 // objects — ProfileFAPISecurityWithMessageSigning or
-// PushedRequestEncodingRequestObject), and its
+// PushedRequestEncodingRequestObject), its
+// BackchannelAuthenticationRequestSigning key (only when
+// Config.Endpoints.BackchannelAuthentication is set — a CIBA
+// authentication request is always signed, and the server verifies it
+// against the client's registered keys), and its
 // IDTokenDecryption/UserInfoDecryption encryption key(s) — whichever of
 // Config.Algorithms.IDTokenKeyManagement/UserInfoKeyManagement are set
-// — deduplicated by kid. DPoPProofSigning is deliberately excluded: RFC
-// 9449 embeds a DPoP proof's public key directly in the proof's own
-// "jwk" header, never via a discoverable JWKS, so there is nothing to
-// publish for it here.
+// — deduplicated by kid. Each needs a kid (keys.PublicKeyInfo.KeyID):
+// PublicJWKS fails on a key without one.
+//
+// Those are the signing keys a server looks for in a client's JWK Set.
+// DPoPProofSigning is deliberately excluded: RFC 9449 embeds a DPoP
+// proof's public key directly in the proof's own "jwk" header, never
+// via a discoverable JWKS, so there is nothing to publish for it here.
+// So are ClientAttestationPoPSigning, whose key the Client Attestation
+// JWT names in its "cnf" claim, and FederationEntitySigning, whose key
+// the Entity Configuration publishes.
 //
 // If Dependencies.Keys implements keys.RotatingKeyManager, every key it
 // reports as currently valid for a signing purpose is published — not
@@ -48,6 +58,9 @@ func (c *Client) PublicJWKS(ctx context.Context) (PublicKeySet, error) {
 	}
 	if c.signsRequestObject() {
 		signing = append(signing, keys.SigningKeyUse{Manager: c.deps.Keys, Purpose: keys.RequestObjectSigning, Algorithm: c.cfg.Algorithms.RequestObject})
+	}
+	if !c.cfg.Endpoints.BackchannelAuthentication.IsZero() {
+		signing = append(signing, keys.SigningKeyUse{Manager: c.deps.Keys, Purpose: keys.BackchannelAuthenticationRequestSigning, Algorithm: c.cfg.Algorithms.BackchannelAuthenticationRequest})
 	}
 
 	var encryption []keys.EncryptionKeyUse

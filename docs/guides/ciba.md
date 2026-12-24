@@ -40,7 +40,12 @@ case client.BackchannelAuthenticationExpired:
 Set `Config.Endpoints.BackchannelAuthentication` to the server's
 backchannel authentication endpoint. `BeginBackchannelAuthentication`
 signs the request, authenticates as the client and sends it, after
-checking locally that exactly one hint is set. `PollBackchannelAuthentication`
+checking locally that exactly one hint is set. It signs with the
+client's `keys.BackchannelAuthenticationRequestSigning` key, under
+`Config.Algorithms.BackchannelAuthenticationRequest`, and the server
+verifies that signature against the client's registered keys:
+`Client.PublicJWKS` publishes the key beside the client's others, so
+register what it returns. `PollBackchannelAuthentication`
 makes exactly one attempt, so you poll on your own schedule (a job
 queue, a ticker) rather than blocking a goroutine while a person
 decides. Keep polling with the pending result's `Session`: after

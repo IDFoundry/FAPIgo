@@ -10,11 +10,9 @@ import (
 )
 
 // consentPendingTTL bounds how long a stashed pendingAuthorization
-// survives an abandoned consent page — BeginAuthorization's own
-// InteractionRequired carries no expiry of its own to reuse (unlike
-// BackchannelInteractionRequired.ExpiresIn), so this is this binary's
-// own judgment call, generous enough for a slow human or scripted
-// browser, not derived from the protocol.
+// survives an abandoned consent page. It is this binary's own judgment
+// call, generous enough for a slow human or scripted browser, rather
+// than InteractionRequired.ExpiresAt (Limits.InteractionLifetime).
 const consentPendingTTL = 5 * time.Minute
 
 // consentHandler serves the browser-facing authorization endpoint with a

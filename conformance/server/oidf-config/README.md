@@ -88,11 +88,13 @@ go run ./conformance/server/scripts/setup-config
 Generates fresh client keypairs and writes both
 `{baseline,message-signing}-plan.json` (the suite's own plan config,
 gitignored — see below) and updates `{baseline,message-signing}.config.json`
-(this AS's own config, committed) to match, for whichever profile(s)
-don't already have a plan config. Safe to run any time, including
-after `git clean` or on a fresh clone — it never touches a profile
-that already has a plan config, so it can't clobber a working local
-setup or silently rotate keys out from under you. Also see
+(this AS's own config, committed) to match, and the same for every
+other profile `run-all.sh` drives. Safe to run any time, including
+after `git clean` or on a fresh clone — for a profile that already has
+a plan config it never regenerates the plan's keys or certificates, so
+it can't silently rotate keys out from under you; it does re-patch that
+profile's committed `.config.json` from the existing plan on every run,
+which changes nothing when the two already match. Also see
 `conformance/server/scripts/generate-server-cert.sh` for the TLS
 cert/key pair `conformance-as` serves with under `docker-compose`
 (`conformance/server/certs/`, also gitignored) — that one's simple
@@ -373,9 +375,9 @@ at this AS: the first time, the suite's own log carried
 `java.lang.RuntimeException: runInBackground called after runFinalisationTaskInBackground()`
 followed by `Illegal test state change: INTERRUPTED -> FINISHED` — a
 variant of the same known suite-internal browser-JS race
-`retry-flaky-modules.py` already exists to auto-resolve (see the CIBA
-section below for that race's own full forensic detail), just not one
-matching that script's current, deliberately narrow signature; the
+`retry-flaky-modules.py` already exists to auto-resolve (see that
+script's own doc comment for the forensic detail), which it didn't
+recognise at the time and now does, as its third signature; the
 module's own substantive assertion
 (`EnsureInvalidRequestUriError: ... expected 'error' of 'invalid_request_uri'`)
 had already succeeded before the race derailed it. The second time (an
@@ -390,7 +392,7 @@ not a defect — `expected-warnings-client-auth-mtls.json`/
 `expected-skips-client-auth-mtls.json` are both left empty (`[]`),
 since neither reflects a module this plan is actually expected to fail.
 
-`client-auth-mtls.config.json` is wired into `../scripts/run-all.sh` as
+`client-auth-mtls.config.json` is wired into `../../scripts/run-all.sh` as
 its own "AS client-auth-mtls" leg — a fourth `conformance-as` container
 (`conformance-as-client-auth-mtls`, `../docker-compose.yml`, ports
 18448/18449) brought up alongside baseline/message-signing/ciba-mtls,
@@ -401,7 +403,7 @@ generates `client-auth-mtls-plan.json` (and patches this file's own
 already does for the other profiles — see that tool's own
 `setupClientAuthMTLSVariant`. RP-side counterpart:
 `cmd/conformance-client -profile=baseline -client-auth-mtls` — see
-`../client/scripts/README.md`'s own "Client authentication mTLS"
+`../../client/scripts/README.md`'s own "Client authentication mTLS"
 section.
 
 ## Sender-constrain mTLS for baseline and message-signing (`mtls.config.json`, `message-signing-mtls.config.json`)
@@ -461,15 +463,15 @@ directly via the suite's REST API, rather than through
 without it, `fapi2-security-profile-final-happy-flow`'s own browser
 callback hangs in `WAITING` on the suite's own documented
 `CreateRandomImplicitSubmitUrl` HtmlUnit/Bootstrap quirk; see that
-script's own doc comment. `../scripts/run-all.sh` already starts this
+script's own doc comment. `../../scripts/run-all.sh` already starts this
 poller automatically for every AS-side plan.)
 
-Wired into `../scripts/run-all.sh` as "AS mtls"/"AS message-signing-mtls"
+Wired into `../../scripts/run-all.sh` as "AS mtls"/"AS message-signing-mtls"
 — two more `conformance-as` containers (`conformance-as-mtls`,
 `conformance-as-message-signing-mtls`, `../docker-compose.yml`, ports
 18450/18451 and 18452/18453). RP-side counterpart (for `mtls.config.json`
 only — message-signing has none yet): `cmd/conformance-client
--profile=baseline -mtls` — see `../client/scripts/README.md`'s own
+-profile=baseline -mtls` — see `../../client/scripts/README.md`'s own
 "Sender-constrain mTLS" section.
 
 ### `ensure-holder-of-key-required-at-non-alias-token-endpoint` (added upstream 2026-11)
@@ -510,8 +512,9 @@ new keys, so a re-run gets new subs, which the suite never compares
 across runs.
 
 `setup-config` generates `pairwise-plan.json` and patches
-`pairwise.config.json` like baseline's. The expected warnings and skips
-start empty, as baseline's are.
+`pairwise.config.json` like baseline's. The expected warnings are empty
+and the expected skips hold the one non-alias holder-of-key module
+(above), as baseline's do.
 
 ## CIBA
 
@@ -640,11 +643,12 @@ surfaced seven real, since-fixed library/harness gaps:
 - **Fixed: FAPI-RW-8.5-1/8.5-2 ("Server accepted a cipher that is not
   on the list of permitted ciphers") — two distinct causes, both
   resolved.** First cause: `cmd/conformance-as/main.go`'s own cipher
-  list (was `bcp195TLS12CipherSuites`, now `fapiRWTLS12CipherSuites`)
-  included ChaCha20-Poly1305 and AES-256-GCM, correct per
+  list (was `bcp195TLS12CipherSuites`, now the exported
+  `server.FAPIRWTLSCipherSuites`) included ChaCha20-Poly1305, correct per
   FAPI2-SP-FINAL-5.2.2's own BCP195/RFC 7525 citation but broader than
   this specific check's own narrower, legacy FAPI-RW §8.5 list —
-  narrowed to just the two AES-128-GCM suites. Second, deeper cause,
+  narrowed to the four ECDHE AES-GCM suites (AES-128 and AES-256, each
+  for ECDSA and RSA certificates). Second, deeper cause,
   found by disassembling the suite's own
   `net.openid.conformance.util.FAPITLSClient.FAPI_TLS_1_2_CIPHERS`
   constant directly (not documented anywhere in a bundled sample
@@ -743,7 +747,7 @@ worth knowing if reproducing this, since a config mistake early on can
 silently truncate the rest of the plan rather than reporting a normal
 per-module FAIL.
 
-`ciba-mtls.config.json` is now wired into `../scripts/run-all.sh` as
+`ciba-mtls.config.json` is now wired into `../../scripts/run-all.sh` as
 its own "AS ciba-mtls" leg — a third `conformance-as` container
 (`conformance-as-ciba-mtls`, `../docker-compose.yml`, ports 18446/18447)
 brought up alongside baseline/message-signing, driven against
@@ -906,11 +910,12 @@ AS's own registration is.
 **Confirmed live: `ciba-client-auth-mtls` 34/34 PASS,
 `ciba-ping-client-auth-mtls` 39/39 PASS**, both on the first attempt,
 0 failures/0 warnings either way — no code changes needed beyond the
-setup-config wiring, since `server/backchannel_authentication.go`'s
-`authenticateClient` dispatcher already handled certificate-based
+setup-config wiring, since `server/par.go`'s `authenticateClient`
+dispatcher, which the backchannel authentication endpoint shares,
+already handled certificate-based
 client authentication generically before this work started.
 
-Wired into `../scripts/run-all.sh` as "AS ciba-client-auth-mtls"/"AS
+Wired into `../../scripts/run-all.sh` as "AS ciba-client-auth-mtls"/"AS
 ciba-ping-client-auth-mtls" — no new `conformance-as` container, no new
 `wait_as_ready`, reusing the already-running `conformance-as-ciba-mtls`
 one. `expected-warnings-*.json`/`expected-skips-*.json` for both stay
@@ -945,7 +950,7 @@ mTLS listener, same reasoning as `mtls.config.json` itself.
 snag getting there wasn't in this AS at all: manually driving
 `run-test-plan.py` for this profile without also running
 `../scripts/unblock-implicit-callback.py` alongside it (as documented,
-and as `run_as_plan` in `../scripts/run-all.sh` already does
+and as `run_as_plan` in `../../scripts/run-all.sh` already does
 automatically for every AS-side plan) hits exactly the suite's own
 long-documented HtmlUnit/Bootstrap-JS implicit-callback bug — see that
 script's own doc comment ("not optional convenience — every suite
@@ -958,7 +963,7 @@ together), the plan passed cleanly with no code changes needed at all
 `PushedAuthorizationRequest`) already existed from
 `client-auth-mtls.config.json`/`mtls.config.json` individually.
 
-Wired into `../scripts/run-all.sh` as "AS client-auth-mtls-and-mtls" —
+Wired into `../../scripts/run-all.sh` as "AS client-auth-mtls-and-mtls" —
 its own `conformance-as-client-auth-mtls-and-mtls` container
 (`../docker-compose.yml`, ports 18454/18455).
 `expected-warnings-client-auth-mtls-and-mtls.json`/
@@ -967,7 +972,10 @@ every other clean profile above.
 
 ## Client Credentials Grant
 
-Configs: `{baseline,mtls,client-auth-mtls,client-auth-mtls-and-mtls}-client-credentials.config.json`.
+Configs: the four existing
+`{baseline,mtls,client-auth-mtls,client-auth-mtls-and-mtls}.config.json`,
+with two more clients each. Plans:
+`{baseline,mtls,client-auth-mtls,client-auth-mtls-and-mtls}-client-credentials-plan.json`.
 
 `server.RequestClientCredentialsToken` (RFC 6749 §4.4) has no
 PAR/authorize/redirect_uri/browser hop at all — a direct
@@ -996,13 +1004,15 @@ specific to this one plan variant:
   "openid scope cannot be used with PLAIN_OAUTH") — which collided with
   this binary's existing `/userinfo` endpoint, whose own real OIDC
   contract requires the `openid` scope (`userinfoHandler`,
-  `../resource.go`). Every client-credentials client here is registered
+  `cmd/conformance-as/resource.go`). Every client-credentials client
+  here is registered
   `allowed_scopes: ["accounts"]` only, so every resource-calling module
   got `403 insufficient_scope` until `cmd/conformance-as` gained a
   second, genuinely non-OIDC protected-resource endpoint —
-  `accountsHandler` (`../resource.go`), routed at `/accounts`
-  (`../router.go`) — that only the client-credentials plans'
-  `resource.resourceUrl` points at; every other profile above still uses
+  `accountsHandler` (`cmd/conformance-as/resource.go`), routed at
+  `/accounts` (`cmd/conformance-as/router.go`) — that the
+  client-credentials plans' `resource.resourceUrl` points at, as the
+  `plain-oauth` plan's does (below); every OIDC profile above still uses
   `/userinfo` unchanged.
 - **Every plan still needs a `client2`, confirmed live the same way
   `client-auth-mtls-and-mtls` above did**: `GetStaticClient2Configuration`
@@ -1014,8 +1024,9 @@ specific to this one plan variant:
   -confirmed module list (5–14 modules per combo, far fewer than
   authorization_code's 20–38 — no PAR/PKCE/redirect_uri/consent/ID
   -token/refresh-token module appears in any of them); client2 is
-  structural-only, PS256/RSA under the `private_key_jwt` combos
-  (mirroring `ciba-mtls.config.json`'s own client1 — the same
+  structural-only and plain ES256; client1 is PS256/RSA under the
+  `private_key_jwt` combos (mirroring `ciba-mtls.config.json`'s own
+  client1 — the same
   RS256-negative-test-un-skip reasoning applies, since
   `ensure-signed-client-assertion-with-RS256-fails` is one of the
   modules those two combos' own module lists include) and plain
@@ -1036,13 +1047,15 @@ DPoP"]`/`"...private key + MTLS"`/`"...MTLS + DPoP"`/`"...MTLS +
 MTLS"` respectively — no incidental `"FAPI2SP OP OpenID Connect"` tag,
 matching `openid=plain_oauth`'s own semantics.
 
-Wired into `../scripts/run-all.sh` as its own four "AS
+Wired into `../../scripts/run-all.sh` as its own four "AS
 {baseline,mtls,client-auth-mtls,client-auth-mtls-and-mtls}
 -client-credentials" legs — no new `conformance-as` container, no new
 `wait_as_ready`, reusing the four already-running ones.
 `expected-warnings-*-client-credentials.json`/
-`expected-skips-*-client-credentials.json` all stay empty, matching
-every other clean profile above.
+`expected-skips-*-client-credentials.json` stay empty, matching every
+other clean profile above, except
+`expected-skips-baseline-client-credentials.json`, which lists the
+non-alias holder-of-key module (see above).
 
 
 ## Additional FAPI Security Profile variants

@@ -101,9 +101,10 @@ one never is** — see `awaitVerdict`'s doc comment in `main.go`.
 
 A non-PASSED result needs its module's own log to diagnose, the same
 way the AS side does: `GET
-https://localhost.emobix.co.uk:8443/api/log/<moduleID>` (the module ID
-appears in each summary line's suite-side URL, or via `plan-detail:
-<url>` logged near the top of the run), or the suite's own web UI at
+https://localhost.emobix.co.uk:8443/api/log/<moduleID>` (the driver
+doesn't print module IDs: find the module on the `plan detail: <url>`
+page logged near the top of the run, or run with `-evidence-dir`, whose
+file for each module has a `SUITE LOG:` URL), or the suite's own web UI at
 `plan-detail.html?plan=<planID>`.
 
 ## What each profile actually needs
@@ -128,9 +129,9 @@ every profile needs) in the plan config's `client.jwks`, and picks
 `request_object_signing_alg_values_supported` rather than taking its
 first entry — the suite lists `PS256` first, which this driver's
 ES256-only key manager can't sign with. If a future profile needs an
-algorithm this driver doesn't generate a key for, extending
-`ephemeralKeyManager` (`keymanager.go`) is the place to add it, not this
-selection logic.
+algorithm this driver doesn't generate a key for, the `purposes` that
+`run` (`main.go`) gives `ephemeral.NewKeyManager` are the place to add
+it, not this selection logic.
 
 ## Gotchas discovered building this driver
 
@@ -249,8 +250,9 @@ bad `iss`, `-invalid-aud-test`/`-invalid-secondary-aud-test` a bad
 disallowed `alg`, `-invalid-expired-exp-test` an expired token,
 `-invalid-iat-is-week-in-past-test` a stale `iat`,
 `-invalid-missing-aud-test`/`-invalid-missing-exp-test`/`-invalid-missing-iss-test`
-a missing required claim — each one this client's own `ValidateIDToken`
-catching exactly the fault the module name says.
+a missing required claim — each one this client's own ID token
+validation (`internal/token`'s `IDToken.Validate`) catching exactly the
+fault the module name says.
 
 Getting here took four fixes, three in this driver and one genuine
 `client`/`internal/token` gap — found by re-running this plan live and
@@ -269,11 +271,10 @@ this driver's code in isolation:
   gotcha above — CIBA just never had it wired in). Without it these
   modules sat in `WAITING` forever, confirmed live: still waiting after
   a 45-second driver timeout with a fully successful token exchange
-  already logged. New `callAccountsEndpoint` (`ciba.go`) fetches the
-  exported `accounts_endpoint` value and calls it — as a plain Bearer
-  credential under `-mtls` (new `callProtectedResourceBearer`,
-  `resource.go`), or DPoP-proofed otherwise, reusing the existing
-  `dpopResourceClient`.
+  already logged. `callAccountsEndpoint` (`resource.go`) fetches the
+  exported `accounts_endpoint` value and calls it through
+  `cl.ProtectedResource(tokens).Do` — as a plain Bearer credential
+  under `-mtls`, or DPoP-proofed otherwise.
 - **The plan config never registered this driver's own mTLS client
   certificate.** `EnsureClientCertificateMatches`
   (`net.openid.conformance.condition.as`) compares the certificate
@@ -309,7 +310,7 @@ this driver's code in isolation:
   fully explained (and resolved) by the `awaitVerdict` timeout fix
   above, not a protocol defect of its own.
 
-Now wired into `../scripts/run-all.sh` as its own "RP ciba-mtls" leg
+Now wired into `../../scripts/run-all.sh` as its own "RP ciba-mtls" leg
 (`cmd/conformance-client -profile=ciba -mtls`), the same clean-pass gate
 the AS side gets — `run_rp_plan`'s own PASSED-count check requires
 every module PASSED, no partial credit, so this only stayed wired in
@@ -455,9 +456,10 @@ history. The library groundwork was already complete on both sides
 before this driver flag existed at all: `client.Config.ClientAuthMethod`
 (RFC 8705 §2, PR #182) already builds a plain `client_id` form
 parameter instead of a signed assertion at PAR and token, and the AS
-side's own `verifyDPoPAtEitherEndpoint` fix (found chasing the AS-side
-client-auth-mtls profile, see `../server/oidf-config/README.md`'s own
-section) already covers a DPoP proof presented at an mTLS-alias URL —
+side's own fix for a DPoP proof presented at an mTLS-alias URL (found
+chasing the AS-side client-auth-mtls profile, see
+`../../server/oidf-config/README.md`'s own section) already covers
+that —
 exactly what this driver's own token/PAR calls need once they switch to
 the alias.
 
@@ -479,11 +481,12 @@ on the RP-test side either (confirmed by disassembling
 `net.openid.conformance.variant.ClientAuthType` — a single generic
 `MTLS` value, matching the equivalent finding on the AS side).
 
-One addition beyond the CIBA `-mtls` precedent:
-`applyMTLSEndpointAliasesForClientAuth` (`mtls.go`) overrides both
+One addition beyond the CIBA `-mtls` precedent: for a client that
+authenticates with its certificate, `client.MTLSEndpoints.ApplyForConfig`
+(called in `buildModuleClient`, `main.go`) overrides both
 `Endpoints.Token` *and* `Endpoints.PushedAuthorizationRequest` with
 their discovered `mtls_endpoint_aliases` values — CIBA's own
-`applyMTLSEndpointAliases` only ever needed Token/BackchannelAuthentication,
+`ApplyForSenderConstrain` only ever needed Token/BackchannelAuthentication,
 since sender-constraining binds only at token-issuance time (RFC 8705
 §3 has no PAR-time pre-commitment concept), but certificate-based
 client *authentication* is checked at every endpoint that authenticates
@@ -518,13 +521,13 @@ covers both axes when combined, since RFC 8705 doesn't require separate
 certificates for §2 client auth vs. §3 binding, and the suite's own
 `EnsureClientCertificateMatches` condition reads the same
 `client.certificate` plan-config value regardless of which axis
-triggered the check. `runModule` sets `cfg.SenderConstrain =
-storage.SenderConstrainMTLS` and calls `applyMTLSEndpointAliases`
-(Token only — RFC 8705 §3 has no PAR-time pre-commitment concept, so
-unlike client authentication this never touches PAR), and the
-happy-path resource call switches to `callProtectedResourceBearer`
-(already built for CIBA `-mtls`, reused here unchanged) instead of a
-DPoP-proofed call.
+triggered the check. `buildModuleClient` sets `cfg.SenderConstrain =
+storage.SenderConstrainMTLS` and applies the aliases with
+`ApplyForConfig` (Token only — RFC 8705 §3 has no PAR-time
+pre-commitment concept, so unlike client authentication this never
+touches PAR), and the happy-path resource call
+(`cl.ProtectedResource(tokens).Do`) then presents the token as a plain
+Bearer credential instead of with a DPoP proof.
 
 `-mtls -client-auth-mtls` together (both flags) exercises "FAPI2SP RP
 MTLS + MTLS" — the last of the four FAPI2SP auth×sender-constrain
@@ -534,11 +537,11 @@ combos, and the last one this driver was missing.
 -client-auth-mtls` together, on the first attempt** — unlike every
 other mTLS re-attempt in this repo's conformance history, no driver
 fixes were needed here: all the underlying pieces
-(`client.Config.SenderConstrain`, `applyMTLSEndpointAliases`,
-`callProtectedResourceBearer`) already existed from the CIBA `-mtls`
-work, and `applyMTLSEndpointAliasesForClientAuth` from
-`-client-auth-mtls`'s own — this was purely a matter of wiring the
-existing pieces together behind the generalized flag.
+(`client.Config.SenderConstrain`, the alias handling, the Bearer
+resource call) already existed from the CIBA `-mtls` work, and the
+client-authentication aliases from `-client-auth-mtls`'s own — this was
+purely a matter of wiring the existing pieces together behind the
+generalized flag.
 
 ## Certification evidence (`-evidence-dir`)
 
@@ -674,10 +677,11 @@ key it finds, and refuses it unless `x`, `y` and `d` are each the full
 `big.Int.Bytes`, which drops leading zeros) and `x` and `y` are `d`'s
 public key; `buildFixedClientKeyManager` builds the actual
 `keys.KeyManager` from it via `keys.NewKeyManagerFromSigners`
-(`keys/signer_keymanager.go`) — every OTHER signing purpose this run
-needs (DPoP proof signing, an optional signed request object) still
-gets a fresh ephemeral key, since neither of those needs to match
-anything the suite has pre-registered. A `gen-rp-pkjwt-mtls.go`-style
+(`keys/signer_keymanager.go`) — a signed request object
+(`-profile=message-signing`) is signed with the same key, since the
+suite verifies it against the same registered JWKS; only DPoP proof
+signing still gets a fresh ephemeral key, since a proof carries its own
+public key. A `gen-rp-pkjwt-mtls.go`-style
 one-off script (crypto/ecdsa + hand-rolled RFC 7518 §6.2.1 JSON, no
 external dependency) is the fastest way to produce both halves: the
 server JWKS (full private key — the suite signs `id_token`s with it)
@@ -719,9 +723,10 @@ relevant ZIP files... in a single submission"):
 
 ## Extending this driver
 
-The `driverProfile` map in `main.go` is the extension point for a new
-plan: a `planName`, its variant selectors, which `client.Profile` it
-needs, and (currently) whether it needs a request-object signing key.
+The `profiles` map in `main.go` (of `driverProfile`) is the extension
+point for a new plan: a `planName`, its variant selectors, which
+`client.Profile` it needs, and (currently) whether it needs a
+request-object signing key.
 `runModule` is written to be plan-agnostic — it doesn't hardcode a
 module name or count, just loops over whatever `createPlan` reports the
 plan actually contains — so a new profile entry is normally the only

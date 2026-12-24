@@ -30,8 +30,10 @@ specifically so you don't have to do it before you can run anything:
 - **`storage/memstore`** — in-memory `ClientRepository`, `TransactionStore`,
   `GrantStore`, `ReplayStore`, `RevocationStore`, and `AccessTokenStore`
   (only needed for opaque access tokens — see step 4), plus the stores
-  for features you turn on later: `BackchannelAuthenticationStore` (CIBA),
-  `NonceStore` (DPoP nonces) and, on the relying-party side,
+  for features you turn on later: `BackchannelAuthenticationStore` and
+  `BackchannelInbox` (CIBA), `NonceStore` (DPoP nonces),
+  `PairwiseSubjectStore` (mapped pairwise subjects), `GrantRegistry`
+  (listing a user's grants) and, on the relying-party side,
   `SessionStore`.
 - **`keys/ephemeral`** — in-memory `KeyManager` and `ClientKeySource`.
   (For client keys you can skip it: `keys.StaticClientKeys` and
@@ -53,15 +55,16 @@ else in this guide changes. For the stores, you may not need to
 implement them either: the separate
 [`go.idfoundry.dev/fapigo/sqlstore`](sqlstore) module implements
 the client repository and the transaction, grant, replay, nonce,
-revocation, opaque access token, CIBA and pairwise subject stores, and
-the client's session store, on PostgreSQL or SQLite through
+revocation, opaque access token, CIBA and pairwise subject stores, the
+grant registry and CIBA inbox, and the client's session store, on
+PostgreSQL or SQLite through
 `database/sql`, declares their capabilities, passes the contract tests,
 and can seal the records it holds (`Options.Sealer`) — see
 [Durable storage](#durable-storage-the-sqlstore-module) in step 4. For `keys.KeyManager` specifically, you may
 not need to implement anything at all: `keys.NewKeyManagerFromSigners`
 adapts any `crypto.Signer` — what most HSM/KMS Go client wrappers
 already implement — directly into a `KeyManager`, one `keys.SignerSpec`
-per signing purpose (its algorithm, signer and kid, and any previous
+per signing purpose and algorithm (its signer and kid, and any previous
 keys still to be published during a rotation); see `keys/doc.go`.
 Pass it `keys.DeclareCustody(keys.KeyCustody{Durable: true})` (plus
 `CrossInstanceConsistent` if every instance shares the keys) to state
@@ -87,8 +90,9 @@ unknown client, and also serve clients' encryption keys
 ## 2. Build a `Config`
 
 Every field below is required — `server.New` rejects a zero value for
-any of them, on purpose (see `server/doc.go`: "no implicit defaults, no
-silently-installed in-memory store"). `Algorithms` and `Limits` hold
+any of them, on purpose: its documentation says construction fails
+unless every security-critical configuration value is present and
+valid. `Algorithms` and `Limits` hold
 many fields with no sane universal default, so
 `server.RecommendedAlgorithms()` and `server.RecommendedLimits()` exist
 as an explicit, deliberate starting point — each field is documented
@@ -425,8 +429,11 @@ registration — `storage.RegisteredClientConfig.IDTokenSigningAlgorithm`,
 (OpenID Connect's `id_token_signed_response_alg`, JARM's
 `authorization_signed_response_alg`, `userinfo_signed_response_alg`),
 which must be in the set. A client that names none gets the set's only
-entry, so with one algorithm each, as `RecommendedAlgorithms()` sets,
-nothing about a client needs saying. A server offering several refuses,
+entry, so with one algorithm in a set, as `RecommendedAlgorithms()`
+gives `IDToken` and `JARM`, nothing about a client needs saying.
+`RecommendedAlgorithms()` leaves `UserInfo` empty, and
+`SignUserInfoResponse` then fails with `server_error`: set it if you
+sign UserInfo responses. A server offering several refuses,
 with `server_error`, a client that named none, as it can't tell which
 the client accepts: register each client's choice before adding a second
 algorithm (`Server.CheckClientRegistration` reports a client that
@@ -587,9 +594,11 @@ A client's first DPoP request to PAR or the token endpoint is then
 answered `400 use_dpop_nonce` with a `DPoP-Nonce` header; it retries
 once with that nonce in its proof (this module's `client` package does
 so on its own), and keeps using it until a response hands it the next.
-That costs one extra round trip per client per endpoint on first use,
-and again each time the nonce rotates (after half of
-`DPoPNonceLifetime`). What it buys: without a server nonce, a DPoP
+That costs one extra round trip on a client's first request (a nonce
+from PAR is valid at the token endpoint too), and another only when the
+nonce a client holds has expired: the server hands out the next one
+once half of `DPoPNonceLifetime` has passed, and the previous one stays
+valid until it expires. What it buys: without a server nonce, a DPoP
 proof's freshness rests on the `iat` the client chose, so an attacker
 who can have a client generate proofs for later, or capture them, can
 use one until it ages out (RFC 9449 §11, the FAPI 2.0 attacker model's
@@ -974,7 +983,8 @@ clickjacking attacks", RFC 9700 §4.16: a consent page framed invisibly
 over another site's has the user approve what they can't see),
 `Referrer-Policy: no-referrer`, and `Cache-Control: no-store`. A page that
 must be framed by a particular origin sets its own
-`Content-Security-Policy` in the handler, which replaces the wrapper's.
+`Content-Security-Policy` in the handler, which replaces the wrapper's,
+and deletes `X-Frame-Options`.
 
 Once you've actually authenticated the user (checked their password,
 verified their SSO assertion, whatever), conclude the interaction:
@@ -1153,10 +1163,12 @@ What still prints a value:
 
 - a request's own fields (a form's values,
   `VerifyRequest.Authorization`, `AuthorizationCallback.RawQuery`,
-  `BeginAuthorizationRequest.RequestURI`, the ping's `AuthReqID`), which
+  `BeginAuthorizationRequest.RequestURI`), which
   print from an unexported field of your struct, under `%p` and `%w`,
   through `encoding/json`, and through log/slog's JSON handler when the
   request sits inside another value;
+- the ping's `AuthReqID`, the first two of those ways only:
+  `encoding/json` refuses a ping, for the `fapi.Secret` token beside it;
 - the CIBA hint tokens (`login_hint_token`, `id_token_hint`) wherever an
   interaction holds them, which print through fmt's reflection fallback
   (from an unexported field of your struct, under `%p` and `%w`, or
@@ -1266,12 +1278,14 @@ authorization. A modified copy can't widen the grant, since
 `CompleteAuthorization` checks it against the request the server
 stored.
 
-`cmd/conformance-as/authorize.go` is a complete, working version of
-exactly this — read it for the full picture of the GET (render the
-form) and POST (handle the submission) halves of a real HTTP flow. Its
-handle bridge is not one to copy: it carries the handle in a hidden form
-field, which is only tolerable because it authenticates nobody — use
-the cookie binding above instead. Its own login form
+`cmd/conformance-as/authorize.go` shows the GET (render the form) and
+POST (handle the submission) halves of a real HTTP flow around
+`BeginAuthorization` and `CompleteAuthorization`. It is not one to copy
+for the two things above: it keeps each pending authorization in its
+own memory, so only the instance that began one can complete it, and it
+carries the handle in a hidden form field, which is only tolerable
+because it authenticates nobody — use the cookie binding above
+instead. Its own login form
 (`consent_template.go`) is a deliberate non-example: a free-text "type
 any username" field with no real authentication behind it, because this
 binary exists to drive OIDF conformance testing, not to demonstrate
@@ -1493,11 +1507,12 @@ A token endpoint no `server.Server` serves — a Credential Issuer that
 serves only the pre-authorized code grant, as its own authorization
 server for it, say — has no clients, pushed requests or signing keys
 for `server.New` to check. Build a `server.TokenRequestDPoPVerifier`
-with `NewTokenRequestDPoPVerifier` instead, from the token endpoint's
+with `NewTokenRequestDPoPVerifier` instead, from an `Assurance` level
+(with a `Deployment` under `AssuranceProduction`), the token endpoint's
 URL, `DPoPProofAlgorithms`, the DPoP `Limits`, a replay store, a nonce
-store (or `NoDPoPNonces{}`), a clock and, under `AssuranceProduction`,
-an audit sink, and call its `Verify`: it is the check
-`VerifyTokenRequestDPoP` makes, with the same results and errors,
+store with `Random` (or `NoDPoPNonces{}`), a clock and, under
+`AssuranceProduction`, an audit sink, and call its `Verify`: it is the
+check `VerifyTokenRequestDPoP` makes, with the same results and errors,
 except that it has no mTLS alias, so a request routed to one always
 gets a 500. No `Server.Metadata` describes that endpoint, so publish
 `dpop_signing_alg_values_supported` (RFC 9449 §5.1) in your own
@@ -1594,8 +1609,9 @@ trusted proxy route). As with the server,
 `resource.AssuranceProduction` refuses `memstore`'s stores and
 `keys/ephemeral`'s key sources: it requires the issuer key source to
 declare `keys.KeySourceAssurance` (`keys.LocalIssuerKeys` does, and so
-does `keys.JWKSIssuerKeySource` on a `fapihttp` client without a loopback
-exception), the opaque-token, replay, nonce and
+does `keys.JWKSIssuerKeySource` on a `fapihttp.New` fetcher over
+`fapihttp.NewClient`'s client, with no loopback exception on either),
+the opaque-token, replay, nonce and
 revocation stores to declare `storage.StoreAssurance`, and
 `crypto/rand.Reader` when DPoP nonces are on. It requires
 `Dependencies.Nonces`, or `resource.NoDPoPNonces{}` to explicitly
@@ -2045,10 +2061,12 @@ The authorization server's `…FromHTTP` requests take it the same way
 (`TokenEndpointRequest.SetPeerCertificate`, or the `PeerCertificate`
 field).
 
-That's the whole surface: `resource.Verifier` has no other public entry
-point. Everything above `Verify` — routing, and what the protected API
-actually returns — is your own handler, same as step 5's login flow was
-yours to build for `server`.
+That's the whole verification surface: `Verify` is the only method of
+`resource.Verifier` that checks a request (`IssueDPoPNonce` hands out
+the current DPoP nonce ahead of one, and `AssuranceLevel` reports the
+level it was built with). Everything above `Verify` — routing, and what
+the protected API actually returns — is your own handler, same as step
+5's login flow was yours to build for `server`.
 
 ## 8. Run it
 

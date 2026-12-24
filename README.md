@@ -172,15 +172,17 @@ whole grant from the bank's Connected apps page, with a demo clock and
 an attack lab.
 
 [examples/crypto-agility](examples/crypto-agility/README.md) is a
-scripted walk-through rather than a demo: it moves three relying
-parties' ID tokens and client assertions from ES256 to ES384 one step
-at a time, then one of them to the post-quantum ML-DSA-65, and prints
-what each one gets, refusals included.
+scripted walk-through rather than a demo: it moves ID tokens and client
+assertions from ES256 to ES384 one step at a time across three relying
+parties (one stays on ES256, one migrates, one is held to ES384 from
+the start), then moves the last to the post-quantum ML-DSA-65 and
+ML-DSA-87, and prints what each one gets, refusals included.
 
 `storage/memstore` and `keys/ephemeral` provide in-memory, non-durable
 implementations of every interface `server` needs (client repository;
-transaction, grant, replay, revocation, access-token, CIBA and DPoP-nonce
-stores; key manager; client key source), and `client`'s session store —
+transaction, grant, replay, revocation, access-token, CIBA, DPoP-nonce
+and pairwise-subject stores; the grant registry and CIBA inbox; key
+manager; client key source), and `client`'s session store —
 for local development and testing only, never production —
 so integrating `server` doesn't require writing real persistence and
 key management from scratch just to see it run. `server.RecommendedLimits()`
@@ -190,7 +192,8 @@ Profile Final or RFC 9449 requirement where one exists. For production,
 the separate [`sqlstore`](sqlstore/README.md) module provides durable
 PostgreSQL and SQLite implementations of the client repository, the
 transaction, grant, replay, nonce, revocation, opaque access token, CIBA
-and pairwise subject stores, and `client`'s session store, passing the
+and pairwise subject stores, the grant registry and CIBA inbox, and
+`client`'s session store, passing the
 same contract tests, declaring
 what production assurance checks, and optionally sealing the records
 they hold with AES-256-GCM.
@@ -209,9 +212,12 @@ should use JWT access tokens instead.
 OpenID Connect identity (an ID token) is likewise optional, not
 assumed: `server` issues one alongside the access token exactly when
 the granted scope includes `"openid"`, and `client` populates
-`TokenSet.IDToken`/`Subject`/`IDTokenClaims` exactly when the token
-response actually carried one — leaving `TokenSet.HasIDToken` false is
-a normal outcome, not an error. A deployment that only needs access
+`TokenSet.IDToken`/`Subject`/`IDTokenClaims` when the token response
+carried one. After a request that didn't ask for `"openid"`,
+`TokenSet.HasIDToken` false is a normal outcome, not an error. After one
+that did, `ExchangeCode` and a CIBA poll refuse a token response without
+an ID token (`invalid_response`), and a refresh that returns none keeps
+the original's. A deployment that only needs access
 tokens can drop `"openid"` from a client's `AllowedScopes` entirely and
 run this library as plain OAuth 2.0 + FAPI 2.0 — and `Config.OAuthOnly`
 (on `server` and `client` alike) makes that a checked configuration
@@ -221,10 +227,10 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for the full design rationale and
 package layout, and [conformance/](conformance/README.md) for how each
 role is tested against the OpenID Foundation conformance suite.
 The authorization server is also interop-tested daily against
-openid-client 6.8.9 (JavaScript) and huskarl 0.11.10 (Rust) — see
+openid-client 6.9.1 (JavaScript) and huskarl 0.11.11 (Rust) — see
 [interop/](interop/README.md).
 The client is likewise interop-tested daily against oidc-provider
-9.13.3 (JavaScript).
+9.15.1 (JavaScript).
 The client is also interop-tested daily against Keycloak 26.8.2 (Java).
 
 <details>
@@ -245,8 +251,9 @@ The client is also interop-tested daily against Keycloak 26.8.2 (Java).
 > under mTLS-bound access tokens (RFC 8705 §3); both roles have also been
 > run clean against `self_signed_tls_client_auth` client authentication
 > (RFC 8705 §2) and against CIBA (OpenID Connect
-> CIBA Core 1.0, poll and ping delivery, mTLS-bound tokens, the OIDF
-> `fapi-ciba-id1` plan) — see [conformance/](conformance/README.md) for
+> CIBA Core 1.0, mTLS-bound tokens, the OIDF `fapi-ciba-id1` plan:
+> `server` in poll and ping delivery, `client` in poll) — see
+> [conformance/](conformance/README.md) for
 > the full breakdown and pass counts per plan. The PKI-based
 > `tls_client_auth` method — `server.TrustedClientCAs`, CRL checking,
 > subject DN and SAN matching, certificates verified upstream — was
@@ -296,7 +303,8 @@ The client is also interop-tested daily against Keycloak 26.8.2 (Java).
 > browser hop at all), so it's covered by unit tests and a real-HTTP
 > `fapitest` round trip instead. `server.Config.OAuthOnly` turns the
 > server into a pure OAuth 2.0 + FAPI 2.0 AS — "openid" is refused as a
-> requested scope everywhere (PAR, CIBA, client_credentials alike), no
+> requested scope at PAR and in the client credentials grant, CIBA
+> (whose requests must ask for it) can't be enabled alongside, no
 > ID token is ever issued, and `Metadata` omits every OIDC-only field
 > (`subject_types_supported`, `id_token_signing_alg_values_supported`)
 > — covered by unit tests and a real-HTTP `fapitest` round trip. The

@@ -442,7 +442,7 @@ and measure your own deployment.
   repeating the work.
 - **SQLite** has one writer, and with the documented DSN
   (`synchronous=FULL`) every write transaction waits for an fsync. A
-  login is 13 of them (12 with `db.BatchingGrants()`), so on a Linux VM
+  login is 14 of them (13 with `db.BatchingGrants()`), so on a Linux VM
   disk it managed about 55 logins a second. Don't size it on macOS,
   whose `fsync` doesn't flush the drive.
   `_pragma=synchronous(NORMAL)` reached 241 a second, but an OS crash or

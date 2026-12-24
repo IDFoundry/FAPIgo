@@ -876,7 +876,7 @@
 // SQLite has one writer, and with the DSN in Setup each write
 // transaction waits for an fsync: synchronous is FULL, SQLite's default
 // (and modernc.org/sqlite's), and SQLite has no group commit. A login
-// is 13 write transactions (12 with Batching), a refresh 3, a resource
+// is 14 write transactions (13 with Batching), a refresh 3, a resource
 // server's check of a DPoP-bound token 1, so the ceiling is roughly one
 // write transaction per fsync latency (plus about 0.1 ms), from every
 // process and DB on the file together: on a Linux VM's disk, about 850

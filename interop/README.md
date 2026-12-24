@@ -46,7 +46,9 @@ the authentication request (CIBA Core §7.1.1) with its JAR signer,
 
 Every client signs with ES256 (P-256 keys) except leg 3's, which
 signs with PS256 (a 2048-bit RSA key), so the server is exercised with
-both FAPI 2.0 signing algorithms clients commonly use.
+both FAPI 2.0 signing algorithms clients commonly use, and legs 11 and
+13's, which sign their client assertions and request objects with
+ML-DSA-65 and ML-DSA-87.
 
 Client IDs follow the `fapigo-{family}-{axis1}-{axis2}` convention in
 [AGENTS.md](../AGENTS.md); leg 3's `fapigo-ms-pkjwt-dpop` uses `ms` for
@@ -89,7 +91,7 @@ still validates its ES256 ID token from a JWKS holding an ML-DSA-65
 key. While it fails for a library this suite runs, FAPIgo's servers
 don't publish AKP keys.
 
-Both libraries pass it: openid-client 6.8.9 and huskarl 0.11.11 (with
+Both libraries pass it: openid-client 6.9.1 and huskarl 0.11.11 (with
 huskarl-crypto-native 0.11.4, which skips a JWK Set entry it can't
 use) each validate the ES256 ID token beside the ML-DSA-65 key.
 
@@ -104,8 +106,8 @@ the top-level README.
 
 | Package | Version |
 |---------|---------|
-| `openid-client` | 6.8.9 (with `oauth4webapi` 3.8.8 and `jose` 6.2.17) |
-| `undici` | 8.12.4 (TLS options for the client's `customFetch`) |
+| `openid-client` | 6.9.1 (with `oauth4webapi` 3.8.9 and `jose` 6.2.18) |
+| `undici` | 8.14.0 (TLS options for the client's `customFetch`) |
 
 ## Running it
 
@@ -160,7 +162,7 @@ leg fails.
 | 11 | ML-DSA-65 client assertions and request object | Skipped: huskarl-crypto-native 0.11.4 implements no ML-DSA. |
 | 12 | ML-DSA-87 ID tokens | Skipped, for the same reason. |
 | 13 | ML-DSA-87 client assertions and request object | Skipped, for the same reason. |
-| 5 | CIBA poll | Skipped: huskarl 0.11.10 has no CIBA grant. A poll-mode grant is merged upstream but not yet released; the leg can be added when a release carries it. |
+| 5 | CIBA poll | Skipped: the leg isn't written yet. huskarl had no CIBA grant in 0.11.10, which the suite was built on; the pinned 0.11.11 documents a poll-mode one (`CibaPollGrant`). |
 | 6 | CIBA ping | Skipped: huskarl implements no CIBA ping (or push) mode. |
 
 The consent form is submitted the same way as in the openid-client
@@ -180,9 +182,9 @@ the top-level README.
 
 | Crate | Version |
 |-------|---------|
-| `huskarl` | 0.11.10 (with `huskarl-core` 0.10.10) |
-| `huskarl-reqwest` | 0.9.3 (`rustls-tls`) |
-| `huskarl-crypto-native` | 0.11.3 |
+| `huskarl` | 0.11.11 (with `huskarl-core` 0.10.11) |
+| `huskarl-reqwest` | 0.9.4 (`rustls-tls`) |
+| `huskarl-crypto-native` | 0.11.4 |
 | Rust toolchain (CI) | 1.99.1 |
 
 ```sh
@@ -321,7 +323,7 @@ table below and the version named in the top-level README.
 
 | Package | Version |
 |---------|---------|
-| `oidc-provider` | 9.13.3 (with `jose` 6.2.17 and `koa` 3.3.0) |
+| `oidc-provider` | 9.15.1 (with `jose` 6.2.17 and `koa` 3.3.0) |
 
 ### Running it
 
@@ -353,7 +355,7 @@ shows as a warning and doesn't block a merge.
 ## Keycloak: FAPIgo's client against a second independent server
 
 The third suite runs FAPIgo's client package, through the same
-[`fapigo-client`](fapigo-client) driver and its eight legs, against
+[`fapigo-client`](fapigo-client) driver, against
 [Keycloak](https://github.com/keycloak/keycloak) (Java), run with
 Docker. Only positive flows are run, for the same reason as above.
 

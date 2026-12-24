@@ -193,8 +193,8 @@ type Dependencies struct {
 	// client chose, so an attacker able to have a client generate proofs
 	// for later, or to capture them, can use one until it ages out (RFC
 	// 9449 §11, the FAPI 2.0 attacker model's A5). The cost is one extra
-	// round trip per client per endpoint on first use, and again each
-	// time the nonce rotates: the client retries once with the nonce the
+	// round trip on a client's first request, and another when the nonce
+	// it holds has expired: the client retries once with the nonce the
 	// challenge carried.
 	//
 	// Required under AssuranceProduction: pass a store — shared by every

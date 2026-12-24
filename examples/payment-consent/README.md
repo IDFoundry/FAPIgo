@@ -148,8 +148,9 @@ The code:
   the bank: it names no `Config.Deployment` and has no audit sink, and
   its in-memory stores and generated signing keys don't declare
   `storage.StoreAssurance` or `keys.KeyCustodyAssurance`.
-  `client.NewFromDiscovery` refuses the shop's in-memory sessions and
-  generated keys, and the demo's HTTP client and issuer key fetcher,
-  which allow loopback addresses. Work through the [production
+  `client.NewFromDiscovery` refuses the bank's `*.localhost` issuer
+  first, and then the shop's in-memory sessions and generated keys, and
+  the demo's HTTP client and issuer key fetcher, which allow loopback
+  addresses. Work through the [production
   checklist](../../docs/PRODUCTION_CHECKLIST.md) before copying this
   wiring.

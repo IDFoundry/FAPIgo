@@ -16,14 +16,14 @@ import (
 	"go.idfoundry.dev/fapigo/internal/jose"
 )
 
-// SignerSpec is one signing purpose's key for NewKeyManagerFromSigners:
-// the purpose, the algorithm it signs with, the crypto.Signer that
-// holds the key, and its kid — one value per purpose, so a purpose
-// can't end up with a signer but no algorithm, or a kid for a purpose
-// that has no signer.
+// SignerSpec is one signing purpose's key for one algorithm, for
+// NewKeyManagerFromSigners: the purpose, the algorithm it signs with,
+// the crypto.Signer that holds the key, and its kid — one value for
+// all four, so a purpose can't end up with a signer but no algorithm,
+// or a kid for a purpose that has no signer.
 type SignerSpec struct {
 	// Purpose is the SigningPurpose this key serves. Required, and at
-	// most one SignerSpec per purpose.
+	// most one SignerSpec per purpose and algorithm.
 	Purpose SigningPurpose
 
 	// Algorithm is the SignatureAlgorithm Signer signs with — needed to

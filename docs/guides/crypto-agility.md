@@ -11,8 +11,9 @@ changes to client records and configuration that you make, in an order this guid
 describes.
 
 Recipes 1 to 5 stay within FAPI 2.0: PS256, ES256 and EdDSA (FAPI 2.0 Security Profile
-§5.4.1), and the RFC 9864 name Ed25519 for that same EdDSA variant. ES384 and ES512 go
-beyond it, behind a switch (see the last section).
+§5.4.1), and the RFC 9864 name Ed25519 for that same EdDSA variant. ES384, ES512,
+ML-DSA-65 and ML-DSA-87 go beyond it, behind a switch (see the two sections after the
+recipes).
 
 ## Where each algorithm is decided
 
@@ -36,8 +37,9 @@ takes them from `server.TokenRequestDPoPConfig.DPoPProofAlgorithms`. Federation 
 `AutomaticRegistrationConfig.FederationAlgorithms`.
 
 Every verifier checks a token's `alg` against its own list before it checks the signature.
-A list left empty means ES256, PS256 and EdDSA, and stays that way when FAPIgo adds an
-algorithm. A new algorithm is accepted only where you list it.
+A DPoP or federation list left empty means ES256, PS256 and EdDSA, and stays that way when
+FAPIgo adds an algorithm; the other lists have no default, and `New` refuses an empty
+`ClientAssertion` or `RequestObject`. A new algorithm is accepted only where you list it.
 
 For what the server signs (ID tokens, JARM responses, UserInfo responses), each client gets
 one algorithm:
@@ -61,11 +63,16 @@ cfg.Algorithms = server.RecommendedAlgorithms()
 
 With one algorithm per signing set, client records needn't name any. Before you add a
 second algorithm to `IDToken`, `JARM` or `UserInfo`, give every client an explicit choice.
-`Server.CheckClientRegistration` reports a client that doesn't have one:
+`Server.CheckClientRegistration` reports a client that doesn't have one, but only on a
+server whose set holds more than one algorithm: with one, a record naming none is fine. So
+check against a `Server` built from the configuration you're moving to (it needn't serve
+anything):
 
 ```go
+next, err := server.New(nextCfg, deps) // nextCfg has the second algorithm, deps its key
+// ...
 for _, c := range allClients {
-	if err := srv.CheckClientRegistration(c); err != nil {
+	if err := next.CheckClientRegistration(c); err != nil {
 		log.Printf("client %s: %v", c.ID(), err)
 	}
 }
@@ -117,7 +124,9 @@ The server offers both, and the client moves while both are offered:
 - **Step 3:** the relying party accepts either algorithm, so the switch in step 4 can happen
   at any time.
 - **Step 5:** the relying party refuses a PS256 ID token, even one the server validly signed.
-- **Step 6:** keep publishing the PS256 key until every token signed with it has expired.
+- **Step 6:** `PublicJWKS` publishes a key only for the algorithms in the set, so the PS256
+  key leaves the JWK Set with PS256. Narrow the set only once every token signed with PS256
+  has expired.
 
 JARM responses move the same way, with `AuthorizationResponseSigningAlgorithm` and
 `JARMAlgorithms`. Client assertions move the other way round: the server accepts
@@ -326,7 +335,7 @@ bytes. FAPIgo's server computes it that way and its relying party checks it that
 `oauth4webapi` (openid-client) and `oidc-token-hash` do. The same guide confirms the hashes
 FAPIgo already used for EdDSA (SHA-512), ES384 (SHA-384) and ES512 (SHA-512), and gives
 ML-DSA-87 the same SHAKE256. An ML-DSA-65 ID token is about 5 KB, and an ML-DSA-87 one about
-6.8 KB, within the 16 KiB a FAPIgo relying party parses by default.
+6.8 KB, within the 16 KiB a FAPIgo relying party parses under `client.RecommendedLimits()`.
 
 ### Everything else
 
@@ -410,7 +419,7 @@ func (s *sink) Record(ctx context.Context, e server.AuditEvent) error {
 | A federated relying party asks for ID tokens or UserInfo responses encrypted with an algorithm the server's encryption sets leave out | `invalid_client`. `OnResolutionFailure` names the parameter | Have it ask for algorithms in the sets, or add its algorithms to them ([federation guide](openid-federation.md)) |
 | `EntityRequirements` returns an error wrapping `storage.ErrStoreUnavailable` | `server_error` (500) until `FailureCacheAge` passes | Restore your requirements store |
 | A token is signed with an algorithm the verifier doesn't list | `invalid_client` for an assertion, `invalid_request_object` for a request object, `invalid_dpop_proof` for a DPoP proof (a resource server's challenge lists the algorithms it accepts), and `client.ErrorInvalidResponse` for an ID token or JARM response at a relying party | Align the signer with the verifier's list, or widen the list during a migration (recipe 3) |
-| An RSA key is under `MinRSAModulusBits` | `invalid_client`, `invalid_request_object` or `invalid_dpop_proof` for the client's key. `client.ErrorInvalidResponse` for an authorization server's key at a relying party. `server_error` for an encryption key. `New` fails for the role's own key. The error wraps `jose.ErrRSAKeyTooSmall` | Replace the key with a longer one, or lower the floor |
+| An RSA key is under `MinRSAModulusBits` | `invalid_client`, `invalid_request_object` or `invalid_dpop_proof` for the client's key. `client.ErrorInvalidResponse` for an authorization server's key at a relying party. `server_error` for an encryption key. `New` fails for the role's own key. The error's cause reads `jose: rsa key too small: N bits, at least M required` | Replace the key with a longer one, or lower the floor |
 | No hybrid key exchange is negotiated | The TLS handshake fails, so the request returns a transport error. If a non-hybrid group were negotiated anyway, the error wraps `fapihttp.ErrNoHybridKeyExchange` | Enable a hybrid group on the server, or don't require one for that connection |
 
 ## Tested against this release

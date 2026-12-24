@@ -57,7 +57,7 @@
 // presented with another client_id is refused after one read, with
 // nothing written. It declares the TransactionStore's capabilities, so
 // server.New accepts it wherever it accepts Transactions. It needs
-// FAPIgo v0.80.0, which this module requires.
+// FAPIgo v0.80.0 or later, which this module's own requirement covers.
 //
 // A relying party (package client) takes its session store from a DB
 // the same way, for client.Dependencies.Sessions:
@@ -575,8 +575,9 @@
 //
 // ClientRepository reads the clients table, which the operator manages:
 // a client_id column and a config column holding the client's
-// storage.RegisteredClientConfig, less its ID, as a versioned JSON
-// document (ClientConfigVersion), for example:
+// storage.RegisteredClientConfig, less its ID and
+// AutomaticFederationRegistration (never a stored client's: Put refuses
+// it), as a versioned JSON document (ClientConfigVersion), for example:
 //
 //	{"version":1,
 //	 "redirect_uris":["https://rp.example/callback"],
@@ -645,7 +646,9 @@
 // Put checks a client only as storage.NewRegisteredClient does. What
 // only the server can check — Rich Authorization Request types its
 // Config.RAR doesn't register, AllowedResources while it accepts no
-// resource indicators, CIBA ping delivery without a notifier — is
+// resource indicators, CIBA ping delivery without a notifier, a signed
+// response it can choose no algorithm for, an encryption pair it
+// doesn't offer — is
 // server.Server.CheckClientRegistration's: run it on each client after
 // Put, and on every client at startup, since the operator's tooling
 // writing the table may hold no *server.Server. All lists them:
@@ -743,6 +746,13 @@
 // SELECT of the pushed request's row by its primary key, before any
 // write, and no write transaction.
 //
+// Two later changes in fapigo add reads. From v0.80.0 the server reads
+// a grant's revocation keys again once it has stored its refresh token:
+// two more SELECTs for a login issuing one, one with Batching. From
+// v0.85.0 an access token has two revocation keys of its own, the
+// second naming its issuer, so a resource server's check without
+// Batching reads one more: 6 statements, and still 3 with it.
+//
 // Two methods beyond the storage interfaces take a little more off,
 // with a fapigo that looks for them (storage.RevocationBatchChecker and
 // storage.IssuedTokensRecorder) and makes the separate calls otherwise.
@@ -808,8 +818,9 @@
 //
 // Many instances, or many processes with a pool each (resource servers
 // too), can exceed max_connections however each is sized: put PgBouncer
-// in front in transaction mode. Every operation here that runs more
-// than one statement is one transaction. If tenants have separate schemas,
+// in front in transaction mode. Nothing here depends on a session:
+// statements that must run together share one transaction, and every
+// other stands alone. If tenants have separate schemas,
 // each needs its own backend login role with that schema as its default
 // search_path, or its own database. PgBouncer must keep a separate pool
 // per (database, backend role). A forced shared backend user defeats
@@ -865,7 +876,7 @@
 // SQLite has one writer, and with the DSN in Setup each write
 // transaction waits for an fsync: synchronous is FULL, SQLite's default
 // (and modernc.org/sqlite's), and SQLite has no group commit. A login
-// is 13 write transactions (12 with Batching), a refresh 3, a resource
+// is 14 write transactions (13 with Batching), a refresh 3, a resource
 // server's check of a DPoP-bound token 1, so the ceiling is roughly one
 // write transaction per fsync latency (plus about 0.1 ms), from every
 // process and DB on the file together: on a Linux VM's disk, about 850

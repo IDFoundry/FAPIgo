@@ -7,9 +7,9 @@ customer picks. The client sends an `authorization_details` array of
 typed JSON objects, the user approves those details (or a narrower
 version), and the access token carries what was granted.
 
-FAPIgo validates the details at every step against types you define in
-Go: when the client asks, when the user approves, and when a resource
-server reads the token.
+FAPIgo validates the details against types you define in Go when the
+client asks and when the user approves, and decodes what was granted
+into the same types when a resource server reads the token.
 
 ## Define a type
 
@@ -174,11 +174,14 @@ granted, err := extension.ParseGrantedRAR(authz.Claims[extension.AuthorizationDe
 payments, err := extension.RARGet(granted, paymentType)
 ```
 
-A token without the claim was granted none: the result is empty, never
-an error read as "nothing to check". Refuse a request the granted
-details don't cover with `resource.NewInsufficientScopeError(authz,
-"...")`, sent with `resource.WriteError`: a 403 whose challenge uses
-the scheme the token was presented with.
+A token without the claim was granted none: the result is empty. A
+malformed claim is an error, never an empty grant read as "nothing to
+check". Reading doesn't validate the details again: your `Validate`
+hook, the unknown-member check and the bounds ran when the authorization
+server granted them. Refuse a request the granted details don't cover
+with `resource.NewInsufficientScopeError(authz, "...")`, sent with
+`resource.WriteError`: a 403 whose challenge uses the scheme the token
+was presented with.
 
 Details granted through the client credentials grant are the client's
 own, approved by no user. Before acting on a user's account, take the

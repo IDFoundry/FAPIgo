@@ -37,8 +37,9 @@ import (
 const caName = "Payment consent demo CA"
 
 func main() {
-	// Not 8443 (a locally running OIDF conformance suite), nor 8643 or
-	// 8644 (the other example demos), so all three can run at once.
+	// Not 8443 (a locally running OIDF conformance suite), nor another
+	// demo's port (examples/README.md lists them), so they can all run at
+	// once.
 	port := flag.Int("port", 8645, "HTTPS port every demo host is served on")
 	state := flag.String("state", ".payment-state", "directory the demo CA and TLS certificate are kept in")
 	reset := flag.Bool("reset", false, "delete the state directory first, issuing a new CA")

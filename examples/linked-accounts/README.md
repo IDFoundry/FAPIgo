@@ -150,7 +150,7 @@ Everything here uses FAPIgo's public API only.
 
 | Piece | FAPIgo |
 |---|---|
-| Alder Bank | `server.Server` with `Config.RAR`, both apps registered with `AuthorizationDetailsTypes` for `account_access`, and `Dependencies.AuthorizationCodeRARPolicy` set to `server.AllowRequestedAuthorizationDetails`; `Limits.RefreshTokenLifetime` of 90 days; the token endpoint serving `ExchangeAuthorizationCode` and `RefreshAccessToken`; the consent page answering with `GrantedAuthorization.AuthorizationDetails` (the chosen accounts) and `GrantID`; Connected apps calling `Server.RevokeGrant`; `Dependencies` from `sqlstore` on SQLite, `Clients().Put` registering both apps, `BatchingRevocation()` the API reads too, `GrantRegistry()` for Connected apps, and `InteractionLookup()` so the consent page reads its request back from the database (`Server.LookupInteraction`) and the interaction cookie (`server/interactioncookie` with `Options.Lookup`) carries only the handle |
+| Alder Bank | `server.Server` with `Config.RAR`, both apps registered with `AuthorizationDetailsTypes` for `account_access`, and `Dependencies.AuthorizationCodeRARPolicy` set to `server.AllowRequestedAuthorizationDetails`; `Limits.RefreshTokenLifetime` of 90 days; the token endpoint serving `ExchangeAuthorizationCode` and `RefreshAccessToken`; the consent page answering with `GrantedAuthorization.AuthorizationDetails` (the chosen accounts) and `GrantID`; Connected apps calling `Server.ListGrants` and `Server.RevokeListedGrant`; `Dependencies` from `sqlstore` on SQLite, `Clients().Put` registering both apps, `BatchingRevocation()` the API reads too, `GrantRegistry()` for Connected apps, and `InteractionLookup()` so the consent page reads its request back from the database (`Server.LookupInteraction`) and the interaction cookie (`server/interactioncookie` with `Options.Lookup`) carries only the handle |
 | The account information API | `serverresource.NewVerifier`, which also refuses an access token whose grant was revoked, with DPoP nonces from its own `sqlstore` tables (`Options.Nonces`); the shared accounts from the token's `authorization_details` claim (`extension.ParseGrantedRAR`, `RARGet`) |
 | Pocketwise | `client.NewFromDiscovery`, with `Dependencies.Sessions` from `sqlstore`; `BeginAuthorization` with `offline_access` and `AuthorizationDetails`; `CompleteAuthorization`; `RefreshTokens` for every sync; the tokens kept between syncs sealed for the customer with `client.TokenSetSealer`, as they'd sit in a database; `ProtectedResource` for the API |
 | The demo clock | one `Now()` behind `server.Dependencies.Clock` and `client.Dependencies.Clock` |
@@ -184,8 +184,9 @@ The code:
   `server.SystemClock{}`, and its generated signing keys and
   `keys/ephemeral` client key source don't declare
   `keys.KeyCustodyAssurance` or `keys.KeySourceAssurance`.
-  `client.NewFromDiscovery` refuses Pocketwise's demo clock and
-  generated keys, and the demo's HTTP client and issuer key fetcher,
-  which allow loopback addresses. Work through the [production
+  `client.NewFromDiscovery` refuses the bank's `*.localhost` issuer
+  first, and then Pocketwise's demo clock and generated keys, and the
+  demo's HTTP client and issuer key fetcher, which allow loopback
+  addresses. Work through the [production
   checklist](../../docs/PRODUCTION_CHECKLIST.md) before copying this
   wiring.

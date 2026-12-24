@@ -70,7 +70,7 @@ type RevocationSink interface {
 // working. A leaked access token stays usable for its whole lifetime.
 // AssuranceProduction accepts NoRevocation and doesn't cap
 // Limits.AccessTokenLifetime or Limits.RefreshTokenLifetime (nor how
-// long a client assertion or attestation may live), so with it keep
+// long a client attestation may live), so with it keep
 // those short: RecommendedLimits' values are a ceiling to stay under,
 // not a floor.
 type NoRevocation struct{}

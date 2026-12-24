@@ -200,7 +200,8 @@ The code:
   `storage.StoreAssurance`, `keys.KeyCustodyAssurance` or
   `keys.KeySourceAssurance`, its pairwise keys don't declare durable
   custody, and its federation fetcher allows loopback addresses.
-  `client.NewFromDiscovery` refuses each service's in-memory sessions
+  `client.NewFromDiscovery` refuses each identity provider's
+  `*.localhost` issuer first, and then each service's in-memory sessions
   and generated keys, and the demo's HTTP client and issuer key fetcher,
   which allow loopback addresses. Work through the [production
   checklist](../../docs/PRODUCTION_CHECKLIST.md) before copying this

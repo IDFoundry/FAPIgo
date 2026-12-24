@@ -918,7 +918,8 @@ type AutomaticRegistrationConfig struct {
 
 	// MaxPathLength/MaxAuthorityHints/MaxStatementLifetime/MaxClockSkew
 	// bound Trust Chain resolution itself — see federation.Limits, which these configure
-	// directly. All required when TrustAnchors is set.
+	// directly. All required when TrustAnchors is set, but MaxClockSkew,
+	// which may be zero.
 	MaxPathLength        int
 	MaxAuthorityHints    int
 	MaxStatementLifetime time.Duration

@@ -88,7 +88,8 @@ type Options struct {
 	// Sealer, if set, seals every record blob the stores write — the
 	// server's pushed requests, interactions, authorization codes' and
 	// refresh tokens' grants, opaque access tokens' records, CIBA
-	// requests and decisions, and a relying party's sessions — each
+	// requests and decisions, grant registry and CIBA inbox entries, and
+	// a relying party's sessions — each
 	// bound to its table, column, row key, client and TablePrefix, and
 	// its row's expiry, so a copy of the database reveals none of them,
 	// a sealed blob can't be moved to another row of this TablePrefix's

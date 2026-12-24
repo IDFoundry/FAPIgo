@@ -281,9 +281,14 @@ c, err := client.NewFromDiscovery(discovered, client.Config{
 
 Publish your own Entity Configuration with `Client.EntityConfiguration`
 (set `Config.Federation`), with an `openid_relying_party` object
-describing your redirect URIs, keys and authentication method
+describing your redirect URIs, keys, authentication method and the
+algorithm you sign request objects with
 (`federation.OpenIDRelyingPartyMetadata` is a typed form of it, with a
-field for every parameter a FAPIgo provider reads from it). To
+field for every parameter a FAPIgo provider reads from it). A FAPIgo
+provider registers a Relying Party that names neither
+`request_object_signing_alg` nor
+`request_object_signing_alg_values_supported` for no request objects,
+and then refuses the one it pushes with `invalid_request_object`. To
 let a provider choose an algorithm, list every one you accept, such as
 `IDTokenSigningAlgValuesSupported` for ID tokens, and accept them all in
 your client (`Algorithms.IDTokenAlgorithms`): a provider registering you

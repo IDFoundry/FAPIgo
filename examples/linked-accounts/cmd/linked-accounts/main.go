@@ -43,8 +43,9 @@ import (
 const caName = "Linked accounts demo CA"
 
 func main() {
-	// Not 8443 (a locally running OIDF conformance suite), nor 8643 to
-	// 8647 (the other example demos), so all six can run at once.
+	// Not 8443 (a locally running OIDF conformance suite), nor another
+	// demo's port (examples/README.md lists them), so they can all run at
+	// once.
 	port := flag.Int("port", 8648, "HTTPS port every demo host is served on")
 	state := flag.String("state", ".linked-state", "directory the demo CA and TLS certificate are kept in")
 	reset := flag.Bool("reset", false, "delete the state directory first, issuing a new CA")

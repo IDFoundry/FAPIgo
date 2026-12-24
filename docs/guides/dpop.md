@@ -15,8 +15,9 @@ DPoP is the zero value of `client.Config.SenderConstrain`, so a client is
 DPoP-bound unless you choose mTLS. Give `client.Dependencies.Keys` a key
 for `keys.DPoPProofSigning` and the client:
 
-- signs a proof for every pushed authorization request, token request and
-  CIBA request, and retries once when the server answers `use_dpop_nonce`.
+- signs a proof for every token request and CIBA request, and for every
+  pushed authorization request unless it sends `dpop_jkt` there (below),
+  and retries once when the server answers `use_dpop_nonce`.
   With attestation-based client authentication it also retries once for a
   `use_attestation_challenge`, in either order, so a request takes at most
   three attempts;
@@ -36,8 +37,9 @@ res, err := c.ProtectedResource(tokens).Do(ctx, req)
 
 `Do` sets `Authorization: DPoP <token>` and a fresh proof bound to the
 token (its `ath` claim), and retries once if the resource server
-challenges for a nonce. It requires an `https` URL (loopback `http`
-only under `AssuranceDevelopment`) and never follows a redirect: a 3xx
+challenges for a nonce. It requires an `https` URL (a loopback host,
+over `http` or `https`, only under `AssuranceDevelopment`) and never
+follows a redirect: a 3xx
 comes back as the response, so the token and proof are only ever sent
 to the URL you gave.
 
@@ -91,9 +93,11 @@ replay store, a nonce store and a clock. With a `Server`, use its
 
 Set `Dependencies.Nonces` and `Limits.DPoPNonceLifetime`, and the server
 challenges a proof without a current nonce ([RFC 9449] §8) and sends its
-current nonce with every response. A nonce is valid until it expires,
-for any number of proofs, so concurrent requests from one client all
-succeed (the `jti` check is what refuses a replayed proof); the server
+current nonce with the challenge, with each successful pushed
+authorization response, and with each token endpoint response to a
+DPoP-bound client whose proof it verified. A nonce is valid until it
+expires, for any number of proofs, so concurrent requests from one
+client all succeed (the `jti` check is what refuses a replayed proof); the server
 switches to a new nonce once half the lifetime has passed, and the
 previous one keeps working until it expires.
 
@@ -102,10 +106,10 @@ Why it matters: without a server nonce, a proof's freshness rests on the
 proofs for later, or who captures them, can use one until it ages out
 of `MaxDPoPProofAge` (RFC 9449 §11; the FAPI 2.0 attacker model's A5).
 A nonce the server picked can't be known in advance. The cost is one
-extra round trip per client per endpoint on first use (the `400
-use_dpop_nonce` challenge and the retry), and again each time the nonce
-rotates; a response's `DPoP-Nonce` header otherwise keeps the client
-current. FAPIgo's client takes that header from an error as well as a
+extra round trip on a client's first request (the `400
+use_dpop_nonce` challenge and the retry), and another when the nonce it
+holds has expired; a response's `DPoP-Nonce` header otherwise keeps the
+client current. FAPIgo's client takes that header from an error as well as a
 success, keeps the nonce it holds across an error that supplies none
 (an `invalid_grant`, a CIBA `authorization_pending`), as RFC 9449 §8.2
 has it do, and forgets the nonce only after a `431` or an error refusing

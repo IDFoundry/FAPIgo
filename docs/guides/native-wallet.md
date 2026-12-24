@@ -62,9 +62,9 @@ a trust list shared by several attesters, use its
 `AttesterIssuerBoundToAnchor` binding, so each anchor vouches only for
 the attesters it's bound to. Its `LeafPolicy`, by default
 `server.DefaultAttesterLeafPolicy{}`, refuses a signing certificate
-issued for another role (a TLS server or client, an OCSP responder, an
-ISO/IEC 18013-5 or 23220-4 mdoc reader, document signer, JWS or VICAL
-signer, RFC 9336 document signing, or SSH), or chaining only through a CA
+issued for another role (such as a TLS server or client, code signing,
+an OCSP responder, an ISO/IEC 18013-5 or 23220-4 mdoc role, RFC 9336
+document signing, or SSH), or chaining only through a CA
 restricted to such roles, so an anchor that also certifies those can't
 turn their keys into attestation keys. Wrap it in a
 `server.AttesterLeafPolicyFunc` to also require your ecosystem's own
@@ -143,10 +143,11 @@ c, err := client.New(client.Config{
   names. A wrong transaction code comes back as `invalid_grant` in the
   error's `ServerResponse`. The `TokenSet` refreshes and revokes like any
   other. A wallet whose authorization server redeems codes anonymously,
-  outside HAIP, uses `client.NewPublicClient` instead. It needs only the
-  issuer, token endpoint, a DPoP key and an explicit `BearerTokens`
-  choice, redeems, refreshes and revokes with no client
-  authentication, and presents the access token with
+  outside HAIP, uses `client.NewPublicClient` instead. Beside the
+  `Limits`, `Assurance`, `HTTP`, `Clock` and `Random` a `Client` takes
+  too, it needs only the issuer, token endpoint, a DPoP key and an
+  explicit `BearerTokens` choice, redeems, refreshes and revokes with
+  no client authentication, and presents the access token with
   `ProtectedResource`, as a `Client` does (below).
 - **Keys.** The Secure Enclave signs ES256 only. Keep each key until the
   tokens bound to it are discarded.
@@ -158,7 +159,10 @@ c, err := client.New(client.Config{
   the keys to declare custody (`DeclareCustody`, as above), a hardened
   `IssuerKeys`, `Random` to be `crypto/rand.Reader`, `Clock` to be
   `client.SystemClock{}` (or declare `client.ClockAssurance`), `Limits`
-  within its bounds (`RecommendedLimits` is), and an https issuer and
+  within its bounds (`RecommendedLimits` is), `HTTP` from
+  `fapihttp.NewClient` with no loopback exception,
+  `AuthorizationResponseIssPolicy` set to
+  `RequireAuthorizationResponseIss`, and an https issuer and
   endpoints on a host that isn't loopback (`localhost`, a name under
   `.localhost`, or a loopback IP literal), which the transport from
   `fapihttp.NewClient` never dials. A loopback redirect URI is still

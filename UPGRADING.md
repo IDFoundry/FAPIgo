@@ -18,6 +18,23 @@ Most production-assurance changes only affect `Config.Assurance =
 AssuranceProduction`. A development-assurance setup built on `memstore`
 and `keys/ephemeral` needs only the steps not marked *production only*.
 
+## sqlstore v0.17.0
+
+### FAPIgo v0.99.0 is the minimum (sqlstore)
+
+**Affects:** every project that uses `sqlstore` with a FAPIgo release
+older than v0.99.0. That includes a project that never chose a FAPIgo
+version: `go get` of `sqlstore` v0.16.1 alone selects v0.94.0.
+
+**Why:** such a project stays on v0.94.0, through `go mod tidy` too,
+without the security fixes in the releases since.
+
+**What to change:** upgrading `sqlstore` moves the project to FAPIgo
+v0.99.0, so work through the sections below for each release after the
+one you're on: [v0.97.0](#v0970), [v0.98.0](#v0980) and
+[v0.99.0](#v0990) if that's v0.94.0. `sqlstore`'s own API and schema are
+the same as in v0.16.1, so there's no migration to run.
+
 ## v0.99.0
 
 ### Presenting an empty access token is refused before anything is sent (client)

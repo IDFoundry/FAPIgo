@@ -23,8 +23,9 @@
 #   SCHEDULE=conformance  the OIDF conformance matrix
 #
 # Every other job runs on merge requests and branch pushes (and a manual
-# pipeline without SCHEDULE), never in a SCHEDULE pipeline. The interop
-# suites also run on a merge request that changes what they exercise.
+# pipeline without SCHEDULE), never in a SCHEDULE pipeline, except
+# badges, which ends every pipeline on main. The interop suites also run
+# on a merge request that changes what they exercise.
 #
 # The interop and conformance jobs run on a third runner in the same VM
 # (tag idfoundry-linux-dind): a privileged Docker executor whose jobs each

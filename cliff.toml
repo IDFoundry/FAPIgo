@@ -1,5 +1,6 @@
-# git-cliff configuration for scripts/release-prep.sh: each component's
-# next version and CHANGELOG.md section, from Conventional Commits.
+# git-cliff configuration for .gitlab/scripts/release-prep.sh: each
+# component's next version and CHANGELOG.md section, from Conventional
+# Commits.
 # The script passes each component's tag pattern and paths; see there.
 
 [changelog]

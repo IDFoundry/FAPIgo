@@ -480,3 +480,11 @@ This module is released and tagged on its own (`sqlstore/vX.Y.Z`). Its
 `go.mod` requires the FAPIgo release it's built against; the `replace`
 there serves development in this repository only, and CI also tests the
 module against the required release with it dropped.
+
+Unless your project asks for a newer FAPIgo, it builds with the release
+`sqlstore` requires, which may not be the latest. To get the latest of
+both, name both:
+
+```sh
+go get go.idfoundry.dev/fapigo@latest go.idfoundry.dev/fapigo/sqlstore@latest
+```

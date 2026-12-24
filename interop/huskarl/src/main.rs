@@ -45,11 +45,12 @@ const LEGS: [(&str, Leg); 6] = [
     ),
 ];
 
-/// Legs interop/openid-client runs that huskarl's released API can't.
+/// Legs interop/openid-client runs that this harness doesn't: CIBA poll
+/// isn't written yet, and huskarl's released API can't run the others.
 const SKIPPED: [(&str, &str); 7] = [
     (
         "5 CIBA poll",
-        "no CIBA grant in the pinned huskarl release (poll mode is unreleased upstream)",
+        "this leg isn't written yet (the pinned huskarl release has a poll-mode CIBA grant)",
     ),
     ("6 CIBA ping", "huskarl implements no CIBA ping mode"),
     (

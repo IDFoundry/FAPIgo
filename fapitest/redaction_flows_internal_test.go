@@ -197,12 +197,11 @@ type recordingPAREndpoint struct {
 }
 
 func (e *recordingPAREndpoint) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	form, err := server.FormRequestFromHTTP(r)
+	req, err := server.PushAuthorizationRequestFromHTTP(r)
 	if err != nil {
 		e.a.writeServerError(w, err)
 		return
 	}
-	req := server.PushAuthorizationRequest{HTTP: form, PeerCertificate: server.PeerCertificateFromHTTP(r)}
 	result, err := e.a.srv.PushAuthorizationRequest(r.Context(), req)
 	if err != nil {
 		e.a.writeServerError(w, err)
@@ -352,13 +351,15 @@ func (f *codeFlow) complete(t *testing.T, required server.InteractionRequired) s
 
 // checkPushed checks the pushed authorization request the PAR endpoint
 // read last, whose form carries the client's assertion, request object,
-// state and nonce (its exported fields hold them raw, by design), and
-// the result it wrote, whose request_uri it returns.
+// state and nonce, and which holds the client's DPoP proof (its exported
+// fields hold them raw, by design), and the result it wrote, whose
+// request_uri it returns.
 func (f *codeFlow) checkPushed(t *testing.T) string {
 	t.Helper()
 	pushed := f.par.pushes.last(t)
-	form := f.capture.last(t, "/par").form(t)
-	rendertest.Check(t, pushed.request, nonEmpty(form.Get("client_assertion"), form.Get("request"), form.Get("state"), form.Get("nonce")), rendertest.Quick(), exportedResidual)
+	sent := f.capture.last(t, "/par")
+	form := sent.form(t)
+	rendertest.Check(t, pushed.request, nonEmpty(form.Get("client_assertion"), form.Get("request"), form.Get("state"), form.Get("nonce"), sent.header.Get("DPoP")), rendertest.Quick(), exportedResidual)
 	requestURI := pushed.result.RequestURI.String()
 	rendertest.Check(t, pushed.result, []string{requestURI}, rendertest.Quick())
 	return requestURI

@@ -130,8 +130,8 @@
 // every callback carries a code; every DPoP proof, request-object
 // signature and client assertion is produced through Dependencies.Keys'
 // operation-based Sign, keyed by purpose (ClientAuthentication,
-// RequestObjectSigning, DPoPProofSigning) — this package never
-// constructs, holds or is handed a crypto.PrivateKey, the same model
+// RequestObjectSigning, DPoPProofSigning) and algorithm — this package
+// never constructs, holds or is handed a crypto.PrivateKey, the same model
 // server uses for its own signing keys; TokenSet fields that carry raw
 // token values use fapi.Secret so they can't leak into a log line by
 // accident, and so does every other result holding a code, PKCE

@@ -16,9 +16,9 @@
 //
 // Every one of these interfaces never returns a crypto.Signer or a
 // private key — only an operation (Sign, UnwrapContentEncryptionKey)
-// and a public JWK — so an HSM- or KMS-backed implementation never has
-// to hand private key material into this process. Concrete
-// implementations this package itself provides:
+// and a public key with its kid — so an HSM- or KMS-backed
+// implementation never has to hand private key material into this
+// process. Concrete implementations this package itself provides:
 //
 //   - capability_decrypter.go's NewDecrypter/NewSingleKeyDecrypter
 //     assemble a Decrypter from a backend implementing ECDHAgreer,
@@ -36,8 +36,9 @@
 //     key (*ecdsa.PrivateKey, *rsa.PrivateKey, ed25519.PrivateKey and
 //     *mldsa.PrivateKey all satisfy crypto.Signer directly) and an arbitrary KMS/HSM
 //     backend, with no FAPIgo-specific glue code in either case. It
-//     takes one SignerSpec per purpose (purpose, algorithm, signer,
-//     kid, and any previous keys still published during a rotation),
+//     takes one SignerSpec per purpose and algorithm (purpose,
+//     algorithm, signer, kid, and any previous keys still published
+//     during a rotation),
 //     derives a missing kid from the key's RFC 7638 thumbprint, and
 //     returns a RotatingKeyManager.
 //
@@ -48,9 +49,11 @@
 // to declare durable KeyCustody through KeyCustodyAssurance. Remote
 // verification keys come from JWKSIssuerKeySource (a live, fapihttp-
 // hardened JWKS fetch, declared hardened only while its fapihttp.Client
-// grants no loopback exception) or LocalIssuerKeys (an authorization server's own
-// KeyManager, for a verifier in the same process); production assurance
-// requires such a key source to declare KeySourceAssurance. A
+// is HardenedForProduction: built over fapihttp.NewClient's client, with
+// no loopback exception on either) or LocalIssuerKeys (an authorization
+// server's own KeyManager, for a verifier in the same process);
+// production assurance requires such a key source to declare
+// KeySourceAssurance. A
 // registered client's keys come from StaticClientKeys (keys registered
 // per client up front) or ClientJWKSSource (each client's registered
 // jwks_uri or inline jwks, fetched through fapihttp and cached per

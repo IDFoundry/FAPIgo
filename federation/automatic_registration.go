@@ -619,7 +619,8 @@ func newRememberedFailure(err error) error {
 // That default describes the grants a client uses, and RFC 6749 §1.5
 // leaves issuing a refresh token to the server, so neither has the
 // server refuse one to such an RP. Every
-// storage.ClientAuthMethod this package's own storage type supports is
+// storage.ClientAuthMethod this package's own storage type supports,
+// but attestation (whose attester only an operator can name), is
 // readable from an RP's own token_endpoint_auth_method and/or
 // token_endpoint_auth_methods_supported metadata — every declared
 // method the RP's metadata supports is registered, and the server

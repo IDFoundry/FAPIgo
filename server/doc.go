@@ -30,9 +30,10 @@
 // Authorization Request type Config.RAR doesn't register), for an
 // application to call when it registers a client. Metadata and PublicJWKS are the
 // exceptions: Metadata describes the server itself rather than
-// processing a request, and is derived entirely from Config with no
-// dependency I/O; PublicJWKS reports this server's own current public
-// keys rather than validating anything a caller supplied.
+// processing a request, and is derived from Config and from which
+// Dependencies are set, with no dependency I/O; PublicJWKS reports this
+// server's own current public keys rather than validating anything a
+// caller supplied.
 // SignUserInfoResponse is likewise not itself a protocol endpoint — it
 // gives an embedder's own UserInfo HTTP handler (this package never
 // implements one — see identity_claims.go) a ready-made signed, and
@@ -48,7 +49,8 @@
 // VerifyTokenRequestDPoP's check at a token endpoint no Server serves —
 // a Credential Issuer that serves only the pre-authorized code grant,
 // say — built from the token endpoint's URL, the DPoP algorithms and
-// limits, replay and nonce stores, a clock and an audit sink alone.
+// limits, replay and nonce stores, a clock, a random source and an
+// audit sink alone.
 // Where a Server serves the token endpoint, VerifyTokenRequestDPoP is
 // the check.
 //
@@ -63,8 +65,9 @@
 //   - PushAuthorizationRequest carries a raw, lossless FormRequest
 //     (ordered FormParameter list, not url.Values), so the server — not
 //     an HTTP adapter — detects duplicate parameters.
-//   - RequestURI and InteractionHandle are opaque: no public
-//     constructor, only Server can produce one. An InteractionHandle is
+//   - RequestURI and InteractionHandle are opaque: only Server issues
+//     one (ParseInteractionHandle restores a handle from its String
+//     form, a cookie's say). An InteractionHandle is
 //     single-use — a second CompleteAuthorization with the same handle
 //     fails — and a request_uri is single-use at the point of
 //     authorization (FAPI 2.0 Security Profile §5.3.2.2 note 3):
@@ -97,7 +100,8 @@
 //     earlier than the request, or when its acr isn't one of the
 //     essential values requested through the "claims" parameter (OIDC
 //     Core §5.5.1.1). The "claims" parameter itself is bounded, at
-//     16 KiB, 256 claims per location and 32 essential acr values;
+//     16 KiB, 256 claims per location, 64 values per claim and 32
+//     essential acr values;
 //     beyond any of those, or when it isn't valid UTF-8 or holds an
 //     unpaired surrogate escape, the request is invalid_request. A request
 //     naming its end user, by an id_token_hint this server issued to
@@ -125,8 +129,8 @@
 //     optional fields, so a caller can never mistake a local error for a
 //     safe redirect. InteractionResult (the input to CompleteAuthorization)
 //     is likewise closed, buildable only via Authorize, Deny,
-//     AuthenticationFailed or InteractionNeeded — never assembled
-//     field-by-field.
+//     DenyLocally, AuthenticationFailed or InteractionNeeded — never
+//     assembled field-by-field.
 //   - Error carries an OAuth ErrorCode and an HTTP status alongside a
 //     PublicDescription safe to put in a response body; the underlying
 //     cause is available via Unwrap for logs only.
@@ -144,8 +148,8 @@
 //     additionally requires an AuditSink, stores and key sources that
 //     declare production capabilities (storage.StoreAssurance,
 //     keys.KeySourceAssurance, including the attester key source of
-//     RegisteredAttesterKeys), signing and decryption keys with declared
-//     durable custody (keys.KeyCustodyAssurance), a custom
+//     RegisteredAttesterKeys), signing keys, and a pairwise deriver's,
+//     with declared durable custody (keys.KeyCustodyAssurance), a custom
 //     AccessTokenIssuer that declares what it relies on
 //     (AccessTokenIssuerAssurance), crypto/rand.Reader as
 //     Dependencies.Random, a hardened CIBA notifier
@@ -177,10 +181,11 @@
 //     request that requested it. A refresh token is issued exactly when
 //     the granted scope includes "offline_access", matching common OIDC
 //     practice. Config.OAuthOnly makes this server a pure OAuth 2.0 AS:
-//     "openid" is refused as a requested scope everywhere (PAR, CIBA,
-//     client_credentials alike), so it can never end up in a granted
-//     scope for the above to act on, and Metadata omits every field
-//     that would otherwise claim ID token support.
+//     "openid" is refused as a requested scope at PAR and in the
+//     client_credentials grant, and CIBA, whose requests must ask for
+//     it, can't be enabled alongside, so it can never end up in a
+//     granted scope for the above to act on, and Metadata omits every
+//     field that would otherwise claim ID token support.
 //   - RefreshAccessToken lets a client narrow, but never widen, the
 //     scope it originally received — a widening request fails with
 //     ErrorInvalidScope rather than silently clamping to the original

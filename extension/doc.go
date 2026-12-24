@@ -12,15 +12,15 @@
 // (extension.Get(validated.Extensions, Definition)) — never a generic
 // map[string]any, which would allow name collisions and invalid type
 // assertions. Set and Get are package-level generic functions rather
-// than methods on Values — Go does not allow a method to introduce its
-// own type parameter beyond its receiver's, so a generic method shaped
-// exactly like Values.Set[T](...) cannot be expressed. A RAR detail type
+// than methods on Values: they predate Go 1.27, before which a method
+// couldn't introduce a type parameter of its own. A RAR detail type
 // additionally bounds the number of detail objects, bytes per object,
 // total bytes, JSON depth, and duplicate/unknown JSON members.
 //
 // Values prints and logs its parameter names and never a value (fmt,
 // log/slog), and an error refusing a Sensitive value never quotes it.
-// Values' JSON encoding, Snapshot and AsParameters carry every value:
+// Values' JSON encoding and Snapshot carry every value, and
+// AsParameters those returned in token claims (never a Sensitive one):
 // they are for storage and tokens, not logs.
 //
 // An authorization request parameter without a registered Definition is

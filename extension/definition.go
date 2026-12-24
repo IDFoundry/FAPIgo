@@ -272,9 +272,9 @@ func (e *valueError) Is(target error) bool {
 // Sensitivity (Format, String, GoString, LogValue): a Values restored by
 // UnmarshalJSON knows no Definitions, so naming its parameters is all it
 // can print without risking a Sensitive value. Log a NotSensitive value
-// by reading it with Get. MarshalJSON, Snapshot and AsParameters carry
-// every value, Sensitive ones included: they are for storing and issuing
-// values, never for a log.
+// by reading it with Get. MarshalJSON and Snapshot carry every value,
+// Sensitive ones included, and AsParameters the ones returned in token
+// claims: they are for storing and issuing values, never for a log.
 type Values struct {
 	// The zero-size array of funcs keeps Values non-comparable, as the
 	// map it holds made it.

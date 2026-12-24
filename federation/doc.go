@@ -181,7 +181,9 @@
 // without a prior registration step — see AutomaticClientRepository's
 // own doc comment for exactly which registration shapes this first
 // version supports: every
-// storage.ClientAuthMethod this module implements, declared with
+// storage.ClientAuthMethod this module implements but attestation
+// (attest_jwt_client_auth, whose attester only an operator can name),
+// declared with
 // token_endpoint_auth_method, RP Metadata Choices 1.0's
 // token_endpoint_auth_methods_supported, or both (private_key_jwt, and
 // every RFC 8705 mTLS method — self_signed_tls_client_auth accepts the

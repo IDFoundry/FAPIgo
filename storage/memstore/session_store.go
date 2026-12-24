@@ -33,8 +33,7 @@ func (s *SessionStore) Create(_ context.Context, session storage.NewSession) err
 
 // Consume implements storage.SessionStore. Deleting the map entry on
 // every call — whether or not it was present — is what makes this
-// single-use: a second Consume of the same State always finds nothing,
-// the same discipline NonceStore.Consume applies.
+// single-use: a second Consume of the same State always finds nothing.
 func (s *SessionStore) Consume(_ context.Context, consumption storage.SessionConsumption) (storage.ConsumedSession, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

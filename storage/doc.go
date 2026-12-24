@@ -24,11 +24,13 @@
 // BackchannelAuthenticationStore, and pairwise_subject.go the
 // PairwiseSubjectStore that keeps random pairwise subject identifiers,
 // on the same per-role pattern. No
-// interface here exposes GetX/UpdateX/DeleteX-style CRUD —
-// every method is a named operation (Create, Resolve, Lookup, Consume,
-// Redeem, Decide, Poll, Revoke, UseOnce, GetOrCreate), and redemption-style
-// operations verify and consume state atomically in one call rather
-// than as separate check-then-act steps.
+// store of protocol state exposes GetX/UpdateX/DeleteX-style CRUD —
+// every method is a named operation (Create, Resolve, Lookup, Begin,
+// Complete, Consume, Redeem, Record, Issue, Decide, Poll, Revoke,
+// UseOnce, GetOrCreate), and redemption-style operations verify and
+// consume state atomically in one call rather than as separate
+// check-then-act steps. Only the two optional listings, GrantRegistry
+// and BackchannelInbox, record, list and delete entries.
 // ReplayStore persists only a digest and expiry per use, never a
 // complete client assertion or DPoP proof, and must keep each until at
 // least that expiry: one forgotten sooner can be replayed.
@@ -74,7 +76,10 @@
 // Records keep as explicit fields only what a store itself acts on — a
 // lookup hash, ClientID, ExpiresAt, a refresh token's GrantKeys (for a
 // GrantRefreshTokenRevoker to index), and for CIBA the decision status
-// and delivery state. Everything else server needs later (the original
+// and delivery state. An opaque access token's record is the exception:
+// NewAccessToken carries its Subject, Scope, Thumbprint, SenderConstrain
+// and Claims as fields, which a store persists and returns as they are.
+// For the others, everything else server needs later (the original
 // request's parameters, the granted scope, subject, authentication
 // context, claims) travels as one opaque, versioned JSON value — the
 // Request and Grant fields — that a store persists and returns as-is

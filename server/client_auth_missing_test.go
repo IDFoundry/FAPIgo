@@ -12,24 +12,24 @@ import (
 // only a client_id. For a client registered for private_key_jwt that is
 // simply no client authentication — not a request for a client
 // certificate it was never meant to have. A client registered for
-// certificate authentication is still told it needs one.
+// certificate authentication is still told it needs one, and a client_id
+// nobody registered that it is unknown: the three are told apart on
+// purpose (server.ErrorInvalidClient).
 func TestClientIDAloneAsksForTheRightCredential(t *testing.T) {
-	cases := map[string]struct {
-		h    harness
-		want string
-	}{
-		"private_key_jwt client": {newHarness(t, server.ProfileFAPISecurity, true), "client authentication is required"},
-	}
 	mtlsHarness, _ := newHarnessWithClientAuthSelfSignedTLS(t)
-	cases["self_signed_tls_client_auth client"] = struct {
-		h    harness
-		want string
-	}{mtlsHarness, "a client certificate is required for client authentication"}
-
-	for name, tc := range cases {
+	for name, tc := range map[string]struct {
+		h        harness
+		clientID string
+		want     string
+	}{
+		"private_key_jwt client": {newHarness(t, server.ProfileFAPISecurity, true), testClientID.String(), "client authentication is required"},
+		"self_signed_tls_client_auth client": {mtlsHarness, testClientID.String(),
+			"a client certificate is required for client authentication"},
+		"unknown client": {newHarness(t, server.ProfileFAPISecurity, true), "nobody", "unknown client"},
+	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := tc.h.server.PushAuthorizationRequest(context.Background(), server.PushAuthorizationRequest{
-				HTTP: server.FormRequest{Parameters: certFormParameters(nil)},
+				HTTP: server.FormRequest{Parameters: append(certFormParameters(nil)[1:], formParam("client_id", tc.clientID))},
 			})
 			var serr *server.Error
 			if !errors.As(err, &serr) || serr.Code() != server.ErrorInvalidClient {

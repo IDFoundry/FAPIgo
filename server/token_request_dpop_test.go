@@ -75,6 +75,7 @@ func TestVerifyTokenRequestDPoPRefusesBadProofs(t *testing.T) {
 				t.Fatalf("VerifyTokenRequestDPoP = %v, want a 400 refusal", err)
 			}
 			wantAuditedDPoPVerification(t, h, server.AuditOutcomeFailure)
+			checkAuditCause(t, lastFailure(t, h.audit, server.AuditEventVerifyTokenRequestDPoP), err)
 		})
 	}
 }

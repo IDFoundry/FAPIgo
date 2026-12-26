@@ -363,7 +363,7 @@ func (s *Server) storePushedRequest(ctx context.Context, clientID fapi.ClientID,
 		return s.parFail(ctx, clientID, newError(ErrorServerError, 500, "failed to persist pushed authorization request", err))
 	}
 
-	s.auditKeyed(ctx, AuditEventPushAuthorizationRequest, clientID, AuditOutcomeSuccess, "", auditKeys{client: authenticatedWith})
+	s.auditDetailed(ctx, AuditEventPushAuthorizationRequest, clientID, AuditOutcomeSuccess, "", auditDetails{keys: auditKeys{client: authenticatedWith}})
 	return PushAuthorizationResult{
 		RequestURI:    RequestURI{value: redact.MakeHandle(requestURI)},
 		ExpiresIn:     s.cfg.Limits.PushedRequestLifetime,
@@ -1239,6 +1239,6 @@ func jsonStringValue(raw json.RawMessage) (string, error) {
 }
 
 func (s *Server) parFail(ctx context.Context, clientID fapi.ClientID, err *Error) (PushAuthorizationResult, error) {
-	s.audit(ctx, AuditEventPushAuthorizationRequest, clientID, AuditOutcomeFailure, string(err.Code()))
+	s.auditFailure(ctx, AuditEventPushAuthorizationRequest, clientID, auditedGrant{}, err)
 	return PushAuthorizationResult{}, err
 }

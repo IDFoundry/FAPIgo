@@ -220,10 +220,10 @@ func newTokenRequestDPoPVerifier(check *dpopProofCheck, tokenEndpoint, mtlsToken
 func (v *TokenRequestDPoPVerifier) Verify(ctx context.Context, req TokenEndpointRequest) (DPoPProofBinding, error) {
 	binding, err := v.verifyClientless(ctx, req)
 	if err != nil {
-		v.recordAudit(ctx, AuditOutcomeFailure, string(err.Code()))
+		v.recordAudit(ctx, AuditOutcomeFailure, string(err.Code()), auditCause(err.Error()))
 		return DPoPProofBinding{}, err
 	}
-	v.recordAudit(ctx, AuditOutcomeSuccess, "")
+	v.recordAudit(ctx, AuditOutcomeSuccess, "", "")
 	return binding, nil
 }
 
@@ -253,7 +253,7 @@ func (v *TokenRequestDPoPVerifier) verifyProof(ctx context.Context, proof string
 	return v.check.verify(ctx, proof, v.tokenEndpoint, v.mtlsTokenEndpoint, route)
 }
 
-func (v *TokenRequestDPoPVerifier) recordAudit(ctx context.Context, outcome AuditOutcome, description string) {
+func (v *TokenRequestDPoPVerifier) recordAudit(ctx context.Context, outcome AuditOutcome, description, cause string) {
 	if v.audit == nil {
 		return
 	}
@@ -262,6 +262,7 @@ func (v *TokenRequestDPoPVerifier) recordAudit(ctx context.Context, outcome Audi
 		Time:        v.check.clock.Now(),
 		Outcome:     outcome,
 		Description: description,
+		Cause:       cause,
 	})
 }
 

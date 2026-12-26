@@ -127,14 +127,14 @@ func (s *Server) AuthenticateAttestedClient(ctx context.Context, req AttestedCli
 		err = newError(ErrorInvalidClient, 401, "client authentication is required", nil)
 	}
 	if err != nil {
-		s.audit(ctx, AuditEventAuthenticateAttestedClient, "", AuditOutcomeFailure, string(err.Code()))
+		s.auditFailure(ctx, AuditEventAuthenticateAttestedClient, "", auditedGrant{}, err)
 		return AttestedClient{}, err
 	}
 	client, verified, err := s.authenticateClientViaAttestation(ctx, req.ClientID, attestation, pop)
 	if err != nil {
-		s.audit(ctx, AuditEventAuthenticateAttestedClient, "", AuditOutcomeFailure, string(err.Code()))
+		s.auditFailure(ctx, AuditEventAuthenticateAttestedClient, "", auditedGrant{}, err)
 		return AttestedClient{}, err
 	}
-	s.auditKeyed(ctx, AuditEventAuthenticateAttestedClient, client.ID(), AuditOutcomeSuccess, "", auditKeys{client: clientKey(verified)})
+	s.auditDetailed(ctx, AuditEventAuthenticateAttestedClient, client.ID(), AuditOutcomeSuccess, "", auditDetails{keys: auditKeys{client: clientKey(verified)}})
 	return AttestedClient{Client: client, AttestationExpiresAt: verified.ExpiresAt, instanceKey: verified.InstanceKey, client: client, verifiedExpiresAt: verified.ExpiresAt}, nil
 }

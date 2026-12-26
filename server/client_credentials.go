@@ -147,8 +147,8 @@ func (s *Server) RequestClientCredentialsToken(ctx context.Context, req ClientCr
 	}
 	result.AccessToken = fapi.NewSecret(accessToken)
 
-	if auditErr := s.auditRequiredKeyed(ctx, AuditEventRequestClientCredentialsToken, client.ID(), AuditOutcomeSuccess, "", auditKeys{client: clientKey(authn)}); auditErr != nil {
-		return TokenResult{}, s.failIssued(ctx, AuditEventRequestClientCredentialsToken, client.ID(), issuedTokens{accessTokenKey: accessKey}, auditErr)
+	if auditErr := s.auditRequired(ctx, AuditEventRequestClientCredentialsToken, client.ID(), AuditOutcomeSuccess, "", auditDetails{keys: auditKeys{client: clientKey(authn)}}); auditErr != nil {
+		return TokenResult{}, s.failIssued(ctx, AuditEventRequestClientCredentialsToken, client.ID(), auditedGrant{}, issuedTokens{accessTokenKey: accessKey}, auditErr)
 	}
 	return result, nil
 }

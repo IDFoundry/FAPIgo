@@ -59,6 +59,8 @@ func unresolvedClientKeysError(ctx context.Context, err error, refused *Error) *
 // unresolvedClientError is the error for a ResolveClient failure at a
 // client-authenticating endpoint: 500 server_error when the store
 // couldn't answer (storeUnavailable), otherwise 401 invalid_client.
+// Its description differs on purpose from the ones a registered client
+// gets (authenticateClientViaCertificate): see ErrorInvalidClient.
 func unresolvedClientError(ctx context.Context, err error) *Error {
 	if storeUnavailable(ctx, err) {
 		return newError(ErrorServerError, 500, "failed to look up the client", err)

@@ -12,8 +12,19 @@ import (
 type ErrorCode string
 
 const (
-	ErrorInvalidRequest       ErrorCode = "invalid_request"
-	ErrorInvalidClient        ErrorCode = "invalid_client"
+	ErrorInvalidRequest ErrorCode = "invalid_request"
+
+	// ErrorInvalidClient is RFC 6749 §5.2's error code for client
+	// authentication that failed. Its description says what the client is
+	// missing: "unknown client" for a client_id nobody registered, or
+	// which credential a registered client must send. So anyone who names
+	// a client_id learns whether it is registered, and whether for a
+	// certificate. That is deliberate: a client identifier "is not a
+	// secret" (RFC 6749 §2.2) and authenticates nobody, while a client
+	// told only that its authentication failed can't tell a wrong
+	// client_id from a missing certificate.
+	ErrorInvalidClient ErrorCode = "invalid_client"
+
 	ErrorInvalidRequestObject ErrorCode = "invalid_request_object"
 	ErrorInvalidGrant         ErrorCode = "invalid_grant"
 	ErrorInvalidScope         ErrorCode = "invalid_scope"

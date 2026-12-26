@@ -68,19 +68,19 @@ func detachedContext(ctx context.Context) (context.Context, context.CancelFunc) 
 
 // failIssued is a token request's answer when auditErr, the failure to
 // record the event a FailClosedAuditSink requires, refuses a response
-// for which issued was issued. It revokes issued (revokeIssued), records
-// the request's failure, described as issuedRevokedDescription with
-// any part it couldn't revoke listed, and returns auditErr with each
-// revocation's failure joined to its cause. Both the revocations and the
-// failure event run on a detachedContext.
-func (s *Server) failIssued(ctx context.Context, eventType AuditEventType, clientID fapi.ClientID, issued issuedTokens, auditErr *Error) *Error {
+// for which issued was issued from grant. It revokes issued
+// (revokeIssued), records the request's failure, described as
+// issuedRevokedDescription with any part it couldn't revoke listed, and
+// returns auditErr with each revocation's failure joined to its cause.
+// Both the revocations and the failure event run on a detachedContext.
+func (s *Server) failIssued(ctx context.Context, eventType AuditEventType, clientID fapi.ClientID, grant auditedGrant, issued issuedTokens, auditErr *Error) *Error {
 	detached, cancel := detachedContext(ctx)
 	defer cancel()
 	failed := s.revokeIssued(detached, issued)
-	s.audit(detached, eventType, clientID, AuditOutcomeFailure, unrevokedDescription(failed))
 	for _, f := range failed {
 		auditErr.cause = errors.Join(auditErr.cause, fmt.Errorf("revoke the issued %s: %w", f.part, f.err))
 	}
+	s.auditDetailed(detached, eventType, clientID, AuditOutcomeFailure, unrevokedDescription(failed), auditDetails{grant: grant, cause: auditCause(auditErr.Error())})
 	return auditErr
 }
 

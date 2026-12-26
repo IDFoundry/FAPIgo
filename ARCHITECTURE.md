@@ -616,9 +616,10 @@ restrictions.
 **Audit is a typed dependency**, required under `AssuranceProduction`:
 `Dependencies.Audit` records structured `AuditEvent`s (type, time,
 client ID, outcome, a short safe description such as an error code,
-and the algorithm and key ID of the signatures behind the event —
-never a bare `map[string]any`, a raw internal error, or anything that
-could carry a token, key or assertion value). Recording is best-effort
+the algorithm and key ID of the signatures behind the event, the end
+user and grant it concerns, and a failure's cause as bounded, printable
+text — never a bare `map[string]any`, or a token, key or assertion
+value). Recording is best-effort
 by default: a failing `AuditSink.Record` doesn't fail the request it
 describes. A sink that must not lose events provides its own durability
 (a local outbox, for example), or implements `FailClosedAuditSink`,

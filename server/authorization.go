@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"slices"
 	"strings"
 	"time"
@@ -288,7 +289,7 @@ func (s *Server) interactionRequestFrom(clientID fapi.ClientID, params map[strin
 }
 
 func (s *Server) beginFail(ctx context.Context, clientID fapi.ClientID, err *Error) AuthorizationAction {
-	s.audit(ctx, AuditEventBeginAuthorization, clientID, AuditOutcomeFailure, string(err.Code()))
+	s.auditFailure(ctx, AuditEventBeginAuthorization, clientID, auditedGrant{}, err)
 	return LocalErrorResponse{Error: err}
 }
 
@@ -360,7 +361,7 @@ func (s *Server) BuildAuthorizationErrorRedirect(ctx context.Context, client sto
 	if buildErr != nil {
 		return fapi.URL{}, buildErr
 	}
-	s.auditKeyed(ctx, AuditEventBeginAuthorization, client.ID(), AuditOutcomeFailure, errorCode, auditKeys{issued: jarmKey})
+	s.auditDetailed(ctx, AuditEventBeginAuthorization, client.ID(), AuditOutcomeFailure, errorCode, auditDetails{keys: auditKeys{issued: jarmKey}, cause: auditCause(description)})
 	return dest, nil
 }
 
@@ -385,12 +386,20 @@ func (s *Server) checkRedirectURIStillRegistered(ctx context.Context, clientID f
 	return client, nil
 }
 
+// requestDeclinedDescription is a DenyLocally's public description when
+// its reason can't be one.
+const requestDeclinedDescription = "the request was declined"
+
 // localDenial is DenyLocally's outcome: access_denied, rendered by the
 // application, with reason as its public description when it is RFC
-// 6749 error text.
+// 6749 error text, and otherwise as its cause, for logs and the audit
+// event alone.
 func localDenial(reason string) *Error {
-	if reason == "" || !httperror.IsErrorText(reason) {
-		reason = "the request was declined"
+	switch {
+	case reason == "":
+		return newError(ErrorAccessDenied, 403, requestDeclinedDescription, nil)
+	case !httperror.IsErrorText(reason):
+		return newError(ErrorAccessDenied, 403, requestDeclinedDescription, errors.New(reason))
 	}
 	return newError(ErrorAccessDenied, 403, reason, nil)
 }

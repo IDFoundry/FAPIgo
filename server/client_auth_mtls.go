@@ -232,6 +232,8 @@ func (s *Server) authenticateClientViaCertificate(ctx context.Context, clientID 
 	// client — private_key_jwt or attestation, say — the request simply
 	// carried no credential: answer as for no credentials at all, rather
 	// than asking for a certificate the client was never meant to have.
+	// These descriptions, and an unknown client's, are kept apart on
+	// purpose: see ErrorInvalidClient.
 	if !slices.ContainsFunc(client.ClientAuthMethods(), isCertificateAuthMethod) {
 		return storage.RegisteredClient{}, clientassertion.VerifiedAssertion{},
 			newError(ErrorInvalidClient, 401, "client authentication is required", nil)

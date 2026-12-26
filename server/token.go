@@ -253,19 +253,20 @@ func (s *Server) ExchangeAuthorizationCode(ctx context.Context, req Authorizatio
 
 	now := s.deps.Clock.Now()
 	grant, grantErr := s.redeemedCodeGrant(ctx, client, redeemed, codeHash, presented, now)
+	about := auditedGrantOf(grant)
 	if grantErr != nil {
-		return s.tokenFail(ctx, AuditEventExchangeAuthorizationCode, client.ID(), grantErr)
+		return s.tokenFailFor(ctx, AuditEventExchangeAuthorizationCode, client.ID(), about, grantErr)
 	}
 	// The refresh token keeps all of grant: only the access token is
 	// narrowed to the authorization_details and resources requested.
 	accessGrant, audience, audiences, allowedErr := s.codeExchangeAudience(ctx, client, grant, details, requestedResources)
 	if allowedErr != nil {
-		return s.tokenFail(ctx, AuditEventExchangeAuthorizationCode, client.ID(), allowedErr)
+		return s.tokenFailFor(ctx, AuditEventExchangeAuthorizationCode, client.ID(), about, allowedErr)
 	}
 
 	accessTokenClaims, err := accessGrant.accessTokenClaims()
 	if err != nil {
-		return s.tokenFail(ctx, AuditEventExchangeAuthorizationCode, client.ID(), newError(ErrorServerError, 500, "failed to encode requested userinfo claims", err))
+		return s.tokenFailFor(ctx, AuditEventExchangeAuthorizationCode, client.ID(), about, newError(ErrorServerError, 500, "failed to encode requested userinfo claims", err))
 	}
 	sub, internal := grant.accessTokenSubjects()
 	result := TokenResult{
@@ -276,7 +277,7 @@ func (s *Server) ExchangeAuthorizationCode(ctx context.Context, req Authorizatio
 	}
 	// Before any token is issued: see addNextDPoPNonce.
 	if nonceErr := s.addNextDPoPNonce(ctx, client, now, &result); nonceErr != nil {
-		return s.tokenFail(ctx, AuditEventExchangeAuthorizationCode, client.ID(), nonceErr)
+		return s.tokenFailFor(ctx, AuditEventExchangeAuthorizationCode, client.ID(), about, nonceErr)
 	}
 	issuing := issuingResult{TokenResult: &result}
 	idTokenKey, issueErr := s.issueCodeExchangeTokens(ctx, client, grant, AccessTokenParams{
@@ -286,11 +287,12 @@ func (s *Server) ExchangeAuthorizationCode(ctx context.Context, req Authorizatio
 		Now: now, Lifetime: s.cfg.Limits.AccessTokenLifetime, Random: s.deps.Random,
 	}, refreshBinding{Thumbprint: thumbprint, InstanceKey: authn.InstanceKey}, codeHash, &issuing)
 	if issueErr != nil {
-		return s.tokenFail(ctx, AuditEventExchangeAuthorizationCode, client.ID(), issueErr)
+		return s.tokenFailFor(ctx, AuditEventExchangeAuthorizationCode, client.ID(), about, issueErr)
 	}
 
-	if auditErr := s.auditRequiredKeyed(ctx, AuditEventExchangeAuthorizationCode, client.ID(), AuditOutcomeSuccess, "", auditKeys{issued: idTokenKey, client: clientKey(authn)}); auditErr != nil {
-		return TokenResult{}, s.failIssued(ctx, AuditEventExchangeAuthorizationCode, client.ID(), issuedTokens{
+	auditing := auditDetails{grant: about, keys: auditKeys{issued: idTokenKey, client: clientKey(authn)}}
+	if auditErr := s.auditRequired(ctx, AuditEventExchangeAuthorizationCode, client.ID(), AuditOutcomeSuccess, "", auditing); auditErr != nil {
+		return TokenResult{}, s.failIssued(ctx, AuditEventExchangeAuthorizationCode, client.ID(), about, issuedTokens{
 			accessTokenKey: issuing.accessTokenKey, refreshToken: result.RefreshToken.Reveal(), codeGrantID: grant.CodeGrantID,
 		}, auditErr)
 	}
@@ -475,15 +477,31 @@ func isCodeAlreadyRedeemed(err error) bool {
 // of them finds the code (authorizationCodeHash).
 func (s *Server) codeRedemptionFailed(ctx context.Context, clientID fapi.ClientID, err error, codeHash [32]byte) (TokenResult, error) {
 	invalidErr := newError(ErrorInvalidGrant, 400, codeUnknownDescription, err)
+	var about auditedGrant
+	if isCodeAlreadyRedeemed(err) {
+		about.codeGrantID = s.codeGrantID(codeHash)
+	}
 	crossClient, auditErr := s.revokeTokensForReusedCode(ctx, err, clientID, codeHash)
 	if crossClient {
-		s.audit(ctx, AuditEventExchangeAuthorizationCode, clientID, AuditOutcomeFailure, "code reused by another client")
+		s.auditDetailed(ctx, AuditEventExchangeAuthorizationCode, clientID, AuditOutcomeFailure, "code reused by another client", auditDetails{grant: about, cause: auditCause(invalidErr.Error())})
 		return TokenResult{}, invalidErr
 	}
 	if auditErr != nil {
-		return s.tokenFail(ctx, AuditEventExchangeAuthorizationCode, clientID, auditErr)
+		return s.tokenFailFor(ctx, AuditEventExchangeAuthorizationCode, clientID, about, auditErr)
 	}
-	return s.tokenFail(ctx, AuditEventExchangeAuthorizationCode, clientID, storeFailure(ctx, err, "failed to redeem the authorization code", invalidErr))
+	return s.tokenFailFor(ctx, AuditEventExchangeAuthorizationCode, clientID, about, storeFailure(ctx, err, "failed to redeem the authorization code", invalidErr))
+}
+
+// codeGrantID names the grant of the authorization code stored under
+// codeHash, so a reuse of it can revoke whatever its exchange issued,
+// refresh tokens included, which carry the grant forward, without the
+// store remembering the name. "" when grants can't be revoked: no
+// revocation store resource servers can read.
+func (s *Server) codeGrantID(codeHash [32]byte) string {
+	if _, ok := s.grantRevocationReader(); !ok {
+		return ""
+	}
+	return grantrevocation.CodeGrantID(codeHash)
 }
 
 // redeemedCodeGrant decodes the grant of redeemed, the authorization
@@ -492,6 +510,8 @@ func (s *Server) codeRedemptionFailed(ctx context.Context, clientID fapi.ClientI
 // the request's redirect_uri, binding, PKCE verifier and client
 // instance, and not revoked. What doesn't depend on the record was
 // checked before the code was redeemed (checkCodeExchangeRequest).
+// Beside an error it returns the grant it refuses, for the audit event
+// alone, once it has read one of this server's.
 func (s *Server) redeemedCodeGrant(ctx context.Context, client storage.RegisteredClient, redeemed storage.RedeemedAuthorizationCode, codeHash [32]byte, presented codeExchange, now time.Time) (grantRecord, *Error) {
 	grant, err := s.decodeOwnGrantRecord(redeemed.Grant)
 	if err != nil {
@@ -502,23 +522,18 @@ func (s *Server) redeemedCodeGrant(ctx context.Context, client storage.Registere
 		// keeping both in one table — is as unknown as no record.
 		return grantRecord{}, newError(ErrorInvalidGrant, 400, codeUnknownDescription, nil)
 	}
-	if _, ok := s.grantRevocationReader(); ok {
-		// Named after the code, so a reuse of it can revoke whatever this
-		// exchange issues — refresh tokens included, which carry the
-		// grant forward — without the store remembering the name.
-		grant.CodeGrantID = grantrevocation.CodeGrantID(codeHash)
-	}
+	grant.CodeGrantID = s.codeGrantID(codeHash)
 	if !issuedWithin(grant.IssuedAt, s.cfg.Limits.AuthorizationCodeLifetime, now) {
-		return grantRecord{}, newError(ErrorInvalidGrant, 400, "code has expired", nil)
+		return grant, newError(ErrorInvalidGrant, 400, "code has expired", nil)
 	}
 	if valErr := validateRedeemedAuthorizationCode(redeemed, grant, client.ID(), presented.redirectURI, presented.thumbprint, presented.codeVerifier, now); valErr != nil {
-		return grantRecord{}, valErr
+		return grant, valErr
 	}
 	if instanceErr := checkCodeInstance(grant, presented.instanceKey); instanceErr != nil {
-		return grantRecord{}, instanceErr
+		return grant, instanceErr
 	}
 	if revErr := s.checkGrantNotRevoked(ctx, grant); revErr != nil {
-		return grantRecord{}, revErr
+		return grant, revErr
 	}
 	return grant, nil
 }
@@ -666,10 +681,12 @@ func (s *Server) revokeTokensForReusedCode(ctx context.Context, err error, prese
 		return true, nil
 	}
 	outcome, description := AuditOutcomeSuccess, ""
-	if s.revokeReusedCodeTokens(ctx, alreadyRedeemed, codeHash) != nil {
+	details := auditDetails{grant: auditedGrant{codeGrantID: s.codeGrantID(codeHash)}}
+	if revokeErr := s.revokeReusedCodeTokens(ctx, alreadyRedeemed, codeHash); revokeErr != nil {
 		outcome, description = AuditOutcomeFailure, "the tokens issued from the code could not all be revoked"
+		details.cause = auditCause(revokeErr.Error())
 	}
-	return false, s.auditRequired(ctx, AuditEventRevokeReusedAuthorizationCode, presentedBy, outcome, description)
+	return false, s.auditRequired(ctx, AuditEventRevokeReusedAuthorizationCode, presentedBy, outcome, description, details)
 }
 
 // revokeReusedCodeTokens revokes what reused, the reuse of the code
@@ -1165,7 +1182,14 @@ func (s *Server) attachNextDPoPNonce(ctx context.Context, client storage.Registe
 	}
 }
 
+// tokenFail audits a token request refused with err before it is known
+// which grant it concerns, and returns err.
 func (s *Server) tokenFail(ctx context.Context, eventType AuditEventType, clientID fapi.ClientID, err *Error) (TokenResult, error) {
-	s.audit(ctx, eventType, clientID, AuditOutcomeFailure, string(err.Code()))
+	return s.tokenFailFor(ctx, eventType, clientID, auditedGrant{}, err)
+}
+
+// tokenFailFor is tokenFail for a request concerning grant.
+func (s *Server) tokenFailFor(ctx context.Context, eventType AuditEventType, clientID fapi.ClientID, grant auditedGrant, err *Error) (TokenResult, error) {
+	s.auditFailure(ctx, eventType, clientID, grant, err)
 	return TokenResult{}, err
 }

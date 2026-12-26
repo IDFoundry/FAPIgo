@@ -96,25 +96,22 @@ func (s *Server) recordBackchannelDecision(ctx context.Context, req CompleteBack
 	pending, lookupErr := s.deps.Backchannel.LookupBackchannelAuthentication(ctx, handleHash)
 	if lookupErr != nil {
 		wrapped := storeFailure(ctx, lookupErr, "failed to look up the backchannel authentication request", newError(ErrorInvalidRequest, 400, invalidBackchannelHandleMessage, lookupErr))
-		s.audit(ctx, AuditEventCompleteBackchannelAuthentication, "", AuditOutcomeFailure, string(wrapped.Code()))
-		return storage.DecidedBackchannelAuthentication{}, wrapped
+		return storage.DecidedBackchannelAuthentication{}, s.backchannelDecisionFail(ctx, "", auditedGrant{}, wrapped)
 	}
 	request, decodeErr := s.decodeOwnRequestRecord(pending.Request)
 	if decodeErr != nil {
 		wrapped := recordFailure(decodeErr, newError(ErrorInvalidRequest, 400, invalidBackchannelHandleMessage, nil), "backchannel authentication request")
-		s.audit(ctx, AuditEventCompleteBackchannelAuthentication, pending.ClientID, AuditOutcomeFailure, string(wrapped.Code()))
-		return storage.DecidedBackchannelAuthentication{}, wrapped
+		return storage.DecidedBackchannelAuthentication{}, s.backchannelDecisionFail(ctx, pending.ClientID, auditedGrant{}, wrapped)
 	}
+	about := s.auditedBackchannelDecision(request, req.Result)
 	if request.ExpiresAt != nil && !s.deps.Clock.Now().Before(*request.ExpiresAt) {
-		wrapped := newError(ErrorExpiredToken, 400, "backchannel authentication request has expired", nil)
-		s.audit(ctx, AuditEventCompleteBackchannelAuthentication, pending.ClientID, AuditOutcomeFailure, string(wrapped.Code()))
-		return storage.DecidedBackchannelAuthentication{}, wrapped
+		return storage.DecidedBackchannelAuthentication{}, s.backchannelDecisionFail(ctx, pending.ClientID, about, newError(ErrorExpiredToken, 400, "backchannel authentication request has expired", nil))
 	}
 
 	switch result := req.Result.(type) {
 	case authorizeResult:
 		if failErr := s.approveBackchannelAuthentication(ctx, pending.ClientID, request, result, &decision); failErr != nil {
-			return storage.DecidedBackchannelAuthentication{}, failErr
+			return storage.DecidedBackchannelAuthentication{}, s.backchannelDecisionFail(ctx, pending.ClientID, about, failErr)
 		}
 	case denyResult:
 		decision.Status = storage.BackchannelAuthenticationDenied
@@ -127,16 +124,13 @@ func (s *Server) recordBackchannelDecision(ctx context.Context, req CompleteBack
 		decision.Status = storage.BackchannelAuthenticationAuthenticationFailed
 		decision.Reason = result.reason
 	default:
-		err := newError(ErrorServerError, 500, "unrecognized interaction result", nil)
-		s.audit(ctx, AuditEventCompleteBackchannelAuthentication, "", AuditOutcomeFailure, string(err.Code()))
-		return storage.DecidedBackchannelAuthentication{}, err
+		return storage.DecidedBackchannelAuthentication{}, s.backchannelDecisionFail(ctx, pending.ClientID, about, newError(ErrorServerError, 500, "unrecognized interaction result", nil))
 	}
 
 	decided, err := s.deps.Backchannel.DecideBackchannelAuthentication(ctx, decision)
 	if err != nil {
 		wrapped := storeFailure(ctx, err, "failed to record the backchannel authentication decision", newError(ErrorInvalidRequest, 400, invalidBackchannelHandleMessage, err))
-		s.audit(ctx, AuditEventCompleteBackchannelAuthentication, "", AuditOutcomeFailure, string(wrapped.Code()))
-		return storage.DecidedBackchannelAuthentication{}, wrapped
+		return storage.DecidedBackchannelAuthentication{}, s.backchannelDecisionFail(ctx, pending.ClientID, about, wrapped)
 	}
 
 	// Both before the ping, which can take as long as the notifier
@@ -144,8 +138,26 @@ func (s *Server) recordBackchannelDecision(ctx context.Context, req CompleteBack
 	// its audit event can't be lost to a ctx that a client's unanswering
 	// notification endpoint has run out.
 	s.unfileBackchannelRequest(ctx, handleHash)
-	s.audit(ctx, AuditEventCompleteBackchannelAuthentication, decided.ClientID, AuditOutcomeSuccess, "")
+	s.auditDetailed(ctx, AuditEventCompleteBackchannelAuthentication, decided.ClientID, AuditOutcomeSuccess, "", auditDetails{grant: about})
 	return decided, nil
+}
+
+// backchannelDecisionFail audits a decision refused with err, about a
+// request from clientID concerning about, and returns err.
+func (s *Server) backchannelDecisionFail(ctx context.Context, clientID fapi.ClientID, about auditedGrant, err *Error) *Error {
+	s.auditFailure(ctx, AuditEventCompleteBackchannelAuthentication, clientID, about, err)
+	return err
+}
+
+// auditedBackchannelDecision is whom result, the application's decision
+// about request, concerns: the user an Authorize result names, with the
+// grant's ID, or the one Dependencies.BackchannelSubjects bound request
+// to, if any.
+func (s *Server) auditedBackchannelDecision(request requestRecord, result InteractionResult) auditedGrant {
+	if authorized, ok := result.(authorizeResult); ok {
+		return s.auditedDecision(authorized.subject.id.value, authorized.grant.GrantID)
+	}
+	return auditedGrant{subject: request.ResolvedSubject}
 }
 
 // backchannelAuthenticationFailure is why result's authentication fails
@@ -172,26 +184,20 @@ func backchannelAuthenticationFailure(request requestRecord, result authorizeRes
 // approveBackchannelAuthentication records an Authorize for the pending
 // request in decision: approved, with its grant, or a failed
 // authentication when it doesn't meet the request's essential acr or
-// required subject. A result the request doesn't allow is an *Error,
-// already audited.
+// required subject. A result the request doesn't allow is an *Error.
 func (s *Server) approveBackchannelAuthentication(ctx context.Context, clientID fapi.ClientID, request requestRecord, result authorizeResult, decision *storage.DecideBackchannelAuthentication) *Error {
 	if result.subject.id.value == "" {
-		err := newError(ErrorServerError, 500, "authorize result carries no authenticated subject", nil)
-		s.audit(ctx, AuditEventCompleteBackchannelAuthentication, "", AuditOutcomeFailure, string(err.Code()))
-		return err
+		return newError(ErrorServerError, 500, "authorize result carries no authenticated subject", nil)
 	}
 	// As for CompleteAuthorization: the authentication time must be
 	// one that happened, neither missing nor in the future.
 	if problem := result.auth.authTimeProblem(s.deps.Clock.Now(), s.cfg.Limits.MaxClockSkew); problem != "" {
-		err := newError(ErrorServerError, 500, problem, nil)
-		s.audit(ctx, AuditEventCompleteBackchannelAuthentication, "", AuditOutcomeFailure, string(err.Code()))
-		return err
+		return newError(ErrorServerError, 500, problem, nil)
 	}
 	// The sub this client gets for the user, derived once here and kept
 	// with the grant (see grantRecord.ClientSubject).
 	clientSub, sector, subErr := s.subjectAtClient(ctx, clientID, result.subject.id.value)
 	if subErr != nil {
-		s.audit(ctx, AuditEventCompleteBackchannelAuthentication, clientID, AuditOutcomeFailure, string(subErr.Code()))
 		return subErr
 	}
 
@@ -203,42 +209,32 @@ func (s *Server) approveBackchannelAuthentication(ctx context.Context, clientID 
 	}
 
 	if scopeErr := grantedBackchannelScopeError(request, result.grant.Scope); scopeErr != nil {
-		s.audit(ctx, AuditEventCompleteBackchannelAuthentication, clientID, AuditOutcomeFailure, string(scopeErr.Code()))
 		return scopeErr
 	}
 
 	resources, resourcesErr := grantedResources(request.Resources, result.grant.Resources)
 	if resourcesErr != nil {
-		s.audit(ctx, AuditEventCompleteBackchannelAuthentication, clientID, AuditOutcomeFailure, string(resourcesErr.Code()))
 		return resourcesErr
 	}
 
 	if claimsErr := validateGrantedIDTokenClaims(result.grant.IDTokenClaims, s.cfg.Limits.MaxIDTokenClaimsBytes); claimsErr != nil {
-		wrapped := newError(ErrorInvalidRequest, 400, "granted ID token claims are not valid", claimsErr)
-		s.audit(ctx, AuditEventCompleteBackchannelAuthentication, clientID, AuditOutcomeFailure, string(wrapped.Code()))
-		return wrapped
+		return newError(ErrorInvalidRequest, 400, "granted ID token claims are not valid", claimsErr)
 	}
 	if idErr := s.validateGrantID(result.grant.GrantID); idErr != nil {
-		wrapped := newError(ErrorInvalidRequest, 400, "the grant ID is not valid", idErr)
-		s.audit(ctx, AuditEventCompleteBackchannelAuthentication, clientID, AuditOutcomeFailure, string(wrapped.Code()))
-		return wrapped
+		return newError(ErrorInvalidRequest, 400, "the grant ID is not valid", idErr)
 	}
 
 	var grantedAuthorizationDetails json.RawMessage
 	if len(result.grant.AuthorizationDetails) > 0 {
 		granted, validateErr := s.validateGrantedAuthorizationDetails(request.Parameters[authorizationDetailsParameter], result.grant.AuthorizationDetails)
 		if validateErr != nil {
-			wrapped := newError(ErrorInvalidRequest, 400, "granted authorization_details exceeds what was requested", validateErr)
-			s.audit(ctx, AuditEventCompleteBackchannelAuthentication, clientID, AuditOutcomeFailure, string(wrapped.Code()))
-			return wrapped
+			return newError(ErrorInvalidRequest, 400, "granted authorization_details exceeds what was requested", validateErr)
 		}
 		grantedAuthorizationDetails = granted
 	}
 	idTokenClaims, userinfoClaims, claimsErr := approvedClaimNames(request.Parameters, result.grant.ApprovedIdentityClaims)
 	if claimsErr != nil {
-		wrapped := newError(ErrorInvalidRequest, 400, "approved identity claims exceed what was requested", claimsErr)
-		s.audit(ctx, AuditEventCompleteBackchannelAuthentication, clientID, AuditOutcomeFailure, string(wrapped.Code()))
-		return wrapped
+		return newError(ErrorInvalidRequest, 400, "approved identity claims exceed what was requested", claimsErr)
 	}
 	decidedAt := s.deps.Clock.Now()
 	grant, encodeErr := s.encodeGrantRecord(grantRecord{
@@ -265,9 +261,7 @@ func (s *Server) approveBackchannelAuthentication(ctx context.Context, clientID 
 		GrantType:                    CIBAGrantType,
 	})
 	if encodeErr != nil {
-		wrapped := newError(ErrorServerError, 500, "failed to encode backchannel authentication grant", encodeErr)
-		s.audit(ctx, AuditEventCompleteBackchannelAuthentication, clientID, AuditOutcomeFailure, string(wrapped.Code()))
-		return wrapped
+		return newError(ErrorServerError, 500, "failed to encode backchannel authentication grant", encodeErr)
 	}
 	decision.Status = storage.BackchannelAuthenticationApproved
 	decision.Grant = grant

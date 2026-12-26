@@ -878,8 +878,8 @@
   {
     "id": "srv-ciba-decision-before-ping",
     "file": "server/complete_backchannel_authentication.go",
-    "old": "s.unfileBackchannelRequest(ctx, handleHash)\n\ts.audit(ctx, AuditEventCompleteBackchannelAuthentication, decided.ClientID, AuditOutcomeSuccess, \"\")",
-    "new": "s.notifyBackchannelPing(ctx, decided)\n\ts.unfileBackchannelRequest(ctx, handleHash)\n\ts.audit(ctx, AuditEventCompleteBackchannelAuthentication, decided.ClientID, AuditOutcomeSuccess, \"\")",
+    "old": "s.unfileBackchannelRequest(ctx, handleHash)\n\ts.auditDetailed(ctx, AuditEventCompleteBackchannelAuthentication, decided.ClientID, AuditOutcomeSuccess, \"\", auditDetails{grant: about})",
+    "new": "s.notifyBackchannelPing(ctx, decided)\n\ts.unfileBackchannelRequest(ctx, handleHash)\n\ts.auditDetailed(ctx, AuditEventCompleteBackchannelAuthentication, decided.ClientID, AuditOutcomeSuccess, \"\", auditDetails{grant: about})",
     "module": "root",
     "packages": [
       "./server"
@@ -1094,8 +1094,8 @@
   {
     "id": "srv-code-grant-revoked",
     "file": "server/token.go",
-    "old": "if revErr := s.checkGrantNotRevoked(ctx, grant); revErr != nil {\n\t\treturn grantRecord{}, revErr",
-    "new": "if revErr := s.checkGrantNotRevoked(ctx, grant); false && revErr != nil {\n\t\treturn grantRecord{}, revErr",
+    "old": "if revErr := s.checkGrantNotRevoked(ctx, grant); revErr != nil {\n\t\treturn grant, revErr",
+    "new": "if revErr := s.checkGrantNotRevoked(ctx, grant); false && revErr != nil {\n\t\treturn grant, revErr",
     "module": "root",
     "packages": [
       "./fapitest"
@@ -1203,8 +1203,8 @@
   {
     "id": "srv-code-reuse-audited",
     "file": "server/token.go",
-    "old": "return false, s.auditRequired(ctx, AuditEventRevokeReusedAuthorizationCode, presentedBy, outcome, description)",
-    "new": "if false {\n\t\treturn false, s.auditRequired(ctx, AuditEventRevokeReusedAuthorizationCode, presentedBy, outcome, description)\n\t}\n\treturn false, nil",
+    "old": "return false, s.auditRequired(ctx, AuditEventRevokeReusedAuthorizationCode, presentedBy, outcome, description, details)",
+    "new": "if false {\n\t\treturn false, s.auditRequired(ctx, AuditEventRevokeReusedAuthorizationCode, presentedBy, outcome, description, details)\n\t}\n\treturn false, nil",
     "module": "root",
     "packages": [
       "./server"
@@ -1215,8 +1215,8 @@
   {
     "id": "srv-code-reuse-audit-failure",
     "file": "server/token.go",
-    "old": "if s.revokeReusedCodeTokens(ctx, alreadyRedeemed, codeHash) != nil {",
-    "new": "if s.revokeReusedCodeTokens(ctx, alreadyRedeemed, codeHash) != nil && false {",
+    "old": "if revokeErr := s.revokeReusedCodeTokens(ctx, alreadyRedeemed, codeHash); revokeErr != nil {",
+    "new": "if revokeErr := s.revokeReusedCodeTokens(ctx, alreadyRedeemed, codeHash); revokeErr != nil && false {",
     "module": "root",
     "packages": [
       "./server"
@@ -4832,8 +4832,8 @@
   {
     "id": "server-audit-fail-closed-code-reuse",
     "file": "server/token.go",
-    "old": "\tif auditErr != nil {\n\t\treturn s.tokenFail(ctx, AuditEventExchangeAuthorizationCode, clientID, auditErr)",
-    "new": "\tif auditErr != nil && false {\n\t\treturn s.tokenFail(ctx, AuditEventExchangeAuthorizationCode, clientID, auditErr)",
+    "old": "\tif auditErr != nil {\n\t\treturn s.tokenFailFor(ctx, AuditEventExchangeAuthorizationCode, clientID, about, auditErr)",
+    "new": "\tif auditErr != nil && false {\n\t\treturn s.tokenFailFor(ctx, AuditEventExchangeAuthorizationCode, clientID, about, auditErr)",
     "module": "root",
     "packages": [
       "./server"
@@ -4844,8 +4844,8 @@
   {
     "id": "server-audit-fail-closed-revocation",
     "file": "server/token_revocation.go",
-    "old": "if auditErr := s.auditRequiredKeyed(ctx, AuditEventRevokeToken, client.ID(), AuditOutcomeSuccess, description, auditKeys{client: clientKey(authn)}); auditErr != nil {",
-    "new": "if auditErr := s.auditRequiredKeyed(ctx, AuditEventRevokeToken, client.ID(), AuditOutcomeSuccess, description, auditKeys{client: clientKey(authn)}); auditErr != nil && false {",
+    "old": "if auditErr := s.auditRequired(ctx, AuditEventRevokeToken, client.ID(), AuditOutcomeSuccess, description, auditDetails{grant: about, keys: auditKeys{client: clientKey(authn)}}); auditErr != nil {",
+    "new": "if auditErr := s.auditRequired(ctx, AuditEventRevokeToken, client.ID(), AuditOutcomeSuccess, description, auditDetails{grant: about, keys: auditKeys{client: clientKey(authn)}}); auditErr != nil && false {",
     "module": "root",
     "packages": [
       "./server"
@@ -8015,8 +8015,8 @@
   {
     "id": "srv-complete-authorization-audit-key",
     "file": "server/complete_authorization.go",
-    "old": "AuditOutcomeSuccess, \"\", auditKeys{issued: jarmKey})",
-    "new": "AuditOutcomeSuccess, \"\", auditKeys{issued: signedKey{keyID: jarmKey.keyID}})",
+    "old": "AuditOutcomeSuccess, \"\", auditDetails{grant: about, keys: auditKeys{issued: jarmKey}})",
+    "new": "AuditOutcomeSuccess, \"\", auditDetails{grant: about, keys: auditKeys{issued: signedKey{keyID: jarmKey.keyID}}})",
     "module": "root",
     "packages": [
       "./server"
@@ -8027,8 +8027,8 @@
   {
     "id": "srv-complete-error-audit-key",
     "file": "server/complete_authorization.go",
-    "old": "outcome, errorCode, auditKeys{issued: jarmKey})",
-    "new": "outcome, errorCode, auditKeys{issued: signedKey{keyID: jarmKey.keyID}})",
+    "old": "errorCode, auditDetails{grant: about, keys: auditKeys{issued: jarmKey}, cause: auditCause(description)})",
+    "new": "errorCode, auditDetails{grant: about, keys: auditKeys{issued: signedKey{keyID: jarmKey.keyID}}, cause: auditCause(description)})",
     "module": "root",
     "packages": [
       "./server"
@@ -8039,8 +8039,8 @@
   {
     "id": "srv-error-redirect-audit-key",
     "file": "server/authorization.go",
-    "old": "AuditOutcomeFailure, errorCode, auditKeys{issued: jarmKey})",
-    "new": "AuditOutcomeFailure, errorCode, auditKeys{issued: signedKey{keyID: jarmKey.keyID}})",
+    "old": "errorCode, auditDetails{keys: auditKeys{issued: jarmKey}, cause: auditCause(description)})",
+    "new": "errorCode, auditDetails{keys: auditKeys{issued: signedKey{keyID: jarmKey.keyID}}, cause: auditCause(description)})",
     "module": "root",
     "packages": [
       "./server"
@@ -8063,8 +8063,8 @@
   {
     "id": "srv-ciba-begin-audit-client-key",
     "file": "server/backchannel_authentication.go",
-    "old": "auditKeys{client: clientKey(authn)})",
-    "new": "auditKeys{})",
+    "old": "auditKeys{client: clientKey(authn)}})",
+    "new": "auditKeys{}})",
     "module": "root",
     "packages": [
       "./server"
@@ -8075,8 +8075,8 @@
   {
     "id": "srv-client-credentials-audit-client-key",
     "file": "server/client_credentials.go",
-    "old": "auditKeys{client: clientKey(authn)})",
-    "new": "auditKeys{client: signedKey{keyID: clientKey(authn).keyID}})",
+    "old": "auditKeys{client: clientKey(authn)}})",
+    "new": "auditKeys{client: signedKey{keyID: clientKey(authn).keyID}}})",
     "module": "root",
     "packages": [
       "./server"
@@ -8087,8 +8087,8 @@
   {
     "id": "srv-revocation-audit-client-key",
     "file": "server/token_revocation.go",
-    "old": "auditKeys{client: clientKey(authn)})",
-    "new": "auditKeys{})",
+    "old": "auditKeys{client: clientKey(authn)}})",
+    "new": "auditKeys{}})",
     "module": "root",
     "packages": [
       "./server"
@@ -8099,14 +8099,266 @@
   {
     "id": "srv-attested-client-audit-key",
     "file": "server/attested_client.go",
-    "old": "auditKeys{client: clientKey(verified)})",
-    "new": "auditKeys{})",
+    "old": "auditKeys{client: clientKey(verified)}})",
+    "new": "auditKeys{}})",
     "module": "root",
     "packages": [
       "./server"
     ],
     "run": "^TestTokenEventsRecordTheirKeys$",
     "why": "AuthenticateAttestedClient's event records the PoP's algorithm"
+  },
+  {
+    "id": "srv-audit-event-subject",
+    "file": "server/audit.go",
+    "old": "\t\tSubject:         details.grant.subject,\n",
+    "new": "",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestTokenEventsNameTheUserAndGrant$",
+    "why": "an audit event names the end user it concerns"
+  },
+  {
+    "id": "srv-audit-event-grant-id",
+    "file": "server/audit.go",
+    "old": "\t\tGrantID:         details.grant.grantID,\n",
+    "new": "",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestTokenEventsNameTheUserAndGrant$",
+    "why": "an audit event names the grant by the application's GrantID"
+  },
+  {
+    "id": "srv-audit-event-code-grant-id",
+    "file": "server/audit.go",
+    "old": "\t\tCodeGrantID:     details.grant.codeGrantID,\n",
+    "new": "",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestTokenEventsNameTheUserAndGrant$",
+    "why": "an audit event names the grant by the server's own name for it"
+  },
+  {
+    "id": "srv-audit-event-cause",
+    "file": "server/audit.go",
+    "old": "\t\tCause:           details.cause,\n",
+    "new": "",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestRefusedOperationsNameTheUserAndSayWhy$",
+    "why": "a failure event says why the operation was refused"
+  },
+  {
+    "id": "srv-audit-cause-printable",
+    "file": "server/audit.go",
+    "old": "if !unicode.IsGraphic(r) {",
+    "new": "if false {",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestAuditCauseIsBoundedPrintableText$",
+    "why": "no control character reaches AuditEvent.Cause, so what a client sent can't forge a log line or make a database refuse the event"
+  },
+  {
+    "id": "srv-audit-cause-bounded",
+    "file": "server/audit.go",
+    "old": "if len(text) <= maxAuditCauseBytes {",
+    "new": "if len(text) >= 0 {",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestAuditCauseIsBoundedPrintableText$",
+    "why": "AuditEvent.Cause is bounded, however much a client sent"
+  },
+  {
+    "id": "srv-audit-cause-cut-between-characters",
+    "file": "server/audit.go",
+    "old": "return strings.ToValidUTF8(text[:maxAuditCauseBytes-len(auditCauseTruncated)], \"\") + auditCauseTruncated",
+    "new": "return text[:maxAuditCauseBytes-len(auditCauseTruncated)] + auditCauseTruncated",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestAuditCauseIsBoundedPrintableText$",
+    "why": "a cut AuditEvent.Cause is still valid UTF-8"
+  },
+  {
+    "id": "srv-audit-invalid-grant-id-left-out",
+    "file": "server/audit.go",
+    "old": "if s.validateGrantID(grantID) != nil {",
+    "new": "if s.validateGrantID(grantID) != nil && false {",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^(TestCompletedAuthorizationEventsNameTheUser|TestRefusedOperationsNameTheUserAndSayWhy)$",
+    "why": "a GrantID that isn't valid stays out of the audit event refusing it"
+  },
+  {
+    "id": "srv-code-reuse-audit-code-grant-id",
+    "file": "server/token.go",
+    "old": "details := auditDetails{grant: auditedGrant{codeGrantID: s.codeGrantID(codeHash)}}",
+    "new": "details := auditDetails{}",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestCodeGrantIDLinksAGrantsEvents$",
+    "why": "a reused code's revocation names the grant the code led to"
+  },
+  {
+    "id": "srv-code-reuse-exchange-code-grant-id",
+    "file": "server/token.go",
+    "old": "if isCodeAlreadyRedeemed(err) {\n\t\tabout.codeGrantID",
+    "new": "if isCodeAlreadyRedeemed(err) && false {\n\t\tabout.codeGrantID",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^(TestCodeGrantIDLinksAGrantsEvents|TestReuseByAnotherClientNamesTheGrant)$",
+    "why": "the refused exchange of a reused code names the grant the code led to"
+  },
+  {
+    "id": "srv-code-reuse-audit-cause",
+    "file": "server/token.go",
+    "old": "details.cause = auditCause(revokeErr.Error())",
+    "new": "details.cause = \"\"",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestFailedReuseRevocationSaysWhy$",
+    "why": "a reused code's failed revocation says which store failed, and how"
+  },
+  {
+    "id": "srv-code-grant-id-needs-a-reader",
+    "file": "server/token.go",
+    "old": "if _, ok := s.grantRevocationReader(); !ok {\n\t\treturn \"\"\n\t}\n\treturn grantrevocation.CodeGrantID(codeHash)",
+    "new": "return grantrevocation.CodeGrantID(codeHash)",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestWithoutARevocationReaderEventsNameNoCodeGrant$",
+    "why": "without a revocation store that can be read, a code's grant isn't named"
+  },
+  {
+    "id": "srv-complete-authorization-audit-code-grant",
+    "file": "server/complete_authorization.go",
+    "old": "\tabout.codeGrantID = s.codeGrantID(codeHash)\n",
+    "new": "",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestCodeGrantIDLinksAGrantsEvents$",
+    "why": "the event of the authorization that issued a code names the grant it leads to"
+  },
+  {
+    "id": "srv-refused-code-exchange-names-the-grant",
+    "file": "server/token.go",
+    "old": "revErr != nil {\n\t\treturn grant, revErr\n\t}\n\treturn grant, nil",
+    "new": "revErr != nil {\n\t\treturn grantRecord{}, revErr\n\t}\n\treturn grant, nil",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestRefusedOperationsNameTheUserAndSayWhy$",
+    "why": "the refused exchange of a revoked grant's code names the user and the grant"
+  },
+  {
+    "id": "srv-refused-refresh-names-the-grant",
+    "file": "server/refresh.go",
+    "old": "revErr != nil {\n\t\treturn grant, time.Time{}, revErr",
+    "new": "revErr != nil {\n\t\treturn grantRecord{}, time.Time{}, revErr",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestRefusedOperationsNameTheUserAndSayWhy$",
+    "why": "the refused refresh of a revoked grant names the user and the grant"
+  },
+  {
+    "id": "srv-ciba-begin-audit-subject",
+    "file": "server/backchannel_authentication.go",
+    "old": "about := auditedGrant{subject: resolvedSubject}",
+    "new": "about := auditedGrant{}",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestBackchannelEventsNameTheUser$",
+    "why": "a backchannel request's event names the user its hint bound it to"
+  },
+  {
+    "id": "srv-ciba-decision-audit-bound-subject",
+    "file": "server/complete_backchannel_authentication.go",
+    "old": "return auditedGrant{subject: request.ResolvedSubject}",
+    "new": "return auditedGrant{}",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestBackchannelEventsNameTheUser$",
+    "why": "a denied backchannel request's event names the user it was bound to"
+  },
+  {
+    "id": "srv-fail-closed-failure-event-cause",
+    "file": "server/audit_fail_closed.go",
+    "old": "auditDetails{grant: grant, cause: auditCause(auditErr.Error())}",
+    "new": "auditDetails{grant: grant}",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^(TestTokenEventsNameTheUserAndGrant|TestUnrevokedTokensAreNamedInTheCause)$",
+    "why": "the failure recorded in place of an unrecorded success says why, and what couldn't be revoked"
+  },
+  {
+    "id": "srv-token-request-dpop-audit-cause",
+    "file": "server/token_request_dpop.go",
+    "old": "string(err.Code()), auditCause(err.Error()))",
+    "new": "string(err.Code()), \"\")",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestVerifyTokenRequestDPoPRefusesBadProofs$",
+    "why": "a refused clientless DPoP proof's event says why"
+  },
+  {
+    "id": "srv-deny-locally-reason-in-cause",
+    "file": "server/authorization.go",
+    "old": "requestDeclinedDescription, errors.New(reason))",
+    "new": "requestDeclinedDescription, errors.New(\"declined\"))",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestCompletedAuthorizationEventsNameTheUser$",
+    "why": "a DenyLocally reason that can't be a public description is kept in the event's Cause"
+  },
+  {
+    "id": "srv-ciba-reuse-audit-code-grant-id",
+    "file": "server/backchannel_token.go",
+    "old": "return auditedGrant{codeGrantID: s.backchannelGrantID(authReqIDHash)}",
+    "new": "return auditedGrant{}",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestReusedAuthReqIDNamesTheGrant$",
+    "why": "the refused exchange of a used auth_req_id names the grant the request led to"
   },
   {
     "id": "sqlstore-write-id-token-signing-algorithm",
@@ -9869,8 +10121,8 @@
   {
     "id": "srv-fail-closed-failure-event-outlives-the-request",
     "file": "server/audit_fail_closed.go",
-    "old": "s.audit(detached, eventType, clientID, AuditOutcomeFailure, unrevokedDescription(failed))",
-    "new": "s.audit(ctx, eventType, clientID, AuditOutcomeFailure, unrevokedDescription(failed))",
+    "old": "s.auditDetailed(detached, eventType, clientID, AuditOutcomeFailure, unrevokedDescription(failed), ",
+    "new": "s.auditDetailed(ctx, eventType, clientID, AuditOutcomeFailure, unrevokedDescription(failed), ",
     "module": "root",
     "packages": [
       "./server"
@@ -9881,8 +10133,8 @@
   {
     "id": "srv-fail-closed-revocation-failure-event-outlives-the-request",
     "file": "server/token_revocation.go",
-    "old": "s.audit(detached, AuditEventRevokeToken, clientID, AuditOutcomeFailure, description)",
-    "new": "_ = detached\n\ts.audit(ctx, AuditEventRevokeToken, clientID, AuditOutcomeFailure, description)",
+    "old": "s.auditDetailed(detached, AuditEventRevokeToken, clientID, AuditOutcomeFailure, description, ",
+    "new": "_ = detached\n\ts.auditDetailed(ctx, AuditEventRevokeToken, clientID, AuditOutcomeFailure, description, ",
     "module": "root",
     "packages": [
       "./server"
@@ -10445,8 +10697,8 @@
   {
     "id": "srv-attested-client-refresh-token-audit-client",
     "file": "server/embedder_refresh.go",
-    "old": "client := req.Client.client\n\tgrant, err := s.embedderGrant(",
-    "new": "client := req.Client.Client\n\tgrant, err := s.embedderGrant(",
+    "old": "client := req.Client.client\n\tabout := s.auditedDecision(",
+    "new": "client := req.Client.Client\n\tabout := s.auditedDecision(",
     "module": "root",
     "packages": [
       "./server"
@@ -11519,7 +11771,7 @@
   {
     "id": "srv-next-nonce-before-code-exchange-tokens",
     "file": "server/token.go",
-    "old": "if nonceErr := s.addNextDPoPNonce(ctx, client, now, &result); nonceErr != nil {\n\t\treturn s.tokenFail(ctx, AuditEventExchangeAuthorizationCode, client.ID(), nonceErr)\n\t}",
+    "old": "if nonceErr := s.addNextDPoPNonce(ctx, client, now, &result); nonceErr != nil {\n\t\treturn s.tokenFailFor(ctx, AuditEventExchangeAuthorizationCode, client.ID(), about, nonceErr)\n\t}",
     "new": "if nonceErr := s.addNextDPoPNonce(ctx, client, now, &result); nonceErr != nil {\n\t\tdefer func() { retErr = nonceErr }()\n\t}",
     "module": "root",
     "packages": [
@@ -11531,7 +11783,7 @@
   {
     "id": "srv-next-nonce-before-ciba-tokens",
     "file": "server/backchannel_token.go",
-    "old": "if nonceErr := s.addNextDPoPNonce(ctx, client, now, &result); nonceErr != nil {\n\t\treturn s.tokenFail(ctx, AuditEventExchangeBackchannelAuthentication, client.ID(), nonceErr)\n\t}",
+    "old": "if nonceErr := s.addNextDPoPNonce(ctx, client, now, &result); nonceErr != nil {\n\t\treturn s.tokenFailFor(ctx, AuditEventExchangeBackchannelAuthentication, client.ID(), about, nonceErr)\n\t}",
     "new": "if nonceErr := s.addNextDPoPNonce(ctx, client, now, &result); nonceErr != nil {\n\t\tdefer func() { retErr = nonceErr }()\n\t}",
     "module": "root",
     "packages": [
@@ -11543,7 +11795,7 @@
   {
     "id": "srv-next-nonce-before-refresh-token",
     "file": "server/refresh.go",
-    "old": "if nonceErr := s.addNextDPoPNonce(ctx, client, now, &result); nonceErr != nil {\n\t\treturn s.tokenFail(ctx, AuditEventRefreshAccessToken, client.ID(), nonceErr)\n\t}",
+    "old": "if nonceErr := s.addNextDPoPNonce(ctx, client, now, &result); nonceErr != nil {\n\t\treturn s.tokenFailFor(ctx, AuditEventRefreshAccessToken, client.ID(), about, nonceErr)\n\t}",
     "new": "if nonceErr := s.addNextDPoPNonce(ctx, client, now, &result); nonceErr != nil {\n\t\tdefer func() { retErr = nonceErr }()\n\t}",
     "module": "root",
     "packages": [

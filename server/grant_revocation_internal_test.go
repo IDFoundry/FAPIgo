@@ -37,15 +37,15 @@ func TestGrantRevocationFailsClosed(t *testing.T) {
 		t.Errorf("checkGrantNotRevoked with a failing store = %v, want server_error", err)
 	}
 
-	// A grant ID issued earlier, after which the deployment switched to
-	// a store it can't check.
+	// A grant ID issued earlier, after which the deployment declined
+	// revocation.
 	for name, sink := range map[string]RevocationSink{"NoRevocation": NoRevocation{}, "*NoRevocation": &NoRevocation{}} {
 		unchecked := &Server{deps: Dependencies{Revocation: sink}}
 		if err := unchecked.checkGrantNotRevoked(ctx, grant); err == nil || err.Code() != ErrorServerError {
 			t.Errorf("checkGrantNotRevoked with %s = %v, want server_error", name, err)
 		}
-		if _, ok := unchecked.grantRevocationReader(); ok {
-			t.Errorf("grantRevocationReader(%s) reports a reader", name)
+		if unchecked.revokesGrants() {
+			t.Errorf("revokesGrants() with %s = true", name)
 		}
 	}
 

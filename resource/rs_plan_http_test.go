@@ -25,6 +25,7 @@ import (
 	"go.idfoundry.dev/fapigo/internal/token"
 	"go.idfoundry.dev/fapigo/keys"
 	"go.idfoundry.dev/fapigo/resource"
+	"go.idfoundry.dev/fapigo/storage"
 	"go.idfoundry.dev/fapigo/storage/memstore"
 )
 
@@ -323,7 +324,7 @@ func TestResourceServerPlanOverHTTP(t *testing.T) {
 		}), 401, "DPoP", resource.ErrorInvalidToken},
 		{"revoked access token", func(p *rsPlan) http.Header {
 			jti := rsAccessTokenID(p.t, p.accessToken)
-			p.revocation.revoked = map[string]bool{jti: true}
+			p.revocation.revoked = map[string]bool{storage.AccessTokenRevocationKey(testIssuer, jti): true}
 			return dpopRequest(p.accessToken, p.proof())
 		}, 401, "DPoP", resource.ErrorInvalidToken},
 

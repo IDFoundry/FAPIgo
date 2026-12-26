@@ -646,7 +646,7 @@ identifier for that user, `GrantID` the ID you gave the grant, and
 the authorization that issued a code, its exchange, every refresh and
 the revocation, and is all that a reused code's event has to name the
 grant: look it up in the earlier events to find the user. (It is empty
-when `Dependencies.Revocation` can't be read.) `Cause` is why a failure
+when `Dependencies.Revocation` is `server.NoRevocation{}`.) `Cause` is why a failure
 happened, as the returned error's text says it. It is for people, not
 for code to match, and may quote what a client sent, so never send it
 to one.
@@ -684,11 +684,9 @@ signal that they were ever mismatched. `cmd/conformance-as/wiring.go`
 shows both sides wired consistently, switched on one runtime flag.
 
 **A reused authorization code revokes what it issued** (RFC 6749
-§4.1.2): its refresh token, even with `server.NoRevocation{}`; its
-first access token, through `Revocation`; and, when `Revocation` can
-also be read (it implements `IsRevoked`, as `memstore`'s and
-`sqlstore`'s revocation stores do), every access token from the code's
-grant, those refreshed from its refresh token included. A reuse is the
+§4.1.2): its refresh token, even with `server.NoRevocation{}`, and,
+through `Revocation`, every access token from the code's grant, those
+refreshed from its refresh token included. A reuse is the
 client the code was issued to presenting it again with the
 `code_verifier` of its PKCE challenge, its `redirect_uri` and the DPoP
 key its `dpop_jkt` names, if any (and, for a client authenticated by

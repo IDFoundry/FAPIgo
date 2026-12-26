@@ -388,14 +388,12 @@ func opaqueAccessTokens(cfg server.Config, t server.OpaqueAccessTokens, aud audi
 
 func revocationChecker(sink server.RevocationSink, accessTokenLifetime time.Duration) (resource.RevocationChecker, error) {
 	switch sink.(type) {
+	case nil:
+		return nil, errors.New("serverresource: Dependencies.Revocation is required")
 	case server.NoRevocation, *server.NoRevocation:
 		return resource.NoRevocationUntilExpiry{MaxTokenLifetime: accessTokenLifetime}, nil
 	}
-	checker, ok := sink.(resource.RevocationChecker)
-	if !ok {
-		return nil, fmt.Errorf("serverresource: Dependencies.Revocation (%T) does not implement resource.RevocationChecker, so the verifier can't see what the server revokes", sink)
-	}
-	return checker, nil
+	return sink, nil
 }
 
 // verifierNonces is the verifier's Dependencies.Nonces, given the

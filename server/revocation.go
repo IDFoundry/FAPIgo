@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"errors"
 	"time"
 )
 
@@ -13,23 +14,19 @@ import (
 // or NoRevocation{} to explicitly decline — see NoRevocation's own doc
 // comment for why declining must be a visible choice, not a silent one.
 //
-// Implement resource.RevocationChecker's IsRevoked on it too, as
-// memstore's and sqlstore's stores do. This server then ends a code's
-// whole grant when the code is reused. On a sink it can only write to, it
-// revokes just the tokens the first exchange has recorded by then, so a
-// reuse that races that exchange can leave its refresh token, or both
-// tokens, live.
+// It is read as well as written: this server checks a grant before it
+// redeems the grant's code or refresh token, so revoking the grant ends
+// everything issued from it, tokens a racing request is issuing at that
+// moment included. storage.RevocationStore is the same two methods, and
+// memstore's and sqlstore's stores are ones; one shared with the resource
+// servers is their resource.RevocationChecker too.
 type RevocationSink interface {
-	// Revoke marks key as revoked. For an access token the server
-	// revokes it twice: under the token's own key — a JWT's jti claim
-	// when the active AccessTokenIssuer is JWTAccessTokens, an opaque
-	// token's own hash when it's OpaqueAccessTokens — namespaced by the
-	// server's issuer ("access-token:", the issuer's length in bytes,
-	// ":", the issuer, then the token's key), and under the token's key
-	// itself, the only form servers before v0.85.0 wrote, which
-	// resource servers not yet upgraded look for; a later release will
-	// stop writing it. Opaque either way from this interface's point of
-	// view. expiresAt is a conservative upper
+	// Revoke marks key as revoked. An access token is revoked under
+	// "access-token:", the length of the server's issuer in bytes, ":",
+	// the issuer, then the token's own key: a JWT's jti claim when the
+	// active AccessTokenIssuer is JWTAccessTokens, an opaque token's own
+	// hash when it's OpaqueAccessTokens. Opaque from this interface's
+	// point of view. expiresAt is a conservative upper
 	// bound on the access token's own expiry (the server no longer has
 	// the token's real exp claim at this point in the flow) — a
 	// backend with native per-key TTL support (Redis EXPIRE, a
@@ -58,6 +55,12 @@ type RevocationSink interface {
 	// kept revoked until at least its expiresAt: run
 	// storage.TestRevocationStoreContract against an implementation.
 	Revoke(ctx context.Context, key string, expiresAt time.Time) error
+
+	// IsRevoked reports whether key, exactly as given to Revoke, has been
+	// revoked. An error means the answer isn't known: the server refuses
+	// the request with server_error rather than redeem a grant that may
+	// be revoked.
+	IsRevoked(ctx context.Context, key string) (bool, error)
 }
 
 // NoRevocation is an explicit no-op RevocationSink for a deployment
@@ -84,3 +87,13 @@ type NoRevocation struct{}
 
 // Revoke implements RevocationSink by doing nothing.
 func (NoRevocation) Revoke(context.Context, string, time.Time) error { return nil }
+
+// IsRevoked implements RevocationSink by failing: nothing records a
+// revocation, so none can be ruled out. This server never calls it, since
+// it issues nothing that depends on a revocation with NoRevocation. It
+// fails for a type that embeds NoRevocation without an IsRevoked of its
+// own, and for a resource server given this in place of
+// resource.NoRevocationUntilExpiry.
+func (NoRevocation) IsRevoked(context.Context, string) (bool, error) {
+	return false, errors.New("server: NoRevocation records no revocations, so it can't say whether anything is revoked")
+}

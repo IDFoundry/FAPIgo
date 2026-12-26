@@ -3,6 +3,8 @@ package storage
 import (
 	"context"
 	"time"
+
+	"go.idfoundry.dev/fapigo/internal/grantrevocation"
 )
 
 // RevocationStore is a store that is both halves of revocation: the
@@ -13,12 +15,12 @@ import (
 //
 // Revoke records key as revoked until at least expiresAt; IsRevoked
 // reports true for it until then. Keys are opaque and compared exactly:
-// an access token's key (a JWT's jti, an opaque token's hash), a revoked
-// grant's ("grant:", the grant ID, "@" and the issuer), and a reused
-// code's grant ("code-grant:", its ID, "@" and the issuer) share the
-// store, and each must answer only for itself. Revoking a key again is not an error and leaves it revoked
-// at least until the later expiresAt. A store may forget a key once its
-// expiresAt has passed.
+// an access token's key (AccessTokenRevocationKey), a revoked grant's
+// ("grant:", the grant ID, "@" and the issuer), and a reused code's grant
+// ("code-grant:", its ID, "@" and the issuer) share the store, and each
+// must answer only for itself. Revoking a key again is not an error and
+// leaves it revoked at least until the later expiresAt. A store may
+// forget a key once its expiresAt has passed.
 //
 // With a backend's own per-key TTL, set the TTL from the record's
 // expiry, never a fixed value: for Redis, SET key 1 PXAT with expiresAt
@@ -32,22 +34,36 @@ type RevocationStore interface {
 	IsRevoked(ctx context.Context, key string) (bool, error)
 }
 
+// AccessTokenRevocationKey is the key one access token issuer issued is
+// revoked under, in the store server.Dependencies.Revocation and
+// resource.Dependencies.Revocation share. key is the token's own: what
+// server.AccessTokenIssuer returned with it, and what
+// resource.AuthorizationContext.Key reports. For JWTAccessTokens it is
+// the token's jti claim.
+//
+// The server revokes a token for you when it should. Use this to revoke
+// one yourself, or in a resource.RevocationChecker over a list of your
+// own. To end everything issued from a grant, use
+// server.Server.RevokeGrant instead.
+func AccessTokenRevocationKey(issuer, key string) string {
+	return grantrevocation.AccessTokenKey(issuer, key)
+}
+
 // RevocationBatchChecker is an optional interface a revocation store
 // (the server's Dependencies.Revocation, the resource server's
 // resource.RevocationChecker) may implement to answer several IsRevoked
 // questions in one round trip. The server and resource.Verifier each
-// check a handful of keys per request — an access token's own key, its
-// grant's key and its code grant's key, each namespaced by issuer and
-// also in the un-namespaced form older servers wrote — and use IsAnyRevoked, when the store has it,
-// instead of one IsRevoked call per key. A store without it gets exactly
-// those IsRevoked calls.
+// check up to three keys per request — an access token's own key, its
+// grant's key and its code grant's key — and use IsAnyRevoked, when the
+// store has it, instead of one IsRevoked call per key. A store without it
+// gets exactly those IsRevoked calls.
 //
 // IsAnyRevoked reports whether any of keys has been revoked: the same
 // answer as calling IsRevoked for each key and returning true on the
 // first that is. An empty keys is false, nil. Keys are compared exactly,
 // as IsRevoked compares them. An error means the answer isn't known, as
 // for IsRevoked: the caller fails closed. Callers pass a few keys (at
-// most six today); a store may refuse an unreasonably long keys with an
+// most three today); a store may refuse an unreasonably long keys with an
 // error. TestRevocationStoreContract checks a store that implements it
 // against IsRevoked.
 //

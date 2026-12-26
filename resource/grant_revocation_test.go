@@ -46,9 +46,8 @@ func (r grantClaimResolver) ResolveAccessToken(context.Context, resource.Resolve
 }
 
 // TestVerifyChecksTheGrantRevocation covers a token's grant_id claim: a
-// grant its issuer revoked refuses the token, as does one revoked under
-// the un-namespaced key servers before v0.61.0 wrote, but another
-// issuer's grant of the same ID doesn't; a malformed claim refuses it,
+// grant its issuer revoked refuses the token, but another issuer's grant
+// of the same ID doesn't; a malformed claim refuses it,
 // and a revocation store that fails, or a token whose issuer the
 // resolver didn't report, is a server error, never a pass.
 func TestVerifyChecksTheGrantRevocation(t *testing.T) {
@@ -66,7 +65,6 @@ func TestVerifyChecksTheGrantRevocation(t *testing.T) {
 	}{
 		"not revoked":                    {claim: json.RawMessage(`"grant-1"`), revocation: &fakeRevocationChecker{}},
 		"revoked":                        {claim: json.RawMessage(`"grant-1"`), revocation: &fakeRevocationChecker{revoked: map[string]bool{"grant:grant-1@" + testIssuer: true}}, want: resource.ErrorInvalidToken},
-		"revoked before v0.61.0":         {claim: json.RawMessage(`"grant-1"`), revocation: &fakeRevocationChecker{revoked: map[string]bool{"grant:grant-1": true}}, want: resource.ErrorInvalidToken},
 		"another grant revoked":          {claim: json.RawMessage(`"grant-1"`), revocation: &fakeRevocationChecker{revoked: map[string]bool{"grant:grant-2@" + testIssuer: true}}},
 		"another issuer's grant revoked": {claim: json.RawMessage(`"grant-1"`), revocation: &fakeRevocationChecker{revoked: map[string]bool{"grant:grant-1@https://other.example.com": true}}},
 		"malformed":                      {claim: json.RawMessage(`42`), revocation: &fakeRevocationChecker{}, want: resource.ErrorInvalidToken},

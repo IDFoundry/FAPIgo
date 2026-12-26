@@ -145,7 +145,7 @@ func testCodeReuseWithAFailedRevocation(t *testing.T, f failedReuseRevocation) {
 	if err != nil {
 		t.Fatalf("ExchangeAuthorizationCode: %v", err)
 	}
-	accessTokenKey := accessTokenJTI(t, s.h, tokens.AccessToken.Reveal())
+	accessTokenKey := storage.AccessTokenRevocationKey(testIssuer, accessTokenJTI(t, s.h, tokens.AccessToken.Reveal()))
 	f.fail(s, accessTokenKey)
 	audited := len(s.h.audit.all())
 	_, err = exchangeCode(t, s.h, code, dpopKey)

@@ -285,15 +285,16 @@ func TestNewSkipsAccessTokenCheckForJWTAccessTokens(t *testing.T) {
 }
 
 type capRevocationSink struct {
+	bareRevocationSink
 	caps storage.Capabilities
 }
 
-func (capRevocationSink) Revoke(context.Context, string, time.Time) error { return nil }
-func (s capRevocationSink) Capabilities() storage.Capabilities            { return s.caps }
+func (s capRevocationSink) Capabilities() storage.Capabilities { return s.caps }
 
 type bareRevocationSink struct{}
 
 func (bareRevocationSink) Revoke(context.Context, string, time.Time) error { return nil }
+func (bareRevocationSink) IsRevoked(context.Context, string) (bool, error) { return false, nil }
 
 func TestNewRejectsRevocationWithoutStoreAssuranceUnderProduction(t *testing.T) {
 	cfg := validConfig(t)

@@ -513,11 +513,15 @@ func (v *Verifier) checkUnrevocableLifetime(resolved ResolvedAccessToken, now ti
 // checkNotRevoked checks that neither resolved itself nor the grant it
 // was issued from has been revoked.
 func (v *Verifier) checkNotRevoked(ctx context.Context, resolved ResolvedAccessToken) *Error {
-	// An empty Key is a resolver bug, not a token without a revocation
-	// identity: asked about "", IsRevoked would never report the token
-	// revoked, so revocation would silently stop applying to it.
+	// An empty Key or Issuer is a resolver bug, not a token without a
+	// revocation identity: asked about a key without either, IsRevoked
+	// would never report the token revoked, so revocation would silently
+	// stop applying to it.
 	if resolved.Key == "" {
 		return newError(ErrorServerError, 500, "access token resolver returned no revocation key", nil)
+	}
+	if resolved.Issuer == "" {
+		return newError(ErrorServerError, 500, "access token resolver returned no issuer", nil)
 	}
 	answered, anyRevoked := v.checkAnyRevoked(ctx, resolved)
 	if answered && !anyRevoked {
@@ -534,28 +538,20 @@ func (v *Verifier) checkNotRevoked(ctx context.Context, resolved ResolvedAccessT
 // checkEachNotRevoked is checkNotRevoked one IsRevoked call at a time:
 // the token's own key, then each of its grants' keys.
 func (v *Verifier) checkEachNotRevoked(ctx context.Context, resolved ResolvedAccessToken) *Error {
-	for _, key := range tokenRevocationKeys(resolved) {
-		revoked, err := v.deps.Revocation.IsRevoked(ctx, key)
-		if err != nil {
-			return newError(ErrorServerError, 500, "failed to check token revocation", err)
-		}
-		if revoked {
-			return newError(ErrorInvalidToken, 401, "access token has been revoked", nil)
-		}
+	revoked, err := v.deps.Revocation.IsRevoked(ctx, tokenRevocationKey(resolved))
+	if err != nil {
+		return newError(ErrorServerError, 500, "failed to check token revocation", err)
+	}
+	if revoked {
+		return newError(ErrorInvalidToken, 401, "access token has been revoked", nil)
 	}
 	return v.checkGrantNotRevoked(ctx, resolved.Issuer, resolved.Claims)
 }
 
-// tokenRevocationKeys are the keys resolved itself may be revoked
-// under: its Key namespaced by its Issuer, as a server since v0.85.0
-// writes it, and Key itself, as older servers wrote it
-// (grantrevocation.AccessTokenKeys). A resolver reporting no Issuer
-// gets the raw Key alone: there is no issuer to namespace it by.
-func tokenRevocationKeys(resolved ResolvedAccessToken) []string {
-	if resolved.Issuer == "" {
-		return []string{resolved.Key}
-	}
-	return grantrevocation.AccessTokenKeys(resolved.Issuer, resolved.Key)
+// tokenRevocationKey is the key resolved itself is revoked under: its Key
+// namespaced by its Issuer (grantrevocation.AccessTokenKey).
+func tokenRevocationKey(resolved ResolvedAccessToken) string {
+	return grantrevocation.AccessTokenKey(resolved.Issuer, resolved.Key)
 }
 
 // resolveCredential verifies whichever sender-constraining credential
@@ -640,10 +636,7 @@ func (v *Verifier) consumeDPoPProof(ctx context.Context, proof dpop.VerifiedProo
 // revoked (server.RevokeGrant), or a code_grant_id claim it records as
 // revoked (the server revokes it when the authorization code the grant
 // came from is reused). A token without either is unaffected — its
-// grant has no ID to revoke it by. The server records a revoked grant
-// under a key namespaced by its issuer, so the token's issuer must be
-// known: a resolver that reports none for a token carrying either claim
-// is a 500, since the revocation couldn't be checked.
+// grant has no ID to revoke it by.
 func (v *Verifier) checkGrantNotRevoked(ctx context.Context, issuer string, claims map[string]json.RawMessage) *Error {
 	for _, c := range grantRevocationClaims {
 		raw, ok := claims[c.claim]
@@ -654,25 +647,26 @@ func (v *Verifier) checkGrantNotRevoked(ctx context.Context, issuer string, clai
 		if err := json.Unmarshal(raw, &id); err != nil || id == "" {
 			return newError(ErrorInvalidToken, 401, "access token's "+c.claim+" is malformed", err)
 		}
-		if issuer == "" {
-			return newError(ErrorServerError, 500, "failed to check grant revocation", errors.New("the access token resolver reported no issuer"))
+		revoked, err := v.deps.Revocation.IsRevoked(ctx, c.key(issuer, id))
+		if err != nil {
+			return newError(ErrorServerError, 500, "failed to check grant revocation", err)
 		}
-		if verr := v.checkKeysNotRevoked(ctx, c.keys(issuer, id)); verr != nil {
-			return verr
+		if revoked {
+			return newError(ErrorInvalidToken, 401, "access token's grant has been revoked", nil)
 		}
 	}
 	return nil
 }
 
 // grantRevocationClaims are the access token claims naming a grant the
-// server may have revoked, each with the revocation keys it records that
+// server may have revoked, each with the revocation key it records that
 // grant under.
 var grantRevocationClaims = []struct {
 	claim string
-	keys  func(issuer, id string) []string
+	key   func(issuer, id string) string
 }{
-	{grantrevocation.Claim, grantrevocation.Keys},
-	{grantrevocation.CodeClaim, grantrevocation.CodeKeys},
+	{grantrevocation.Claim, grantrevocation.Key},
+	{grantrevocation.CodeClaim, grantrevocation.CodeKey},
 }
 
 // checkAnyRevoked asks a storage.RevocationBatchChecker
@@ -692,16 +686,16 @@ func (v *Verifier) checkAnyRevoked(ctx context.Context, resolved ResolvedAccessT
 	if !ok {
 		return false, false
 	}
-	revoked, err := batch.IsAnyRevoked(ctx, append(tokenRevocationKeys(resolved), keys...))
+	revoked, err := batch.IsAnyRevoked(ctx, append([]string{tokenRevocationKey(resolved)}, keys...))
 	if err != nil {
 		return false, false
 	}
 	return true, revoked
 }
 
-// grantRevocationKeys is every revocation key of the grants claims name
+// grantRevocationKeys is the revocation key of each grant claims name
 // (grantRevocationClaims), or false when checkGrantNotRevoked would
-// refuse them instead: a malformed claim, or one without an issuer.
+// refuse them instead: a malformed claim.
 func grantRevocationKeys(issuer string, claims map[string]json.RawMessage) ([]string, bool) {
 	var keys []string
 	for _, c := range grantRevocationClaims {
@@ -710,27 +704,12 @@ func grantRevocationKeys(issuer string, claims map[string]json.RawMessage) ([]st
 			continue
 		}
 		var id string
-		if err := json.Unmarshal(raw, &id); err != nil || id == "" || issuer == "" {
+		if err := json.Unmarshal(raw, &id); err != nil || id == "" {
 			return nil, false
 		}
-		keys = append(keys, c.keys(issuer, id)...)
+		keys = append(keys, c.key(issuer, id))
 	}
 	return keys, true
-}
-
-// checkKeysNotRevoked refuses a token when any of keys, one grant's
-// revocation keys, is revoked.
-func (v *Verifier) checkKeysNotRevoked(ctx context.Context, keys []string) *Error {
-	for _, key := range keys {
-		revoked, err := v.deps.Revocation.IsRevoked(ctx, key)
-		if err != nil {
-			return newError(ErrorServerError, 500, "failed to check grant revocation", err)
-		}
-		if revoked {
-			return newError(ErrorInvalidToken, 401, "access token's grant has been revoked", nil)
-		}
-	}
-	return nil
 }
 
 // resolveSubjects returns the access token's InternalSubject and
@@ -782,9 +761,6 @@ func (v *Verifier) resolveSubjects(ctx context.Context, resolved ResolvedAccessT
 // or when they can't map it, the request is refused rather than given a
 // pairwise sub as its internal subject.
 func (v *Verifier) mapPairwiseSubject(ctx context.Context, resolved ResolvedAccessToken, sector string) (string, *Error) {
-	if resolved.Issuer == "" {
-		return "", newError(ErrorServerError, 500, "access token's subject is pairwise, but its resolver reported no issuer to look it up under", nil)
-	}
 	ctx, cancel := context.WithTimeout(ctx, pairwiseLookupTimeout)
 	defer cancel()
 	switch {

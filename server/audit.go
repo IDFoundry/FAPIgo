@@ -188,7 +188,7 @@ type AuditEvent struct {
 	// user. It isn't a secret: the grant's access tokens carry it as
 	// code_grant_id.
 	//
-	// It is empty when Dependencies.Revocation can't be read, for a grant
+	// It is empty when Dependencies.Revocation is NoRevocation, for a grant
 	// from IssueRefreshToken or IssueAccessToken, and on an
 	// AuditEventCompleteBackchannelAuthentication, whose request hasn't
 	// been redeemed yet.
@@ -256,8 +256,8 @@ type AuditSink interface {
 //     token, whose Dependencies.GrantRegistry entry is deleted with it,
 //     so ListGrants doesn't list a grant the client never received. An
 //     authorization code or CIBA exchange also revokes the grant of its
-//     code or CIBA request, as a reused code does, when
-//     Dependencies.Revocation can be read. An ID token can't be revoked.
+//     code or CIBA request, as a reused code does, unless
+//     Dependencies.Revocation is NoRevocation. An ID token can't be revoked.
 //     None of them is returned, and the stores keep only digests, so
 //     nobody holds them; under NoRevocation, the access token can't be
 //     revoked, and lasts until it expires.

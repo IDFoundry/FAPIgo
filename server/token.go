@@ -495,10 +495,10 @@ func (s *Server) codeRedemptionFailed(ctx context.Context, clientID fapi.ClientI
 // codeGrantID names the grant of the authorization code stored under
 // codeHash, so a reuse of it can revoke whatever its exchange issued,
 // refresh tokens included, which carry the grant forward, without the
-// store remembering the name. "" when grants can't be revoked: no
-// revocation store resource servers can read.
+// store remembering the name. "" when grants can't be revoked
+// (revokesGrants).
 func (s *Server) codeGrantID(codeHash [32]byte) string {
-	if _, ok := s.grantRevocationReader(); !ok {
+	if !s.revokesGrants() {
 		return ""
 	}
 	return grantrevocation.CodeGrantID(codeHash)
@@ -707,14 +707,7 @@ func (s *Server) revokeTokensForReusedCode(ctx context.Context, err error, prese
 func (s *Server) revokeReusedCodeTokens(ctx context.Context, reused *storage.AuthorizationCodeAlreadyRedeemedError, codeHash [32]byte) error {
 	var failures []error
 	if reused.IssuedAccessTokenKey != "" {
-		// The store recorded the token's own key; it is revoked under
-		// that key namespaced by this server's issuer and, for resource
-		// servers and checkers that look only for it, the key itself
-		// (grantrevocation.AccessTokenKeys).
-		until := s.deps.Clock.Now().Add(s.accessTokenRevocationRecordLifetime())
-		for _, key := range grantrevocation.AccessTokenKeys(s.cfg.Issuer.String(), reused.IssuedAccessTokenKey) {
-			failures = append(failures, s.deps.Revocation.Revoke(ctx, key, until))
-		}
+		failures = append(failures, s.revokeIssuedAccessToken(ctx, reused.IssuedAccessTokenKey))
 	}
 	if reused.IssuedRefreshTokenHash != nil {
 		revokeErr := s.deps.Grants.RevokeRefreshToken(ctx, *reused.IssuedRefreshTokenHash)
@@ -723,7 +716,7 @@ func (s *Server) revokeReusedCodeTokens(ctx context.Context, reused *storage.Aut
 		}
 		failures = append(failures, revokeErr)
 	}
-	if _, ok := s.grantRevocationReader(); ok {
+	if s.revokesGrants() {
 		key := grantrevocation.CodeKey(s.cfg.Issuer.String(), grantrevocation.CodeGrantID(codeHash))
 		failures = append(failures, s.deps.Revocation.Revoke(ctx, key, s.deps.Clock.Now().Add(s.grantRevocationRecordLifetime())))
 		revokeErr, _ := s.revokeGrantRefreshTokens(ctx, key)
@@ -753,7 +746,7 @@ func (s *Server) accessTokenRevocationRecordLifetime() time.Duration {
 // valid for a deployment that doesn't want revocation support.
 //
 // With a refresh token, a storage.IssuedTokensRecorder Grants and a
-// readable Dependencies.Revocation (so grant.CodeGrantID is set), the
+// Dependencies.Revocation other than NoRevocation (so grant.CodeGrantID is set), the
 // refresh token is issued first, then the access token, and both are
 // recorded in one RecordIssuedTokens write straight after: nothing runs
 // between issuing the access token and recording it, as in the two-call
@@ -773,12 +766,9 @@ func (s *Server) accessTokenRevocationRecordLifetime() time.Duration {
 //
 // Otherwise the access token is issued and recorded with
 // RecordIssuedAccessToken first, then the ID token and the refresh
-// token, recorded with RecordIssuedRefreshToken. Without a code grant
-// ID — a write-only Revocation — the token keys are all a reuse can
-// revoke, so the access token is recorded before the refresh token's
-// store write: a reuse landing during CreateRefreshToken still revokes
-// the access token, and only the refresh token, recorded after the ID
-// token is signed, can escape a reuse that comes before its record.
+// token, recorded with RecordIssuedRefreshToken. Without a code grant ID,
+// which takes NoRevocation, a reuse can revoke only the refresh token,
+// and one that comes before its record escapes it.
 //
 // It returns the key the ID token was signed with, zero without one,
 // and sets result's accessTokenKey to the access token's own revocation

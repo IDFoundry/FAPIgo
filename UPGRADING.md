@@ -18,7 +18,92 @@ Most production-assurance changes only affect `Config.Assurance =
 AssuranceProduction`. A development-assurance setup built on `memstore`
 and `keys/ephemeral` needs only the steps not marked *production only*.
 
-## v0.100.1
+## v0.101.0
+
+### A certificate's subject is compared attribute by attribute (storage, server)
+
+**Affects:** a client registered for `ClientAuthMethodTLSClientAuth`
+(`tls_client_auth`), if its `ExpectedSubjectDN` isn't the certificate's
+subject as RFC 4514 writes it. Two kinds of string were accepted before
+and aren't now:
+
+- Go's `Certificate.Subject.String()`, where it differs. It is the same
+  string for a subject of country, organization, unit and common name in
+  that order. It isn't when an attribute Go doesn't know, such as an
+  email address or an `organizationIdentifier`, comes after one it does,
+  or when those it knows are in another order.
+- A string that isn't in RFC 4514's form, such as one with a space after
+  each `,`. It matched no certificate, but the client was registered,
+  and could use another of its `ClientAuthMethods`.
+
+**Why:** the two were compared as strings, so a subject written as RFC
+4514 and RFC 8705 §2.1.2 have it was refused when it named a `DC`, a
+`UID`, or an attribute by its OID: what a client's
+`tls_client_auth_subject_dn` holds. Go's form loses the attributes' order.
+
+**What fails:**
+
+- for the first, the client's requests, with `invalid_client` (401),
+  "client certificate subject does not match the registered subject". The
+  error's own text, for your log, gives the subject to register.
+- for the second, `storage.NewRegisteredClient`, saying what to change,
+  and so your `ClientRepository` when it loads the client: every request
+  of that client, whichever method it authenticates with. `sqlstore`
+  fails the same way, reading the client or putting it.
+
+Check your registrations before you upgrade.
+
+**What to change:** register the subject as `openssl` prints it, without
+the `subject=` before it:
+
+```sh
+openssl x509 -in client.pem -noout -subject -nameopt RFC2253
+```
+
+### `TokenBinding` and `AttestedClient` can't be built or changed (server)
+
+**Affects:** code that serves a grant of its own
+(`Config.AdditionalGrantTypes`) and reads what
+`VerifyTokenRequestBinding` or `AuthenticateAttestedClient` returned, or
+builds a `TokenBinding` for `IssueRefreshToken`.
+
+**Why:** tokens are issued for the client that authenticated, bound to the
+key it proved. A changed or hand-made value could name another, and was
+refused only when the token was issued; `IssueRefreshToken` accepted a
+hand-made binding.
+
+**What fails:** the build, where a field is used. `IssueRefreshToken`
+refuses a binding that `VerifyTokenRequestBinding` didn't return, or
+returned for another client, as `IssueAccessToken` did already.
+
+**What to change:** call the methods that replace the fields.
+
+| Before | After |
+|---|---|
+| `binding.Thumbprint` | `binding.Thumbprint()` |
+| `binding.SenderConstrain` | `binding.SenderConstrain()` |
+| `binding.NextDPoPNonce` | `binding.NextDPoPNonce()` |
+| `attested.Client` | `attested.Client()` |
+| `attested.AttestationExpiresAt` | `attested.AttestationExpiresAt()` |
+
+`DPoPProofBinding`, for a grant without client authentication, still has
+fields.
+
+### An invalid `requested_expiry` is refused (server)
+
+**Affects:** a CIBA client that sends a `requested_expiry` that isn't a
+positive whole number: `0`, `-30`, `30.5` or `"5m"`.
+
+**Why:** CIBA Core 1.0 §7.1 requires "a positive integer". Such a client
+got the server's own lifetime, and wasn't told.
+
+**What fails:** the client's backchannel authentication request, with
+`invalid_request` (400) and "requested_expiry must be a positive whole
+number of seconds".
+
+**What to change:** nothing at the server. The client sends a whole number
+of seconds, as a number or a string, or leaves it out. One longer than
+`Limits.BackchannelAuthenticationRequestLifetime` is still cut to it.
 
 ### A client certificate's RSA key must be long enough (server)
 

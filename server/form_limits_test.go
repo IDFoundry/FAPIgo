@@ -105,40 +105,61 @@ func TestClientAssertionRejectsMismatchedClientID(t *testing.T) {
 	}
 }
 
-// TestBackchannelRequestedExpiryClampedWithoutOverflow checks that a
-// requested_expiry too large to convert to a time.Duration is clamped to
-// the configured lifetime, not wrapped into a negative one; that a
-// non-positive one falls back to it; and that a small one, as a number
-// or a numeric string, is honoured.
-func TestBackchannelRequestedExpiryClampedWithoutOverflow(t *testing.T) {
+// TestBackchannelRequestedExpiry: a request lasts as long as its
+// requested_expiry says, as a number or, as the OIDF suite also sends it,
+// a numeric string; and no longer than the configured lifetime, however
+// large the value, which isn't wrapped into a negative one.
+func TestBackchannelRequestedExpiry(t *testing.T) {
+	const longest = 5 * time.Minute
 	for name, tc := range map[string]struct {
-		requested json.RawMessage
-		clamped   bool
+		requested string
+		want      time.Duration
 	}{
-		"overflowing": {json.RawMessage(`9223372037`), true},
-		"huge":        {json.RawMessage(`9223372036854775807`), true},
-		"small":       {json.RawMessage(`30`), false},
-		// CIBA §7.1 makes requested_expiry a positive integer; zero or a
-		// negative one falls back to the configured lifetime.
-		"zero":     {json.RawMessage(`0`), true},
-		"negative": {json.RawMessage(`-30`), true},
-		// The numeric-string form the OIDF suite also sends.
-		"string":      {json.RawMessage(`"30"`), false},
-		"zero string": {json.RawMessage(`"0"`), true},
+		"a number":                           {`30`, 30 * time.Second},
+		"a string":                           {`"30"`, 30 * time.Second},
+		"one second":                         {`1`, time.Second},
+		"the configured lifetime":            {`300`, longest},
+		"longer":                             {`301`, longest},
+		"longer than a time.Duration":        {`9223372037`, longest},
+		"the longest int64":                  {`9223372036854775807`, longest},
+		"longer than an int64":               {`9223372036854775808`, longest},
+		"longer than an int64, as a string":  {`"9223372036854775808"`, longest},
+		"an empty one, which isn't sent one": {`""`, longest},
 	} {
 		t.Run(name, func(t *testing.T) {
 			h, _ := newHarnessWithBackchannel(t)
+			h.cfg.Limits.BackchannelAuthenticationRequestLifetime = longest
+			srv, err := server.New(h.cfg, h.deps)
+			if err != nil {
+				t.Fatalf("server.New: %v", err)
+			}
+			h.server = srv
 			params := standardBackchannelParams(t)
-			params["requested_expiry"] = tc.requested
-			required := beginBackchannel(t, h, params)
-			if required.ExpiresIn <= 0 {
-				t.Fatalf("ExpiresIn = %v, want positive", required.ExpiresIn)
+			params["requested_expiry"] = json.RawMessage(tc.requested)
+			if got := beginBackchannel(t, h, params).ExpiresIn; got != tc.want {
+				t.Errorf("ExpiresIn = %v, want %v", got, tc.want)
 			}
-			if tc.clamped && required.ExpiresIn < 30*time.Second {
-				t.Fatalf("ExpiresIn = %v, want the configured maximum", required.ExpiresIn)
+		})
+	}
+}
+
+// TestBackchannelRequestedExpiryRefused: CIBA §7.1 makes requested_expiry
+// a positive integer, so anything else is the client's mistake, and it's
+// told so rather than given a lifetime it didn't ask for.
+func TestBackchannelRequestedExpiryRefused(t *testing.T) {
+	for _, requested := range []string{`0`, `-30`, `"0"`, `"-30"`, `30.5`, `3e2`, `"5m"`, `" 30"`, `-9223372036854775809`} {
+		t.Run(requested, func(t *testing.T) {
+			h, _ := newHarnessWithBackchannel(t)
+			local, ok := beginBackchannelWith(t, h, "requested_expiry", json.RawMessage(requested)).(server.BackchannelAuthenticationLocalError)
+			if !ok {
+				t.Fatal("the request was accepted")
 			}
-			if !tc.clamped && required.ExpiresIn != 30*time.Second {
-				t.Fatalf("ExpiresIn = %v, want 30s", required.ExpiresIn)
+			err := local.Error
+			if code := serverErrorCode(t, err); code != server.ErrorInvalidRequest {
+				t.Fatalf("error code = %q, want %q", code, server.ErrorInvalidRequest)
+			}
+			if want := "requested_expiry must be a positive whole number of seconds"; !strings.Contains(err.Error(), want) {
+				t.Errorf("error = %v, want it to say %q", err, want)
 			}
 		})
 	}

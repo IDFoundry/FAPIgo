@@ -71,43 +71,38 @@ func (t TokenEndpointRequest) AttestedClientAuthentication() AttestedClientAuthe
 }
 
 // TokenBinding is what a token request's sender-constraining credential
-// binds an issued access token to (VerifyTokenRequestBinding).
+// binds an issued token to: the DPoP key or client certificate
+// VerifyTokenRequestBinding verified, and the client it verified it for.
 //
-// IssueAccessToken accepts only a TokenBinding VerifyTokenRequestBinding
-// returned, for the same client: the access token is bound to its
-// Thumbprint, so a hand-built one, or one verified for another client,
-// would bind it to a key that never proved possession at the token
-// endpoint. It keeps its own copy of the thumbprint it verified, and
-// refuses a binding whose Thumbprint was changed since. IssueRefreshToken
-// records Thumbprint for reference only, so it accepts any binding of the
-// client's registered kind.
+// Only VerifyTokenRequestBinding makes one, and its fields can't be
+// changed: IssueAccessToken binds the access token to it, so one made any
+// other way could name a key that never proved possession at the token
+// endpoint. The zero TokenBinding is refused, as is one verified for
+// another client.
 //
 // One binding serves the whole request it was verified for: pass it to
 // both IssueAccessToken and IssueRefreshToken. Don't keep it for a later
 // request, which must prove possession of the key itself.
 type TokenBinding struct {
-	// Thumbprint is the credential's thumbprint, as
-	// AccessTokenParams.Thumbprint takes it: the DPoP key's RFC 7638
-	// JWK thumbprint, or the client certificate's x5t#S256 (RFC 8705
-	// §3.1).
-	Thumbprint string
-
-	// SenderConstrain is which of the two it is: the client's
-	// registered sender constraint.
-	SenderConstrain storage.SenderConstrain
-
-	// NextDPoPNonce, when not "", is the DPoP-Nonce to send the client
-	// with the token response (RFC 9449 §8), as TokenResult.NextDPoPNonce
-	// is for this server's own grants.
-	NextDPoPNonce string
-
-	// verifiedFor is the client VerifyTokenRequestBinding verified the
-	// credential for, and verifiedThumbprint the Thumbprint it verified.
-	// Unexported, so only a binding it returned carries them, and an
-	// edit to Thumbprint shows: see IssueAccessToken.
-	verifiedFor        fapi.ClientID
-	verifiedThumbprint string
+	client          fapi.ClientID
+	thumbprint      string
+	senderConstrain storage.SenderConstrain
+	nextDPoPNonce   string
 }
+
+// Thumbprint returns the credential's thumbprint, as
+// AccessTokenParams.Thumbprint takes it: the DPoP key's RFC 7638 JWK
+// thumbprint, or the client certificate's x5t#S256 (RFC 8705 §3.1).
+func (b TokenBinding) Thumbprint() string { return b.thumbprint }
+
+// SenderConstrain returns which of the two the credential is: the
+// client's registered sender constraint.
+func (b TokenBinding) SenderConstrain() storage.SenderConstrain { return b.senderConstrain }
+
+// NextDPoPNonce returns the DPoP-Nonce to send the client with the token
+// response (RFC 9449 §8), as TokenResult.NextDPoPNonce is for this
+// server's own grants, or "" for none.
+func (b TokenBinding) NextDPoPNonce() string { return b.nextDPoPNonce }
 
 // VerifyTokenRequestBinding verifies req's sender-constraining
 // credential for client, exactly as this server's own token requests
@@ -156,7 +151,7 @@ func (s *Server) verifyExtensionGrantBinding(ctx context.Context, client storage
 	if err != nil {
 		return TokenBinding{}, err
 	}
-	return TokenBinding{Thumbprint: thumbprint, SenderConstrain: client.SenderConstrain(), NextDPoPNonce: nextNonce, verifiedFor: client.ID(), verifiedThumbprint: thumbprint}, nil
+	return TokenBinding{client: client.ID(), thumbprint: thumbprint, senderConstrain: client.SenderConstrain(), nextDPoPNonce: nextNonce}, nil
 }
 
 // DPoPProofBinding is what VerifyTokenRequestDPoP, or a

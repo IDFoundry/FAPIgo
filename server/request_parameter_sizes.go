@@ -36,7 +36,7 @@ import (
 // Two core parameters are a backchannel authentication request's alone.
 // A login_hint_token is a token, as an id_token_hint is (CIBA Core
 // §7.1), and has the same bound. A requested_expiry that parses
-// (parseRequestedExpiry) is an int64, at most 19 digits and a sign,
+// (requestedExpiry) is an int64, at most 19 digits and a sign,
 // plus any leading zeros.
 const (
 	maxAuthorizationTextParameterBytes = 4 << 10

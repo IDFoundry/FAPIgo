@@ -18,7 +18,7 @@ import (
 // with resourceA and resourceB as Config.Resources and testClientID
 // registered for the "accounts" scope, the "payment" RAR type, resourceA
 // only and DPoP. It returns that registration too, for a test to build
-// another registration of the same client from.
+// another registration from.
 func newReregistrationHarness(t *testing.T) (harness, *attestedInstance, storage.RegisteredClientConfig) {
 	t.Helper()
 	registry, err := extension.NewRARRegistry(4096, 4, paymentRARDef,
@@ -52,105 +52,85 @@ func reregistered(t *testing.T, registered storage.RegisteredClientConfig, chang
 	return client
 }
 
-// TestEmbedderGrantChecksTheClientAsAuthenticated: IssueAccessToken and
-// IssueRefreshToken check a grant against the registration
-// AuthenticateAttestedClient authenticated, not against
-// AttestedClient.Client. Another registration of the same client put in
-// Client since widens no scope, authorization details type or resource,
-// changes no sender constraint, and narrows nothing either.
-func TestEmbedderGrantChecksTheClientAsAuthenticated(t *testing.T) {
-	cert := newTestCert(t, "client", certOptions{}).cert
+// TestEmbedderGrantChecksTheClientsRegistration: IssueAccessToken and
+// IssueRefreshToken check a grant against the client's registration, as
+// this server's own grants are: its scopes, authorization details types,
+// resources and sender constraint.
+func TestEmbedderGrantChecksTheClientsRegistration(t *testing.T) {
 	cases := map[string]struct {
-		change  func(*storage.RegisteredClientConfig)
-		request func(t *testing.T, h harness, r *server.IssueAccessTokenRequest)
-		want    server.ErrorCode // "" when both issue
-		check   func(t *testing.T, result server.TokenResult)
+		request func(r *server.IssueAccessTokenRequest)
+		want    server.ErrorCode
 	}{
-		"wider scopes": {
-			change:  func(c *storage.RegisteredClientConfig) { c.AllowedScopes = []string{"openid", "accounts", "payments"} },
-			request: func(_ *testing.T, _ harness, r *server.IssueAccessTokenRequest) { r.Scope = []string{"payments"} },
-			want:    server.ErrorInvalidScope,
-		},
-		"other authorization details types": {
-			change: func(c *storage.RegisteredClientConfig) {
-				c.AuthorizationDetailsTypes = []string{"payment", "openid_credential"}
-			},
-			request: func(_ *testing.T, _ harness, r *server.IssueAccessTokenRequest) {
-				r.AuthorizationDetails = []json.RawMessage{json.RawMessage(`{"type":"openid_credential","credential_configuration_id":"x"}`)}
-			},
-			want: server.ErrorInvalidAuthorizationDetails,
-		},
-		"wider resources": {
-			change:  func(c *storage.RegisteredClientConfig) { c.AllowedResources = []string{resourceA, resourceB} },
-			request: func(_ *testing.T, _ harness, r *server.IssueAccessTokenRequest) { r.Resources = []string{resourceB} },
-			want:    server.ErrorInvalidTarget,
-		},
-		"other sender constraint": {
-			change: func(c *storage.RegisteredClientConfig) { c.SenderConstrain = storage.SenderConstrainMTLS },
-			request: func(t *testing.T, h harness, r *server.IssueAccessTokenRequest) {
-				// A binding VerifyTokenRequestBinding returned for the
-				// other registration: a client certificate.
-				binding, err := h.server.VerifyTokenRequestBinding(context.Background(), r.Client.Client,
-					extensionTokenRequest(t, preAuthorizedForm(), http.Header{}, cert))
-				if err != nil {
-					t.Fatalf("VerifyTokenRequestBinding: %v", err)
-				}
-				r.Binding = binding
-			},
-			want: server.ErrorServerError,
-		},
-		"narrower scopes": {
-			change:  func(c *storage.RegisteredClientConfig) { c.AllowedScopes = []string{"openid"} },
-			request: func(*testing.T, harness, *server.IssueAccessTokenRequest) {},
-			check: func(t *testing.T, result server.TokenResult) {
-				if result.Scope != "accounts" || result.TokenType != "DPoP" {
-					t.Errorf("Scope/TokenType = %q/%q, want accounts/DPoP", result.Scope, result.TokenType)
-				}
-			},
-		},
-		"unconfined resources": {
-			change:  func(c *storage.RegisteredClientConfig) { c.AllowedResources = nil },
-			request: func(*testing.T, harness, *server.IssueAccessTokenRequest) {},
-			// The authenticated registration's single allowed resource,
-			// not the issuer.
-			check: func(t *testing.T, result server.TokenResult) { wantAudience(t, result, resourceA) },
-		},
+		"scope": {func(r *server.IssueAccessTokenRequest) { r.Scope = []string{"payments"} }, server.ErrorInvalidScope},
+		"authorization details type": {func(r *server.IssueAccessTokenRequest) {
+			r.AuthorizationDetails = []json.RawMessage{json.RawMessage(`{"type":"openid_credential","credential_configuration_id":"x"}`)}
+		}, server.ErrorInvalidAuthorizationDetails},
+		"resource": {func(r *server.IssueAccessTokenRequest) { r.Resources = []string{resourceB} }, server.ErrorInvalidTarget},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
-			h, instance, registered := newReregistrationHarness(t)
+			h, instance, _ := newReregistrationHarness(t)
 			req := embedderAccessTokenRequest(t, instance, generateKey(t))
-			req.Client.Client = reregistered(t, registered, tc.change)
-			tc.request(t, h, &req)
+			tc.request(&req)
+			wantBothRefused(t, h, req, tc.want)
+		})
+	}
+	t.Run("its single resource by default", func(t *testing.T) {
+		h, instance, _ := newReregistrationHarness(t)
+		result, err := h.server.IssueAccessToken(context.Background(), embedderAccessTokenRequest(t, instance, generateKey(t)))
+		if err != nil {
+			t.Fatalf("IssueAccessToken: %v", err)
+		}
+		wantAudience(t, result, resourceA)
+	})
+}
 
-			result, err := h.server.IssueAccessToken(context.Background(), req)
-			_, refreshErr := h.server.IssueRefreshToken(context.Background(), server.IssueRefreshTokenRequest(req))
-			if tc.want != "" {
-				wantErrorCode(t, err, tc.want)
-				wantErrorCode(t, refreshErr, tc.want)
-				return
-			}
-			if err != nil || refreshErr != nil {
-				t.Fatalf("IssueAccessToken = %v, IssueRefreshToken = %v; want both issued", err, refreshErr)
-			}
-			tc.check(t, result)
+// wantBothRefused fails t unless IssueAccessToken and IssueRefreshToken
+// both refuse req with want.
+func wantBothRefused(t *testing.T, h harness, req server.IssueAccessTokenRequest, want server.ErrorCode) {
+	t.Helper()
+	_, err := h.server.IssueAccessToken(context.Background(), req)
+	wantErrorCode(t, err, want)
+	_, err = h.server.IssueRefreshToken(context.Background(), server.IssueRefreshTokenRequest(req))
+	wantErrorCode(t, err, want)
+}
+
+// TestEmbedderGrantRefusesABindingForAnotherRegistration: a binding must
+// be verified for the client that authenticated, as it is registered:
+// not for another client, nor for a registration of the same client with
+// another sender constraint.
+func TestEmbedderGrantRefusesABindingForAnotherRegistration(t *testing.T) {
+	h, instance, registered := newReregistrationHarness(t)
+	cert := newTestCert(t, "client", certOptions{}).cert
+	mtlsBinding, err := h.server.VerifyTokenRequestBinding(context.Background(),
+		reregistered(t, registered, func(c *storage.RegisteredClientConfig) { c.SenderConstrain = storage.SenderConstrainMTLS }),
+		extensionTokenRequest(t, preAuthorizedForm(), http.Header{}, cert))
+	if err != nil {
+		t.Fatalf("VerifyTokenRequestBinding: %v", err)
+	}
+	other := reregistered(t, registered, func(c *storage.RegisteredClientConfig) { c.ID = "other-client" })
+	for name, binding := range map[string]server.TokenBinding{
+		"none":                      {},
+		"another client's":          bindingVerifiedFor(t, h, other, generateKey(t)),
+		"another sender constraint": mtlsBinding,
+	} {
+		t.Run(name, func(t *testing.T) {
+			req := embedderAccessTokenRequest(t, instance, generateKey(t))
+			req.Binding = binding
+			wantBothRefused(t, h, req, server.ErrorServerError)
 		})
 	}
 }
 
-// TestEmbedderGrantDerivesSubForTheClientAsAuthenticated: the sub
-// IssueAccessToken issues, and the one a refresh of IssueRefreshToken's
-// token issues, are derived for the registration AuthenticateAttestedClient
-// authenticated: a pairwise client's, even with a public registration of
-// the same client put in AttestedClient.Client since.
-func TestEmbedderGrantDerivesSubForTheClientAsAuthenticated(t *testing.T) {
+// TestEmbedderGrantDerivesAPairwiseSub: the sub IssueAccessToken issues,
+// and the one a refresh of IssueRefreshToken's token issues, are the same
+// pairwise sub for a client registered for one.
+func TestEmbedderGrantDerivesAPairwiseSub(t *testing.T) {
 	attesterKey := generateKey(t)
-	var registered storage.RegisteredClientConfig
 	h := newAttestationHarness(t, time.Now(), attesterKey, server.RegisteredAttesterKeys{}, func(cfg *server.Config, c *storage.RegisteredClientConfig) {
 		cfg.AdditionalGrantTypes = []string{preAuthorizedCodeGrant}
 		c.SubjectType = fapi.SubjectTypePairwise
 		c.Sector = "wallet.example"
-		registered = *c
 	})
 	h.cfg.Subjects = server.SubjectConfig{
 		Default: fapi.SubjectTypePublic, Enforcement: server.SubjectTypesPerClient,
@@ -165,9 +145,6 @@ func TestEmbedderGrantDerivesSubForTheClientAsAuthenticated(t *testing.T) {
 	instance := &attestedInstance{t: t, h: h, attesterKey: attesterKey, instanceKey: generateKey(t)}
 	req := embedderAccessTokenRequest(t, instance, generateKey(t))
 	req.Subject = mustSubjectID(t, "alice")
-	req.Client.Client = reregistered(t, registered, func(c *storage.RegisteredClientConfig) {
-		c.SubjectType, c.Sector = fapi.SubjectTypePublic, ""
-	})
 
 	issued, err := h.server.IssueAccessToken(context.Background(), req)
 	if err != nil {
@@ -190,33 +167,23 @@ func TestEmbedderGrantDerivesSubForTheClientAsAuthenticated(t *testing.T) {
 	}
 }
 
-// TestEmbedderGrantFailureNamesTheClientAsAuthenticated: a refused
-// IssueAccessToken or IssueRefreshToken records the client that
-// authenticated, not the one AttestedClient.Client names since, and no
-// client for an AttestedClient AuthenticateAttestedClient didn't return.
-func TestEmbedderGrantFailureNamesTheClientAsAuthenticated(t *testing.T) {
+// TestEmbedderGrantFailureNamesTheClient: a refused IssueAccessToken or
+// IssueRefreshToken records the client that authenticated, and no client
+// for the zero AttestedClient.
+func TestEmbedderGrantFailureNamesTheClient(t *testing.T) {
 	attesterKey := generateKey(t)
 	h := newEmbedderRefreshHarness(t, attesterKey)
 	instance := &attestedInstance{t: t, h: h, attesterKey: attesterKey, instanceKey: generateKey(t)}
-	otherClient, err := storage.NewRegisteredClient(storage.RegisteredClientConfig{
-		ID: "other-client", RedirectURIs: []fapi.RegisteredRedirectURI{testRedirectURI},
-		ClientAuthMethod: storage.ClientAuthMethodAttestation, ExpectedAttesterIssuer: testAttesterIssuer,
-		ClientAttestationAlgorithm: fapi.ES256, AllowedScopes: []string{"accounts"},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	base := embedderAccessTokenRequest(t, instance, generateKey(t))
 	for name, tc := range map[string]struct {
-		client server.AttestedClient
+		mutate func(*server.IssueAccessTokenRequest)
 		want   fapi.ClientID
 	}{
-		"client swapped after authentication": {func() server.AttestedClient { c := base.Client; c.Client = otherClient; return c }(), testClientID},
-		"client not authenticated":            {server.AttestedClient{Client: base.Client.Client}, ""},
+		"authenticated":     {func(r *server.IssueAccessTokenRequest) { r.Subject = server.SubjectID{} }, testClientID},
+		"not authenticated": {func(r *server.IssueAccessTokenRequest) { r.Client = server.AttestedClient{} }, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
-			req := base
-			req.Client = tc.client
+			req := embedderAccessTokenRequest(t, instance, generateKey(t))
+			tc.mutate(&req)
 			if _, err := h.server.IssueAccessToken(context.Background(), req); serverErrorCode(t, err) != server.ErrorServerError {
 				t.Fatalf("IssueAccessToken = %v, want server_error", err)
 			}

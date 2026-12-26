@@ -31,11 +31,11 @@ func TestAuthenticateAttestedClient(t *testing.T) {
 	if err != nil {
 		t.Fatalf("AuthenticateAttestedClient: %v", err)
 	}
-	if got.Client.ID() != testClientID {
-		t.Errorf("Client = %q, want %q", got.Client.ID(), testClientID)
+	if got.Client().ID() != testClientID {
+		t.Errorf("Client = %q, want %q", got.Client().ID(), testClientID)
 	}
-	if want := time.Unix(h.now.Add(time.Hour).Unix(), 0); !got.AttestationExpiresAt.Equal(want) {
-		t.Errorf("AttestationExpiresAt = %v, want %v", got.AttestationExpiresAt, want)
+	if want := time.Unix(h.now.Add(time.Hour).Unix(), 0); !got.AttestationExpiresAt().Equal(want) {
+		t.Errorf("AttestationExpiresAt = %v, want %v", got.AttestationExpiresAt(), want)
 	}
 	events := h.audit.all()
 	if len(events) != 1 || events[0].Type != server.AuditEventAuthenticateAttestedClient ||

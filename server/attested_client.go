@@ -42,38 +42,28 @@ type AttestedClientAuthenticationRequest struct {
 }
 
 // AttestedClient is the client AuthenticateAttestedClient authenticated.
+// Only that makes one, and its fields can't be changed, so
+// IssueAccessToken and IssueRefreshToken issue for the client as it
+// authenticated. They refuse the zero AttestedClient.
 type AttestedClient struct {
-	// Client is the registered client the Client Attestation's sub
-	// names, as it was registered when the client authenticated: read
-	// it to decide the grant, and pass it to VerifyTokenRequestBinding.
-	// IssueRefreshToken and IssueAccessToken don't take the client from
-	// it: they check the grant against, and issue for, their own copy of
-	// the client as authenticated, so a Client replaced since, even with
-	// another registration of the same client, changes nothing they
-	// check or issue, and one naming another client is refused.
-	Client storage.RegisteredClient
-
-	// AttestationExpiresAt is when the verified Client Attestation
-	// expires. IssueRefreshToken and IssueAccessToken refuse a Client
-	// whose AttestationExpiresAt was changed since: they judge the
-	// attestation's expiry by their own copy of it.
-	AttestationExpiresAt time.Time
+	client    storage.RegisteredClient
+	expiresAt time.Time
 
 	// instanceKey is the RFC 7638 thumbprint of the Client Instance Key
-	// the attestation's PoP verified under: what IssueRefreshToken
-	// binds a refresh token to. Unexported, so only an AttestedClient
-	// this server authenticated carries one. client is the registered
-	// client it was verified for, which IssueRefreshToken and
-	// IssueAccessToken check and issue from, so neither the key nor a
-	// token can be attached to another client or another registration
-	// of it: a storage.RegisteredClient is immutable, so nothing done to
-	// Client reaches this copy. verifiedExpiresAt is
-	// AttestationExpiresAt as verified, which they compare it with and
-	// judge expiry by.
-	instanceKey       string
-	client            storage.RegisteredClient
-	verifiedExpiresAt time.Time
+	// the attestation's PoP verified under: what IssueRefreshToken binds
+	// a refresh token to.
+	instanceKey string
 }
+
+// Client returns the registered client the Client Attestation's sub
+// names, as it was registered when it authenticated: read it to decide
+// the grant, and pass it to VerifyTokenRequestBinding.
+func (c AttestedClient) Client() storage.RegisteredClient { return c.client }
+
+// AttestationExpiresAt returns when the verified Client Attestation
+// expires. IssueAccessToken and IssueRefreshToken refuse the client
+// Limits.MaxClockSkew after that.
+func (c AttestedClient) AttestationExpiresAt() time.Time { return c.expiresAt }
 
 // AuthenticateAttestedClient authenticates a client with a Client
 // Attestation and its Client Attestation PoP (OAuth 2.0
@@ -136,5 +126,5 @@ func (s *Server) AuthenticateAttestedClient(ctx context.Context, req AttestedCli
 		return AttestedClient{}, err
 	}
 	s.auditDetailed(ctx, AuditEventAuthenticateAttestedClient, client.ID(), AuditOutcomeSuccess, "", auditDetails{keys: auditKeys{client: clientKey(verified)}})
-	return AttestedClient{Client: client, AttestationExpiresAt: verified.ExpiresAt, instanceKey: verified.InstanceKey, client: client, verifiedExpiresAt: verified.ExpiresAt}, nil
+	return AttestedClient{client: client, expiresAt: verified.ExpiresAt, instanceKey: verified.InstanceKey}, nil
 }

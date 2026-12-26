@@ -598,8 +598,8 @@ func requireNoClientIDRead(t *testing.T, params map[string]string, paramsErr err
 	if paramsErr != nil || err != nil {
 		t.Fatalf("Parameters: %v, AuthenticateAttestedClient: %v", paramsErr, err)
 	}
-	if got, ok := params["client_id"]; ok || attested.Client.ID() != testClientID {
-		t.Fatalf("client_id %q (present %v), authenticated %q", got, ok, attested.Client.ID())
+	if got, ok := params["client_id"]; ok || attested.Client().ID() != testClientID {
+		t.Fatalf("client_id %q (present %v), authenticated %q", got, ok, attested.Client().ID())
 	}
 }
 

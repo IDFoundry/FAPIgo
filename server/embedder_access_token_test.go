@@ -161,9 +161,6 @@ func TestIssueAccessTokenMatchesRefreshedTokens(t *testing.T) {
 	req := embedderAccessTokenRequest(t, instance, dpopKey)
 	req.AuthorizationDetails = []json.RawMessage{testPaymentDetailJSON}
 	req.GrantID = "grant-1"
-	// The harness issues no DPoP nonces; one from VerifyTokenRequestBinding
-	// is passed through as is.
-	req.Binding.NextDPoPNonce = "nonce-1"
 
 	first, err := h.server.IssueAccessToken(context.Background(), req)
 	if err != nil {
@@ -172,7 +169,7 @@ func TestIssueAccessTokenMatchesRefreshedTokens(t *testing.T) {
 	if last := lastAudit(t, h); last.Type != server.AuditEventIssueAccessToken || last.Outcome != server.AuditOutcomeSuccess {
 		t.Errorf("last audit event = %+v, want an IssueAccessToken success", last)
 	}
-	checkFirstTokenResponse(t, first, req.Binding)
+	checkFirstTokenResponse(t, first)
 	refreshToken, err := h.server.IssueRefreshToken(context.Background(), server.IssueRefreshTokenRequest(req))
 	if err != nil {
 		t.Fatalf("IssueRefreshToken: %v", err)
@@ -184,8 +181,8 @@ func TestIssueAccessTokenMatchesRefreshedTokens(t *testing.T) {
 
 	firstClaims := validatedAccessToken(t, h, first.AccessToken.Reveal())
 	refreshedClaims := validatedAccessToken(t, h, refreshed.AccessToken.Reveal())
-	if firstClaims.JKT != req.Binding.Thumbprint || firstClaims.X5TS256 != "" {
-		t.Errorf("first token cnf = jkt %q, x5t#S256 %q; want jkt %q", firstClaims.JKT, firstClaims.X5TS256, req.Binding.Thumbprint)
+	if firstClaims.JKT != req.Binding.Thumbprint() || firstClaims.X5TS256 != "" {
+		t.Errorf("first token cnf = jkt %q, x5t#S256 %q; want jkt %q", firstClaims.JKT, firstClaims.X5TS256, req.Binding.Thumbprint())
 	}
 	if firstClaims.Subject != refreshedClaims.Subject || firstClaims.ClientID != refreshedClaims.ClientID || firstClaims.Scope != refreshedClaims.Scope {
 		t.Errorf("first token sub/client_id/scope = %q/%q/%q, refreshed = %q/%q/%q",
@@ -199,16 +196,57 @@ func TestIssueAccessTokenMatchesRefreshedTokens(t *testing.T) {
 	}
 }
 
-func checkFirstTokenResponse(t *testing.T, result server.TokenResult, binding server.TokenBinding) {
+// TestIssueAccessTokenCarriesTheNextNonce: at a server that issues DPoP
+// nonces, the token response carries the one VerifyTokenRequestBinding
+// got for the client's next request.
+func TestIssueAccessTokenCarriesTheNextNonce(t *testing.T) {
+	attesterKey := generateKey(t)
+	h := newEmbedderRefreshHarness(t, attesterKey)
+	h.deps.Nonces = memstore.NewNonceStore()
+	h.cfg.Limits.DPoPNonceLifetime = time.Minute
+	srv, err := server.New(h.cfg, h.deps)
+	if err != nil {
+		t.Fatalf("server.New: %v", err)
+	}
+	h.server = srv
+	instance := &attestedInstance{t: t, h: h, attesterKey: attesterKey, instanceKey: generateKey(t)}
+	attestations, pops := instance.headers()
+	attested, err := srv.AuthenticateAttestedClient(context.Background(), server.AttestedClientAuthenticationRequest{ClientAttestations: attestations, ClientAttestationPoPs: pops})
+	if err != nil {
+		t.Fatalf("AuthenticateAttestedClient: %v", err)
+	}
+	dpopKey := generateKey(t)
+	verify := func(nonce string) (server.TokenBinding, error) {
+		return srv.VerifyTokenRequestBinding(context.Background(), attested.Client(),
+			extensionTokenRequest(t, preAuthorizedForm(), dpopHeader(dpopProofAt(t, dpopKey, testTokenEndpoint, nonce, h.now)), nil))
+	}
+	_, err = verify("")
+	var challenge *server.Error
+	if !errors.As(err, &challenge) || challenge.Nonce() == "" {
+		t.Fatalf("VerifyTokenRequestBinding(no nonce) = %v, want a nonce", err)
+	}
+	binding, err := verify(challenge.Nonce())
+	if err != nil {
+		t.Fatalf("VerifyTokenRequestBinding: %v", err)
+	}
+	result, err := srv.IssueAccessToken(context.Background(), server.IssueAccessTokenRequest{
+		GrantType: preAuthorizedCodeGrant, Client: attested, Binding: binding, Subject: mustSubjectID(t, "holder-1"), Scope: []string{"accounts"},
+	})
+	if err != nil {
+		t.Fatalf("IssueAccessToken: %v", err)
+	}
+	if result.NextDPoPNonce == "" || result.NextDPoPNonce != binding.NextDPoPNonce() {
+		t.Errorf("NextDPoPNonce = %q, want the binding's %q", result.NextDPoPNonce, binding.NextDPoPNonce())
+	}
+}
+
+func checkFirstTokenResponse(t *testing.T, result server.TokenResult) {
 	t.Helper()
 	if result.TokenType != "DPoP" || result.ExpiresIn != 5*time.Minute || result.Scope != "accounts" {
 		t.Errorf("TokenType/ExpiresIn/Scope = %q/%v/%q, want DPoP/5m/accounts", result.TokenType, result.ExpiresIn, result.Scope)
 	}
 	if result.HasIDToken || result.HasRefreshToken {
 		t.Errorf("HasIDToken/HasRefreshToken = %v/%v, want neither", result.HasIDToken, result.HasRefreshToken)
-	}
-	if result.NextDPoPNonce == "" || result.NextDPoPNonce != binding.NextDPoPNonce {
-		t.Errorf("NextDPoPNonce = %q, want the binding's %q", result.NextDPoPNonce, binding.NextDPoPNonce)
 	}
 	var details []json.RawMessage
 	if err := json.Unmarshal(result.AuthorizationDetails, &details); err != nil || len(details) != 1 {
@@ -249,7 +287,7 @@ func TestIssueAccessTokenMTLSBinding(t *testing.T) {
 		t.Fatalf("AuthenticateAttestedClient: %v", err)
 	}
 	cert := newTestCert(t, "client", certOptions{}).cert
-	binding, err := h.server.VerifyTokenRequestBinding(context.Background(), attested.Client, extensionTokenRequest(t, preAuthorizedForm(), header, cert))
+	binding, err := h.server.VerifyTokenRequestBinding(context.Background(), attested.Client(), extensionTokenRequest(t, preAuthorizedForm(), header, cert))
 	if err != nil {
 		t.Fatalf("VerifyTokenRequestBinding: %v", err)
 	}
@@ -290,21 +328,10 @@ func TestIssueAccessTokenRefusals(t *testing.T) {
 		mutate func(*server.IssueAccessTokenRequest)
 		want   server.ErrorCode
 	}{
-		"hand-built binding": {func(r *server.IssueAccessTokenRequest) {
-			r.Binding = server.TokenBinding{Thumbprint: r.Binding.Thumbprint, SenderConstrain: r.Binding.SenderConstrain}
-		}, server.ErrorServerError},
 		"binding verified for another client": {func(r *server.IssueAccessTokenRequest) { r.Binding = otherClientBinding }, server.ErrorServerError},
-		"binding thumbprint edited": {func(r *server.IssueAccessTokenRequest) {
-			r.Binding.Thumbprint = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" // a key nobody proved
-		}, server.ErrorServerError},
-		"attestation expiry edited": {func(r *server.IssueAccessTokenRequest) {
-			r.Client.AttestationExpiresAt = r.Client.AttestationExpiresAt.Add(time.Hour)
-		}, server.ErrorServerError},
 		"grant type not configured":           {func(r *server.IssueAccessTokenRequest) { r.GrantType = "authorization_code" }, server.ErrorServerError},
-		"client not authenticated":            {func(r *server.IssueAccessTokenRequest) { r.Client = server.AttestedClient{Client: r.Client.Client} }, server.ErrorServerError},
-		"client swapped after authentication": {func(r *server.IssueAccessTokenRequest) { r.Client.Client = otherClient }, server.ErrorServerError},
+		"client not authenticated":            {func(r *server.IssueAccessTokenRequest) { r.Client = server.AttestedClient{} }, server.ErrorServerError},
 		"no binding":                          {func(r *server.IssueAccessTokenRequest) { r.Binding = server.TokenBinding{} }, server.ErrorServerError},
-		"binding of another kind":             {func(r *server.IssueAccessTokenRequest) { r.Binding.SenderConstrain = storage.SenderConstrainMTLS }, server.ErrorServerError},
 		"no subject":                          {func(r *server.IssueAccessTokenRequest) { r.Subject = server.SubjectID{} }, server.ErrorServerError},
 		"nothing granted":                     {func(r *server.IssueAccessTokenRequest) { r.Scope = nil }, server.ErrorServerError},
 		"openid":                              {func(r *server.IssueAccessTokenRequest) { r.Scope = []string{"openid", "accounts"} }, server.ErrorInvalidScope},
@@ -381,7 +408,7 @@ func TestEmbedderGrantRefusesExpiredAttestation(t *testing.T) {
 	h := newRevocationHarness(t, attesterKey)
 	instance := &attestedInstance{t: t, h: h, attesterKey: attesterKey, instanceKey: generateKey(t)}
 	req := embedderAccessTokenRequest(t, instance, generateKey(t))
-	expiry := req.Client.AttestationExpiresAt.Add(h.cfg.Limits.MaxClockSkew)
+	expiry := req.Client.AttestationExpiresAt().Add(h.cfg.Limits.MaxClockSkew)
 	at := func(now time.Time) *server.Server {
 		deps := h.deps
 		deps.Clock = fixedClock{now: now}
@@ -402,12 +429,6 @@ func TestEmbedderGrantRefusesExpiredAttestation(t *testing.T) {
 	}
 	if _, err := past.IssueRefreshToken(context.Background(), server.IssueRefreshTokenRequest(req)); serverErrorCode(t, err) != server.ErrorServerError {
 		t.Errorf("IssueRefreshToken past the attestation's exp = %v, want server_error", err)
-	}
-	// Moving AttestationExpiresAt on doesn't make a kept Client current.
-	extended := req
-	extended.Client.AttestationExpiresAt = extended.Client.AttestationExpiresAt.Add(time.Hour)
-	if _, err := past.IssueRefreshToken(context.Background(), server.IssueRefreshTokenRequest(extended)); serverErrorCode(t, err) != server.ErrorServerError {
-		t.Errorf("IssueRefreshToken with AttestationExpiresAt edited = %v, want server_error", err)
 	}
 }
 

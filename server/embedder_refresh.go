@@ -20,26 +20,21 @@ type IssueRefreshTokenRequest struct {
 	// Config.AdditionalGrantTypes.
 	GrantType string
 
-	// Client is the client the token request authenticated as, exactly
-	// as AuthenticateAttestedClient returned it for this request. The
-	// grant is checked against, and the refresh token issued for, the
-	// client as it authenticated, whatever AttestedClient.Client holds
-	// since: one whose Client names another client is refused, and so
-	// is one whose attestation expired more than Limits.MaxClockSkew
-	// ago, kept from an earlier request. The refresh token is bound to
-	// its Client Instance Key
+	// Client is the client the token request authenticated as, from
+	// AuthenticateAttestedClient for this request: the grant is checked
+	// against it, and the refresh token issued for it. One whose
+	// attestation expired more than Limits.MaxClockSkew ago, kept from
+	// an earlier request, is refused. The refresh token is bound to its
+	// Client Instance Key
 	// (draft-ietf-oauth-attestation-based-client-auth-12 §10.3):
 	// RefreshAccessToken redeems it only with an attestation for that
 	// same key.
 	Client AttestedClient
 
 	// Binding is the token request's sender-constraining credential,
-	// from VerifyTokenRequestBinding for Client. It must name a
-	// credential of the client's registered kind; its thumbprint is
+	// from VerifyTokenRequestBinding for Client. Its thumbprint is
 	// recorded with the grant for reference only, since a refresh binds
-	// its access token to whichever key that request presents. (Unlike
-	// IssueAccessToken, which binds the token to it, this accepts a
-	// binding VerifyTokenRequestBinding didn't return.)
+	// its access token to whichever key that request presents.
 	Binding TokenBinding
 
 	// Subject is the sub of every access token a refresh issues.
@@ -101,7 +96,7 @@ func (s *Server) IssueRefreshToken(ctx context.Context, req IssueRefreshTokenReq
 		s.auditFailure(ctx, AuditEventIssueRefreshToken, client.ID(), about, err)
 		return fapi.Secret{}, err
 	}
-	raw, issueErr := s.issueRefreshToken(ctx, client.ID(), grant, refreshBinding{Thumbprint: req.Binding.Thumbprint, InstanceKey: req.Client.instanceKey})
+	raw, issueErr := s.issueRefreshToken(ctx, client.ID(), grant, refreshBinding{Thumbprint: req.Binding.thumbprint, InstanceKey: req.Client.instanceKey})
 	if issueErr != nil {
 		err := refreshTokenIssueFailure(issueErr)
 		s.auditFailure(ctx, AuditEventIssueRefreshToken, client.ID(), about, err)
@@ -130,22 +125,22 @@ type embedderGrantRequest struct {
 
 // embedderGrant validates req and returns the grant tokens for it carry:
 // a refresh token's stored grant, and the claims of every access token
-// issued for it, the first one included. It checks and builds the grant
-// from the client as AuthenticateAttestedClient authenticated it, never
-// from req.Client.Client, which the embedder can replace.
+// issued for it, the first one included.
 func (s *Server) embedderGrant(ctx context.Context, req embedderGrantRequest) (grantRecord, *Error) {
 	client := req.Client.client
 	switch {
 	case !slices.Contains(s.cfg.AdditionalGrantTypes, req.GrantType):
 		return grantRecord{}, newError(ErrorServerError, 500, "GrantType is not one of Config.AdditionalGrantTypes", nil)
-	case req.Client.instanceKey == "" || req.Client.Client.ID() != client.ID() || !req.Client.AttestationExpiresAt.Equal(req.Client.verifiedExpiresAt):
-		return grantRecord{}, newError(ErrorServerError, 500, "Client must be as AuthenticateAttestedClient returned it", nil)
-	case s.deps.Clock.Now().After(req.Client.verifiedExpiresAt.Add(s.cfg.Limits.MaxClockSkew)):
+	case req.Client.instanceKey == "":
+		return grantRecord{}, newError(ErrorServerError, 500, "Client must be from AuthenticateAttestedClient", nil)
+	case s.deps.Clock.Now().After(req.Client.expiresAt.Add(s.cfg.Limits.MaxClockSkew)):
 		// AuthenticateAttestedClient accepted the attestation up to
 		// MaxClockSkew past its exp; past that, Client was kept from an
 		// earlier request rather than authenticated for this one.
 		return grantRecord{}, newError(ErrorServerError, 500, "Client's attestation has expired: authenticate the client for each request", nil)
-	case req.Binding.Thumbprint == "" || req.Binding.SenderConstrain != client.SenderConstrain():
+	case req.Binding.client != client.ID():
+		return grantRecord{}, newError(ErrorServerError, 500, "Binding must be from VerifyTokenRequestBinding, for Client", nil)
+	case req.Binding.senderConstrain != client.SenderConstrain():
 		return grantRecord{}, newError(ErrorServerError, 500, "Binding must name a credential of the client's registered sender constraint", nil)
 	case req.Subject.String() == "":
 		return grantRecord{}, newError(ErrorServerError, 500, "Subject is required", nil)

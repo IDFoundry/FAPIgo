@@ -1080,18 +1080,6 @@
     "why": "AssuranceProduction with DeploymentHorizontallyScaled requires the pushed request lookup to declare CrossInstanceConsistent"
   },
   {
-    "id": "srv-mtls-dn-non-string",
-    "file": "server/client_auth_mtls.go",
-    "old": "if _, ok := atv.Value.(string); !ok {",
-    "new": "if _, ok := atv.Value.(string); !ok && false {",
-    "module": "root",
-    "packages": [
-      "./server"
-    ],
-    "run": "^TestMatchesRegisteredSubjectDNNonStringValueAnyToolchain$",
-    "why": "a certificate subject attribute that isn't a string isn't matched through String()"
-  },
-  {
     "id": "srv-code-grant-revoked",
     "file": "server/token.go",
     "old": "if revErr := s.checkGrantNotRevoked(ctx, grant); revErr != nil {\n\t\treturn grant, revErr",
@@ -8642,6 +8630,162 @@
     "why": "the server's federation resolver takes the server's ExtensionAlgorithms"
   },
   {
+    "id": "srv-embedder-binding-for-the-client",
+    "file": "server/embedder_refresh.go",
+    "old": "case req.Binding.client != client.ID():",
+    "new": "case false:",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestEmbedderGrantRefusesABindingForAnotherRegistration$",
+    "why": "an embedder grant's token is bound to a key another client proved, or to none"
+  },
+  {
+    "id": "dn-rdn-order",
+    "file": "internal/subjectdn/subjectdn.go",
+    "old": "for _, set := range slices.Backward(sequence) {",
+    "new": "for _, set := range slices.All(sequence) {",
+    "module": "root",
+    "packages": [
+      "./internal/subjectdn"
+    ],
+    "run": "^TestParseNamesTheCertificatesSubject$",
+    "why": "a registered subject matches a certificate's with its RDNs in reverse, and not the one it names"
+  },
+  {
+    "id": "dn-attribute-set-order",
+    "file": "internal/subjectdn/subjectdn.go",
+    "old": "\t\treturn cmp.Or(cmp.Compare(a.oid, b.oid), cmp.Compare(a.value, b.value))",
+    "new": "\t\treturn 0",
+    "module": "root",
+    "packages": [
+      "./internal/subjectdn"
+    ],
+    "run": "^TestParseNamesTheCertificatesSubject$",
+    "why": "a registered subject doesn't match when it lists an RDN's attributes in another order than the certificate"
+  },
+  {
+    "id": "dn-type-compared",
+    "file": "internal/subjectdn/subjectdn.go",
+    "old": "\t\t\trdn = append(rdn, newAttribute(a.Type.String(), a.Value.FullBytes))",
+    "new": "\t\t\trdn = append(rdn, newAttribute(\"2.5.4.3\", a.Value.FullBytes))",
+    "module": "root",
+    "packages": [
+      "./internal/subjectdn"
+    ],
+    "run": "^TestParseNamesTheCertificatesSubject$",
+    "why": "a registered subject matches a certificate whose attributes have the same values under other types"
+  },
+  {
+    "id": "dn-non-text-is-not-text",
+    "file": "internal/subjectdn/subjectdn.go",
+    "old": "\treturn attribute{oid: oid, value: \"#\" + hex.EncodeToString(der)}\n",
+    "new": "\treturn attribute{oid: oid}\n",
+    "module": "root",
+    "packages": [
+      "./internal/subjectdn"
+    ],
+    "run": "^TestParseNamesTheCertificatesSubject$",
+    "why": "a subject attribute that isn't text matches any other"
+  },
+  {
+    "id": "dn-unescaped-separator",
+    "file": "internal/subjectdn/subjectdn.go",
+    "old": "case c == 0 || strings.IndexByte(`\";<>`, c) >= 0:",
+    "new": "case false:",
+    "module": "root",
+    "packages": [
+      "./internal/subjectdn"
+    ],
+    "run": "^TestParseRefusesWhatRFC4514DoesNotAllow$",
+    "why": "a subject with an unescaped quote or semicolon is registered, and matches no certificate its operator meant"
+  },
+  {
+    "id": "dn-trailing-space",
+    "file": "internal/subjectdn/subjectdn.go",
+    "old": "\tcase trailingSpace:",
+    "new": "\tcase trailingSpace && false:",
+    "module": "root",
+    "packages": [
+      "./internal/subjectdn"
+    ],
+    "run": "^TestParseRefusesWhatRFC4514DoesNotAllow$",
+    "why": "a subject with a space before a separator is registered, and matches no certificate its operator meant"
+  },
+  {
+    "id": "dn-hash-escaped",
+    "file": "internal/subjectdn/subjectdn.go",
+    "old": "\t\t\tc == '#' && i == 0,\n",
+    "new": "",
+    "module": "root",
+    "packages": [
+      "./internal/subjectdn"
+    ],
+    "run": "^TestParseNamesTheCertificatesSubject$",
+    "why": "text that starts with # is compared as the hexadecimal of a value"
+  },
+  {
+    "id": "store-subject-dn-parses",
+    "file": "storage/client_repository.go",
+    "old": "\tif _, err := subjectdn.Parse(cfg.ExpectedSubjectDN); err != nil {",
+    "new": "\tif _, err := subjectdn.Parse(cfg.ExpectedSubjectDN); false {",
+    "module": "root",
+    "packages": [
+      "./storage"
+    ],
+    "run": "^TestNewRegisteredClientErrorsNameTheField$",
+    "why": "a client is registered with a subject that no certificate can match"
+  },
+  {
+    "id": "srv-mtls-dn-compared",
+    "file": "server/client_auth_mtls.go",
+    "old": "return err == nil && got.Equal(want)",
+    "new": "return err == nil && (got.Equal(want) || true)",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestTLSClientAuthSubjectForms$",
+    "why": "a client authenticates with any certificate a trusted CA issued"
+  },
+  {
+    "id": "srv-ciba-requested-expiry-refused",
+    "file": "server/backchannel_authentication.go",
+    "old": "\tif _, _, err := requestedExpiry(params); err != nil {",
+    "new": "\tif _, _, err := requestedExpiry(params); false {",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestBackchannelRequestedExpiryRefused$",
+    "why": "a client sending an unreadable requested_expiry gets a lifetime it didn't ask for"
+  },
+  {
+    "id": "srv-ciba-requested-expiry-positive",
+    "file": "server/backchannel_authentication.go",
+    "old": "|| seconds <= 0 {",
+    "new": "|| seconds < 0 {",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestBackchannelRequestedExpiryRefused$",
+    "why": "a CIBA request with a requested_expiry of zero is accepted"
+  },
+  {
+    "id": "srv-ciba-requested-expiry-capped",
+    "file": "server/backchannel_authentication.go",
+    "old": "|| seconds > int64(maxLifetime/time.Second) {",
+    "new": "{",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestBackchannelRequestedExpiry$",
+    "why": "a client makes its CIBA request last longer than the server allows"
+  },
+  {
     "id": "serverresource-extension-switch",
     "file": "serverresource/serverresource.go",
     "old": "ExtensionAlgorithms: cfg.ExtensionAlgorithms,",
@@ -10731,100 +10875,64 @@
     "why": "New passes the server's client assertion algorithms to automatic registration, so an RP declaring one outside them fails to register"
   },
   {
-    "id": "srv-attested-client-names-the-authenticated-client",
+    "id": "srv-embedder-grant-scope",
     "file": "server/embedder_refresh.go",
-    "old": "req.Client.Client.ID() != client.ID()",
+    "old": "s.clientAllowsScope(client, scope)",
+    "new": "true",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestEmbedderGrantChecksTheClientsRegistration$",
+    "why": "an embedder grant carries a scope its client isn't registered for"
+  },
+  {
+    "id": "srv-embedder-grant-rar-types",
+    "file": "server/embedder_refresh.go",
+    "old": "checkAuthorizationDetailsTypes(req.Client.client, req.AuthorizationDetails)",
+    "new": "checkAuthorizationDetailsTypes(req.Client.client, nil)",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestEmbedderGrantChecksTheClientsRegistration$",
+    "why": "an embedder grant carries an authorization details type its client isn't registered for"
+  },
+  {
+    "id": "srv-embedder-grant-resources",
+    "file": "server/embedder_refresh.go",
+    "old": "s.checkRequestedResources(ctx, client, req.Resources)",
+    "new": "s.checkRequestedResources(ctx, AttestedClient{}.client, req.Resources)",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestEmbedderGrantChecksTheClientsRegistration$",
+    "why": "an embedder grant names a resource its client isn't registered for, and doesn't default to the client's only one"
+  },
+  {
+    "id": "srv-embedder-binding-sender-constraint",
+    "file": "server/embedder_refresh.go",
+    "old": "req.Binding.senderConstrain != client.SenderConstrain()",
     "new": "false",
     "module": "root",
     "packages": [
       "./server"
     ],
-    "run": "^(TestIssueAccessTokenRefusals|TestIssueRefreshTokenRefusals|TestEmbedderGrantFailureNamesTheClientAsAuthenticated)$",
-    "why": "IssueAccessToken and IssueRefreshToken issue for an AttestedClient whose Client names another client than the one authenticated"
+    "run": "^TestEmbedderGrantRefusesABindingForAnotherRegistration$",
+    "why": "an embedder grant accepts a client certificate's binding for a client registered for DPoP"
   },
   {
-    "id": "srv-attested-client-scope-from-authenticated",
-    "file": "server/embedder_refresh.go",
-    "old": "s.clientAllowsScope(client, scope)",
-    "new": "s.clientAllowsScope(req.Client.Client, scope)",
-    "module": "root",
-    "packages": [
-      "./server"
-    ],
-    "run": "^TestEmbedderGrantChecksTheClientAsAuthenticated$",
-    "why": "an embedder grant's scope is checked against a registration put in AttestedClient.Client after authentication"
-  },
-  {
-    "id": "srv-attested-client-rar-types-from-authenticated",
-    "file": "server/embedder_refresh.go",
-    "old": "checkAuthorizationDetailsTypes(req.Client.client, req.AuthorizationDetails)",
-    "new": "checkAuthorizationDetailsTypes(req.Client.Client, req.AuthorizationDetails)",
-    "module": "root",
-    "packages": [
-      "./server"
-    ],
-    "run": "^TestEmbedderGrantChecksTheClientAsAuthenticated$",
-    "why": "an embedder grant's authorization details types are checked against a registration put in AttestedClient.Client after authentication"
-  },
-  {
-    "id": "srv-attested-client-resources-from-authenticated",
-    "file": "server/embedder_refresh.go",
-    "old": "s.checkRequestedResources(ctx, client, req.Resources)",
-    "new": "s.checkRequestedResources(ctx, req.Client.Client, req.Resources)",
-    "module": "root",
-    "packages": [
-      "./server"
-    ],
-    "run": "^TestEmbedderGrantChecksTheClientAsAuthenticated$",
-    "why": "an embedder grant's resources, and its default audience, follow a registration put in AttestedClient.Client after authentication"
-  },
-  {
-    "id": "srv-attested-client-sender-constraint-from-authenticated",
-    "file": "server/embedder_refresh.go",
-    "old": "req.Binding.SenderConstrain != client.SenderConstrain()",
-    "new": "req.Binding.SenderConstrain != req.Client.Client.SenderConstrain()",
-    "module": "root",
-    "packages": [
-      "./server"
-    ],
-    "run": "^TestEmbedderGrantChecksTheClientAsAuthenticated$",
-    "why": "an embedder grant accepts a binding of the sender constraint of a registration put in AttestedClient.Client after authentication"
-  },
-  {
-    "id": "srv-attested-client-subject-from-authenticated",
+    "id": "srv-embedder-grant-subject",
     "file": "server/embedder_refresh.go",
     "old": "s.clientSubjectFor(ctx, client, req.Subject.String())",
-    "new": "s.clientSubjectFor(ctx, req.Client.Client, req.Subject.String())",
+    "new": "s.clientSubjectFor(ctx, AttestedClient{}.client, req.Subject.String())",
     "module": "root",
     "packages": [
       "./server"
     ],
-    "run": "^TestEmbedderGrantDerivesSubForTheClientAsAuthenticated$",
-    "why": "an embedder grant's sub is derived for the subject type and sector of a registration put in AttestedClient.Client after authentication"
-  },
-  {
-    "id": "srv-attested-client-access-token-audit-client",
-    "file": "server/embedder_access_token.go",
-    "old": "client := req.Client.client",
-    "new": "client := req.Client.Client",
-    "module": "root",
-    "packages": [
-      "./server"
-    ],
-    "run": "^TestEmbedderGrantFailureNamesTheClientAsAuthenticated$",
-    "why": "IssueAccessToken records a refusal for the client AttestedClient.Client names rather than the one authenticated"
-  },
-  {
-    "id": "srv-attested-client-refresh-token-audit-client",
-    "file": "server/embedder_refresh.go",
-    "old": "client := req.Client.client\n\tabout := s.auditedDecision(",
-    "new": "client := req.Client.Client\n\tabout := s.auditedDecision(",
-    "module": "root",
-    "packages": [
-      "./server"
-    ],
-    "run": "^TestEmbedderGrantFailureNamesTheClientAsAuthenticated$",
-    "why": "IssueRefreshToken records a refusal for the client AttestedClient.Client names rather than the one authenticated"
+    "run": "^TestEmbedderGrantDerivesAPairwiseSub$",
+    "why": "an embedder grant's tokens carry the public sub of a client registered for a pairwise one"
   },
   {
     "id": "srv-mtls-client-dpop-proof-ignored",

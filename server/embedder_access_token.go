@@ -17,20 +17,16 @@ type IssueAccessTokenRequest struct {
 	// urn:ietf:params:oauth:grant-type:pre-authorized_code.
 	GrantType string
 
-	// Client is the client the token request authenticated as, exactly
-	// as AuthenticateAttestedClient returned it for this request. The
-	// grant is checked against, and the access token issued for, the
-	// client as it authenticated, whatever AttestedClient.Client holds
-	// since: one whose Client names another client is refused, and so
-	// is one whose attestation expired more than Limits.MaxClockSkew
-	// ago, kept from an earlier request.
+	// Client is the client the token request authenticated as, from
+	// AuthenticateAttestedClient for this request: the grant is checked
+	// against it, and the access token issued for it. One whose
+	// attestation expired more than Limits.MaxClockSkew ago, kept from
+	// an earlier request, is refused.
 	Client AttestedClient
 
 	// Binding is the token request's sender-constraining credential,
-	// exactly as VerifyTokenRequestBinding returned it for Client: the
-	// access token is bound to it (its "cnf" claim), so one built by
-	// hand, verified for another client, or whose Thumbprint was
-	// changed since, is refused.
+	// from VerifyTokenRequestBinding for Client: the access token is
+	// bound to it (its "cnf" claim).
 	Binding TokenBinding
 
 	// Subject is the access token's sub.
@@ -92,9 +88,6 @@ func (s *Server) IssueAccessToken(ctx context.Context, req IssueAccessTokenReque
 	client := req.Client.client
 	about := s.auditedDecision(req.Subject.String(), req.GrantID)
 	grant, err := s.embedderGrant(ctx, embedderGrantRequest(req))
-	if err == nil && (req.Binding.verifiedFor != client.ID() || req.Binding.Thumbprint != req.Binding.verifiedThumbprint) {
-		err = newError(ErrorServerError, 500, "Binding must be as VerifyTokenRequestBinding returned it for Client", nil)
-	}
 	if err != nil {
 		s.auditFailure(ctx, AuditEventIssueAccessToken, client.ID(), about, err)
 		return TokenResult{}, err
@@ -109,7 +102,7 @@ func (s *Server) IssueAccessToken(ctx context.Context, req IssueAccessTokenReque
 	audience, audiences := s.accessTokenAudience(grant.Resources)
 	accessToken, accessKey, err := s.issueAccessToken(ctx, AccessTokenParams{
 		ClientID: client.ID(), Subject: sub, InternalSubject: internal, Scope: grant.Scope,
-		Thumbprint: req.Binding.Thumbprint, SenderConstrain: client.SenderConstrain(), Claims: claims,
+		Thumbprint: req.Binding.thumbprint, SenderConstrain: client.SenderConstrain(), Claims: claims,
 		Issuer: s.cfg.Issuer.String(), Audience: audience, Audiences: audiences,
 		Now: s.deps.Clock.Now(), Lifetime: s.cfg.Limits.AccessTokenLifetime, Random: s.deps.Random,
 	})
@@ -128,6 +121,6 @@ func (s *Server) IssueAccessToken(ctx context.Context, req IssueAccessTokenReque
 		ExpiresIn:            s.cfg.Limits.AccessTokenLifetime,
 		Scope:                strings.Join(grant.Scope, " "),
 		AuthorizationDetails: grant.AuthorizationDetails,
-		NextDPoPNonce:        req.Binding.NextDPoPNonce,
+		NextDPoPNonce:        req.Binding.nextDPoPNonce,
 	}, nil
 }

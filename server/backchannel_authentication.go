@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"crypto/x509"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"slices"
 	"strconv"
@@ -450,7 +451,8 @@ func (s *Server) validateBackchannelAuthenticationRequest(ctx context.Context, v
 // parameters' sizes (checkBackchannelParameterSizes) first, then the
 // CIBA-mandated parameters (scope and exactly one identity hint) against
 // client, plus client_notification_token (see
-// validateClientNotificationToken) and binding_message.
+// validateClientNotificationToken), binding_message and
+// requested_expiry.
 func (s *Server) validateBackchannelAuthenticationParameters(verified verifiedBackchannelRequest, client storage.RegisteredClient) (verifiedBackchannelRequest, *Error) {
 	params := verified.params
 	if err := checkBackchannelParameterSizes(params, client); err != nil {
@@ -491,6 +493,9 @@ func (s *Server) validateBackchannelAuthenticationParameters(verified verifiedBa
 
 	if bindingErr := validateBindingMessage(params, s.cfg.RequireBindingMessage); bindingErr != nil {
 		return verifiedBackchannelRequest{}, bindingErr
+	}
+	if _, _, err := requestedExpiry(params); err != nil {
+		return verifiedBackchannelRequest{}, requestError(ErrorInvalidRequest, err)
 	}
 
 	return verified, nil
@@ -722,42 +727,45 @@ func reconcileBackchannelDPoPBinding(thumbprint string, params map[string]json.R
 
 // backchannelAuthenticationLifetime returns how long a newly created
 // request should remain pollable: the client's own requested_expiry
-// (CIBA §7.1), clamped to Limits.BackchannelAuthenticationRequestLifetime,
-// or that configured default if the client didn't send one (or sent an
-// unparseable value).
+// (CIBA §7.1), cut to Limits.BackchannelAuthenticationRequestLifetime, or
+// that limit if the client didn't send one. params have passed
+// validateBackchannelAuthenticationParameters, so an unreadable
+// requested_expiry was refused.
 func (s *Server) backchannelAuthenticationLifetime(params map[string]json.RawMessage) time.Duration {
 	maxLifetime := s.cfg.Limits.BackchannelAuthenticationRequestLifetime
-	raw, ok := params["requested_expiry"]
-	if !ok {
-		return maxLifetime
-	}
-	seconds, ok := parseRequestedExpiry(raw)
-	if !ok || seconds <= 0 {
-		return maxLifetime
-	}
+	seconds, sent, err := requestedExpiry(params)
 	// Compared in whole seconds before converting, so a huge value can't
 	// overflow time.Duration into a negative lifetime.
-	if seconds > int64(maxLifetime/time.Second) {
+	if err != nil || !sent || seconds > int64(maxLifetime/time.Second) {
 		return maxLifetime
 	}
 	return time.Duration(seconds) * time.Second
 }
 
-// parseRequestedExpiry accepts both forms the OIDF FAPI-CIBA-ID1
-// conformance suite's own tests exercise: a JSON number, or (its own
-// EnsureRequestedExpiryAsStringSucceeds test) a numeric string.
-func parseRequestedExpiry(raw json.RawMessage) (int64, bool) {
-	var n int64
-	if err := json.Unmarshal(raw, &n); err == nil {
-		return n, true
+// requestedExpiry returns params' requested_expiry, in seconds, and
+// whether it was sent; an empty one wasn't (RFC 6749 §3.1). It accepts
+// both forms the OIDF FAPI-CIBA-ID1 conformance suite's own tests
+// exercise: a JSON number, or (its own
+// EnsureRequestedExpiryAsStringSucceeds test) a numeric string. One too
+// long for an int64 is the longest there is. Anything but a positive
+// whole number, as CIBA §7.1 requires, is an error.
+func requestedExpiry(params map[string]json.RawMessage) (seconds int64, sent bool, err error) {
+	raw, ok := params["requested_expiry"]
+	if !ok {
+		return 0, false, nil
 	}
-	var s string
-	if err := json.Unmarshal(raw, &s); err == nil {
-		if n, err := strconv.ParseInt(s, 10, 64); err == nil {
-			return n, true
+	digits := string(raw)
+	if s, err := jsonStringValue(raw); err == nil {
+		if s == "" {
+			return 0, false, nil
 		}
+		digits = s
 	}
-	return 0, false
+	seconds, err = strconv.ParseInt(digits, 10, 64)
+	if (err != nil && !errors.Is(err, strconv.ErrRange)) || seconds <= 0 {
+		return 0, true, errors.New("requested_expiry must be a positive whole number of seconds")
+	}
+	return seconds, true, nil
 }
 
 func (s *Server) backchannelInteractionRequestFrom(clientID fapi.ClientID, params map[string]json.RawMessage) BackchannelInteractionRequest {

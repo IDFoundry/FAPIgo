@@ -452,9 +452,6 @@ Reviewed, and left as they are:
 - A CIBA `requested_expiry` that isn't a positive whole number gets the
   server's own lifetime rather than an error, and one above it is cut to
   it, so no value makes a request last longer.
-- A certificate's subject also matches in Go's `pkix.Name.String()` form
-  (see `storage.RegisteredClientConfig.ExpectedSubjectDN`), which clients
-  registered before the RFC 4514 form was accepted may use.
 - URLs are a `fapi.URL`, a `*url.URL` or a string, depending on where they
   come from. One type everywhere would break every caller for no change in
   what is checked.

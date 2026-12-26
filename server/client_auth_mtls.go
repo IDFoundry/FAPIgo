@@ -3,8 +3,6 @@ package server
 import (
 	"context"
 	"crypto/x509"
-	"crypto/x509/pkix"
-	"encoding/asn1"
 	"fmt"
 	"net"
 	"slices"
@@ -13,6 +11,8 @@ import (
 	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/internal/clientassertion"
 	"go.idfoundry.dev/fapigo/internal/mtls"
+	"go.idfoundry.dev/fapigo/internal/redact"
+	"go.idfoundry.dev/fapigo/internal/subjectdn"
 	"go.idfoundry.dev/fapigo/storage"
 )
 
@@ -36,60 +36,30 @@ func carriesRegisteredKey(cert *x509.Certificate, registered []string) bool {
 	return err == nil && slices.Contains(registered, thumbprint)
 }
 
-// matchesRegisteredSubjectDN reports whether cert's subject equals a
-// client's registered ExpectedSubjectDN (ClientAuthMethodTLSClientAuth,
-// RFC 8705 §2.1's "tls_client_auth_subject_dn"), in either of two
-// forms:
-//
-//   - the RFC 4514 string of the certificate's own RDN sequence, as
-//     encoded (pkix.RDNSequence.String() of RawSubject): exact, keeping
-//     every attribute, its order and its RDN grouping;
-//   - Go's pkix.Name.String() serialization (crypto/x509.Certificate's
-//     Subject.String()), the form earlier versions compared. pkix.Name
-//     keeps a single CommonName and SerialNumber, and skips a standard
-//     attribute whose value isn't a string, so a subject carrying either
-//     more than once, or any non-string value, renders without the
-//     others; this form is refused for such a subject rather than
-//     matching on a DN that isn't the certificate's.
-//
-// See storage.RegisteredClientConfig.ExpectedSubjectDN's own doc comment
-// for what each form compares.
+// matchesRegisteredSubjectDN reports whether cert's subject is the one
+// expected names: a client's registered ExpectedSubjectDN
+// (ClientAuthMethodTLSClientAuth, RFC 8705 §2.1.2's
+// "tls_client_auth_subject_dn"), which storage.NewRegisteredClient
+// checked parses. See storage.RegisteredClientConfig.ExpectedSubjectDN
+// for what is compared.
 func matchesRegisteredSubjectDN(cert *x509.Certificate, expected string) bool {
-	if expected == "" {
+	want, err := subjectdn.Parse(expected)
+	if err != nil {
 		return false
 	}
-	var rdns pkix.RDNSequence
-	if rest, err := asn1.Unmarshal(cert.RawSubject, &rdns); err == nil && len(rest) == 0 && rdns.String() == expected {
-		return true
-	}
-	return cert.Subject.String() == expected && !subjectStringDropsAttributes(cert.Subject)
+	got, err := subjectdn.FromDER(cert.RawSubject)
+	return err == nil && got.Equal(want)
 }
 
-var (
-	oidCommonName   = asn1.ObjectIdentifier{2, 5, 4, 3}
-	oidSerialNumber = asn1.ObjectIdentifier{2, 5, 4, 5}
-)
-
-// subjectStringDropsAttributes reports whether name.String() leaves out
-// attributes of the subject it was parsed from: pkix.Name holds one
-// CommonName and one SerialNumber (the last of each), and String renders
-// those fields rather than every parsed value; it also skips a standard
-// attribute whose value isn't a string (e.g. an OU encoded as an
-// INTEGER).
-func subjectStringDropsAttributes(name pkix.Name) bool {
-	var commonNames, serialNumbers int
-	for _, atv := range name.Names {
-		if _, ok := atv.Value.(string); !ok {
-			return true
-		}
-		switch {
-		case atv.Type.Equal(oidCommonName):
-			commonNames++
-		case atv.Type.Equal(oidSerialNumber):
-			serialNumbers++
-		}
+// certificateSubject says which subject cert has, in the form
+// ExpectedSubjectDN takes, for the log of a certificate that doesn't
+// match its client's registration.
+func certificateSubject(cert *x509.Certificate) error {
+	subject, err := subjectdn.FromDER(cert.RawSubject)
+	if err != nil {
+		return fmt.Errorf("the certificate's subject can't be read: %w", err)
 	}
-	return commonNames > 1 || serialNumbers > 1
+	return fmt.Errorf("the certificate's subject is %s", redact.Text(subject.String()))
 }
 
 // matchesRegisteredSANDNS reports whether one of cert's subjectAltName
@@ -343,7 +313,7 @@ func (s *Server) verifyChainedFieldMatch(ctx context.Context, client storage.Reg
 		return chainErr
 	}
 	if !fieldMatched {
-		return newError(ErrorInvalidClient, 401, "client certificate subject does not match the registered subject", nil)
+		return newError(ErrorInvalidClient, 401, "client certificate subject does not match the registered subject", certificateSubject(peerCert))
 	}
 	if !carriesRegisteredKey(peerCert, client.CertificateKeyThumbprints()) {
 		return newError(ErrorInvalidClient, 401, "client certificate's public key is not one of the client's registered keys", nil)

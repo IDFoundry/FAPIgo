@@ -5,6 +5,8 @@ import (
 	"crypto/ecdsa"
 	"crypto/rand"
 	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/asn1"
 	"net"
 	"net/url"
 	"strings"
@@ -113,7 +115,7 @@ func newHarnessWithClientAuthSelfSignedTLSAt(t *testing.T, cert *x509.Certificat
 // newHarnessWithClientAuthTLSSubjectDN mirrors
 // newHarnessWithClientAuthSelfSignedTLS, except testClientID is
 // registered under ClientAuthMethodTLSClientAuth — identity proven by
-// exact subject-DN match — with ExpectedSubjectDN set to cert's own
+// its subject — with ExpectedSubjectDN set to cert's own
 // serialized subject.
 func newHarnessWithClientAuthTLSSubjectDN(t *testing.T) (harness, *x509.Certificate) {
 	t.Helper()
@@ -122,9 +124,7 @@ func newHarnessWithClientAuthTLSSubjectDN(t *testing.T) (harness, *x509.Certific
 }
 
 // newHarnessWithClientAuthTLSSubjectDNValue lets a test register a
-// deliberately different ExpectedSubjectDN than cert's own — used by
-// TestPushAuthorizationRequestTLSClientAuthCaseSensitiveSubjectDN to
-// exercise a mismatch that differs only in case.
+// different ExpectedSubjectDN than cert's own.
 func newHarnessWithClientAuthTLSSubjectDNValue(t *testing.T, cert *x509.Certificate, expectedSubjectDN string) harness {
 	t.Helper()
 	now := time.Now()
@@ -507,27 +507,60 @@ func TestPushAuthorizationRequestTLSClientAuthRejectsMismatchedSubject(t *testin
 	}
 }
 
-// TestPushAuthorizationRequestTLSClientAuthCaseSensitiveSubjectDN
-// documents the deliberate simplification ExpectedSubjectDN's own doc
-// comment describes — exact string match via crypto/x509's own
-// Subject.String() serialization, not full RFC 4514 canonicalization —
-// as intended, tested behavior: a registered DN differing from the
-// certificate's own serialized subject only in case is rejected, not
-// treated as equivalent.
-func TestPushAuthorizationRequestTLSClientAuthCaseSensitiveSubjectDN(t *testing.T) {
-	cert := selfSignedTestClientCert(t)
-	mismatched := strings.ToUpper(cert.Subject.String())
-	h := newHarnessWithClientAuthTLSSubjectDNValue(t, cert, mismatched)
-
-	_, err := h.server.PushAuthorizationRequest(context.Background(), server.PushAuthorizationRequest{
-		HTTP:            server.FormRequest{Parameters: certFormParameters(nil)},
-		PeerCertificate: cert,
+// TestTLSClientAuthSubjectForms: a client authenticates with a
+// certificate whose subject is the one it is registered with, however
+// the registration spells it, and not with one that differs in case or
+// order. Go's crypto/x509 prints this subject in an order of its own
+// (Certificate.Subject.String()), which earlier versions also accepted.
+// The refusal says, for the log, which string to register.
+func TestTLSClientAuthSubjectForms(t *testing.T) {
+	cert := selfSignedTestClientCertWithSAN(t, func(c *x509.Certificate) {
+		raw, err := asn1.Marshal(pkix.RDNSequence{
+			{{Type: asn1.ObjectIdentifier{0, 9, 2342, 19200300, 100, 1, 25}, Value: "example"}},
+			{{Type: asn1.ObjectIdentifier{2, 5, 4, 97}, Value: "PSDGB-FCA-1"}},
+			{{Type: asn1.ObjectIdentifier{2, 5, 4, 3}, Value: "client"}},
+			{{Type: asn1.ObjectIdentifier{2, 5, 4, 10}, Value: "Bank"}},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		c.RawSubject = raw
 	})
-	if err == nil {
-		t.Fatalf("PushAuthorizationRequest(case-mismatched subject DN) = nil error, want error")
+	goForm := cert.Subject.String()
+	for expected, accepted := range map[string]bool{
+		"O=Bank,CN=client,organizationIdentifier=PSDGB-FCA-1,DC=example":           true,
+		"o=Bank,cn=client,2.5.4.97=#0c0b50534447422d4643412d31,dc=example":         true,
+		"O=Bank,CN=client,2.5.4.97=PSDGB-FCA-1,0.9.2342.19200300.100.1.25=example": true,
+		"O=Bank,CN=CLIENT,organizationIdentifier=PSDGB-FCA-1,DC=example":           false,
+		"CN=client,O=Bank,organizationIdentifier=PSDGB-FCA-1,DC=example":           false,
+		"O=Bank,CN=client,organizationIdentifier=PSDGB-FCA-1":                      false,
+		goForm: false,
+	} {
+		t.Run(expected, func(t *testing.T) {
+			h := newHarnessWithClientAuthTLSSubjectDNValue(t, cert, expected)
+			_, err := h.server.PushAuthorizationRequest(context.Background(), server.PushAuthorizationRequest{
+				HTTP:            server.FormRequest{Parameters: certFormParameters(nil)},
+				PeerCertificate: cert,
+			})
+			if accepted && err != nil {
+				t.Fatalf("PushAuthorizationRequest: %v", err)
+			}
+			if !accepted {
+				wantSubjectRefusal(t, err, "O=Bank,CN=client,2.5.4.97=PSDGB-FCA-1,DC=example")
+			}
+		})
 	}
+}
+
+// wantSubjectRefusal fails t unless err is invalid_client, saying that
+// the certificate's subject is subject.
+func wantSubjectRefusal(t *testing.T, err error, subject string) {
+	t.Helper()
 	if code := serverErrorCode(t, err); code != server.ErrorInvalidClient {
 		t.Fatalf("error code = %q, want %q", code, server.ErrorInvalidClient)
+	}
+	if want := "the certificate's subject is " + subject; !strings.Contains(err.Error(), want) {
+		t.Errorf("error = %v, want it to say %q", err, want)
 	}
 }
 

@@ -15,6 +15,7 @@ import (
 	"go.idfoundry.dev/fapigo/internal/fieldpath"
 	"go.idfoundry.dev/fapigo/internal/querystring"
 	"go.idfoundry.dev/fapigo/internal/resourceindicator"
+	"go.idfoundry.dev/fapigo/internal/subjectdn"
 )
 
 // SenderConstrain is the closed set of mechanisms a registered
@@ -91,10 +92,9 @@ const (
 	// registration rather than waiting for it to expire.
 	ClientAuthMethodSelfSignedTLSClientAuth
 
-	// ClientAuthMethodTLSClientAuth authenticates by exact string match
-	// of the presented certificate's subject DN against ExpectedSubjectDN,
-	// in either of the two forms that field's doc comment describes
-	// — RFC 8705 §2.1's "tls_client_auth_subject_dn", one of the five
+	// ClientAuthMethodTLSClientAuth authenticates by the presented
+	// certificate's subject DN, which must be the one ExpectedSubjectDN
+	// names — RFC 8705 §2.1's "tls_client_auth_subject_dn", one of the five
 	// subject-matching rules §2.1 defines (see the four
 	// ClientAuthMethodTLSClientAuthSAN* values below for the others).
 	// This package does not itself validate the certificate against a CA
@@ -342,27 +342,26 @@ type RegisteredClientConfig struct {
 	// to be one of them. Optional.
 	CertificateKeyThumbprints []string
 
-	// ExpectedSubjectDN is the exact string this client's certificate's
-	// subject must match. Either of two forms matches:
+	// ExpectedSubjectDN is the subject this client's certificate must
+	// have, as RFC 4514 writes a distinguished name (RFC 8705 §2.1.2's
+	// tls_client_auth_subject_dn): the certificate's last attribute
+	// first, "CN=client-1,OU=Payments,O=Example\, Ltd,C=GB". Print it
+	// for a certificate with
 	//
-	//   - the RFC 4514 string of the certificate's subject as encoded
-	//     (pkix.RDNSequence.String() of the certificate's RawSubject),
-	//     which keeps every attribute, its order and its RDN grouping.
-	//     Prefer this form;
-	//   - Go's pkix.Name.String() serialization
-	//     (crypto/x509.Certificate.Subject.String()), which clients
-	//     registered with an earlier version may use. It rebuilds the
-	//     subject in Go's own attribute order and groups repeated
-	//     attributes into one RDN, so it doesn't tell apart subjects
-	//     that differ only in attribute order or grouping. It keeps one
-	//     CN and one serialNumber, and skips an attribute whose value
-	//     isn't a string, so a subject with more than one of either, or
-	//     with any non-string value, never matches in this form.
+	//	openssl x509 -in client.pem -noout -subject -nameopt RFC2253
 	//
-	// Neither is RFC 4514 canonicalization: the comparison is
-	// case-sensitive, and the string must be registered exactly as the
-	// client's actual certificate serializes. Required only when
-	// ClientAuthMethod is ClientAuthMethodTLSClientAuth.
+	// and leave out the "subject=" before it. NewRegisteredClient refuses
+	// one that isn't in this form, saying what to change: one with spaces
+	// around the "," or "=", say.
+	//
+	// The two are compared attribute by attribute, not as strings, so it
+	// doesn't matter how the string spells one: "DC" or its OID, a
+	// character as itself or escaped, a value as text or, with "#", as
+	// the hexadecimal of its DER. An attribute type without a name here
+	// is written as its OID. Everything else must be the certificate's:
+	// every attribute, their order and grouping, and each value exactly,
+	// case included. Required only when ClientAuthMethod is
+	// ClientAuthMethodTLSClientAuth.
 	ExpectedSubjectDN string
 
 	// ExpectedSANDNS/ExpectedSANURI/ExpectedSANEmail are exact-string
@@ -867,7 +866,7 @@ func validateClientAuthMethodFields(cfg RegisteredClientConfig, method ClientAut
 	case ClientAuthMethodSelfSignedTLSClientAuth:
 		return requireField(cfg.ID, cfg.ExpectedCertificateThumbprint, "ExpectedCertificateThumbprint", method)
 	case ClientAuthMethodTLSClientAuth:
-		return requireField(cfg.ID, cfg.ExpectedSubjectDN, "ExpectedSubjectDN", method)
+		return validateSubjectDNField(cfg)
 	case ClientAuthMethodTLSClientAuthSANDNS:
 		return requireField(cfg.ID, cfg.ExpectedSANDNS, "ExpectedSANDNS", method)
 	case ClientAuthMethodTLSClientAuthSANURI:
@@ -919,6 +918,19 @@ func validatePrivateKeyJWTAlgorithms(cfg RegisteredClientConfig, algs []fapi.Sig
 func requireField(id fapi.ClientID, value, field string, method ClientAuthMethod) error {
 	if value == "" {
 		return fmt.Errorf("storage: client %q: RegisteredClientConfig.%s is required for %s", id, field, method)
+	}
+	return nil
+}
+
+// validateSubjectDNField checks ClientAuthMethodTLSClientAuth's own
+// required field parses: one that doesn't names no certificate's subject,
+// so its client could never authenticate.
+func validateSubjectDNField(cfg RegisteredClientConfig) error {
+	if err := requireField(cfg.ID, cfg.ExpectedSubjectDN, "ExpectedSubjectDN", ClientAuthMethodTLSClientAuth); err != nil {
+		return err
+	}
+	if _, err := subjectdn.Parse(cfg.ExpectedSubjectDN); err != nil {
+		return fmt.Errorf("storage: client %q: RegisteredClientConfig.ExpectedSubjectDN: %w", cfg.ID, err)
 	}
 	return nil
 }

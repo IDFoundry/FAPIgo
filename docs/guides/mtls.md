@@ -86,7 +86,9 @@ srv, err := server.New(server.Config{
 ```
 
 - **Registration.** `ClientAuthMethodTLSClientAuth` matches
-  `ExpectedSubjectDN`; its siblings `ClientAuthMethodTLSClientAuthSANDNS`,
+  `ExpectedSubjectDN`, the certificate's subject as
+  `openssl x509 -noout -subject -nameopt RFC2253` prints it after
+  `subject=`; its siblings `ClientAuthMethodTLSClientAuthSANDNS`,
   `...SANURI`, `...SANIP` and `...SANEmail` match a subject alternative
   name instead. `ClientAuthMethodSelfSignedTLSClientAuth` matches
   `ExpectedCertificateThumbprint` and needs no chain trust. Every

@@ -825,13 +825,17 @@ func usesTLSClientCert(cfg Config) bool {
 		cfg.ClientAuthMethod == storage.ClientAuthMethodTLSClientAuth
 }
 
+// mtlsClientName is the common name, and the whole subject, of the
+// harness's client certificate.
+const mtlsClientName = "fapitest-mtls-client"
+
 // newMTLSClientCertificate generates the harness's one self-signed
 // client certificate, returning both its tls.Certificate (presented on
 // the wire) and parsed *x509.Certificate (registered as the client's
 // expected identity).
 func newMTLSClientCertificate(t *testing.T) (tls.Certificate, *x509.Certificate) {
 	t.Helper()
-	tlsCert, err := SelfSignedClientCert("fapitest-mtls-client")
+	tlsCert, err := SelfSignedClientCert(mtlsClientName)
 	if err != nil {
 		t.Fatalf("fapitest: generate mtls client certificate: %v", err)
 	}
@@ -863,7 +867,7 @@ func registeredClientConfig(cfg Config, clientAlg fapi.SignatureAlgorithm, conte
 	case storage.ClientAuthMethodSelfSignedTLSClientAuth:
 		registeredClientCfg.ExpectedCertificateThumbprint = mtls.Thumbprint(mtlsCert)
 	case storage.ClientAuthMethodTLSClientAuth:
-		registeredClientCfg.ExpectedSubjectDN = mtlsCert.Subject.String()
+		registeredClientCfg.ExpectedSubjectDN = "CN=" + mtlsClientName
 	}
 	if cfg.EncryptIDTokens {
 		registeredClientCfg.IDTokenEncryptionKeyManagement = fapi.RSAOAEP256

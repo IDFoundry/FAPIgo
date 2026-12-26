@@ -70,6 +70,13 @@ func TestNewRegisteredClientErrorsNameTheField(t *testing.T) {
 			func(c *RegisteredClientConfig) { c.ClientAuthMethod = ClientAuthMethodTLSClientAuth },
 			client + "RegisteredClientConfig.ExpectedSubjectDN is required for tls_client_auth",
 		},
+		"ExpectedSubjectDN invalid": {
+			func(c *RegisteredClientConfig) {
+				c.ClientAuthMethod = ClientAuthMethodTLSClientAuth
+				c.ExpectedSubjectDN = "CN=client, O=Example"
+			},
+			client + `RegisteredClientConfig.ExpectedSubjectDN: there is a space beside the attribute type in " O": write none around ",", "+" or "="`,
+		},
 		"ExpectedSANIP required": {
 			func(c *RegisteredClientConfig) { c.ClientAuthMethod = ClientAuthMethodTLSClientAuthSANIP },
 			client + "RegisteredClientConfig.ExpectedSANIP is required for tls_client_auth_san_ip",

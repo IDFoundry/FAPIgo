@@ -169,6 +169,10 @@ jobs:
             name: FuzzGrantedIDTokenClaims
           - pkg: ./internal/authchallenge
             name: FuzzParse
+          - pkg: ./internal/subjectdn
+            name: FuzzParseSubjectDN
+          - pkg: ./internal/subjectdn
+            name: FuzzSubjectForms
           - pkg: ./server
             name: FuzzClaimsReadersAgree
           - pkg: ./server

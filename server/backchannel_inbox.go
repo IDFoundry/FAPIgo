@@ -330,6 +330,9 @@ func (s *Server) listBackchannelInteractions(ctx context.Context, subject Subjec
 // to another subject than the one it's filed under. Any other failure to
 // read the request is an error.
 func (s *Server) pendingBackchannelInteraction(ctx context.Context, subject SubjectID, entry storage.BackchannelInboxEntry) (PendingBackchannelInteraction, bool, error) {
+	if len(entry.Record) == 0 {
+		return PendingBackchannelInteraction{}, false, errEntryUnreadable
+	}
 	var record backchannelInboxRecord
 	if err := decodeRecord(entry.Record, &record.Version, &record); err != nil {
 		return PendingBackchannelInteraction{}, false, fmt.Errorf("stored backchannel inbox entry: %w", err)

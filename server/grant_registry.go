@@ -341,6 +341,9 @@ func (s *Server) listGrants(ctx context.Context, subject SubjectID) (grantListin
 // listedGrantFrom decodes entry, read at now, and reports what it is to
 // subject (grantEntryState).
 func (s *Server) listedGrantFrom(ctx context.Context, subject SubjectID, entry storage.GrantEntry, now time.Time) (listedGrant, grantEntryState, error) {
+	if len(entry.Record) == 0 {
+		return listedGrant{}, grantEntryIgnored, errEntryUnreadable
+	}
 	var record grantRegistryRecord
 	if err := decodeRecord(entry.Record, &record.Version, &record); err != nil {
 		return listedGrant{}, grantEntryIgnored, fmt.Errorf("stored grant registry entry: %w", err)

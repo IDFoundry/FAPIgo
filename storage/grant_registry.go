@@ -78,6 +78,12 @@ type GrantEntry struct {
 // key, and succeeds when there is none. A store that couldn't answer
 // wraps ErrStoreUnavailable. Run TestGrantRegistryContract against an
 // implementation.
+//
+// An entry whose Record can't be read (sealed under a key the store no
+// longer has, say) is listed with a nil Record when others can be: the
+// server reports it, and still revokes the user's other grants. Failing
+// the listing would keep server.Server.RevokeSubjectGrants from revoking
+// any of them. When none can be read, the store couldn't answer.
 type GrantRegistry interface {
 	RecordGrant(ctx context.Context, entry NewGrantEntry) error
 	ListGrants(ctx context.Context, listing GrantListing) ([]GrantEntry, error)

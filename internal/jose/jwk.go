@@ -244,7 +244,8 @@ func ecdhP256Coordinates(pub *ecdh.PublicKey) (x, y []byte, err error) {
 // with ErrRSAKeyTooLarge, and, like every RSA JWK this package parses,
 // an exponent other than 65537 with ErrUnsupportedRSAExponent. Its
 // members are held to the encodings the package doc describes: an EC
-// "x" or "y" that isn't 32 octets is refused with ErrCoordinateLength,
+// "x" or "y" that isn't the full size of a coordinate on its curve (32,
+// 48 or 66 octets) is refused with ErrCoordinateLength,
 // while an RSA "n" or "e" may carry leading zero octets.
 func ParseJWK(data []byte, alg fapi.SignatureAlgorithm) (JWK, error) {
 	return parseJWK(data, alg, maxCallerRSAModulusBits)

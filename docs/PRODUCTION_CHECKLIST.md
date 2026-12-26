@@ -1,8 +1,8 @@
 # Production checklist
 
-What a deployment must do before real clients rely on it. Each item
-links to the part of [GETTING_STARTED.md](../GETTING_STARTED.md) that
-explains it. `New` refuses many of these mistakes at startup under
+What a deployment must do before real clients rely on it. Where
+[GETTING_STARTED.md](../GETTING_STARTED.md) or a guide explains an item
+further, the item links to it. `New` refuses many of these mistakes at startup under
 production assurance, but not all of them. The items marked *(yours)*
 are things no constructor can check.
 

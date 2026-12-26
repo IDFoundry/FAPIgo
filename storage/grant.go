@@ -199,7 +199,7 @@ type RedeemedAuthorizationCode struct {
 // the same digest-only discipline as NewAuthorizationCode.CodeHash. As
 // for a code, the issuer keeps servers of different issuers sharing one
 // store apart: one's refresh token, presented to another, is unknown to
-// it. (A server before v0.84.0 stored the plain SHA-256 of the token.)
+// it. (A server before v0.85.0 stored the plain SHA-256 of the token.)
 type NewRefreshToken struct {
 	TokenHash [32]byte
 

@@ -62,8 +62,9 @@ with its `RequestObjectAlgorithm` on the server, which accepts a signed
 request object under either profile.
 
 `CompleteAuthorization` (or `HandleAuthorizationResponse`) then expects
-the callback's `response` parameter, and verifies it before reading
-anything inside: the signature with the authorization server's key
+the callback's `response` parameter, and verifies it before acting on
+anything inside (it reads `state` first, only to refuse a response that
+isn't for the caller's session): the signature with the authorization server's key
 (`Dependencies.IssuerKeys`, purpose `keys.JARMVerification`), using
 `Algorithms.JARM` rather than the JWT's own header, then `iss`, `aud`
 and expiry. While the client's `authorization_signed_response_alg`

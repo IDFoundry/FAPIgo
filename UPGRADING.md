@@ -1403,8 +1403,9 @@ signer you pass, and you can go on using it yourself. Where your code
 read a spec's `Signer` back, keep your own reference to the signer
 instead. A zero `SignerHandle` holds no key, and neither does
 `HoldSigner` of a nil signer, typed (a nil `*ecdsa.PrivateKey`) or
-not: `NewKeyManagerFromSigners` refuses either with `keys: nil signer
-for signing purpose …`, as it refused a nil `Signer` before.
+not: `NewKeyManagerFromSigners` refuses either, as it refused a nil
+`Signer` before, with an error naming the spec (`specs[i].Signer is nil`
+since v0.98.0).
 
 ## v0.88.1
 
@@ -4717,7 +4718,8 @@ present, so `private_key_jwt` over mTLS is unaffected.
 
 **What fails:** the request, with `invalid_request` (400) and the
 description "the request uses more than one client authentication
-method".
+method" (since v0.69.0, "a client attestation cannot be combined with
+another client authentication method").
 
 **What to change:** send one method. An attestation-authenticated client
 drops `client_assertion` and `client_assertion_type` from its form:

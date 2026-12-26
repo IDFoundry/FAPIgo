@@ -143,8 +143,9 @@ type AlgorithmPolicy struct {
 	// algorithm in its place: a client gets its ID tokens signed the way
 	// it registered for, or not at all. Offering a second algorithm to a
 	// server with clients already registered therefore needs each of
-	// them to choose one first (Server.CheckClientRegistration reports
-	// one that hasn't). Dependencies.Keys needs a key for every
+	// them to choose one first (Server.CheckClientRegistration, called on
+	// a server built with both, reports one that hasn't).
+	// Dependencies.Keys needs a key for every
 	// algorithm here (New checks each), and PublicJWKS publishes them
 	// all: keys.NewKeyManagerFromSigners takes a SignerSpec per purpose
 	// and algorithm, while keys/ephemeral holds one algorithm's key per

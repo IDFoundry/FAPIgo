@@ -228,7 +228,7 @@ const backchannelAuthReqIDHashPrefix = "fapigo auth_req_id v2\x00"
 // poll neither spends the approval nor sees the request, so the poll
 // from the server, instance and key it was issued to still succeeds.
 //
-// A server before v0.84.0 stored an unbound request under the plain
+// A server before v0.85.0 stored an unbound request under the plain
 // SHA-256 of its auth_req_id and a bound one under a digest without the
 // issuer; this digest is neither, so those requests are unknown after
 // the upgrade.

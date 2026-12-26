@@ -39,8 +39,8 @@ func withLeadingZeros(n int, b []byte) []byte {
 // coordinate on its curve, leading zero octets included. Every way this
 // package parses an EC JWK refuses, or in a JWK Set skips, a coordinate
 // of another length, though it encodes a point on the curve, and
-// accepts that point written at full length. P-256 is the one EC curve
-// this package accepts.
+// accepts that point written at full length. The points here are on
+// P-256; P-384's and P-521's go through the same check.
 func TestECCoordinatesMustBeFullLength(t *testing.T) {
 	shortX, otherY := p256Point(t, 379)
 	otherX, shortY := p256Point(t, 43)

@@ -365,8 +365,11 @@ func unknownRARTypes(registry *extension.RARRegistry, types []string) []string {
 // with server_error.
 // Nothing else reports any of these before a request is refused, since
 // clients live in the ClientRepository, out of New's sight. Call it
-// when registering a client, or over every client at startup — before
-// offering a second signing algorithm, say; nil means nothing found.
+// when registering a client, or over every client at startup; nil means
+// nothing found. It compares a client with this server's own Config, so
+// before offering a second signing algorithm, say, call it on a Server
+// built with the Config you're moving to, which needn't serve anything:
+// one offering a single algorithm has no choice to report missing.
 func (s *Server) CheckClientRegistration(client storage.RegisteredClient) error {
 	if unknown := unknownRARTypes(s.cfg.RAR, client.AuthorizationDetailsTypes()); len(unknown) > 0 {
 		return fmt.Errorf("server: client %q: authorization_details_types %q aren't registered in Config.RAR", client.ID(), unknown)

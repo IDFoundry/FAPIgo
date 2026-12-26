@@ -547,7 +547,7 @@ func (v *Verifier) checkEachNotRevoked(ctx context.Context, resolved ResolvedAcc
 }
 
 // tokenRevocationKeys are the keys resolved itself may be revoked
-// under: its Key namespaced by its Issuer, as a server since v0.84.0
+// under: its Key namespaced by its Issuer, as a server since v0.85.0
 // writes it, and Key itself, as older servers wrote it
 // (grantrevocation.AccessTokenKeys). A resolver reporting no Issuer
 // gets the raw Key alone: there is no issuer to namespace it by.

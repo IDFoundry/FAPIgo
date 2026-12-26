@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"strings"
 	"unicode/utf8"
 )
 
@@ -36,6 +37,9 @@ func Check(s string) error {
 			return errors.New("resource contains whitespace or a control character")
 		}
 	}
+	if !isURIText(s) {
+		return errors.New("resource contains a character RFC 3986 doesn't allow in a URI, or a % without two hex digits: percent-encode it")
+	}
 	u, err := url.Parse(s)
 	switch {
 	case err != nil:
@@ -55,4 +59,29 @@ func containsHash(s string) bool {
 		}
 	}
 	return false
+}
+
+// isURIText reports whether s holds only what RFC 3986 §2 allows in a
+// URI: unreserved and reserved characters, and "%" with two hex digits.
+// url.Parse, which reads s next, takes many others as they are.
+func isURIText(s string) bool {
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		switch {
+		case c == '%':
+			if i+2 >= len(s) || !isHex(s[i+1]) || !isHex(s[i+2]) {
+				return false
+			}
+			i += 2
+		case 'a' <= c && c <= 'z', 'A' <= c && c <= 'Z', '0' <= c && c <= '9':
+		case strings.IndexByte("-._~:/?#[]@!$&'()*+,;=", c) >= 0:
+		default:
+			return false
+		}
+	}
+	return true
+}
+
+func isHex(c byte) bool {
+	return '0' <= c && c <= '9' || 'a' <= c && c <= 'f' || 'A' <= c && c <= 'F'
 }

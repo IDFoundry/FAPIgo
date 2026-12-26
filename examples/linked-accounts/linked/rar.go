@@ -57,6 +57,8 @@ var accountAccessType = extension.RARDefinition[accountAccess]{
 		}
 		return nil
 	},
+	// The app never asks for a token for less than it was granted.
+	NarrowsExactly: true,
 }
 
 func newRARRegistry() (*extension.RARRegistry, error) {

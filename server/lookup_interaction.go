@@ -37,7 +37,7 @@ func (s *Server) LookupInteraction(ctx context.Context, handle InteractionHandle
 		Now:    now,
 	})
 	if err != nil {
-		if storeUnavailable(ctx, err) {
+		if storeOutage(ctx, err) {
 			return InteractionRequest{}, newError(ErrorServerError, 500, "failed to look up the interaction", err)
 		}
 		return InteractionRequest{}, newError(ErrorInvalidRequest, 400, "interaction handle is invalid, expired, or already used", err)

@@ -851,7 +851,7 @@ func (s *Server) LookupBackchannelInteraction(ctx context.Context, handle Backch
 func (s *Server) lookupBackchannelInteraction(ctx context.Context, handle BackchannelAuthenticationHandle) (BackchannelInteractionRequest, string, error) {
 	pending, err := s.deps.Backchannel.LookupBackchannelAuthentication(ctx, backchannelHandleHash(handle))
 	if err != nil {
-		if storeUnavailable(ctx, err) {
+		if storeOutage(ctx, err) {
 			return BackchannelInteractionRequest{}, "", newError(ErrorServerError, 500, "failed to look up the backchannel authentication request", err)
 		}
 		return BackchannelInteractionRequest{}, "", newError(ErrorInvalidRequest, 400, "backchannel authentication handle is unknown", err)

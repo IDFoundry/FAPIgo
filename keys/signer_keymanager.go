@@ -9,7 +9,9 @@ import (
 	"crypto/mldsa"
 	"crypto/rand"
 	"crypto/rsa"
+	"errors"
 	"fmt"
+	"io"
 
 	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/internal/depcheck"
@@ -52,22 +54,54 @@ type SignerSpec struct {
 	Previous []PublicKeyInfo
 }
 
-// SignerHandle holds a signing key for SignerSpec. Its zero value has no key.
+// SignerHandle holds a signing key for a field that takes one:
+// SignerSpec.Signer, and the Signer of each federation issuer's
+// Dependencies (federation.SelfIssueDependencies, say). HoldSigner
+// makes one. Its zero value holds no key.
+//
+// It is itself a crypto.Signer that signs with the key it holds, so it
+// goes wherever one is wanted. Nothing returns the key: keep your own
+// reference to it if you need more than Public and Sign.
 type SignerHandle struct {
 	key **heldSigner
 }
 
 type heldSigner struct{ signer crypto.Signer }
 
-// HoldSigner wraps a software or hardware signer for use in SignerSpec.
+// HoldSigner wraps a software or hardware signer for use in SignerSpec
+// and the federation issuers' Dependencies. A nil signer, or one
+// holding a nil pointer, gives the zero SignerHandle, which those
+// refuse; a SignerHandle is returned as it is.
+//
 // Two levels of indirection protect the key even when fmt retries an unsupported
 // verb on an individual pointer during reflective formatting.
 func HoldSigner(signer crypto.Signer) SignerHandle {
+	if handle, ok := signer.(SignerHandle); ok {
+		return handle
+	}
 	if depcheck.IsNil(signer) {
 		return SignerHandle{}
 	}
 	held := &heldSigner{signer: signer}
 	return SignerHandle{key: &held}
+}
+
+// Public implements crypto.Signer: the public half of the key h holds,
+// nil for the zero SignerHandle.
+func (h SignerHandle) Public() crypto.PublicKey {
+	if h.key == nil {
+		return nil
+	}
+	return (*h.key).signer.Public()
+}
+
+// Sign implements crypto.Signer, signing with the key h holds. The zero
+// SignerHandle returns an error.
+func (h SignerHandle) Sign(random io.Reader, digest []byte, opts crypto.SignerOpts) ([]byte, error) {
+	if h.key == nil {
+		return nil, errors.New("keys: SignerHandle holds no key; make one with HoldSigner")
+	}
+	return (*h.key).signer.Sign(random, digest, opts)
 }
 
 // signerBackend pairs one purpose's crypto.Signer with the algorithm it

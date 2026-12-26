@@ -18,7 +18,7 @@ Most production-assurance changes only affect `Config.Assurance =
 AssuranceProduction`. A development-assurance setup built on `memstore`
 and `keys/ephemeral` needs only the steps not marked *production only*.
 
-## v0.99.2
+## v0.100.0
 
 ### The `...FromHTTP` constructors read a POST only (server)
 
@@ -39,6 +39,70 @@ request must use the HTTP POST method".
 
 **What to change:** nothing for a conforming client. If you build an
 `*http.Request` yourself, in a test say, set its `Method`.
+
+### The federation issuers take a `keys.SignerHandle` (federation)
+
+**Affects:** code that builds a `SelfIssuer`, `SubordinateIssuer`,
+`TrustMarkIssuer`, `ResolveIssuer` or `HistoricalKeysIssuer`. The
+`Signer` field of each one's `*IssueDependencies` was a `crypto.Signer`.
+`server` and `client` build their own from `Dependencies.Keys`, so a
+deployment using only `Config.Federation` has nothing to change.
+
+**Why:** the field often holds the private key itself. The dependencies
+print `[REDACTED]` for it, but `fmt` calls no method of a value in
+another struct's unexported field, and prints what it finds: for an
+`ed25519.PrivateKey`, a byte slice, the whole key. `keys.SignerSpec` was
+changed the same way in v0.90.0.
+
+**What fails:** compilation, with `cannot use privateKey (variable of
+type *ecdsa.PrivateKey) as keys.SignerHandle value in struct literal`. A
+nil pointer to a key is now refused by the constructor (`Signer is
+required`), instead of failing when the issuer first signs.
+
+**What to change:** wrap each signer, software or hardware, with
+`keys.HoldSigner`:
+
+```go
+// Before
+federation.SelfIssueDependencies{Signer: privateKey, Algorithm: fapi.ES256, KeyID: "fed-key-1", JWKS: jwks, Clock: clock}
+
+// After
+federation.SelfIssueDependencies{Signer: keys.HoldSigner(privateKey), Algorithm: fapi.ES256, KeyID: "fed-key-1", JWKS: jwks, Clock: clock}
+```
+
+A `SignerHandle` is now itself a `crypto.Signer`, so code that calls
+`deps.Signer.Public()`, or passes `deps.Signer` on as one, needs no
+change. To test for a missing one, compare with `keys.SignerHandle{}`
+rather than `nil`.
+
+### Automatic registration requires a key to encrypt to (federation, server)
+
+**Affects:** a server with automatic registration that encrypts ID tokens
+or UserInfo responses, when a federated Relying Party asks for either
+encrypted but its JWK Set (`jwks`, or what its `jwks_uri` serves) holds no
+key for the algorithm it names. An RSA key shorter than
+`Limits.MinRSAModulusBits` doesn't count.
+
+**Why:** such a Relying Party was registered, and each of those
+responses then failed with `server_error`: for an ID token, after the
+end user had authenticated and consented and the code was spent. The
+algorithms themselves have been checked at registration since v0.97.0.
+
+**What fails:** the Relying Party's registration. The request is
+answered `invalid_client`, and `OnResolutionFailure` receives an error
+such as `id_token_encrypted_response_alg RSA-OAEP-256: the Relying
+Party's JWK Set holds no key to encrypt ID tokens to`. One that never
+asked for `openid`, or whose UserInfo responses your handler never
+signed, did work, and is now refused too. So is one that registers again
+after it has dropped the key from its set. A server issuing no ID tokens
+(`OAuthOnly`) still leaves the ID token pair unchecked.
+
+**What to change:** nothing at the server. The Relying Party publishes a
+key for its algorithm, with that `alg` or `"use": "enc"`, or stops asking
+for encryption. An embedder that builds a
+`federation.AutomaticClientRepository` itself, for a server whose
+`Limits.MinRSAModulusBits` is over 2048, sets
+`AutomaticRegistrationConfig.MinRSAModulusBits` to the same value.
 
 ### A resource indicator must be a URI (server, storage, federation, serverresource, client)
 
@@ -1441,9 +1505,9 @@ signer behind unexported pointers, which `fmt` prints as addresses.
 
 **What fails:** the build. A key or signer set as `Signer` fails with
 `cannot use privateKey (variable of type *ecdsa.PrivateKey) as
-keys.SignerHandle value in struct literal`. A `SignerHandle` has no
-methods, so code calling `spec.Signer.Public()`, or passing
-`spec.Signer` on as a `crypto.Signer`, fails too.
+keys.SignerHandle value in struct literal`. Before v0.100.0 a
+`SignerHandle` has no methods, so code calling `spec.Signer.Public()`, or
+passing `spec.Signer` on as a `crypto.Signer`, fails too.
 
 **What to change:** wrap each signer, software or hardware (an HSM or
 KMS `crypto.Signer`), with `keys.HoldSigner`:

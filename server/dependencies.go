@@ -120,8 +120,9 @@ type Dependencies struct {
 	// to a key of its own Trust Chain-resolved metadata (its jwks or
 	// jwks_uri), and this source is never asked for one, while every
 	// client Clients registers statically is still resolved here alone.
-	// A client, of either kind, with no key for its registered
-	// algorithm gets server_error when its response is encrypted.
+	// A statically registered client with no key for its registered
+	// algorithm gets server_error when its response is encrypted; a
+	// federated Relying Party with none isn't registered.
 	ClientEncryptionKeys keys.ClientEncryptionKeySource
 
 	// Keys performs this server's own signing operations: JARM response

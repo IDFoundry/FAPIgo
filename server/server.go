@@ -187,6 +187,7 @@ func withAutomaticRegistration(cfg Config, deps Dependencies) (Dependencies, err
 		IDTokenEncryptionContentEncryptionAlgorithms:  cfg.Algorithms.IDTokenEncryptionContentEncryption,
 		UserInfoEncryptionKeyManagementAlgorithms:     cfg.Algorithms.UserInfoEncryptionKeyManagement,
 		UserInfoEncryptionContentEncryptionAlgorithms: cfg.Algorithms.UserInfoEncryptionContentEncryption,
+		MinRSAModulusBits: cfg.Limits.MinRSAModulusBits,
 	}, deps.Clock)
 	if err != nil {
 		return Dependencies{}, fieldpath.Rename(err, "server", federationRenames)
@@ -239,6 +240,7 @@ var federationRenames = fieldpath.Renames(map[fieldpath.Path]fieldpath.Path{ //n
 	"AutomaticRegistrationConfig.UserInfoSigningAlgorithms": "Config.Algorithms.UserInfo",
 
 	"AutomaticRegistrationConfig.AuthorizationResponseSigningAlgorithms": "Config.Algorithms.JARM",
+	"AutomaticRegistrationConfig.MinRSAModulusBits":                      "Config.Limits.MinRSAModulusBits",
 })
 
 // automaticClientEncryptionKeys is underlying, the source of statically

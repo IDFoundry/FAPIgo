@@ -10577,7 +10577,7 @@
   {
     "id": "fed-encryption-keys-algorithm",
     "file": "federation/automatic_registration_encryption_keys.go",
-    "old": "if c.Algorithm != req.Algorithm {",
+    "old": "if c.Algorithm != alg {",
     "new": "if false {",
     "module": "root",
     "packages": [
@@ -10589,7 +10589,7 @@
   {
     "id": "fed-encryption-keys-kid",
     "file": "federation/automatic_registration_encryption_keys.go",
-    "old": "if req.KeyID != \"\" && c.KeyID != req.KeyID {",
+    "old": "if keyID != \"\" && c.KeyID != keyID {",
     "new": "if false {",
     "module": "root",
     "packages": [
@@ -12338,5 +12338,173 @@
     ],
     "run": "^TestZeroResourceClient$",
     "why": "Do on a zero ResourceClient panics"
+  },
+  {
+    "id": "fed-encryption-key-required",
+    "file": "federation/automatic_registration.go",
+    "old": "if err := o.requireKey(jwks, alg); err != nil {",
+    "new": "if err := o.requireKey(jwks, alg); err != nil && false {",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^TestRegistrationRequiresAnEncryptionKey$",
+    "why": "automatic registration refuses a Relying Party asking for encryption whose JWK Set has no key to encrypt to"
+  },
+  {
+    "id": "fed-encryption-key-required-rsa-floor",
+    "file": "federation/automatic_registration.go",
+    "old": "jose.CheckRSAModulusFloor(k.PublicKey, o.minRSABits)",
+    "new": "jose.CheckRSAModulusFloor(k.PublicKey, 0)",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^TestRegistrationRequiresAnEncryptionKey$",
+    "why": "an RSA key under MinRSAModulusBits is not one a Relying Party can register to be encrypted to"
+  },
+  {
+    "id": "fed-encryption-key-id-token-rsa-floor",
+    "file": "federation/automatic_registration.go",
+    "old": "contentEncryption: a.cfg.IDTokenEncryptionContentEncryptionAlgorithms,\n\t\tminRSABits:        a.cfg.MinRSAModulusBits,",
+    "new": "contentEncryption: a.cfg.IDTokenEncryptionContentEncryptionAlgorithms,",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^TestRegistrationRequiresAnEncryptionKey$",
+    "why": "the ID token encryption key check uses MinRSAModulusBits"
+  },
+  {
+    "id": "fed-encryption-key-userinfo-rsa-floor",
+    "file": "federation/automatic_registration.go",
+    "old": "contentEncryption: a.cfg.UserInfoEncryptionContentEncryptionAlgorithms,\n\t\tminRSABits:        a.cfg.MinRSAModulusBits,",
+    "new": "contentEncryption: a.cfg.UserInfoEncryptionContentEncryptionAlgorithms,",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^TestRegistrationRequiresAnEncryptionKey$",
+    "why": "the UserInfo encryption key check uses MinRSAModulusBits"
+  },
+  {
+    "id": "fed-min-rsa-modulus-bits-validated",
+    "file": "federation/automatic_registration.go",
+    "old": "if _, err := jose.RSAModulusFloor(c.MinRSAModulusBits); err != nil {",
+    "new": "if _, err := jose.RSAModulusFloor(c.MinRSAModulusBits); err != nil && false {",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^TestAutomaticRegistrationConfigMinRSAModulusBits$",
+    "why": "NewAutomaticClientRepository refuses a MinRSAModulusBits outside 2048 to 4096"
+  },
+  {
+    "id": "srv-automatic-encryption-rsa-floor",
+    "file": "server/server.go",
+    "old": "\t\tMinRSAModulusBits: cfg.Limits.MinRSAModulusBits,\n",
+    "new": "",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestAutomaticRegistrationRelyingPartyWithoutEncryptionKey$",
+    "why": "New passes Limits.MinRSAModulusBits to automatic registration, so a Relying Party whose only RSA key is under it is refused"
+  },
+  {
+    "id": "fed-self-issuer-signer-required",
+    "file": "federation/self_issue.go",
+    "old": "if deps.Signer == (keys.SignerHandle{}) {",
+    "new": "if deps.Signer == (keys.SignerHandle{}) && false {",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^TestIssuersRequireASigner$",
+    "why": "the self issuer refuses dependencies whose Signer holds no key"
+  },
+  {
+    "id": "fed-subordinate-issuer-signer-required",
+    "file": "federation/subordinate_issue.go",
+    "old": "if deps.Signer == (keys.SignerHandle{}) {",
+    "new": "if deps.Signer == (keys.SignerHandle{}) && false {",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^TestIssuersRequireASigner$",
+    "why": "the subordinate issuer refuses dependencies whose Signer holds no key"
+  },
+  {
+    "id": "fed-trustmark-issuer-signer-required",
+    "file": "federation/trustmark_issue.go",
+    "old": "if deps.Signer == (keys.SignerHandle{}) {",
+    "new": "if deps.Signer == (keys.SignerHandle{}) && false {",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^TestIssuersRequireASigner$",
+    "why": "the trust mark issuer refuses dependencies whose Signer holds no key"
+  },
+  {
+    "id": "fed-resolve-issuer-signer-required",
+    "file": "federation/resolve_issue.go",
+    "old": "if deps.Signer == (keys.SignerHandle{}) {",
+    "new": "if deps.Signer == (keys.SignerHandle{}) && false {",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^TestIssuersRequireASigner$",
+    "why": "the resolve issuer refuses dependencies whose Signer holds no key"
+  },
+  {
+    "id": "fed-historicalkeys-issuer-signer-required",
+    "file": "federation/historical_keys_issue.go",
+    "old": "if deps.Signer == (keys.SignerHandle{}) {",
+    "new": "if deps.Signer == (keys.SignerHandle{}) && false {",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^TestIssuersRequireASigner$",
+    "why": "the historical keys issuer refuses dependencies whose Signer holds no key"
+  },
+  {
+    "id": "keys-hold-signer-keeps-handle",
+    "file": "keys/signer_keymanager.go",
+    "old": "if handle, ok := signer.(SignerHandle); ok {",
+    "new": "if handle, ok := signer.(SignerHandle); ok && false {",
+    "module": "root",
+    "packages": [
+      "./keys"
+    ],
+    "run": "^(TestHoldSignerKeepsAHandle|TestSignerHandleWithoutAKey)$",
+    "why": "HoldSigner returns a SignerHandle as it is, so holding the zero one again still holds nothing"
+  },
+  {
+    "id": "keys-signer-handle-zero-public",
+    "file": "keys/signer_keymanager.go",
+    "old": "if h.key == nil {\n\t\treturn nil\n\t}",
+    "new": "if h.key == nil && false {\n\t\treturn nil\n\t}",
+    "module": "root",
+    "packages": [
+      "./keys"
+    ],
+    "run": "^TestSignerHandleWithoutAKey$",
+    "why": "the zero SignerHandle has no public key, rather than panicking"
+  },
+  {
+    "id": "keys-signer-handle-zero-sign",
+    "file": "keys/signer_keymanager.go",
+    "old": "if h.key == nil {\n\t\treturn nil, errors.New(",
+    "new": "if h.key == nil && false {\n\t\treturn nil, errors.New(",
+    "module": "root",
+    "packages": [
+      "./keys"
+    ],
+    "run": "^TestSignerHandleWithoutAKey$",
+    "why": "the zero SignerHandle refuses to sign, rather than panicking"
   }
 ]

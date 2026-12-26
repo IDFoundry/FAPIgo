@@ -214,7 +214,7 @@ func (w *World) newIdentityProvider(c country, ta *entity) (*identityProvider, e
 		return nil, err
 	}
 	idp.forgedBy, err = federation.NewTrustMarkIssuer(federation.TrustMarkIssueConfig{EntityID: id},
-		federation.TrustMarkIssueDependencies{Signer: fedKey.signer, Algorithm: fapi.ES256, KeyID: fedKey.kid, Clock: federation.SystemClock{}})
+		federation.TrustMarkIssueDependencies{Signer: keys.HoldSigner(fedKey.signer), Algorithm: fapi.ES256, KeyID: fedKey.kid, Clock: federation.SystemClock{}})
 	if err != nil {
 		return nil, err
 	}

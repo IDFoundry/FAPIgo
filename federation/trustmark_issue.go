@@ -1,12 +1,12 @@
 package federation
 
 import (
-	"crypto"
 	"fmt"
 	"time"
 
 	fapi "go.idfoundry.dev/fapigo"
 	intfed "go.idfoundry.dev/fapigo/internal/federation"
+	"go.idfoundry.dev/fapigo/keys"
 )
 
 // TrustMarkIssueConfig configures a TrustMarkIssuer's own Entity
@@ -32,9 +32,10 @@ type TrustMarkIssueDependencies struct {
 	// Signer produces every Trust Mark/Delegation's signature — this
 	// entity's own federation signing key.
 	//
-	// The dependencies print [REDACTED] for Signer and refuse to be
-	// encoded: see ErrIssueDependenciesSerialization.
-	Signer crypto.Signer
+	// Wrap the key, or the HSM or KMS signer that holds it, with
+	// keys.HoldSigner. The dependencies print [REDACTED] for Signer and
+	// refuse to be encoded: see ErrIssueDependenciesSerialization.
+	Signer keys.SignerHandle
 
 	// Algorithm Signer signs with.
 	Algorithm fapi.SignatureAlgorithm
@@ -89,7 +90,7 @@ func NewTrustMarkIssuer(cfg TrustMarkIssueConfig, deps TrustMarkIssueDependencie
 	if err := ValidEntityID(cfg.EntityID); err != nil {
 		return nil, fmt.Errorf("federation: TrustMarkIssueConfig.EntityID: %w", err)
 	}
-	if deps.Signer == nil {
+	if deps.Signer == (keys.SignerHandle{}) {
 		return nil, fmt.Errorf("federation: TrustMarkIssueDependencies.Signer is required")
 	}
 	if deps.KeyID == "" {

@@ -229,11 +229,11 @@ does in a statically registered `jwks`: its `alg` names the Relying
 Party's key management algorithm, or it has no `alg` but
 `"use": "enc"` and a key of that algorithm's type (RSA for
 `RSA-OAEP-256`, P-256 for `ECDH-ES+A256KW`). `Limits.MinRSAModulusBits`
-applies to it. The key isn't checked when the Relying Party registers:
-one whose set has no such key registers, then gets `server_error` for
-each ID token or UserInfo response it asked to have encrypted. A
-Relying Party that rotates its keys at its `jwks_uri` is encrypted to
-the old ones until it registers again, at most `MaxCacheAge` later. An
+applies to it. A Relying Party whose set has no such key fails to
+register, as one asking for an algorithm the server doesn't encrypt with
+does. One that rotates its keys at its `jwks_uri` is encrypted to the old
+ones until it registers again, at most `MaxCacheAge` later, when the set
+must still hold a key for its algorithm. An
 embedder building `federation.AutomaticClientRepository` itself wraps
 its key source the same way:
 

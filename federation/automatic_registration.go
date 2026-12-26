@@ -311,10 +311,9 @@ type AutomaticRegistrationConfig struct {
 	// The server encrypts to a key of the Relying Party's own metadata
 	// (its jwks or jwks_uri), which AutomaticClientEncryptionKeySource
 	// resolves and server.New wraps
-	// server.Dependencies.ClientEncryptionKeys in. Its pair is checked
-	// against these sets when it registers, its key only when a response
-	// is encrypted: one whose JWK Set holds no key for its algorithm gets
-	// server_error then.
+	// server.Dependencies.ClientEncryptionKeys in. A Relying Party whose
+	// JWK Set holds no such key for its algorithm, or only RSA keys
+	// shorter than MinRSAModulusBits, fails to register too.
 	IDTokenEncryptionKeyManagementAlgorithms     []fapi.KeyManagementAlgorithm
 	IDTokenEncryptionContentEncryptionAlgorithms []fapi.ContentEncryptionAlgorithm
 
@@ -326,10 +325,19 @@ type AutomaticRegistrationConfig struct {
 	// Config.Algorithms.UserInfoEncryptionKeyManagement and
 	// UserInfoEncryptionContentEncryption). Empty means the server
 	// encrypts no UserInfo responses, so a Relying Party naming either
-	// parameter fails to register. Its key is resolved as it is for ID
-	// tokens.
+	// parameter fails to register. Its key is resolved, and required when
+	// it registers, as it is for ID tokens.
 	UserInfoEncryptionKeyManagementAlgorithms     []fapi.KeyManagementAlgorithm
 	UserInfoEncryptionContentEncryptionAlgorithms []fapi.ContentEncryptionAlgorithm
+
+	// MinRSAModulusBits is the shortest RSA key, in bits, the server
+	// encrypts to (server.New sets it from
+	// Config.Limits.MinRSAModulusBits). A Relying Party asking for a
+	// response encrypted with RSA-OAEP-256 needs a key at least this long
+	// to register. Zero means 2048; otherwise from 2048 to 4096. It
+	// doesn't apply to the keys signatures are verified with, whose floor
+	// the server checks when it uses one.
+	MinRSAModulusBits int
 
 	// EntityRequirements, if set, returns the algorithms the Relying
 	// Party entityID is held to, each time it is registered or
@@ -791,6 +799,9 @@ func (c AutomaticRegistrationConfig) validate() error {
 	}
 	if err := validateAlgorithmSets(c); err != nil {
 		return err
+	}
+	if _, err := jose.RSAModulusFloor(c.MinRSAModulusBits); err != nil {
+		return fieldpath.Errorf("federation", "%v %w", fieldpath.Path("AutomaticRegistrationConfig.MinRSAModulusBits"), err)
 	}
 	if err := validateSubjectTypes(c.SubjectTypes, c.DefaultSubjectType); err != nil {
 		return err
@@ -1630,7 +1641,7 @@ func (a *AutomaticClientRepository) registeredClientConfigFromMetadata(ctx conte
 		Registered: slices.Clone(cfg.ClientAssertionAlgorithms),
 	}
 
-	if err := a.applyEncryptionPairs(&cfg, m); err != nil {
+	if err := a.applyEncryptionPairs(&cfg, m, jwks); err != nil {
 		return registration{}, err
 	}
 
@@ -1639,13 +1650,15 @@ func (a *AutomaticClientRepository) registeredClientConfigFromMetadata(ctx conte
 
 // applyEncryptionPairs sets cfg's ID token and UserInfo encryption
 // pairs from the Relying Party's metadata m, refusing one this OP
-// doesn't encrypt with (see
+// doesn't encrypt with, or that jwks, the Relying Party's JWK Set, holds
+// no key for (see
 // AutomaticRegistrationConfig.IDTokenEncryptionKeyManagementAlgorithms).
-func (a *AutomaticClientRepository) applyEncryptionPairs(cfg *storage.RegisteredClientConfig, m relyingPartyMetadata) error {
+func (a *AutomaticClientRepository) applyEncryptionPairs(cfg *storage.RegisteredClientConfig, m relyingPartyMetadata, jwks json.RawMessage) error {
 	idToken := encryptionOffer{
 		algParam: "id_token_encrypted_response_alg", encParam: "id_token_encrypted_response_enc", what: "ID tokens",
 		keyManagement:     a.cfg.IDTokenEncryptionKeyManagementAlgorithms,
 		contentEncryption: a.cfg.IDTokenEncryptionContentEncryptionAlgorithms,
+		minRSABits:        a.cfg.MinRSAModulusBits,
 		// A server issuing no ID tokens never encrypts one.
 		checked: len(a.cfg.IDTokenSigningAlgorithms) > 0,
 	}
@@ -1653,37 +1666,40 @@ func (a *AutomaticClientRepository) applyEncryptionPairs(cfg *storage.Registered
 		algParam: "userinfo_encrypted_response_alg", encParam: "userinfo_encrypted_response_enc", what: "UserInfo responses",
 		keyManagement:     a.cfg.UserInfoEncryptionKeyManagementAlgorithms,
 		contentEncryption: a.cfg.UserInfoEncryptionContentEncryptionAlgorithms,
+		minRSABits:        a.cfg.MinRSAModulusBits,
 		checked:           true,
 	}
 	var err error
-	cfg.IDTokenEncryptionKeyManagement, cfg.IDTokenEncryptionContentEncryption, err = idToken.pair(m.IDTokenEncryptedResponseAlg, m.IDTokenEncryptedResponseEnc)
+	cfg.IDTokenEncryptionKeyManagement, cfg.IDTokenEncryptionContentEncryption, err = idToken.pair(m.IDTokenEncryptedResponseAlg, m.IDTokenEncryptedResponseEnc, jwks)
 	if err != nil {
 		return err
 	}
-	cfg.UserInfoEncryptionKeyManagement, cfg.UserInfoEncryptionContentEncryption, err = userInfo.pair(m.UserinfoEncryptedResponseAlg, m.UserinfoEncryptedResponseEnc)
+	cfg.UserInfoEncryptionKeyManagement, cfg.UserInfoEncryptionContentEncryption, err = userInfo.pair(m.UserinfoEncryptedResponseAlg, m.UserinfoEncryptedResponseEnc, jwks)
 	return err
 }
 
 // encryptionOffer is what this OP encrypts one kind of response with,
 // for a Relying Party asking for it encrypted: the Relying Party's two
 // parameters, for errors; what the response is called; the OP's key
-// management and content encryption algorithms for it; and whether a
-// pair is checked against them at all.
+// management and content encryption algorithms for it; the shortest RSA
+// key it encrypts to; and whether a pair is checked against them at all.
 type encryptionOffer struct {
 	algParam, encParam string
 	what               string
 	keyManagement      []fapi.KeyManagementAlgorithm
 	contentEncryption  []fapi.ContentEncryptionAlgorithm
+	minRSABits         int
 	checked            bool
 }
 
 // pair parses the Relying Party's pair from algValue and encValue, its
 // two parameters' values (parseEncryptionAlgorithmPair), and refuses
-// one o doesn't hold, as subjectTypeFromMetadata refuses a subject_type
-// this OP doesn't issue: an OP that can't encrypt the response the way
-// the Relying Party asked never sends it unencrypted instead, so the
-// Relying Party would never get the response.
-func (o encryptionOffer) pair(algValue, encValue *string) (fapi.KeyManagementAlgorithm, fapi.ContentEncryptionAlgorithm, error) {
+// one o doesn't hold, or that jwks has no key for (requireKey), as
+// subjectTypeFromMetadata refuses a subject_type this OP doesn't issue:
+// an OP that can't encrypt the response the way the Relying Party asked
+// never sends it unencrypted instead, so the Relying Party would never
+// get the response.
+func (o encryptionOffer) pair(algValue, encValue *string, jwks json.RawMessage) (fapi.KeyManagementAlgorithm, fapi.ContentEncryptionAlgorithm, error) {
 	alg, enc, err := parseEncryptionAlgorithmPair(algValue, encValue, o.algParam, o.encParam)
 	if err != nil || alg == 0 || !o.checked {
 		return alg, enc, err
@@ -1694,7 +1710,31 @@ func (o encryptionOffer) pair(algValue, encValue *string) (fapi.KeyManagementAlg
 	if !slices.Contains(o.contentEncryption, enc) {
 		return 0, 0, fmt.Errorf("%s %v is not one this OP encrypts %s with", o.encParam, enc, o.what)
 	}
+	if err := o.requireKey(jwks, alg); err != nil {
+		return 0, 0, err
+	}
 	return alg, enc, nil
+}
+
+// requireKey refuses a Relying Party whose JWK Set, jwks, holds no key
+// this OP would encrypt the response to with alg: one
+// AutomaticClientEncryptionKeySource resolves for it, and no shorter
+// than minRSABits when it is an RSA key.
+func (o encryptionOffer) requireKey(jwks json.RawMessage, alg fapi.KeyManagementAlgorithm) error {
+	candidates, err := encryptionKeysFor(jwks, alg, "")
+	if err != nil {
+		return err
+	}
+	var tooSmall error
+	for _, k := range candidates {
+		if tooSmall = jose.CheckRSAModulusFloor(k.PublicKey, o.minRSABits); tooSmall == nil {
+			return nil
+		}
+	}
+	if tooSmall != nil {
+		return fmt.Errorf("%s %v: no key in the Relying Party's JWK Set is long enough to encrypt %s to: %w", o.algParam, alg, o.what, tooSmall)
+	}
+	return fmt.Errorf("%s %v: the Relying Party's JWK Set holds no key to encrypt %s to", o.algParam, alg, o.what)
 }
 
 // registration is what registeredClientConfigFromMetadata builds from a

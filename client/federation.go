@@ -62,7 +62,7 @@ func (c *Client) EntityConfiguration(ctx context.Context, metadata map[string]js
 		AuthorityHints: c.cfg.Federation.AuthorityHints,
 		Lifetime:       c.cfg.Federation.Lifetime,
 	}, federation.SelfIssueDependencies{
-		Signer: signer, Algorithm: c.cfg.Federation.Algorithm, KeyID: kid,
+		Signer: keys.HoldSigner(signer), Algorithm: c.cfg.Federation.Algorithm, KeyID: kid,
 		JWKS: jwks, Clock: c.deps.Clock,
 	})
 	if err != nil {

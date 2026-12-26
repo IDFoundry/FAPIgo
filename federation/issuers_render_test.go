@@ -15,6 +15,7 @@ import (
 	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/federation"
 	"go.idfoundry.dev/fapigo/internal/rendertest"
+	"go.idfoundry.dev/fapigo/keys"
 )
 
 // ed25519Issuers is one of each issuer, signing with a fresh
@@ -40,19 +41,19 @@ func ed25519Issuers(t *testing.T) (map[string]any, string) {
 		issuers[name] = v
 	}
 	h, err := federation.NewHistoricalKeysIssuer(federation.HistoricalKeysIssueConfig{EntityID: id},
-		federation.HistoricalKeysIssueDependencies{Signer: key, Algorithm: fapi.EdDSA, KeyID: "k1", Clock: clock})
+		federation.HistoricalKeysIssueDependencies{Signer: keys.HoldSigner(key), Algorithm: fapi.EdDSA, KeyID: "k1", Clock: clock})
 	add("HistoricalKeysIssuer", h, err)
 	r, err := federation.NewResolveIssuer(federation.ResolveIssueConfig{EntityID: id},
-		federation.ResolveIssueDependencies{Signer: key, Algorithm: fapi.EdDSA, KeyID: "k1", Clock: clock})
+		federation.ResolveIssueDependencies{Signer: keys.HoldSigner(key), Algorithm: fapi.EdDSA, KeyID: "k1", Clock: clock})
 	add("ResolveIssuer", r, err)
 	s, err := federation.NewSelfIssuer(federation.SelfIssueConfig{EntityID: id, Lifetime: time.Hour},
-		federation.SelfIssueDependencies{Signer: key, Algorithm: fapi.EdDSA, KeyID: "k1", JWKS: jwks, Clock: clock})
+		federation.SelfIssueDependencies{Signer: keys.HoldSigner(key), Algorithm: fapi.EdDSA, KeyID: "k1", JWKS: jwks, Clock: clock})
 	add("SelfIssuer", s, err)
 	sub, err := federation.NewSubordinateIssuer(federation.SubordinateIssueConfig{EntityID: id, Lifetime: time.Hour},
-		federation.SubordinateIssueDependencies{Signer: key, Algorithm: fapi.EdDSA, KeyID: "k1", Clock: clock})
+		federation.SubordinateIssueDependencies{Signer: keys.HoldSigner(key), Algorithm: fapi.EdDSA, KeyID: "k1", Clock: clock})
 	add("SubordinateIssuer", sub, err)
 	tm, err := federation.NewTrustMarkIssuer(federation.TrustMarkIssueConfig{EntityID: id},
-		federation.TrustMarkIssueDependencies{Signer: key, Algorithm: fapi.EdDSA, KeyID: "k1", Clock: clock})
+		federation.TrustMarkIssueDependencies{Signer: keys.HoldSigner(key), Algorithm: fapi.EdDSA, KeyID: "k1", Clock: clock})
 	add("TrustMarkIssuer", tm, err)
 	return issuers, string(key.Seed())
 }

@@ -10,6 +10,7 @@ import (
 	fapi "go.idfoundry.dev/fapigo"
 	intfed "go.idfoundry.dev/fapigo/internal/federation"
 	"go.idfoundry.dev/fapigo/internal/jose"
+	"go.idfoundry.dev/fapigo/keys"
 )
 
 // These name the internal/federation types a Federation Historical Keys
@@ -82,9 +83,10 @@ type HistoricalKeysIssueDependencies struct {
 	// entity's Trust Chain. Never one of the retired keys the response
 	// reports on: Response refuses to publish Signer's own key.
 	//
-	// The dependencies print [REDACTED] for Signer and refuse to be
-	// encoded: see ErrIssueDependenciesSerialization.
-	Signer crypto.Signer
+	// Wrap the key, or the HSM or KMS signer that holds it, with
+	// keys.HoldSigner. The dependencies print [REDACTED] for Signer and
+	// refuse to be encoded: see ErrIssueDependenciesSerialization.
+	Signer keys.SignerHandle
 
 	// Algorithm Signer signs with.
 	Algorithm fapi.SignatureAlgorithm
@@ -147,7 +149,7 @@ func NewHistoricalKeysIssuer(cfg HistoricalKeysIssueConfig, deps HistoricalKeysI
 	if slices.Contains(cfg.AdditionalRevocationReasons, "") {
 		return nil, fmt.Errorf("federation: HistoricalKeysIssueConfig.AdditionalRevocationReasons must not hold an empty reason")
 	}
-	if deps.Signer == nil {
+	if deps.Signer == (keys.SignerHandle{}) {
 		return nil, fmt.Errorf("federation: HistoricalKeysIssueDependencies.Signer is required")
 	}
 	if deps.KeyID == "" {

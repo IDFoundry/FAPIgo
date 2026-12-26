@@ -69,6 +69,7 @@ import (
 	"go.idfoundry.dev/fapigo/fapihttp"
 	"go.idfoundry.dev/fapigo/federation"
 	"go.idfoundry.dev/fapigo/internal/jose"
+	"go.idfoundry.dev/fapigo/keys"
 )
 
 // readHeaderTimeout bounds how long the server waits to receive a
@@ -251,7 +252,7 @@ func main() {
 		log.Fatalf("conformance-federation-trust-anchor: build resolver: %v", err)
 	}
 	resolveIssuer, err := federation.NewResolveIssuer(federation.ResolveIssueConfig{EntityID: *entityID}, federation.ResolveIssueDependencies{
-		Signer: priv, Algorithm: fapi.ES256, KeyID: "ta-key1", Clock: federation.SystemClock{},
+		Signer: keys.HoldSigner(priv), Algorithm: fapi.ES256, KeyID: "ta-key1", Clock: federation.SystemClock{},
 	})
 	if err != nil {
 		log.Fatalf("conformance-federation-trust-anchor: build resolve issuer: %v", err)
@@ -260,7 +261,7 @@ func main() {
 	selfIssuer, err := federation.NewSelfIssuer(federation.SelfIssueConfig{
 		EntityID: *entityID, Lifetime: entityConfigurationLifetime,
 	}, federation.SelfIssueDependencies{
-		Signer: priv, Algorithm: fapi.ES256, KeyID: "ta-key1", JWKS: ownJWKS, Clock: federation.SystemClock{},
+		Signer: keys.HoldSigner(priv), Algorithm: fapi.ES256, KeyID: "ta-key1", JWKS: ownJWKS, Clock: federation.SystemClock{},
 	})
 	if err != nil {
 		log.Fatalf("conformance-federation-trust-anchor: build self issuer: %v", err)
@@ -268,7 +269,7 @@ func main() {
 	subordinateIssuer, err := federation.NewSubordinateIssuer(federation.SubordinateIssueConfig{
 		EntityID: *entityID, Lifetime: subordinateStatementLifetime,
 	}, federation.SubordinateIssueDependencies{
-		Signer: priv, Algorithm: fapi.ES256, KeyID: "ta-key1", Clock: federation.SystemClock{},
+		Signer: keys.HoldSigner(priv), Algorithm: fapi.ES256, KeyID: "ta-key1", Clock: federation.SystemClock{},
 	})
 	if err != nil {
 		log.Fatalf("conformance-federation-trust-anchor: build subordinate issuer: %v", err)

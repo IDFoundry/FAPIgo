@@ -1,7 +1,6 @@
 package federation
 
 import (
-	"crypto"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -9,6 +8,7 @@ import (
 
 	fapi "go.idfoundry.dev/fapigo"
 	intfed "go.idfoundry.dev/fapigo/internal/federation"
+	"go.idfoundry.dev/fapigo/keys"
 )
 
 // SubordinateIssueConfig configures a SubordinateIssuer's own Entity
@@ -41,9 +41,10 @@ type SubordinateIssueDependencies struct {
 	// SelfIssueDependencies.Signer would use for its own Entity
 	// Configuration when this entity also self-issues one.
 	//
-	// The dependencies print [REDACTED] for Signer and refuse to be
-	// encoded: see ErrIssueDependenciesSerialization.
-	Signer crypto.Signer
+	// Wrap the key, or the HSM or KMS signer that holds it, with
+	// keys.HoldSigner. The dependencies print [REDACTED] for Signer and
+	// refuse to be encoded: see ErrIssueDependenciesSerialization.
+	Signer keys.SignerHandle
 
 	// Algorithm Signer signs with.
 	Algorithm fapi.SignatureAlgorithm
@@ -83,7 +84,7 @@ func NewSubordinateIssuer(cfg SubordinateIssueConfig, deps SubordinateIssueDepen
 	if cfg.Lifetime <= 0 {
 		return nil, fmt.Errorf("federation: SubordinateIssueConfig.Lifetime must be positive")
 	}
-	if deps.Signer == nil {
+	if deps.Signer == (keys.SignerHandle{}) {
 		return nil, fmt.Errorf("federation: SubordinateIssueDependencies.Signer is required")
 	}
 	if deps.Clock == nil {

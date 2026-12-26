@@ -7,6 +7,7 @@ import (
 	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/federation"
 	intfed "go.idfoundry.dev/fapigo/internal/federation"
+	"go.idfoundry.dev/fapigo/keys"
 )
 
 func validTrustMarkIssueConfig() federation.TrustMarkIssueConfig {
@@ -16,7 +17,7 @@ func validTrustMarkIssueConfig() federation.TrustMarkIssueConfig {
 func validTrustMarkIssueDeps(t *testing.T) federation.TrustMarkIssueDependencies {
 	t.Helper()
 	return federation.TrustMarkIssueDependencies{
-		Signer: generateKey(t), Algorithm: fapi.ES256, KeyID: "issuer-kid", Clock: federation.SystemClock{},
+		Signer: keys.HoldSigner(generateKey(t)), Algorithm: fapi.ES256, KeyID: "issuer-kid", Clock: federation.SystemClock{},
 	}
 }
 
@@ -31,7 +32,7 @@ func TestNewTrustMarkIssuerRejectsInvalidConfig(t *testing.T) {
 			c.EntityID = "http://issuer.example.org"
 		},
 		"nil signer": func(c *federation.TrustMarkIssueConfig, d *federation.TrustMarkIssueDependencies) {
-			d.Signer = nil
+			d.Signer = keys.SignerHandle{}
 		},
 		"empty key id": func(c *federation.TrustMarkIssueConfig, d *federation.TrustMarkIssueDependencies) {
 			d.KeyID = ""
@@ -57,7 +58,7 @@ func TestTrustMarkRoundTrips(t *testing.T) {
 	now := time.Now()
 
 	i, err := federation.NewTrustMarkIssuer(validTrustMarkIssueConfig(), federation.TrustMarkIssueDependencies{
-		Signer: key, Algorithm: fapi.ES256, KeyID: "issuer-kid", Clock: fixedClock{now: now},
+		Signer: keys.HoldSigner(key), Algorithm: fapi.ES256, KeyID: "issuer-kid", Clock: fixedClock{now: now},
 	})
 	if err != nil {
 		t.Fatalf("NewTrustMarkIssuer: %v", err)
@@ -140,7 +141,7 @@ func TestDelegationRoundTrips(t *testing.T) {
 	i, err := federation.NewTrustMarkIssuer(federation.TrustMarkIssueConfig{
 		EntityID: "https://owner.example.org",
 	}, federation.TrustMarkIssueDependencies{
-		Signer: key, Algorithm: fapi.ES256, KeyID: "owner-kid", Clock: fixedClock{now: now},
+		Signer: keys.HoldSigner(key), Algorithm: fapi.ES256, KeyID: "owner-kid", Clock: fixedClock{now: now},
 	})
 	if err != nil {
 		t.Fatalf("NewTrustMarkIssuer: %v", err)
@@ -204,7 +205,7 @@ func TestTrustMarkAndDelegationWrapCreateFailure(t *testing.T) {
 	// Algorithm (see the identical reasoning in
 	// TestSubordinateStatementWrapsCreateFailure).
 	i, err := federation.NewTrustMarkIssuer(validTrustMarkIssueConfig(), federation.TrustMarkIssueDependencies{
-		Signer: generateKey(t), Algorithm: fapi.SignatureAlgorithm(255), KeyID: "k", Clock: federation.SystemClock{},
+		Signer: keys.HoldSigner(generateKey(t)), Algorithm: fapi.SignatureAlgorithm(255), KeyID: "k", Clock: federation.SystemClock{},
 	})
 	if err != nil {
 		t.Fatalf("NewTrustMarkIssuer: %v", err)
@@ -231,7 +232,7 @@ func TestStatusResponseRoundTrips(t *testing.T) {
 	now := time.Now()
 
 	i, err := federation.NewTrustMarkIssuer(validTrustMarkIssueConfig(), federation.TrustMarkIssueDependencies{
-		Signer: key, Algorithm: fapi.ES256, KeyID: "issuer-kid", Clock: fixedClock{now: now},
+		Signer: keys.HoldSigner(key), Algorithm: fapi.ES256, KeyID: "issuer-kid", Clock: fixedClock{now: now},
 	})
 	if err != nil {
 		t.Fatalf("NewTrustMarkIssuer: %v", err)

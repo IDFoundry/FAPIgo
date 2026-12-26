@@ -14,6 +14,7 @@ import (
 
 	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/federation"
+	"go.idfoundry.dev/fapigo/keys"
 )
 
 func TestPublicTypesBuildAndResolvePolicy(t *testing.T) {
@@ -28,7 +29,7 @@ func TestPublicTypesBuildAndResolvePolicy(t *testing.T) {
 	taID, leID := taServer.URL, leServer.URL
 
 	taSelf, err := federation.NewSelfIssuer(federation.SelfIssueConfig{EntityID: taID, Lifetime: time.Hour},
-		federation.SelfIssueDependencies{Signer: taKey, Algorithm: fapi.ES256, KeyID: "ta", JWKS: taJWKS, Clock: fixedClock{now: now}})
+		federation.SelfIssueDependencies{Signer: keys.HoldSigner(taKey), Algorithm: fapi.ES256, KeyID: "ta", JWKS: taJWKS, Clock: fixedClock{now: now}})
 	if err != nil {
 		t.Fatalf("NewSelfIssuer(ta): %v", err)
 	}
@@ -37,7 +38,7 @@ func TestPublicTypesBuildAndResolvePolicy(t *testing.T) {
 		t.Fatalf("EntityConfiguration(ta): %v", err)
 	}
 	subordinates, err := federation.NewSubordinateIssuer(federation.SubordinateIssueConfig{EntityID: taID, Lifetime: time.Hour},
-		federation.SubordinateIssueDependencies{Signer: taKey, Algorithm: fapi.ES256, KeyID: "ta", Clock: fixedClock{now: now}})
+		federation.SubordinateIssueDependencies{Signer: keys.HoldSigner(taKey), Algorithm: fapi.ES256, KeyID: "ta", Clock: fixedClock{now: now}})
 	if err != nil {
 		t.Fatalf("NewSubordinateIssuer: %v", err)
 	}
@@ -57,7 +58,7 @@ func TestPublicTypesBuildAndResolvePolicy(t *testing.T) {
 	}
 
 	leSelf, err := federation.NewSelfIssuer(federation.SelfIssueConfig{EntityID: leID, AuthorityHints: []string{taID}, Lifetime: time.Hour},
-		federation.SelfIssueDependencies{Signer: leKey, Algorithm: fapi.ES256, KeyID: "le", JWKS: leJWKS, Clock: fixedClock{now: now}})
+		federation.SelfIssueDependencies{Signer: keys.HoldSigner(leKey), Algorithm: fapi.ES256, KeyID: "le", JWKS: leJWKS, Clock: fixedClock{now: now}})
 	if err != nil {
 		t.Fatalf("NewSelfIssuer(le): %v", err)
 	}
@@ -96,7 +97,7 @@ func TestPublicTypesBuildAndResolvePolicy(t *testing.T) {
 
 func TestPublicTrustMarkStatusConstants(t *testing.T) {
 	i, err := federation.NewTrustMarkIssuer(federation.TrustMarkIssueConfig{EntityID: "https://issuer.example.org"},
-		federation.TrustMarkIssueDependencies{Signer: generateKey(t), Algorithm: fapi.ES256, KeyID: "k", Clock: fixedClock{now: time.Now()}})
+		federation.TrustMarkIssueDependencies{Signer: keys.HoldSigner(generateKey(t)), Algorithm: fapi.ES256, KeyID: "k", Clock: fixedClock{now: time.Now()}})
 	if err != nil {
 		t.Fatalf("NewTrustMarkIssuer: %v", err)
 	}
@@ -128,7 +129,7 @@ func TestEntityConfigurationPublishesVerifiableTrustMark(t *testing.T) {
 
 	taSelf, err := federation.NewSelfIssuer(federation.SelfIssueConfig{
 		EntityID: taID, Lifetime: time.Hour, TrustMarkIssuers: map[string][]string{markType: {taID}},
-	}, federation.SelfIssueDependencies{Signer: taKey, Algorithm: fapi.ES256, KeyID: "ta", JWKS: taJWKS, Clock: clock})
+	}, federation.SelfIssueDependencies{Signer: keys.HoldSigner(taKey), Algorithm: fapi.ES256, KeyID: "ta", JWKS: taJWKS, Clock: clock})
 	if err != nil {
 		t.Fatalf("NewSelfIssuer(ta): %v", err)
 	}
@@ -137,7 +138,7 @@ func TestEntityConfigurationPublishesVerifiableTrustMark(t *testing.T) {
 		t.Fatalf("EntityConfiguration(ta): %v", err)
 	}
 	subordinates, err := federation.NewSubordinateIssuer(federation.SubordinateIssueConfig{EntityID: taID, Lifetime: time.Hour},
-		federation.SubordinateIssueDependencies{Signer: taKey, Algorithm: fapi.ES256, KeyID: "ta", Clock: clock})
+		federation.SubordinateIssueDependencies{Signer: keys.HoldSigner(taKey), Algorithm: fapi.ES256, KeyID: "ta", Clock: clock})
 	if err != nil {
 		t.Fatalf("NewSubordinateIssuer: %v", err)
 	}
@@ -146,7 +147,7 @@ func TestEntityConfigurationPublishesVerifiableTrustMark(t *testing.T) {
 		t.Fatalf("SubordinateStatement: %v", err)
 	}
 	marks, err := federation.NewTrustMarkIssuer(federation.TrustMarkIssueConfig{EntityID: taID},
-		federation.TrustMarkIssueDependencies{Signer: taKey, Algorithm: fapi.ES256, KeyID: "ta", Clock: clock})
+		federation.TrustMarkIssueDependencies{Signer: keys.HoldSigner(taKey), Algorithm: fapi.ES256, KeyID: "ta", Clock: clock})
 	if err != nil {
 		t.Fatalf("NewTrustMarkIssuer: %v", err)
 	}
@@ -156,7 +157,7 @@ func TestEntityConfigurationPublishesVerifiableTrustMark(t *testing.T) {
 	}
 
 	leSelf, err := federation.NewSelfIssuer(federation.SelfIssueConfig{EntityID: leID, AuthorityHints: []string{taID}, Lifetime: time.Hour},
-		federation.SelfIssueDependencies{Signer: leKey, Algorithm: fapi.ES256, KeyID: "le", JWKS: leJWKS, Clock: clock})
+		federation.SelfIssueDependencies{Signer: keys.HoldSigner(leKey), Algorithm: fapi.ES256, KeyID: "le", JWKS: leJWKS, Clock: clock})
 	if err != nil {
 		t.Fatalf("NewSelfIssuer(le): %v", err)
 	}

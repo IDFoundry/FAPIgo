@@ -189,8 +189,7 @@ type OpenIDRelyingPartyMetadata struct {
 	// (or the set at JWKSURI) for the key management algorithm: one
 	// whose "alg" names it, or with no "alg" but "use":"enc" and a key
 	// of its type (RSA for RSA-OAEP-256, P-256 for ECDH-ES+A256KW).
-	// Without such a key the RP is registered, but every request for a
-	// response it asked to have encrypted fails with server_error.
+	// Without such a key it refuses to register this RP.
 	IDTokenEncryptedResponseAlg  string `json:"id_token_encrypted_response_alg,omitempty"`
 	IDTokenEncryptedResponseEnc  string `json:"id_token_encrypted_response_enc,omitempty"`
 	UserinfoEncryptedResponseAlg string `json:"userinfo_encrypted_response_alg,omitempty"`

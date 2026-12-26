@@ -8,6 +8,7 @@ import (
 	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/federation"
 	intfed "go.idfoundry.dev/fapigo/internal/federation"
+	"go.idfoundry.dev/fapigo/keys"
 )
 
 func validSelfIssueConfig() federation.SelfIssueConfig {
@@ -20,7 +21,7 @@ func validSelfIssueDeps(t *testing.T) federation.SelfIssueDependencies {
 	t.Helper()
 	key := generateKey(t)
 	return federation.SelfIssueDependencies{
-		Signer: key, Algorithm: fapi.ES256, KeyID: "rp-fed",
+		Signer: keys.HoldSigner(key), Algorithm: fapi.ES256, KeyID: "rp-fed",
 		JWKS: jwksFor(t, "rp-fed", key), Clock: federation.SystemClock{},
 	}
 }
@@ -34,9 +35,11 @@ func TestNewSelfIssuerRejectsInvalidConfig(t *testing.T) {
 			c.EntityID = "http://rp.example.org"
 		},
 		"zero lifetime": func(c *federation.SelfIssueConfig, d *federation.SelfIssueDependencies) { c.Lifetime = 0 },
-		"nil signer":    func(c *federation.SelfIssueConfig, d *federation.SelfIssueDependencies) { d.Signer = nil },
-		"empty jwks":    func(c *federation.SelfIssueConfig, d *federation.SelfIssueDependencies) { d.JWKS = nil },
-		"nil clock":     func(c *federation.SelfIssueConfig, d *federation.SelfIssueDependencies) { d.Clock = nil },
+		"nil signer": func(c *federation.SelfIssueConfig, d *federation.SelfIssueDependencies) {
+			d.Signer = keys.SignerHandle{}
+		},
+		"empty jwks": func(c *federation.SelfIssueConfig, d *federation.SelfIssueDependencies) { d.JWKS = nil },
+		"nil clock":  func(c *federation.SelfIssueConfig, d *federation.SelfIssueDependencies) { d.Clock = nil },
 	}
 	for name, mutate := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -60,7 +63,7 @@ func TestSelfIssuerEntityConfigurationRoundTrips(t *testing.T) {
 		AuthorityHints: []string{"https://ta.example.org"},
 		Lifetime:       time.Hour,
 	}, federation.SelfIssueDependencies{
-		Signer: key, Algorithm: fapi.ES256, KeyID: "rp-fed", JWKS: jwks,
+		Signer: keys.HoldSigner(key), Algorithm: fapi.ES256, KeyID: "rp-fed", JWKS: jwks,
 		Clock: fixedClock{now: now},
 	})
 	if err != nil {
@@ -118,7 +121,7 @@ func TestSelfIssuerEntityConfigurationIsAcceptedBySelfVerification(t *testing.T)
 	s, err := federation.NewSelfIssuer(federation.SelfIssueConfig{
 		EntityID: "https://le.example.org", Lifetime: time.Hour,
 	}, federation.SelfIssueDependencies{
-		Signer: key, Algorithm: fapi.ES256, KeyID: "le", JWKS: jwks, Clock: fixedClock{now: now},
+		Signer: keys.HoldSigner(key), Algorithm: fapi.ES256, KeyID: "le", JWKS: jwks, Clock: fixedClock{now: now},
 	})
 	if err != nil {
 		t.Fatalf("NewSelfIssuer: %v", err)
@@ -157,7 +160,7 @@ func TestSelfIssuerPublishesTrustMarkIssuers(t *testing.T) {
 			"https://ta.example.org/marks/open":      nil,
 		},
 	}, federation.SelfIssueDependencies{
-		Signer: key, Algorithm: fapi.ES256, KeyID: "ta", JWKS: jwksFor(t, "ta", key), Clock: fixedClock{now: now},
+		Signer: keys.HoldSigner(key), Algorithm: fapi.ES256, KeyID: "ta", JWKS: jwksFor(t, "ta", key), Clock: fixedClock{now: now},
 	})
 	if err != nil {
 		t.Fatalf("NewSelfIssuer: %v", err)

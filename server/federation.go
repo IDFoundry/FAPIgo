@@ -47,7 +47,7 @@ func (s *Server) EntityConfiguration(ctx context.Context, metadata map[string]js
 		AuthorityHints: s.cfg.Federation.AuthorityHints,
 		Lifetime:       s.cfg.Federation.Lifetime,
 	}, federation.SelfIssueDependencies{
-		Signer: signer, Algorithm: s.cfg.Federation.Algorithm, KeyID: kid,
+		Signer: keys.HoldSigner(signer), Algorithm: s.cfg.Federation.Algorithm, KeyID: kid,
 		JWKS: jwks, Clock: s.deps.Clock,
 	})
 	if err != nil {
@@ -90,7 +90,7 @@ func (s *Server) HistoricalKeys(ctx context.Context, retiredKeys []federation.Hi
 	issuer, err := federation.NewHistoricalKeysIssuer(federation.HistoricalKeysIssueConfig{
 		EntityID: s.cfg.Federation.EntityID,
 	}, federation.HistoricalKeysIssueDependencies{
-		Signer: signer, Algorithm: s.cfg.Federation.Algorithm, KeyID: kid,
+		Signer: keys.HoldSigner(signer), Algorithm: s.cfg.Federation.Algorithm, KeyID: kid,
 		JWKS: jwks, Clock: s.deps.Clock,
 	})
 	if err != nil {

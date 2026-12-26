@@ -18,6 +18,7 @@ import (
 
 	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/internal/rendertest"
+	"go.idfoundry.dev/fapigo/keys"
 )
 
 var testJWKS = json.RawMessage(`{"keys":[]}`)
@@ -25,11 +26,11 @@ var testJWKS = json.RawMessage(`{"keys":[]}`)
 // checkAllDependencies runs check on one of each issuer's dependencies,
 // signing with signer.
 func checkAllDependencies(signer crypto.Signer, check func(name string, deps any, run func(func(any)))) {
-	h := HistoricalKeysIssueDependencies{Signer: signer, Algorithm: fapi.ES256, KeyID: "k1", JWKS: testJWKS, Clock: SystemClock{}}
-	r := ResolveIssueDependencies{Signer: signer, Algorithm: fapi.ES256, KeyID: "k1", Clock: SystemClock{}}
-	s := SelfIssueDependencies{Signer: signer, Algorithm: fapi.ES256, KeyID: "k1", JWKS: testJWKS, Clock: SystemClock{}}
-	sub := SubordinateIssueDependencies{Signer: signer, Algorithm: fapi.ES256, KeyID: "k1", Clock: SystemClock{}}
-	tm := TrustMarkIssueDependencies{Signer: signer, Algorithm: fapi.ES256, KeyID: "k1", Clock: SystemClock{}}
+	h := HistoricalKeysIssueDependencies{Signer: keys.HoldSigner(signer), Algorithm: fapi.ES256, KeyID: "k1", JWKS: testJWKS, Clock: SystemClock{}}
+	r := ResolveIssueDependencies{Signer: keys.HoldSigner(signer), Algorithm: fapi.ES256, KeyID: "k1", Clock: SystemClock{}}
+	s := SelfIssueDependencies{Signer: keys.HoldSigner(signer), Algorithm: fapi.ES256, KeyID: "k1", JWKS: testJWKS, Clock: SystemClock{}}
+	sub := SubordinateIssueDependencies{Signer: keys.HoldSigner(signer), Algorithm: fapi.ES256, KeyID: "k1", Clock: SystemClock{}}
+	tm := TrustMarkIssueDependencies{Signer: keys.HoldSigner(signer), Algorithm: fapi.ES256, KeyID: "k1", Clock: SystemClock{}}
 	check("HistoricalKeysIssueDependencies", h, func(f func(any)) { f(h); f(&h) })
 	check("ResolveIssueDependencies", r, func(f func(any)) { f(r); f(&r) })
 	check("SelfIssueDependencies", s, func(f func(any)) { f(s); f(&s) })
@@ -38,11 +39,10 @@ func checkAllDependencies(signer crypto.Signer, check func(name string, deps any
 }
 
 // TestIssueDependenciesPrintNoKey: each issuer's dependencies print
-// [REDACTED] for their Signer, whatever prints them through their own
-// methods, and the encoders refuse them. fmt's reflection fallback sees
-// Signer as the exported field it is, so it's allowed for an
-// ed25519.PrivateKey, a byte slice it prints whole; an
-// *ecdsa.PrivateKey sits behind a pointer it prints as an address.
+// [REDACTED] for their Signer, and the encoders refuse them, under every
+// rendering the matrix makes. That includes fmt's reflection fallback,
+// which calls none of their methods, for an ed25519.PrivateKey, a byte
+// slice it would print whole.
 func TestIssueDependenciesPrintNoKey(t *testing.T) {
 	ec, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
@@ -53,19 +53,18 @@ func TestIssueDependenciesPrintNoKey(t *testing.T) {
 		t.Fatal(err)
 	}
 	ecSecrets := []string{string(ec.D.FillBytes(make([]byte, 32))), ec.D.String()}
-	rendertest.Check(t, HistoricalKeysIssueDependencies{Signer: ec, Algorithm: fapi.ES256, JWKS: testJWKS}, ecSecrets)
-	rendertest.Check(t, ResolveIssueDependencies{Signer: ec, Algorithm: fapi.ES256}, ecSecrets)
-	rendertest.Check(t, SelfIssueDependencies{Signer: ec, Algorithm: fapi.ES256, JWKS: testJWKS}, ecSecrets)
-	rendertest.Check(t, SubordinateIssueDependencies{Signer: ec, Algorithm: fapi.ES256}, ecSecrets)
-	rendertest.Check(t, TrustMarkIssueDependencies{Signer: ec, Algorithm: fapi.ES256}, ecSecrets)
+	rendertest.Check(t, HistoricalKeysIssueDependencies{Signer: keys.HoldSigner(ec), Algorithm: fapi.ES256, JWKS: testJWKS}, ecSecrets)
+	rendertest.Check(t, ResolveIssueDependencies{Signer: keys.HoldSigner(ec), Algorithm: fapi.ES256}, ecSecrets)
+	rendertest.Check(t, SelfIssueDependencies{Signer: keys.HoldSigner(ec), Algorithm: fapi.ES256, JWKS: testJWKS}, ecSecrets)
+	rendertest.Check(t, SubordinateIssueDependencies{Signer: keys.HoldSigner(ec), Algorithm: fapi.ES256}, ecSecrets)
+	rendertest.Check(t, TrustMarkIssueDependencies{Signer: keys.HoldSigner(ec), Algorithm: fapi.ES256}, ecSecrets)
 
-	edSecrets, fallback := []string{string(ed.Seed())}, rendertest.Allow(rendertest.Fallback)
-	quick := rendertest.Quick()
-	rendertest.Check(t, HistoricalKeysIssueDependencies{Signer: ed, Algorithm: fapi.EdDSA, JWKS: testJWKS}, edSecrets, fallback, quick)
-	rendertest.Check(t, ResolveIssueDependencies{Signer: ed, Algorithm: fapi.EdDSA}, edSecrets, fallback, quick)
-	rendertest.Check(t, SelfIssueDependencies{Signer: ed, Algorithm: fapi.EdDSA, JWKS: testJWKS}, edSecrets, fallback, quick)
-	rendertest.Check(t, SubordinateIssueDependencies{Signer: ed, Algorithm: fapi.EdDSA}, edSecrets, fallback, quick)
-	rendertest.Check(t, TrustMarkIssueDependencies{Signer: ed, Algorithm: fapi.EdDSA}, edSecrets, fallback, quick)
+	edSecrets, quick := []string{string(ed.Seed())}, rendertest.Quick()
+	rendertest.Check(t, HistoricalKeysIssueDependencies{Signer: keys.HoldSigner(ed), Algorithm: fapi.EdDSA, JWKS: testJWKS}, edSecrets, quick)
+	rendertest.Check(t, ResolveIssueDependencies{Signer: keys.HoldSigner(ed), Algorithm: fapi.EdDSA}, edSecrets, quick)
+	rendertest.Check(t, SelfIssueDependencies{Signer: keys.HoldSigner(ed), Algorithm: fapi.EdDSA, JWKS: testJWKS}, edSecrets, quick)
+	rendertest.Check(t, SubordinateIssueDependencies{Signer: keys.HoldSigner(ed), Algorithm: fapi.EdDSA}, edSecrets, quick)
+	rendertest.Check(t, TrustMarkIssueDependencies{Signer: keys.HoldSigner(ed), Algorithm: fapi.EdDSA}, edSecrets, quick)
 }
 
 // TestIssueDependenciesPrintTheirFields: under %+v and %#v each

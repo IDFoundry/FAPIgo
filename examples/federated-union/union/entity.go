@@ -97,14 +97,14 @@ func (e *entity) init() error {
 		EntityID: e.id, AuthorityHints: e.authorityHints, Lifetime: statementLifetime,
 		TrustMarkIssuers: e.trustMarkIssuers,
 	}, federation.SelfIssueDependencies{
-		Signer: e.key.signer, Algorithm: fapi.ES256, KeyID: e.key.kid, JWKS: e.key.jwks, Clock: federation.SystemClock{},
+		Signer: keys.HoldSigner(e.key.signer), Algorithm: fapi.ES256, KeyID: e.key.kid, JWKS: e.key.jwks, Clock: federation.SystemClock{},
 	})
 	if err != nil {
 		return fmt.Errorf("%s: self issuer: %w", e.host, err)
 	}
 	if e.subordinates != nil {
 		e.subIssuer, err = federation.NewSubordinateIssuer(federation.SubordinateIssueConfig{EntityID: e.id, Lifetime: statementLifetime},
-			federation.SubordinateIssueDependencies{Signer: e.key.signer, Algorithm: fapi.ES256, KeyID: e.key.kid, Clock: federation.SystemClock{}})
+			federation.SubordinateIssueDependencies{Signer: keys.HoldSigner(e.key.signer), Algorithm: fapi.ES256, KeyID: e.key.kid, Clock: federation.SystemClock{}})
 		if err != nil {
 			return fmt.Errorf("%s: subordinate issuer: %w", e.host, err)
 		}

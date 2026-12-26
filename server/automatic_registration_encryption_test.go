@@ -14,7 +14,6 @@ import (
 
 	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/federation"
-	"go.idfoundry.dev/fapigo/internal/clientassertion"
 	"go.idfoundry.dev/fapigo/internal/jose"
 	"go.idfoundry.dev/fapigo/internal/jwe"
 	"go.idfoundry.dev/fapigo/internal/token"
@@ -44,7 +43,9 @@ func TestAutomaticRegistrationRefusesEncryptionNotOffered(t *testing.T) {
 		{"UserInfo, offered", "userinfo", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			f := setupAutomaticRegistrationFixture(t, testRedirectURI, map[string]any{
+			f := setupAutomaticRegistrationFixtureWithKeys(t, testRedirectURI, []json.RawMessage{
+				encryptionJWKFor(t, newECDHKey(t).PublicKey(), fapi.ECDHESA256KW, "rp-enc"),
+			}, map[string]any{
 				tc.param + "_encrypted_response_alg": "ECDH-ES+A256KW",
 				tc.param + "_encrypted_response_enc": "A256GCM",
 			})
@@ -58,31 +59,55 @@ func TestAutomaticRegistrationRefusesEncryptionNotOffered(t *testing.T) {
 					deps.ClientEncryptionKeys = &fakeClientEncryptionKeys{}
 				}
 			})
-			assertion, err := clientassertion.CreateAssertion(clientassertion.AssertionRequest{
-				Signer: f.rpOIDCKey, Algorithm: fapi.ES256, KeyID: "rp-oidc",
-				ClientID: f.rpID, Audience: testIssuer,
-				Now: f.now, Lifetime: 30 * time.Second,
-			})
-			if err != nil {
-				t.Fatalf("CreateAssertion: %v", err)
+			want := ""
+			if !tc.offered {
+				want = tc.param + "_encrypted_response_alg ECDH-ES+A256KW is not one this OP encrypts"
 			}
-			_, err = srv.PushAuthorizationRequest(context.Background(), server.PushAuthorizationRequest{
-				HTTP: server.FormRequest{Parameters: plainFormParameters(t, assertion, nil)},
-			})
-			if tc.offered {
-				if err != nil {
-					t.Fatalf("PushAuthorizationRequest: %v (resolution failure: %v)", err, failure)
-				}
-				return
-			}
-			if code := serverErrorCode(t, err); code != server.ErrorInvalidClient {
-				t.Fatalf("PushAuthorizationRequest = %q, want invalid_client", code)
-			}
-			want := tc.param + "_encrypted_response_alg ECDH-ES+A256KW is not one this OP encrypts"
-			if failure == nil || !strings.Contains(failure.Error(), want) {
-				t.Fatalf("OnResolutionFailure = %v, want an error containing %q", failure, want)
-			}
+			checkRegistersOrFails(t, srv, f, &failure, want)
 		})
+	}
+}
+
+// newECDHKey is a new P-256 key to encrypt to.
+func newECDHKey(t *testing.T) *ecdh.PrivateKey {
+	t.Helper()
+	key, err := ecdh.P256().GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatalf("ecdh.GenerateKey: %v", err)
+	}
+	return key
+}
+
+// newRSAKey is a new RSA key of bits bits.
+func newRSAKey(t *testing.T, bits int) *rsa.PrivateKey {
+	t.Helper()
+	key, err := rsa.GenerateKey(rand.Reader, bits)
+	if err != nil {
+		t.Fatalf("rsa.GenerateKey: %v", err)
+	}
+	return key
+}
+
+// checkRegistersOrFails pushes an authorization request from f's Relying
+// Party, which registers it, and fails t unless that succeeds when want
+// is "", or is answered invalid_client with failure, what
+// OnResolutionFailure was given, containing want.
+func checkRegistersOrFails(t *testing.T, srv *server.Server, f *automaticRegistrationFixture, failure *error, want string) {
+	t.Helper()
+	_, err := srv.PushAuthorizationRequest(context.Background(), server.PushAuthorizationRequest{
+		HTTP: server.FormRequest{Parameters: plainFormParameters(t, automaticRegistrationAssertion(t, f), nil)},
+	})
+	if want == "" {
+		if err != nil {
+			t.Fatalf("PushAuthorizationRequest: %v (resolution failure: %v)", err, *failure)
+		}
+		return
+	}
+	if code := serverErrorCode(t, err); code != server.ErrorInvalidClient {
+		t.Fatalf("PushAuthorizationRequest = %q, want invalid_client", code)
+	}
+	if *failure == nil || !strings.Contains((*failure).Error(), want) {
+		t.Fatalf("OnResolutionFailure = %v, want an error containing %q", *failure, want)
 	}
 }
 
@@ -335,36 +360,45 @@ func TestAutomaticRegistrationKeepsStaticClientsEncryptionKeys(t *testing.T) {
 }
 
 // TestAutomaticRegistrationRelyingPartyWithoutEncryptionKey: a federated
-// Relying Party registered for encrypted ID tokens whose JWK Set has no
-// key for its algorithm gets server_error when its ID token is issued.
-// Dependencies.ClientEncryptionKeys isn't asked instead, even when it
-// answers for the Relying Party's Entity Identifier.
+// Relying Party asking for encrypted ID tokens whose JWK Set has no key
+// the server would encrypt one to fails to register, so its pushed
+// authorization request is answered invalid_client before an end user is
+// asked anything, and OnResolutionFailure says why. That is so when the
+// set's keys are for another algorithm, and when the only one for its
+// own is shorter than Limits.MinRSAModulusBits. It is refused even when
+// Dependencies.ClientEncryptionKeys, which serves statically registered
+// clients, answers for its Entity Identifier.
 func TestAutomaticRegistrationRelyingPartyWithoutEncryptionKey(t *testing.T) {
-	rsaKey, err := rsa.GenerateKey(rand.Reader, 2048)
-	if err != nil {
-		t.Fatalf("rsa.GenerateKey: %v", err)
-	}
-	f := setupAutomaticRegistrationFixtureWithKeys(t, testRedirectURI, []json.RawMessage{
-		encryptionJWKFor(t, &rsaKey.PublicKey, fapi.RSAOAEP256, "rp-enc-rsa"),
-	}, map[string]any{
-		"id_token_encrypted_response_alg": "ECDH-ES+A256KW",
-		"id_token_encrypted_response_enc": "A256GCM",
-	})
-	staticKey, err := ecdh.P256().GenerateKey(rand.Reader)
-	if err != nil {
-		t.Fatalf("ecdh.GenerateKey: %v", err)
-	}
-	static := &fakeClientEncryptionKeys{keysByClient: map[fapi.ClientID][]keys.ClientEncryptionKey{
-		fapi.ClientID(f.rpID): {{KeyID: "static-enc", Algorithm: fapi.ECDHESA256KW, PublicKey: staticKey.PublicKey()}},
-	}}
-	var serverKey *ecdsa.PublicKey
-	srv := newAutomaticRegistrationTestServer(t, f, encryptingServer(static, &serverKey))
-
-	_, err = authorizeAndExchange(t, srv, fapi.ClientID(f.rpID), func() string { return automaticRegistrationAssertion(t, f) }, f.now)
-	if code := serverErrorCode(t, err); code != server.ErrorServerError {
-		t.Fatalf("ExchangeAuthorizationCode = %q, want server_error", code)
-	}
-	if !strings.Contains(err.Error(), "no encryption key found for algorithm=ECDH-ES+A256KW") {
-		t.Fatalf("ExchangeAuthorizationCode = %v, want no encryption key found", err)
+	rsaKey, staticEC, staticRSA := newRSAKey(t, 2048), newECDHKey(t), newRSAKey(t, 3072)
+	for _, tc := range []struct {
+		name, alg  string
+		minRSABits int
+		want       string // "" when the Relying Party registers
+	}{
+		{"no key for its algorithm", "ECDH-ES+A256KW", 0, "id_token_encrypted_response_alg ECDH-ES+A256KW: the Relying Party's JWK Set holds no key to encrypt ID tokens to"},
+		{"only a key under the RSA floor", "RSA-OAEP-256", 3072, "id_token_encrypted_response_alg RSA-OAEP-256: no key in the Relying Party's JWK Set is long enough to encrypt ID tokens to"},
+		{"a key at the RSA floor", "RSA-OAEP-256", 2048, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := setupAutomaticRegistrationFixtureWithKeys(t, testRedirectURI, []json.RawMessage{
+				encryptionJWKFor(t, &rsaKey.PublicKey, fapi.RSAOAEP256, "rp-enc-rsa"),
+			}, map[string]any{
+				"id_token_encrypted_response_alg": tc.alg,
+				"id_token_encrypted_response_enc": "A256GCM",
+			})
+			static := &fakeClientEncryptionKeys{keysByClient: map[fapi.ClientID][]keys.ClientEncryptionKey{
+				fapi.ClientID(f.rpID): {
+					{KeyID: "static-ec", Algorithm: fapi.ECDHESA256KW, PublicKey: staticEC.PublicKey()},
+					{KeyID: "static-rsa", Algorithm: fapi.RSAOAEP256, PublicKey: &staticRSA.PublicKey},
+				},
+			}}
+			var serverKey *ecdsa.PublicKey
+			var failure error
+			srv := newAutomaticRegistrationTestServer(t, f, encryptingServer(static, &serverKey), func(cfg *server.Config, _ *server.Dependencies) {
+				cfg.Limits.MinRSAModulusBits = tc.minRSABits
+				cfg.AutomaticRegistration.OnResolutionFailure = func(_ context.Context, _ fapi.ClientID, err error) { failure = err }
+			})
+			checkRegistersOrFails(t, srv, f, &failure, tc.want)
+		})
 	}
 }

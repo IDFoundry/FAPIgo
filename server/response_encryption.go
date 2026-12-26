@@ -53,7 +53,8 @@ var (
 // whether Dependencies.ClientEncryptionKeys resolves a key for the
 // client is found out only when a response is encrypted
 // (encryptIDToken, encryptUserInfoResponse), which checks the sets
-// again, as the client's registration may have changed since.
+// again, as the client's registration may have changed since. Automatic
+// registration has already required a federated Relying Party's key.
 func (s *Server) encryptionPairProblem(kind responseEncryption, client storage.RegisteredClient) error {
 	keyManagement, contentEncryption, encrypted := kind.clientPair(client)
 	if !encrypted {

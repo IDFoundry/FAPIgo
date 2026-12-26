@@ -44,7 +44,7 @@ func TestEmbedderGrantDoesNotDeriveSectorFromRedirectURIs(t *testing.T) {
 
 	instance := &attestedInstance{t: t, h: h, attesterKey: attesterKey, instanceKey: generateKey(t)}
 	attested, binding := embedderTokenRequest(t, instance)
-	if got := attested.Client.Sector(); got != "" {
+	if got := attested.Client().Sector(); got != "" {
 		t.Fatalf("the attested client derived sector %q from its redirect URIs, want none", got)
 	}
 	issued, err := h.server.IssueAccessToken(context.Background(), server.IssueAccessTokenRequest{

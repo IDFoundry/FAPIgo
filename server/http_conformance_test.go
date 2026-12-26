@@ -144,7 +144,7 @@ func issuePreAuthorizedCodeTokens(ctx context.Context, srv *server.Server, req s
 	if err != nil {
 		return server.TokenResult{}, err
 	}
-	binding, err := srv.VerifyTokenRequestBinding(ctx, attested.Client, req)
+	binding, err := srv.VerifyTokenRequestBinding(ctx, attested.Client(), req)
 	if err != nil {
 		return server.TokenResult{}, err
 	}

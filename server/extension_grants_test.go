@@ -110,7 +110,7 @@ func TestExtensionGrantAuthenticationAndBinding(t *testing.T) {
 	if err != nil {
 		t.Fatalf("AuthenticateAttestedClient: %v", err)
 	}
-	binding, err := h.server.VerifyTokenRequestBinding(context.Background(), attested.Client, req)
+	binding, err := h.server.VerifyTokenRequestBinding(context.Background(), attested.Client(), req)
 	if err != nil {
 		t.Fatalf("VerifyTokenRequestBinding: %v", err)
 	}
@@ -118,7 +118,7 @@ func TestExtensionGrantAuthenticationAndBinding(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if binding.Thumbprint != want.String() || binding.SenderConstrain != storage.SenderConstrainDPoP || binding.NextDPoPNonce != "" {
+	if binding.Thumbprint() != want.String() || binding.SenderConstrain() != storage.SenderConstrainDPoP || binding.NextDPoPNonce() != "" {
 		t.Errorf("binding = %+v, want the DPoP key's thumbprint %s and no nonce", binding, want)
 	}
 	events := h.audit.all()
@@ -224,7 +224,7 @@ func TestVerifyTokenRequestBindingNonces(t *testing.T) {
 	if err != nil {
 		t.Fatalf("VerifyTokenRequestBinding(with the nonce): %v", err)
 	}
-	if binding.NextDPoPNonce == "" {
+	if binding.NextDPoPNonce() == "" {
 		t.Error("NextDPoPNonce is empty, want the nonce to use next")
 	}
 }
@@ -238,7 +238,7 @@ func TestVerifyTokenRequestBindingMTLS(t *testing.T) {
 	if err != nil {
 		t.Fatalf("VerifyTokenRequestBinding: %v", err)
 	}
-	if binding.Thumbprint != mtls.Thumbprint(cert) || binding.SenderConstrain != storage.SenderConstrainMTLS {
+	if binding.Thumbprint() != mtls.Thumbprint(cert) || binding.SenderConstrain() != storage.SenderConstrainMTLS {
 		t.Errorf("binding = %+v, want the certificate's thumbprint", binding)
 	}
 	if _, err := h.server.VerifyTokenRequestBinding(context.Background(), registeredClient(t, h), extensionTokenRequest(t, preAuthorizedForm(), nil, nil)); serverErrorCode(t, err) != server.ErrorInvalidRequest {

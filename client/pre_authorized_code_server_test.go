@@ -223,7 +223,7 @@ func (iss *preAuthIssuer) redeemAttested(ctx context.Context, req server.TokenEn
 	if err != nil {
 		return server.TokenResult{}, err
 	}
-	binding, err := iss.srv.VerifyTokenRequestBinding(ctx, attested.Client, req)
+	binding, err := iss.srv.VerifyTokenRequestBinding(ctx, attested.Client(), req)
 	if err != nil {
 		return server.TokenResult{}, err
 	}

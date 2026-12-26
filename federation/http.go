@@ -1,8 +1,12 @@
 package federation
 
 import (
+	"errors"
 	"fmt"
+	"io"
 	"net/http"
+	"net/url"
+	"strings"
 )
 
 // listingFilterParams are OpenID Federation 1.0 §8.2's four OPTIONAL
@@ -211,21 +215,59 @@ func parseListingFilterBool(name, raw string) (bool, error) {
 	}
 }
 
+// maxStatusRequestBytes and maxStatusRequestParameters bound a Trust Mark
+// Status Request's body, which anyone may send: as much of a form as
+// server.FormRequestFromHTTP reads. A Trust Mark is a JWT of a few KiB.
+const (
+	maxStatusRequestBytes      = 1 << 20
+	maxStatusRequestParameters = 100
+)
+
 // TrustMarkFromStatusRequest extracts and validates the "trust_mark"
 // POST form parameter from an OpenID Federation 1.0 §8.4.1 Trust Mark
 // Status Request — REQUIRED. Returns a *Error (ErrorInvalidRequest,
-// HTTP 400, ready to pass to WriteJSON) when absent.
+// HTTP 400, ready to pass to WriteJSON) when absent, and for a body over
+// 1 MiB, of more than 100 parameters, or that isn't a well-formed
+// application/x-www-form-urlencoded one. It reads r.Body itself, so
+// r.PostForm isn't filled in; if r.ParseForm has already read the body,
+// it takes the parameter from r.PostForm.
 //
-// Only the no-client-authentication shape (POST, parameters in the
-// body) is covered — §8.4.1's client-authenticated variant is POST too, so
-// r.PostFormValue already handles both; there is no GET variant to
+// §8.4.1's client-authenticated variant is POST with its parameters in
+// the body too, so this reads both; there is no GET variant to
 // additionally support the way Fetch has one.
 func TrustMarkFromStatusRequest(r *http.Request) (string, error) {
-	trustMark := r.PostFormValue("trust_mark")
+	form := r.PostForm
+	if form == nil {
+		var err error
+		if form, err = statusRequestForm(r); err != nil {
+			return "", newError(ErrorInvalidRequest, http.StatusBadRequest, "the request body must be a form of at most 1 MiB and 100 parameters", err)
+		}
+	}
+	trustMark := form.Get("trust_mark")
 	if trustMark == "" {
 		return "", newError(ErrorInvalidRequest, http.StatusBadRequest, `"trust_mark" is required`, nil)
 	}
 	return trustMark, nil
+}
+
+// statusRequestForm parses r's body, counting its parameters before
+// decoding any. A request that isn't a form POST has no parameters.
+func statusRequestForm(r *http.Request) (url.Values, error) {
+	mediaType, _, _ := strings.Cut(r.Header.Get("Content-Type"), ";")
+	if r.Method != http.MethodPost || r.Body == nil || !strings.EqualFold(strings.TrimSpace(mediaType), "application/x-www-form-urlencoded") {
+		return nil, nil
+	}
+	body, err := io.ReadAll(io.LimitReader(r.Body, maxStatusRequestBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(body) > maxStatusRequestBytes {
+		return nil, errors.New("the body is too large")
+	}
+	if strings.Count(string(body), "&") >= maxStatusRequestParameters {
+		return nil, errors.New("the body has too many parameters")
+	}
+	return url.ParseQuery(string(body))
 }
 
 // TrustMarkListingFilters extracts and validates the query parameters

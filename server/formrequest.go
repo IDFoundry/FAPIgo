@@ -25,9 +25,12 @@ const maxFormRequestBytes = 1 << 20
 // fronted by something other than net/http.Request is free to build a
 // FormRequest by hand instead.
 //
-// A body it can't take — not form-encoded, unreadable, over 1 MiB, with
-// more than 100 parameters, or malformed — is an invalid_request *Error
-// (400), so WriteError answers it as the client's mistake, never a 500.
+// A request that isn't a POST, the one method each of these endpoints
+// takes (RFC 6749 §3.2, RFC 9126 §2, RFC 7009 §2.1, CIBA §7.1) and the
+// one a DPoP proof presented there is checked against, or a body it can't
+// take — not form-encoded, unreadable, over 1 MiB, with more than 100
+// parameters, or malformed — is an invalid_request *Error (400), so
+// WriteError answers it as the client's mistake, never a 500.
 // Parameters are counted as the body is parsed, the way the server's
 // methods count a FormRequest's (an empty pair, as in "a=1&&b=2", is
 // none), and the 101st is refused before it is decoded: a body of many
@@ -43,6 +46,9 @@ const maxFormRequestBytes = 1 << 20
 // EndpointRoute is the route WithEndpointRoute marked r with, if any:
 // see WithEndpointRoute.
 func FormRequestFromHTTP(r *http.Request) (FormRequest, error) {
+	if r.Method != http.MethodPost {
+		return FormRequest{}, newError(ErrorInvalidRequest, http.StatusBadRequest, "the request must use the HTTP POST method", fmt.Errorf("method %q", r.Method))
+	}
 	// RFC 9110 §8.3.1: the media type is case-insensitive, and may carry
 	// parameters ("; charset=UTF-8"); "application/x-www-form-urlencodedx"
 	// is another type, not this one with a suffix.

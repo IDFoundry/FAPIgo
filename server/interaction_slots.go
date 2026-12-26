@@ -88,7 +88,7 @@ func (s *Server) claimInteractionSlot(ctx context.Context, referenceKey string, 
 		if err == nil {
 			return nil
 		}
-		if storeUnavailable(ctx, err) {
+		if storeOutage(ctx, err) {
 			return newError(ErrorServerError, 500, "failed to record the interaction", err)
 		}
 	}

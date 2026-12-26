@@ -12134,5 +12134,209 @@
     ],
     "run": "^TestResourceServerRefusals$",
     "why": "ResourceServer refuses a nil own DB"
+  },
+  {
+    "id": "srv-interaction-slot-timeout-is-outage",
+    "file": "server/interaction_slots.go",
+    "old": "if storeOutage(ctx, err) {\n\t\t\treturn newError(ErrorServerError, 500, \"failed to record the interaction\"",
+    "new": "if storeUnavailable(ctx, err) {\n\t\t\treturn newError(ErrorServerError, 500, \"failed to record the interaction\"",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestStoreTimeoutIsAnOutage$",
+    "why": "a replay store that timed out recording an interaction is answered as a request_uri begun too many times"
+  },
+  {
+    "id": "srv-lookup-interaction-timeout-is-outage",
+    "file": "server/lookup_interaction.go",
+    "old": "if storeOutage(ctx, err) {\n\t\t\treturn InteractionRequest{}, newError(ErrorServerError, 500, \"failed to look up the interaction\"",
+    "new": "if storeUnavailable(ctx, err) {\n\t\t\treturn InteractionRequest{}, newError(ErrorServerError, 500, \"failed to look up the interaction\"",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestStoreTimeoutIsAnOutage$",
+    "why": "a store that timed out looking up an interaction is answered as an unknown handle"
+  },
+  {
+    "id": "srv-lookup-backchannel-timeout-is-outage",
+    "file": "server/backchannel_authentication.go",
+    "old": "if storeOutage(ctx, err) {\n\t\t\treturn BackchannelInteractionRequest{}, \"\", newError(ErrorServerError, 500, \"failed to look up the backchannel authentication request\"",
+    "new": "if storeUnavailable(ctx, err) {\n\t\t\treturn BackchannelInteractionRequest{}, \"\", newError(ErrorServerError, 500, \"failed to look up the backchannel authentication request\"",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestStoreTimeoutIsAnOutage$",
+    "why": "a store that timed out looking up a CIBA request is answered as an unknown handle"
+  },
+  {
+    "id": "srv-unstored-refresh-token-withdrawn",
+    "file": "server/token.go",
+    "old": "return \"\", s.withdrawUnstoredRefreshToken(ctx, hash, err)",
+    "new": "return \"\", err",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestGrantIsNotListedWithoutItsRefreshToken$",
+    "why": "a refresh token that couldn't be stored leaves its grant listed with no token behind it"
+  },
+  {
+    "id": "srv-unstored-refresh-token-withdrawn-detached",
+    "file": "server/grant_registry.go",
+    "old": "\tctx, cancel := detachedContext(ctx)\n\tdefer cancel()\n\treturn s.withdrawRefreshToken(ctx, refreshTokenHash, cause)",
+    "new": "\treturn s.withdrawRefreshToken(ctx, refreshTokenHash, cause)",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestGrantIsNotListedWithoutItsRefreshToken$",
+    "why": "a request whose context ended while its refresh token was being stored leaves its grant listed"
+  },
+  {
+    "id": "jose-ecdsa-empty-key-refused",
+    "file": "internal/jose/ecdsa.go",
+    "old": "if pub == nil || pub.X == nil || pub.Y == nil {",
+    "new": "if false {",
+    "module": "root",
+    "packages": [
+      "./internal/jose"
+    ],
+    "run": "^TestVerifyRefusesAnEmptyKey$",
+    "why": "verifying with an ECDSA key without its point panics"
+  },
+  {
+    "id": "jose-rsa-empty-key-refused",
+    "file": "internal/jose/rsa.go",
+    "old": "if pub == nil || pub.N == nil || pub.N.BitLen() < 2048 {\n\t\treturn fmt.Errorf(\"%w: PS256",
+    "new": "if pub.N == nil || pub.N.BitLen() < 2048 {\n\t\treturn fmt.Errorf(\"%w: PS256",
+    "module": "root",
+    "packages": [
+      "./internal/jose"
+    ],
+    "run": "^TestVerifyRefusesAnEmptyKey$",
+    "why": "verifying with a nil RSA key panics"
+  },
+  {
+    "id": "jose-rsa-floor-empty-key-refused",
+    "file": "internal/jose/rsa_floor.go",
+    "old": "if key == nil {\n\t\tkey = &rsa.PublicKey{}\n\t}\n",
+    "new": "",
+    "module": "root",
+    "packages": [
+      "./internal/jose"
+    ],
+    "run": "^TestRSAFloorRefusesAnEmptyKey$",
+    "why": "checking the RSA floor of a nil key panics"
+  },
+  {
+    "id": "jose-mldsa-empty-key-refused",
+    "file": "internal/jose/mldsa.go",
+    "old": "if pub == nil {\n\t\treturn fmt.Errorf(\"%w: %s requires an ML-DSA public key, got an empty one\"",
+    "new": "if false {\n\t\treturn fmt.Errorf(\"%w: %s requires an ML-DSA public key, got an empty one\"",
+    "module": "root",
+    "packages": [
+      "./internal/jose"
+    ],
+    "run": "^TestVerifyRefusesAnEmptyKey$",
+    "why": "verifying with a nil ML-DSA key panics"
+  },
+  {
+    "id": "srv-endpoint-scheme-https",
+    "file": "server/server.go",
+    "old": "if scheme := u.URL().Scheme; !u.IsZero() && scheme != \"https\" && scheme != \"http\" {",
+    "new": "if scheme := u.URL().Scheme; !u.IsZero() && scheme == \"\" {",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestNewRefusesAPrivateUseEndpoint$",
+    "why": "New accepts a native app's private-use redirect URI as an endpoint"
+  },
+  {
+    "id": "srv-token-request-dpop-endpoint-scheme",
+    "file": "server/token_request_dpop.go",
+    "old": "if err := checkEndpointScheme(\"TokenRequestDPoPConfig.TokenEndpoint\", cfg.TokenEndpoint); err != nil {",
+    "new": "if err := checkEndpointScheme(\"TokenRequestDPoPConfig.TokenEndpoint\", cfg.TokenEndpoint); err != nil && false {",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestTokenRequestDPoPVerifierRefusesAPrivateUseEndpoint$",
+    "why": "NewTokenRequestDPoPVerifier accepts a token endpoint that isn't https, and then refuses every proof"
+  },
+  {
+    "id": "srv-form-request-post-only",
+    "file": "server/formrequest.go",
+    "old": "if r.Method != http.MethodPost {",
+    "new": "if false {",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestFromHTTPRefusesOtherMethods$",
+    "why": "a token, PAR, CIBA or revocation request is read whatever its method, and its DPoP proof checked as a POST's"
+  },
+  {
+    "id": "resourceindicator-uri-characters",
+    "file": "internal/resourceindicator/resourceindicator.go",
+    "old": "if !isURIText(s) {",
+    "new": "if false {",
+    "module": "root",
+    "packages": [
+      "./internal/resourceindicator"
+    ],
+    "run": "^TestCheck$",
+    "why": "a resource indicator may hold characters RFC 3986 doesn't allow in a URI"
+  },
+  {
+    "id": "requestobject-nbf-zero-time",
+    "file": "internal/requestobject/claims.go",
+    "old": "if present && nbf < 0 {",
+    "new": "if false {",
+    "module": "root",
+    "packages": [
+      "./internal/requestobject"
+    ],
+    "run": "^TestVerifyRefusesNotBeforeAtTheZeroTime$",
+    "why": "a request object whose nbf is the zero time passes as one without an nbf"
+  },
+  {
+    "id": "fed-trust-mark-status-body-bounded",
+    "file": "federation/http.go",
+    "old": "io.LimitReader(r.Body, maxStatusRequestBytes+1)",
+    "new": "io.LimitReader(r.Body, 64<<20)",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^TestTrustMarkFromStatusRequestBoundsTheBody$",
+    "why": "an unauthenticated Trust Mark Status Request's body is read far past its limit"
+  },
+  {
+    "id": "fed-trust-mark-status-parameters-bounded",
+    "file": "federation/http.go",
+    "old": "if strings.Count(string(body), \"&\") >= maxStatusRequestParameters {",
+    "new": "if false {",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^TestTrustMarkFromStatusRequestBoundsTheBody$",
+    "why": "an unauthenticated Trust Mark Status Request may carry any number of parameters"
+  },
+  {
+    "id": "client-zero-resource-client-refused",
+    "file": "client/resource.go",
+    "old": "\tif rc.client == nil {\n\t\treturn newError(ErrorInvalidRequest",
+    "new": "\tif false {\n\t\treturn newError(ErrorInvalidRequest",
+    "module": "root",
+    "packages": [
+      "./client"
+    ],
+    "run": "^TestZeroResourceClient$",
+    "why": "Do on a zero ResourceClient panics"
   }
 ]

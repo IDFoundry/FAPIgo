@@ -57,6 +57,9 @@ func verifyMLDSA(pubKey crypto.PublicKey, p mldsa.Parameters, message, sig []byt
 	if !ok {
 		return fmt.Errorf("%w: %s requires an ML-DSA public key, got %T", ErrInvalidSignature, p, pubKey)
 	}
+	if pub == nil {
+		return fmt.Errorf("%w: %s requires an ML-DSA public key, got an empty one", ErrInvalidSignature, p)
+	}
 	if pub.Parameters() != p {
 		return fmt.Errorf("%w: %s requires an %s key, got %s", ErrInvalidSignature, p, p, pub.Parameters())
 	}

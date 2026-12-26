@@ -88,7 +88,7 @@ func parseClaims(payload []byte) (Claims, error) {
 	if err != nil {
 		return Claims{}, err
 	}
-	nbf, hasNbf, err := popInt64(raw, "nbf", false)
+	nbf, hasNbf, err := popNotBefore(raw)
 	if err != nil {
 		return Claims{}, err
 	}
@@ -199,6 +199,20 @@ func popInt64(m map[string]json.RawMessage, key string, required bool) (value in
 		return 0, false, fmt.Errorf("%w: %q must be a NumericDate (a JSON number)", ErrMalformedClaims, key)
 	}
 	return n, true, nil
+}
+
+// popNotBefore is popInt64 for "nbf", refusing one before the epoch. Any
+// that old is refused as too old in the end, but -62135596800 is the zero
+// time.Time, which Claims.NotBefore reads as no nbf at all.
+func popNotBefore(m map[string]json.RawMessage) (value int64, present bool, err error) {
+	nbf, present, err := popInt64(m, "nbf", false)
+	if err != nil {
+		return 0, false, err
+	}
+	if present && nbf < 0 {
+		return 0, false, fmt.Errorf("%w: \"nbf\" must not be before the epoch", ErrMalformedClaims)
+	}
+	return nbf, present, nil
 }
 
 // popIssuedAt is popInt64 for "iat", where presence matters

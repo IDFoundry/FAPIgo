@@ -45,6 +45,9 @@ func CheckRSAModulusFloor(pub crypto.PublicKey, minBits int) error {
 	if !ok {
 		return nil
 	}
+	if key == nil {
+		key = &rsa.PublicKey{}
+	}
 	minBits = max(minBits, MinRSAModulusBits)
 	if key.N != nil && key.N.BitLen() >= minBits {
 		return nil

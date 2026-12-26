@@ -78,7 +78,7 @@ func verifyRSAPSS(pubKey crypto.PublicKey, hash, sig []byte) error {
 	if !ok {
 		return fmt.Errorf("%w: PS256 requires an RSA public key, got %T", ErrInvalidSignature, pubKey)
 	}
-	if pub.N == nil || pub.N.BitLen() < 2048 {
+	if pub == nil || pub.N == nil || pub.N.BitLen() < 2048 {
 		return fmt.Errorf("%w: PS256 requires an RSA key of at least 2048 bits", ErrInvalidSignature)
 	}
 	if pub.N.BitLen() > maxRSAModulusBits {

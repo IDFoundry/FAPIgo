@@ -316,8 +316,43 @@ func validateRequiredEndpoints(cfg Config) error {
 	if cfg.Endpoints.JWKS.IsZero() {
 		return fmt.Errorf("server: Config.Endpoints.JWKS is required")
 	}
+	if err := checkEndpointSchemes(cfg); err != nil {
+		return err
+	}
 	if cfg.Profile != ProfileFAPISecurity && cfg.Profile != ProfileFAPISecurityWithMessageSigning {
 		return fmt.Errorf("server: Config.Profile is invalid")
+	}
+	return nil
+}
+
+// checkEndpointSchemes applies checkEndpointScheme to the issuer, every
+// Config.Endpoints URL and every Config.MTLSEndpoints one.
+func checkEndpointSchemes(cfg Config) error {
+	e, m := cfg.Endpoints, cfg.MTLSEndpoints
+	return errors.Join(
+		checkEndpointScheme("Config.Issuer", cfg.Issuer),
+		checkEndpointScheme("Config.Endpoints.Authorization", e.Authorization),
+		checkEndpointScheme("Config.Endpoints.Token", e.Token),
+		checkEndpointScheme("Config.Endpoints.PushedAuthorizationRequest", e.PushedAuthorizationRequest),
+		checkEndpointScheme("Config.Endpoints.JWKS", e.JWKS),
+		checkEndpointScheme("Config.Endpoints.BackchannelAuthentication", e.BackchannelAuthentication),
+		checkEndpointScheme("Config.Endpoints.Revocation", e.Revocation),
+		checkEndpointScheme("Config.MTLSEndpoints.Token", m.Token),
+		checkEndpointScheme("Config.MTLSEndpoints.PushedAuthorizationRequest", m.PushedAuthorizationRequest),
+		checkEndpointScheme("Config.MTLSEndpoints.BackchannelAuthentication", m.BackchannelAuthentication),
+		checkEndpointScheme("Config.MTLSEndpoints.Revocation", m.Revocation),
+	)
+}
+
+// checkEndpointScheme returns an error if u is a native app's private-use
+// redirect URI ("com.example.app:/token"): fapi.ParseRedirectURL returns
+// the same type as fapi.ParseEndpointURL, whose URLs are https or, with
+// fapi.AllowLoopbackHTTP, loopback http (rejectLoopbackURL). No client
+// can reach such an endpoint, and no DPoP proof names it. An unset URL
+// passes.
+func checkEndpointScheme(name string, u fapi.URL) error {
+	if scheme := u.URL().Scheme; !u.IsZero() && scheme != "https" && scheme != "http" {
+		return fmt.Errorf("server: %s must be an https URL: parse it with fapi.ParseEndpointURL, not fapi.ParseRedirectURL", name)
 	}
 	return nil
 }

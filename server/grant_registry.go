@@ -189,6 +189,23 @@ func (s *Server) withdrawRefreshToken(ctx context.Context, refreshTokenHash [32]
 	return cause
 }
 
+// withdrawUnstoredRefreshToken is withdrawRefreshToken for a refresh
+// token whose CreateRefreshToken failed with cause: recordGrant listed
+// its grant first, and the entry would list a grant with no refresh token
+// behind it until the entry expires. The token is revoked before its
+// entry goes, since a store that failed to answer may have stored it. It
+// runs on detachedContext: the request's own context ending is one way
+// CreateRefreshToken fails. Without a GrantRegistry nothing lists the
+// grant, and it only returns cause.
+func (s *Server) withdrawUnstoredRefreshToken(ctx context.Context, refreshTokenHash [32]byte, cause error) error {
+	if s.deps.GrantRegistry == nil {
+		return cause
+	}
+	ctx, cancel := detachedContext(ctx)
+	defer cancel()
+	return s.withdrawRefreshToken(ctx, refreshTokenHash, cause)
+}
+
 // listedGrant pairs a ListedGrant with its decoded record, the registry
 // entry both were read from, and the GrantStore key of the grant's
 // refresh token, which the entry's key was checked to be derived from.

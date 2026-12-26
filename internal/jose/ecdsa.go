@@ -95,6 +95,10 @@ func verifyECDSA(pubKey crypto.PublicKey, p ecdsaParams, digest, sig []byte) err
 	if !ok {
 		return fmt.Errorf("%w: %v requires an ECDSA public key, got %T", ErrInvalidSignature, p.alg, pubKey)
 	}
+	// ecdsa.Verify panics on a key without its coordinates.
+	if pub == nil || pub.X == nil || pub.Y == nil {
+		return fmt.Errorf("%w: %v requires an ECDSA public key, got an empty one", ErrInvalidSignature, p.alg)
+	}
 	if pub.Curve != p.curve {
 		return fmt.Errorf("%w: %v requires curve %s", ErrInvalidSignature, p.alg, p.curve.Params().Name)
 	}

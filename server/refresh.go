@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/x509"
 	"encoding/json"
+	"errors"
 	"slices"
 	"strings"
 	"time"
@@ -137,8 +138,9 @@ func (s *Server) RefreshAccessToken(ctx context.Context, req RefreshTokenRequest
 	defer s.attachNextDPoPNonceOnFailure(ctx, client, &retErr)
 
 	grant, now, grantErr := s.redeemRefreshGrantFor(ctx, client, authn, rawToken)
+	about := auditedGrantOf(grant)
 	if grantErr != nil {
-		return s.tokenFail(ctx, AuditEventRefreshAccessToken, client.ID(), grantErr)
+		return s.tokenFailFor(ctx, AuditEventRefreshAccessToken, client.ID(), about, grantErr)
 	}
 	// No DPoP-key match check against grant.Thumbprint here — see
 	// RefreshTokenRequest.DPoPProofs' doc comment. client.ID() above is
@@ -149,19 +151,19 @@ func (s *Server) RefreshAccessToken(ctx context.Context, req RefreshTokenRequest
 
 	scope, scopeErr := refreshScope(params, grant, client)
 	if scopeErr != nil {
-		return s.tokenFail(ctx, AuditEventRefreshAccessToken, client.ID(), scopeErr)
+		return s.tokenFailFor(ctx, AuditEventRefreshAccessToken, client.ID(), about, scopeErr)
 	}
 	// The refresh token stays bound to all of the grant's resources and
 	// authorization_details, whatever this access token is narrowed to
 	// (RFC 8707 §2.2, RFC 9396 §6.1).
 	accessGrant, audience, audiences, allowedErr := s.allowedGrantAudience(ctx, client, grant, scope, details, requestedResources)
 	if allowedErr != nil {
-		return s.tokenFail(ctx, AuditEventRefreshAccessToken, client.ID(), allowedErr)
+		return s.tokenFailFor(ctx, AuditEventRefreshAccessToken, client.ID(), about, allowedErr)
 	}
 
 	accessTokenClaims, err := accessGrant.accessTokenClaims()
 	if err != nil {
-		return s.tokenFail(ctx, AuditEventRefreshAccessToken, client.ID(), newError(ErrorServerError, 500, "failed to encode requested userinfo claims", err))
+		return s.tokenFailFor(ctx, AuditEventRefreshAccessToken, client.ID(), about, newError(ErrorServerError, 500, "failed to encode requested userinfo claims", err))
 	}
 	result := TokenResult{
 		TokenType:            tokenTypeFor(client.SenderConstrain()),
@@ -171,7 +173,7 @@ func (s *Server) RefreshAccessToken(ctx context.Context, req RefreshTokenRequest
 	}
 	// Before any token is issued: see addNextDPoPNonce.
 	if nonceErr := s.addNextDPoPNonce(ctx, client, now, &result); nonceErr != nil {
-		return s.tokenFail(ctx, AuditEventRefreshAccessToken, client.ID(), nonceErr)
+		return s.tokenFailFor(ctx, AuditEventRefreshAccessToken, client.ID(), about, nonceErr)
 	}
 	// The revocation-lookup key isn't recorded: refresh-token
 	// redemption is deliberately not single-use (FAPI2-SP-FINAL
@@ -188,7 +190,7 @@ func (s *Server) RefreshAccessToken(ctx context.Context, req RefreshTokenRequest
 		Now: now, Lifetime: s.cfg.Limits.AccessTokenLifetime, Random: s.deps.Random,
 	})
 	if issueErr != nil {
-		return s.tokenFail(ctx, AuditEventRefreshAccessToken, client.ID(), issueErr)
+		return s.tokenFailFor(ctx, AuditEventRefreshAccessToken, client.ID(), about, issueErr)
 	}
 	result.AccessToken = fapi.NewSecret(accessToken)
 
@@ -199,7 +201,7 @@ func (s *Server) RefreshAccessToken(ctx context.Context, req RefreshTokenRequest
 		// requested it, not to every subsequent refresh.
 		idToken, signed, idErr := s.issueIDTokenForGrant(ctx, client, grant, "", accessToken)
 		if idErr != nil {
-			return s.tokenFail(ctx, AuditEventRefreshAccessToken, client.ID(), idErr)
+			return s.tokenFailFor(ctx, AuditEventRefreshAccessToken, client.ID(), about, idErr)
 		}
 		result.IDToken = fapi.NewSecret(idToken)
 		result.HasIDToken = true
@@ -214,8 +216,9 @@ func (s *Server) RefreshAccessToken(ctx context.Context, req RefreshTokenRequest
 
 	// Only the access token is revoked: the refresh token is the one
 	// the client presented, and its grant goes on.
-	if auditErr := s.auditRequiredKeyed(ctx, AuditEventRefreshAccessToken, client.ID(), AuditOutcomeSuccess, "", auditKeys{issued: idTokenKey, client: clientKey(authn)}); auditErr != nil {
-		return TokenResult{}, s.failIssued(ctx, AuditEventRefreshAccessToken, client.ID(), issuedTokens{accessTokenKey: accessKey}, auditErr)
+	auditing := auditDetails{grant: about, keys: auditKeys{issued: idTokenKey, client: clientKey(authn)}}
+	if auditErr := s.auditRequired(ctx, AuditEventRefreshAccessToken, client.ID(), AuditOutcomeSuccess, "", auditing); auditErr != nil {
+		return TokenResult{}, s.failIssued(ctx, AuditEventRefreshAccessToken, client.ID(), about, issuedTokens{accessTokenKey: accessKey}, auditErr)
 	}
 	return result, nil
 }
@@ -231,16 +234,16 @@ func (s *Server) RefreshAccessToken(ctx context.Context, req RefreshTokenRequest
 func (s *Server) redeemRefreshGrantFor(ctx context.Context, client storage.RegisteredClient, authn clientassertion.VerifiedAssertion, rawToken string) (grantRecord, time.Time, *Error) {
 	grant, now, err := s.redeemRefreshGrant(ctx, client.ID(), authn.InstanceKey, rawToken)
 	if err != nil {
-		return grantRecord{}, time.Time{}, err
+		return grant, time.Time{}, err
 	}
 	if audErr := s.checkRefreshAssertionAudience(grant, authn.Audience); audErr != nil {
-		return grantRecord{}, time.Time{}, audErr
+		return grant, time.Time{}, audErr
 	}
 	if typeErr := s.checkGrantTypeStillAllowed(client, grant); typeErr != nil {
-		return grantRecord{}, time.Time{}, typeErr
+		return grant, time.Time{}, typeErr
 	}
 	if offlineErr := s.checkOfflineAccessStillAllowed(client, grant); offlineErr != nil {
-		return grantRecord{}, time.Time{}, offlineErr
+		return grant, time.Time{}, offlineErr
 	}
 	return grant, now, nil
 }
@@ -331,7 +334,9 @@ const refreshTokenUnknownDescription = "refresh_token is invalid, expired, or al
 // presented by clientID, was issued from, refusing one that has expired,
 // was issued to another client or another client instance, or whose
 // grant was revoked (see checkRefreshGrantNotRevoked). It also returns
-// the time it judged expiry at.
+// the time it judged expiry at. Beside an error it returns the grant it
+// refuses, for the audit event alone, once it has read one of this
+// server's, issued to clientID.
 //
 // instanceKey is the presenting client's Client Instance Key thumbprint
 // (empty unless it authenticated by Client Attestation); see
@@ -350,7 +355,7 @@ func (s *Server) redeemRefreshGrant(ctx context.Context, clientID fapi.ClientID,
 	// issued to this client", or "has expired", would tell it that the
 	// token exists, as revocation (RevokeToken) deliberately doesn't.
 	if redeemed.ClientID != clientID {
-		return grantRecord{}, time.Time{}, newError(ErrorInvalidGrant, 400, refreshTokenUnknownDescription, nil)
+		return grantRecord{}, time.Time{}, newError(ErrorInvalidGrant, 400, refreshTokenUnknownDescription, errors.New("the refresh token was issued to another client"))
 	}
 	now := s.deps.Clock.Now()
 	if !now.Before(redeemed.ExpiresAt) {
@@ -366,13 +371,13 @@ func (s *Server) redeemRefreshGrant(ctx context.Context, clientID fapi.ClientID,
 		return grantRecord{}, time.Time{}, newError(ErrorInvalidGrant, 400, refreshTokenUnknownDescription, nil)
 	}
 	if !issuedWithin(grant.IssuedAt, s.cfg.Limits.RefreshTokenLifetime, now) {
-		return grantRecord{}, time.Time{}, newError(ErrorInvalidGrant, 400, "refresh_token has expired", nil)
+		return grant, time.Time{}, newError(ErrorInvalidGrant, 400, "refresh_token has expired", nil)
 	}
 	if instanceErr := checkRefreshInstance(grant, instanceKey); instanceErr != nil {
-		return grantRecord{}, time.Time{}, instanceErr
+		return grant, time.Time{}, instanceErr
 	}
 	if revErr := s.checkRefreshGrantNotRevoked(ctx, grant, tokenHash); revErr != nil {
-		return grantRecord{}, time.Time{}, revErr
+		return grant, time.Time{}, revErr
 	}
 	return grant, now, nil
 }

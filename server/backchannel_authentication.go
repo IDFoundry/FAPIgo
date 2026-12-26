@@ -234,14 +234,15 @@ func (s *Server) BeginBackchannelAuthentication(ctx context.Context, req BeginBa
 	if resolveSubjectErr != nil {
 		return s.backchannelBeginFail(ctx, client.ID(), resolveSubjectErr), nil
 	}
+	about := auditedGrant{subject: resolvedSubject}
 
 	authReqIDRaw, err := generateAuthReqID(s.deps.Random)
 	if err != nil {
-		return s.backchannelBeginFail(ctx, client.ID(), newError(ErrorServerError, 500, "failed to generate auth_req_id", err)), nil
+		return s.backchannelBeginFailFor(ctx, client.ID(), about, newError(ErrorServerError, 500, "failed to generate auth_req_id", err)), nil
 	}
 	handleRaw, err := generateBackchannelAuthenticationHandle(s.deps.Random)
 	if err != nil {
-		return s.backchannelBeginFail(ctx, client.ID(), newError(ErrorServerError, 500, "failed to generate backchannel authentication handle", err)), nil
+		return s.backchannelBeginFailFor(ctx, client.ID(), about, newError(ErrorServerError, 500, "failed to generate backchannel authentication handle", err)), nil
 	}
 
 	now := s.deps.Clock.Now()
@@ -271,7 +272,7 @@ func (s *Server) BeginBackchannelAuthentication(ctx context.Context, req BeginBa
 	essentialACR, _ := essentialACRValues(validated.params)
 	request, err := s.encodeRequestRecord(requestRecord{Parameters: validated.params, TokenClaims: validated.tokenClaims, DPoPJKT: dpopJKT, ExpiresAt: &expiresAt, EssentialACRValues: essentialACR, RequiredSubject: requiredSubject, RequiredInternalSubject: requiredInternal, ResolvedSubject: resolvedSubject, Resources: validated.resources, ClientInstanceKey: authn.InstanceKey})
 	if err != nil {
-		return s.backchannelBeginFail(ctx, client.ID(), newError(ErrorServerError, 500, "failed to encode backchannel authentication request", err)), nil
+		return s.backchannelBeginFailFor(ctx, client.ID(), about, newError(ErrorServerError, 500, "failed to encode backchannel authentication request", err)), nil
 	}
 	if storeErr := s.storeBackchannelRequest(ctx, handleRaw, resolvedSubject, storage.NewBackchannelAuthentication{
 		AuthReqIDHash:           backchannelAuthReqIDHash(s.cfg.Issuer.String(), authReqIDRaw, authn.InstanceKey, dpopJKT),
@@ -284,7 +285,7 @@ func (s *Server) BeginBackchannelAuthentication(ctx context.Context, req BeginBa
 		PollInterval:            s.cfg.Limits.BackchannelAuthenticationPollInterval,
 		ExpiresAt:               expiresAt,
 	}); storeErr != nil {
-		return s.backchannelBeginFail(ctx, client.ID(), storeErr), nil
+		return s.backchannelBeginFailFor(ctx, client.ID(), about, storeErr), nil
 	}
 
 	action := BackchannelInteractionRequired{
@@ -294,7 +295,7 @@ func (s *Server) BeginBackchannelAuthentication(ctx context.Context, req BeginBa
 		Interval:    s.cfg.Limits.BackchannelAuthenticationPollInterval,
 		Interaction: interaction,
 	}
-	s.auditKeyed(ctx, AuditEventBeginBackchannelAuthentication, client.ID(), AuditOutcomeSuccess, "", auditKeys{client: clientKey(authn)})
+	s.auditDetailed(ctx, AuditEventBeginBackchannelAuthentication, client.ID(), AuditOutcomeSuccess, "", auditDetails{grant: about, keys: auditKeys{client: clientKey(authn)}})
 	return action, nil
 }
 
@@ -798,8 +799,16 @@ func (s *Server) backchannelInteractionRequestFrom(clientID fapi.ClientID, param
 	}
 }
 
+// backchannelBeginFail audits a backchannel authentication request
+// refused with err before it is known whom it asks, and returns err.
 func (s *Server) backchannelBeginFail(ctx context.Context, clientID fapi.ClientID, err *Error) BackchannelAuthenticationAction {
-	s.audit(ctx, AuditEventBeginBackchannelAuthentication, clientID, AuditOutcomeFailure, string(err.Code()))
+	return s.backchannelBeginFailFor(ctx, clientID, auditedGrant{}, err)
+}
+
+// backchannelBeginFailFor is backchannelBeginFail for a request asking
+// about's subject.
+func (s *Server) backchannelBeginFailFor(ctx context.Context, clientID fapi.ClientID, about auditedGrant, err *Error) BackchannelAuthenticationAction {
+	s.auditFailure(ctx, AuditEventBeginBackchannelAuthentication, clientID, about, err)
 	return BackchannelAuthenticationLocalError{Error: err}
 }
 

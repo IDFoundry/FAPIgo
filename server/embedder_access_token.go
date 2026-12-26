@@ -90,18 +90,19 @@ type IssueAccessTokenRequest struct {
 // records an AuditEventIssueAccessToken.
 func (s *Server) IssueAccessToken(ctx context.Context, req IssueAccessTokenRequest) (TokenResult, error) {
 	client := req.Client.client
+	about := s.auditedDecision(req.Subject.String(), req.GrantID)
 	grant, err := s.embedderGrant(ctx, embedderGrantRequest(req))
 	if err == nil && (req.Binding.verifiedFor != client.ID() || req.Binding.Thumbprint != req.Binding.verifiedThumbprint) {
 		err = newError(ErrorServerError, 500, "Binding must be as VerifyTokenRequestBinding returned it for Client", nil)
 	}
 	if err != nil {
-		s.audit(ctx, AuditEventIssueAccessToken, client.ID(), AuditOutcomeFailure, string(err.Code()))
+		s.auditFailure(ctx, AuditEventIssueAccessToken, client.ID(), about, err)
 		return TokenResult{}, err
 	}
 	claims, claimsErr := grant.accessTokenClaims()
 	if claimsErr != nil {
 		err := newError(ErrorServerError, 500, "failed to encode access token claims", claimsErr)
-		s.audit(ctx, AuditEventIssueAccessToken, client.ID(), AuditOutcomeFailure, string(err.Code()))
+		s.auditFailure(ctx, AuditEventIssueAccessToken, client.ID(), about, err)
 		return TokenResult{}, err
 	}
 	sub, internal := grant.accessTokenSubjects()
@@ -113,13 +114,13 @@ func (s *Server) IssueAccessToken(ctx context.Context, req IssueAccessTokenReque
 		Now: s.deps.Clock.Now(), Lifetime: s.cfg.Limits.AccessTokenLifetime, Random: s.deps.Random,
 	})
 	if err != nil {
-		s.audit(ctx, AuditEventIssueAccessToken, client.ID(), AuditOutcomeFailure, string(err.Code()))
+		s.auditFailure(ctx, AuditEventIssueAccessToken, client.ID(), about, err)
 		return TokenResult{}, err
 	}
 	// Only the access token is revoked: req.GrantID may name a refresh
 	// token IssueRefreshToken issued for the same grant.
-	if auditErr := s.auditRequired(ctx, AuditEventIssueAccessToken, client.ID(), AuditOutcomeSuccess, ""); auditErr != nil {
-		return TokenResult{}, s.failIssued(ctx, AuditEventIssueAccessToken, client.ID(), issuedTokens{accessTokenKey: accessKey}, auditErr)
+	if auditErr := s.auditRequired(ctx, AuditEventIssueAccessToken, client.ID(), AuditOutcomeSuccess, "", auditDetails{grant: about}); auditErr != nil {
+		return TokenResult{}, s.failIssued(ctx, AuditEventIssueAccessToken, client.ID(), about, issuedTokens{accessTokenKey: accessKey}, auditErr)
 	}
 	return TokenResult{
 		AccessToken:          fapi.NewSecret(accessToken),

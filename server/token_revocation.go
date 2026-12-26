@@ -142,11 +142,12 @@ func (s *Server) RevokeToken(ctx context.Context, req TokenRevocationRequest) (T
 	// A refresh token never contains a ".", so a token that does isn't
 	// one; it's looked up as nothing but an access token.
 	var result TokenRevocationResult
+	var about auditedGrant
 	if !strings.Contains(token, ".") {
 		var revokeErr *Error
-		result, revokeErr = s.revokeRefreshToken(ctx, client.ID(), authn.InstanceKey, token)
+		result, about, revokeErr = s.revokeRefreshToken(ctx, client.ID(), authn.InstanceKey, token)
 		if revokeErr != nil {
-			return TokenRevocationResult{}, s.revocationFail(ctx, client.ID(), revokeErr)
+			return TokenRevocationResult{}, s.revocationFailFor(ctx, client.ID(), about, revokeErr)
 		}
 	}
 	// RFC 7009 §2.2.1: unsupported_token_type is for "the client tried to
@@ -176,27 +177,27 @@ func (s *Server) RevokeToken(ctx context.Context, req TokenRevocationRequest) (T
 	if !result.Revoked {
 		description = "not revoked"
 	}
-	if auditErr := s.auditRequiredKeyed(ctx, AuditEventRevokeToken, client.ID(), AuditOutcomeSuccess, description, auditKeys{client: clientKey(authn)}); auditErr != nil {
-		return TokenRevocationResult{}, s.revocationUnrecorded(ctx, client.ID(), result, auditErr)
+	if auditErr := s.auditRequired(ctx, AuditEventRevokeToken, client.ID(), AuditOutcomeSuccess, description, auditDetails{grant: about, keys: auditKeys{client: clientKey(authn)}}); auditErr != nil {
+		return TokenRevocationResult{}, s.revocationUnrecorded(ctx, client.ID(), about, result, auditErr)
 	}
 	return result, nil
 }
 
 // revocationUnrecorded is RevokeToken's answer when auditErr, the
 // failure to record its AuditEventRevokeToken under a
-// FailClosedAuditSink, refuses a call that settled on result. A
-// revocation made stands, so the failure event it records says what the
-// call did: "server_error: revoked", or "server_error: not revoked". It
-// records it on a detachedContext, so a Record that failed because the
-// request's context ended doesn't lose this event too.
-func (s *Server) revocationUnrecorded(ctx context.Context, clientID fapi.ClientID, result TokenRevocationResult, auditErr *Error) error {
+// FailClosedAuditSink, refuses a call that settled on result, for a token
+// of grant. A revocation made stands, so the failure event it records
+// says what the call did: "server_error: revoked", or "server_error: not
+// revoked". It records it on a detachedContext, so a Record that failed
+// because the request's context ended doesn't lose this event too.
+func (s *Server) revocationUnrecorded(ctx context.Context, clientID fapi.ClientID, grant auditedGrant, result TokenRevocationResult, auditErr *Error) error {
 	description := string(ErrorServerError) + ": not revoked"
 	if result.Revoked {
 		description = string(ErrorServerError) + ": revoked"
 	}
 	detached, cancel := detachedContext(ctx)
 	defer cancel()
-	s.audit(detached, AuditEventRevokeToken, clientID, AuditOutcomeFailure, description)
+	s.auditDetailed(detached, AuditEventRevokeToken, clientID, AuditOutcomeFailure, description, auditDetails{grant: grant, cause: auditCause(auditErr.Error())})
 	return auditErr
 }
 
@@ -305,18 +306,20 @@ func (s *Server) isOwnOpaqueAccessToken(ctx context.Context, clientID fapi.Clien
 // revokeRefreshToken revokes rawToken if it is a live refresh token
 // clientID (and, when set, the client instance holding instanceKey) may
 // revoke, and does nothing otherwise — see RevokeToken. It reports
-// what it revoked.
-func (s *Server) revokeRefreshToken(ctx context.Context, clientID fapi.ClientID, instanceKey, rawToken string) (TokenRevocationResult, *Error) {
+// what it revoked, and the grant of the token it revoked, or failed to,
+// for the audit event.
+func (s *Server) revokeRefreshToken(ctx context.Context, clientID fapi.ClientID, instanceKey, rawToken string) (TokenRevocationResult, auditedGrant, *Error) {
 	grant, _, grantErr := s.redeemRefreshGrant(ctx, clientID, instanceKey, rawToken)
+	about := auditedGrantOf(grant)
 	if grantErr != nil {
 		if grantErr.Code() == ErrorServerError {
 			// A stored grant that won't decode, or a revocation check
 			// that failed: a fault, not a token this client can't revoke.
-			return TokenRevocationResult{}, grantErr
+			return TokenRevocationResult{}, about, grantErr
 		}
 		// Unknown, expired, revoked, another client's or instance's, or
 		// its grant already revoked: nothing this client may revoke.
-		return TokenRevocationResult{}, nil
+		return TokenRevocationResult{}, auditedGrant{}, nil
 	}
 	// The grant goes first: if that fails, the refresh token is still
 	// there for the client to revoke again, and once it succeeds the
@@ -325,20 +328,20 @@ func (s *Server) revokeRefreshToken(ctx context.Context, clientID fapi.ClientID,
 	// access tokens working, with a retry answered "not revoked".
 	if grant.GrantID != "" {
 		if err := s.RevokeGrant(ctx, grant.GrantID); err != nil {
-			return TokenRevocationResult{}, newError(ErrorServerError, 500, "failed to revoke the refresh token's grant", err)
+			return TokenRevocationResult{}, about, newError(ErrorServerError, 500, "failed to revoke the refresh token's grant", err)
 		}
 	}
 	if revokeErr := s.revokeCodeGrant(ctx, grant.CodeGrantID); revokeErr != nil {
-		return TokenRevocationResult{}, revokeErr
+		return TokenRevocationResult{}, about, revokeErr
 	}
 	hash := refreshTokenHash(s.cfg.Issuer.String(), rawToken)
 	if err := s.deps.Grants.RevokeRefreshToken(ctx, hash); err != nil {
-		return TokenRevocationResult{}, newError(ErrorServerError, 500, "failed to revoke the refresh token", err)
+		return TokenRevocationResult{}, about, newError(ErrorServerError, 500, "failed to revoke the refresh token", err)
 	}
 	if err := s.forgetRevokedRefreshToken(ctx, hash); err != nil {
-		return TokenRevocationResult{}, newError(ErrorServerError, 500, "failed to remove the refresh token's grant from the grant registry", err)
+		return TokenRevocationResult{}, about, newError(ErrorServerError, 500, "failed to remove the refresh token's grant from the grant registry", err)
 	}
-	return TokenRevocationResult{Revoked: true, GrantID: grant.GrantID}, nil
+	return TokenRevocationResult{Revoked: true, GrantID: grant.GrantID}, about, nil
 }
 
 // revokeCodeGrant revokes the code or CIBA grant codeGrantID
@@ -367,6 +370,11 @@ func (s *Server) revokeCodeGrant(ctx context.Context, codeGrantID string) *Error
 }
 
 func (s *Server) revocationFail(ctx context.Context, clientID fapi.ClientID, err *Error) error {
-	s.audit(ctx, AuditEventRevokeToken, clientID, AuditOutcomeFailure, string(err.Code()))
+	return s.revocationFailFor(ctx, clientID, auditedGrant{}, err)
+}
+
+// revocationFailFor is revocationFail for a refresh token of grant.
+func (s *Server) revocationFailFor(ctx context.Context, clientID fapi.ClientID, grant auditedGrant, err *Error) error {
+	s.auditFailure(ctx, AuditEventRevokeToken, clientID, grant, err)
 	return err
 }

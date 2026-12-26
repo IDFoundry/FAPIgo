@@ -407,10 +407,14 @@ server.AttestedClient.instanceKey fallback,log
 server.AttestedClientAuthenticationRequest.ClientAttestationPoPs[0] encoding,fallback
 server.AttestedClientAuthenticationRequest.ClientAttestations[0] encoding,fallback
 server.AttestedClientAuthenticationRequest.ClientID encoding,fallback,log
+server.AuditEvent.Cause encoding,fallback,log
 server.AuditEvent.ClientID encoding,fallback,log
 server.AuditEvent.ClientKeyID encoding,fallback,log
+server.AuditEvent.CodeGrantID encoding,fallback,log
 server.AuditEvent.Description encoding,fallback,log
+server.AuditEvent.GrantID encoding,fallback,log
 server.AuditEvent.KeyID encoding,fallback,log
+server.AuditEvent.Subject encoding,fallback,log
 server.AuthReqID.value log
 server.AuthenticatedSubject.id.value fallback,log
 server.AuthenticationContext.acr fallback,log

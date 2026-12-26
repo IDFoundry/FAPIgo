@@ -95,21 +95,22 @@ type IssueRefreshTokenRequest struct {
 // endpoint. Every call records an AuditEventIssueRefreshToken.
 func (s *Server) IssueRefreshToken(ctx context.Context, req IssueRefreshTokenRequest) (fapi.Secret, error) {
 	client := req.Client.client
+	about := s.auditedDecision(req.Subject.String(), req.GrantID)
 	grant, err := s.embedderGrant(ctx, embedderGrantRequest(req))
 	if err != nil {
-		s.audit(ctx, AuditEventIssueRefreshToken, client.ID(), AuditOutcomeFailure, string(err.Code()))
+		s.auditFailure(ctx, AuditEventIssueRefreshToken, client.ID(), about, err)
 		return fapi.Secret{}, err
 	}
 	raw, issueErr := s.issueRefreshToken(ctx, client.ID(), grant, refreshBinding{Thumbprint: req.Binding.Thumbprint, InstanceKey: req.Client.instanceKey})
 	if issueErr != nil {
 		err := refreshTokenIssueFailure(issueErr)
-		s.audit(ctx, AuditEventIssueRefreshToken, client.ID(), AuditOutcomeFailure, string(err.Code()))
+		s.auditFailure(ctx, AuditEventIssueRefreshToken, client.ID(), about, err)
 		return fapi.Secret{}, err
 	}
 	// Only the refresh token is revoked: req.GrantID may name an access
 	// token IssueAccessToken issued for the same grant.
-	if auditErr := s.auditRequired(ctx, AuditEventIssueRefreshToken, client.ID(), AuditOutcomeSuccess, ""); auditErr != nil {
-		return fapi.Secret{}, s.failIssued(ctx, AuditEventIssueRefreshToken, client.ID(), issuedTokens{refreshToken: raw}, auditErr)
+	if auditErr := s.auditRequired(ctx, AuditEventIssueRefreshToken, client.ID(), AuditOutcomeSuccess, "", auditDetails{grant: about}); auditErr != nil {
+		return fapi.Secret{}, s.failIssued(ctx, AuditEventIssueRefreshToken, client.ID(), about, issuedTokens{refreshToken: raw}, auditErr)
 	}
 	return fapi.NewSecret(raw), nil
 }

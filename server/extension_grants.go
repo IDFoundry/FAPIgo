@@ -130,7 +130,7 @@ type TokenBinding struct {
 func (s *Server) VerifyTokenRequestBinding(ctx context.Context, client storage.RegisteredClient, req TokenEndpointRequest) (TokenBinding, error) {
 	binding, err := s.verifyExtensionGrantBinding(ctx, client, req)
 	if err != nil {
-		s.audit(ctx, AuditEventVerifyTokenRequestBinding, client.ID(), AuditOutcomeFailure, string(err.Code()))
+		s.auditFailure(ctx, AuditEventVerifyTokenRequestBinding, client.ID(), auditedGrant{}, err)
 		return TokenBinding{}, err
 	}
 	s.audit(ctx, AuditEventVerifyTokenRequestBinding, client.ID(), AuditOutcomeSuccess, "")

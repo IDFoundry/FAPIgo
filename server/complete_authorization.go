@@ -148,9 +148,9 @@ func (s *Server) CompleteAuthorization(ctx context.Context, req CompleteAuthoriz
 	case authorizeResult:
 		return s.completeAuthorize(ctx, client, request, redirectURI, state, result)
 	case denyResult:
-		return s.completeErrorRedirect(ctx, client, redirectURI, state, "access_denied", result.reason, AuditOutcomeFailure)
+		return s.completeErrorRedirect(ctx, client, redirectURI, state, "access_denied", result.reason)
 	case authenticationFailedResult:
-		return s.completeErrorRedirect(ctx, client, redirectURI, state, "login_required", result.reason, AuditOutcomeFailure)
+		return s.completeErrorRedirect(ctx, client, redirectURI, state, "login_required", result.reason)
 	case interactionNeededResult:
 		return s.completeInteractionNeeded(ctx, client, request, redirectURI, state, result)
 	default:
@@ -174,41 +174,42 @@ func (s *Server) completeInteractionNeeded(ctx context.Context, client storage.R
 	if prompt, err := requestedPrompt(request.Parameters); err != nil || !prompt.Has(PromptNone) {
 		return s.completeLocalFail(ctx, clientID, newError(ErrorServerError, 500, "InteractionNeeded answers only a request with prompt=none", err)), nil
 	}
-	return s.completeErrorRedirect(ctx, client, redirectURI, state, code, result.reason, AuditOutcomeFailure)
+	return s.completeErrorRedirect(ctx, client, redirectURI, state, code, result.reason)
 }
 
 func (s *Server) completeAuthorize(ctx context.Context, client storage.RegisteredClient, request requestRecord, redirectURI, state string, result authorizeResult) (AuthorizationResult, error) {
 	clientID := client.ID()
+	about := s.auditedDecision(result.subject.id.value, result.grant.GrantID)
 	clientSub, sector, authorizeErr := s.checkAuthorizeResult(ctx, clientID, result)
 	if authorizeErr != nil {
-		return s.completeLocalFail(ctx, clientID, authorizeErr), nil
+		return s.completeLocalFailFor(ctx, clientID, about, authorizeErr), nil
 	}
 
 	if problem := s.loginRequiredProblem(request, result.auth, clientSub); problem != "" {
-		return s.completeErrorRedirect(ctx, client, redirectURI, state, "login_required", problem, AuditOutcomeFailure)
+		return s.completeErrorRedirectFor(ctx, client, about, redirectURI, state, "login_required", problem)
 	}
 
 	approved, approvedErr := s.checkApprovedGrant(request, result.grant)
 	if approvedErr != nil {
-		return s.completeLocalFail(ctx, clientID, approvedErr), nil
+		return s.completeLocalFailFor(ctx, clientID, about, approvedErr), nil
 	}
 
 	codeChallenge, err := jsonString(request.Parameters, "code_challenge")
 	if err != nil {
-		return s.completeLocalFail(ctx, clientID, newError(ErrorServerError, 500, "pushed authorization request is missing code_challenge", err)), nil
+		return s.completeLocalFailFor(ctx, clientID, about, newError(ErrorServerError, 500, "pushed authorization request is missing code_challenge", err)), nil
 	}
 
 	code, err := generateAuthorizationCode(s.deps.Random)
 	if err != nil {
-		return s.completeLocalFail(ctx, clientID, newError(ErrorServerError, 500, "failed to generate authorization code", err)), nil
+		return s.completeLocalFailFor(ctx, clientID, about, newError(ErrorServerError, 500, "failed to generate authorization code", err)), nil
 	}
 	nonce, err := optionalJSONString(request.Parameters, "nonce")
 	if err != nil {
-		return s.completeLocalFail(ctx, clientID, newError(ErrorServerError, 500, "pushed authorization request has a malformed nonce", err)), nil
+		return s.completeLocalFailFor(ctx, clientID, about, newError(ErrorServerError, 500, "pushed authorization request has a malformed nonce", err)), nil
 	}
 	dpopJKT, err := optionalJSONString(request.Parameters, "dpop_jkt") // optional, RFC 9449 §10
 	if err != nil {
-		return s.completeLocalFail(ctx, clientID, newError(ErrorServerError, 500, "pushed authorization request has a malformed dpop_jkt", err)), nil
+		return s.completeLocalFailFor(ctx, clientID, about, newError(ErrorServerError, 500, "pushed authorization request has a malformed dpop_jkt", err)), nil
 	}
 
 	now := s.deps.Clock.Now()
@@ -240,7 +241,7 @@ func (s *Server) completeAuthorize(ctx context.Context, client storage.Registere
 		GrantType:                    "authorization_code",
 	})
 	if err != nil {
-		return s.completeLocalFail(ctx, clientID, newError(ErrorServerError, 500, "failed to encode authorization code grant", err)), nil
+		return s.completeLocalFailFor(ctx, clientID, about, newError(ErrorServerError, 500, "failed to encode authorization code grant", err)), nil
 	}
 
 	// Stored under a digest of everything the token request must present
@@ -249,23 +250,24 @@ func (s *Server) completeAuthorize(ctx context.Context, client storage.Registere
 	codeHash := authorizationCodeHash(s.cfg.Issuer.String(), code, codeBinding{
 		instanceKey: request.ClientInstanceKey, codeChallenge: codeChallenge, redirectURI: redirectURI, dpopJKT: dpopJKT,
 	})
+	about.codeGrantID = s.codeGrantID(codeHash)
 	if err := s.deps.Grants.CreateAuthorizationCode(ctx, storage.NewAuthorizationCode{
 		CodeHash:  codeHash,
 		ClientID:  clientID,
 		Grant:     grant,
 		ExpiresAt: now.Add(s.cfg.Limits.AuthorizationCodeLifetime),
 	}); err != nil {
-		return s.completeLocalFail(ctx, clientID, newError(ErrorServerError, 500, "failed to persist authorization code", err)), nil
+		return s.completeLocalFailFor(ctx, clientID, about, newError(ErrorServerError, 500, "failed to persist authorization code", err)), nil
 	}
 
 	destination, jarmKey, buildErr := s.buildAuthorizationResponse(ctx, client, redirectURI, map[string]string{
 		"code": code, "state": state,
 	})
 	if buildErr != nil {
-		return s.completeLocalFail(ctx, clientID, buildErr), nil
+		return s.completeLocalFailFor(ctx, clientID, about, buildErr), nil
 	}
 
-	s.auditKeyed(ctx, AuditEventCompleteAuthorization, clientID, AuditOutcomeSuccess, "", auditKeys{issued: jarmKey})
+	s.auditDetailed(ctx, AuditEventCompleteAuthorization, clientID, AuditOutcomeSuccess, "", auditDetails{grant: about, keys: auditKeys{issued: jarmKey}})
 	return AuthorizationRedirect{destination: fapi.NewSecret(destination.String())}, nil
 }
 
@@ -353,7 +355,15 @@ func (s *Server) checkApprovedGrant(request requestRecord, grant GrantedAuthoriz
 	}, nil
 }
 
-func (s *Server) completeErrorRedirect(ctx context.Context, client storage.RegisteredClient, redirectURI, state, errorCode, description string, outcome AuditOutcome) (AuthorizationResult, error) {
+// completeErrorRedirect ends an interaction by redirecting client with
+// errorCode, for the reason description, before the end user is known.
+func (s *Server) completeErrorRedirect(ctx context.Context, client storage.RegisteredClient, redirectURI, state, errorCode, description string) (AuthorizationResult, error) {
+	return s.completeErrorRedirectFor(ctx, client, auditedGrant{}, redirectURI, state, errorCode, description)
+}
+
+// completeErrorRedirectFor is completeErrorRedirect for an interaction in
+// which about's subject authenticated.
+func (s *Server) completeErrorRedirectFor(ctx context.Context, client storage.RegisteredClient, about auditedGrant, redirectURI, state, errorCode, description string) (AuthorizationResult, error) {
 	clientID := client.ID()
 	params := map[string]string{"error": errorCode, "state": state}
 	// description may be the application's own reason (Deny,
@@ -365,9 +375,9 @@ func (s *Server) completeErrorRedirect(ctx context.Context, client storage.Regis
 	}
 	destination, jarmKey, buildErr := s.buildAuthorizationResponse(ctx, client, redirectURI, params)
 	if buildErr != nil {
-		return s.completeLocalFail(ctx, clientID, buildErr), nil
+		return s.completeLocalFailFor(ctx, clientID, about, buildErr), nil
 	}
-	s.auditKeyed(ctx, AuditEventCompleteAuthorization, clientID, outcome, errorCode, auditKeys{issued: jarmKey})
+	s.auditDetailed(ctx, AuditEventCompleteAuthorization, clientID, AuditOutcomeFailure, errorCode, auditDetails{grant: about, keys: auditKeys{issued: jarmKey}, cause: auditCause(description)})
 	return AuthorizationRedirect{destination: fapi.NewSecret(destination.String())}, nil
 }
 
@@ -480,8 +490,16 @@ func validateGrantedScopeSubset(granted []string, requestedSpaceDelimited string
 	return nil
 }
 
+// completeLocalFail audits an interaction ended with err, shown locally,
+// before the end user is known, and returns err.
 func (s *Server) completeLocalFail(ctx context.Context, clientID fapi.ClientID, err *Error) AuthorizationResult {
-	s.audit(ctx, AuditEventCompleteAuthorization, clientID, AuditOutcomeFailure, string(err.Code()))
+	return s.completeLocalFailFor(ctx, clientID, auditedGrant{}, err)
+}
+
+// completeLocalFailFor is completeLocalFail for an interaction in which
+// about's subject authenticated.
+func (s *Server) completeLocalFailFor(ctx context.Context, clientID fapi.ClientID, about auditedGrant, err *Error) AuthorizationResult {
+	s.auditFailure(ctx, AuditEventCompleteAuthorization, clientID, about, err)
 	return AuthorizationLocalError{Error: err}
 }
 

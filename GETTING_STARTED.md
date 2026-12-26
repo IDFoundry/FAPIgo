@@ -633,6 +633,27 @@ authenticated with: its client assertion's `alg` and `kid` (or an
 attestation PoP's `alg`), on a successful request. Each is zero when
 the event has no such signature.
 
+Once the server knows whom an event concerns, `Subject` is your own
+identifier for that user, `GrantID` the ID you gave the grant, and
+`CodeGrantID` the server's own name for it. `CodeGrantID` is the same on
+the authorization that issued a code, its exchange, every refresh and
+the revocation, and is all that a reused code's event has to name the
+grant: look it up in the earlier events to find the user. (It is empty
+when `Dependencies.Revocation` can't be read.) `Cause` is why a failure
+happened, as the returned error's text says it. It is for people, not
+for code to match, and may quote what a client sent, so never send it
+to one.
+
+`Subject` identifies a person. Store and expire these events as you do
+other personal data, or clear the field in your sink:
+
+```go
+func (s *sink) Record(ctx context.Context, e server.AuditEvent) error {
+	e.Subject = ""
+	return s.next.Record(ctx, e)
+}
+```
+
 (`fetcher` is a `*fapihttp.Client` — only needed if any client's keys
 are fetched live from a `jwks_uri` rather than supplied inline; pass
 `nil` if every client uses an inline `jwks`. Build one with

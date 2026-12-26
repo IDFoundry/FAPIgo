@@ -96,6 +96,8 @@ func TestUnknownLongClientAssertionKeyIDsAreNotKept(t *testing.T) {
 	keyIDs := &longestKeyID{inner: src}
 	deps := h.deps
 	deps.ClientKeys = keyIDs
+	// The harness's sink keeps every event, whose Cause quotes the kid.
+	deps.Audit = discardingAuditSink{}
 	srv, err := server.New(h.cfg, deps)
 	if err != nil {
 		t.Fatalf("server.New: %v", err)

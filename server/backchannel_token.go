@@ -120,7 +120,7 @@ func (s *Server) ExchangeBackchannelAuthentication(ctx context.Context, req Back
 	now := s.deps.Clock.Now()
 	polled, authReqIDHash, err := s.pollBackchannelAuthentication(ctx, client, authReqID, authn.InstanceKey, thumbprint, now)
 	if err != nil {
-		return s.tokenFail(ctx, AuditEventExchangeBackchannelAuthentication, client.ID(), backchannelPollError(ctx, err))
+		return s.tokenFailFor(ctx, AuditEventExchangeBackchannelAuthentication, client.ID(), s.reusedBackchannelGrant(err, authReqIDHash), backchannelPollError(ctx, err))
 	}
 
 	grant, grantErr := s.approvedBackchannelGrant(polled, client.ID(), thumbprint, authn.InstanceKey)
@@ -128,16 +128,17 @@ func (s *Server) ExchangeBackchannelAuthentication(ctx context.Context, req Back
 		return s.tokenFail(ctx, AuditEventExchangeBackchannelAuthentication, client.ID(), grantErr)
 	}
 	grant.CodeGrantID = s.backchannelGrantID(authReqIDHash)
+	about := auditedGrantOf(grant)
 	// A refresh token issued alongside keeps all of grant: only the
 	// access token is narrowed to the authorization_details and
 	// resources requested.
 	accessGrant, audience, audiences, usableErr := s.usableGrantAudience(ctx, client, grant, details, requestedResources)
 	if usableErr != nil {
-		return s.tokenFail(ctx, AuditEventExchangeBackchannelAuthentication, client.ID(), usableErr)
+		return s.tokenFailFor(ctx, AuditEventExchangeBackchannelAuthentication, client.ID(), about, usableErr)
 	}
 	accessTokenClaims, err := accessGrant.accessTokenClaims()
 	if err != nil {
-		return s.tokenFail(ctx, AuditEventExchangeBackchannelAuthentication, client.ID(), newError(ErrorServerError, 500, "failed to encode requested userinfo claims", err))
+		return s.tokenFailFor(ctx, AuditEventExchangeBackchannelAuthentication, client.ID(), about, newError(ErrorServerError, 500, "failed to encode requested userinfo claims", err))
 	}
 	result := TokenResult{
 		TokenType:            tokenTypeFor(client.SenderConstrain()),
@@ -147,7 +148,7 @@ func (s *Server) ExchangeBackchannelAuthentication(ctx context.Context, req Back
 	}
 	// Before any token is issued: see addNextDPoPNonce.
 	if nonceErr := s.addNextDPoPNonce(ctx, client, now, &result); nonceErr != nil {
-		return s.tokenFail(ctx, AuditEventExchangeBackchannelAuthentication, client.ID(), nonceErr)
+		return s.tokenFailFor(ctx, AuditEventExchangeBackchannelAuthentication, client.ID(), about, nonceErr)
 	}
 	sub, internal := grant.accessTokenSubjects()
 	accessToken, accessKey, issueErr := s.issueAccessToken(ctx, AccessTokenParams{
@@ -157,17 +158,18 @@ func (s *Server) ExchangeBackchannelAuthentication(ctx context.Context, req Back
 		Now: now, Lifetime: s.cfg.Limits.AccessTokenLifetime, Random: s.deps.Random,
 	})
 	if issueErr != nil {
-		return s.tokenFail(ctx, AuditEventExchangeBackchannelAuthentication, client.ID(), issueErr)
+		return s.tokenFailFor(ctx, AuditEventExchangeBackchannelAuthentication, client.ID(), about, issueErr)
 	}
 	result.AccessToken = fapi.NewSecret(accessToken)
 
 	idTokenKey, issueErr := s.issueBackchannelOptionalTokens(ctx, client, grant, accessToken, refreshBinding{Thumbprint: thumbprint, InstanceKey: authn.InstanceKey}, &result)
 	if issueErr != nil {
-		return s.tokenFail(ctx, AuditEventExchangeBackchannelAuthentication, client.ID(), issueErr)
+		return s.tokenFailFor(ctx, AuditEventExchangeBackchannelAuthentication, client.ID(), about, issueErr)
 	}
 
-	if auditErr := s.auditRequiredKeyed(ctx, AuditEventExchangeBackchannelAuthentication, client.ID(), AuditOutcomeSuccess, "", auditKeys{issued: idTokenKey, client: clientKey(authn)}); auditErr != nil {
-		return TokenResult{}, s.failIssued(ctx, AuditEventExchangeBackchannelAuthentication, client.ID(), issuedTokens{
+	auditing := auditDetails{grant: about, keys: auditKeys{issued: idTokenKey, client: clientKey(authn)}}
+	if auditErr := s.auditRequired(ctx, AuditEventExchangeBackchannelAuthentication, client.ID(), AuditOutcomeSuccess, "", auditing); auditErr != nil {
+		return TokenResult{}, s.failIssued(ctx, AuditEventExchangeBackchannelAuthentication, client.ID(), about, issuedTokens{
 			accessTokenKey: accessKey, refreshToken: result.RefreshToken.Reveal(), codeGrantID: grant.CodeGrantID,
 		}, auditErr)
 	}
@@ -376,6 +378,17 @@ func (s *Server) issueBackchannelOptionalTokens(ctx context.Context, client stor
 		result.HasRefreshToken = true
 	}
 	return idTokenKey, nil
+}
+
+// reusedBackchannelGrant is the grant err, a poll's failure for the
+// request stored under authReqIDHash, concerns: the one the request's
+// first exchange was for, when it has already been redeemed.
+func (s *Server) reusedBackchannelGrant(err error, authReqIDHash [32]byte) auditedGrant {
+	var alreadyRedeemed *storage.BackchannelAuthenticationAlreadyRedeemedError
+	if !errors.As(err, &alreadyRedeemed) {
+		return auditedGrant{}
+	}
+	return auditedGrant{codeGrantID: s.backchannelGrantID(authReqIDHash)}
 }
 
 // backchannelGrantID names the grant a CIBA request (authReqIDHash) was

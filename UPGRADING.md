@@ -18,7 +18,7 @@ Most production-assurance changes only affect `Config.Assurance =
 AssuranceProduction`. A development-assurance setup built on `memstore`
 and `keys/ephemeral` needs only the steps not marked *production only*.
 
-## v0.99.2
+## v0.100.0
 
 ### The `...FromHTTP` constructors read a POST only (server)
 
@@ -75,6 +75,27 @@ presented to a `TokenRequestDPoPVerifier` built with one was refused.
 **What fails:** `New` and `NewTokenRequestDPoPVerifier`, naming the field.
 
 **What to change:** parse endpoints with `fapi.ParseEndpointURL`.
+
+### Audit events name the end user (server)
+
+**Affects:** an `AuditSink` that writes whole `server.AuditEvent` values,
+by encoding or printing them, say. Code that builds one without field
+names, or compares two with `==`, is affected too.
+
+**Why:** an event said which client an operation was for, not which user
+or grant, nor why it failed. It has four new fields: `Subject`, your own
+identifier for the user; `GrantID` and `CodeGrantID`, which name the
+grant; and `Cause`, why a failure happened.
+
+**What fails:** nothing at runtime. An audit log that takes whole events
+starts to hold user identifiers, and text that can quote what a client
+sent. An `AuditEvent` literal without field names no longer compiles.
+
+**What to change:** check that your audit log may hold a user identifier,
+and for how long. If it mustn't, clear `e.Subject` before you write the
+event. Never send `Cause` to a client. A database sink needs columns for
+the new fields: `Subject` is at most 255 bytes for a user authorized since
+v0.53.0, `GrantID` 128, `CodeGrantID` 43 and `Cause` 1,024.
 
 ## v0.99.1
 

@@ -12,6 +12,13 @@ import (
 // Dependencies.Revocation has no default: pass a real implementation,
 // or NoRevocation{} to explicitly decline — see NoRevocation's own doc
 // comment for why declining must be a visible choice, not a silent one.
+//
+// Implement resource.RevocationChecker's IsRevoked on it too, as
+// memstore's and sqlstore's stores do. This server then ends a code's
+// whole grant when the code is reused. On a sink it can only write to, it
+// revokes just the tokens the first exchange has recorded by then, so a
+// reuse that races that exchange can leave its refresh token, or both
+// tokens, live.
 type RevocationSink interface {
 	// Revoke marks key as revoked. For an access token the server
 	// revokes it twice: under the token's own key — a JWT's jti claim
@@ -19,7 +26,7 @@ type RevocationSink interface {
 	// token's own hash when it's OpaqueAccessTokens — namespaced by the
 	// server's issuer ("access-token:", the issuer's length in bytes,
 	// ":", the issuer, then the token's key), and under the token's key
-	// itself, the only form servers before v0.84.0 wrote, which
+	// itself, the only form servers before v0.85.0 wrote, which
 	// resource servers not yet upgraded look for; a later release will
 	// stop writing it. Opaque either way from this interface's point of
 	// view. expiresAt is a conservative upper
@@ -55,8 +62,8 @@ type RevocationSink interface {
 
 // NoRevocation is an explicit no-op RevocationSink for a deployment
 // that has decided not to support access-token revocation. There is no
-// implicit default here (see server/dependencies.go and
-// ARCHITECTURE.md: "no silently-installed in-memory store") — New
+// implicit default here (see Dependencies: "no
+// silently-installed in-memory store") — New
 // rejects a nil Dependencies.Revocation the same way it rejects a nil
 // Grants or Clock. NoRevocation exists so declining is a conscious,
 // visible line of code (Revocation: server.NoRevocation{}) instead of

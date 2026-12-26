@@ -214,7 +214,9 @@ type InteractionRequest struct {
 	//     than when the request was pushed, less Limits.MaxClockSkew,
 	//     answers the client with login_required, as an existing
 	//     session's time would.
-	//   - PromptConsent: ask for consent even if it was given before.
+	//   - PromptConsent: ask for consent even if it was given before. A
+	//     client asking for "offline_access" sends it for the consent OIDC
+	//     Core §11 requires (see GrantedAuthorization.Scope).
 	//   - PromptSelectAccount: let the end user choose an account.
 	//
 	// Values another specification defines arrive as sent.

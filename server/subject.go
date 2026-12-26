@@ -148,6 +148,13 @@ type GrantedAuthorization struct {
 	// least one value, and §5.1 reads an absent scope as "identical to
 	// the scope requested" — so the client would take the whole request
 	// as granted. To approve none of it, Deny the request instead.
+	//
+	// Granting "offline_access" issues a refresh token. OIDC Core §11
+	// requires the user's consent for that, given now (the client asks for
+	// it with PromptConsent) or already on record, and has a server ignore
+	// the request for it otherwise. This server can't tell what the user
+	// was asked, so leave "offline_access" out of Scope unless they
+	// consented to it.
 	Scope []string
 
 	// ApprovedIdentityClaims names the identity claims, from the

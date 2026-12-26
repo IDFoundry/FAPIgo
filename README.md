@@ -449,9 +449,6 @@ Reviewed, and left as they are:
 - Only `AssuranceProduction` bounds `Limits.MaxDPoPProofAge`, at 5
   minutes. Development assurance takes any positive value, as it does for
   the other limits.
-- A CIBA `requested_expiry` that isn't a positive whole number gets the
-  server's own lifetime rather than an error, and one above it is cut to
-  it, so no value makes a request last longer.
 - URLs are a `fapi.URL`, a `*url.URL` or a string, depending on where they
   come from. One type everywhere would break every caller for no change in
   what is checked.

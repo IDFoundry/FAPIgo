@@ -63,7 +63,7 @@ var authorizationParameterTypes = []parameterType{
 // backchannelParameterTypes are authorizationParameterTypes' CIBA
 // counterpart, for coreBackchannelAuthenticationParameters.
 // requested_expiry is a number or a numeric string, as
-// parseRequestedExpiry reads it.
+// requestedExpiry reads it.
 var backchannelParameterTypes = []parameterType{
 	{name: "scope", kinds: jsonStringKind},
 	{name: "login_hint", kinds: jsonStringKind},

@@ -10,8 +10,8 @@ Union's rules apply on top of each country's own.
 Everything runs in one process, on your machine, each entity at its own
 `*.localhost` host.
 
-> This is a demo. Every store is in memory, every key is generated at
-> startup, and the countries, schemes and people are made up. That
+> This is a demo. Every store is in memory, every protocol key is
+> generated at startup, and the countries, schemes and people are made up. That
 > includes the identity providers' pairwise subject keys, so a citizen's
 > subs change each run; a real provider keeps them wrapped by a KMS,
 > since changing them changes every sub.

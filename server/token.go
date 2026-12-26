@@ -348,7 +348,7 @@ type codeBinding struct {
 // taken over (authorizationCodeHash), separating that digest from a
 // refresh token's (refreshTokenHash) and an auth_req_id's
 // (backchannelAuthReqIDHash) of the same value. The "v2" marks the
-// digests that cover the issuer: no code a server before v0.84.0
+// digests that cover the issuer: no code a server before v0.85.0
 // stored, under a digest without it, shares one with any code stored
 // since.
 const codeHashPrefix = "fapigo authorization code v2\x00"
@@ -407,7 +407,7 @@ const refreshHashPrefix = "fapigo refresh token\x00"
 // issuer keeps servers of different issuers sharing one store apart, as
 // it does for a code (authorizationCodeHash): another issuer's refresh
 // token is unknown to this server's lookup, so it is never redeemed,
-// rotated or revoked here. A server before v0.84.0 stored each refresh
+// rotated or revoked here. A server before v0.85.0 stored each refresh
 // token under the plain SHA-256 of the token, which this digest never
 // equals, so those tokens are unknown after the upgrade.
 func refreshTokenHash(issuer, token string) [32]byte {

@@ -1,7 +1,7 @@
 # Crypto-agility walk-through
 
-One authorization server and three relying parties move ID tokens and
-client assertions from ES256 to ES384. The walk-through follows the six
+One authorization server moves ID tokens and client assertions from
+ES256 to ES384 across three relying parties. The walk-through follows the six
 steps of the [crypto-agility guide](../../docs/guides/crypto-agility.md),
 then three more from its post-quantum section:
 

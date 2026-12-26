@@ -48,9 +48,9 @@
 // A TokenRequestDPoPVerifier (NewTokenRequestDPoPVerifier) is
 // VerifyTokenRequestDPoP's check at a token endpoint no Server serves —
 // a Credential Issuer that serves only the pre-authorized code grant,
-// say — built from the token endpoint's URL, the DPoP algorithms and
-// limits, replay and nonce stores, a clock, a random source and an
-// audit sink alone.
+// say — built from an assurance level and deployment, the token
+// endpoint's URL, the DPoP algorithms and limits, replay and nonce
+// stores, a clock, a random source and an audit sink alone.
 // Where a Server serves the token endpoint, VerifyTokenRequestDPoP is
 // the check.
 //
@@ -180,7 +180,8 @@
 //     claim only ever bound the *original* ID token to the authorization
 //     request that requested it. A refresh token is issued exactly when
 //     the granted scope includes "offline_access", matching common OIDC
-//     practice. Config.OAuthOnly makes this server a pure OAuth 2.0 AS:
+//     practice: leave it out of the grant when the user hasn't consented
+//     to it (see GrantedAuthorization.Scope). Config.OAuthOnly makes this server a pure OAuth 2.0 AS:
 //     "openid" is refused as a requested scope at PAR and in the
 //     client_credentials grant, and CIBA, whose requests must ask for
 //     it, can't be enabled alongside, so it can never end up in a

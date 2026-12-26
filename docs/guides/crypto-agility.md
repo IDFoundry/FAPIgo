@@ -224,7 +224,7 @@ server and three relying parties, and shows each refusal:
 | 3. Transition | ES256, ES384 | ES256 | ES256, ES384 |
 | 4. Enforce: a missing P-384 key now fails issuance | ES256, ES384 | ES384 | ES256, ES384 |
 | 5. Narrow: an ES256 ID token is refused | ES256, ES384 | ES384 | ES384 |
-| 6. Retire, once `CheckClientRegistration` finds no client naming ES256 | ES384 | ES384 | ES384 |
+| 6. Retire, once `CheckClientRegistration`, on a server built with this row's set, finds no client naming ES256 | ES384 | ES384 | ES384 |
 
 A P-384 or P-521 key in a JWK Set is only a candidate: no verifier tries it unless its
 allow-list names the algorithm. Verification is slower than ES256's: about 1 ms for ES384

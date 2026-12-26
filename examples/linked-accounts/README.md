@@ -23,8 +23,8 @@ registrations, grants, 90-day refresh tokens and revocations, and the
 apps' sign-in sessions — in a SQLite database, through FAPIgo's
 [`sqlstore`](../../sqlstore/README.md) module.
 
-> This is a demo. Every key is generated at startup, the database starts
-> afresh each run, and the bank, apps, people and accounts are made up.
+> This is a demo. Every protocol key is generated at startup, the database
+> starts afresh each run, and the bank, apps, people and accounts are made up.
 
 This is a separate Go module. It builds against this checkout of the
 library (`replace` in `go.mod`), and the release tooling ignores it.

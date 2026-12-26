@@ -119,8 +119,10 @@ Client assertions are bounded by your `Algorithms.ClientAssertion` the
 same way, but a Relying Party may sign them with several algorithms
 rather than one. If it names `token_endpoint_auth_signing_alg`, it
 signs with that algorithm alone, which must be in your set and
-permitted. If it isn't, the Relying Party fails to register: it's never
-given another. If it names only
+permitted. If it isn't, it's never given another: `private_key_jwt`
+isn't usable, so the Relying Party fails to register, unless that was one
+of several methods in its `token_endpoint_auth_methods_supported` and
+another is usable. If it names only
 `token_endpoint_auth_signing_alg_values_supported`, it may sign with
 every algorithm in that list that your set has and that is permitted,
 and it fails to register when there's none. If it names neither, it

@@ -27,10 +27,10 @@
 // store of protocol state exposes GetX/UpdateX/DeleteX-style CRUD —
 // every method is a named operation (Create, Resolve, Lookup, Begin,
 // Complete, Consume, Redeem, Record, Issue, Decide, Poll, Revoke,
-// UseOnce, GetOrCreate), and redemption-style operations verify and
+// IsRevoked, UseOnce, GetOrCreate, Forget), and redemption-style operations verify and
 // consume state atomically in one call rather than as separate
 // check-then-act steps. Only the two optional listings, GrantRegistry
-// and BackchannelInbox, record, list and delete entries.
+// and BackchannelInbox, record, list and delete single entries.
 // ReplayStore persists only a digest and expiry per use, never a
 // complete client assertion or DPoP proof, and must keep each until at
 // least that expiry: one forgotten sooner can be replayed.

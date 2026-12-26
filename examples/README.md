@@ -71,7 +71,8 @@ including the refusals that keep a migration safe. Run it with
   `internal/`, so nothing a demo does is out of reach of your own code.
 - **Tests** that drive the whole demo end to end, attacks included.
 
-Every key is generated at startup, and every store is in memory except
+Every protocol key is generated at startup (only a demo's CA and TLS
+certificate are kept between runs), and every store is in memory except
 linked-accounts', which keeps them in a SQLite file through the
 `sqlstore` module, started afresh each run: these are demos, never a
 template for production storage. The banks, apps,

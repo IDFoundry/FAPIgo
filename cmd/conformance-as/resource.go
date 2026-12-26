@@ -23,7 +23,7 @@ const contentTypeHeader = "Content-Type"
 // AbstractFAPI2SPFinalServerTestModule's happy-flow test calls
 // (CallProtectedResource) — every suite plan config's
 // resource.resourceUrl points here except the client_credentials
-// profiles', which point at accountsHandler instead (see that
+// and plain-oauth profiles', which point at accountsHandler instead (see that
 // function's own doc comment for why: a client_credentials-issued
 // token can validly carry no "openid" scope at all, which this
 // endpoint requires per its real OIDC UserInfo contract — requires
@@ -103,9 +103,9 @@ func userinfoHandler(srv *server.Server, verifier *fapires.Verifier, identityCla
 // it (confirmed live: "openid scope cannot be used with PLAIN_OAUTH")
 // — so this grant's own happy-flow/holder-of-key/etc. modules need a
 // resource endpoint with no OIDC-specific requirement to call instead
-// of /userinfo. Every other profile's resource.resourceUrl still
-// points at /userinfo unchanged; only the client-credentials plans use
-// this one.
+// of /userinfo. The plain-oauth plan, whose tokens carry no "openid"
+// either, uses this one too; every other profile's
+// resource.resourceUrl points at /userinfo.
 func accountsHandler(verifier *fapires.Verifier) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		// Same FAPI 1.0 Part 1 §6.2.1 requirement userinfoHandler's own

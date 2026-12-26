@@ -34,8 +34,8 @@ shows a protocol trace of what crossed the wire.
 Everything runs in one process, on your machine, each party at its own
 `*.localhost` host.
 
-> This is a demo. Every store is in memory, every key is generated at
-> startup, and the bank, companies, people and their details are made up.
+> This is a demo. Every store is in memory, every protocol key is
+> generated at startup, and the bank, companies, people and their details are made up.
 
 This is a separate Go module. It builds against this checkout of the
 library (`replace` in `go.mod`), and the release tooling ignores it.

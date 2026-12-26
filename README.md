@@ -181,8 +181,8 @@ ML-DSA-87, and prints what each one gets, refusals included.
 `storage/memstore` and `keys/ephemeral` provide in-memory, non-durable
 implementations of every interface `server` needs (client repository;
 transaction, grant, replay, revocation, access-token, CIBA, DPoP-nonce
-and pairwise-subject stores; the grant registry and CIBA inbox; key
-manager; client key source), and `client`'s session store —
+and pairwise-subject stores; the interaction and pushed-request lookups;
+the grant registry and CIBA inbox; key manager; client key source), and `client`'s session store —
 for local development and testing only, never production —
 so integrating `server` doesn't require writing real persistence and
 key management from scratch just to see it run. `server.RecommendedLimits()`
@@ -192,14 +192,14 @@ Profile Final or RFC 9449 requirement where one exists. For production,
 the separate [`sqlstore`](sqlstore/README.md) module provides durable
 PostgreSQL and SQLite implementations of the client repository, the
 transaction, grant, replay, nonce, revocation, opaque access token, CIBA
-and pairwise subject stores, the grant registry and CIBA inbox, and
-`client`'s session store, passing the
-same contract tests, declaring
+and pairwise subject stores, the interaction and pushed-request lookups,
+the grant registry and CIBA inbox, and `client`'s session store, passing
+the same contract tests, declaring
 what production assurance checks, and optionally sealing the records
 they hold with AES-256-GCM.
 
-Access tokens can be issued as self-contained JWTs (RFC 9068 — the
-default, `server.JWTAccessTokens`/`resource.JWTAccessTokens`) or as
+Access tokens can be issued as self-contained JWTs (RFC 9068:
+`server.JWTAccessTokens`/`resource.JWTAccessTokens`) or as
 opaque, storage-backed values (`server.OpaqueAccessTokens`/
 `resource.OpaqueAccessTokens`) — FAPI 2.0 doesn't mandate a format, so
 this is a deployment's own choice, not something the library imposes.
@@ -247,7 +247,7 @@ The client is also interop-tested daily against Keycloak 26.8.2 (Java).
 > profiles. Both the `server` (authorization server) and `client`
 > (relying party) roles have been run clean against the OpenID
 > Foundation conformance suite's FAPI2 baseline and message-signing test
-> plans, run under `server`'s default JWT access-token format and again
+> plans, run with JWT access tokens and again
 > under mTLS-bound access tokens (RFC 8705 §3); both roles have also been
 > run clean against `self_signed_tls_client_auth` client authentication
 > (RFC 8705 §2) and against CIBA (OpenID Connect
@@ -370,6 +370,10 @@ Not implemented, by design:
   `server.RecommendedAlgorithmSet()`;
 - token introspection (RFC 7662), and so Message Signing's signed
   introspection responses;
+- JARM's `fragment.jwt` and `form_post.jwt` response modes: under Message
+  Signing the server takes `jwt` and `query.jwt`, which mean the same for
+  the code flow;
+- CIBA's push delivery mode, which FAPI-CIBA doesn't allow;
 - dynamic client registration, and OpenID Federation's Explicit
   Registration (§12.2).
 
@@ -387,6 +391,9 @@ Where FAPIgo departs from a specification on purpose:
   the token endpoint: its URL is accepted there because the OpenID
   Foundation's FAPI-CIBA conformance suite signs its token requests
   with it.
+- The client's own assertions carry no `typ`, although RFC 10070 §4
+  recommends `client-authentication+jwt`. The server accepts an assertion
+  with that `typ` or without one.
 - FAPI-CIBA §7.10 allows only PS256 and ES256. FAPIgo also allows EdDSA
   for CIBA, since FAPI 2.0 permits it and FAPI-CIBA (Implementer's Draft
   1) predates FAPI 2.0.

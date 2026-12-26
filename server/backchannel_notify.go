@@ -100,8 +100,8 @@ func NewBackchannelNotificationRequest(ctx context.Context, notification Backcha
 // BeginBackchannelAuthentication refuses a client registered for ping
 // with ErrorUnauthorizedClient, and Server.CheckClientRegistration
 // reports one.
-// There is no implicit default here (see server/dependencies.go and
-// ARCHITECTURE.md: "no silently-installed in-memory store") — New
+// There is no implicit default here (see Dependencies: "no
+// silently-installed in-memory store") — New
 // rejects a nil Dependencies.BackchannelNotifier the same way it
 // rejects a nil Backchannel once CIBA itself is configured.
 // NoBackchannelNotifications exists so declining is a conscious,

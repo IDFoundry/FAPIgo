@@ -100,7 +100,8 @@ func RecommendedLimits() Limits {
 
 		// Not spec-mandated — no spec bounds ID token size, but relying
 		// parties do: this module's own client rejects a compact token
-		// over 16 KiB by default, and encryption adds about a third. 4
+		// over 16 KiB with its RecommendedLimits, and encryption adds
+		// about a third. 4
 		// KiB of non-standard claims keeps a signed ID token near 6 KiB
 		// and an encrypted one under 9 KiB, with room to spare;
 		// provider-specific and typical identity claims are well under
@@ -133,9 +134,10 @@ func RecommendedLimits() Limits {
 		// window of recent nonces", and a server decides when to supply
 		// a new one. A nonce here is valid until it expires and is
 		// replaced once half its lifetime has passed, so 5 minutes
-		// keeps a client reusing one nonce for minutes at a time (one
-		// use_dpop_nonce round trip per client per endpoint at most
-		// every couple of minutes) while staying well inside
+		// keeps a client reusing one nonce for minutes at a time, at
+		// whichever endpoint it calls (one use_dpop_nonce round trip
+		// per client at most every couple of minutes), while staying
+		// well inside
 		// AssuranceProduction's 15-minute ceiling. Unused under
 		// NoDPoPNonces{}.
 		DPoPNonceLifetime: 5 * time.Minute,

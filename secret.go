@@ -20,8 +20,8 @@ const redactedSecret = "[REDACTED]"
 // Secret wraps a value — a token, code, or credential — that must never
 // leak into a log line, error message or debug dump by accident. fmt
 // prints [REDACTED] under every verb and flag (Format; %#v prints
-// fapi.Secret([REDACTED])), log/slog logs [REDACTED] (LogValue), and
-// String, GoString and MarshalText redact too; Reveal is the only way to
+// fapi.Secret([REDACTED])), log/slog logs [REDACTED] (LogValue), String
+// and GoString redact too, and MarshalText always fails; Reveal is the only way to
 // get the raw value back out, so a caller has to opt in explicitly at
 // the point it's actually needed (building a header, an HTTP body).
 //

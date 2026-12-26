@@ -140,7 +140,7 @@ func registerHardened(t *http.Transport, cfg TransportConfig, dialer, verifier *
 //     VerifyConnection it was built with (or none), has no
 //     VerifyPeerCertificate, ServerName, Time or KeyLogWriter set, and
 //     offers under TLS 1.2 only the ECDHE AES-GCM cipher suites
-//     NewClient set (FAPI-CIBA §7.9), or some of them;
+//     NewClient set (tls12CipherSuites), or some of them;
 //   - for a transport built with TransportConfig.RequireHybridKeyExchange,
 //     TLSClientConfig still requires TLS 1.3 and offers only hybrid
 //     post-quantum key exchanges (HybridKeyExchanges), or some of them.

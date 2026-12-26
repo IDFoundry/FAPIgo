@@ -243,8 +243,8 @@ any `*http.Request` and sender-constrains it — a fresh DPoP proof plus
 the RFC 9449 §9 nonce-challenge retry under `SenderConstrainDPoP`, or a
 plain Bearer credential under `SenderConstrainMTLS` — entirely from
 `Config.SenderConstrain`, with no caller branching on which mode is
-active. It sends only to an `https` URL (loopback `http` only under
-`AssuranceDevelopment`) and follows no redirect, so the credential never
+active. It sends only to an `https` URL (a loopback host, over `http` or
+`https`, only under `AssuranceDevelopment`) and follows no redirect, so the credential never
 reaches an origin the caller didn't name. `FetchUserInfo` is just this method's first caller, not a
 special path: it builds a `GET Config.Endpoints.UserInfo` request and
 hands it to the same `Do`. A caller with its own protected resource
@@ -312,7 +312,7 @@ rule 6).
 `keys.Decrypter` (`UnwrapContentEncryptionKey` / `EncryptionPublicKey`)
 is the same rule applied to recovering an encrypted ID token's or
 UserInfo response's content-encryption key: never a raw private key,
-only an operation and a public JWK. `keys.ECDHAgreer` / `KeyDecrypter`
+only an operation and a public key with its kid. `keys.ECDHAgreer` / `KeyDecrypter`
 go one step further, splitting that operation into the one private-key
 primitive a real HSM/KMS actually exposes (raw ECDH agreement, or an
 RSA-OAEP-256 decrypt) so an embedder implements only that primitive,
@@ -353,8 +353,8 @@ and refusing a kid that names two different keys — logic `client` and
 `server` had each independently written once already) without
 reintroducing a generic cross-role API: the caller still decides which
 purposes belong in the set, so all the role-specific business logic
-(DPoP's key excluded, `RequestObjectSigning` only under
-message-signing, and so on) stays exactly where it was. The same
+(DPoP's key excluded, `RequestObjectSigning` only when the client signs
+request objects, and so on) stays exactly where it was. The same
 function is what lets an integrator publish a real JWKS from key
 material and a declared algorithm alone, with no `client.Client` or
 `server.Server` constructed at all — the seam a from-scratch onboarding
@@ -392,9 +392,10 @@ token endpoint no `Server` serves: a Credential Issuer that serves only
 the pre-authorized code grant, as its own authorization server for it,
 has no clients, grants or signing keys for `New` to require. As
 `resource.NewVerifier` does for a resource server, it takes only what
-its one check uses: the token endpoint's URL, the DPoP algorithms and
-limits, replay and nonce stores, a clock, a random source (with a nonce
-store) and an audit sink. It isn't a
+its one check uses: an `Assurance` level (with a `Deployment` under
+production), the token endpoint's URL, the DPoP algorithms and limits,
+replay and nonce stores, a clock, a random source (with a nonce store)
+and an audit sink. It isn't a
 second implementation (`VerifyTokenRequestDPoP` is a
 `TokenRequestDPoPVerifier` the `Server` builds from its own `Config`),
 and it isn't for running beside a `Server`: where one serves the token
@@ -1098,12 +1099,13 @@ What still carries a value, on purpose:
 - the exported string fields of a request type (a form's values,
   `VerifyRequest.Authorization`, `AuthorizationCallback.RawQuery`,
   `BeginAuthorizationRequest.RequestURI`, the hint tokens of
-  `client.BeginBackchannelAuthenticationRequest`,
-  `server.BackchannelNotification.AuthReqID`), and the full URL in
+  `client.BeginBackchannelAuthenticationRequest`), and the full URL in
   `server.RedirectResponse.Destination`, which no code path returns
   yet: they print from an unexported field of the caller's struct,
   under `%p` and `%w`, through encoding/json, and through log/slog's
   JSON handler when the value sits inside another;
+- `server.BackchannelNotification.AuthReqID`, the first two of those ways
+  only: encoding a ping fails, for the `fapi.Secret` token beside it;
 - the CIBA hint tokens wherever an interaction holds them
   (`BackchannelAuthenticationHints`, in `BackchannelInteractionRequired`
   and `PendingBackchannelInteraction`): plain strings, which fmt's

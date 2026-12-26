@@ -85,8 +85,10 @@ A token endpoint no `server.Server` serves, such as a Credential
 Issuer's that serves only the pre-authorized code grant, checks its
 proofs with a `server.TokenRequestDPoPVerifier`
 (`server.NewTokenRequestDPoPVerifier`). It runs the same checks, from
-the token endpoint's URL, `DPoPProofAlgorithms`, the DPoP limits, a
-replay store, a nonce store and a clock. With a `Server`, use its
+an `Assurance` level (with a `Deployment` in production), the token
+endpoint's URL, `DPoPProofAlgorithms`, the DPoP limits, a replay store, a
+nonce store with `Random` (or `NoDPoPNonces{}`), a clock and, in
+production, an audit sink. With a `Server`, use its
 `VerifyTokenRequestDPoP` instead.
 
 ### Server nonces: on in production, unless you decline

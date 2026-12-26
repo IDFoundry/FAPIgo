@@ -68,7 +68,12 @@ type BeginBackchannelAuthenticationRequest struct {
 	// BindingMessage is a human-readable string displayed on both the
 	// consumption device (this client) and the authentication device,
 	// to let the end user confirm the two devices are talking about
-	// the same request (CIBA §7.1).
+	// the same request (CIBA §7.1). FAPI-CIBA has the client make sure
+	// the user can tell which request they are approving: set it unless
+	// the request carries something unique to it that the authentication
+	// device shows, such as a payment's amount and payee in
+	// AuthorizationDetails. A server may refuse a request without one
+	// (server.Config.RequireBindingMessage).
 	BindingMessage string
 
 	// RequestedExpiry optionally bounds how long the returned

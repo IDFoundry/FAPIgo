@@ -34,8 +34,9 @@ type PublicKeySet = keys.PublicKeySet
 // against the client's registered keys), and its
 // IDTokenDecryption/UserInfoDecryption encryption key(s) — whichever of
 // Config.Algorithms.IDTokenKeyManagement/UserInfoKeyManagement are set
-// — deduplicated by kid. Each needs a kid (keys.PublicKeyInfo.KeyID):
-// PublicJWKS fails on a key without one.
+// — a key with several of these uses published once. Each needs a kid
+// (keys.PublicKeyInfo.KeyID): PublicJWKS fails on a key without one, and
+// on a kid that names two different keys.
 //
 // Those are the signing keys a server looks for in a client's JWK Set.
 // DPoPProofSigning is deliberately excluded: RFC 9449 embeds a DPoP

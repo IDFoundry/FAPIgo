@@ -13,8 +13,8 @@ then allow exactly what Sam approved.
 Everything runs in one process, on your machine, each party at its own
 `*.localhost` host.
 
-> This is a demo. Every store is in memory, every key is generated at
-> startup, and the bank, businesses, people and account numbers are made
+> This is a demo. Every store is in memory, every protocol key is
+> generated at startup, and the bank, businesses, people and account numbers are made
 > up.
 
 This is a separate Go module. It builds against this checkout of the

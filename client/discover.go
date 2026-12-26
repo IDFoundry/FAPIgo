@@ -275,6 +275,12 @@ func (d DiscoveredMetadata) IssuerKeySource(fetcher *fapihttp.Client, cacheTTL t
 // Dependencies — Discover only ever removes the need to hand-copy an
 // authorization server's published endpoints and algorithm list.
 //
+// The document must name the issuer asked for, a token_endpoint and a
+// jwks_uri. Of the other members Discovery §3 marks REQUIRED, such as
+// response_types_supported and subject_types_supported, none is checked,
+// so a server that leaves one out still works; New checks that the
+// endpoints your configuration uses are there.
+//
 // opts is forwarded to the fapi.URL parse of every discovered endpoint —
 // pass fapi.AllowLoopbackHTTP() for a local development authorization
 // server, exactly as when parsing an endpoint URL by hand. A client

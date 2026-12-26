@@ -132,8 +132,9 @@
 //
 // Publishing this party's own keys as a JWK Set (RFC 7517 §5) is
 // publicjwks.go's PublicJWKS: resolve every SigningKeyUse (honoring
-// RotatingKeyManager) and EncryptionKeyUse it's given, deduplicated by
-// kid. It has no profile or role logic of its own — the caller decides
+// RotatingKeyManager) and EncryptionKeyUse it's given, publishing a key
+// several of them share once and refusing a kid that names two different
+// keys. It has no profile or role logic of its own — the caller decides
 // which purposes belong in the set — which is what lets
 // client.PublicJWKS and server.PublicJWKS both be thin callers over it,
 // and lets anyone else assemble a real, publishable JWKS from key

@@ -29,7 +29,7 @@ type RevocationChecker interface {
 	// The token's own key comes in two forms, and Verify asks about
 	// both. ResolvedAccessToken.Key is the raw form: a JWT's jti claim
 	// for JWTAccessTokens, an opaque token's own hash (hex SHA-256) for
-	// OpaqueAccessTokens. A server since v0.84.0 also records it
+	// OpaqueAccessTokens. A server since v0.85.0 also records it
 	// namespaced by its issuer, as "access-token:", the length of the
 	// issuer in bytes, ":", the issuer, then the raw key (for issuer
 	// "https://as.example" and jti "j1",

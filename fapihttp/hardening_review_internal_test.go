@@ -320,8 +320,8 @@ func TestNewClientWithoutHTTP2Child(t *testing.T) {
 	assertSchemesReserved(t, c)
 }
 
-// TestNewClientOffersOnlyECDHEGCMUnderTLS12: FAPI-CIBA §7.9 permits only
-// the ECDHE AES-GCM cipher suites under TLS 1.2, so a server that
+// TestNewClientOffersOnlyECDHEGCMUnderTLS12: NewClient offers only the
+// ECDHE AES-GCM cipher suites under TLS 1.2 (tls12CipherSuites), so a server that
 // offers nothing else is reached and one offering only a CBC suite
 // isn't. A subset of the permitted suites still counts as hardened.
 func TestNewClientOffersOnlyECDHEGCMUnderTLS12(t *testing.T) {

@@ -30,7 +30,9 @@ specifically so you don't have to do it before you can run anything:
 - **`storage/memstore`** — in-memory `ClientRepository`, `TransactionStore`,
   `GrantStore`, `ReplayStore`, `RevocationStore`, and `AccessTokenStore`
   (only needed for opaque access tokens — see step 4), plus the stores
-  for features you turn on later: `BackchannelAuthenticationStore` and
+  for features you turn on later: `PushedRequestLookup` and
+  `InteractionLookup` (reading a pushed request or a pending interaction
+  without spending it), `BackchannelAuthenticationStore` and
   `BackchannelInbox` (CIBA), `NonceStore` (DPoP nonces),
   `PairwiseSubjectStore` (mapped pairwise subjects), `GrantRegistry`
   (listing a user's grants) and, on the relying-party side,
@@ -56,7 +58,8 @@ implement them either: the separate
 [`go.idfoundry.dev/fapigo/sqlstore`](sqlstore) module implements
 the client repository and the transaction, grant, replay, nonce,
 revocation, opaque access token, CIBA and pairwise subject stores, the
-grant registry and CIBA inbox, and the client's session store, on
+interaction and pushed-request lookups, the grant registry and CIBA
+inbox, and the client's session store, on
 PostgreSQL or SQLite through
 `database/sql`, declares their capabilities, passes the contract tests,
 and can seal the records it holds (`Options.Sealer`) — see
@@ -437,7 +440,9 @@ sign UserInfo responses. A server offering several refuses,
 with `server_error`, a client that named none, as it can't tell which
 the client accepts: register each client's choice before adding a second
 algorithm (`Server.CheckClientRegistration` reports a client that
-hasn't). There's never a fallback to another algorithm.
+hasn't, when you call it on a server built with the second algorithm: a
+server offering one has nothing to report). There's never a fallback to
+another algorithm.
 `Dependencies.Keys` needs a key for every algorithm listed, which `New`
 checks, and `PublicJWKS` publishes them all:
 `keys.NewKeyManagerFromSigners` takes a `SignerSpec` per purpose and
@@ -447,7 +452,8 @@ Most `Limits` fields are lifetimes and clock tolerances. Two are sizes:
 `Limits.MaxIDTokenClaimsBytes` (4096 in `RecommendedLimits()`) caps the
 total size of the non-standard claims in an ID token, so the server
 never issues one larger than relying parties accept — this module's own
-client rejects a compact token over 16 KiB by default. See [Adding
+client rejects a compact token over 16 KiB with `RecommendedLimits()`.
+See [Adding
 claims to tokens](#adding-claims-to-tokens) for what counts against it,
 and raise it only alongside your relying parties' own limits.
 `Limits.MaxAccessTokenClaimsBytes` (6144) does the same for an access
@@ -531,7 +537,7 @@ clientKeys, err := keys.NewStaticClientKeys(map[fapi.ClientID]keys.ClientKeyMate
 //			return jwksURI, inlineJWKS, nil
 //		})
 
-// JWT (RFC 9068) is the default, ship-in-the-box access-token format —
+// JWT (RFC 9068) is the format this guide uses for access tokens —
 // self-contained, verified locally by a resource server against this
 // AS's published JWKS, with no callback to this AS at verify time.
 // server.NewOpaqueAccessTokens(store) is the storage-backed
@@ -2120,8 +2126,9 @@ in the right order:
    When in doubt, wait longer than you think you need to; this step
    costs nothing but time.
 4. Cut `Sign`/`PublicKey` over to the new key. New ID tokens, JWT
-   access tokens, and (under `ProfileFAPISecurityWithMessageSigning`)
-   JARM responses are now signed with it. Keep `PublicKeys` returning
+   access tokens, signed UserInfo responses, and (under
+   `ProfileFAPISecurityWithMessageSigning`) JARM responses are now signed
+   with it. Keep `PublicKeys` returning
    both keys — this is the step every already-issued-but-not-yet-
    expired token depends on.
 5. Keep publishing the outgoing key from `PublicKeys` for at least as
@@ -2133,7 +2140,8 @@ in the right order:
    count). `Limits.JARMResponseLifetime` bounds the same thing for JARM,
    though in practice a JARM response is verified once at the redirect
    callback and essentially never again later in its nominal lifetime,
-   so it's the lowest-risk of the three. Drop the outgoing key from
+   so it's the lowest-risk of the three. A signed UserInfo response has
+   no lifetime: a client verifies it as it arrives. Drop the outgoing key from
    `PublicKeys` any sooner than this and you'll reject a token that's
    still legitimately valid.
 6. Only after that window has fully elapsed, stop returning the
@@ -2149,8 +2157,8 @@ overlap by, because it isn't this server's own artifact aging out —
 it's whichever authorization server(s) the client talks to, and how
 long *they* cache the client's registered encryption key before
 picking up its new one. A rotating client should keep decrypting under
-its outgoing key (a backend that selects by the `keyID`
-`UnwrapRequest` carries) for as long as it's willing to assume some AS
+its outgoing key (a backend that selects by
+`UnwrapRequest.KeyID`) for as long as it's willing to assume some AS
 might still hold a stale cached copy of its JWKS — inherently a guess,
 not a number this module can compute for you.
 

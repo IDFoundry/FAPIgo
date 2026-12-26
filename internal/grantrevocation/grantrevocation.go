@@ -26,7 +26,7 @@ func AccessTokenKey(issuer, key string) string {
 
 // AccessTokenKeys are the keys a server writes, and IsRevoked checks,
 // for the access token whose own revocation key is key: AccessTokenKey,
-// then key itself, the only form servers before v0.84.0 wrote and that
+// then key itself, the only form servers before v0.85.0 wrote and that
 // a custom RevocationChecker may still look for. Both are written so a
 // resource server not yet upgraded, or a checker that only knows the
 // raw form, still refuses a token a new server revoked; both are checked

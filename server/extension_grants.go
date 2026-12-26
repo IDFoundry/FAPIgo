@@ -78,8 +78,13 @@ func (t TokenEndpointRequest) AttestedClientAuthentication() AttestedClientAuthe
 // Thumbprint, so a hand-built one, or one verified for another client,
 // would bind it to a key that never proved possession at the token
 // endpoint. It keeps its own copy of the thumbprint it verified, and
-// refuses a binding whose Thumbprint was changed since. IssueRefreshToken records Thumbprint for reference only, so
-// it accepts any binding of the client's registered kind.
+// refuses a binding whose Thumbprint was changed since. IssueRefreshToken
+// records Thumbprint for reference only, so it accepts any binding of the
+// client's registered kind.
+//
+// One binding serves the whole request it was verified for: pass it to
+// both IssueAccessToken and IssueRefreshToken. Don't keep it for a later
+// request, which must prove possession of the key itself.
 type TokenBinding struct {
 	// Thumbprint is the credential's thumbprint, as
 	// AccessTokenParams.Thumbprint takes it: the DPoP key's RFC 7638

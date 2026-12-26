@@ -350,7 +350,8 @@ type RegisteredClientConfig struct {
 	//     which keeps every attribute, its order and its RDN grouping.
 	//     Prefer this form;
 	//   - Go's pkix.Name.String() serialization
-	//     (crypto/x509.Certificate.Subject.String()), which rebuilds the
+	//     (crypto/x509.Certificate.Subject.String()), which clients
+	//     registered with an earlier version may use. It rebuilds the
 	//     subject in Go's own attribute order and groups repeated
 	//     attributes into one RDN, so it doesn't tell apart subjects
 	//     that differ only in attribute order or grouping. It keeps one

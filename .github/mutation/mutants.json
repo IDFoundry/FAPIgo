@@ -10899,6 +10899,102 @@
     "why": "an encryption key source without its automatic client repository is refused"
   },
   {
+    "id": "contract-code-single-winner",
+    "file": "storage/contract.go",
+    "old": "\tif successes != 1 {\n\t\tt.Fatalf(\"concurrent RedeemAuthorizationCode succeeded",
+    "new": "\tif successes < 1 {\n\t\tt.Fatalf(\"concurrent RedeemAuthorizationCode succeeded",
+    "module": "root",
+    "packages": [
+      "./storage"
+    ],
+    "run": "^TestContractsCatchFaultyStores$",
+    "why": "the contract suite fails a store that lets an authorization code redeemed twice by racing requests"
+  },
+  {
+    "id": "contract-interaction-single-winner",
+    "file": "storage/contract.go",
+    "old": "\tif successes != 1 {\n\t\tt.Fatalf(\"concurrent CompleteAuthorization succeeded",
+    "new": "\tif successes < 1 {\n\t\tt.Fatalf(\"concurrent CompleteAuthorization succeeded",
+    "module": "root",
+    "packages": [
+      "./storage"
+    ],
+    "run": "^TestContractsCatchFaultyStores$",
+    "why": "the contract suite fails a store that lets an interaction completed twice by racing requests"
+  },
+  {
+    "id": "contract-replay-single-winner",
+    "file": "storage/contract.go",
+    "old": "\t\tif successes != 1 {\n\t\t\tt.Fatalf(\"concurrent UseOnce succeeded",
+    "new": "\t\tif successes < 1 {\n\t\t\tt.Fatalf(\"concurrent UseOnce succeeded",
+    "module": "root",
+    "packages": [
+      "./storage"
+    ],
+    "run": "^TestContractsCatchFaultyStores$",
+    "why": "the contract suite fails a store that lets a jti accepted twice by racing requests"
+  },
+  {
+    "id": "contract-session-single-winner",
+    "file": "storage/contract.go",
+    "old": "\tif successes != 1 {\n\t\tt.Fatalf(\"concurrent Consume succeeded",
+    "new": "\tif successes < 1 {\n\t\tt.Fatalf(\"concurrent Consume succeeded",
+    "module": "root",
+    "packages": [
+      "./storage"
+    ],
+    "run": "^TestContractsCatchFaultyStores$",
+    "why": "the contract suite fails a store that lets a session consumed twice by racing requests"
+  },
+  {
+    "id": "contract-ciba-single-winner",
+    "file": "storage/contract.go",
+    "old": "\tif successes != 1 {\n\t\tt.Fatalf(\"concurrent poll-after-Approved succeeded",
+    "new": "\tif successes < 1 {\n\t\tt.Fatalf(\"concurrent poll-after-Approved succeeded",
+    "module": "root",
+    "packages": [
+      "./storage"
+    ],
+    "run": "^TestContractsCatchFaultyStores$",
+    "why": "the contract suite fails a store that lets an approved CIBA request redeemed twice by racing polls"
+  },
+  {
+    "id": "contract-replay-namespaces-apart",
+    "file": "storage/contract.go",
+    "old": "if err := store.UseOnce(ctx, ReplayUse{Namespace: \"test:ns-b\", Digest: digest, ExpiresAt: time.Now().Add(time.Minute)}); err != nil {",
+    "new": "if err := store.UseOnce(ctx, ReplayUse{Namespace: \"test:ns-b\", Digest: digest, ExpiresAt: time.Now().Add(time.Minute)}); err != nil && false {",
+    "module": "root",
+    "packages": [
+      "./storage"
+    ],
+    "run": "^TestContractsCatchFaultyStores$",
+    "why": "the contract suite fails a replay store that ignores the namespace"
+  },
+  {
+    "id": "fed-client-keys-size-capped",
+    "file": "federation/automatic_registration.go",
+    "old": "candidates, err := jose.ParseJWKSet(entry.jwks)",
+    "new": "candidates, err := jose.ParseTrustedJWKSet(entry.jwks)",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^TestFederatedClientKeysAreBoundedInSize$",
+    "why": "a federated Relying Party's signatures aren't verified with an RSA key over 4096 bits, which it publishes itself"
+  },
+  {
+    "id": "fed-trust-mark-delegation-typ",
+    "file": "internal/federation/trustmark.go",
+    "old": "if !jose.TypeIs(compact.Header.Type, trustMarkDelegationJWTType) {",
+    "new": "if !jose.TypeIs(compact.Header.Type, trustMarkDelegationJWTType) && false {",
+    "module": "root",
+    "packages": [
+      "./fapitest"
+    ],
+    "run": "^TestEverySignedKindAtEveryVerifier$",
+    "why": "a trust mark is not a trust mark delegation, whose claims it has"
+  },
+  {
     "id": "srv-automatic-encryption-keys-wrapped",
     "file": "server/server.go",
     "old": "deps.ClientEncryptionKeys = automaticEncryptionKeys",

@@ -105,6 +105,137 @@ number of seconds".
 of seconds, as a number or a string, or leaves it out. One longer than
 `Limits.BackchannelAuthenticationRequestLifetime` is still cut to it.
 
+### `NewJWKSIssuerKeySource` takes the issuer (keys, client)
+
+**Affects:** code that calls `keys.NewJWKSIssuerKeySource` or uses
+`keys.WithIssuer`, and code that calls `IssuerKeySource` on a
+`client.DiscoveredMetadata` it built itself.
+
+**Why:** naming the issuer was optional. A source without one served its
+keys for any issuer. Shared by mistake between verifiers of two issuers,
+it let the one whose keys it fetched sign tokens that the other's verifier
+accepted.
+
+**What fails:** the build. `IssuerKeySource` fails on metadata that
+`Discover` or `DiscoverViaFederation` didn't return, which names no
+issuer. `client.New` and `resource.NewVerifier` refuse a source for an
+issuer other than their own, as they did for one built with `WithIssuer`.
+
+**What to change:** pass the issuer before the JWKS URI, and drop
+`WithIssuer`.
+
+```go
+// Before
+keys.NewJWKSIssuerKeySource(fetcher, jwksURI, 10*time.Minute, keys.WithIssuer(issuer))
+// After
+keys.NewJWKSIssuerKeySource(fetcher, issuer, jwksURI, 10*time.Minute)
+```
+
+With metadata from `Discover`, use its `IssuerKeySource` instead.
+
+### A revocation store must be readable (server)
+
+**Affects:** a `server.RevocationSink` of your own without an `IsRevoked`
+method, or one that embeds `server.NoRevocation`. `memstore`'s and
+`sqlstore`'s stores have it.
+
+**Why:** with a store it could only write to, the server revoked just the
+tokens it had recorded for a reused authorization code. A reuse that raced
+the first exchange could leave the refresh token working.
+
+**What fails:** the build, for a store without the method. One that takes
+`IsRevoked` from `NoRevocation` fails each token request with
+`server_error`: `NoRevocation` can't say that something isn't revoked.
+
+**What to change:** implement `IsRevoked`, and run
+`storage.TestRevocationStoreContract` against the store. To do without
+revocation, use `server.NoRevocation{}` itself.
+
+### Access tokens are revoked under one key (server, resource, storage)
+
+**Affects:**
+
+- a resource server on a version before v0.85.0 that shares a revocation
+  store with a server you upgrade;
+- a `resource.RevocationChecker` of your own that looks for a token's jti,
+  or an opaque token's hash, as it is;
+- code that revokes an access token itself, by calling `Revoke` with the
+  key `AccessTokenIssuer.IssueAccessToken` returned;
+- a `resource.AccessTokenResolver` of your own that leaves
+  `ResolvedAccessToken.Issuer` empty.
+
+**Why:** since v0.85.0 the key names the token's issuer, so that one
+issuer's revocation can't refuse another's token. The old key was still
+written and checked beside it, for servers not yet upgraded, as was the
+grant key from before v0.61.0. That doubled the checks on every request to
+a resource server.
+
+**What fails, without an error, for the first three:** a revoked token is
+accepted until it expires. For the last, every request fails with
+`server_error`, "access token resolver returned no issuer".
+
+**What to change:**
+
+- Upgrade every resource server to v0.85.0 or later first.
+- Build the key with `storage.AccessTokenRevocationKey(issuer, key)`, to
+  revoke a token or to compare with the key a checker is asked about.
+- Set `ResolvedAccessToken.Issuer`.
+
+A token revoked by a server before v0.85.0 is accepted again until it
+expires, so upgrade from such a version by way of v0.100.0, and wait for
+its longest access token lifetime.
+
+### `ValidateGrant` no longer judges a token request (extension)
+
+**Affects:** an `extension.RARDefinition` that sets `ValidateGrant` and no
+`ValidateNarrowing`.
+
+**Why:** `ValidateGrant` judged two things: what your server grants, and
+what a client asks for later in a token request narrowing that grant. Your
+server built the first, so a hook that compared only what a user may
+change, say an amount, was enough. The client builds the second, and could
+change everything the hook left out: a user approved a payment to one
+payee, and the client got an access token naming another.
+
+**What fails:** `extension.NewRARRegistry`, with "sets ValidateGrant
+without ValidateNarrowing", so your server at startup.
+
+**What to change:** set one of these on the definition.
+
+- `ValidateNarrowing`, to say what a token request may ask for. If your
+  `ValidateGrant` compares every member, use the same function.
+- `NarrowsExactly: true`, if clients don't narrow objects of this type. A
+  token request may then leave out a granted object, but not change one.
+
+Check the hook first: with one that doesn't compare every member, look at
+the access tokens already issued for grants of this type.
+
+### Access tokens that can't be revoked last at most 15 minutes (server, *production only*)
+
+**Affects:** a server with `Dependencies.Revocation` set to
+`server.NoRevocation{}` and `Limits.AccessTokenLifetime` over 15 minutes.
+`RecommendedLimits` sets 10.
+
+**Why:** nothing ends such a token before it expires, even once it's known
+to be stolen. A resource server that doesn't check revocation was already
+held to 15 minutes.
+
+**What fails:** `server.New`, naming the limit.
+
+**What to change:** shorten `AccessTokenLifetime`, or use a revocation
+store that your resource servers share.
+
+### `FAPIRWTLSCipherSuites` is a function (server)
+
+**Affects:** code that uses `server.FAPIRWTLSCipherSuites`.
+
+**Why:** it was a variable, so any code in the program could change the
+list every TLS server used.
+
+**What fails:** the build.
+
+**What to change:** call it: `server.FAPIRWTLSCipherSuites()`.
+
 ### A client certificate's RSA key must be long enough (server)
 
 **Affects:** a client whose TLS certificate has an RSA key shorter than

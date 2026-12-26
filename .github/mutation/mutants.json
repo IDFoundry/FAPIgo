@@ -540,8 +540,8 @@
   {
     "id": "rar-narrowing-hook-issues-sent",
     "file": "extension/rar.go",
-    "old": "return d.ValidateNarrowing == nil && d.ValidateGrant == nil",
-    "new": "return d.ValidateGrant == nil",
+    "old": "return d.ValidateNarrowing == nil\n",
+    "new": "return true\n",
     "module": "root",
     "packages": [
       "./extension",
@@ -549,19 +549,6 @@
     ],
     "run": "^(TestRARRegistryNarrowIssuesWhatAHookJudged|TestTokenRequestNarrowingIssuesWhatAHookJudged)$",
     "why": "an object a ValidateNarrowing hook judged is issued as the client sent it, not widened back to the granted object"
-  },
-  {
-    "id": "rar-grant-hook-issues-sent",
-    "file": "extension/rar.go",
-    "old": "return d.ValidateNarrowing == nil && d.ValidateGrant == nil",
-    "new": "return d.ValidateNarrowing == nil",
-    "module": "root",
-    "packages": [
-      "./extension",
-      "./server"
-    ],
-    "run": "^(TestRARRegistryNarrowIssuesWhatAHookJudged|TestTokenRequestNarrowingFallsBackToValidateGrant)$",
-    "why": "an object the ValidateGrant fallback judged is issued as the client sent it, not widened back to the granted object"
   },
   {
     "id": "extension-definition-validate",
@@ -1215,8 +1202,8 @@
   {
     "id": "srv-code-reuse-audit-refresh-failure",
     "file": "server/token.go",
-    "old": "\t\tfailures = append(failures, revokeErr)\n\t}\n\tif _, ok := s.grantRevocationReader(); ok {",
-    "new": "\t\t_ = revokeErr\n\t}\n\tif _, ok := s.grantRevocationReader(); ok {",
+    "old": "\t\tfailures = append(failures, revokeErr)\n\t}\n\tif s.revokesGrants() {",
+    "new": "\t\t_ = revokeErr\n\t}\n\tif s.revokesGrants() {",
     "module": "root",
     "packages": [
       "./server"
@@ -1227,8 +1214,8 @@
   {
     "id": "srv-code-reuse-audit-access-token-failure",
     "file": "server/token.go",
-    "old": "failures = append(failures, s.deps.Revocation.Revoke(ctx, key, until))",
-    "new": "_ = s.deps.Revocation.Revoke(ctx, key, until)",
+    "old": "failures = append(failures, s.revokeIssuedAccessToken(ctx, reused.IssuedAccessTokenKey))",
+    "new": "_ = s.revokeIssuedAccessToken(ctx, reused.IssuedAccessTokenKey)",
     "module": "root",
     "packages": [
       "./server"
@@ -4385,6 +4372,54 @@
     "why": "production assurance refuses a MaxClientAssertionLifetime over 5 minutes"
   },
   {
+    "id": "rar-narrowing-must-be-declared",
+    "file": "extension/rar.go",
+    "old": "case d.ValidateGrant != nil && d.ValidateNarrowing == nil && !d.NarrowsExactly:",
+    "new": "case false:",
+    "module": "root",
+    "packages": [
+      "./extension"
+    ],
+    "run": "^TestValidateGrantAloneIsRefused$",
+    "why": "a type is registered without saying what a client's token request may ask for"
+  },
+  {
+    "id": "rar-narrowing-never-the-grant-hook",
+    "file": "extension/rar.go",
+    "old": "\"granted\", \"narrowed\", d.ValidateNarrowing)",
+    "new": "\"granted\", \"narrowed\", d.ValidateGrant)",
+    "module": "root",
+    "packages": [
+      "./extension"
+    ],
+    "run": "^(TestRARRegistryValidateNarrowing|TestValidateGrantAloneIsRefused)$",
+    "why": "a token request changes a member that ValidateGrant doesn't compare, such as the payee a user approved"
+  },
+  {
+    "id": "srv-production-unrevocable-access-token-lifetime",
+    "file": "server/server.go",
+    "old": "declinedRevocation(revocation) && l.AccessTokenLifetime > maxUnrevocableAccessTokenLifetime",
+    "new": "false && declinedRevocation(revocation) && l.AccessTokenLifetime > maxUnrevocableAccessTokenLifetime",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestProductionLimitsUnrevocableAccessTokens$",
+    "why": "production issues access tokens that last for days and that nothing can revoke"
+  },
+  {
+    "id": "srv-production-unrevocable-limit-needs-no-revocation",
+    "file": "server/server.go",
+    "old": "declinedRevocation(revocation) && l.AccessTokenLifetime > maxUnrevocableAccessTokenLifetime",
+    "new": "l.AccessTokenLifetime > maxUnrevocableAccessTokenLifetime",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestProductionLimitsUnrevocableAccessTokens$",
+    "why": "production refuses a longer access token that its revocation store can revoke"
+  },
+  {
     "id": "federation-empty-permitted-permits-nothing",
     "file": "federation/constraints.go",
     "old": "if nc.Permitted == nil {",
@@ -5034,63 +5069,27 @@
     "why": "an auth_req_id's digest covers the issuer, so another issuer's server sharing the store neither polls nor spends it"
   },
   {
-    "id": "server-reuse-revokes-namespaced-access-token-key",
-    "file": "server/token.go",
-    "old": "range grantrevocation.AccessTokenKeys(s.cfg.Issuer.String(), reused.IssuedAccessTokenKey)",
-    "new": "range []string{reused.IssuedAccessTokenKey}",
-    "module": "root",
-    "packages": [
-      "./server"
-    ],
-    "run": "^(TestExchangeAuthorizationCodeReuseRevokesAccessToken|TestExchangeAuthorizationCodeReuseRevokesOpaqueAccessToken)$",
-    "why": "a reused code's access token is revoked under its issuer-namespaced key"
-  },
-  {
-    "id": "server-reuse-still-revokes-raw-access-token-key",
-    "file": "server/token.go",
-    "old": "range grantrevocation.AccessTokenKeys(s.cfg.Issuer.String(), reused.IssuedAccessTokenKey)",
-    "new": "range grantrevocation.AccessTokenKeys(s.cfg.Issuer.String(), reused.IssuedAccessTokenKey)[:1]",
-    "module": "root",
-    "packages": [
-      "./server"
-    ],
-    "run": "^(TestExchangeAuthorizationCodeReuseRevokesAccessToken|TestExchangeAuthorizationCodeReuseRevokesOpaqueAccessToken)$",
-    "why": "during the transition a reused code's access token is still revoked under its raw key, for resource servers not yet upgraded"
-  },
-  {
     "id": "resource-checks-namespaced-token-key",
     "file": "resource/verify.go",
-    "old": "\treturn grantrevocation.AccessTokenKeys(resolved.Issuer, resolved.Key)\n",
-    "new": "\treturn []string{resolved.Key}\n",
+    "old": "\treturn grantrevocation.AccessTokenKey(resolved.Issuer, resolved.Key)\n",
+    "new": "\treturn resolved.Key\n",
     "module": "root",
     "packages": [
       "./resource"
     ],
-    "run": "^TestVerifyChecksTheTokenRevocationKeys$",
+    "run": "^TestVerifyChecksTheTokenRevocationKey$",
     "why": "Verify refuses a token revoked under its issuer-namespaced key"
-  },
-  {
-    "id": "resource-still-checks-raw-token-key",
-    "file": "resource/verify.go",
-    "old": "\treturn grantrevocation.AccessTokenKeys(resolved.Issuer, resolved.Key)\n",
-    "new": "\treturn grantrevocation.AccessTokenKeys(resolved.Issuer, resolved.Key)[:1]\n",
-    "module": "root",
-    "packages": [
-      "./resource"
-    ],
-    "run": "^TestVerifyChecksTheTokenRevocationKeys$",
-    "why": "Verify still refuses a token an older server revoked under its raw key"
   },
   {
     "id": "resource-batch-checks-namespaced-token-key",
     "file": "resource/verify.go",
-    "old": "batch.IsAnyRevoked(ctx, append(tokenRevocationKeys(resolved), keys...))",
-    "new": "batch.IsAnyRevoked(ctx, append([]string{resolved.Key}, keys...))",
+    "old": "append([]string{tokenRevocationKey(resolved)}, keys...)",
+    "new": "append([]string{resolved.Key}, keys...)",
     "module": "root",
     "packages": [
       "./resource"
     ],
-    "run": "^(TestVerifyChecksTheTokenRevocationKeys|TestVerifyChecksRevocationInOneBatch)$",
+    "run": "^(TestVerifyChecksTheTokenRevocationKey|TestVerifyChecksRevocationInOneBatch)$",
     "why": "a batch revocation check covers the token's issuer-namespaced key, so its 'none revoked' answer can't pass a revoked token"
   },
   {
@@ -6561,6 +6560,90 @@
     ],
     "run": "^TestTokenRequestDPoPVerifierAlgorithmsAndRSAFloor$",
     "why": "a standalone token request DPoP verifier holds proofs' RSA keys to its own MinRSAModulusBits"
+  },
+  {
+    "id": "resource-token-issuer-required",
+    "file": "resource/verify.go",
+    "old": "\tif resolved.Issuer == \"\" {",
+    "new": "\tif false {",
+    "module": "root",
+    "packages": [
+      "./resource"
+    ],
+    "run": "^TestVerifyRefusesATokenWithoutAnIssuer$",
+    "why": "a token whose resolver names no issuer is accepted, though its revocation can't be looked up"
+  },
+  {
+    "id": "keys-jwks-source-issuer-required",
+    "file": "keys/jwksissuer.go",
+    "old": "\tif issuer.IsZero() {",
+    "new": "\tif false {",
+    "module": "root",
+    "packages": [
+      "./keys"
+    ],
+    "run": "^TestNewJWKSIssuerKeySourceRejectsInvalidArgs$",
+    "why": "a JWKS key source is built without saying whose keys it serves"
+  },
+  {
+    "id": "keys-jwks-source-refuses-other-issuers",
+    "file": "keys/jwksissuer.go",
+    "old": "\tif req.Issuer != s.issuer {",
+    "new": "\tif false {",
+    "module": "root",
+    "packages": [
+      "./keys"
+    ],
+    "run": "^TestJWKSIssuerKeySourceRefusesOtherIssuer$",
+    "why": "a JWKS key source hands one issuer's keys to a check of another's"
+  },
+  {
+    "id": "client-issuer-key-source-needs-issuer",
+    "file": "client/discover.go",
+    "old": "\tif d.issuer.IsZero() {\n\t\treturn nil, errors.New(\"client: DiscoveredMetadata.IssuerKeySource",
+    "new": "\tif false {\n\t\treturn nil, errors.New(\"client: DiscoveredMetadata.IssuerKeySource",
+    "module": "root",
+    "packages": [
+      "./client"
+    ],
+    "run": "^TestIssuerKeySourceNeedsTheIssuer$",
+    "why": "metadata without an issuer fails with an error that doesn't say where to get one"
+  },
+  {
+    "id": "srv-no-revocation-is-unknown",
+    "file": "server/revocation.go",
+    "old": "\treturn false, errors.New(\"server: NoRevocation records",
+    "new": "\treturn false, nil\n\treturn false, errors.New(\"server: NoRevocation records",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestNoRevocationNeverSaysNotRevoked$",
+    "why": "a sink embedding NoRevocation answers that nothing is revoked, so a revoked grant is redeemed"
+  },
+  {
+    "id": "store-new-backchannel-prints-no-auth-req-id",
+    "file": "storage/render.go",
+    "old": "\tr.AuthReqID = string(redact.MaskString(r.AuthReqID))",
+    "new": "\t_ = redact.MaskString(r.AuthReqID)",
+    "module": "root",
+    "packages": [
+      "./storage"
+    ],
+    "run": "^TestBackchannelRecordsPrintNoAuthReqID$",
+    "why": "a new CIBA request's record prints its auth_req_id"
+  },
+  {
+    "id": "store-decided-backchannel-prints-no-auth-req-id",
+    "file": "storage/render.go",
+    "old": "\td.AuthReqID = string(redact.MaskString(d.AuthReqID))",
+    "new": "\t_ = redact.MaskString(d.AuthReqID)",
+    "module": "root",
+    "packages": [
+      "./storage"
+    ],
+    "run": "^TestBackchannelRecordsPrintNoAuthReqID$",
+    "why": "a decided CIBA request's record prints its auth_req_id"
   },
   {
     "id": "server-token-request-dpop-verifier-restricted",
@@ -8351,14 +8434,14 @@
   {
     "id": "srv-code-grant-id-needs-a-reader",
     "file": "server/token.go",
-    "old": "if _, ok := s.grantRevocationReader(); !ok {\n\t\treturn \"\"\n\t}\n\treturn grantrevocation.CodeGrantID(codeHash)",
+    "old": "if !s.revokesGrants() {\n\t\treturn \"\"\n\t}\n\treturn grantrevocation.CodeGrantID(codeHash)",
     "new": "return grantrevocation.CodeGrantID(codeHash)",
     "module": "root",
     "packages": [
       "./server"
     ],
-    "run": "^TestWithoutARevocationReaderEventsNameNoCodeGrant$",
-    "why": "without a revocation store that can be read, a code's grant isn't named"
+    "run": "^TestWithoutARevocationStoreEventsNameNoCodeGrant$",
+    "why": "without a revocation store, a code's grant isn't named"
   },
   {
     "id": "srv-complete-authorization-audit-code-grant",
@@ -10446,7 +10529,7 @@
     "id": "srv-fail-closed-joins-revocation-failures",
     "file": "server/audit_fail_closed.go",
     "old": "auditErr.cause = errors.Join(auditErr.cause, fmt.Errorf(\"revoke the issued %s: %w\", f.part, f.err))",
-    "new": "_ = fmt.Sprint(f)",
+    "new": "_ = errors.Join(auditErr.cause, fmt.Errorf(\"revoke the issued %s: %w\", f.part, f.err))",
     "module": "root",
     "packages": [
       "./server"
@@ -10455,28 +10538,16 @@
     "why": "a refused response's error carries each revocation that failed"
   },
   {
-    "id": "srv-fail-closed-revokes-raw-access-token-key",
-    "file": "server/audit_fail_closed.go",
-    "old": "range grantrevocation.AccessTokenKeys(s.cfg.Issuer.String(), key)",
-    "new": "range grantrevocation.AccessTokenKeys(s.cfg.Issuer.String(), key)[:1]",
-    "module": "root",
-    "packages": [
-      "./server"
-    ],
-    "run": "^TestFailClosedAuditRevokesWhatWasIssued$",
-    "why": "a refused response's access token is revoked under its raw key as well"
-  },
-  {
     "id": "srv-fail-closed-revokes-namespaced-access-token-key",
     "file": "server/audit_fail_closed.go",
-    "old": "range grantrevocation.AccessTokenKeys(s.cfg.Issuer.String(), key)",
-    "new": "range grantrevocation.AccessTokenKeys(s.cfg.Issuer.String(), key)[1:]",
+    "old": "s.deps.Revocation.Revoke(ctx, grantrevocation.AccessTokenKey(s.cfg.Issuer.String(), key), until)",
+    "new": "s.deps.Revocation.Revoke(ctx, grantrevocation.AccessTokenKey(\"\", key), until)",
     "module": "root",
     "packages": [
       "./server"
     ],
-    "run": "^TestFailClosedAuditRevokesWhatWasIssued$",
-    "why": "a refused response's access token is revoked under its key namespaced by the issuer"
+    "run": "^(TestFailClosedAuditRevokesWhatWasIssued|TestExchangeAuthorizationCodeReuseRevokesAccessToken|TestExchangeAuthorizationCodeReuseRevokesOpaqueAccessToken)$",
+    "why": "a refused response's access token, or a reused code's, is revoked under its key namespaced by the issuer"
   },
   {
     "id": "srv-fail-closed-revocation-says-revoked",

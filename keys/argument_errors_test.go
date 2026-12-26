@@ -40,15 +40,19 @@ func TestConstructorsNameTheirArguments(t *testing.T) {
 		want string
 	}{
 		{"NewJWKSIssuerKeySource fetcher", func() error {
-			_, err := keys.NewJWKSIssuerKeySource(nil, jwksURI, time.Minute)
+			_, err := keys.NewJWKSIssuerKeySource(nil, jwksIssuer(t), jwksURI, time.Minute)
 			return err
 		}, "keys: NewJWKSIssuerKeySource: fetcher is required"},
+		{"NewJWKSIssuerKeySource issuer", func() error {
+			_, err := keys.NewJWKSIssuerKeySource(fetcher, fapi.URL{}, jwksURI, time.Minute)
+			return err
+		}, "keys: NewJWKSIssuerKeySource: issuer is required"},
 		{"NewJWKSIssuerKeySource jwksURI", func() error {
-			_, err := keys.NewJWKSIssuerKeySource(fetcher, fapi.URL{}, time.Minute)
+			_, err := keys.NewJWKSIssuerKeySource(fetcher, jwksIssuer(t), fapi.URL{}, time.Minute)
 			return err
 		}, "keys: NewJWKSIssuerKeySource: jwksURI is required"},
 		{"NewJWKSIssuerKeySource cacheTTL", func() error {
-			_, err := keys.NewJWKSIssuerKeySource(fetcher, jwksURI, 0)
+			_, err := keys.NewJWKSIssuerKeySource(fetcher, jwksIssuer(t), jwksURI, 0)
 			return err
 		}, "keys: NewJWKSIssuerKeySource: cacheTTL must be positive"},
 		{"NewClientJWKSSource lookup", func() error {

@@ -308,7 +308,7 @@ func newSmokeHarnessWithOptions(t *testing.T, format AccessTokenFormat, dpopNonc
 	if err != nil {
 		t.Fatalf("build fetcher: %v", err)
 	}
-	issuerKeys, err := keys.NewJWKSIssuerKeySource(fetcher, endpoints.JWKS, time.Minute)
+	issuerKeys, err := keys.NewJWKSIssuerKeySource(fetcher, issuer, endpoints.JWKS, time.Minute)
 	if err != nil {
 		t.Fatalf("build issuer key source: %v", err)
 	}

@@ -18,6 +18,18 @@ import (
 	"go.idfoundry.dev/fapigo/keys"
 )
 
+// jwksTestIssuer is the issuer these tests' JWKS sources serve.
+const jwksTestIssuer = "https://as.example.com"
+
+func jwksIssuer(t *testing.T) fapi.URL {
+	t.Helper()
+	issuer, err := fapi.ParseIssuerURL(jwksTestIssuer)
+	if err != nil {
+		t.Fatalf("ParseIssuerURL: %v", err)
+	}
+	return issuer
+}
+
 func p256JWKJSON(t *testing.T, pub *ecdsa.PublicKey, kid, alg string) string {
 	t.Helper()
 	size := 32
@@ -58,13 +70,13 @@ func TestJWKSIssuerKeySourceResolvesKeyByAlgorithm(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ParseEndpointURL: %v", err)
 	}
-	src, err := keys.NewJWKSIssuerKeySource(newTestFetcherTLS(t, ts), jwksURI, time.Minute)
+	src, err := keys.NewJWKSIssuerKeySource(newTestFetcherTLS(t, ts), jwksIssuer(t), jwksURI, time.Minute)
 	if err != nil {
 		t.Fatalf("NewJWKSIssuerKeySource: %v", err)
 	}
 
 	set, err := src.ResolveIssuerKeys(context.Background(), keys.IssuerKeyRequest{
-		Issuer: "https://as.example.com", Purpose: keys.AccessTokenVerification, Algorithm: fapi.ES256,
+		Issuer: jwksTestIssuer, Purpose: keys.AccessTokenVerification, Algorithm: fapi.ES256,
 	})
 	if err != nil {
 		t.Fatalf("ResolveIssuerKeys: %v", err)
@@ -74,10 +86,10 @@ func TestJWKSIssuerKeySourceResolvesKeyByAlgorithm(t *testing.T) {
 	}
 }
 
-// TestJWKSIssuerKeySourceWithIssuerRefusesOtherIssuer: a source bound
-// to its issuer refuses, without fetching, a request naming another, as
+// TestJWKSIssuerKeySourceRefusesOtherIssuer: a source refuses, without
+// fetching, a request naming an issuer other than its own, or none, as
 // LocalIssuerKeys does.
-func TestJWKSIssuerKeySourceWithIssuerRefusesOtherIssuer(t *testing.T) {
+func TestJWKSIssuerKeySourceRefusesOtherIssuer(t *testing.T) {
 	priv, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		t.Fatalf("generate key: %v", err)
@@ -94,22 +106,21 @@ func TestJWKSIssuerKeySourceWithIssuerRefusesOtherIssuer(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ParseEndpointURL: %v", err)
 	}
-	issuer, err := fapi.ParseEndpointURL("https://as.example.com")
-	if err != nil {
-		t.Fatalf("ParseEndpointURL: %v", err)
-	}
-	src, err := keys.NewJWKSIssuerKeySource(newTestFetcherTLS(t, ts), jwksURI, time.Minute, keys.WithIssuer(issuer))
+	src, err := keys.NewJWKSIssuerKeySource(newTestFetcherTLS(t, ts), jwksIssuer(t), jwksURI, time.Minute)
 	if err != nil {
 		t.Fatalf("NewJWKSIssuerKeySource: %v", err)
 	}
-	req := keys.IssuerKeyRequest{Issuer: "https://other.example.com", Purpose: keys.IDTokenVerification, Algorithm: fapi.ES256}
-	if _, err := src.ResolveIssuerKeys(context.Background(), req); err == nil {
-		t.Fatal("ResolveIssuerKeys(other issuer) = nil error, want refusal")
+	req := keys.IssuerKeyRequest{Purpose: keys.IDTokenVerification, Algorithm: fapi.ES256}
+	for _, other := range []string{"https://other.example.com", "https://as.example.com/", ""} {
+		req.Issuer = other
+		if _, err := src.ResolveIssuerKeys(context.Background(), req); err == nil {
+			t.Fatalf("ResolveIssuerKeys(issuer %q) = nil error, want refusal", other)
+		}
 	}
 	if fetches != 0 {
 		t.Fatalf("fetched %d times for another issuer, want 0", fetches)
 	}
-	req.Issuer = issuer.String()
+	req.Issuer = jwksTestIssuer
 	set, err := src.ResolveIssuerKeys(context.Background(), req)
 	if err != nil || len(set.Keys) != 1 {
 		t.Fatalf("ResolveIssuerKeys(own issuer) = %+v, %v", set.Keys, err)
@@ -150,7 +161,7 @@ func TestJWKSIssuerKeySourceDeclaresLiveFetchHardened(t *testing.T) {
 			if err != nil {
 				t.Fatalf("fapihttp.New: %v", err)
 			}
-			src, err := keys.NewJWKSIssuerKeySource(fetcher, jwksURI, time.Minute)
+			src, err := keys.NewJWKSIssuerKeySource(fetcher, jwksIssuer(t), jwksURI, time.Minute)
 			if err != nil {
 				t.Fatalf("NewJWKSIssuerKeySource: %v", err)
 			}
@@ -180,13 +191,13 @@ func TestJWKSIssuerKeySourceAcceptsRegisteredMediaType(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ParseEndpointURL: %v", err)
 	}
-	src, err := keys.NewJWKSIssuerKeySource(newTestFetcherTLS(t, ts), jwksURI, time.Minute)
+	src, err := keys.NewJWKSIssuerKeySource(newTestFetcherTLS(t, ts), jwksIssuer(t), jwksURI, time.Minute)
 	if err != nil {
 		t.Fatalf("NewJWKSIssuerKeySource: %v", err)
 	}
 
 	set, err := src.ResolveIssuerKeys(context.Background(), keys.IssuerKeyRequest{
-		Issuer: "https://as.example.com", Purpose: keys.AccessTokenVerification, Algorithm: fapi.ES256,
+		Issuer: jwksTestIssuer, Purpose: keys.AccessTokenVerification, Algorithm: fapi.ES256,
 	})
 	if err != nil {
 		t.Fatalf("ResolveIssuerKeys: %v", err)
@@ -230,12 +241,12 @@ func TestJWKSIssuerKeySourceCachesWithinTTL(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ParseEndpointURL: %v", err)
 	}
-	src, err := keys.NewJWKSIssuerKeySource(newTestFetcherTLS(t, ts), jwksURI, time.Minute)
+	src, err := keys.NewJWKSIssuerKeySource(newTestFetcherTLS(t, ts), jwksIssuer(t), jwksURI, time.Minute)
 	if err != nil {
 		t.Fatalf("NewJWKSIssuerKeySource: %v", err)
 	}
 
-	req := keys.IssuerKeyRequest{Issuer: "https://as.example.com", Purpose: keys.AccessTokenVerification, Algorithm: fapi.ES256}
+	req := keys.IssuerKeyRequest{Issuer: jwksTestIssuer, Purpose: keys.AccessTokenVerification, Algorithm: fapi.ES256}
 	for i := 0; i < 3; i++ {
 		if _, err := src.ResolveIssuerKeys(context.Background(), req); err != nil {
 			t.Fatalf("ResolveIssuerKeys[%d]: %v", i, err)
@@ -277,20 +288,20 @@ func TestJWKSIssuerKeySourceRefreshesOnUnknownKeyID(t *testing.T) {
 	// suppressing that second forced refresh — this test's two lookups
 	// are sequential real calls (each doing a real fetch), so any
 	// interval shorter than that gap still lets the second one through.
-	src, err := keys.NewJWKSIssuerKeySource(newTestFetcherTLS(t, ts), jwksURI, time.Hour, keys.WithMinRefreshInterval(time.Nanosecond))
+	src, err := keys.NewJWKSIssuerKeySource(newTestFetcherTLS(t, ts), jwksIssuer(t), jwksURI, time.Hour, keys.WithMinRefreshInterval(time.Nanosecond))
 	if err != nil {
 		t.Fatalf("NewJWKSIssuerKeySource: %v", err)
 	}
 
 	if _, err := src.ResolveIssuerKeys(context.Background(), keys.IssuerKeyRequest{
-		Issuer: "https://as.example.com", Purpose: keys.AccessTokenVerification, Algorithm: fapi.ES256, KeyID: "kid-old",
+		Issuer: jwksTestIssuer, Purpose: keys.AccessTokenVerification, Algorithm: fapi.ES256, KeyID: "kid-old",
 	}); err != nil {
 		t.Fatalf("ResolveIssuerKeys(kid-old): %v", err)
 	}
 
 	rotated.Store(true)
 	set, err := src.ResolveIssuerKeys(context.Background(), keys.IssuerKeyRequest{
-		Issuer: "https://as.example.com", Purpose: keys.AccessTokenVerification, Algorithm: fapi.ES256, KeyID: "kid-new",
+		Issuer: jwksTestIssuer, Purpose: keys.AccessTokenVerification, Algorithm: fapi.ES256, KeyID: "kid-new",
 	})
 	if err != nil {
 		t.Fatalf("ResolveIssuerKeys(kid-new): %v", err)
@@ -319,13 +330,13 @@ func TestJWKSIssuerKeySourceSkipsUnsupportedAlgorithmEntries(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ParseEndpointURL: %v", err)
 	}
-	src, err := keys.NewJWKSIssuerKeySource(newTestFetcherTLS(t, ts), jwksURI, time.Minute)
+	src, err := keys.NewJWKSIssuerKeySource(newTestFetcherTLS(t, ts), jwksIssuer(t), jwksURI, time.Minute)
 	if err != nil {
 		t.Fatalf("NewJWKSIssuerKeySource: %v", err)
 	}
 
 	set, err := src.ResolveIssuerKeys(context.Background(), keys.IssuerKeyRequest{
-		Issuer: "https://as.example.com", Purpose: keys.AccessTokenVerification, Algorithm: fapi.ES256,
+		Issuer: jwksTestIssuer, Purpose: keys.AccessTokenVerification, Algorithm: fapi.ES256,
 	})
 	if err != nil {
 		t.Fatalf("ResolveIssuerKeys: %v", err)
@@ -346,12 +357,12 @@ func TestJWKSIssuerKeySourceFailsOnEmptyKeySet(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ParseEndpointURL: %v", err)
 	}
-	src, err := keys.NewJWKSIssuerKeySource(newTestFetcherTLS(t, ts), jwksURI, time.Minute)
+	src, err := keys.NewJWKSIssuerKeySource(newTestFetcherTLS(t, ts), jwksIssuer(t), jwksURI, time.Minute)
 	if err != nil {
 		t.Fatalf("NewJWKSIssuerKeySource: %v", err)
 	}
 	if _, err := src.ResolveIssuerKeys(context.Background(), keys.IssuerKeyRequest{
-		Issuer: "https://as.example.com", Algorithm: fapi.ES256,
+		Issuer: jwksTestIssuer, Algorithm: fapi.ES256,
 	}); err == nil {
 		t.Fatalf("ResolveIssuerKeys(empty key set) = nil error, want error")
 	}
@@ -362,13 +373,16 @@ func TestNewJWKSIssuerKeySourceRejectsInvalidArgs(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ParseEndpointURL: %v", err)
 	}
-	if _, err := keys.NewJWKSIssuerKeySource(nil, validURI, time.Minute); err == nil {
+	if _, err := keys.NewJWKSIssuerKeySource(nil, jwksIssuer(t), validURI, time.Minute); err == nil {
 		t.Fatalf("NewJWKSIssuerKeySource(nil fetcher) = nil error, want error")
 	}
-	if _, err := keys.NewJWKSIssuerKeySource(newTestFetcher(t), fapi.URL{}, time.Minute); err == nil {
+	if _, err := keys.NewJWKSIssuerKeySource(newTestFetcher(t), fapi.URL{}, validURI, time.Minute); err == nil {
+		t.Fatalf("NewJWKSIssuerKeySource(zero issuer) = nil error, want error")
+	}
+	if _, err := keys.NewJWKSIssuerKeySource(newTestFetcher(t), jwksIssuer(t), fapi.URL{}, time.Minute); err == nil {
 		t.Fatalf("NewJWKSIssuerKeySource(zero URI) = nil error, want error")
 	}
-	if _, err := keys.NewJWKSIssuerKeySource(newTestFetcher(t), validURI, 0); err == nil {
+	if _, err := keys.NewJWKSIssuerKeySource(newTestFetcher(t), jwksIssuer(t), validURI, 0); err == nil {
 		t.Fatalf("NewJWKSIssuerKeySource(zero TTL) = nil error, want error")
 	}
 }

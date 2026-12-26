@@ -125,7 +125,7 @@ func TestDiscoverEndToEnd(t *testing.T) {
 		t.Fatalf("IDTokenAlgorithms = %v, want [ES256]", discovered.IDTokenAlgorithms)
 	}
 
-	issuerKeys, err := keys.NewJWKSIssuerKeySource(fetcher, discovered.JWKSURI, time.Minute)
+	issuerKeys, err := discovered.IssuerKeySource(fetcher, time.Minute)
 	if err != nil {
 		t.Fatalf("NewJWKSIssuerKeySource: %v", err)
 	}

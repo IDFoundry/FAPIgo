@@ -161,11 +161,10 @@ type JWTAccessTokens struct {
 	// IssuerKeys resolves the authorization server's access-token
 	// verification keys. Required. NewJWTAccessTokens and NewVerifier
 	// refuse a source bound to an issuer other than Issuer
-	// (keys.IssuerBound: a keys.LocalIssuerKeys, or a
-	// keys.JWKSIssuerKeySource built with keys.WithIssuer), since it
-	// would refuse every lookup. A source shared between verifiers of
-	// different issuers must be bound: an unbound one serves its keys
-	// for any issuer.
+	// (keys.IssuerBound: a keys.LocalIssuerKeys or
+	// keys.JWKSIssuerKeySource), since it would refuse every lookup. A
+	// source of your own shared between verifiers of different issuers
+	// must be bound too: an unbound one serves its keys for any issuer.
 	IssuerKeys keys.IssuerKeySource
 
 	// Issuer is the authorization server's issuer identifier; a token's

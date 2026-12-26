@@ -370,7 +370,7 @@ func TestNewVerifierProductionRefusesLoopbackJWKSFetcher(t *testing.T) {
 			if err != nil {
 				t.Fatalf("ParseEndpointURL: %v", err)
 			}
-			source, err := keys.NewJWKSIssuerKeySource(fetcher, jwksURI, time.Minute)
+			source, err := keys.NewJWKSIssuerKeySource(fetcher, mustEndpointURL(t, testIssuer), jwksURI, time.Minute)
 			if err != nil {
 				t.Fatalf("NewJWKSIssuerKeySource: %v", err)
 			}

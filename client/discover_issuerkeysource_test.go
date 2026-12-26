@@ -10,11 +10,13 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
 	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/client"
+	"go.idfoundry.dev/fapigo/fapihttp"
 	"go.idfoundry.dev/fapigo/keys"
 )
 
@@ -95,5 +97,22 @@ func TestDiscoveredMetadataIssuerKeySourceRejectsNilFetcher(t *testing.T) {
 	md := discoverForAlgorithmTests(t)
 	if _, err := md.IssuerKeySource(nil, time.Minute); err == nil {
 		t.Fatal("IssuerKeySource(nil fetcher) = nil error, want error")
+	}
+}
+
+// TestIssuerKeySourceNeedsTheIssuer: metadata built by hand names no
+// issuer, so there is none whose keys the source would serve.
+func TestIssuerKeySourceNeedsTheIssuer(t *testing.T) {
+	jwksURI, err := fapi.ParseEndpointURL("https://as.example.com/jwks")
+	if err != nil {
+		t.Fatal(err)
+	}
+	fetcher, err := fapihttp.New(http.DefaultClient, fapihttp.Config{MaxResponseBytes: 1 << 16, RequestTimeout: time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = client.DiscoveredMetadata{JWKSURI: jwksURI}.IssuerKeySource(fetcher, time.Minute)
+	if want := "client: DiscoveredMetadata.IssuerKeySource: the metadata names no issuer"; err == nil || !strings.Contains(err.Error(), want) {
+		t.Fatalf("IssuerKeySource = %v, want %q", err, want)
 	}
 }

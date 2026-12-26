@@ -287,7 +287,7 @@ func jwksSource(t *testing.T, transport *http.Client, allowed []string, jwksURL,
 	if err != nil {
 		t.Fatalf("fapihttp.New: %v", err)
 	}
-	source, err := keys.NewJWKSIssuerKeySource(fetcher, jwksURL, time.Minute, keys.WithIssuer(issuer))
+	source, err := keys.NewJWKSIssuerKeySource(fetcher, issuer, jwksURL, time.Minute)
 	if err != nil {
 		t.Fatalf("keys.NewJWKSIssuerKeySource: %v", err)
 	}

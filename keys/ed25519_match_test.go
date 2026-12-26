@@ -98,13 +98,13 @@ func TestJWKSIssuerKeySourceServesEd25519KeysUnderEitherName(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ParseEndpointURL: %v", err)
 	}
-	src, err := keys.NewJWKSIssuerKeySource(newTestFetcherTLS(t, ts), jwksURI, time.Minute)
+	src, err := keys.NewJWKSIssuerKeySource(newTestFetcherTLS(t, ts), jwksIssuer(t), jwksURI, time.Minute)
 	if err != nil {
 		t.Fatalf("NewJWKSIssuerKeySource: %v", err)
 	}
 	for alg := range wantKeyIDs {
 		set, err := src.ResolveIssuerKeys(context.Background(), keys.IssuerKeyRequest{
-			Issuer: "https://as.example.com", Purpose: keys.IDTokenVerification, Algorithm: alg,
+			Issuer: jwksTestIssuer, Purpose: keys.IDTokenVerification, Algorithm: alg,
 		})
 		if err != nil {
 			t.Fatalf("ResolveIssuerKeys(%v): %v", alg, err)

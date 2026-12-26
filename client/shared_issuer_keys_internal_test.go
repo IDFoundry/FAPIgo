@@ -56,8 +56,8 @@ func newSharedKeysOP(t *testing.T) sharedKeysOP {
 	return sharedKeysOP{key: key, jwks: ts}
 }
 
-// source is a JWKSIssuerKeySource over op's JWKS, with opts.
-func (op sharedKeysOP) source(t *testing.T, opts ...keys.JWKSOption) *keys.JWKSIssuerKeySource {
+// source is a JWKSIssuerKeySource over op's JWKS, for issuer.
+func (op sharedKeysOP) source(t *testing.T, issuer string) *keys.JWKSIssuerKeySource {
 	t.Helper()
 	fetcher, err := fapihttp.New(op.jwks.Client(), fapihttp.Config{
 		MaxResponseBytes: 1 << 16, RequestTimeout: 5 * time.Second, MaxRedirects: 1, AllowLoopbackHTTP: true,
@@ -69,7 +69,11 @@ func (op sharedKeysOP) source(t *testing.T, opts ...keys.JWKSOption) *keys.JWKSI
 	if err != nil {
 		t.Fatalf("ParseURL: %v", err)
 	}
-	src, err := keys.NewJWKSIssuerKeySource(fetcher, jwksURI, time.Minute, opts...)
+	iss, err := fapi.ParseIssuerURL(issuer)
+	if err != nil {
+		t.Fatalf("ParseIssuerURL: %v", err)
+	}
+	src, err := keys.NewJWKSIssuerKeySource(fetcher, iss, jwksURI, time.Minute)
 	if err != nil {
 		t.Fatalf("NewJWKSIssuerKeySource: %v", err)
 	}
@@ -129,7 +133,7 @@ func refusesBoth(t *testing.T, c *Client, what, raw string) {
 func TestClientRefusesAnotherIssuersSignature(t *testing.T) {
 	now := time.Now()
 	opA, opB := newSharedKeysOP(t), newSharedKeysOP(t)
-	clientB := sharedKeysClient(t, sharedKeysIssuerB, now, opB.source(t))
+	clientB := sharedKeysClient(t, sharedKeysIssuerB, now, opB.source(t, sharedKeysIssuerB))
 
 	if _, err := clientB.validateIDToken(context.Background(), opB.sign(t, sharedKeysIssuerB, now), "", idTokenTestNonce); err != nil {
 		t.Fatalf("B's own ID token: %v", err)
@@ -139,18 +143,13 @@ func TestClientRefusesAnotherIssuersSignature(t *testing.T) {
 }
 
 // TestIssuerBoundKeySourceSharedWithAnotherIssuersClient: a
-// JWKSIssuerKeySource bound to A (keys.WithIssuer, as
-// DiscoveredMetadata.IssuerKeySource builds it), given by mistake to
-// B's client as well, serves A's client and refuses B's: what A signed
-// claiming to be B's is never checked against A's keys on B's behalf.
+// JWKSIssuerKeySource built for A, given by mistake to B's client as
+// well, serves A's client and refuses B's: what A signed claiming to be
+// B's is never checked against A's keys on B's behalf.
 func TestIssuerBoundKeySourceSharedWithAnotherIssuersClient(t *testing.T) {
 	now := time.Now()
 	opA := newSharedKeysOP(t)
-	issuerA, err := fapi.ParseIssuerURL(sharedKeysIssuerA)
-	if err != nil {
-		t.Fatalf("ParseIssuerURL: %v", err)
-	}
-	shared := opA.source(t, keys.WithIssuer(issuerA))
+	shared := opA.source(t, sharedKeysIssuerA)
 	clientA := sharedKeysClient(t, sharedKeysIssuerA, now, shared)
 	clientB := sharedKeysClient(t, sharedKeysIssuerB, now, shared)
 

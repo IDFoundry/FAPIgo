@@ -75,7 +75,7 @@ func TestNewJWKSIssuerKeySourceRefusesLoopbackOverHardenedFetcher(t *testing.T) 
 	}
 	for _, lo := range loopbackJWKSURIs {
 		t.Run(lo.uri, func(t *testing.T) {
-			_, err := keys.NewJWKSIssuerKeySource(hardened, parseJWKSURI(t, lo.uri), time.Minute)
+			_, err := keys.NewJWKSIssuerKeySource(hardened, jwksIssuer(t), parseJWKSURI(t, lo.uri), time.Minute)
 			want := fmt.Sprintf("keys: NewJWKSIssuerKeySource: jwksURI's host %q is loopback, which fetcher never fetches from", lo.host)
 			if err == nil || !strings.Contains(err.Error(), want) {
 				t.Fatalf("NewJWKSIssuerKeySource(hardened, %s) = %v, want %q", lo.uri, err, want)
@@ -102,7 +102,7 @@ func TestNewJWKSIssuerKeySourceAcceptsLoopbackWithAnException(t *testing.T) {
 	for name, fetcher := range fetchers {
 		for _, lo := range loopbackJWKSURIs {
 			t.Run(name+"/"+lo.uri, func(t *testing.T) {
-				src, err := keys.NewJWKSIssuerKeySource(fetcher, parseJWKSURI(t, lo.uri), time.Minute)
+				src, err := keys.NewJWKSIssuerKeySource(fetcher, jwksIssuer(t), parseJWKSURI(t, lo.uri), time.Minute)
 				if err != nil {
 					t.Fatalf("NewJWKSIssuerKeySource(%s, %s): %v", name, lo.uri, err)
 				}
@@ -130,7 +130,7 @@ func TestNewJWKSIssuerKeySourceAcceptsNonLoopbackOverHardenedFetcher(t *testing.
 		"https://localhost.example.com/jwks",
 	} {
 		t.Run(uri, func(t *testing.T) {
-			src, err := keys.NewJWKSIssuerKeySource(hardened, parseJWKSURI(t, uri), time.Minute)
+			src, err := keys.NewJWKSIssuerKeySource(hardened, jwksIssuer(t), parseJWKSURI(t, uri), time.Minute)
 			if err != nil {
 				t.Fatalf("NewJWKSIssuerKeySource(hardened, %s): %v", uri, err)
 			}

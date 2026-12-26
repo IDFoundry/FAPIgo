@@ -1764,7 +1764,7 @@ the reason this section exists at all. Pick the side matching your AS:
 // typically by fetching its published JWKS live (or, for a resource
 // server in the AS's own process, keys.NewLocalIssuerKeys(issuer,
 // keyManager), which reads the AS's key manager directly).
-issuerKeys, err := keys.NewJWKSIssuerKeySource(fetcher, asJWKSURL, 10*time.Minute)
+issuerKeys, err := keys.NewJWKSIssuerKeySource(fetcher, asIssuer, asJWKSURL, 10*time.Minute)
 accessTokens, err := resource.NewJWTAccessTokens(
 	issuerKeys, asIssuer, asIssuer.String(), // audience: the AS's issuer, unless clients name this resource server (see below)
 	fapi.ES256, 10*time.Minute, // MaxTokenLifetime: at least the AS's Limits.AccessTokenLifetime (10 minutes in server.RecommendedLimits)

@@ -2,6 +2,7 @@ package client
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/url"
 	"slices"
@@ -248,15 +249,15 @@ func (d DiscoveredMetadata) checkUserInfoEncryptionSupport(algs Algorithms) erro
 // keys.NewJWKSIssuerKeySource: there's no other JWKS URI a caller would
 // sensibly use for this issuer's own verification keys, so this removes
 // a line every caller of Discover otherwise writes identically, not a
-// new decision the caller has to make. For metadata Discover or
-// DiscoverViaFederation verified, the source is bound to Issuer
-// (keys.WithIssuer), so a client of any other issuer sharing it is
-// refused its keys.
+// new decision the caller has to make. The source serves Issuer's keys
+// only, so a client of any other issuer sharing it is refused them. It
+// needs metadata Discover or DiscoverViaFederation returned, which names
+// the issuer.
 func (d DiscoveredMetadata) IssuerKeySource(fetcher *fapihttp.Client, cacheTTL time.Duration, opts ...keys.JWKSOption) (*keys.JWKSIssuerKeySource, error) {
-	if !d.issuer.IsZero() {
-		opts = append([]keys.JWKSOption{keys.WithIssuer(d.issuer)}, opts...)
+	if d.issuer.IsZero() {
+		return nil, errors.New("client: DiscoveredMetadata.IssuerKeySource: the metadata names no issuer: use what Discover or DiscoverViaFederation returned")
 	}
-	return keys.NewJWKSIssuerKeySource(fetcher, d.JWKSURI, cacheTTL, opts...)
+	return keys.NewJWKSIssuerKeySource(fetcher, d.issuer, d.JWKSURI, cacheTTL, opts...)
 }
 
 // Discover fetches and validates issuer's OpenID Connect Discovery

@@ -517,7 +517,7 @@ func buildModuleClient(ctx context.Context, d moduleDriver, module suiteModule) 
 		return nil, verdictOrDriverErr(rawHTTP, apiBase, module.ID, "issuer advertises no recognized ID token signing algorithm")
 	}
 
-	issuerKeys, err := keys.NewJWKSIssuerKeySource(fetcher, discovered.JWKSURI, jwksCacheTTL)
+	issuerKeys, err := discovered.IssuerKeySource(fetcher, jwksCacheTTL)
 	if err != nil {
 		return nil, moduleResult{Verdict: "ERROR", DriverErr: "build issuer key source: " + err.Error(), ModuleID: module.ID}
 	}

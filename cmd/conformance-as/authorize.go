@@ -32,10 +32,10 @@ type consentHandler struct {
 	clock          server.Clock
 	defaultSubject string
 
-	// server.InteractionHandle has no public constructor — only
-	// BeginAuthorization can produce one (server/interaction.go) — so this
-	// bridges "GET rendered a form" to "POST submitted it" by retaining
-	// the original typed value, keyed by its own opaque string. See
+	// This bridges "GET rendered a form" to "POST submitted it" by
+	// retaining the server.InteractionHandle BeginAuthorization returned,
+	// keyed by its own opaque string. An application would bind the
+	// handle to the browser instead (server/interactioncookie). See
 	// pendingSet's own doc comment for the single-use/TTL-eviction
 	// contract this relies on.
 	pending *pendingSet[string, pendingAuthorization]

@@ -554,11 +554,9 @@ func marshalIndentNoEscape(v any) ([]byte, error) {
 // Also ensures a third, PS256-registered client exists — appending
 // one if the config doesn't have it yet, or just refreshing its jwks
 // if it does (idempotent re-runs, e.g. after client.jwks.keys[0]
-// already exists but *-plan.json was deleted) — and that "PS256" is
-// present in the server's own globally-permitted algorithm sets
-// (algorithms.client_assertion always; algorithms.request_object only
-// for the message-signing profile, which is the only one that ever
-// sends a signed request object at all). See generatePS256Key's doc
+// already exists but *-plan.json was deleted). The server needs no
+// matching change: cmd/conformance-as accepts PS256 through
+// server.RecommendedAlgorithms. See generatePS256Key's doc
 // comment for why this dedicated client is unavoidable.
 func patchConformanceASConfig(path string, p profile, pub1, pub2, pubRS256 jwks) (clientIDs [2]string, rs256ClientID string, err error) {
 	data, err := os.ReadFile(path) // #nosec G304 -- path is this dev-only script's own fixed CLI argument, not untrusted input

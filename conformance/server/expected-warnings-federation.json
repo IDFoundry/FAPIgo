@@ -2,11 +2,13 @@
   {
     "test-name": "*",
     "condition": "OIDCCCheckDiscEndpointIdTokenSigningAlgValuesSupported",
-    "expected-result": "failure"
+    "expected-result": "failure",
+    "note": "This AS signs with ES256 only: FAPI 2.0 doesn't permit RS256, which Discovery's own metadata check asks for. Nothing to do with federation. See 'Federation' in conformance/server/scripts/README.md."
   },
   {
     "test-name": "*",
     "condition": "CheckDiscEndpointRequestObjectSigningAlgValuesSupportedIncludesRS256",
-    "expected-result": "warning"
+    "expected-result": "warning",
+    "note": "This AS signs with ES256 only: FAPI 2.0 doesn't permit RS256, which Discovery's own metadata check asks for. Nothing to do with federation. See 'Federation' in conformance/server/scripts/README.md."
   }
 ]

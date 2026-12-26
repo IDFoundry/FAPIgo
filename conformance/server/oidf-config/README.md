@@ -88,8 +88,11 @@ go run ./conformance/server/scripts/setup-config
 Generates fresh client keypairs and writes both
 `{baseline,message-signing}-plan.json` (the suite's own plan config,
 gitignored — see below) and updates `{baseline,message-signing}.config.json`
-(this AS's own config, committed) to match, and the same for every
-other profile `run-all.sh` drives. Safe to run any time, including
+(this AS's own config, committed) to match, and the same for the other
+profiles its `-h` lists. (`run-all.sh`'s `rar`, `plain-oauth` and
+`client-auth-pki` plans come from
+`conformance/server/scripts/generate-variants.py`, and the federation
+ones from their own scripts.) Safe to run any time, including
 after `git clean` or on a fresh clone — for a profile that already has
 a plan config it never regenerates the plan's keys or certificates, so
 it can't silently rotate keys out from under you; it does re-patch that

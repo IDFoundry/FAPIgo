@@ -426,11 +426,13 @@ type Limits struct {
 	// Security Profile §5.3.2.1: accept up to 10 seconds in the future,
 	// refuse more than 60).
 	//
-	// Replay records, and the access token revocation a reused
-	// authorization code records, are kept 2×MaxClockSkew past the
-	// window their artifact is accepted in, so an instance whose clock
-	// runs up to MaxClockSkew behind still finds them: a store may drop
-	// a record once its ExpiresAt has passed.
+	// Replay records are kept 2×MaxClockSkew past the window their
+	// artifact is accepted in, so an instance whose clock runs up to
+	// MaxClockSkew behind still finds them: a store may drop a record
+	// once its ExpiresAt has passed. The record of one revoked access
+	// token is kept at least two minutes past the token's lifetime, since
+	// a resource server may allow 60 seconds where this server allows
+	// less.
 	MaxClockSkew time.Duration
 
 	// DPoPNonceLifetime bounds how long an issued DPoP nonce remains

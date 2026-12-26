@@ -707,14 +707,11 @@ func (s *Server) revokeTokensForReusedCode(ctx context.Context, err error, prese
 func (s *Server) revokeReusedCodeTokens(ctx context.Context, reused *storage.AuthorizationCodeAlreadyRedeemedError, codeHash [32]byte) error {
 	var failures []error
 	if reused.IssuedAccessTokenKey != "" {
-		// Resource servers accept the token until exp+MaxClockSkew by
-		// their own clocks, which may lag this one's by another
-		// MaxClockSkew: the record must outlast both. The store recorded
-		// the token's own key; it is revoked under that key namespaced
-		// by this server's issuer and, for resource servers and
-		// checkers that look only for it, the key itself
+		// The store recorded the token's own key; it is revoked under
+		// that key namespaced by this server's issuer and, for resource
+		// servers and checkers that look only for it, the key itself
 		// (grantrevocation.AccessTokenKeys).
-		until := s.deps.Clock.Now().Add(timeutil.SaturatingAdd(s.cfg.Limits.AccessTokenLifetime, s.cfg.Limits.MaxClockSkew, s.cfg.Limits.MaxClockSkew))
+		until := s.deps.Clock.Now().Add(s.accessTokenRevocationRecordLifetime())
 		for _, key := range grantrevocation.AccessTokenKeys(s.cfg.Issuer.String(), reused.IssuedAccessTokenKey) {
 			failures = append(failures, s.deps.Revocation.Revoke(ctx, key, until))
 		}
@@ -733,6 +730,18 @@ func (s *Server) revokeReusedCodeTokens(ctx context.Context, reused *storage.Aut
 		failures = append(failures, revokeErr)
 	}
 	return errors.Join(failures...)
+}
+
+// accessTokenRevocationRecordLifetime is how long the record revoking one
+// access token by its own key lasts. A resource server accepts the token
+// until its exp plus its own MaxClockSkew, by its own clock, which may
+// lag this server's by as much again, and the record must outlast both.
+// This server doesn't know a resource server's MaxClockSkew, which may
+// be longer than its own: it allows for the 60 seconds production
+// assurance lets one have, or its own when that is longer.
+func (s *Server) accessTokenRevocationRecordLifetime() time.Duration {
+	skew := max(s.cfg.Limits.MaxClockSkew, fapiMaxClockSkew)
+	return timeutil.SaturatingAdd(s.cfg.Limits.AccessTokenLifetime, skew, skew)
 }
 
 // issueCodeExchangeTokens issues the code exchange's access token, ID

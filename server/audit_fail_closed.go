@@ -9,7 +9,6 @@ import (
 
 	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/internal/grantrevocation"
-	"go.idfoundry.dev/fapigo/internal/timeutil"
 )
 
 // issuedTokens is what a token request issued before the event a
@@ -141,7 +140,7 @@ func (s *Server) revokeIssuedRefreshToken(ctx context.Context, hash [32]byte) (s
 // (revokeReusedCodeTokens): under that key namespaced by the issuer and
 // as is, until resource servers would refuse the token as expired.
 func (s *Server) revokeIssuedAccessToken(ctx context.Context, key string) error {
-	until := s.deps.Clock.Now().Add(timeutil.SaturatingAdd(s.cfg.Limits.AccessTokenLifetime, s.cfg.Limits.MaxClockSkew, s.cfg.Limits.MaxClockSkew))
+	until := s.deps.Clock.Now().Add(s.accessTokenRevocationRecordLifetime())
 	var failures []error
 	for _, revocationKey := range grantrevocation.AccessTokenKeys(s.cfg.Issuer.String(), key) {
 		failures = append(failures, s.deps.Revocation.Revoke(ctx, revocationKey, until))

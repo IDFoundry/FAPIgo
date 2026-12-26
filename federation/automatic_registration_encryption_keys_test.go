@@ -163,13 +163,17 @@ func setupEncryptingRP(t *testing.T, encKeys rpEncryptionKeys, jwksURI bool) *au
 	jwks := func(rpOIDCKey *ecdsa.PrivateKey) json.RawMessage { return encKeys.jwks(t, rpOIDCKey) }
 	f := setupAutomaticRegistrationFixture(t, encryptingRPMetadata(t, jwks, jwksURI))
 	if jwksURI {
-		body := jwks(f.rpOIDCKey)
-		f.rpMux.HandleFunc("/jwks.json", func(w http.ResponseWriter, r *http.Request) {
-			w.Header().Set("Content-Type", "application/json")
-			w.Write(body)
-		})
+		serveJWKS(f, jwks(f.rpOIDCKey))
 	}
 	return f
+}
+
+// serveJWKS serves body at f's Relying Party's jwks_uri.
+func serveJWKS(f *automaticRegistrationFixture, body json.RawMessage) {
+	f.rpMux.HandleFunc("/jwks.json", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Write(body)
+	})
 }
 
 // staticEncryptionKeySource resolves exactly one client ID to a fixed

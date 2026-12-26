@@ -1479,7 +1479,7 @@ package's (FAPI 2.0 Security Profile §5.2):
 
 - **TLS everywhere**, version 1.2 or later with BCP 195's recommended
   cipher suites. `&tls.Config{MinVersion: tls.VersionTLS12,
-  CipherSuites: server.FAPIRWTLSCipherSuites}` is what
+  CipherSuites: server.FAPIRWTLSCipherSuites()}` is what
   `cmd/conformance-as` serves: a narrower list, the one the OpenID
   conformance suite checks. Behind a proxy that terminates TLS, the
   proxy must follow them instead.

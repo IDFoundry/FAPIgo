@@ -2,7 +2,7 @@ package server
 
 import "crypto/tls"
 
-// FAPIRWTLSCipherSuites is a TLS 1.2 cipher suite allow-list for
+// FAPIRWTLSCipherSuites returns a TLS 1.2 cipher suite allow-list for
 // FAPI-RW §8.5: ECDHE key exchange (forward secrecy) with an AEAD cipher
 // only — no CBC-mode suites, which Go's zero-value tls.Config still
 // offers by default for broader interop. Set it as a Server's own
@@ -25,9 +25,13 @@ import "crypto/tls"
 // "not permitted" even though BCP195 itself endorses it. A deployment
 // only targeting BCP195, not FAPI-RW §8.5 specifically, is free to use
 // a wider list instead.
-var FAPIRWTLSCipherSuites = []uint16{
-	tls.TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256,
-	tls.TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256,
-	tls.TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384,
-	tls.TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384,
+//
+// Each call returns a list of its own, for the caller to keep or change.
+func FAPIRWTLSCipherSuites() []uint16 {
+	return []uint16{
+		tls.TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256,
+		tls.TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256,
+		tls.TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384,
+		tls.TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384,
+	}
 }

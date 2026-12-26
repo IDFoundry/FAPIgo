@@ -363,7 +363,7 @@ so such a deployment also limits that set to PS256 and ES256, or
 registers each CIBA client for one of them. `ClientAssertion` and
 `IDToken` apply to the redirect flow as well.
 
-`server.FAPIRWTLSCipherSuites` and `fapihttp`'s client transport offer
+`server.FAPIRWTLSCipherSuites()` and `fapihttp`'s client transport offer
 the ECDHE AES-GCM TLS 1.2 suites. FAPI-CIBA §7.9 lists the RSA ones;
 the ECDSA ones are there for ECDSA certificates, as FAPI 2.0's BCP 195
 baseline permits, and a server with an RSA certificate never

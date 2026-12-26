@@ -2,6 +2,7 @@ package server_test
 
 import (
 	"crypto/tls"
+	"slices"
 	"testing"
 
 	"go.idfoundry.dev/fapigo/server"
@@ -16,7 +17,7 @@ func TestFAPIRWTLSCipherSuitesExcludesChaCha20Poly1305(t *testing.T) {
 		tls.TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305:   true,
 		tls.TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305: true,
 	}
-	for _, suite := range server.FAPIRWTLSCipherSuites {
+	for _, suite := range server.FAPIRWTLSCipherSuites() {
 		if disallowed[suite] {
 			t.Fatalf("FAPIRWTLSCipherSuites contains a ChaCha20-Poly1305 suite (%d), want none", suite)
 		}
@@ -33,12 +34,21 @@ func TestFAPIRWTLSCipherSuitesAllAEADWithForwardSecrecy(t *testing.T) {
 		tls.TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384: true,
 		tls.TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384:   true,
 	}
-	if len(server.FAPIRWTLSCipherSuites) == 0 {
+	if len(server.FAPIRWTLSCipherSuites()) == 0 {
 		t.Fatal("FAPIRWTLSCipherSuites is empty")
 	}
-	for _, suite := range server.FAPIRWTLSCipherSuites {
+	for _, suite := range server.FAPIRWTLSCipherSuites() {
 		if !allowed[suite] {
 			t.Fatalf("FAPIRWTLSCipherSuites contains unexpected suite %d", suite)
 		}
+	}
+}
+
+// TestFAPIRWTLSCipherSuitesListsAreIndependent: changing the list one
+// caller got changes nobody else's.
+func TestFAPIRWTLSCipherSuitesListsAreIndependent(t *testing.T) {
+	server.FAPIRWTLSCipherSuites()[0] = tls.TLS_RSA_WITH_RC4_128_SHA
+	if slices.Contains(server.FAPIRWTLSCipherSuites(), tls.TLS_RSA_WITH_RC4_128_SHA) {
+		t.Error("a change to one caller's list shows in another's")
 	}
 }

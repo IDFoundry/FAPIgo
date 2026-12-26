@@ -414,7 +414,8 @@ type Limits struct {
 	// MaxDPoPProofAge bounds how old (relative to verification time) a
 	// DPoP proof's iat claim may be. Under AssuranceProduction it must
 	// be at most 5 minutes (RFC 9449 §11.1: "a relatively brief period
-	// on the order of seconds or minutes").
+	// on the order of seconds or minutes"); development assurance takes
+	// any positive value.
 	MaxDPoPProofAge time.Duration
 
 	// MaxClockSkew bounds how far in the future an iat/nbf claim may be,

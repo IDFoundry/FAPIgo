@@ -375,7 +375,13 @@ Not implemented, by design:
   the code flow;
 - CIBA's push delivery mode, which FAPI-CIBA doesn't allow;
 - dynamic client registration, and OpenID Federation's Explicit
-  Registration (§12.2).
+  Registration (§12.2);
+- HTTP handlers for the endpoints: your handlers read a request with the
+  `...FromHTTP` constructors and answer with the results' and errors' own
+  `Write...` methods;
+- a Token Status List verifier: `Dependencies.ClientAttestationStatus`
+  takes your checker, and [GETTING_STARTED.md](GETTING_STARTED.md) has a
+  recipe for one.
 
 Where FAPIgo departs from a specification on purpose:
 
@@ -423,6 +429,35 @@ Where FAPIgo departs from a specification on purpose:
 - RFC 7009 revocation of a token issued to another client is answered
   with 200 and changes nothing, so the endpoint can't be used to learn
   which tokens exist.
+
+Reviewed, and left as they are:
+
+- A client assertion is accepted without a `typ`, with no per-client
+  switch to require one, since many clients send none. No other JWT a
+  client signs passes for one: a request object is refused by its `typ`
+  when it has one, and by its missing `sub` or its request parameters when
+  it hasn't.
+- A request with only a `client_id` is answered with a description that
+  says whether the client is unknown or which credential it must send
+  (see `server.ErrorInvalidClient`).
+- `Server.RevokeGrant` doesn't report a grant ID it has never seen. It
+  records the ID as revoked without looking the grant up, which is what
+  also refuses a grant whose tokens it can't find.
+- One `server.TokenBinding` may bind both the access token and the refresh
+  token of the request it was verified for. It isn't single-use: the DPoP
+  proof behind it is.
+- Only `AssuranceProduction` bounds `Limits.MaxDPoPProofAge`, at 5
+  minutes. Development assurance takes any positive value, as it does for
+  the other limits.
+- A CIBA `requested_expiry` that isn't a positive whole number gets the
+  server's own lifetime rather than an error, and one above it is cut to
+  it, so no value makes a request last longer.
+- A certificate's subject also matches in Go's `pkix.Name.String()` form
+  (see `storage.RegisteredClientConfig.ExpectedSubjectDN`), which clients
+  registered before the RFC 4514 form was accepted may use.
+- URLs are a `fapi.URL`, a `*url.URL` or a string, depending on where they
+  come from. One type everywhere would break every caller for no change in
+  what is checked.
 
 ## Relevant specifications
 

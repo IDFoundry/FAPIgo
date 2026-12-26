@@ -174,7 +174,8 @@ func backchannelAuthentication(w http.ResponseWriter, r *http.Request) {
    sooner than `Limits.BackchannelAuthenticationPollInterval`,
    `access_denied`, `expired_token` after
    `Limits.BackchannelAuthenticationRequestLifetime` (or sooner, if the
-   client asked for less with `requested_expiry`), and on approval
+   client asked for less with `requested_expiry`; a value that isn't a
+   positive whole number is ignored), and on approval
    sender-constrained tokens, issued exactly once. Another client
    presenting the `auth_req_id` is refused by the server itself,
    whatever the store does. The store decides only whether that poll

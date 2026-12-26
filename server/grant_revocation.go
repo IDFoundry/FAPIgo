@@ -140,7 +140,10 @@ func (s *Server) grantRevocationReader() (revocationReader, bool) {
 // RevokeGrant doesn't check who is asking: the application must make
 // sure the user revoking a grant is the one it was granted by. A grant
 // ID is revoked for that whole period, so an application must not reuse
-// one for a later grant.
+// one for a later grant. An ID no grant has is recorded as revoked like
+// any other, and isn't an error: RevokeGrant doesn't look the grant up.
+// To revoke one the user picked from a list, use RevokeListedGrant, which
+// reports one that isn't there.
 //
 // It fails when Dependencies.Revocation is NoRevocation or can't be
 // checked, rather than revoking nothing.

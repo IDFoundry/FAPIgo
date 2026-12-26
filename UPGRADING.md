@@ -18,6 +18,61 @@ Most production-assurance changes only affect `Config.Assurance =
 AssuranceProduction`. A development-assurance setup built on `memstore`
 and `keys/ephemeral` needs only the steps not marked *production only*.
 
+## v0.100.1
+
+### A client certificate's RSA key must be long enough (server)
+
+**Affects:** a client whose TLS certificate has an RSA key shorter than
+2,048 bits, or than `Limits.MinRSAModulusBits` when that is higher. It
+may authenticate with the certificate (`tls_client_auth` or
+`self_signed_tls_client_auth`), or have its tokens bound to it.
+
+**Why:** FAPI 2.0 Security Profile §5.4.1 requires RSA keys of at least
+2,048 bits. Every other RSA key was held to that, but a certificate's
+wasn't checked, by this server or by `crypto/tls`.
+
+**What fails:** the client's requests, with "client certificate's RSA key
+is too short": `invalid_client` (401) when it authenticates with the
+certificate, and `invalid_request` (400) when it asks for a token bound to
+it. A resource server still accepts tokens already issued.
+
+**What to change:** nothing at the server. The client needs a certificate
+with a longer RSA key, or an EC one, and a client registered by its
+certificate's thumbprint needs the new one registered.
+
+### `CheckClientRegistration` reports unusable redirect URIs (server)
+
+**Affects:** code that treats an error from `CheckClientRegistration` as
+fatal, at startup say, with a client that has a redirect URI the server
+doesn't accept for it: a web client's `http` one, or its loopback `http`
+one under `AssuranceProduction`.
+
+**Why:** such a client was reported as fine, and each of its requests
+naming that redirect URI was then refused.
+
+**What fails:** `CheckClientRegistration`, naming the client and the
+redirect URI. Requests are answered as before.
+
+**What to change:** correct the redirect URI, or register a native app's
+client with `storage.ApplicationTypeNative`.
+
+### One unreadable entry no longer hides a user's others (storage)
+
+**Affects:** a `storage.GrantRegistry` or `storage.BackchannelInbox` of
+your own that fails a listing when one entry's record can't be read, and
+code that calls `sqlstore`'s listings itself.
+
+**Why:** with one such entry, `RevokeSubjectGrants` revoked none of the
+user's grants, and every new CIBA request for the user was refused until
+the entry expired.
+
+**What fails:** nothing. `sqlstore`, from v0.17.1, lists the entry with a
+nil `Record` beside those it can read, and the server reports it while
+acting on the rest. When none can be read, the listing still fails.
+
+**What to change:** have a store of your own do the same. Code that reads
+`sqlstore`'s listings itself must expect a nil `Record`.
+
 ## v0.100.0
 
 ### The `...FromHTTP` constructors read a POST only (server)

@@ -18,7 +18,7 @@ Most production-assurance changes only affect `Config.Assurance =
 AssuranceProduction`. A development-assurance setup built on `memstore`
 and `keys/ephemeral` needs only the steps not marked *production only*.
 
-## v0.99.2
+## v0.100.0
 
 ### The `...FromHTTP` constructors read a POST only (server)
 
@@ -39,6 +39,41 @@ request must use the HTTP POST method".
 
 **What to change:** nothing for a conforming client. If you build an
 `*http.Request` yourself, in a test say, set its `Method`.
+
+### The federation issuers take a `keys.SignerHandle` (federation)
+
+**Affects:** code that builds a `SelfIssuer`, `SubordinateIssuer`,
+`TrustMarkIssuer`, `ResolveIssuer` or `HistoricalKeysIssuer`. The
+`Signer` field of each one's `*IssueDependencies` was a `crypto.Signer`.
+`server` and `client` build their own from `Dependencies.Keys`, so a
+deployment using only `Config.Federation` has nothing to change.
+
+**Why:** the field often holds the private key itself. The dependencies
+print `[REDACTED]` for it, but `fmt` calls no method of a value in
+another struct's unexported field, and prints what it finds: for an
+`ed25519.PrivateKey`, a byte slice, the whole key. `keys.SignerSpec` was
+changed the same way in v0.90.0.
+
+**What fails:** compilation, with `cannot use privateKey (variable of
+type *ecdsa.PrivateKey) as keys.SignerHandle value in struct literal`. A
+nil pointer to a key is now refused by the constructor (`Signer is
+required`), instead of failing when the issuer first signs.
+
+**What to change:** wrap each signer, software or hardware, with
+`keys.HoldSigner`:
+
+```go
+// Before
+federation.SelfIssueDependencies{Signer: privateKey, Algorithm: fapi.ES256, KeyID: "fed-key-1", JWKS: jwks, Clock: clock}
+
+// After
+federation.SelfIssueDependencies{Signer: keys.HoldSigner(privateKey), Algorithm: fapi.ES256, KeyID: "fed-key-1", JWKS: jwks, Clock: clock}
+```
+
+A `SignerHandle` is now itself a `crypto.Signer`, so code that calls
+`deps.Signer.Public()`, or passes `deps.Signer` on as one, needs no
+change. To test for a missing one, compare with `keys.SignerHandle{}`
+rather than `nil`.
 
 ### A resource indicator must be a URI (server, storage, federation, serverresource, client)
 
@@ -1441,9 +1476,9 @@ signer behind unexported pointers, which `fmt` prints as addresses.
 
 **What fails:** the build. A key or signer set as `Signer` fails with
 `cannot use privateKey (variable of type *ecdsa.PrivateKey) as
-keys.SignerHandle value in struct literal`. A `SignerHandle` has no
-methods, so code calling `spec.Signer.Public()`, or passing
-`spec.Signer` on as a `crypto.Signer`, fails too.
+keys.SignerHandle value in struct literal`. Before v0.100.0 a
+`SignerHandle` has no methods, so code calling `spec.Signer.Public()`, or
+passing `spec.Signer` on as a `crypto.Signer`, fails too.
 
 **What to change:** wrap each signer, software or hardware (an HSM or
 KMS `crypto.Signer`), with `keys.HoldSigner`:

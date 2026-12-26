@@ -17,6 +17,7 @@ import (
 	"go.idfoundry.dev/fapigo/federation"
 	intfed "go.idfoundry.dev/fapigo/internal/federation"
 	"go.idfoundry.dev/fapigo/internal/jose"
+	"go.idfoundry.dev/fapigo/keys"
 )
 
 const (
@@ -207,7 +208,7 @@ func TestResolveViaEndpointAcceptsAResolveIssuerResponse(t *testing.T) {
 		t.Fatalf("Resolve: %v", err)
 	}
 	issuer, err := federation.NewResolveIssuer(federation.ResolveIssueConfig{EntityID: f.anchorID}, federation.ResolveIssueDependencies{
-		Signer: f.anchorKey, Algorithm: fapi.ES256, KeyID: "ta", Clock: federation.SystemClock{},
+		Signer: keys.HoldSigner(f.anchorKey), Algorithm: fapi.ES256, KeyID: "ta", Clock: federation.SystemClock{},
 	})
 	if err != nil {
 		t.Fatalf("NewResolveIssuer: %v", err)

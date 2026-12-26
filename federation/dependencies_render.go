@@ -1,7 +1,6 @@
 package federation
 
 import (
-	"crypto"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -9,18 +8,18 @@ import (
 
 	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/internal/redact"
+	"go.idfoundry.dev/fapigo/keys"
 )
 
 // The issuers' *IssueDependencies hold the Signer that signs the
-// issuer's statements, often the private key itself, in an exported
-// field. So each prints a shadow of itself in which Signer is only
-// [REDACTED], under every fmt verb and flag and in log/slog (see
-// package redact), and refuses encoding/json, encoding/xml and every
-// other encoder that takes an encoding.TextMarshaler: see
-// ErrIssueDependenciesSerialization. fmt's reflection fallback, for a
-// value in an unexported field, still sees Signer as the exported field
-// it is: an *ecdsa.PrivateKey or *rsa.PrivateKey sits behind a pointer
-// it prints as an address, but an ed25519.PrivateKey is a byte slice.
+// issuer's statements, often the private key itself. So each prints a
+// shadow of itself in which Signer is only [REDACTED], under every fmt
+// verb and flag and in log/slog (see package redact), and refuses
+// encoding/json, encoding/xml and every other encoder that takes an
+// encoding.TextMarshaler: see ErrIssueDependenciesSerialization. fmt's
+// reflection fallback, for a value in an unexported field, calls none
+// of those methods; Signer being a keys.SignerHandle, it prints an
+// address where the key is.
 
 // ErrIssueDependenciesSerialization is returned by the MarshalText and
 // MarshalJSON methods of HistoricalKeysIssueDependencies,
@@ -51,14 +50,14 @@ type jwksIssueDependenciesShadow struct {
 	Clock     Clock
 }
 
-func signerMask(signer crypto.Signer) redact.Hidden {
-	if signer == nil {
+func signerMask(signer keys.SignerHandle) redact.Hidden {
+	if signer == (keys.SignerHandle{}) {
 		return ""
 	}
 	return redact.Redacted
 }
 
-func formatDependencies(f fmt.State, verb rune, signer crypto.Signer, alg fapi.SignatureAlgorithm, kid string, clock Clock, typeName string) {
+func formatDependencies(f fmt.State, verb rune, signer keys.SignerHandle, alg fapi.SignatureAlgorithm, kid string, clock Clock, typeName string) {
 	sh := issueDependenciesShadow{Signer: signerMask(signer), Algorithm: alg, KeyID: kid, Clock: clock}
 	redact.Format(f, verb, sh, "federation.issueDependenciesShadow", typeName)
 }
@@ -66,7 +65,7 @@ func formatDependencies(f fmt.State, verb rune, signer crypto.Signer, alg fapi.S
 // jwksDependencyFields are the fields HistoricalKeysIssueDependencies
 // and SelfIssueDependencies share, for formatJWKSDependencies.
 type jwksDependencyFields struct {
-	signer crypto.Signer
+	signer keys.SignerHandle
 	alg    fapi.SignatureAlgorithm
 	kid    string
 	jwks   json.RawMessage
@@ -79,7 +78,7 @@ func formatJWKSDependencies(f fmt.State, verb rune, fields jwksDependencyFields,
 	redact.Format(f, verb, sh, "federation.jwksIssueDependenciesShadow", typeName)
 }
 
-func dependenciesLogValue(signer crypto.Signer, alg fapi.SignatureAlgorithm, kid string, clock Clock, extra ...slog.Attr) slog.Value {
+func dependenciesLogValue(signer keys.SignerHandle, alg fapi.SignatureAlgorithm, kid string, clock Clock, extra ...slog.Attr) slog.Value {
 	attrs := []slog.Attr{
 		slog.String("Signer", string(signerMask(signer))), slog.String("Algorithm", alg.String()),
 		slog.String("KeyID", kid),

@@ -120,7 +120,7 @@ var keyHolders = map[string]keyHolder{
 			"federation.TrustMarkIssueDependencies.Signer",
 		},
 		build: func(t *testing.T) (any, []string) {
-			key := ecdsaKey(t)
+			key := ed25519Key(t)
 			return struct {
 				Historical  federation.HistoricalKeysIssueDependencies
 				Resolve     federation.ResolveIssueDependencies
@@ -128,11 +128,11 @@ var keyHolders = map[string]keyHolder{
 				Subordinate federation.SubordinateIssueDependencies
 				TrustMark   federation.TrustMarkIssueDependencies
 			}{
-				federation.HistoricalKeysIssueDependencies{Signer: key, Algorithm: fapi.ES256},
-				federation.ResolveIssueDependencies{Signer: key, Algorithm: fapi.ES256},
-				federation.SelfIssueDependencies{Signer: key, Algorithm: fapi.ES256},
-				federation.SubordinateIssueDependencies{Signer: key, Algorithm: fapi.ES256},
-				federation.TrustMarkIssueDependencies{Signer: key, Algorithm: fapi.ES256},
+				federation.HistoricalKeysIssueDependencies{Signer: keys.HoldSigner(key), Algorithm: fapi.EdDSA},
+				federation.ResolveIssueDependencies{Signer: keys.HoldSigner(key), Algorithm: fapi.EdDSA},
+				federation.SelfIssueDependencies{Signer: keys.HoldSigner(key), Algorithm: fapi.EdDSA},
+				federation.SubordinateIssueDependencies{Signer: keys.HoldSigner(key), Algorithm: fapi.EdDSA},
+				federation.TrustMarkIssueDependencies{Signer: keys.HoldSigner(key), Algorithm: fapi.EdDSA},
 			}, keySecrets(key)
 		}},
 	"federation issuers": {
@@ -689,15 +689,15 @@ func federationIssuers(t *testing.T, key ed25519.PrivateKey) any {
 		TrustMark   *federation.TrustMarkIssuer
 	}{
 		must(federation.NewHistoricalKeysIssuer(federation.HistoricalKeysIssueConfig{EntityID: id},
-			federation.HistoricalKeysIssueDependencies{Signer: key, Algorithm: fapi.EdDSA, KeyID: "k", Clock: clock}))(t),
+			federation.HistoricalKeysIssueDependencies{Signer: keys.HoldSigner(key), Algorithm: fapi.EdDSA, KeyID: "k", Clock: clock}))(t),
 		must(federation.NewResolveIssuer(federation.ResolveIssueConfig{EntityID: id},
-			federation.ResolveIssueDependencies{Signer: key, Algorithm: fapi.EdDSA, KeyID: "k", Clock: clock}))(t),
+			federation.ResolveIssueDependencies{Signer: keys.HoldSigner(key), Algorithm: fapi.EdDSA, KeyID: "k", Clock: clock}))(t),
 		must(federation.NewSelfIssuer(federation.SelfIssueConfig{EntityID: id, Lifetime: time.Hour},
-			federation.SelfIssueDependencies{Signer: key, Algorithm: fapi.EdDSA, KeyID: "k", JWKS: jwks, Clock: clock}))(t),
+			federation.SelfIssueDependencies{Signer: keys.HoldSigner(key), Algorithm: fapi.EdDSA, KeyID: "k", JWKS: jwks, Clock: clock}))(t),
 		must(federation.NewSubordinateIssuer(federation.SubordinateIssueConfig{EntityID: id, Lifetime: time.Hour},
-			federation.SubordinateIssueDependencies{Signer: key, Algorithm: fapi.EdDSA, KeyID: "k", Clock: clock}))(t),
+			federation.SubordinateIssueDependencies{Signer: keys.HoldSigner(key), Algorithm: fapi.EdDSA, KeyID: "k", Clock: clock}))(t),
 		must(federation.NewTrustMarkIssuer(federation.TrustMarkIssueConfig{EntityID: id},
-			federation.TrustMarkIssueDependencies{Signer: key, Algorithm: fapi.EdDSA, KeyID: "k", Clock: clock}))(t),
+			federation.TrustMarkIssueDependencies{Signer: keys.HoldSigner(key), Algorithm: fapi.EdDSA, KeyID: "k", Clock: clock}))(t),
 	}
 }
 

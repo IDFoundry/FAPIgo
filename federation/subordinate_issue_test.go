@@ -11,6 +11,7 @@ import (
 	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/federation"
 	intfed "go.idfoundry.dev/fapigo/internal/federation"
+	"go.idfoundry.dev/fapigo/keys"
 )
 
 func validSubordinateIssueConfig() federation.SubordinateIssueConfig {
@@ -23,7 +24,7 @@ func validSubordinateIssueDeps(t *testing.T) federation.SubordinateIssueDependen
 	t.Helper()
 	key := generateKey(t)
 	return federation.SubordinateIssueDependencies{
-		Signer: key, Algorithm: fapi.ES256, KeyID: "ta-key", Clock: federation.SystemClock{},
+		Signer: keys.HoldSigner(key), Algorithm: fapi.ES256, KeyID: "ta-key", Clock: federation.SystemClock{},
 	}
 }
 
@@ -41,7 +42,7 @@ func TestNewSubordinateIssuerRejectsInvalidConfig(t *testing.T) {
 			c.Lifetime = 0
 		},
 		"nil signer": func(c *federation.SubordinateIssueConfig, d *federation.SubordinateIssueDependencies) {
-			d.Signer = nil
+			d.Signer = keys.SignerHandle{}
 		},
 		"nil clock": func(c *federation.SubordinateIssueConfig, d *federation.SubordinateIssueDependencies) {
 			d.Clock = nil
@@ -68,7 +69,7 @@ func TestSubordinateStatementRoundTrips(t *testing.T) {
 	s, err := federation.NewSubordinateIssuer(federation.SubordinateIssueConfig{
 		EntityID: "https://ta.example.org", Lifetime: time.Hour,
 	}, federation.SubordinateIssueDependencies{
-		Signer: taKey, Algorithm: fapi.ES256, KeyID: "ta-key", Clock: fixedClock{now: now},
+		Signer: keys.HoldSigner(taKey), Algorithm: fapi.ES256, KeyID: "ta-key", Clock: fixedClock{now: now},
 	})
 	if err != nil {
 		t.Fatalf("NewSubordinateIssuer: %v", err)
@@ -121,7 +122,7 @@ func TestSubordinateStatementPassesThroughMetadataPolicyAndConstraints(t *testin
 	s, err := federation.NewSubordinateIssuer(federation.SubordinateIssueConfig{
 		EntityID: "https://ta.example.org", Lifetime: time.Hour,
 	}, federation.SubordinateIssueDependencies{
-		Signer: taKey, Algorithm: fapi.ES256, KeyID: "ta-key", Clock: fixedClock{now: now},
+		Signer: keys.HoldSigner(taKey), Algorithm: fapi.ES256, KeyID: "ta-key", Clock: fixedClock{now: now},
 	})
 	if err != nil {
 		t.Fatalf("NewSubordinateIssuer: %v", err)
@@ -204,7 +205,7 @@ func TestSubordinateStatementWrapsCreateFailure(t *testing.T) {
 	// either; Create is the single source of truth for algorithm
 	// validity across every issuer in this package).
 	s, err := federation.NewSubordinateIssuer(validSubordinateIssueConfig(), federation.SubordinateIssueDependencies{
-		Signer: generateKey(t), Algorithm: fapi.SignatureAlgorithm(255), KeyID: "ta-key", Clock: federation.SystemClock{},
+		Signer: keys.HoldSigner(generateKey(t)), Algorithm: fapi.SignatureAlgorithm(255), KeyID: "ta-key", Clock: federation.SystemClock{},
 	})
 	if err != nil {
 		t.Fatalf("NewSubordinateIssuer: %v", err)
@@ -230,7 +231,7 @@ func TestSubordinateIssuerSubjectFromFetchRequest(t *testing.T) {
 	s, err := federation.NewSubordinateIssuer(federation.SubordinateIssueConfig{
 		EntityID: "https://ta.example.org", Lifetime: time.Hour,
 	}, federation.SubordinateIssueDependencies{
-		Signer: generateKey(t), Algorithm: fapi.ES256, KeyID: "ta-key", Clock: fixedClock{now: time.Now()},
+		Signer: keys.HoldSigner(generateKey(t)), Algorithm: fapi.ES256, KeyID: "ta-key", Clock: fixedClock{now: time.Now()},
 	})
 	if err != nil {
 		t.Fatalf("NewSubordinateIssuer: %v", err)

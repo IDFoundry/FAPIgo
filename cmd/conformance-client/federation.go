@@ -156,7 +156,7 @@ func runFederationRP(apiBase, evidenceDir, expectedFailuresFile string) error {
 		AuthorityHints: []string{trustAnchorEntityID},
 		Lifetime:       24 * time.Hour,
 	}, federation.SelfIssueDependencies{
-		Signer: rpFederationPriv, Algorithm: fapi.ES256, KeyID: "rp-fed-key1",
+		Signer: keys.HoldSigner(rpFederationPriv), Algorithm: fapi.ES256, KeyID: "rp-fed-key1",
 		JWKS: rpFederationPubJWKSBytes, Clock: federation.SystemClock{},
 	})
 	if err != nil {

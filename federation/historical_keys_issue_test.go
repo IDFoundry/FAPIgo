@@ -15,13 +15,14 @@ import (
 	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/federation"
 	"go.idfoundry.dev/fapigo/internal/jose"
+	"go.idfoundry.dev/fapigo/keys"
 )
 
 func validHistoricalKeysIssueDeps(t *testing.T) federation.HistoricalKeysIssueDependencies {
 	t.Helper()
 	key := generateKey(t)
 	return federation.HistoricalKeysIssueDependencies{
-		Signer: key, Algorithm: fapi.ES256, KeyID: "current-key",
+		Signer: keys.HoldSigner(key), Algorithm: fapi.ES256, KeyID: "current-key",
 		JWKS: jwksFor(t, "current-key", key), Clock: federation.SystemClock{},
 	}
 }
@@ -38,7 +39,7 @@ func TestNewHistoricalKeysIssuerRejectsInvalidConfig(t *testing.T) {
 			c.AdditionalRevocationReasons = []federation.KeyRevocationReason{""}
 		},
 		"nil signer": func(_ *federation.HistoricalKeysIssueConfig, d *federation.HistoricalKeysIssueDependencies) {
-			d.Signer = nil
+			d.Signer = keys.SignerHandle{}
 		},
 		"empty key id": func(_ *federation.HistoricalKeysIssueConfig, d *federation.HistoricalKeysIssueDependencies) {
 			d.KeyID = ""
@@ -208,7 +209,7 @@ func TestHistoricalKeysIssuerRoundTripsThroughFetchHistoricalKeys(t *testing.T) 
 	now := time.Now().Truncate(time.Second)
 
 	self, err := federation.NewSelfIssuer(federation.SelfIssueConfig{EntityID: entityID, Lifetime: time.Hour}, federation.SelfIssueDependencies{
-		Signer: currentKey, Algorithm: fapi.ES256, KeyID: "current-key", JWKS: jwks, Clock: federation.SystemClock{},
+		Signer: keys.HoldSigner(currentKey), Algorithm: fapi.ES256, KeyID: "current-key", JWKS: jwks, Clock: federation.SystemClock{},
 	})
 	if err != nil {
 		t.Fatalf("NewSelfIssuer: %v", err)
@@ -225,7 +226,7 @@ func TestHistoricalKeysIssuerRoundTripsThroughFetchHistoricalKeys(t *testing.T) 
 	})
 
 	issuer, err := federation.NewHistoricalKeysIssuer(federation.HistoricalKeysIssueConfig{EntityID: entityID}, federation.HistoricalKeysIssueDependencies{
-		Signer: currentKey, Algorithm: fapi.ES256, KeyID: "current-key", JWKS: jwks, Clock: fixedClock{now},
+		Signer: keys.HoldSigner(currentKey), Algorithm: fapi.ES256, KeyID: "current-key", JWKS: jwks, Clock: fixedClock{now},
 	})
 	if err != nil {
 		t.Fatalf("NewHistoricalKeysIssuer: %v", err)

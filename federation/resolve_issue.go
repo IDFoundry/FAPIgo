@@ -1,7 +1,6 @@
 package federation
 
 import (
-	"crypto"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -11,6 +10,7 @@ import (
 	fapi "go.idfoundry.dev/fapigo"
 	intfed "go.idfoundry.dev/fapigo/internal/federation"
 	"go.idfoundry.dev/fapigo/internal/strictjson"
+	"go.idfoundry.dev/fapigo/keys"
 )
 
 // ResolveIssueConfig configures a ResolveIssuer's own Entity Identifier.
@@ -31,9 +31,10 @@ type ResolveIssueDependencies struct {
 	// Signer produces every Resolve Response's signature — this
 	// entity's own federation key.
 	//
-	// The dependencies print [REDACTED] for Signer and refuse to be
-	// encoded: see ErrIssueDependenciesSerialization.
-	Signer crypto.Signer
+	// Wrap the key, or the HSM or KMS signer that holds it, with
+	// keys.HoldSigner. The dependencies print [REDACTED] for Signer and
+	// refuse to be encoded: see ErrIssueDependenciesSerialization.
+	Signer keys.SignerHandle
 
 	// Algorithm Signer signs with.
 	Algorithm fapi.SignatureAlgorithm
@@ -75,7 +76,7 @@ func NewResolveIssuer(cfg ResolveIssueConfig, deps ResolveIssueDependencies) (*R
 	if err := ValidEntityID(cfg.EntityID); err != nil {
 		return nil, fmt.Errorf("federation: ResolveIssueConfig.EntityID: %w", err)
 	}
-	if deps.Signer == nil {
+	if deps.Signer == (keys.SignerHandle{}) {
 		return nil, fmt.Errorf("federation: ResolveIssueDependencies.Signer is required")
 	}
 	if deps.KeyID == "" {

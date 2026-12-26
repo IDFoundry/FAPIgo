@@ -15,6 +15,7 @@ import (
 	"go.idfoundry.dev/fapigo/federation"
 	intfed "go.idfoundry.dev/fapigo/internal/federation"
 	"go.idfoundry.dev/fapigo/internal/jose"
+	"go.idfoundry.dev/fapigo/keys"
 	"go.idfoundry.dev/fapigo/storage"
 )
 
@@ -234,7 +235,7 @@ func TestNewSelfIssuerCopiesItsConfig(t *testing.T) {
 		TrustMarkIssuers: map[string][]string{certified: {"https://issuer.example.org"}},
 	}
 	deps := federation.SelfIssueDependencies{
-		Signer: key, Algorithm: fapi.ES256, KeyID: "ta", JWKS: jwksFor(t, "ta", key), Clock: fixedClock{now: now},
+		Signer: keys.HoldSigner(key), Algorithm: fapi.ES256, KeyID: "ta", JWKS: jwksFor(t, "ta", key), Clock: fixedClock{now: now},
 	}
 	s, err := federation.NewSelfIssuer(cfg, deps)
 	if err != nil {

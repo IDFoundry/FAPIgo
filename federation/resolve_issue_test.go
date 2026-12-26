@@ -11,6 +11,7 @@ import (
 	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/federation"
 	intfed "go.idfoundry.dev/fapigo/internal/federation"
+	"go.idfoundry.dev/fapigo/keys"
 )
 
 func validResolveIssueConfig() federation.ResolveIssueConfig {
@@ -20,7 +21,7 @@ func validResolveIssueConfig() federation.ResolveIssueConfig {
 func validResolveIssueDependencies(t *testing.T) federation.ResolveIssueDependencies {
 	t.Helper()
 	return federation.ResolveIssueDependencies{
-		Signer: generateKey(t), Algorithm: fapi.ES256, KeyID: "resolver-key", Clock: federation.SystemClock{},
+		Signer: keys.HoldSigner(generateKey(t)), Algorithm: fapi.ES256, KeyID: "resolver-key", Clock: federation.SystemClock{},
 	}
 }
 
@@ -30,7 +31,9 @@ func TestNewResolveIssuerRejectsInvalidConfig(t *testing.T) {
 		"non-https entity": func(c *federation.ResolveIssueConfig, d *federation.ResolveIssueDependencies) {
 			c.EntityID = "http://x.example.org"
 		},
-		"no signer": func(c *federation.ResolveIssueConfig, d *federation.ResolveIssueDependencies) { d.Signer = nil },
+		"no signer": func(c *federation.ResolveIssueConfig, d *federation.ResolveIssueDependencies) {
+			d.Signer = keys.SignerHandle{}
+		},
 		"no key id": func(c *federation.ResolveIssueConfig, d *federation.ResolveIssueDependencies) { d.KeyID = "" },
 		"no clock":  func(c *federation.ResolveIssueConfig, d *federation.ResolveIssueDependencies) { d.Clock = nil },
 	}
@@ -68,7 +71,7 @@ func TestResolveIssuerResponse(t *testing.T) {
 	key := generateKey(t)
 	issuer, err := federation.NewResolveIssuer(federation.ResolveIssueConfig{EntityID: "https://resolver.example.org"},
 		federation.ResolveIssueDependencies{
-			Signer: key, Algorithm: fapi.ES256, KeyID: "resolver-key",
+			Signer: keys.HoldSigner(key), Algorithm: fapi.ES256, KeyID: "resolver-key",
 			Clock: fixedClock{now: f.now.Add(time.Minute)},
 		})
 	if err != nil {
@@ -128,7 +131,7 @@ func TestResolveIssuerResponseFiltersEntityTypes(t *testing.T) {
 
 	key := generateKey(t)
 	issuer, err := federation.NewResolveIssuer(federation.ResolveIssueConfig{EntityID: "https://resolver.example.org"},
-		federation.ResolveIssueDependencies{Signer: key, Algorithm: fapi.ES256, KeyID: "resolver-key", Clock: federation.SystemClock{}})
+		federation.ResolveIssueDependencies{Signer: keys.HoldSigner(key), Algorithm: fapi.ES256, KeyID: "resolver-key", Clock: federation.SystemClock{}})
 	if err != nil {
 		t.Fatalf("NewResolveIssuer: %v", err)
 	}
@@ -178,7 +181,7 @@ func TestResolveIssuerResponseIncludesVerifiedTrustMark(t *testing.T) {
 
 	key := generateKey(t)
 	issuer, err := federation.NewResolveIssuer(federation.ResolveIssueConfig{EntityID: "https://resolver.example.org"},
-		federation.ResolveIssueDependencies{Signer: key, Algorithm: fapi.ES256, KeyID: "resolver-key", Clock: fixedClock{now: f.now}})
+		federation.ResolveIssueDependencies{Signer: keys.HoldSigner(key), Algorithm: fapi.ES256, KeyID: "resolver-key", Clock: fixedClock{now: f.now}})
 	if err != nil {
 		t.Fatalf("NewResolveIssuer: %v", err)
 	}
@@ -229,7 +232,7 @@ func TestResolveIssuerResponseCapsExpiryToTrustMark(t *testing.T) {
 
 	key := generateKey(t)
 	issuer, err := federation.NewResolveIssuer(federation.ResolveIssueConfig{EntityID: "https://resolver.example.org"},
-		federation.ResolveIssueDependencies{Signer: key, Algorithm: fapi.ES256, KeyID: "resolver-key", Clock: fixedClock{now: f.now}})
+		federation.ResolveIssueDependencies{Signer: keys.HoldSigner(key), Algorithm: fapi.ES256, KeyID: "resolver-key", Clock: fixedClock{now: f.now}})
 	if err != nil {
 		t.Fatalf("NewResolveIssuer: %v", err)
 	}
@@ -269,7 +272,7 @@ func TestResolveIssuerResponseRejectsWrongTrustAnchor(t *testing.T) {
 	resolved := resolveThreeLevelLeaf(t, f)
 
 	issuer, err := federation.NewResolveIssuer(validResolveIssueConfig(), federation.ResolveIssueDependencies{
-		Signer: generateKey(t), Algorithm: fapi.ES256, KeyID: "resolver-key",
+		Signer: keys.HoldSigner(generateKey(t)), Algorithm: fapi.ES256, KeyID: "resolver-key",
 		Clock: fixedClock{now: f.now.Add(time.Minute)},
 	})
 	if err != nil {
@@ -291,7 +294,7 @@ func TestResolveIssuerResponseRejectsExpiredChain(t *testing.T) {
 	resolved := resolveThreeLevelLeaf(t, f)
 
 	issuer, err := federation.NewResolveIssuer(validResolveIssueConfig(), federation.ResolveIssueDependencies{
-		Signer: generateKey(t), Algorithm: fapi.ES256, KeyID: "resolver-key",
+		Signer: keys.HoldSigner(generateKey(t)), Algorithm: fapi.ES256, KeyID: "resolver-key",
 		// Every statement in the fixture was issued at f.now with a
 		// 1-hour lifetime; answering 2 hours later means resolved's own
 		// ExpiresAt has already passed.

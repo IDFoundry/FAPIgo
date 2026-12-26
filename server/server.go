@@ -1151,7 +1151,7 @@ func checkProductionKeyCustody(deps Dependencies, issuer AccessTokenAssurance, s
 // chains are trusted somehow (checkProductionClientCertificateTrust).
 func checkProductionClientSources(deps Dependencies, scaled, attestation bool) []error {
 	errs := []error{
-		checkStoreAssurance("Dependencies.Clients", deps.Clients, false, scaled),
+		checkStoreAssurance("Dependencies.Clients", deps.Clients, "TestClientRepositoryContract", false, scaled),
 		withClientKeySourceHint(checkKeySourceAssurance("Dependencies.ClientKeys", deps.ClientKeys), clientKeySourceContractHint),
 	}
 	if deps.ClientEncryptionKeys != nil {
@@ -1194,25 +1194,25 @@ func attesterTrustSources(trust AttesterTrust) []namedSource {
 // is required unless declined with NoDPoPNonces.
 func checkProductionStateStores(deps Dependencies, scaled, cibaEnabled bool) []error {
 	errs := []error{
-		checkStoreAssurance("Dependencies.Transactions", deps.Transactions, true, scaled),
-		checkStoreAssurance("Dependencies.Grants", deps.Grants, true, scaled),
+		checkStoreAssurance("Dependencies.Transactions", deps.Transactions, "TestTransactionStoreContract", true, scaled),
+		checkStoreAssurance("Dependencies.Grants", deps.Grants, "TestGrantStoreContract", true, scaled),
 		checkProductionReplay("Dependencies", deps.Replay, scaled),
 	}
 	if deps.InteractionLookup != nil {
-		errs = append(errs, checkStoreAssurance("Dependencies.InteractionLookup", deps.InteractionLookup, false, scaled))
+		errs = append(errs, checkStoreAssurance("Dependencies.InteractionLookup", deps.InteractionLookup, "TestInteractionLookupContract", false, scaled))
 	}
 	if deps.PushedRequestLookup != nil {
-		errs = append(errs, checkStoreAssurance("Dependencies.PushedRequestLookup", deps.PushedRequestLookup, false, scaled))
+		errs = append(errs, checkStoreAssurance("Dependencies.PushedRequestLookup", deps.PushedRequestLookup, "TestPushedRequestLookupContract", false, scaled))
 	}
 	if deps.GrantRegistry != nil {
-		errs = append(errs, checkStoreAssurance("Dependencies.GrantRegistry", deps.GrantRegistry, false, scaled))
+		errs = append(errs, checkStoreAssurance("Dependencies.GrantRegistry", deps.GrantRegistry, "TestGrantRegistryContract", false, scaled))
 	}
 	if cibaEnabled {
 		errs = append(errs,
-			checkStoreAssurance("Dependencies.Backchannel", deps.Backchannel, true, scaled),
+			checkStoreAssurance("Dependencies.Backchannel", deps.Backchannel, "TestBackchannelAuthenticationStoreContract", true, scaled),
 			checkNotifierAssurance(deps.BackchannelNotifier))
 		if deps.BackchannelInbox != nil {
-			errs = append(errs, checkStoreAssurance("Dependencies.BackchannelInbox", deps.BackchannelInbox, false, scaled))
+			errs = append(errs, checkStoreAssurance("Dependencies.BackchannelInbox", deps.BackchannelInbox, "TestBackchannelInboxContract", false, scaled))
 		}
 	}
 	return append(errs, checkProductionNonces("Dependencies", configLimits, deps.Nonces, scaled))
@@ -1223,7 +1223,7 @@ func checkProductionStateStores(deps Dependencies, scaled, cibaEnabled bool) []e
 // Dependencies): declaring Durable and AtomicConsume, and
 // CrossInstanceConsistent when scaled.
 func checkProductionReplay(deps string, replay storage.ReplayStore, scaled bool) error {
-	return checkStoreAssurance(deps+".Replay", replay, true, scaled)
+	return checkStoreAssurance(deps+".Replay", replay, "TestReplayStoreContract", true, scaled)
 }
 
 // productionAuditRequired is AssuranceProduction's refusal of a nil
@@ -1244,7 +1244,7 @@ func checkProductionNonces(deps, limits string, nonces storage.NonceStore, scale
 	case dpopnonce.Declined[NoDPoPNonces](nonces):
 		return nil
 	}
-	return checkStoreAssurance(deps+".Nonces", nonces, false, scaled)
+	return checkStoreAssurance(deps+".Nonces", nonces, "TestNonceStoreContract", false, scaled)
 }
 
 // checkProductionTokenStores checks the access token issuer's store,
@@ -1253,10 +1253,10 @@ func checkProductionNonces(deps, limits string, nonces storage.NonceStore, scale
 func checkProductionTokenStores(deps Dependencies, issuer AccessTokenAssurance, scaled bool) []error {
 	var errs []error
 	if issuer.Store != nil {
-		errs = append(errs, checkStoreAssurance(accessTokenAssuranceField(deps.AccessTokens, "Store", "AccessTokenAssurance().Store"), issuer.Store, false, scaled))
+		errs = append(errs, checkStoreAssurance(accessTokenAssuranceField(deps.AccessTokens, "Store", "AccessTokenAssurance().Store"), issuer.Store, "TestAccessTokenStoreContract", false, scaled))
 	}
 	if !declinedRevocation(deps.Revocation) {
-		errs = append(errs, checkStoreAssurance("Dependencies.Revocation", deps.Revocation, false, scaled))
+		errs = append(errs, checkStoreAssurance("Dependencies.Revocation", deps.Revocation, "TestRevocationStoreContract", false, scaled))
 	}
 	return errs
 }

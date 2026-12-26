@@ -89,14 +89,14 @@ const (
 func checkStoreAssurance(name string, store any) error {
 	asserter, ok := store.(storage.StoreAssurance)
 	if !ok {
-		return fmt.Errorf("client: %s must implement storage.StoreAssurance under AssuranceProduction: add a Capabilities method reporting Durable and AtomicConsume (memstore's stores have none)", name)
+		return fmt.Errorf("client: %s must implement storage.StoreAssurance under AssuranceProduction: once the store passes storage.TestSessionStoreContract, add a Capabilities method reporting Durable and AtomicConsume (memstore's stores have none)", name)
 	}
 	caps := asserter.Capabilities()
 	if !caps.Durable {
 		return fmt.Errorf("client: %s must declare Durable capability under AssuranceProduction: use a store whose state survives a restart", name)
 	}
 	if !caps.AtomicConsume {
-		return fmt.Errorf("client: %s must declare AtomicConsume capability under AssuranceProduction: use a store whose Consume checks and retires a session in one atomic step", name)
+		return fmt.Errorf("client: %s must declare AtomicConsume capability under AssuranceProduction: use a store whose Consume checks and retires a session in one atomic step, as storage.TestSessionStoreContract tests", name)
 	}
 	return nil
 }

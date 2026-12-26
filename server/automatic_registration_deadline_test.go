@@ -76,17 +76,19 @@ func TestAutomaticRegistrationResolutionDeadlineIsAnUnknownClient(t *testing.T) 
 	}
 }
 
-// neverAnsweringServer is a TLS server whose every response waits until
-// the request is cancelled or the test ends.
+// neverAnsweringServer is a TLS server that holds every request until it
+// is cancelled or the test ends, then aborts it: an answer sent to a
+// client just giving up can still reach it, and net/http then returns
+// that response instead of the deadline.
 func neverAnsweringServer(t *testing.T) *httptest.Server {
 	t.Helper()
 	release := make(chan struct{})
-	ts := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	ts := httptest.NewTLSServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 		select {
 		case <-release:
 		case <-r.Context().Done():
 		}
-		http.NotFound(w, nil)
+		panic(http.ErrAbortHandler)
 	}))
 	t.Cleanup(ts.Close)
 	t.Cleanup(func() { close(release) })

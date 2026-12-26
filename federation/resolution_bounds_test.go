@@ -201,6 +201,9 @@ func slowSuperiorsFederation(t *testing.T, hints int, delay time.Duration) (leaf
 				answered.Add(1)
 				next(w, r)
 			case <-r.Context().Done():
+				// Not an empty 200, which could still reach a client
+				// giving up: see stallJWKSURI.
+				panic(http.ErrAbortHandler)
 			}
 		}
 	}
@@ -289,21 +292,24 @@ func TestResolveLeavesTheCallersDeadlineItsOwn(t *testing.T) {
 	}
 }
 
-// stallJWKSURI has f's RP serve its jwks_uri (rpMetadataBuilderWithJWKSURI)
-// only once the request is cancelled or the test ends, counting the
-// fetches it is holding or has held in stalled.
+// stallJWKSURI has f's RP never answer a fetch of its jwks_uri
+// (rpMetadataBuilderWithJWKSURI): it holds each until the request is
+// cancelled or the test ends, counting in stalled the fetches it is
+// holding or has held. It then aborts, since an answer sent to a client
+// just giving up can still reach it, and net/http then returns that
+// response instead of the deadline.
 func stallJWKSURI(t *testing.T, f *automaticRegistrationFixture) (stalled *atomic.Int32) {
 	t.Helper()
 	stalled = new(atomic.Int32)
 	release := make(chan struct{})
 	t.Cleanup(func() { close(release) })
-	f.rpMux.HandleFunc("/jwks.json", func(w http.ResponseWriter, r *http.Request) {
+	f.rpMux.HandleFunc("/jwks.json", func(_ http.ResponseWriter, r *http.Request) {
 		stalled.Add(1)
 		select {
 		case <-release:
 		case <-r.Context().Done():
 		}
-		http.NotFound(w, nil)
+		panic(http.ErrAbortHandler)
 	})
 	return stalled
 }

@@ -4,6 +4,8 @@ import (
 	"crypto/x509"
 	"errors"
 	"net/http"
+
+	"go.idfoundry.dev/fapigo/internal/jose"
 )
 
 // PeerCertificateFromHTTP returns the first TLS client certificate
@@ -48,6 +50,24 @@ func PeerCertificateFromHTTP(r *http.Request) *x509.Certificate {
 func checkCertificateEncoding(cert *x509.Certificate) *Error {
 	if len(cert.Raw) == 0 {
 		return newError(ErrorServerError, 500, "failed to read the client certificate", errors.New("server: PeerCertificate has no DER encoding: set it to a certificate x509.ParseCertificate returned"))
+	}
+	return nil
+}
+
+// certificateKeyTooShort describes a client certificate
+// checkCertificateKey refuses.
+const certificateKeyTooShort = "client certificate's RSA key is too short"
+
+// checkCertificateKey refuses, with code and httpStatus, a client
+// certificate whose RSA key is shorter than Limits.MinRSAModulusBits:
+// FAPI 2.0 Security Profile §5.4.1 requires RSA keys of at least 2048
+// bits, and neither crypto/tls nor a gateway terminating TLS holds a
+// peer's to it. It applies wherever a certificate proves something to
+// this server: who the client is (authenticateClientViaCertificate), or
+// what key its tokens are bound to (verifyTokenRequestBinding).
+func (s *Server) checkCertificateKey(cert *x509.Certificate, code ErrorCode, httpStatus int) *Error {
+	if err := jose.CheckRSAModulusFloor(cert.PublicKey, s.minRSAModulusBits()); err != nil {
+		return newError(code, httpStatus, certificateKeyTooShort, err)
 	}
 	return nil
 }

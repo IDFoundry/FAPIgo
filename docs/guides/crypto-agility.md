@@ -98,6 +98,8 @@ The floor applies to every RSA key the role uses:
   attestation PoP keys, an attester's keys, and an authorization server's keys that a relying
   party or resource server verifies with. A key under the floor is refused, or passed over
   for another candidate, before any signature is checked with it.
+- **Client certificates:** the key in the TLS certificate a client authenticates to the
+  server with, or has its tokens bound to. The resource server doesn't check it again.
 - **Keys the role encrypts to:** a client's RSA-OAEP-256 key for encrypted ID tokens and
   UserInfo responses.
 - **The role's own keys:** its signing and decryption keys. `New` refuses one under the
@@ -420,7 +422,7 @@ func (s *sink) Record(ctx context.Context, e server.AuditEvent) error {
 | A federated relying party asks for ID tokens or UserInfo responses encrypted, but its JWK Set holds no key for its algorithm, or only RSA keys under `MinRSAModulusBits` | `invalid_client`. `OnResolutionFailure` names the parameter | Have it publish a key in its `jwks` or `jwks_uri` ([federation guide](openid-federation.md)) |
 | `EntityRequirements` returns an error wrapping `storage.ErrStoreUnavailable` | `server_error` (500) until `FailureCacheAge` passes | Restore your requirements store |
 | A token is signed with an algorithm the verifier doesn't list | `invalid_client` for an assertion, `invalid_request_object` for a request object, `invalid_dpop_proof` for a DPoP proof (a resource server's challenge lists the algorithms it accepts), and `client.ErrorInvalidResponse` for an ID token or JARM response at a relying party | Align the signer with the verifier's list, or widen the list during a migration (recipe 3) |
-| An RSA key is under `MinRSAModulusBits` | `invalid_client`, `invalid_request_object` or `invalid_dpop_proof` for the client's key. `client.ErrorInvalidResponse` for an authorization server's key at a relying party. `server_error` for an encryption key. `New` fails for the role's own key. The error's cause reads `jose: rsa key too small: N bits, at least M required` | Replace the key with a longer one, or lower the floor |
+| An RSA key is under `MinRSAModulusBits` | `invalid_client`, `invalid_request_object` or `invalid_dpop_proof` for the client's key, and `invalid_client` or `invalid_request` for its TLS certificate's. `client.ErrorInvalidResponse` for an authorization server's key at a relying party. `server_error` for an encryption key. `New` fails for the role's own key. The error's cause reads `jose: rsa key too small: N bits, at least M required` | Replace the key with a longer one, or lower the floor |
 | No hybrid key exchange is negotiated | The TLS handshake fails, so the request returns a transport error. If a non-hybrid group were negotiated anyway, the error wraps `fapihttp.ErrNoHybridKeyExchange` | Enable a hybrid group on the server, or don't require one for that connection |
 
 ## Tested against this release

@@ -466,9 +466,10 @@ alongside your resource servers' `MaxTokenBytes`
 accepts: zero means 2048, FAPI 2.0's minimum, and 3072 or 4096 requires
 stronger keys with PS256 and RSA-OAEP-256. It covers every RSA key the
 server uses: a client's key for an assertion, request object, DPoP proof
-or attestation PoP, an attester's key, a client's encryption key, and
-its own signing keys, which `New` checks. A key under it is passed over
-before any signature is checked with it. `client.Limits` and
+or attestation PoP, the key in its TLS certificate, an attester's key, a
+client's encryption key, and its own signing keys, which `New` checks. A
+key under it is passed over before any signature is checked with it, and
+a certificate with one is refused. `client.Limits` and
 `resource.Limits` have the same field, for the authorization server's
 keys and their own (`serverresource.NewVerifier` copies the server's).
 

@@ -927,6 +927,9 @@ func (s *Server) verifyTokenRequestBinding(ctx context.Context, client storage.R
 		if err := checkCertificateEncoding(peerCert); err != nil {
 			return "", err
 		}
+		if err := s.checkCertificateKey(peerCert, ErrorInvalidRequest, 400); err != nil {
+			return "", err
+		}
 		return mtls.Thumbprint(peerCert), nil
 	}
 	verified, err := s.tokenRequestDPoP.verifyProof(ctx, dpopProof, route)

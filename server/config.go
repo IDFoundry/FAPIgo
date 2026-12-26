@@ -524,9 +524,12 @@ type Limits struct {
 	// server accepts in any RSA key it uses: a client's key for a client
 	// assertion, request object, DPoP proof or Client Attestation PoP;
 	// an attester's key; a client's RSA-OAEP-256 key it encrypts ID
-	// tokens or UserInfo responses to; and its own signing keys, which
-	// New checks. A key under it is refused before any signature is
-	// checked with it, as if it weren't there. Zero means 2048, FAPI 2.0
+	// tokens or UserInfo responses to; the key in the TLS client
+	// certificate a client authenticates with, or its tokens are bound
+	// to; and its own signing keys, which New checks. A key under it is
+	// refused before any signature is checked with it, as if it weren't
+	// there, and a certificate's with an error saying so. Zero means
+	// 2048, FAPI 2.0
 	// Security Profile §5.4.1's minimum; otherwise it must be from 2048
 	// to 4096, the largest RSA key a client may present. Set 3072 or
 	// 4096 to require stronger RSA keys with PS256. A floor for some

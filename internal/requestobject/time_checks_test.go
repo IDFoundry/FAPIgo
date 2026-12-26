@@ -126,3 +126,21 @@ func TestParseAcceptsFractionalNumericDates(t *testing.T) {
 		t.Errorf("Verify with a string exp = %v, want ErrMalformedClaims", err)
 	}
 }
+
+// TestVerifyRefusesNotBeforeAtTheZeroTime: -62135596800 is the zero
+// time.Time in seconds, which Claims.NotBefore reads as an absent nbf, so
+// an object naming it must not pass as one that names none, required or
+// not.
+func TestVerifyRefusesNotBeforeAtTheZeroTime(t *testing.T) {
+	now := time.Now()
+	for _, nbf := range []int64{time.Time{}.Unix(), -1} {
+		for _, required := range []bool{false, true} {
+			policy := basePolicy(now)
+			policy.RequireNotBefore = required
+			err := verifyClaimsAt(t, map[string]any{"exp": now.Add(30 * time.Second).Unix(), "nbf": nbf}, policy)
+			if err == nil || errors.Is(err, ErrMissingNotBefore) {
+				t.Errorf("nbf %d (required %v) = %v, want it refused as the value it is", nbf, required, err)
+			}
+		}
+	}
+}

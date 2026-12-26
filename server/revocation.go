@@ -78,11 +78,11 @@ type RevocationSink interface {
 // not its access tokens, RevokeGrant refuses, and RevokeToken removes
 // the refresh token but leaves the access tokens issued from it
 // working. A leaked access token stays usable for its whole lifetime.
-// AssuranceProduction accepts NoRevocation and doesn't cap
-// Limits.AccessTokenLifetime or Limits.RefreshTokenLifetime (nor how
-// long a client attestation may live), so with it keep
-// those short: RecommendedLimits' values are a ceiling to stay under,
-// not a floor.
+// AssuranceProduction accepts NoRevocation only with a
+// Limits.AccessTokenLifetime of at most 15 minutes, as
+// resource.NoRevocationUntilExpiry holds a resource server to
+// (RecommendedLimits' is 10). It doesn't cap Limits.RefreshTokenLifetime,
+// nor how long a client attestation may live, so keep those short too.
 type NoRevocation struct{}
 
 // Revoke implements RevocationSink by doing nothing.

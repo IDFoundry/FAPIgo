@@ -54,7 +54,8 @@ are things no constructor can check.
   field in the sink.
   [Step 4](../GETTING_STARTED.md#4-wire-dependencies-and-construct-the-server)
 - [ ] **A revocation choice:** a revocation store the resource servers
-  share, or `server.NoRevocation{}` with short access token lifetimes,
+  share, or `server.NoRevocation{}` with access tokens that last at most
+  15 minutes, which production enforces,
   knowing that a reused code then revokes its refresh token but not its
   access tokens, and `RevokeGrant` refuses.
   [Step 2](../GETTING_STARTED.md#2-build-a-config)

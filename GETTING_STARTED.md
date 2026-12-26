@@ -147,8 +147,9 @@ attestation-based client authentication, `MaxClientAttestationPoPAge`
 `RefreshTokenLifetime`, and how long a client attestation may live. It also
 requires `Dependencies.Clock` to be `server.SystemClock{}` (or a clock
 declaring `server.ClockAssurance`) reading the real time. Those are what bound a leaked
-token when nothing else does, so keep them short, and shorter still with
-`Dependencies.Revocation: server.NoRevocation{}`: then a reused
+token when nothing else does, so keep them short. With
+`Dependencies.Revocation: server.NoRevocation{}`, `AccessTokenLifetime`
+must be at most 15 minutes: then a reused
 authorization code revokes the refresh token it issued but not its
 access tokens, `RevokeGrant` refuses, `RevokeToken` removes a refresh
 token but not the access tokens issued from it, and a stolen access

@@ -592,3 +592,42 @@ func TestNewReportsEveryProductionRefusal(t *testing.T) {
 		}
 	}
 }
+
+// TestProductionLimitsUnrevocableAccessTokens: with NoRevocation, nothing
+// ends an access token before it expires, so production holds its
+// lifetime to 15 minutes. With a revocation store, or in development, it
+// is the operator's choice.
+func TestProductionLimitsUnrevocableAccessTokens(t *testing.T) {
+	store := capRevocationSink{caps: storage.Capabilities{Durable: true}}
+	for name, tc := range map[string]struct {
+		revocation  server.RevocationSink
+		lifetime    time.Duration
+		development bool
+		refused     bool
+	}{
+		"15 minutes":             {revocation: server.NoRevocation{}, lifetime: 15 * time.Minute},
+		"longer":                 {revocation: server.NoRevocation{}, lifetime: 15*time.Minute + time.Second, refused: true},
+		"longer, by pointer":     {revocation: &server.NoRevocation{}, lifetime: time.Hour, refused: true},
+		"longer, with a store":   {revocation: store, lifetime: time.Hour},
+		"longer, in development": {revocation: server.NoRevocation{}, lifetime: time.Hour, development: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			cfg := validConfig(t)
+			if !tc.development {
+				asProduction(&cfg)
+				cfg.Deployment = server.DeploymentSingleInstance
+			}
+			cfg.Limits.AccessTokenLifetime = tc.lifetime
+			deps := validDependencies()
+			deps.Audit = &fakeAuditSink{}
+			deps.Revocation = tc.revocation
+			_, err := server.New(cfg, deps)
+			if (err != nil) != tc.refused {
+				t.Fatalf("New = %v, want refused: %v", err, tc.refused)
+			}
+			if want := "server: Config.Limits.AccessTokenLifetime must be at most 15m0s under AssuranceProduction when Dependencies.Revocation is NoRevocation"; tc.refused && !strings.Contains(err.Error(), want) {
+				t.Errorf("New = %v, want %q", err, want)
+			}
+		})
+	}
+}

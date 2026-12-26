@@ -75,6 +75,35 @@ A `SignerHandle` is now itself a `crypto.Signer`, so code that calls
 change. To test for a missing one, compare with `keys.SignerHandle{}`
 rather than `nil`.
 
+### Automatic registration requires a key to encrypt to (federation, server)
+
+**Affects:** a server with automatic registration that encrypts ID tokens
+or UserInfo responses, when a federated Relying Party asks for either
+encrypted but its JWK Set (`jwks`, or what its `jwks_uri` serves) holds no
+key for the algorithm it names. An RSA key shorter than
+`Limits.MinRSAModulusBits` doesn't count.
+
+**Why:** such a Relying Party was registered, and each of those
+responses then failed with `server_error`: for an ID token, after the
+end user had authenticated and consented and the code was spent. The
+algorithms themselves have been checked at registration since v0.97.0.
+
+**What fails:** the Relying Party's registration. The request is
+answered `invalid_client`, and `OnResolutionFailure` receives an error
+such as `id_token_encrypted_response_alg RSA-OAEP-256: the Relying
+Party's JWK Set holds no key to encrypt ID tokens to`. One that never
+asked for `openid`, or whose UserInfo responses your handler never
+signed, did work, and is now refused too. So is one that registers again
+after it has dropped the key from its set. A server issuing no ID tokens
+(`OAuthOnly`) still leaves the ID token pair unchecked.
+
+**What to change:** nothing at the server. The Relying Party publishes a
+key for its algorithm, with that `alg` or `"use": "enc"`, or stops asking
+for encryption. An embedder that builds a
+`federation.AutomaticClientRepository` itself, for a server whose
+`Limits.MinRSAModulusBits` is over 2048, sets
+`AutomaticRegistrationConfig.MinRSAModulusBits` to the same value.
+
 ### A resource indicator must be a URI (server, storage, federation, serverresource, client)
 
 **Affects:** a resource with a character RFC 3986 doesn't allow in a

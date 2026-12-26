@@ -724,7 +724,7 @@ func TestRegisteredClientConfigFromMetadataMapsIDTokenEncryption(t *testing.T) {
 		"token_endpoint_auth_signing_alg": "ES256",
 		"id_token_encrypted_response_alg": "ECDH-ES+A256KW",
 		"id_token_encrypted_response_enc": "A256GCM",
-		"jwks": ` + testRPJWKS + `
+		"jwks": ` + rpJWKSWith(t, ecEncryptionEntry(t)) + `
 	}`
 	cfg, _, err := call(t, newTestAutomaticClientRepository(encryptingOPConfig()), raw)
 	if err != nil {
@@ -783,7 +783,7 @@ func TestRegisteredClientConfigFromMetadataMapsUserInfoEncryption(t *testing.T) 
 		"token_endpoint_auth_signing_alg": "ES256",
 		"userinfo_encrypted_response_alg": "ECDH-ES+A256KW",
 		"userinfo_encrypted_response_enc": "A256GCM",
-		"jwks": ` + testRPJWKS + `
+		"jwks": ` + rpJWKSWith(t, ecEncryptionEntry(t)) + `
 	}`
 	cfg, _, err := call(t, newTestAutomaticClientRepository(encryptingOPConfig()), raw)
 	if err != nil {

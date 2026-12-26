@@ -2,8 +2,10 @@ package federation
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 
+	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/internal/jose"
 	"go.idfoundry.dev/fapigo/keys"
 )
@@ -47,9 +49,10 @@ import (
 // modulus over 4096 bits, is skipped. The keys for the requested
 // algorithm are returned, narrowed to the requested kid when there is
 // one; the server then passes over an RSA key shorter than its
-// Limits.MinRSAModulusBits. A Relying Party whose set holds no key for
-// the algorithm it registered gets server_error when its response is
-// encrypted, as a statically registered client with no key does.
+// Limits.MinRSAModulusBits. A Relying Party whose set holds no key the
+// server would use for an algorithm it asks for isn't registered, so it
+// has no keys to resolve either (see
+// AutomaticRegistrationConfig.IDTokenEncryptionKeyManagementAlgorithms).
 //
 // server.New wraps Dependencies.ClientEncryptionKeys in one when
 // automatic registration is configured. Build one yourself only
@@ -106,29 +109,39 @@ func (s *AutomaticClientEncryptionKeySource) ResolveEncryptionKeys(ctx context.C
 // resolveEncryptionKeys resolves req.ClientID's keys to encrypt to from
 // its cached (or freshly resolved) openid_relying_party metadata, the
 // shared implementation behind AutomaticClientEncryptionKeySource, as
-// resolveVerificationKeys is behind AutomaticClientKeySource. The JWK
-// Set's encryption keys are parsed by jose.ParseEncryptionJWKSet, as
-// keys.StaticClientKeys parses a registered "jwks", and a key matches as
-// it does there: its algorithm is req.Algorithm, and its kid is
-// req.KeyID when that is set.
+// resolveVerificationKeys is behind AutomaticClientKeySource.
 func (a *AutomaticClientRepository) resolveEncryptionKeys(ctx context.Context, req keys.ClientEncryptionKeyRequest) (keys.ClientEncryptionKeySet, error) {
 	entry, err := a.resolve(ctx, req.ClientID)
 	if err != nil {
 		return keys.ClientEncryptionKeySet{}, err
 	}
-	candidates, err := jose.ParseEncryptionJWKSet(entry.jwks)
+	matched, err := encryptionKeysFor(entry.jwks, req.Algorithm, req.KeyID)
 	if err != nil {
-		return keys.ClientEncryptionKeySet{}, fmt.Errorf("federation: parse resolved client jwks: %w", err)
+		return keys.ClientEncryptionKeySet{}, fmt.Errorf("federation: %w", err)
+	}
+	return keys.ClientEncryptionKeySet{Keys: matched}, nil
+}
+
+// encryptionKeysFor returns the keys of jwks, a Relying Party's JWK Set,
+// to encrypt to with alg, narrowed to those under keyID unless it's
+// empty. The set is parsed by jose.ParseEncryptionJWKSet, as
+// keys.StaticClientKeys parses a registered "jwks", and a key matches as
+// it does there. Registration requires a key by the same rules
+// (encryptionOffer.requireKey).
+func encryptionKeysFor(jwks json.RawMessage, alg fapi.KeyManagementAlgorithm, keyID string) ([]keys.ClientEncryptionKey, error) {
+	candidates, err := jose.ParseEncryptionJWKSet(jwks)
+	if err != nil {
+		return nil, fmt.Errorf("parse resolved client jwks: %w", err)
 	}
 	var matched []keys.ClientEncryptionKey
 	for _, c := range candidates {
-		if c.Algorithm != req.Algorithm {
+		if c.Algorithm != alg {
 			continue
 		}
-		if req.KeyID != "" && c.KeyID != req.KeyID {
+		if keyID != "" && c.KeyID != keyID {
 			continue
 		}
 		matched = append(matched, keys.ClientEncryptionKey{KeyID: c.KeyID, Algorithm: c.Algorithm, PublicKey: c.PublicKey})
 	}
-	return keys.ClientEncryptionKeySet{Keys: matched}, nil
+	return matched, nil
 }

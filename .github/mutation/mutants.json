@@ -1070,8 +1070,8 @@
   {
     "id": "srv-production-pushed-request-lookup-cross-instance",
     "file": "server/server.go",
-    "old": "checkStoreAssurance(\"Dependencies.PushedRequestLookup\", deps.PushedRequestLookup, false, scaled)",
-    "new": "checkStoreAssurance(\"Dependencies.PushedRequestLookup\", deps.PushedRequestLookup, false, false)",
+    "old": "checkStoreAssurance(\"Dependencies.PushedRequestLookup\", deps.PushedRequestLookup, \"TestPushedRequestLookupContract\", false, scaled)",
+    "new": "checkStoreAssurance(\"Dependencies.PushedRequestLookup\", deps.PushedRequestLookup, \"TestPushedRequestLookupContract\", false, false)",
     "module": "root",
     "packages": [
       "./server"
@@ -7471,6 +7471,126 @@
     ],
     "run": "^TestIDTokenEncryptionKeyUnderFloor$",
     "why": "the server encrypts to no client RSA-OAEP-256 key under Limits.MinRSAModulusBits"
+  },
+  {
+    "id": "srv-client-certificate-rsa-floor",
+    "file": "server/client_auth_mtls.go",
+    "old": "if err := s.checkCertificateKey(peerCert, ErrorInvalidClient, 401); err != nil {",
+    "new": "if err := s.checkCertificateKey(peerCert, ErrorInvalidClient, 401); err != nil && false {",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestCertificateClientAuthRefusesAShortRSAKey$",
+    "why": "a client can't authenticate with a certificate whose RSA key is under Limits.MinRSAModulusBits"
+  },
+  {
+    "id": "srv-certificate-binding-rsa-floor",
+    "file": "server/token.go",
+    "old": "if err := s.checkCertificateKey(peerCert, ErrorInvalidRequest, 400); err != nil {",
+    "new": "if err := s.checkCertificateKey(peerCert, ErrorInvalidRequest, 400); err != nil && false {",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestCertificateBindingRefusesAShortRSAKey$",
+    "why": "no token is bound to a certificate whose RSA key is under Limits.MinRSAModulusBits"
+  },
+  {
+    "id": "srv-client-certificate-rsa-floor-configured",
+    "file": "server/peer_certificate.go",
+    "old": "jose.CheckRSAModulusFloor(cert.PublicKey, s.minRSAModulusBits())",
+    "new": "jose.CheckRSAModulusFloor(cert.PublicKey, 0)",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^(TestCertificateClientAuthRefusesAShortRSAKey|TestCertificateBindingRefusesAShortRSAKey)$",
+    "why": "a client certificate's RSA key is held to Limits.MinRSAModulusBits, not only to 2048 bits"
+  },
+  {
+    "id": "srv-access-token-revocation-record-skew",
+    "file": "server/token.go",
+    "old": "skew := max(s.cfg.Limits.MaxClockSkew, fapiMaxClockSkew)",
+    "new": "skew := s.cfg.Limits.MaxClockSkew",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestRevokedAccessTokensRecordOutlastsAnyResourceServersSkew$",
+    "why": "a revoked access token's record outlasts a resource server allowing more clock skew than this server"
+  },
+  {
+    "id": "srv-check-registration-redirect-uri",
+    "file": "server/rar.go",
+    "old": "if err := s.clientRedirectURIProblem(client); err != nil {",
+    "new": "if err := s.clientRedirectURIProblem(client); err != nil && false {",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestCheckClientRegistrationReportsUnusableRedirectURIs$",
+    "why": "CheckClientRegistration reports a redirect URI the server would refuse"
+  },
+  {
+    "id": "srv-grant-entry-without-record",
+    "file": "server/grant_registry.go",
+    "old": "return listedGrant{}, grantEntryIgnored, errEntryUnreadable",
+    "new": "return listedGrant{}, grantEntryIgnored, nil",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestRevokeSubjectGrantsPastAnUnreadableEntry$",
+    "why": "a grant its registry couldn't read is reported, not left out in silence"
+  },
+  {
+    "id": "srv-inbox-entry-without-record",
+    "file": "server/backchannel_inbox.go",
+    "old": "return PendingBackchannelInteraction{}, false, errEntryUnreadable",
+    "new": "return PendingBackchannelInteraction{}, false, nil",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestBackchannelInboxPastAnUnreadableEntry$",
+    "why": "a CIBA request its inbox couldn't read is reported, not left out in silence"
+  },
+  {
+    "id": "srv-store-refusal-names-contract",
+    "file": "server/assurance.go",
+    "old": "requiredStoreCapabilities(requireAtomicConsume, requireCrossInstanceConsistent))\n\t}\n\tcaps",
+    "new": "requiredStoreCapabilities(requireAtomicConsume, requireCrossInstanceConsistent))\n\t}\n\tcontract = \"\"\n\tcaps",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestAtomicConsumeRefusalNamesTheContract$",
+    "why": "the refusal of a store that isn't atomic names the suite that tests it"
+  },
+  {
+    "id": "sqlstore-listing-keeps-readable-rows",
+    "file": "sqlstore/seal.go",
+    "old": "\tcase l.failure == nil:\n\t\tl.failure = err\n\t}\n\treturn plain, nil",
+    "new": "\tcase l.failure == nil:\n\t\tl.failure = err\n\t}\n\treturn plain, err",
+    "module": "sqlstore",
+    "packages": [
+      "."
+    ],
+    "run": "^TestListingsKeepWhatTheyCanRead$",
+    "why": "one record that can't be opened doesn't hide a user's other grants or CIBA requests"
+  },
+  {
+    "id": "sqlstore-listing-none-readable-fails",
+    "file": "sqlstore/seal.go",
+    "old": "\tif l.opened {\n\t\treturn nil\n\t}\n\treturn l.failure",
+    "new": "\treturn nil",
+    "module": "sqlstore",
+    "packages": [
+      "."
+    ],
+    "run": "^(TestListingsKeepWhatTheyCanRead|TestNewStoresRefuseUnreadableRows)$",
+    "why": "a listing no record of which can be opened fails, as a store deployed with the wrong key must"
   },
   {
     "id": "srv-own-signing-key-rsa-floor",

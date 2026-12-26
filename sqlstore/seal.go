@@ -315,6 +315,41 @@ func (d *DB) open(ctx context.Context, ref blobRef, stored []byte) ([]byte, erro
 	return rawJSON(opened), nil
 }
 
+// listedRecords opens the records of one listing's rows. One that can't
+// be opened is nil rather than an error, so that it doesn't hide the
+// listing's other rows (storage.GrantRegistry, storage.BackchannelInbox),
+// unless none can be: then the store couldn't answer, as when it's
+// deployed with the wrong key, and err says why.
+type listedRecords struct {
+	d       *DB
+	opened  bool
+	failure error
+}
+
+// open is DB.open for one row: its record, nil when it can't be opened.
+// The error is ctx's, once it has ended.
+func (l *listedRecords) open(ctx context.Context, ref blobRef, stored []byte) ([]byte, error) {
+	plain, err := l.d.open(ctx, ref, stored)
+	switch {
+	case ctx.Err() != nil:
+		return nil, ctx.Err()
+	case err == nil:
+		l.opened = true
+	case l.failure == nil:
+		l.failure = err
+	}
+	return plain, nil
+}
+
+// err is why no record of the listing could be opened: nil when one
+// could, or when there were none.
+func (l *listedRecords) err() error {
+	if l.opened {
+		return nil
+	}
+	return l.failure
+}
+
 // recordFormat is ErrRecordFormat for ref, for why.
 func (d *DB) recordFormat(ref blobRef, why string) error {
 	return fmt.Errorf("%w: %w: %s %s: %s", ErrRecordFormat, storage.ErrStoreUnavailable, ref.table, ref.column, why)

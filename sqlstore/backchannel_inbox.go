@@ -50,7 +50,8 @@ func (b backchannelInbox) AddBackchannelRequest(ctx context.Context, entry stora
 }
 
 // ListBackchannelRequests implements storage.BackchannelInbox: one
-// indexed read.
+// indexed read. An entry whose record can't be opened is listed without
+// it (listedRecords).
 func (b backchannelInbox) ListBackchannelRequests(ctx context.Context, listing storage.BackchannelInboxListing) ([]storage.BackchannelInboxEntry, error) {
 	if !validTextKey(listing.SubjectKey) {
 		return nil, nil
@@ -62,6 +63,7 @@ func (b backchannelInbox) ListBackchannelRequests(ctx context.Context, listing s
 	}
 	defer func() { _ = rows.Close() }()
 	var out []storage.BackchannelInboxEntry
+	records := listedRecords{d: b.d}
 	for rows.Next() {
 		var hashBytes, record []byte
 		var clientID string
@@ -74,13 +76,16 @@ func (b backchannelInbox) ListBackchannelRequests(ctx context.Context, listing s
 			return nil, unavailable(opListBackchannelRequests, errors.New("stored handle hash isn't 32 bytes"))
 		}
 		copy(hash[:], hashBytes)
-		plain, err := b.d.open(ctx, inboxEntryRef(hash, clientID, expires), record)
+		plain, err := records.open(ctx, inboxEntryRef(hash, clientID, expires), record)
 		if err != nil {
 			return nil, unavailable(opListBackchannelRequests, err)
 		}
 		out = append(out, storage.BackchannelInboxEntry{HandleHash: hash, ClientID: fapi.ClientID(clientID), Record: plain, ExpiresAt: timeOf(expires)})
 	}
 	if err := rows.Err(); err != nil {
+		return nil, unavailable(opListBackchannelRequests, err)
+	}
+	if err := records.err(); err != nil {
 		return nil, unavailable(opListBackchannelRequests, err)
 	}
 	return out, nil

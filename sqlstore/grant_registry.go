@@ -49,7 +49,8 @@ func (r grantRegistry) RecordGrant(ctx context.Context, entry storage.NewGrantEn
 
 // ListGrants implements storage.GrantRegistry: one indexed read. With
 // listing.Key set it reads only that entry, by its primary key, so the
-// read doesn't grow with the subject's other grants.
+// read doesn't grow with the subject's other grants. An entry whose
+// record can't be opened is listed without it (listedRecords).
 func (r grantRegistry) ListGrants(ctx context.Context, listing storage.GrantListing) ([]storage.GrantEntry, error) {
 	if !validTextKey(listing.SubjectKey) || (listing.Key != "" && !validTextKey(listing.Key)) {
 		return nil, nil
@@ -64,6 +65,7 @@ func (r grantRegistry) ListGrants(ctx context.Context, listing storage.GrantList
 	}
 	defer func() { _ = rows.Close() }()
 	var out []storage.GrantEntry
+	records := listedRecords{d: r.d}
 	for rows.Next() {
 		var key, clientID string
 		var record []byte
@@ -71,13 +73,16 @@ func (r grantRegistry) ListGrants(ctx context.Context, listing storage.GrantList
 		if err := rows.Scan(&key, &clientID, &record, &expires); err != nil {
 			return nil, unavailable(opListGrants, err)
 		}
-		plain, err := r.d.open(ctx, grantEntryRef(key, clientID, expires), record)
+		plain, err := records.open(ctx, grantEntryRef(key, clientID, expires), record)
 		if err != nil {
 			return nil, unavailable(opListGrants, err)
 		}
 		out = append(out, storage.GrantEntry{Key: key, ClientID: fapi.ClientID(clientID), Record: plain, ExpiresAt: timeOf(expires)})
 	}
 	if err := rows.Err(); err != nil {
+		return nil, unavailable(opListGrants, err)
+	}
+	if err := records.err(); err != nil {
 		return nil, unavailable(opListGrants, err)
 	}
 	return out, nil

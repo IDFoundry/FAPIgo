@@ -426,11 +426,13 @@ type Limits struct {
 	// Security Profile §5.3.2.1: accept up to 10 seconds in the future,
 	// refuse more than 60).
 	//
-	// Replay records, and the access token revocation a reused
-	// authorization code records, are kept 2×MaxClockSkew past the
-	// window their artifact is accepted in, so an instance whose clock
-	// runs up to MaxClockSkew behind still finds them: a store may drop
-	// a record once its ExpiresAt has passed.
+	// Replay records are kept 2×MaxClockSkew past the window their
+	// artifact is accepted in, so an instance whose clock runs up to
+	// MaxClockSkew behind still finds them: a store may drop a record
+	// once its ExpiresAt has passed. The record of one revoked access
+	// token is kept at least two minutes past the token's lifetime, since
+	// a resource server may allow 60 seconds where this server allows
+	// less.
 	MaxClockSkew time.Duration
 
 	// DPoPNonceLifetime bounds how long an issued DPoP nonce remains
@@ -524,9 +526,12 @@ type Limits struct {
 	// server accepts in any RSA key it uses: a client's key for a client
 	// assertion, request object, DPoP proof or Client Attestation PoP;
 	// an attester's key; a client's RSA-OAEP-256 key it encrypts ID
-	// tokens or UserInfo responses to; and its own signing keys, which
-	// New checks. A key under it is refused before any signature is
-	// checked with it, as if it weren't there. Zero means 2048, FAPI 2.0
+	// tokens or UserInfo responses to; the key in the TLS client
+	// certificate a client authenticates with, or its tokens are bound
+	// to; and its own signing keys, which New checks. A key under it is
+	// refused before any signature is checked with it, as if it weren't
+	// there, and a certificate's with an error saying so. Zero means
+	// 2048, FAPI 2.0
 	// Security Profile §5.4.1's minimum; otherwise it must be from 2048
 	// to 4096, the largest RSA key a client may present. Set 3072 or
 	// 4096 to require stronger RSA keys with PS256. A floor for some

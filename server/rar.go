@@ -352,6 +352,10 @@ func unknownRARTypes(registry *extension.RARRegistry, types []string) []string {
 // authorization response, a UserInfo response — that no algorithm can
 // be chosen for (see AlgorithmPolicy.IDToken): one the client chose
 // outside the server's set, or none chosen while the set holds several.
+// It reports a redirect URI this server doesn't accept for the client's
+// ApplicationType, such as a web client's http one, or its loopback http
+// one under AssuranceProduction: the client registers, and its every
+// pushed authorization request naming it is refused.
 // It also reports an encryption pair the client registered that the
 // server doesn't encrypt with: an ID token pair
 // (storage.RegisteredClientConfig.IDTokenEncryptionKeyManagement and
@@ -377,6 +381,9 @@ func (s *Server) CheckClientRegistration(client storage.RegisteredClient) error 
 	if len(client.AllowedResources()) > 0 && !s.resourceIndicatorsEnabled() {
 		return fmt.Errorf("server: client %q: AllowedResources is set, but %w", client.ID(), errConfinedWithoutResourceIndicators)
 	}
+	if err := s.clientRedirectURIProblem(client); err != nil {
+		return fmt.Errorf("server: client %q: %w", client.ID(), err)
+	}
 	if client.BackchannelTokenDeliveryMode() == storage.BackchannelTokenDeliveryModePing && !s.backchannelPingSupported() {
 		return fmt.Errorf("server: client %q: backchannel_token_delivery_mode ping needs a BackchannelNotifier, not NoBackchannelNotifications", client.ID())
 	}
@@ -385,6 +392,18 @@ func (s *Server) CheckClientRegistration(client storage.RegisteredClient) error 
 	}
 	if err := s.clientEncryptionPairProblem(client); err != nil {
 		return fmt.Errorf("server: client %q: %w", client.ID(), err)
+	}
+	return nil
+}
+
+// clientRedirectURIProblem is, for CheckClientRegistration, the first
+// redirect URI client registered that a pushed authorization request
+// couldn't name (parseRedirectURI). nil means none.
+func (s *Server) clientRedirectURIProblem(client storage.RegisteredClient) error {
+	for _, redirectURI := range client.RedirectURIs() {
+		if _, err := s.parseRedirectURI(client, redirectURI.String()); err != nil {
+			return fmt.Errorf("redirect URI %q isn't one this server accepts for it: %w", redirectURI, err)
+		}
 	}
 	return nil
 }

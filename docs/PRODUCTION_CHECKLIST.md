@@ -458,8 +458,8 @@ For a deployment keeping its stores in the
   2^32 seals (weeks, on a busy server).
 - [ ] *(yours)* **`CheckClientRegistration` on every client** at
   startup (`Clients().All`) and after each `Clients().Put`. It compares
-  each record with the server's configuration; it doesn't resolve a
-  client's encryption keys.
+  each record with the server's configuration, its redirect URIs
+  included; it doesn't resolve a client's encryption keys.
 - [ ] **`ReadUnsealed` only while migrating** an existing database to
   sealing: deploy with it, run `SealRecords`, then deploy without it.
 - [ ] *(yours)* **Write access to the database as tight as read

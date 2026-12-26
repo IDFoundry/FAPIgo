@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"go.idfoundry.dev/fapigo/storage"
 )
@@ -67,3 +68,8 @@ func unresolvedClientError(ctx context.Context, err error) *Error {
 	}
 	return newError(ErrorInvalidClient, 401, "unknown client", err)
 }
+
+// errEntryUnreadable is the failure for a grant registry or backchannel
+// inbox entry its store listed without a Record, which says it couldn't
+// read it (storage.GrantRegistry, storage.BackchannelInbox).
+var errEntryUnreadable = fmt.Errorf("the store couldn't read the entry's record: %w", storage.ErrStoreUnavailable)

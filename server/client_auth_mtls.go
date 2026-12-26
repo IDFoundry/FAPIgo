@@ -248,6 +248,9 @@ func (s *Server) authenticateClientViaCertificate(ctx context.Context, clientID 
 	if err := checkCertificateValidity(peerCert, s.deps.Clock.Now(), s.cfg.Limits.MaxClockSkew); err != nil {
 		return storage.RegisteredClient{}, clientassertion.VerifiedAssertion{}, err
 	}
+	if err := s.checkCertificateKey(peerCert, ErrorInvalidClient, 401); err != nil {
+		return storage.RegisteredClient{}, clientassertion.VerifiedAssertion{}, err
+	}
 
 	if verifyErr := s.verifyClientCertificate(ctx, client, peerCert); verifyErr != nil {
 		return storage.RegisteredClient{}, clientassertion.VerifiedAssertion{}, verifyErr

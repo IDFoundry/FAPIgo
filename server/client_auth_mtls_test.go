@@ -107,7 +107,7 @@ func newHarnessWithClientAuthSelfSignedTLSAt(t *testing.T, cert *x509.Certificat
 	if err != nil {
 		t.Fatalf("server.New: %v", err)
 	}
-	return harness{server: srv, clients: clients, serverKey: serverKey, now: now}
+	return harness{server: srv, clients: clients, serverKey: serverKey, now: now, cfg: cfg, deps: deps}
 }
 
 // newHarnessWithClientAuthTLSSubjectDN mirrors

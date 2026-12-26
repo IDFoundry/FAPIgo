@@ -125,8 +125,10 @@ during a `SealRecords` pass (in a rolling deploy) can be missed, and is
 refused once `ReadUnsealed` is cleared, so run a final `SealRecords`
 after every instance seals, before clearing it. `SealRecords` trusts
 what it finds, so run it on a database whose contents you trust.
-Losing the key makes sealed records unreadable. `AESGCMSealer` allows
-2^32 seals per key (random nonces, NIST SP 800-38D), which a busy
+Losing the key makes sealed records unreadable. In a user's grant or
+CIBA inbox listing, an unreadable record doesn't hide the others: its
+entry is listed without it, and the server reports it. `AESGCMSealer`
+allows 2^32 seals per key (random nonces, NIST SP 800-38D), which a busy
 server reaches in weeks, or days (see
 [Performance and scaling](#performance-and-scaling)). The budget is
 shared by every instance and every other store or service sealing with

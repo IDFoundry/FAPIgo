@@ -171,18 +171,20 @@ const (
 // storage.StoreAssurance and to assert Durable (always), AtomicConsume
 // (when requireAtomicConsume is true), and CrossInstanceConsistent (when
 // requireCrossInstanceConsistent is true — Config.Deployment is
-// DeploymentHorizontallyScaled). Each refusal says what to supply.
-func checkStoreAssurance(name string, store any, requireAtomicConsume, requireCrossInstanceConsistent bool) error {
+// DeploymentHorizontallyScaled). Each refusal says what to supply, and
+// names contract, package storage's test suite for the store's
+// interface, where a declaration alone isn't enough to go on.
+func checkStoreAssurance(name string, store any, contract string, requireAtomicConsume, requireCrossInstanceConsistent bool) error {
 	asserter, ok := store.(storage.StoreAssurance)
 	if !ok {
-		return fmt.Errorf("server: %s must implement storage.StoreAssurance under AssuranceProduction: add a Capabilities method reporting %s (memstore's stores have none)", name, requiredStoreCapabilities(requireAtomicConsume, requireCrossInstanceConsistent))
+		return fmt.Errorf("server: %s must implement storage.StoreAssurance under AssuranceProduction: once the store passes storage.%s, add a Capabilities method reporting %s (memstore's stores have none)", name, contract, requiredStoreCapabilities(requireAtomicConsume, requireCrossInstanceConsistent))
 	}
 	caps := asserter.Capabilities()
 	if !caps.Durable {
 		return fmt.Errorf("server: %s must declare Durable capability under AssuranceProduction: use a store whose state survives a restart", name)
 	}
 	if requireAtomicConsume && !caps.AtomicConsume {
-		return fmt.Errorf("server: %s must declare AtomicConsume capability under AssuranceProduction: use a store whose single-use operations each check and retire in one atomic step", name)
+		return fmt.Errorf("server: %s must declare AtomicConsume capability under AssuranceProduction: use a store whose single-use operations each check and retire in one atomic step, as storage.%s tests", name, contract)
 	}
 	if requireCrossInstanceConsistent && !caps.CrossInstanceConsistent {
 		return fmt.Errorf("server: %s must declare CrossInstanceConsistent capability under AssuranceProduction with DeploymentHorizontallyScaled: use a store every instance shares", name)

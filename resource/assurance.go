@@ -166,7 +166,7 @@ func validateAssurance(cfg Config, deps Dependencies) error {
 	errs := checkProductionAccessTokens(deps.AccessTokens, scaled)
 	errs = append(errs, productionLimitErrors(cfg.Limits)...)
 	errs = append(errs, checkClock(deps.Clock, cfg.Limits.MaxClockSkew))
-	errs = append(errs, checkStoreAssurance("Dependencies.Replay", deps.Replay, true, scaled))
+	errs = append(errs, checkStoreAssurance("Dependencies.Replay", deps.Replay, "TestReplayStoreContract", true, scaled))
 	errs = append(errs, checkProductionNonces(deps, scaled)...)
 	errs = append(errs, checkProductionRevocation(deps.Revocation, scaled))
 	if deps.PairwiseSubjects != nil {
@@ -188,7 +188,7 @@ func checkProductionNonces(deps Dependencies, scaled bool) []error {
 	case dpopnonce.Declined[NoDPoPNonces](deps.Nonces):
 		return nil
 	}
-	return []error{checkStoreAssurance("Dependencies.Nonces", deps.Nonces, false, scaled), checkRandom(deps.Random)}
+	return []error{checkStoreAssurance("Dependencies.Nonces", deps.Nonces, "TestNonceStoreContract", false, scaled), checkRandom(deps.Random)}
 }
 
 // productionLimitErrors checks Limits against AssuranceProduction's
@@ -232,7 +232,7 @@ func checkProductionRevocation(revocation RevocationChecker, scaled bool) error 
 		}
 		return nil
 	}
-	return checkStoreAssurance("Dependencies.Revocation", revocation, false, scaled)
+	return checkStoreAssurance("Dependencies.Revocation", revocation, "TestRevocationStoreContract", false, scaled)
 }
 
 // checkProductionAccessTokens checks what resolver relies on: the
@@ -250,7 +250,7 @@ func checkProductionAccessTokens(resolver AccessTokenResolver, scaled bool) []er
 		errs = append(errs, checkKeySourceAssurance(accessTokenAssuranceField(resolver, "IssuerKeys"), declared.IssuerKeys))
 	}
 	if declared.Store != nil {
-		errs = append(errs, checkStoreAssurance(accessTokenAssuranceField(resolver, "Store"), declared.Store, false, scaled))
+		errs = append(errs, checkStoreAssurance(accessTokenAssuranceField(resolver, "Store"), declared.Store, "TestAccessTokenStoreContract", false, scaled))
 	}
 	return errs
 }
@@ -318,18 +318,20 @@ func accessTokenAssuranceField(resolver AccessTokenResolver, field string) field
 // storage.StoreAssurance and to assert Durable (always), AtomicConsume
 // (when requireAtomicConsume), and CrossInstanceConsistent (when
 // requireCrossInstanceConsistent — Config.Deployment is
-// DeploymentHorizontallyScaled). Each refusal says what to supply.
-func checkStoreAssurance(name fieldpath.Path, store any, requireAtomicConsume, requireCrossInstanceConsistent bool) error {
+// DeploymentHorizontallyScaled). Each refusal says what to supply, and
+// names contract, package storage's test suite for the store's
+// interface, where a declaration alone isn't enough to go on.
+func checkStoreAssurance(name fieldpath.Path, store any, contract string, requireAtomicConsume, requireCrossInstanceConsistent bool) error {
 	asserter, ok := store.(storage.StoreAssurance)
 	if !ok {
-		return fieldpath.Errorf("resource", "%v must implement storage.StoreAssurance under AssuranceProduction: add a Capabilities method reporting %s (memstore's stores have none)", name, requiredStoreCapabilities(requireAtomicConsume, requireCrossInstanceConsistent))
+		return fieldpath.Errorf("resource", "%v must implement storage.StoreAssurance under AssuranceProduction: once the store passes storage.%s, add a Capabilities method reporting %s (memstore's stores have none)", name, contract, requiredStoreCapabilities(requireAtomicConsume, requireCrossInstanceConsistent))
 	}
 	caps := asserter.Capabilities()
 	if !caps.Durable {
 		return fieldpath.Errorf("resource", "%v must declare Durable capability under AssuranceProduction: use a store whose state survives a restart", name)
 	}
 	if requireAtomicConsume && !caps.AtomicConsume {
-		return fieldpath.Errorf("resource", "%v must declare AtomicConsume capability under AssuranceProduction: use a store whose single-use operations each check and retire in one atomic step", name)
+		return fieldpath.Errorf("resource", "%v must declare AtomicConsume capability under AssuranceProduction: use a store whose single-use operations each check and retire in one atomic step, as storage.%s tests", name, contract)
 	}
 	if requireCrossInstanceConsistent && !caps.CrossInstanceConsistent {
 		return fieldpath.Errorf("resource", "%v must declare CrossInstanceConsistent capability under AssuranceProduction with DeploymentHorizontallyScaled: use a store every instance shares", name)

@@ -68,6 +68,13 @@ type BackchannelInboxEntry struct {
 // ErrStoreUnavailable. Run TestBackchannelInboxContract against an
 // implementation.
 //
+// An entry whose Record can't be read (sealed under a key the store no
+// longer has, say) is listed with a nil Record when others can be: the
+// server counts it, reports it, and still lists the user's other
+// requests. Failing the listing would refuse every new request for that
+// user until the entry expires. When none can be read, the store
+// couldn't answer.
+//
 // An add must show at once: once AddBackchannelRequest returns nil,
 // every listing of the entry's subject begun afterwards, the adder's
 // own next one among them, on any instance sharing the store, includes

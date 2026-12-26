@@ -1,5 +1,33 @@
 # Changelog
 
+## [0.100.0](https://gitlab.com/idfoundry/fapigo/-/compare/v0.99.1...v0.100.0) (2026-12-26)
+
+
+### ⚠ BREAKING CHANGES
+
+* **federation:** the Signer field of the five federation issuers' dependencies is a keys.SignerHandle; wrap each signer with keys.HoldSigner. See UPGRADING.md.
+* **federation:** a federated Relying Party whose JWK Set holds no key for the encryption algorithm it names fails to register. See UPGRADING.md.
+
+
+### Features
+
+* **server:** name the user, the grant and the cause in audit events ([fb1d8cf](https://gitlab.com/idfoundry/fapigo/-/commit/fb1d8cff7155cfc4b1db00c0e40185785f98b1b6))
+
+
+### Bug Fixes
+
+* **server:** answer a store timeout as an outage in three more places ([f8d32d2](https://gitlab.com/idfoundry/fapigo/-/commit/f8d32d2badf075eb42e7e112c39fb78621dfd27c))
+* **server:** don't list a grant whose refresh token wasn't stored ([955ed35](https://gitlab.com/idfoundry/fapigo/-/commit/955ed35c325f12a718911cbac0dfb1682f95358f))
+* **server:** refuse a client's empty key instead of panicking ([f85e720](https://gitlab.com/idfoundry/fapigo/-/commit/f85e720503c4d2927c77e5734f3286d1c8edbc99))
+* **server:** refuse a private-use redirect URI as an endpoint ([c9b1460](https://gitlab.com/idfoundry/fapigo/-/commit/c9b14605e52a62a2ff705077344ad8433429aff5))
+* **server:** read token, PAR, CIBA and revocation requests from a POST only ([e785424](https://gitlab.com/idfoundry/fapigo/-/commit/e785424b3aaf1c28595f13b77272522e88f0f65e))
+* **server:** refuse a resource indicator that isn't a URI ([85a1cb6](https://gitlab.com/idfoundry/fapigo/-/commit/85a1cb60729150546d0fe1d7e061c51328c0f7d1))
+* **federation:** bound the Trust Mark Status Request's body ([4f48a02](https://gitlab.com/idfoundry/fapigo/-/commit/4f48a0208a51c85843097ec9710cb27ebe346e8b))
+* **server:** refuse a request object whose nbf is the zero time ([0a1bdfd](https://gitlab.com/idfoundry/fapigo/-/commit/0a1bdfd7d564ae2860c8a6f930661381ebb896eb))
+* **client:** refuse a request on a zero ResourceClient ([4c43c8a](https://gitlab.com/idfoundry/fapigo/-/commit/4c43c8aab82794c3cab5ec5b506012107f6df5e3))
+* **federation:** take the issuers' signers as keys.SignerHandle ([084c6dd](https://gitlab.com/idfoundry/fapigo/-/commit/084c6dda67926457950d632424b7b9674033c4d3))
+* **federation:** refuse a Relying Party with no key to encrypt to ([63264a6](https://gitlab.com/idfoundry/fapigo/-/commit/63264a6bf26cbe645307f8423d6aaac809da6349))
+
 ## [0.99.1](https://gitlab.com/idfoundry/fapigo/-/compare/v0.99.0...v0.99.1) (2026-12-24)
 
 

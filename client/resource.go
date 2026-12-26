@@ -125,7 +125,7 @@ func (c *Client) ClientCredentialsResource(result ClientCredentialsTokenResult) 
 // RFC 9449 §8.1's 1*NQCHAR or is over 1024 bytes, or for a ResourceClient
 // whose every Do fails (see ProtectedResource).
 func (rc *ResourceClient) UseDPoPNonce(ctx context.Context, resource *url.URL, nonce string) {
-	if rc.err != nil || resource == nil || !rc.usesDPoP() {
+	if rc.err != nil || rc.client == nil || resource == nil || !rc.usesDPoP() {
 		return
 	}
 	rc.client.cacheDPoPNonce(ctx, resourceNonceScope(resource), nonce)
@@ -256,6 +256,9 @@ func (rc *ResourceClient) Do(ctx context.Context, req *http.Request) (*http.Resp
 func (rc *ResourceClient) checkRequest(req *http.Request) *Error {
 	if rc.err != nil {
 		return rc.err
+	}
+	if rc.client == nil {
+		return newError(ErrorInvalidRequest, "the ResourceClient is empty: make one with Client.ProtectedResource, Client.ClientCredentialsResource, PublicClient.ProtectedResource or NewResourceClient", nil)
 	}
 	if req == nil {
 		return newError(ErrorInvalidRequest, "request is nil", nil)

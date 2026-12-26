@@ -18,6 +18,64 @@ Most production-assurance changes only affect `Config.Assurance =
 AssuranceProduction`. A development-assurance setup built on `memstore`
 and `keys/ephemeral` needs only the steps not marked *production only*.
 
+## v0.99.2
+
+### The `...FromHTTP` constructors read a POST only (server)
+
+**Affects:** an endpoint that hands `server.FormRequestFromHTTP`,
+`PushAuthorizationRequestFromHTTP`, `TokenEndpointRequestFromHTTP`,
+`BeginBackchannelAuthenticationRequestFromHTTP` or
+`TokenRevocationRequestFromHTTP` a request with another method, such as a
+`PUT` with a form body. `BeginAuthorizationRequestFromHTTP` still reads
+any other method's query.
+
+**Why:** a client must send each of these as a POST (RFC 6749 §3.2, RFC
+9126 §2, RFC 7009 §2.1, CIBA §7.1), and the server checks a DPoP proof
+presented there as a POST's. It never saw that the request was something
+else.
+
+**What fails:** the constructor, with `invalid_request` (400) and "the
+request must use the HTTP POST method".
+
+**What to change:** nothing for a conforming client. If you build an
+`*http.Request` yourself, in a test say, set its `Method`.
+
+### A resource indicator must be a URI (server, storage, federation, serverresource, client)
+
+**Affects:** a resource with a character RFC 3986 doesn't allow in a
+URI: anything but ASCII, one of `` " < > \ ^ ` { | } ``, or a `%` without
+two hex digits after it. It may be in `Config.Resources`, a client's
+`AllowedResources`, `serverresource.Options.Resource`, or a `resource`
+parameter a client sends.
+
+**Why:** RFC 8707 §2 requires an absolute URI. Such a value was accepted
+and copied into access tokens' `aud`, where another party may encode it
+differently and not match it.
+
+**What fails:** `server.New`, `storage.NewRegisteredClient`,
+`federation.NewAutomaticClientRepository` and `serverresource`'s
+constructors, with "resource contains a character RFC 3986 doesn't allow
+in a URI". A client stored with such a resource, in `sqlstore` say, no
+longer loads, so its requests are refused until its registration is
+corrected. A client's own `resource` is answered `invalid_target`.
+
+**What to change:** percent-encode the value (`https://api.example.com/caf%C3%A9`),
+or write an internationalised host in its `xn--` form, at the server, its
+resource servers and its clients alike.
+
+### Endpoints must be https URLs (server)
+
+**Affects:** a `server.Config`, or a `TokenRequestDPoPConfig`, with a
+native app's private-use redirect URI (`com.example.app:/token`, from
+`fapi.ParseRedirectURL`) as its issuer or one of its endpoints.
+
+**Why:** no client can reach such an endpoint, and every DPoP proof
+presented to a `TokenRequestDPoPVerifier` built with one was refused.
+
+**What fails:** `New` and `NewTokenRequestDPoPVerifier`, naming the field.
+
+**What to change:** parse endpoints with `fapi.ParseEndpointURL`.
+
 ## v0.99.1
 
 ### `Client.PublicJWKS` publishes the CIBA request key (client)

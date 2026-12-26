@@ -275,6 +275,9 @@ func validateTokenRequestDPoPConfig(cfg TokenRequestDPoPConfig) error {
 	if cfg.TokenEndpoint.IsZero() {
 		return fmt.Errorf("server: TokenRequestDPoPConfig.TokenEndpoint is required")
 	}
+	if err := checkEndpointScheme("TokenRequestDPoPConfig.TokenEndpoint", cfg.TokenEndpoint); err != nil {
+		return err
+	}
 	l := cfg.Limits
 	if err := validateDPoPProofLimits(tokenRequestDPoPLimits, l.MaxDPoPProofAge, l.MaxClockSkew, l.MinRSAModulusBits); err != nil {
 		return err

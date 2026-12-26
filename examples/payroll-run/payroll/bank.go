@@ -48,7 +48,7 @@ type bank struct {
 	deps server.Dependencies
 }
 
-func (w *World) newBank(certs certificates) (*bank, error) {
+func (w *World) newBank() (*bank, error) {
 	issuer, err := fapi.ParseIssuerURL(w.URL(bankHost, ""))
 	if err != nil {
 		return nil, err
@@ -95,13 +95,14 @@ func (w *World) newBank(certs certificates) (*bank, error) {
 		name    string
 		subject string
 	}{
-		{ledgerlineClientID, "Ledgerline", certs.ledgerline.Leaf.Subject.String()},
-		{copperfieldClientID, "Copperfield Payroll", certs.copperfield.Leaf.Subject.String()},
+		{ledgerlineClientID, "Ledgerline", "CN=ledgerline-payroll,OU=Payroll API,O=Ledgerline Ltd"},
+		{copperfieldClientID, "Copperfield Payroll", "CN=copperfield-payroll,O=Copperfield Payroll Ltd"},
 	} {
 		client, err := storage.NewRegisteredClient(storage.RegisteredClientConfig{
 			ID: c.id,
 			// RFC 8705 §2.1.1: the client authenticates with a certificate
-			// from a CA the bank trusts, whose subject is this one.
+			// from a CA the bank trusts, whose subject is this one, as
+			// "openssl x509 -subject -nameopt RFC2253" prints it.
 			ClientAuthMethod:  storage.ClientAuthMethodTLSClientAuth,
 			ExpectedSubjectDN: c.subject,
 			// RFC 8705 §3: its access tokens are bound to that certificate.

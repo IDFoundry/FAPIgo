@@ -66,7 +66,7 @@ func New(port int, n *demokit.Net) (*World, error) {
 	if err != nil {
 		return nil, fmt.Errorf("certificates: %w", err)
 	}
-	if w.bank, err = w.newBank(certs); err != nil {
+	if w.bank, err = w.newBank(); err != nil {
 		return nil, fmt.Errorf("bank: %w", err)
 	}
 	if w.api, err = w.newAPI(); err != nil {

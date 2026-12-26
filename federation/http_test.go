@@ -2,6 +2,7 @@ package federation_test
 
 import (
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -127,6 +128,56 @@ func TestTrustMarkFromStatusRequestRejectsMissing(t *testing.T) {
 	var fedErr *federation.Error
 	if !errors.As(err, &fedErr) || fedErr.Code() != federation.ErrorInvalidRequest || fedErr.HTTPStatus() != http.StatusBadRequest {
 		t.Errorf("error = %v, want a *federation.Error with code invalid_request/400", err)
+	}
+}
+
+// TestTrustMarkFromStatusRequestBoundsTheBody: anyone may send this
+// request, so its body is read up to 1 MiB and its parameters counted
+// before any is decoded.
+func TestTrustMarkFromStatusRequestBoundsTheBody(t *testing.T) {
+	const endpoint = "https://issuer.example.org/status"
+	if _, err := federation.TrustMarkFromStatusRequest(postFormRequest(t, endpoint, strings.Repeat("a=1&", 99)+"trust_mark=a.b.c")); err != nil {
+		t.Errorf("100 parameters = %v, want them accepted", err)
+	}
+	for name, body := range map[string]string{
+		"101 parameters": strings.Repeat("a=1&", 100) + "trust_mark=a.b.c",
+		"over 1 MiB":     "trust_mark=" + strings.Repeat("a", 1<<20),
+		"malformed":      "trust_mark=a.b.c&x=%zz",
+	} {
+		_, err := federation.TrustMarkFromStatusRequest(postFormRequest(t, endpoint, body))
+		var fedErr *federation.Error
+		if !errors.As(err, &fedErr) || fedErr.Code() != federation.ErrorInvalidRequest || fedErr.HTTPStatus() != http.StatusBadRequest {
+			t.Errorf("%s: error = %v, want invalid_request/400", name, err)
+		}
+	}
+	unbounded := postFormRequest(t, endpoint, "")
+	read := &countingReader{}
+	unbounded.Body = io.NopCloser(read)
+	if _, err := federation.TrustMarkFromStatusRequest(unbounded); err == nil || read.n > 2<<20 {
+		t.Errorf("an endless body: error = %v after reading %d bytes, want it refused after about 1 MiB", err, read.n)
+	}
+}
+
+// countingReader is an endless body that counts what is read of it.
+type countingReader struct{ n int }
+
+func (r *countingReader) Read(p []byte) (int, error) {
+	for i := range p {
+		p[i] = 'a'
+	}
+	r.n += len(p)
+	return len(p), nil
+}
+
+// TestTrustMarkFromStatusRequestAfterParseForm: a handler that has
+// already parsed the form, which spends the body, is still answered.
+func TestTrustMarkFromStatusRequestAfterParseForm(t *testing.T) {
+	r := postFormRequest(t, "https://issuer.example.org/status", "trust_mark=a.b.c")
+	if err := r.ParseForm(); err != nil {
+		t.Fatal(err)
+	}
+	if trustMark, err := federation.TrustMarkFromStatusRequest(r); err != nil || trustMark != "a.b.c" {
+		t.Errorf("TrustMarkFromStatusRequest = %q, %v, want a.b.c", trustMark, err)
 	}
 }
 

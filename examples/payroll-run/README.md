@@ -24,8 +24,8 @@ trace: the certificate presented, and the access token decoded.
 Everything runs in one process, on your machine, each party at its own
 `*.localhost` host.
 
-> This is a demo. Every store is in memory, every key and client
-> certificate is generated at startup, and the bank, companies, people
+> This is a demo. Every store is in memory, every protocol key
+> and client certificate is generated at startup, and the bank, companies, people
 > and account numbers are made up.
 
 This is a separate Go module. It builds against this checkout of the

@@ -13,6 +13,9 @@ import (
 
 // phone is Alder Bank's app on Sam's phone: where a request started on
 // another device is shown, with what it's for, and approved or denied.
+// It stands in for a native app, so the console page can frame it. An
+// approval page served to a browser must refuse framing, as
+// server.AuthorizationPageHeaders makes it.
 type phone struct {
 	w     *World
 	owner customer

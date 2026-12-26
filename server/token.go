@@ -1118,7 +1118,7 @@ func (s *Server) issueRefreshToken(ctx context.Context, clientID fapi.ClientID, 
 		ExpiresAt: expiresAt,
 		GrantKeys: s.refreshTokenGrantKeys(grant),
 	}); err != nil {
-		return "", err
+		return "", s.withdrawUnstoredRefreshToken(ctx, hash, err)
 	}
 	if err := s.confirmGrantRecorded(ctx, grant.Subject, hash); err != nil {
 		return "", err

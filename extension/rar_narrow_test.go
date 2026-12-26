@@ -161,23 +161,23 @@ func lowerNarrowLimit(granted, narrowed narrowLimit) error {
 }
 
 // TestRARRegistryNarrowIssuesWhatAHookJudged: under a ValidateNarrowing
-// hook, or a ValidateGrant hook it falls back to, Narrow issues the
-// object the client sent, the one the hook judged, compacted but
-// otherwise as sent. In an array mixing types, each object is issued by
-// its own type's rule, in narrowed's order.
+// hook, Narrow issues the object the client sent, the one the hook
+// judged, compacted but otherwise as sent. Without one, or under
+// NarrowsExactly, it issues the granted object. In an array mixing types,
+// each object is issued by its own type's rule, in narrowed's order.
 func TestRARRegistryNarrowIssuesWhatAHookJudged(t *testing.T) {
 	reg, err := extension.NewRARRegistry(4096, 4,
 		extension.RARDefinition[narrowLimit]{Type: "narrowing", MaxObjects: 1, MaxBytesPerObject: 512, ValidateNarrowing: lowerNarrowLimit},
-		extension.RARDefinition[narrowLimit]{Type: "grant", MaxObjects: 1, MaxBytesPerObject: 512, ValidateGrant: lowerNarrowLimit},
+		extension.RARDefinition[narrowLimit]{Type: "grant", MaxObjects: 1, MaxBytesPerObject: 512, ValidateGrant: lowerNarrowLimit, NarrowsExactly: true},
 		extension.RARDefinition[narrowLimit]{Type: "exact", MaxObjects: 1, MaxBytesPerObject: 512},
 	)
 	if err != nil {
 		t.Fatalf("NewRARRegistry: %v", err)
 	}
 	const (
-		granted  = `[{"type":"narrowing","account":"a","limit":50},{"type":"exact","account":"a","limit":0},{"type":"grant","account":"a","limit":50}]`
-		narrowed = `[{"type":"grant", "account":"a", "limit":20}, {"type":"exact","account":"a"}, {"account":"a","type":"narrowing"}]`
-		want     = `[{"type":"grant","account":"a","limit":20},{"type":"exact","account":"a","limit":0},{"account":"a","type":"narrowing"}]`
+		granted  = `[{"type":"narrowing","account":"a","limit":50},{"type":"exact","account":"a","limit":0},{"type":"grant","account":"a","limit":0}]`
+		narrowed = `[{"type":"grant", "account":"a"}, {"type":"exact","account":"a"}, {"account":"a","type":"narrowing"}]`
+		want     = `[{"type":"grant","account":"a","limit":0},{"type":"exact","account":"a","limit":0},{"account":"a","type":"narrowing"}]`
 	)
 	if got := mustNarrow(t, reg, granted, narrowed); got != want {
 		t.Fatalf("Narrow(%s, %s) = %s, want %s", granted, narrowed, got, want)

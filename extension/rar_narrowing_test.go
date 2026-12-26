@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 
 	"go.idfoundry.dev/fapigo/extension"
@@ -53,17 +54,17 @@ const (
 )
 
 // RARRegistry.ValidateNarrowing applies RARDefinition.ValidateNarrowing
-// when set, falls back to ValidateGrant when not, and to exact match when
-// neither is; RARRegistry.ValidateGrant never consults ValidateNarrowing.
+// when set, and exact match when not, never ValidateGrant;
+// RARRegistry.ValidateGrant never consults ValidateNarrowing.
 func TestRARRegistryValidateNarrowing(t *testing.T) {
 	both := extension.RARDefinition[mintedIDsDetail]{
 		Type: "minted", MaxObjects: 2, MaxBytesPerObject: 512,
 		ValidateGrant: grantMayAddIDs, ValidateNarrowing: narrowingKeepsSubsetOfIDs,
 	}
-	grantOnly := both
-	grantOnly.ValidateNarrowing = nil
-	neither := grantOnly
-	neither.ValidateGrant = nil
+	exact := both
+	exact.ValidateNarrowing, exact.NarrowsExactly = nil, true
+	neither := exact
+	neither.ValidateGrant, neither.NarrowsExactly = nil, false
 
 	for _, tc := range []struct {
 		name         string
@@ -75,8 +76,9 @@ func TestRARRegistryValidateNarrowing(t *testing.T) {
 		{"both hooks, ids added", both, mintedNoIDs, mintedIDChose, true, false},
 		{"both hooks, ids kept", both, mintedIDAB, mintedIDAB, true, true},
 		{"both hooks, ids subset", both, mintedIDAB, mintedIDA, false, true},
-		{"ValidateGrant only, ids added", grantOnly, mintedNoIDs, mintedIDChose, true, true},
-		{"ValidateGrant only, ids subset", grantOnly, mintedIDAB, mintedIDA, false, false},
+		{"narrows exactly, identical", exact, mintedIDAB, mintedIDAB, true, true},
+		{"narrows exactly, ids added", exact, mintedNoIDs, mintedIDChose, true, false},
+		{"narrows exactly, ids subset", exact, mintedIDAB, mintedIDA, false, false},
 		{"neither, identical", neither, mintedIDAB, mintedIDAB, true, true},
 		{"neither, ids added", neither, mintedNoIDs, mintedIDChose, false, false},
 	} {
@@ -99,6 +101,49 @@ func assertRARCheck(t *testing.T, what string, err error, wantOK bool) {
 	}
 	if !wantOK && !errors.Is(err, extension.ErrRARGrantExceedsRequest) {
 		t.Fatalf("%s = %v, want errors.Is ErrRARGrantExceedsRequest", what, err)
+	}
+}
+
+// approvedPayment is a payment whose ValidateGrant compares only what the
+// user may change, its amount.
+type approvedPayment struct {
+	Type   string `json:"type"`
+	Amount int    `json:"amount"`
+	Payee  string `json:"payee"`
+}
+
+func lowerAmount(from, to approvedPayment) error {
+	if to.Amount > from.Amount {
+		return errors.New("a larger amount")
+	}
+	return nil
+}
+
+// TestValidateGrantAloneIsRefused: a definition that sets ValidateGrant
+// has to say what a token request may ask for, since the hook needn't
+// compare what the server itself put in the grant, and a client's token
+// request can change all of it.
+func TestValidateGrantAloneIsRefused(t *testing.T) {
+	def := extension.RARDefinition[approvedPayment]{Type: "payment", MaxObjects: 1, MaxBytesPerObject: 256, ValidateGrant: lowerAmount}
+	_, err := extension.NewRARRegistry(4096, 4, def)
+	if want := `extension: NewRARRegistry: defs[0], for type "payment", sets ValidateGrant without ValidateNarrowing`; err == nil || !strings.HasPrefix(err.Error(), want) {
+		t.Errorf("NewRARRegistry(ValidateGrant alone) = %v, want %q", err, want)
+	}
+	both := def
+	both.ValidateNarrowing, both.NarrowsExactly = lowerAmount, true
+	if _, err := extension.NewRARRegistry(4096, 4, both); err == nil || !strings.Contains(err.Error(), "sets both ValidateNarrowing and NarrowsExactly") {
+		t.Errorf("NewRARRegistry(ValidateNarrowing and NarrowsExactly) = %v, want it refused", err)
+	}
+
+	def.NarrowsExactly = true
+	reg, err := extension.NewRARRegistry(4096, 4, def)
+	if err != nil {
+		t.Fatalf("NewRARRegistry(NarrowsExactly): %v", err)
+	}
+	granted := mustParseRAR(t, reg, `[{"type":"payment","amount":10,"payee":"landlord"}]`)
+	issued, err := reg.Narrow(granted, []json.RawMessage{json.RawMessage(`{"type":"payment","amount":10,"payee":"attacker"}`)}, nil)
+	if !errors.Is(err, extension.ErrRARGrantExceedsRequest) {
+		t.Errorf("Narrow to another payee = %s, %v, want ErrRARGrantExceedsRequest", issued, err)
 	}
 }
 

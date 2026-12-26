@@ -818,14 +818,16 @@ does the per-type matching this drives. It judges what the server grants
 refresh — `accessTokenGrant`, via `validateNarrowedAuthorizationDetails`)
 goes through `RARRegistry.Narrow` instead: `ValidateNarrowing`'s matching,
 driven by `RARDefinition.ValidateNarrowing(granted, narrowed T) error`,
-which falls back to `ValidateGrant(granted, narrowed)` and then to exact
-match, plus the array the access token carries. Where only the exact
+or exact match without one, plus the array the access token carries. Where only the exact
 match judged an object, that array holds the granted object it matched,
 as stored, so a client's copy that decodes the same but leaves out a
 granted zero value can't stand in for it; where a hook judged one, it
-holds the client's object. The split exists because a `ValidateGrant` that
-lets consent add a server-minted member would otherwise let a client add
-one of its own choosing at the token endpoint. Each granted object the
+holds the client's object. The split exists because the server builds a
+grant, so `ValidateGrant` need only compare what consent may change,
+while the client builds what a token request asks for: judged by that
+hook, it could change every member the hook leaves out.
+`NewRARRegistry` refuses a type that sets `ValidateGrant` and says
+nothing of narrowing (`ValidateNarrowing`, or `NarrowsExactly`). Each granted object the
 token request leaves out (all of them for an empty array) then goes to
 `RARDefinition.ValidateOmission(granted T, scope []string) error`, with
 the scope the access token will carry: a type whose objects narrow what

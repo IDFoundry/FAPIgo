@@ -9867,8 +9867,8 @@
   {
     "id": "client-public-client-production-token-endpoint-scheme",
     "file": "client/public_client.go",
-    "old": "\t\t{\"PublicClientConfig.TokenEndpoint\", core.Endpoints.Token},",
-    "new": "\t\t{\"PublicClientConfig.TokenEndpoint\", fapi.URL{}},",
+    "old": "\t\t{\"PublicClientConfig.Endpoints.Token\", core.Endpoints.Token},",
+    "new": "\t\t{\"PublicClientConfig.Endpoints.Token\", fapi.URL{}},",
     "module": "root",
     "packages": [
       "./client"
@@ -9879,8 +9879,8 @@
   {
     "id": "client-public-client-production-revocation-endpoint-scheme",
     "file": "client/public_client.go",
-    "old": "\t\t{\"PublicClientConfig.RevocationEndpoint\", core.Endpoints.Revocation},",
-    "new": "\t\t{\"PublicClientConfig.RevocationEndpoint\", fapi.URL{}},",
+    "old": "\t\t{\"PublicClientConfig.Endpoints.Revocation\", core.Endpoints.Revocation},",
+    "new": "\t\t{\"PublicClientConfig.Endpoints.Revocation\", fapi.URL{}},",
     "module": "root",
     "packages": [
       "./client"
@@ -13861,6 +13861,18 @@
     ],
     "run": "^TestInMemoryDPoPNonceCacheZeroValueIsUsable$",
     "why": "a zero InMemoryDPoPNonceCache takes a nonce without panicking"
+  },
+  {
+    "id": "client-public-client-reads-only-its-dpop-algorithm",
+    "file": "client/public_client.go",
+    "old": "Algorithms:          Algorithms{DPoP: cfg.Algorithms.DPoP},",
+    "new": "Algorithms:          cfg.Algorithms,",
+    "module": "root",
+    "packages": [
+      "./client"
+    ],
+    "run": "^TestNewPublicClientReadsOnlyItsOwnEndpointsAndAlgorithms$",
+    "why": "a PublicClient ignores the algorithms of Config it doesn't use"
   },
   {
     "id": "resource-key-source-earlier-method-named",

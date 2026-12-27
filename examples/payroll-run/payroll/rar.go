@@ -11,6 +11,7 @@ import (
 
 	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/extension"
+	"go.idfoundry.dev/fapigo/server"
 )
 
 // The payroll_batch Rich Authorization Requests (RFC 9396) detail type:
@@ -101,19 +102,21 @@ type mandate struct {
 type mandates map[fapi.ClientID][]mandate
 
 // Authorize implements server.RARPolicy: it grants each requested batch
-// that a mandate of clientID's covers, and refuses the rest.
-func (m mandates) Authorize(_ context.Context, clientID fapi.ClientID, requested []json.RawMessage) ([]json.RawMessage, error) {
+// that a mandate of the client's covers, and refuses the rest. A batch
+// it can't read is the request's fault, so that is a refusal too: any
+// other error would tell the server the policy itself had failed.
+func (m mandates) Authorize(_ context.Context, request server.RARPolicyRequest) ([]json.RawMessage, error) {
 	var granted []json.RawMessage
-	for _, raw := range requested {
+	for _, raw := range request.Requested {
 		var batch payrollBatch
 		if err := json.Unmarshal(raw, &batch); err != nil {
-			return nil, err
+			return nil, fmt.Errorf("%w: %w", server.ErrAuthorizationDetailsNotAllowed, err)
 		}
 		total, err := cents(batch.TotalAmount.Amount)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("%w: %w", server.ErrAuthorizationDetailsNotAllowed, err)
 		}
-		for _, md := range m[clientID] {
+		for _, md := range m[request.Client.ID()] {
 			if md.Account == batch.DebtorAccount.IBAN && total <= md.Limit {
 				granted = append(granted, raw)
 				break

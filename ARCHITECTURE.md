@@ -770,11 +770,10 @@ takes one of three shapes, all implementing the same
   `checkBackchannelExtensions`'s own equivalent, at backchannel
   authentication request time): two independent defense-in-depth,
   request-time gates on what a client may even *ask* for on each grant
-  — deliberately not one field shared between them, since neither
-  `checkExtensions` nor `checkBackchannelExtensions` tells a
-  `RARPolicy` which grant it's being consulted for, so a shared field
-  would give an integrator no way to permit `authorization_details` on
-  one grant while refusing it on the other. The primary entitlement
+  — deliberately not one field shared between them, so that leaving
+  one unset refuses `authorization_details` on that grant while the
+  other permits them (a policy serving both is told which in
+  `RARPolicyRequest.GrantType`). The primary entitlement
   check for both grants remains the resource owner's own interactive
   decision at `CompleteAuthorization`/`CompleteBackchannelAuthentication`
   (`GrantedAuthorization.AuthorizationDetails`, checked by
@@ -805,7 +804,10 @@ instead of an interactive one. An empty result (no error) is a
 legitimate "deny everything requested" decision, surfaced as
 `ErrorInvalidAuthorizationDetails` rather than silently proceeding with
 no `authorization_details` at all — RFC 9396 §6's own "the AS refuses
-the request" framing.
+the request" framing. An error that is or wraps
+`ErrAuthorizationDetailsNotAllowed` is the same refusal; any other is a
+policy that couldn't decide, answered `ErrorServerError`, as
+`ResourcePolicy`'s is.
 
 Whether a narrower grant is acceptable is, per type, decided by
 `RARDefinition.ValidateGrant(requested, granted T) error` — nil requires

@@ -7,7 +7,6 @@ import (
 	"slices"
 	"testing"
 
-	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/extension"
 	"go.idfoundry.dev/fapigo/internal/clientassertion"
 	"go.idfoundry.dev/fapigo/server"
@@ -237,7 +236,8 @@ func TestTokenRequestNarrowingNeverUsesValidateGrant(t *testing.T) {
 // mintingRARPolicy grants every requested object with identifiers added.
 type mintingRARPolicy struct{}
 
-func (mintingRARPolicy) Authorize(_ context.Context, _ fapi.ClientID, requested []json.RawMessage) ([]json.RawMessage, error) {
+func (mintingRARPolicy) Authorize(_ context.Context, request server.RARPolicyRequest) ([]json.RawMessage, error) {
+	requested := request.Requested
 	granted := make([]json.RawMessage, 0, len(requested))
 	for _, raw := range requested {
 		var d mintedIDsDetail

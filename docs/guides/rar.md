@@ -98,6 +98,11 @@ Set `server.Config.RAR` to the registry; without it, an
   `server.AllowRequestedAuthorizationDetails{}`
   passes what a client's registered types allow; supply your own
   `RARPolicy` to check the details themselves, such as a payment limit.
+  It is given the registered client, the grant and the details
+  (`RARPolicyRequest`). To refuse, it returns nothing granted or an
+  error wrapping `server.ErrAuthorizationDetailsNotAllowed`, which the
+  client sees as `invalid_authorization_details`; any other error means
+  it couldn't decide, and is `server_error`.
   A grant with no policy refuses `authorization_details`.
 - **Approve at consent.** `InteractionRequest.AuthorizationDetails` holds
   the validated request. Read it with `extension.RARGet`, show it to the

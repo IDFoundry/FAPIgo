@@ -172,9 +172,9 @@ func (s *Server) clientCredentialsGrant(ctx context.Context, client storage.Regi
 	if err != nil {
 		return nil, "", nil, newError(ErrorInvalidAuthorizationDetails, 400, "authorization_details is invalid", err)
 	}
-	authorizationDetails, err := s.applyRARPolicy(ctx, client, s.deps.ClientCredentialsRARPolicy, requested)
-	if err != nil {
-		return nil, "", nil, newError(ErrorInvalidAuthorizationDetails, 400, "authorization_details is not permitted for this client", err)
+	authorizationDetails, policyErr := s.applyRARPolicy(ctx, client, s.deps.ClientCredentialsRARPolicy, "client_credentials", requested)
+	if policyErr != nil {
+		return nil, "", nil, policyErr
 	}
 	resources, resourceErr := s.checkRequestedResources(ctx, client, requestedResources)
 	if resourceErr != nil {

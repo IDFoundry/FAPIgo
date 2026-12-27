@@ -303,13 +303,10 @@ type Dependencies struct {
 	// put in front of that resource owner in the first place.
 	//
 	// Deliberately two independent fields, not one shared between the
-	// two grants: neither checkExtensions (Authorization Code, called
-	// from PushAuthorizationRequest) nor checkBackchannelExtensions
-	// (CIBA) tells a RARPolicy which grant it's being consulted for, so
-	// a single shared field would give an integrator no way to permit
-	// authorization_details on one grant while refusing it on the
-	// other. Pass the same value to both when symmetric behavior is
-	// actually what's wanted.
+	// two grants: leaving one unset refuses authorization_details on
+	// that grant while the other permits them. Pass the same value to
+	// both when symmetric behavior is what's wanted; a policy that
+	// treats them differently reads RARPolicyRequest.GrantType.
 	AuthorizationCodeRARPolicy RARPolicy
 	CIBARARPolicy              RARPolicy
 

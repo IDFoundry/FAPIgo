@@ -273,6 +273,60 @@ func (r *MyTokens) AccessTokenAssurance() resource.AccessTokenAssurance {
 func (r *MyTokens) ResolverAssurance() resource.AccessTokenAssurance {
 ```
 
+### A `RARPolicy` takes a request, and refuses with `ErrAuthorizationDetailsNotAllowed` (server)
+
+**Affects:** a `server.RARPolicy` of your own:
+`Dependencies.AuthorizationCodeRARPolicy`, `CIBARARPolicy` or
+`ClientCredentialsRARPolicy`.
+
+**Why:** `Authorize` took the client's ID and the details, side by
+side. It couldn't be told the grant, which is why `Dependencies` has
+three fields, and it had to look the client up again to read its
+registration. Every error it returned, an unreachable policy engine
+included, was answered `invalid_authorization_details`: the client was
+told its request was wrong when the server had failed.
+`Dependencies.ResourcePolicy` already told the two apart.
+
+**What changes:**
+
+- `Authorize` takes a `server.RARPolicyRequest`: the registered client,
+  the grant type and the requested details.
+- To refuse, return nothing granted, or an error that is or wraps
+  `server.ErrAuthorizationDetailsNotAllowed`. Either is answered
+  `invalid_authorization_details`, as before.
+- Any other error is answered `server_error` (500).
+
+**What fails:** the build. After that, a policy that returned a plain
+error to refuse answers 500 where it answered 400.
+
+**What to change:** take the request, and wrap the sentinel in the
+errors that mean "no".
+
+```go
+// Before
+func (p policy) Authorize(ctx context.Context, clientID fapi.ClientID, requested []json.RawMessage) ([]json.RawMessage, error) {
+	limit, err := p.limits.For(ctx, clientID)
+	if err != nil {
+		return nil, err
+	}
+	if over(requested, limit) {
+		return nil, errors.New("over the limit")
+	}
+	return requested, nil
+}
+// After
+func (p policy) Authorize(ctx context.Context, request server.RARPolicyRequest) ([]json.RawMessage, error) {
+	limit, err := p.limits.For(ctx, request.Client.ID())
+	if err != nil {
+		return nil, err // couldn't decide: server_error
+	}
+	if over(request.Requested, limit) {
+		return nil, fmt.Errorf("over the limit: %w", server.ErrAuthorizationDetailsNotAllowed)
+	}
+	return request.Requested, nil
+}
+```
+
 ## v0.102.0
 
 ### `SignUserInfoResponse` looks the client up (server, serverresource)

@@ -10961,7 +10961,7 @@
     "id": "srv-embedder-grant-resources",
     "file": "server/embedder_grant.go",
     "old": "s.checkRequestedResources(ctx, client, req.Resources)",
-    "new": "s.checkRequestedResources(ctx, AttestedClient{}.client, req.Resources)",
+    "new": "s.checkRequestedResources(ctx, AuthenticatedClient{}.client, req.Resources)",
     "module": "root",
     "packages": [
       "./server"
@@ -10985,7 +10985,7 @@
     "id": "srv-embedder-grant-subject",
     "file": "server/embedder_grant.go",
     "old": "s.clientSubjectFor(ctx, client, req.Subject.String())",
-    "new": "s.clientSubjectFor(ctx, AttestedClient{}.client, req.Subject.String())",
+    "new": "s.clientSubjectFor(ctx, AuthenticatedClient{}.client, req.Subject.String())",
     "module": "root",
     "packages": [
       "./server"

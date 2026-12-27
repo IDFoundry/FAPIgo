@@ -12332,6 +12332,18 @@
     "why": "the conformance hook refuses a nil *Server with an error"
   },
   {
+    "id": "serverconformance-refuses-a-missing-error",
+    "file": "serverconformance/serverconformance.go",
+    "old": "if redirect.Error == nil {",
+    "new": "if false {",
+    "module": "root",
+    "packages": [
+      "./serverconformance"
+    ],
+    "run": "^TestBuildAuthorizationErrorRedirectRefusals$",
+    "why": "a redirect with no error to deliver is refused with an error, not a panic"
+  },
+  {
     "id": "dpopnonce-bound-length",
     "file": "internal/dpopnonce/dpopnonce.go",
     "old": "if nonce == \"\" || len(nonce) > maxLength {",

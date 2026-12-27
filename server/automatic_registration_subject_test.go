@@ -83,7 +83,7 @@ func TestNewWiresSubjectTypesIntoAutomaticRegistration(t *testing.T) {
 			}
 			f := setupAutomaticRegistrationFixture(t, "", extra...)
 			srv, failure := pairwiseAutomaticRegistrationServer(t, f, tc.subjects(t))
-			sub, err := srv.ClientSubject(context.Background(), fapi.ClientID(f.rpID), authenticated)
+			sub, err := srv.ClientSubject(context.Background(), fapi.ClientID(f.rpID), authenticated.ID())
 			if tc.wantRefusal != "" {
 				checkAutomaticRegistrationRefused(t, sub, err, *failure, tc.wantRefusal)
 				return

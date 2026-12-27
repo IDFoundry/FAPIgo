@@ -472,6 +472,27 @@ view.ID = string(grant.ID)
 err := srv.RevokeListedGrant(ctx, subject, server.ListedGrantID(r.FormValue("grant")))
 ```
 
+### `ClientSubject` takes a `SubjectID` (server)
+
+**Affects:** code that calls `Server.ClientSubject`.
+
+**Why:** it took an `AuthenticatedSubject`, the type that says your
+application verified the user. `ClientSubject` is for a user the
+application only knows: one to compare with a `login_hint`, or to look
+up before anyone has signed in. `ListGrants` and the other calls about
+a known user take a `SubjectID`.
+
+**What fails:** the build.
+
+**What to change:** pass the `SubjectID`.
+
+```go
+// Before
+sub, err := srv.ClientSubject(ctx, clientID, authenticated)
+// After
+sub, err := srv.ClientSubject(ctx, clientID, authenticated.ID())
+```
+
 ### A key source declares itself through `KeySourceCapabilities` (keys)
 
 **Affects:** a key source of your own that implements

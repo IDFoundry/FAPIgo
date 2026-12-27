@@ -48,7 +48,7 @@ func testPrefixedInternalSubjectGetsNoPairwiseSub(t *testing.T, deriver pairwise
 	if n := len(h.grants.codes); n != 0 {
 		t.Errorf("%d authorization codes stored, want none", n)
 	}
-	if _, err := h.server.ClientSubject(context.Background(), testClientID, mustAuthenticated(t, prefixedInternalSubject)); serverErrorCode(t, err) != server.ErrorServerError {
+	if _, err := h.server.ClientSubject(context.Background(), testClientID, mustSubjectID(t, prefixedInternalSubject)); serverErrorCode(t, err) != server.ErrorServerError {
 		t.Errorf("ClientSubject = %v, want server_error", err)
 	}
 

@@ -570,7 +570,7 @@ func newPairwiseSubjects() (*pairwise.ReversibleDeriver, error) {
 // recordIssued notes, for the console, the sub the service behind
 // interaction was given for citizen. Only the console sees both sides.
 func (p *identityProvider) recordIssued(ctx context.Context, interaction server.InteractionRequest, c citizen, subject server.AuthenticatedSubject) {
-	sub, err := p.srv.ClientSubject(ctx, interaction.ClientID, subject)
+	sub, err := p.srv.ClientSubject(ctx, interaction.ClientID, subject.ID())
 	if err != nil {
 		log.Printf("%s: the sub issued to %q: %q", p.country.idpName, interaction.ClientID, err)
 		return

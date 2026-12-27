@@ -91,14 +91,14 @@ func checkFederationRPsGetPairwiseOnly(t *testing.T, offered []fapi.SubjectType)
 			f := setupAutomaticRegistrationFixture(t, "", extra...)
 			srv, failure := narrowedAutomaticRegistrationServer(t, f, offered)
 
-			sub, err := srv.ClientSubject(context.Background(), fapi.ClientID(f.rpID), authenticated)
+			sub, err := srv.ClientSubject(context.Background(), fapi.ClientID(f.rpID), authenticated.ID())
 			if tc.wantRefusal != "" {
 				checkAutomaticRegistrationRefused(t, sub, err, *failure, tc.wantRefusal)
 			} else {
 				checkAutomaticRegistrationSubject(t, sub, err, *failure, user, false)
 			}
 
-			legacySub, err := srv.ClientSubject(context.Background(), legacyClientID, authenticated)
+			legacySub, err := srv.ClientSubject(context.Background(), legacyClientID, authenticated.ID())
 			if err != nil || legacySub != user {
 				t.Errorf("legacy client's sub = %q, %v; want its public sub %q", legacySub, err, user)
 			}
@@ -152,7 +152,7 @@ func TestAutomaticRegistrationSubjectTypesDefaultsToTheOnlyOffered(t *testing.T)
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
-	sub, err := srv.ClientSubject(context.Background(), fapi.ClientID(f.rpID), mustAuthenticated(t, "user-1"))
+	sub, err := srv.ClientSubject(context.Background(), fapi.ClientID(f.rpID), mustSubjectID(t, "user-1"))
 	checkAutomaticRegistrationSubject(t, sub, err, *failure, "user-1", false)
 }
 

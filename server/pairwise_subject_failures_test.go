@@ -27,7 +27,7 @@ func (u unavailableLookup) LookupInternalSubject(ctx context.Context, issuer, se
 // can't complete as server_error, never the internal subject.
 func TestClientSubjectFailsClosed(t *testing.T) {
 	h := withPairwise(t, newHarness(t, server.ProfileFAPISecurity, true), pairwiseClient(false), failingDeriver{hmacDeriver(t)})
-	sub, err := h.server.ClientSubject(context.Background(), testClientID, mustAuthenticated(t, "user-1"))
+	sub, err := h.server.ClientSubject(context.Background(), testClientID, mustSubjectID(t, "user-1"))
 	if code := serverErrorCode(t, err); code != server.ErrorServerError || sub != "" {
 		t.Fatalf("ClientSubject = %q, %v; want no sub and server_error", sub, err)
 	}

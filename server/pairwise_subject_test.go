@@ -147,7 +147,7 @@ func withPairwise(t *testing.T, h harness, client storage.RegisteredClientConfig
 // clientSubjectOf is h's server's sub for user at testClientID.
 func clientSubjectOf(t *testing.T, h harness, user string) string {
 	t.Helper()
-	sub, err := h.server.ClientSubject(context.Background(), testClientID, mustAuthenticated(t, user))
+	sub, err := h.server.ClientSubject(context.Background(), testClientID, mustSubjectID(t, user))
 	if err != nil {
 		t.Fatalf("ClientSubject: %v", err)
 	}
@@ -221,7 +221,7 @@ func TestPairwiseSubjectBySector(t *testing.T) {
 	register(t, h, otherSector)
 
 	subjectAt := func(clientID fapi.ClientID, user string) string {
-		sub, err := h.server.ClientSubject(context.Background(), clientID, mustAuthenticated(t, user))
+		sub, err := h.server.ClientSubject(context.Background(), clientID, mustSubjectID(t, user))
 		if err != nil {
 			t.Fatalf("ClientSubject(%s): %v", clientID, err)
 		}
@@ -595,7 +595,7 @@ func assertCompletionServerError(t *testing.T, h harness) {
 // an authenticated subject.
 func TestClientSubjectRefusals(t *testing.T) {
 	h := withPairwise(t, newHarness(t, server.ProfileFAPISecurity, true), pairwiseClient(false), hmacDeriver(t))
-	if _, err := h.server.ClientSubject(context.Background(), "unknown-client", mustAuthenticated(t, "user-1")); serverErrorCode(t, err) != server.ErrorInvalidClient {
+	if _, err := h.server.ClientSubject(context.Background(), "unknown-client", mustSubjectID(t, "user-1")); serverErrorCode(t, err) != server.ErrorInvalidClient {
 		t.Errorf("ClientSubject(unknown client) = %v, want invalid_client", err)
 	}
 	public := pairwiseClient(false)
@@ -603,7 +603,7 @@ func TestClientSubjectRefusals(t *testing.T) {
 	public.SubjectType = fapi.SubjectTypePublic
 	register(t, h, public)
 	for _, clientID := range []fapi.ClientID{testClientID, public.ID} {
-		if _, err := h.server.ClientSubject(context.Background(), clientID, server.AuthenticatedSubject{}); serverErrorCode(t, err) != server.ErrorServerError {
+		if _, err := h.server.ClientSubject(context.Background(), clientID, server.SubjectID{}); serverErrorCode(t, err) != server.ErrorServerError {
 			t.Errorf("ClientSubject(%s, zero subject) = %v, want server_error", clientID, err)
 		}
 	}
@@ -668,7 +668,7 @@ func TestEmbedderGrantStoresPairwiseSubject(t *testing.T) {
 	if err := json.Unmarshal(refreshTokens[0].Grant, &stored); err != nil {
 		t.Fatal(err)
 	}
-	want, err := h.server.ClientSubject(context.Background(), refreshTokens[0].ClientID, mustAuthenticated(t, "holder-1"))
+	want, err := h.server.ClientSubject(context.Background(), refreshTokens[0].ClientID, mustSubjectID(t, "holder-1"))
 	if err != nil {
 		t.Fatalf("ClientSubject: %v", err)
 	}
@@ -986,7 +986,7 @@ func TestPairwiseExplicitSectorMatchesDerived(t *testing.T) {
 	upper.ID = "upper-sector-client"
 	upper.Sector = "RP.example"
 	register(t, h, upper)
-	explicit, err := h.server.ClientSubject(context.Background(), upper.ID, mustAuthenticated(t, "user-1"))
+	explicit, err := h.server.ClientSubject(context.Background(), upper.ID, mustSubjectID(t, "user-1"))
 	if err != nil {
 		t.Fatal(err)
 	}

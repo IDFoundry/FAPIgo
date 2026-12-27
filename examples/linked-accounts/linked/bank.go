@@ -396,7 +396,7 @@ func refusal(signedIn bool) server.InteractionResult {
 // the bank can revoke it from Connected apps.
 func (b *bank) approve(c customer, in server.InteractionRequest, chosen []string) (server.InteractionResult, error) {
 	access, _ := accessOf(in.AuthorizationDetails)
-	detail, err := extension.RARSet(accountAccessType, accountAccess{Accounts: chosen, Actions: access.Actions})
+	detail, err := extension.RAREncode(accountAccessType, accountAccess{Accounts: chosen, Actions: access.Actions})
 	if err != nil {
 		return nil, err
 	}

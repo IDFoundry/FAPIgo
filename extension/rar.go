@@ -193,7 +193,7 @@ func (d RARDefinition[T]) checkNarrowing() error {
 
 // decodeCheck decodes raw into T strictly: a member T doesn't declare
 // is an error. The "type" member is the exception when T doesn't declare
-// it: it's the discriminator every detail object carries, which RARSet
+// it: it's the discriminator every detail object carries, which RAREncode
 // adds itself so that T need not. request also applies ValidateRequest,
 // after Validate.
 func (d RARDefinition[T]) decodeCheck(raw json.RawMessage, request bool) error {
@@ -317,7 +317,7 @@ func RARGet[T any](values RARValues, def RARDefinition[T]) ([]RARDetail[T], erro
 	return out, nil
 }
 
-// RARSet encodes v as one authorization_details detail object, ready to
+// RAREncode encodes v as one authorization_details detail object, ready to
 // append to an outgoing array (e.g.
 // client.BeginAuthorizationRequest.AuthorizationDetails) — RARGet's
 // write-side counterpart. def.Type is always stamped into the result's
@@ -328,15 +328,15 @@ func RARGet[T any](values RARValues, def RARDefinition[T]) ([]RARDetail[T], erro
 //
 // Unlike Set, there is no MaxBytes/Validate check here: those bound and
 // validate data an authorization server doesn't trust from a client:
-// RARSet runs on the sending side, encoding data the caller just
+// RAREncode runs on the sending side, encoding data the caller just
 // constructed itself, so there is nothing to validate against.
 //
-// RARSet doesn't HTML-escape '<', '>' and '&' as json.Marshal does.
+// RAREncode doesn't HTML-escape '<', '>' and '&' as json.Marshal does.
 // That escaping grows each to six bytes, so details a consent page
-// reads with RARGet and grants re-encoded with RARSet could grow past
+// reads with RARGet and grants re-encoded with RAREncode could grow past
 // the MaxBytesPerObject and registry bounds the request was validated
 // within, and be refused when the grant is completed.
-func RARSet[T any](def RARDefinition[T], v T) (json.RawMessage, error) {
+func RAREncode[T any](def RARDefinition[T], v T) (json.RawMessage, error) {
 	encoded, err := strictjson.MarshalUnescaped(v)
 	if err != nil {
 		return nil, fmt.Errorf("extension: authorization_details type %q: %w", def.Type, err)
@@ -608,7 +608,7 @@ func (r *RARRegistry) Narrow(granted RARValues, narrowed []json.RawMessage, scop
 	if len(narrowed) == 0 {
 		return nil, nil
 	}
-	// Unescaped, as RARSet encodes. Every object is valid JSON: narrowed's
+	// Unescaped, as RAREncode encodes. Every object is valid JSON: narrowed's
 	// passed parseObjects, and granted's were parsed from an array.
 	issued, _ := strictjson.MarshalUnescaped(r.issuedObjects(granted, narrowed, matched))
 	return issued, nil
@@ -907,4 +907,12 @@ func (v *RARValues) UnmarshalJSON(data []byte) error {
 	}
 	v.byType = byType
 	return nil
+}
+
+// RARSet is RAREncode's earlier name. It sets nothing: it encodes.
+//
+// Deprecated: use RAREncode. The name is removed in the release after
+// v0.103.0.
+func RARSet[T any](def RARDefinition[T], v T) (json.RawMessage, error) {
+	return RAREncode(def, v)
 }

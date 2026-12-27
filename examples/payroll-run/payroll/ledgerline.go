@@ -200,7 +200,7 @@ func (l *lazyClient) get(ctx context.Context) (*client.Client, error) {
 // batchGrant is the payroll_batch Ledgerline asks for: total cents from
 // debtor.
 func batchGrant(debtor string, total int64) (json.RawMessage, error) {
-	return extension.RARSet(payrollBatchType, payrollBatch{
+	return extension.RAREncode(payrollBatchType, payrollBatch{
 		DebtorAccount: account{IBAN: debtor}, TotalAmount: amount{Currency: "EUR", Amount: decimal(total)},
 		NumberOfPayments: len(harbourStaff), Reference: payrollReference,
 	})

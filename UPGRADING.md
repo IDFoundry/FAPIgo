@@ -211,6 +211,31 @@ transport, err := fapihttp.NewHTTPClient(fapihttp.RecommendedTransportConfig())
 fetcher, err := fapihttp.NewFetcher(transport, fapihttp.RecommendedFetcherConfig())
 ```
 
+### `extension.RARSet` is `extension.RAREncode` (extension)
+
+**Affects:** code that builds an authorization detail with
+`extension.RARSet`. Nothing breaks in this release: `RARSet` remains,
+marked deprecated, and is removed in the next one.
+
+**Why:** it sets nothing. It encodes one detail object as JSON, for the
+caller to append to a request's `AuthorizationDetails`, where
+`extension.Set` does put a value into an `extension.Values`. The name
+would otherwise be frozen at v1.
+
+**What to change:** the name. The parameters and the result are the
+same.
+
+```go
+// Before
+detail, err := extension.RARSet(PaymentType, payment)
+// After
+detail, err := extension.RAREncode(PaymentType, payment)
+```
+
+`extension.Get`, `Set` and `RARGet` stay package-level functions, and
+that is their final form: the package documentation no longer describes
+them as a workaround.
+
 ### The contract test suites have packages of their own (storage, keys, pairwise)
 
 **Affects:** a store, a client key source or a pairwise deriver of your

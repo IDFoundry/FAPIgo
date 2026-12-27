@@ -712,9 +712,9 @@ func TestSmokeAuthorizationCodeFlowWithAuthorizationDetails(t *testing.T) {
 	h := newSmokeHarness(t, AccessTokenFormatJWT)
 	ctx := context.Background()
 	scope := []string{"openid", "accounts"}
-	detail, err := extension.RARSet(sampleRARDefinition, sampleTransactionApprovalDetail{Actions: []string{"approve"}, Amount: "SGD 500.00"})
+	detail, err := extension.RAREncode(sampleRARDefinition, sampleTransactionApprovalDetail{Actions: []string{"approve"}, Amount: "SGD 500.00"})
 	if err != nil {
-		t.Fatalf("RARSet: %v", err)
+		t.Fatalf("RAREncode: %v", err)
 	}
 	authorizationDetails := []json.RawMessage{detail}
 
@@ -956,9 +956,9 @@ func TestSmokeCIBAFlowWithAuthorizationDetails(t *testing.T) {
 	h := newSmokeHarnessWithOptions(t, AccessTokenFormatJWT, false, false, true, "")
 	ctx := context.Background()
 
-	detail, err := extension.RARSet(sampleRARDefinition, sampleTransactionApprovalDetail{Actions: []string{"approve"}, Amount: "SGD 500.00"})
+	detail, err := extension.RAREncode(sampleRARDefinition, sampleTransactionApprovalDetail{Actions: []string{"approve"}, Amount: "SGD 500.00"})
 	if err != nil {
-		t.Fatalf("RARSet: %v", err)
+		t.Fatalf("RAREncode: %v", err)
 	}
 	session, err := h.client.BeginBackchannelAuthentication(ctx, client.BeginBackchannelAuthenticationRequest{
 		Scope: []string{"openid", "accounts"}, LoginHint: smokeSubject,

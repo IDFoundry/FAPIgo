@@ -318,7 +318,7 @@ func (b *bank) decide(w http.ResponseWriter, r *http.Request) {
 		}
 		var granted []json.RawMessage
 		for _, pay := range paymentsOf(in.AuthorizationDetails) {
-			raw, err := extension.RARSet(paymentInitiationType, pay)
+			raw, err := extension.RAREncode(paymentInitiationType, pay)
 			if err != nil {
 				b.w.renderError(w, bankHost, http.StatusInternalServerError, approvalFailed, publicMessage(err, tryAgain))
 				return

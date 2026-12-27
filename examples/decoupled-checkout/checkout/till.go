@@ -99,7 +99,7 @@ func (t *till) pay(w http.ResponseWriter, r *http.Request) {
 		// Alder Bank shows it without vouching for it.
 		o.Amount, o.Message = "500.00", "Refund of €500 to you"
 	}
-	payment, err := extension.RARSet(paymentInitiationType, paymentInitiation{
+	payment, err := extension.RAREncode(paymentInitiationType, paymentInitiation{
 		InstructedAmount: amount{Currency: "EUR", Amount: o.Amount},
 		CreditorName:     tillName, CreditorAccount: account{IBAN: tillIBAN},
 		RemittanceMessage: "Order " + o.ID,

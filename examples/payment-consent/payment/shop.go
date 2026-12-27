@@ -198,7 +198,7 @@ func (s *shop) lookup(id string) (*order, bool) {
 }
 
 func paymentDetail(orderID string) (json.RawMessage, error) {
-	return extension.RARSet(paymentInitiationType, paymentInitiation{
+	return extension.RAREncode(paymentInitiationType, paymentInitiation{
 		InstructedAmount: amount{Currency: "EUR", Amount: price},
 		CreditorName:     shopName, CreditorAccount: account{IBAN: shopIBAN},
 		RemittanceMessage: "Order " + orderID,

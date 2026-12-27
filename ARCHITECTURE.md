@@ -850,9 +850,9 @@ encoding/json would read as U+FFFD, so they would compare equal to other
 details and the token carrying them couldn't be signed; token-endpoint
 narrowing, also the client's own value, checks the same before its
 `Parse`. Stored and granted details aren't re-checked, so nothing already
-stored is stranded. `RARGet`/`RARSet` are the RAR
+stored is stranded. `RARGet`/`RAREncode` are the RAR
 counterparts of `Get`/`Set` — a client builds one detail object with
-`extension.RARSet(Definition, value)`, which also stamps the
+`extension.RAREncode(Definition, value)`, which also stamps the
 definition's own `Type` into the result, so a caller's value type never
 needs its own redundant `Type` field; a server (or a consent UI) reads
 validated objects back out, typed, with `extension.RARGet`, and a

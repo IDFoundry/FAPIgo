@@ -175,7 +175,7 @@ func (p *pocketwise) start(w http.ResponseWriter, r *http.Request) {
 		p.fail(w, r, "link", err)
 		return
 	}
-	detail, err := extension.RARSet(accountAccessType, accountAccess{Actions: []string{"read_balances", "read_transactions"}})
+	detail, err := extension.RAREncode(accountAccessType, accountAccess{Actions: []string{"read_balances", "read_transactions"}})
 	if err != nil {
 		p.fail(w, r, "link", err)
 		return

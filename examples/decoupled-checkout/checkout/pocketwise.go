@@ -103,12 +103,12 @@ func (p *pocketwise) start(w http.ResponseWriter, r *http.Request) {
 	if scenario == scenarioPayment {
 		// Pocketwise isn't entitled to payments: the bank refuses this
 		// before the customer ever sees it.
-		detail, err = extension.RARSet(paymentInitiationType, paymentInitiation{
+		detail, err = extension.RAREncode(paymentInitiationType, paymentInitiation{
 			InstructedAmount: amount{Currency: "EUR", Amount: "9.99"}, CreditorName: "Pocketwise",
 			CreditorAccount: account{IBAN: "XA90ALDR00005555555555"}, RemittanceMessage: "Pocketwise Premium",
 		})
 	} else {
-		detail, err = extension.RARSet(accountInformationType, requested(c))
+		detail, err = extension.RAREncode(accountInformationType, requested(c))
 	}
 	if err != nil {
 		p.w.renderError(w, pocketwiseHost, http.StatusInternalServerError, "Linking failed", err.Error())

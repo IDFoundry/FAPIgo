@@ -66,11 +66,11 @@ func (s *memClientKeySource) ResolveVerificationKeys(ctx context.Context, req ke
 	}}, nil
 }
 
-// Capabilities implements keys.KeySourceAssurance: the source resolves
+// KeySourceCapabilities implements keys.KeySourceAssurance: the source resolves
 // keys from memory and fetches nothing, which LiveFetchHardened covers,
 // so a server the harness builds under AssuranceProduction (see
 // Config.Server) accepts it.
-func (s *memClientKeySource) Capabilities() keys.KeySourceCapabilities {
+func (s *memClientKeySource) KeySourceCapabilities() keys.KeySourceCapabilities {
 	return keys.KeySourceCapabilities{LiveFetchHardened: true}
 }
 
@@ -110,8 +110,8 @@ func (s *memClientEncryptionKeySource) ResolveEncryptionKeys(ctx context.Context
 	}}, nil
 }
 
-// Capabilities implements keys.KeySourceAssurance, as
-// memClientKeySource.Capabilities does: nothing is fetched.
-func (s *memClientEncryptionKeySource) Capabilities() keys.KeySourceCapabilities {
+// KeySourceCapabilities implements keys.KeySourceAssurance, as
+// memClientKeySource.KeySourceCapabilities does: nothing is fetched.
+func (s *memClientEncryptionKeySource) KeySourceCapabilities() keys.KeySourceCapabilities {
 	return keys.KeySourceCapabilities{LiveFetchHardened: true}
 }

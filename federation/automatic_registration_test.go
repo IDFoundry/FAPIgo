@@ -887,7 +887,7 @@ type capStaticKeySource struct {
 	caps keys.KeySourceCapabilities
 }
 
-func (s capStaticKeySource) Capabilities() keys.KeySourceCapabilities { return s.caps }
+func (s capStaticKeySource) KeySourceCapabilities() keys.KeySourceCapabilities { return s.caps }
 
 // TestAutomaticClientKeySourceCapabilitiesForwardsUnderlying covers
 // AutomaticClientKeySource's own keys.KeySourceAssurance implementation:
@@ -909,7 +909,7 @@ func TestAutomaticClientKeySourceCapabilitiesForwardsUnderlying(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewAutomaticClientKeySource: %v", err)
 	}
-	if got := src.Capabilities(); !got.LiveFetchHardened {
+	if got := src.KeySourceCapabilities(); !got.LiveFetchHardened {
 		t.Errorf("Capabilities() = %+v, want LiveFetchHardened forwarded from Underlying", got)
 	}
 
@@ -918,7 +918,7 @@ func TestAutomaticClientKeySourceCapabilitiesForwardsUnderlying(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewAutomaticClientKeySource: %v", err)
 	}
-	if got := src.Capabilities(); got.LiveFetchHardened {
+	if got := src.KeySourceCapabilities(); got.LiveFetchHardened {
 		t.Errorf("Capabilities() = %+v, want the zero value when Underlying doesn't implement keys.KeySourceAssurance", got)
 	}
 }

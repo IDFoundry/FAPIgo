@@ -87,3 +87,18 @@ func ClockOffset(now time.Time) time.Duration {
 	}
 	return offset
 }
+
+// RenamedMethod reports whether v still declares itself through
+// method, the name an assurance interface's method had before it was
+// renamed: a method of that name taking nothing and returning one value
+// of type result. Such a value no longer implements the interface, and
+// nothing fails to build, so the check that refuses it says what to
+// rename.
+func RenamedMethod(v any, method string, result reflect.Type) bool {
+	if v == nil {
+		return false
+	}
+	m, ok := reflect.TypeOf(v).MethodByName(method)
+	// A method's type counts its receiver as the first argument.
+	return ok && m.Type.NumIn() == 1 && m.Type.NumOut() == 1 && m.Type.Out(0) == result
+}

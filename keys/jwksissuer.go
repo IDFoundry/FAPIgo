@@ -132,7 +132,7 @@ func NewJWKSIssuerKeySource(fetcher *fapihttp.Client, issuer, jwksURI fapi.URL, 
 	return s, nil
 }
 
-// Capabilities implements KeySourceAssurance. fetcher is required and
+// KeySourceCapabilities implements KeySourceAssurance. fetcher is required and
 // non-nil (enforced by NewJWKSIssuerKeySource), so every live fetch
 // goes through fapihttp's checks. It declares LiveFetchHardened only when
 // fetcher is fapihttp.Client.HardenedForProduction: built over
@@ -141,7 +141,7 @@ func NewJWKSIssuerKeySource(fetcher *fapihttp.Client, issuer, jwksURI fapi.URL, 
 // HTTPClient, http.DefaultClient included, keeps Fetch's pre-dial
 // checks but isn't protected against DNS rebinding, so it isn't
 // declared hardened and AssuranceProduction refuses the source.
-func (s *JWKSIssuerKeySource) Capabilities() KeySourceCapabilities {
+func (s *JWKSIssuerKeySource) KeySourceCapabilities() KeySourceCapabilities {
 	return KeySourceCapabilities{LiveFetchHardened: s.fetcher.HardenedForProduction()}
 }
 

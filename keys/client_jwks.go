@@ -149,11 +149,11 @@ func NewClientJWKSSource(fetcher *fapihttp.Client, lookup ClientJWKSLookup, opts
 	return s, nil
 }
 
-// Capabilities implements KeySourceAssurance. It declares
+// KeySourceCapabilities implements KeySourceAssurance. It declares
 // LiveFetchHardened when fetcher is fapihttp.Client.HardenedForProduction
-// (see JWKSIssuerKeySource.Capabilities), or when there is no fetcher,
+// (see JWKSIssuerKeySource.KeySourceCapabilities), or when there is no fetcher,
 // so nothing is ever fetched.
-func (s *ClientJWKSSource) Capabilities() KeySourceCapabilities {
+func (s *ClientJWKSSource) KeySourceCapabilities() KeySourceCapabilities {
 	return KeySourceCapabilities{LiveFetchHardened: s.fetcher == nil || s.fetcher.HardenedForProduction()}
 }
 

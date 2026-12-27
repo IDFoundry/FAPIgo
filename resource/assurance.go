@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"io"
+	"reflect"
 	"time"
 
 	"go.idfoundry.dev/fapigo/internal/depcheck"
@@ -102,9 +103,12 @@ const (
 // JWTAccessTokens and OpaqueAccessTokens. NewVerifier refuses any other
 // AccessTokenResolver under AssuranceProduction: a resolver it can't
 // see into would otherwise skip the key source and store checks
-// entirely. Mirrors server.AccessTokenIssuerAssurance.
+// entirely. Mirrors server.AccessTokenIssuerAssurance, whose method is
+// AccessTokenAssurance: the two are named apart so that one type, a
+// token format of the application's own that both issues and resolves,
+// can declare both.
 type AccessTokenResolverAssurance interface {
-	AccessTokenAssurance() AccessTokenAssurance
+	ResolverAssurance() AccessTokenAssurance
 }
 
 // AccessTokenAssurance is what a custom AccessTokenResolver relies on.
@@ -288,14 +292,17 @@ func productionAccessTokenAssurance(resolver AccessTokenResolver) (AccessTokenAs
 		}
 		return AccessTokenAssurance{Store: t.Store}, nil
 	case AccessTokenResolverAssurance:
-		declared := t.AccessTokenAssurance()
+		declared := t.ResolverAssurance()
 		if declared.IssuerKeys == nil && declared.Store == nil {
-			return AccessTokenAssurance{}, fieldpath.Errorf("resource", "%v' AccessTokenAssurance() must name its IssuerKeys or Store under AssuranceProduction", accessTokensField)
+			return AccessTokenAssurance{}, fieldpath.Errorf("resource", "%v' ResolverAssurance() must name its IssuerKeys or Store under AssuranceProduction", accessTokensField)
 		}
 		if found, ok := depcheck.FindTypedNil(declared); ok {
 			return AccessTokenAssurance{}, fieldpath.Errorf("resource", "%v' %s is a nil %s", accessTokensField, found.Name, found.Type)
 		}
 		return declared, nil
+	}
+	if depcheck.RenamedMethod(resolver, "AccessTokenAssurance", reflect.TypeFor[AccessTokenAssurance]()) {
+		return AccessTokenAssurance{}, fieldpath.Errorf("resource", "%v has an AccessTokenAssurance method returning resource.AccessTokenAssurance, which no longer declares it: resource.AccessTokenResolverAssurance's method has been ResolverAssurance since v0.103.0, so rename it", accessTokensField)
 	}
 	return AccessTokenAssurance{}, fieldpath.Errorf("resource", "%v must be JWTAccessTokens, OpaqueAccessTokens, or implement resource.AccessTokenResolverAssurance under AssuranceProduction", accessTokensField)
 }
@@ -303,7 +310,7 @@ func productionAccessTokenAssurance(resolver AccessTokenResolver) (AccessTokenAs
 // accessTokenAssuranceField names the field of resolver,
 // Dependencies.AccessTokens, that AssuranceProduction checks: field
 // (IssuerKeys or Store) of JWTAccessTokens, OpaqueAccessTokens, or a
-// custom resolver's AccessTokenAssurance().
+// custom resolver's ResolverAssurance().
 func accessTokenAssuranceField(resolver AccessTokenResolver, field string) fieldpath.Path {
 	switch resolver.(type) {
 	case JWTAccessTokens, *JWTAccessTokens:
@@ -311,7 +318,7 @@ func accessTokenAssuranceField(resolver AccessTokenResolver, field string) field
 	case OpaqueAccessTokens, *OpaqueAccessTokens:
 		return fieldpath.Path("Dependencies.AccessTokens: OpaqueAccessTokens." + field)
 	}
-	return fieldpath.Path("Dependencies.AccessTokens' AccessTokenAssurance()." + field)
+	return fieldpath.Path("Dependencies.AccessTokens' ResolverAssurance()." + field)
 }
 
 // checkStoreAssurance requires store, the field name names, to implement
@@ -378,10 +385,13 @@ func checkKeyCustody(name fieldpath.Path, lookup any, requireCrossInstanceConsis
 // implement keys.KeySourceAssurance and to declare LiveFetchHardened.
 func checkKeySourceAssurance(name fieldpath.Path, source any) error {
 	asserter, ok := source.(keys.KeySourceAssurance)
-	if !ok {
-		return fieldpath.Errorf("resource", "%v must implement keys.KeySourceAssurance under AssuranceProduction: add a Capabilities method reporting LiveFetchHardened (keys.JWKSIssuerKeySource over a hardened fetcher and keys.LocalIssuerKeys declare it)", name)
+	if !ok && depcheck.RenamedMethod(source, "Capabilities", reflect.TypeFor[keys.KeySourceCapabilities]()) {
+		return fieldpath.Errorf("resource", "%v has a Capabilities method returning keys.KeySourceCapabilities, which no longer declares it: keys.KeySourceAssurance's method has been KeySourceCapabilities since v0.103.0, so rename it", name)
 	}
-	if !asserter.Capabilities().LiveFetchHardened {
+	if !ok {
+		return fieldpath.Errorf("resource", "%v must implement keys.KeySourceAssurance under AssuranceProduction: add a KeySourceCapabilities method reporting LiveFetchHardened (keys.JWKSIssuerKeySource over a hardened fetcher and keys.LocalIssuerKeys declare it)", name)
+	}
+	if !asserter.KeySourceCapabilities().LiveFetchHardened {
 		return fieldpath.Errorf("resource", "%v must declare LiveFetchHardened capability under AssuranceProduction: fetch keys only through a fapihttp.Client that is HardenedForProduction, or not at all", name)
 	}
 	return nil

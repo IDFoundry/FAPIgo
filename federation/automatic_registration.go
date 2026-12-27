@@ -1377,7 +1377,7 @@ func NewAutomaticClientKeySource(underlying keys.ClientKeySource, repo *Automati
 	return &AutomaticClientKeySource{underlying: underlying, repo: repo}, nil
 }
 
-// Capabilities implements keys.KeySourceAssurance by forwarding
+// KeySourceCapabilities implements keys.KeySourceAssurance by forwarding
 // Underlying's own declaration, if it makes one. This type's own
 // federation-derived resolution path is always hardened (it goes
 // through AutomaticClientRepository's Resolver, which requires a real
@@ -1386,9 +1386,9 @@ func NewAutomaticClientKeySource(underlying keys.ClientKeySource, repo *Automati
 // statically registered client (see this type's own doc comment), so an
 // Underlying that isn't itself hardened — or doesn't declare — must not
 // be silently papered over by this type's other, safe path.
-func (s *AutomaticClientKeySource) Capabilities() keys.KeySourceCapabilities {
+func (s *AutomaticClientKeySource) KeySourceCapabilities() keys.KeySourceCapabilities {
 	if asserter, ok := s.underlying.(keys.KeySourceAssurance); ok {
-		return asserter.Capabilities()
+		return asserter.KeySourceCapabilities()
 	}
 	return keys.KeySourceCapabilities{}
 }

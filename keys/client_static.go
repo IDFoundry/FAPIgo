@@ -164,12 +164,12 @@ func (s *StaticClientKeys) ResolveEncryptionKeys(_ context.Context, req ClientEn
 	return ClientEncryptionKeySet{Keys: matchEncryptionKeys(set, req.Algorithm, req.KeyID)}, nil
 }
 
-// Capabilities implements KeySourceAssurance: StaticClientKeys never
+// KeySourceCapabilities implements KeySourceAssurance: StaticClientKeys never
 // fetches over the network. That describes its own
 // ResolveVerificationKeys and ResolveEncryptionKeys: a wrapper overriding
-// either to fetch must override Capabilities too (see
+// either to fetch must override KeySourceCapabilities too (see
 // KeySourceAssurance).
-func (s *StaticClientKeys) Capabilities() KeySourceCapabilities {
+func (s *StaticClientKeys) KeySourceCapabilities() KeySourceCapabilities {
 	return KeySourceCapabilities{LiveFetchHardened: true}
 }
 

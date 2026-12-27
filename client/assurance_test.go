@@ -38,7 +38,7 @@ type assuringIssuerKeySource struct {
 	caps keys.KeySourceCapabilities
 }
 
-func (s assuringIssuerKeySource) Capabilities() keys.KeySourceCapabilities { return s.caps }
+func (s assuringIssuerKeySource) KeySourceCapabilities() keys.KeySourceCapabilities { return s.caps }
 
 // TestNewAcceptsDevelopmentAssuranceWithPlainSessionStore confirms
 // AssuranceDevelopment asks no StoreAssurance question at all — the
@@ -476,5 +476,30 @@ func TestNewProductionRequiresAuthorizationResponseIss(t *testing.T) {
 	cfg.AuthorizationResponseIssPolicy = client.TolerateAbsentAuthorizationResponseIss
 	if _, err := client.New(cfg, validDependencies(t)); err != nil {
 		t.Fatalf("New(development, tolerate absent iss) = %v", err)
+	}
+}
+
+// oldNameIssuerKeySource declares itself as a key source did before
+// v0.103.0, through a method called Capabilities.
+type oldNameIssuerKeySource struct{ keys.IssuerKeySource }
+
+func (oldNameIssuerKeySource) Capabilities() keys.KeySourceCapabilities {
+	return keys.KeySourceCapabilities{LiveFetchHardened: true}
+}
+
+// TestNewSaysWhatToRenameOnAnOldKeySource: an issuer key source that
+// still has the declaration's earlier method builds, and no longer
+// declares anything: production assurance says which method to rename.
+func TestNewSaysWhatToRenameOnAnOldKeySource(t *testing.T) {
+	cfg := validConfig(t)
+	asProduction(&cfg)
+	cfg.AuthorizationResponseIssPolicy = client.RequireAuthorizationResponseIss
+	deps := productionDeps(t)
+	// Held as the interface, so the wrapper has none of the methods of
+	// what it wraps but a key source's own.
+	deps.IssuerKeys = oldNameIssuerKeySource{deps.IssuerKeys}
+	_, err := client.New(cfg, deps)
+	if want := "Dependencies.IssuerKeys has a Capabilities method returning keys.KeySourceCapabilities, which no longer declares it: keys.KeySourceAssurance's method has been KeySourceCapabilities since v0.103.0, so rename it"; err == nil || !strings.Contains(err.Error(), want) {
+		t.Fatalf("New(issuer keys with the earlier method) = %v\nwant it to say %q", err, want)
 	}
 }

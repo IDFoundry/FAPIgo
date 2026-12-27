@@ -34,7 +34,7 @@ func TestStaticAttesterKeys(t *testing.T) {
 	if _, err := source.ResolveAttesterKeys(context.Background(), keys.AttesterKeyRequest{Issuer: "https://other.example.com"}); err == nil {
 		t.Fatal("ResolveAttesterKeys for an unknown attester succeeded")
 	}
-	if !source.Capabilities().LiveFetchHardened {
+	if !source.KeySourceCapabilities().LiveFetchHardened {
 		t.Fatal("StaticAttesterKeys must declare LiveFetchHardened")
 	}
 }

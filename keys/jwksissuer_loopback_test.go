@@ -106,7 +106,7 @@ func TestNewJWKSIssuerKeySourceAcceptsLoopbackWithAnException(t *testing.T) {
 				if err != nil {
 					t.Fatalf("NewJWKSIssuerKeySource(%s, %s): %v", name, lo.uri, err)
 				}
-				if src.Capabilities().LiveFetchHardened {
+				if src.KeySourceCapabilities().LiveFetchHardened {
 					t.Fatalf("a source over a fetcher whose %s declares LiveFetchHardened", name)
 				}
 			})
@@ -134,7 +134,7 @@ func TestNewJWKSIssuerKeySourceAcceptsNonLoopbackOverHardenedFetcher(t *testing.
 			if err != nil {
 				t.Fatalf("NewJWKSIssuerKeySource(hardened, %s): %v", uri, err)
 			}
-			if !src.Capabilities().LiveFetchHardened {
+			if !src.KeySourceCapabilities().LiveFetchHardened {
 				t.Fatalf("a source over a hardened fetcher doesn't declare LiveFetchHardened")
 			}
 		})

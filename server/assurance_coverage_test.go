@@ -389,14 +389,16 @@ type capClientKeySource struct {
 	caps keys.KeySourceCapabilities
 }
 
-func (s capClientKeySource) Capabilities() keys.KeySourceCapabilities { return s.caps }
+func (s capClientKeySource) KeySourceCapabilities() keys.KeySourceCapabilities { return s.caps }
 
 type capClientEncryptionKeySource struct {
 	keys.ClientEncryptionKeySource
 	caps keys.KeySourceCapabilities
 }
 
-func (s capClientEncryptionKeySource) Capabilities() keys.KeySourceCapabilities { return s.caps }
+func (s capClientEncryptionKeySource) KeySourceCapabilities() keys.KeySourceCapabilities {
+	return s.caps
+}
 
 func TestNewRejectsClientKeysWithoutKeySourceAssuranceUnderProduction(t *testing.T) {
 	cfg := validConfig(t)

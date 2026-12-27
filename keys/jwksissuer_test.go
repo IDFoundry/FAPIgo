@@ -166,7 +166,7 @@ func TestJWKSIssuerKeySourceDeclaresLiveFetchHardened(t *testing.T) {
 			if err != nil {
 				t.Fatalf("NewJWKSIssuerKeySource: %v", err)
 			}
-			if got := src.Capabilities().LiveFetchHardened; got != tc.want {
+			if got := src.KeySourceCapabilities().LiveFetchHardened; got != tc.want {
 				t.Fatalf("Capabilities().LiveFetchHardened = %v, want %v", got, tc.want)
 			}
 		})

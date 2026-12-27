@@ -521,7 +521,7 @@ func TestClientJWKSSourceCapabilities(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewClientJWKSSource: %v", err)
 	}
-	if !noFetcher.Capabilities().LiveFetchHardened {
+	if !noFetcher.KeySourceCapabilities().LiveFetchHardened {
 		t.Fatalf("a source with no fetcher fetches nothing, so should declare LiveFetchHardened")
 	}
 	srv := newJWKSServer(t, nil)
@@ -529,7 +529,7 @@ func TestClientJWKSSourceCapabilities(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewClientJWKSSource: %v", err)
 	}
-	if loopback.Capabilities().LiveFetchHardened {
+	if loopback.KeySourceCapabilities().LiveFetchHardened {
 		t.Fatalf("a fetcher granting a loopback exception isn't hardened for production")
 	}
 }

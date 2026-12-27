@@ -221,6 +221,58 @@ name: `ClientAuthMethod` (`private_key_jwt`), `SenderConstrain` (`dpop`),
 no names: both have a `String` now, and the first a
 `ParseBackchannelAuthenticationStatus`.
 
+### A key source declares itself through `KeySourceCapabilities` (keys)
+
+**Affects:** a key source of your own that implements
+`keys.KeySourceAssurance`: a `ClientKeySource`, `IssuerKeySource`,
+`ClientEncryptionKeySource` or `AttesterKeySource` used under production
+assurance, and a wrapper around one of FAPIgo's that overrides its
+declaration.
+
+**Why:** the method was `Capabilities`, which is also the method of
+`storage.StoreAssurance`, with a different result. One type couldn't have
+both, so a client registry in a database couldn't also be the source of
+its clients' keys under production assurance.
+
+**What fails:** usually nothing at build, and nothing under development
+assurance. Under production assurance `New` and `NewVerifier` refuse the
+source at startup, and say to rename its `Capabilities` method. The build
+fails only where your code calls `Capabilities` on one of FAPIgo's key
+sources.
+
+**What to change:** rename the method.
+
+```go
+// Before
+func (s *MyKeys) Capabilities() keys.KeySourceCapabilities {
+// After
+func (s *MyKeys) KeySourceCapabilities() keys.KeySourceCapabilities {
+```
+
+### A custom access token resolver declares itself through `ResolverAssurance` (resource)
+
+**Affects:** an `AccessTokenResolver` of your own that implements
+`resource.AccessTokenResolverAssurance`.
+
+**Why:** its method was `AccessTokenAssurance`, which is also the method
+of `server.AccessTokenIssuerAssurance`, with a different result. A token
+format of your own that both issues and resolves couldn't declare what
+it relies on to the server and to the resource server from one type.
+
+**What fails:** nothing at build, and nothing under development
+assurance. Under production assurance `resource.NewVerifier` refuses the
+resolver at startup, and says to rename its `AccessTokenAssurance`
+method.
+
+**What to change:** rename the method. The server's keeps its name.
+
+```go
+// Before
+func (r *MyTokens) AccessTokenAssurance() resource.AccessTokenAssurance {
+// After
+func (r *MyTokens) ResolverAssurance() resource.AccessTokenAssurance {
+```
+
 ## v0.102.0
 
 ### `SignUserInfoResponse` looks the client up (server, serverresource)

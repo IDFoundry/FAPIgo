@@ -585,12 +585,12 @@ func (a StaticAttesterAnchors) AttesterAnchors(context.Context, storage.Register
 	return a, nil
 }
 
-// Capabilities implements keys.KeySourceAssurance: StaticAttesterAnchors
+// KeySourceCapabilities implements keys.KeySourceAssurance: StaticAttesterAnchors
 // fetches nothing, so it declares LiveFetchHardened, as
 // AssuranceProduction requires of X5CAttesterChain's anchor source. That
 // describes its own AttesterAnchors: a wrapper overriding it to fetch
-// must override Capabilities too (see keys.KeySourceAssurance).
-func (StaticAttesterAnchors) Capabilities() keys.KeySourceCapabilities {
+// must override KeySourceCapabilities too (see keys.KeySourceAssurance).
+func (StaticAttesterAnchors) KeySourceCapabilities() keys.KeySourceCapabilities {
 	return keys.KeySourceCapabilities{LiveFetchHardened: true}
 }
 
@@ -629,13 +629,13 @@ func (a StaticAttesterTrustAnchors) TrustAnchors(context.Context, storage.Regist
 	return a.Roots, nil
 }
 
-// Capabilities implements keys.KeySourceAssurance:
+// KeySourceCapabilities implements keys.KeySourceAssurance:
 // StaticAttesterTrustAnchors fetches nothing, so it declares
 // LiveFetchHardened, as AssuranceProduction requires of
 // X5CAttesterChain's trust-anchor source. That describes its own
 // TrustAnchors: a wrapper overriding it to fetch must override
-// Capabilities too (see keys.KeySourceAssurance).
-func (StaticAttesterTrustAnchors) Capabilities() keys.KeySourceCapabilities {
+// KeySourceCapabilities too (see keys.KeySourceAssurance).
+func (StaticAttesterTrustAnchors) KeySourceCapabilities() keys.KeySourceCapabilities {
 	return keys.KeySourceCapabilities{LiveFetchHardened: true}
 }
 

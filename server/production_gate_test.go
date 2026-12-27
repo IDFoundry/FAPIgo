@@ -217,7 +217,7 @@ func (bareAnchorSource) AttesterAnchors(context.Context, storage.RegisteredClien
 // unhardenedAnchorSource declares, but not LiveFetchHardened.
 type unhardenedAnchorSource struct{ bareAnchorSource }
 
-func (unhardenedAnchorSource) Capabilities() keys.KeySourceCapabilities {
+func (unhardenedAnchorSource) KeySourceCapabilities() keys.KeySourceCapabilities {
 	return keys.KeySourceCapabilities{}
 }
 

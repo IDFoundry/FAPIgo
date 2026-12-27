@@ -56,10 +56,10 @@ func (s StaticAttesterKeys) ResolveAttesterKeys(_ context.Context, req AttesterK
 	return VerificationKeySet{Keys: slices.Clone(registered)}, nil
 }
 
-// Capabilities implements KeySourceAssurance: StaticAttesterKeys never
+// KeySourceCapabilities implements KeySourceAssurance: StaticAttesterKeys never
 // fetches over the network. That describes its own ResolveAttesterKeys:
-// a wrapper overriding it to fetch must override Capabilities too (see
+// a wrapper overriding it to fetch must override KeySourceCapabilities too (see
 // KeySourceAssurance).
-func (StaticAttesterKeys) Capabilities() KeySourceCapabilities {
+func (StaticAttesterKeys) KeySourceCapabilities() KeySourceCapabilities {
 	return KeySourceCapabilities{LiveFetchHardened: true}
 }

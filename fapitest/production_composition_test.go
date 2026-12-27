@@ -217,8 +217,8 @@ func TestProductionJWKSIssuerKeySource(t *testing.T) {
 	ctx := context.Background()
 	host := harnessHost(t, h)
 
-	if !fetcher.HardenedForProduction() || !source.Capabilities().LiveFetchHardened {
-		t.Fatalf("both layers listing the address: HardenedForProduction %v, LiveFetchHardened %v; want both true", fetcher.HardenedForProduction(), source.Capabilities().LiveFetchHardened)
+	if !fetcher.HardenedForProduction() || !source.KeySourceCapabilities().LiveFetchHardened {
+		t.Fatalf("both layers listing the address: HardenedForProduction %v, LiveFetchHardened %v; want both true", fetcher.HardenedForProduction(), source.KeySourceCapabilities().LiveFetchHardened)
 	}
 	tokens, err := h.RunAuthorizationCodeFlow(ctx, []string{"openid", "accounts"})
 	if err != nil {
@@ -242,7 +242,7 @@ func TestProductionJWKSIssuerKeySource(t *testing.T) {
 	if !errors.Is(err, fapihttp.ErrSSRFBlocked) || errors.As(err, &urlErr) {
 		t.Errorf("only the transport listing the address: %v, want fapihttp.ErrSSRFBlocked before any request", err)
 	}
-	if !transportOnly.HardenedForProduction() || !transportOnlySource.Capabilities().LiveFetchHardened {
+	if !transportOnly.HardenedForProduction() || !transportOnlySource.KeySourceCapabilities().LiveFetchHardened {
 		t.Error("only the transport listing the address: the fetcher isn't HardenedForProduction, or its source not LiveFetchHardened")
 	}
 
@@ -259,7 +259,7 @@ func TestProductionJWKSIssuerKeySource(t *testing.T) {
 	if !errors.Is(err, fapihttp.ErrSSRFBlocked) || !errors.As(err, &urlErr) {
 		t.Errorf("only the fetcher listing the address: %v, want fapihttp.ErrSSRFBlocked from the transport's dial", err)
 	}
-	if !fetcherOnly.HardenedForProduction() || !fetcherOnlySource.Capabilities().LiveFetchHardened {
+	if !fetcherOnly.HardenedForProduction() || !fetcherOnlySource.KeySourceCapabilities().LiveFetchHardened {
 		t.Error("only the fetcher listing the address: the fetcher isn't HardenedForProduction, or its source not LiveFetchHardened")
 	}
 

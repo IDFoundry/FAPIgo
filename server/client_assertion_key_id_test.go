@@ -44,7 +44,9 @@ func (l *longestKeyID) ResolveVerificationKeys(ctx context.Context, req keys.Cli
 	return l.inner.ResolveVerificationKeys(ctx, req)
 }
 
-func (l *longestKeyID) Capabilities() keys.KeySourceCapabilities { return l.inner.Capabilities() }
+func (l *longestKeyID) KeySourceCapabilities() keys.KeySourceCapabilities {
+	return l.inner.KeySourceCapabilities()
+}
 
 // unsignedAssertion is a client assertion naming testClientID whose
 // header names kid, with a one-byte signature: it parses, so the server

@@ -394,7 +394,7 @@ type capEncryptionKeySource struct {
 	caps keys.KeySourceCapabilities
 }
 
-func (s capEncryptionKeySource) Capabilities() keys.KeySourceCapabilities { return s.caps }
+func (s capEncryptionKeySource) KeySourceCapabilities() keys.KeySourceCapabilities { return s.caps }
 
 // TestAutomaticClientEncryptionKeySourceCapabilitiesForwardsUnderlying:
 // the source declares what Underlying declares, and nothing when
@@ -403,10 +403,10 @@ func (s capEncryptionKeySource) Capabilities() keys.KeySourceCapabilities { retu
 func TestAutomaticClientEncryptionKeySourceCapabilitiesForwardsUnderlying(t *testing.T) {
 	f := setupEncryptingRP(t, newRPEncryptionKeys(t), false)
 	declaring := capEncryptionKeySource{caps: keys.KeySourceCapabilities{LiveFetchHardened: true}}
-	if got := newAutomaticEncryptionKeySource(t, f, alwaysFailsRepository{}, declaring).Capabilities(); !got.LiveFetchHardened {
+	if got := newAutomaticEncryptionKeySource(t, f, alwaysFailsRepository{}, declaring).KeySourceCapabilities(); !got.LiveFetchHardened {
 		t.Errorf("Capabilities() = %+v, want LiveFetchHardened forwarded from Underlying", got)
 	}
-	if got := newAutomaticEncryptionKeySource(t, f, alwaysFailsRepository{}, staticEncryptionKeySource{}).Capabilities(); got.LiveFetchHardened {
+	if got := newAutomaticEncryptionKeySource(t, f, alwaysFailsRepository{}, staticEncryptionKeySource{}).KeySourceCapabilities(); got.LiveFetchHardened {
 		t.Errorf("Capabilities() = %+v, want the zero value when Underlying doesn't implement keys.KeySourceAssurance", got)
 	}
 }

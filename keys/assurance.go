@@ -43,6 +43,10 @@ type KeySourceCapabilities struct {
 // accidentally passing because its live fetch happens to also go
 // through fapihttp.
 //
+// The method is named apart from storage.StoreAssurance's Capabilities,
+// so that one type can be both a key source and a store: a client
+// registry in a database that also holds its clients' keys, say.
+//
 // A declaration is the operator's promise about the implementation, not
 // something this library verifies: production assurance trusts it, so
 // declare only what the implementation actually provides.
@@ -51,7 +55,7 @@ type KeySourceCapabilities struct {
 // embedding a source that declares it inherits the declaration through
 // Go's method promotion, and production assurance can't tell it from one
 // the wrapper made itself. A wrapper that changes how keys are resolved
-// must override Capabilities with what the wrapper does: one embedding
+// must override KeySourceCapabilities with what the wrapper does: one embedding
 // StaticClientKeys, StaticAttesterKeys or LocalIssuerKeys (or
 // server.StaticAttesterTrustAnchors or server.StaticAttesterAnchors),
 // whose LiveFetchHardened holds because they fetch nothing, and adding a
@@ -59,5 +63,5 @@ type KeySourceCapabilities struct {
 // fetch is; one embedding ClientJWKSSource or JWKSIssuerKeySource, whose
 // declaration covers their own fetcher, likewise.
 type KeySourceAssurance interface {
-	Capabilities() KeySourceCapabilities
+	KeySourceCapabilities() KeySourceCapabilities
 }

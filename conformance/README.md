@@ -40,7 +40,9 @@ declare `storage.StoreAssurance`, and an issuer or endpoint parsed with
 `fapi.AllowLoopbackHTTP`; the binary had no audit sink and used
 `memstore`'s in-memory stores. `client` had no assurance levels until
 0.28.0. Production refuses much more today, and both conformance
-binaries still run under development assurance: see [How the
+binaries still run under development assurance, though a third, for one
+configuration, doesn't ([A server under production
+assurance](#a-server-under-production-assurance)): see [How the
 conformance binaries differ from a production
 deployment](#how-the-conformance-binaries-differ-from-a-production-deployment)
 below. Every mTLS client-authentication profile used
@@ -83,8 +85,8 @@ behaviour and negative-test expectations differ. See
   run scripts.
 - `server/` — OpenID Foundation FAPI 2.0 AS conformance configuration and
   run scripts.
-- `scripts/run-all.sh` — runs all twenty-seven test configurations this repo
-  has driver support for (AS baseline, AS RAR, AS plain OAuth, AS client-auth-pki, AS pairwise, AS message-signing, AS
+- `scripts/run-all.sh` — runs all twenty-eight test configurations this repo
+  has driver support for (AS baseline, AS RAR, AS plain OAuth, AS client-auth-pki, AS pairwise, AS production, AS message-signing, AS
   ciba-mtls, AS ciba-ping, AS mtls, AS message-signing-mtls, AS
   client-auth-mtls, AS client-auth-mtls-and-mtls, AS
   ciba-client-auth-mtls, AS ciba-ping-client-auth-mtls, AS
@@ -109,6 +111,44 @@ behaviour and negative-test expectations differ. See
   Grant](#client-credentials-grant) below) — both satisfy that AS-plan
   requirement as a side effect of already needing to exist for real,
   not as resource-role certification in their own right.
+
+## A server under production assurance
+
+One configuration, AS production, runs AS baseline's plan against
+[`server/production-as`](server/production-as), a server under
+`server.AssuranceProduction`. It shows that what production assurance
+accepts still passes the suite, which none of the others can: their
+server, `cmd/conformance-as`, is one production assurance refuses (see
+the next section).
+
+It is built as [the production
+checklist](../docs/PRODUCTION_CHECKLIST.md) says to, on FAPIgo's public
+API alone:
+
+- `Config.Deployment` is `server.DeploymentHorizontallyScaled`, and it is:
+  two instances run behind a load balancer that sends each connection to
+  the next one, so the requests of one sign-in land on both. The run
+  fails if either did nothing.
+- Every store is `sqlstore`'s, on PostgreSQL, with its records sealed:
+  pushed requests, interactions, grants, the grant registry, replay,
+  DPoP nonces, revocations, opaque access tokens, pairwise subjects, and
+  the clients with their keys.
+- The instances load one signing key, one sealing key and one cookie key.
+- The sign-in page checks a PIN. The interaction is bound to the
+  browser with `server/interactioncookie`, and the form is protected from
+  cross-site requests.
+
+A request it can't begin ends on its own error page, not a redirect, so
+the four modules that send one finish as REVIEW, as the next section
+explains.
+[`server/expected-reviews-production.json`](server/expected-reviews-production.json)
+lists them, and
+[`scripts/check-reviews.py`](scripts/check-reviews.py) fails the run if
+any other module does, or if one of these doesn't. Nobody looks at the
+page in a nightly run: `production-as`'s own tests check it.
+
+It remains a test server: one user, whose PIN the form fills in, and
+keys read from a file.
 
 ## How the conformance binaries differ from a production deployment
 

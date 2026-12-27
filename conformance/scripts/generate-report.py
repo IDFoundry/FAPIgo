@@ -20,6 +20,8 @@ already on disk:
   - federation-{deployed-entity,trust-anchor}.log (run-federation-plan.py's own
     stdout — see that script's and run-all.sh's own comments for why
     it's a bespoke script, not run-test-plan.py)
+  - conformance/server/expected-reviews-production.json, the modules that
+    end on production-as's own error page (see check-reviews.py)
   - conformance/server/expected-{warnings,skips}-{...same AS set...}.json
     (or another configuration's, per EXPECTED_FILES_FOR) — the same files run-test-plan.py itself reads, so every
     WARNING/SKIPPED module's "why this is expected, not a defect"
@@ -57,7 +59,7 @@ TEST_LINE_RE = re.compile(r"^(?:\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} )?Test \[(\d
 # summary row and a section (see unlisted_labels), after the listed ones,
 # but list each new one here so it keeps its place in the report.
 AS_SUITES = [
-    "baseline", "rar", "plain-oauth", "client-auth-pki", "pairwise",
+    "baseline", "rar", "plain-oauth", "client-auth-pki", "pairwise", "production",
     "message-signing", "ciba-mtls", "ciba-ping", "mtls", "message-signing-mtls",
     "client-auth-mtls", "client-auth-mtls-and-mtls", "ciba-client-auth-mtls", "ciba-ping-client-auth-mtls",
     "baseline-client-credentials", "mtls-client-credentials",
@@ -150,7 +152,7 @@ def parse_as_log(log_path):
 
 
 def load_expected(repo_root, kind, name):
-    """kind is 'warnings' or 'skips'."""
+    """kind is 'warnings', 'skips' or 'reviews'."""
     path = repo_root / "conformance" / "server" / f"expected-{kind}-{name}.json"
     if not path.exists():
         return []
@@ -238,6 +240,7 @@ def render_as_suite(md, name, workdir, repo_root, results):
     expected_name = EXPECTED_FILES_FOR.get(name, name)
     expected_warnings = load_expected(repo_root, "warnings", expected_name)
     expected_skips = load_expected(repo_root, "skips", expected_name)
+    expected_reviews = load_expected(repo_root, "reviews", expected_name)
 
     def why_for(m):
         if m["module_id"] in retry_outcomes:
@@ -245,10 +248,10 @@ def render_as_suite(md, name, workdir, repo_root, results):
             return f"auto-retried (known suite-browser flake) → {info['result']}"
         if m["result"] == "WARNING":
             return find_comment(expected_warnings, m["test_name"]) or "**no expected-warnings entry found**"
-        if m["result"] in ("SKIPPED", "REVIEW"):
-            return find_comment(expected_skips, m["test_name"]) or (
-                "requires human review of an uploaded screenshot" if m["result"] == "REVIEW" else ""
-            )
+        if m["result"] == "SKIPPED":
+            return find_comment(expected_skips, m["test_name"]) or ""
+        if m["result"] == "REVIEW":
+            return find_comment(expected_reviews, m["test_name"]) or "requires human review of an uploaded screenshot"
         if m["result"] == "FAILED":
             return "**not in any expected list — check the log**"
         return ""

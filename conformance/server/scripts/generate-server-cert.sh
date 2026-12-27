@@ -42,7 +42,7 @@ mkdir -p certs
 openssl req -x509 -nodes -newkey rsa:2048 \
   -keyout certs/server.key -out certs/server.crt -days 3650 \
   -subj "/CN=conformance-as" \
-  -addext "subjectAltName=DNS:conformance-as-baseline,DNS:conformance-as-client-auth-pki,DNS:conformance-as-message-signing,DNS:conformance-as-ciba,DNS:conformance-as-ciba-mtls,DNS:conformance-as-federation,DNS:conformance-federation-trust-anchor,DNS:localhost,DNS:host.docker.internal,IP:127.0.0.1"
+  -addext "subjectAltName=DNS:conformance-as-baseline,DNS:conformance-as-client-auth-pki,DNS:conformance-as-production,DNS:conformance-as-message-signing,DNS:conformance-as-ciba,DNS:conformance-as-ciba-mtls,DNS:conformance-as-federation,DNS:conformance-federation-trust-anchor,DNS:localhost,DNS:host.docker.internal,IP:127.0.0.1"
 
 # openssl's default 0600 on the key is only readable by the host user
 # that ran this script — but the container reads it as the distroless

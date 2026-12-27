@@ -94,6 +94,8 @@ mirroring the OIDF certification matrix's own column names:
 - A run against an AS issuing pairwise subject identifiers, which isn't
   a column of the certification matrix, appends `-pairwise` to the
   alias of the matrix cell it repeats, e.g. `fapigo-sp-pkjwt-dpop-pairwise`.
+  One against the production-assurance server
+  (`conformance/server/production-as`) appends `-production`.
   (The local runs' `gofapi-*` aliases follow the same idea:
   `gofapi-pairwise` repeats `gofapi-baseline`.)
 

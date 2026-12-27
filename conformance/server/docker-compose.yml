@@ -327,7 +327,63 @@ services:
       - -key=/certs/server.key
       - -subordinates=/subordinates.json
 
+  # production-as (production-as/): the one authorization server here under
+  # server.AssuranceProduction. Two instances share a PostgreSQL database
+  # and their keys, and conformance-as-production, the host the suite
+  # calls, is a load balancer that sends each connection to the next one.
+  # The suite reaches nothing else of it.
+  conformance-as-production:
+    # The pinned suite release's nginx image, which the suite already runs.
+    extends:
+      file: ../scripts/suite-pinned.override.yml
+      service: nginx
+    hostname: conformance-as-production
+    networks: [suite, production]
+    ports:
+      - "18460:8443" # see conformance-as-baseline's port comment above
+    entrypoint: ["nginx", "-g", "daemon off;", "-c", "/load-balancer.conf"]
+    volumes:
+      - ./production-as/load-balancer.conf:/load-balancer.conf:ro
+    depends_on: [production-as-1, production-as-2]
+
+  production-as-1: &production-as
+    build:
+      context: ../..
+      dockerfile: conformance/server/production-as/Dockerfile
+    networks: [production]
+    environment:
+      DATABASE_URL: postgres://postgres@production-db/postgres?sslmode=disable
+    volumes:
+      - ./oidf-config/production.generated.json:/config.json:ro
+      - ./oidf-config/production-secrets.json:/secrets.json:ro
+      - ./certs:/certs:ro
+    command:
+      - -config=/config.json
+      - -secrets=/secrets.json
+      - -cert=/certs/server.crt
+      - -key=/certs/server.key
+    depends_on:
+      production-db:
+        condition: service_healthy
+
+  production-as-2: *production-as
+
+  production-db:
+    # The image .github/postgres/Dockerfile pins, sqlstore's tests' own.
+    build: ../../.github/postgres
+    networks: [production]
+    environment:
+      POSTGRES_HOST_AUTH_METHOD: trust # reachable from the two instances only
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"]
+      interval: 1s
+      timeout: 3s
+      retries: 60
+
 networks:
+  # Where production-as's instances and database are.
+  production:
+    internal: true
   suite:
     external: true
     name: ${SUITE_NETWORK:-conformance-suite_default}

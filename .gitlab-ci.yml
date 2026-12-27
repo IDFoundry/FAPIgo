@@ -317,12 +317,14 @@ examples:
           - examples/identity-check
           - examples/linked-accounts
           - examples/crypto-agility
+          # Not an example, but built as one: on the public API alone.
+          - conformance/server/production-as
   script:
     - go vet ./...
     - |
       internal=$(go list -f '{{range .Imports}}{{.}} {{end}}{{range .TestImports}}{{.}} {{end}}{{range .XTestImports}}{{.}} {{end}}' ./... | tr ' ' '\n' | grep '^go.idfoundry.dev/fapigo/internal' || true)
       if [ -n "$internal" ]; then
-        echo "examples must use FAPIgo's public API only; found: $internal"
+        echo "$MODULE_DIR must use FAPIgo's public API only; found: $internal"
         exit 1
       fi
     - go test -race ./...
@@ -372,6 +374,7 @@ govulncheck-examples:
           - examples/identity-check
           - examples/linked-accounts
           - examples/crypto-agility
+          - conformance/server/production-as
   script:
     - go run "golang.org/x/vuln/cmd/govulncheck@${GOVULNCHECK_VERSION}" -test ./...
 

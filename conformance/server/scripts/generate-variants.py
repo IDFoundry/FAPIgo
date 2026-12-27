@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Build the local OIDF RAR, plain OAuth and PKI plans from setup-config's fixtures."""
+"""Build the local OIDF RAR, plain OAuth, PKI and production plans from setup-config's fixtures."""
 
+import base64
 import copy
 import json
 import os
@@ -117,5 +118,39 @@ def pki_variant(baseline_clients):
     write("client-auth-pki-plan.json", plan)
 
 
+def production_variant():
+    """The baseline plan against production-as (../production-as), with the
+    settings and the secrets its two instances share."""
+    alias = "fapigo-sp-pkjwt-dpop-production"
+    plan = read("baseline-plan.json")
+    original_alias = plan["alias"]
+    plan = json.loads(json.dumps(plan).replace("conformance-as-baseline", "conformance-as-production"))
+    plan["alias"] = alias
+    write("production-plan.json", plan)
+
+    members = ("id", "redirect_uris", "allowed_scopes", "client_assertion_algorithm", "request_object_algorithm", "jwks")
+    clients = []
+    for client in read("baseline.config.json")["clients"]:
+        if client.get("allows_client_credentials_grant"):
+            continue
+        entry = {member: client[member] for member in members}
+        entry["redirect_uris"] = [uri.replace("/" + original_alias + "/", "/" + alias + "/") for uri in entry["redirect_uris"]]
+        clients.append(entry)
+    write("production.generated.json", {"issuer": "https://conformance-as-production:8443", "clients": clients}, mode=0o644)
+
+    # Kept across reruns: the records in a database still running are
+    # sealed with them. Throwaway keys, readable by the container's own
+    # user (see generate-server-cert.sh).
+    if not (CONFIG / "production-secrets.json").exists():
+        key = subprocess.run(["openssl", "genpkey", "-algorithm", "EC", "-pkeyopt", "ec_paramgen_curve:P-256"],
+                             check=True, capture_output=True, text=True).stdout
+        write("production-secrets.json", {
+            "signing_key_pem": key,
+            "sealing_key": base64.b64encode(os.urandom(32)).decode(),
+            "cookie_key": base64.b64encode(os.urandom(32)).decode(),
+        }, mode=0o644)
+
+
 if __name__ == "__main__":
     pki_variant(baseline_variants())
+    production_variant()

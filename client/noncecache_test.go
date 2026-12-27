@@ -29,6 +29,23 @@ func TestInMemoryDPoPNonceCacheRoundTrips(t *testing.T) {
 	}
 }
 
+// TestInMemoryDPoPNonceCacheZeroValueIsUsable: a cache declared as a
+// value, or as &client.InMemoryDPoPNonceCache{}, works like one from
+// NewInMemoryDPoPNonceCache. Setting a nonce on one used to panic on
+// its nil map, in the middle of a token request.
+func TestInMemoryDPoPNonceCacheZeroValueIsUsable(t *testing.T) {
+	var cache client.InMemoryDPoPNonceCache
+	ctx := context.Background()
+	if nonce, ok := cache.Get(ctx, "as"); ok || nonce != "" {
+		t.Errorf("Get on an empty cache = %q, %v", nonce, ok)
+	}
+	cache.Set(ctx, "as", "") // forgetting what was never cached is harmless
+	cache.Set(ctx, "as", "nonce-1")
+	if nonce, ok := cache.Get(ctx, "as"); !ok || nonce != "nonce-1" {
+		t.Errorf("Get after Set = %q, %v; want nonce-1", nonce, ok)
+	}
+}
+
 func TestInMemoryDPoPNonceCacheIsolatesScopes(t *testing.T) {
 	c := client.NewInMemoryDPoPNonceCache()
 	ctx := context.Background()

@@ -67,7 +67,8 @@ type DPoPNonceCache interface {
 }
 
 // InMemoryDPoPNonceCache is a DPoPNonceCache backed by a plain map, safe
-// for concurrent use. New installs one when Dependencies.DPoPNonceCache
+// for concurrent use. Its zero value is an empty cache, ready to use.
+// New installs one when Dependencies.DPoPNonceCache
 // is nil. It holds at most maxCachedDPoPNonceScopes scopes: setting one
 // more forgets another, chosen arbitrarily, which costs that origin one
 // use_dpop_nonce retry, so a client sending to many origins (resource
@@ -98,6 +99,11 @@ func (c *InMemoryDPoPNonceCache) Set(_ context.Context, scope, nonce string) {
 	if nonce == "" {
 		delete(c.nonces, scope)
 		return
+	}
+	if c.nonces == nil {
+		// A zero InMemoryDPoPNonceCache, not built by
+		// NewInMemoryDPoPNonceCache.
+		c.nonces = make(map[string]string)
 	}
 	if _, cached := c.nonces[scope]; !cached && len(c.nonces) >= maxCachedDPoPNonceScopes {
 		for evicted := range c.nonces {

@@ -15,9 +15,9 @@ import (
 // missing a field, or with a malformed URL, naming the field by its path
 // from the request's type.
 func TestFetchAndPostNameTheRequestField(t *testing.T) {
-	c, err := fapihttp.New(http.DefaultClient, validConfig())
+	c, err := fapihttp.NewFetcher(http.DefaultClient, validConfig())
 	if err != nil {
-		t.Fatalf("New: %v", err)
+		t.Fatalf("NewFetcher: %v", err)
 	}
 	ctx := context.Background()
 	const contentType = "application/json"
@@ -51,9 +51,9 @@ func TestFetchNamesARedirectTargetAsSuch(t *testing.T) {
 	ts.Config.Handler = http.RedirectHandler(location, http.StatusFound)
 	ts.StartTLS()
 	defer ts.Close()
-	c, err := fapihttp.New(noRedirectClient(ts), validLoopbackConfig())
+	c, err := fapihttp.NewFetcher(noRedirectClient(ts), validLoopbackConfig())
 	if err != nil {
-		t.Fatalf("New: %v", err)
+		t.Fatalf("NewFetcher: %v", err)
 	}
 	_, err = c.Fetch(context.Background(), fapihttp.FetchRequest{URL: mustParseURL(t, ts.URL+"/x"), ExpectedContentType: "application/json"})
 	if err == nil || !strings.HasSuffix(err.Error(), "fapihttp: redirect target must not contain embedded credentials") {

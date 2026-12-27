@@ -44,16 +44,16 @@ func testP256JWK(t *testing.T, kid string) string {
 	return fmt.Sprintf(`{"keys":[{"kty":"EC","crv":"P-256","x":%q,"y":%q,"kid":%q,"alg":"ES256","use":"sig"}]}`, x, y, kid)
 }
 
-func testFetcher(t *testing.T, ts *httptest.Server) *fapihttp.Client {
+func testFetcher(t *testing.T, ts *httptest.Server) *fapihttp.Fetcher {
 	t.Helper()
-	c, err := fapihttp.New(ts.Client(), fapihttp.Config{
+	c, err := fapihttp.NewFetcher(ts.Client(), fapihttp.FetcherConfig{
 		MaxResponseBytes:  1 << 16,
 		RequestTimeout:    5 * time.Second,
 		MaxRedirects:      1,
 		AllowLoopbackHTTP: true,
 	})
 	if err != nil {
-		t.Fatalf("fapihttp.New: %v", err)
+		t.Fatalf("fapihttp.NewFetcher: %v", err)
 	}
 	return c
 }

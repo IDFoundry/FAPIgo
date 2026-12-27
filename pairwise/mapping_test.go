@@ -8,6 +8,7 @@ import (
 
 	"go.idfoundry.dev/fapigo/keys"
 	"go.idfoundry.dev/fapigo/pairwise"
+	"go.idfoundry.dev/fapigo/pairwise/pairwisetest"
 	"go.idfoundry.dev/fapigo/storage"
 	"go.idfoundry.dev/fapigo/storage/memstore"
 )
@@ -15,7 +16,7 @@ import (
 func TestMappingDeriverContract(t *testing.T) {
 	// Every instance shares one store, as every server instance would.
 	store := memstore.NewPairwiseSubjectStore()
-	pairwise.TestDeriverContract(t, func(t *testing.T) pairwise.Deriver {
+	pairwisetest.TestDeriverContract(t, func(t *testing.T) pairwise.Deriver {
 		return newMapping(t, store)
 	})
 }

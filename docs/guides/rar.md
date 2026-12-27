@@ -107,12 +107,12 @@ Set `server.Config.RAR` to the registry; without it, an
 - **Approve at consent.** `InteractionRequest.AuthorizationDetails` holds
   the validated request. Read it with `extension.RARGet`, show it to the
   user, and pass what they approved back, re-encoded with
-  `extension.RARSet`:
+  `extension.RAREncode`:
 
 ```go
 payments, err := extension.RARGet(interaction.AuthorizationDetails, paymentType)
 // ... show payments[0].Fields to the user ...
-approved, err := extension.RARSet(paymentType, payments[0].Fields)
+approved, err := extension.RAREncode(paymentType, payments[0].Fields)
 // ...
 result := server.Authorize(subject, authCtx, server.GrantedAuthorization{
 	Scope:                interaction.Scope,
@@ -157,7 +157,7 @@ example), run `RARRegistry.ParseRequest` on them yourself first.
 ## Client: ask with the same definition
 
 ```go
-detail, err := extension.RARSet(paymentType, payment)
+detail, err := extension.RAREncode(paymentType, payment)
 // ...
 session, err := c.BeginAuthorization(ctx, client.BeginAuthorizationRequest{
 	Scope:                []string{"openid"},
@@ -165,7 +165,7 @@ session, err := c.BeginAuthorization(ctx, client.BeginAuthorizationRequest{
 })
 ```
 
-`RARSet` stamps the definition's `type` into each object, so your Go
+`RAREncode` stamps the definition's `type` into each object, so your Go
 type needn't carry one. The token response's granted details come back
 as `TokenSet.AuthorizationDetails`. The same `AuthorizationDetails`
 field is on `client.BeginBackchannelAuthenticationRequest`, for CIBA, and

@@ -7940,6 +7940,42 @@
     "why": "Hardening.RequiresHybridKeyExchange reflects the recorded transport"
   },
   {
+    "id": "fapihttp-earlier-new-is-newfetcher",
+    "file": "fapihttp/deprecated.go",
+    "old": "{ return NewFetcher(client, cfg) }",
+    "new": "{ return &Fetcher{}, nil }",
+    "module": "root",
+    "packages": [
+      "./fapihttp"
+    ],
+    "run": "^TestEarlierNamesStillWork$",
+    "why": "the deprecated New validates and builds as NewFetcher does"
+  },
+  {
+    "id": "fapihttp-earlier-newclient-is-newhttpclient",
+    "file": "fapihttp/deprecated.go",
+    "old": "{ return NewHTTPClient(cfg) }",
+    "new": "{ return &http.Client{}, nil }",
+    "module": "root",
+    "packages": [
+      "./fapihttp"
+    ],
+    "run": "^TestEarlierNamesStillWork$",
+    "why": "the deprecated NewClient builds the hardened client NewHTTPClient does"
+  },
+  {
+    "id": "extension-earlier-rarset-is-rarencode",
+    "file": "extension/rar.go",
+    "old": "\treturn RAREncode(def, v)\n",
+    "new": "\treturn json.Marshal(v)\n",
+    "module": "root",
+    "packages": [
+      "./extension"
+    ],
+    "run": "^TestRARSetIsRAREncode$",
+    "why": "the deprecated RARSet stamps the type and leaves HTML unescaped, as RAREncode does"
+  },
+  {
     "id": "clientassertion-verified-algorithm",
     "file": "internal/clientassertion/verify.go",
     "old": "Audience: c.Audience, Algorithm: a.compact.Header.Algorithm, KeyID:",

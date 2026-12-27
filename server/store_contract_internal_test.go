@@ -9,6 +9,7 @@ import (
 
 	"go.idfoundry.dev/fapigo/storage"
 	"go.idfoundry.dev/fapigo/storage/memstore"
+	"go.idfoundry.dev/fapigo/storage/storagetest"
 )
 
 // contractName is the name of a contract suite of package storage, as a
@@ -45,18 +46,18 @@ func TestStoreRefusalsNameTheirContract(t *testing.T) {
 		checkProductionTokenStores(deps, AccessTokenAssurance{Store: memstore.NewAccessTokenStore()}, false)...)...)
 	lines := strings.Split(refused.Error(), "\n")
 	for field, suite := range map[string]any{
-		"Dependencies.Clients":                                storage.TestClientRepositoryContract,
-		"Dependencies.Transactions":                           storage.TestTransactionStoreContract,
-		"Dependencies.Grants":                                 storage.TestGrantStoreContract,
-		"Dependencies.Replay":                                 storage.TestReplayStoreContract,
-		"Dependencies.Nonces":                                 storage.TestNonceStoreContract,
-		"Dependencies.Revocation":                             storage.TestRevocationStoreContract,
-		"Dependencies.InteractionLookup":                      storage.TestInteractionLookupContract,
-		"Dependencies.PushedRequestLookup":                    storage.TestPushedRequestLookupContract,
-		"Dependencies.GrantRegistry":                          storage.TestGrantRegistryContract,
-		"Dependencies.Backchannel":                            storage.TestBackchannelAuthenticationStoreContract,
-		"Dependencies.BackchannelInbox":                       storage.TestBackchannelInboxContract,
-		"Dependencies.AccessTokens: OpaqueAccessTokens.Store": storage.TestAccessTokenStoreContract,
+		"Dependencies.Clients":                                storagetest.TestClientRepositoryContract,
+		"Dependencies.Transactions":                           storagetest.TestTransactionStoreContract,
+		"Dependencies.Grants":                                 storagetest.TestGrantStoreContract,
+		"Dependencies.Replay":                                 storagetest.TestReplayStoreContract,
+		"Dependencies.Nonces":                                 storagetest.TestNonceStoreContract,
+		"Dependencies.Revocation":                             storagetest.TestRevocationStoreContract,
+		"Dependencies.InteractionLookup":                      storagetest.TestInteractionLookupContract,
+		"Dependencies.PushedRequestLookup":                    storagetest.TestPushedRequestLookupContract,
+		"Dependencies.GrantRegistry":                          storagetest.TestGrantRegistryContract,
+		"Dependencies.Backchannel":                            storagetest.TestBackchannelAuthenticationStoreContract,
+		"Dependencies.BackchannelInbox":                       storagetest.TestBackchannelInboxContract,
+		"Dependencies.AccessTokens: OpaqueAccessTokens.Store": storagetest.TestAccessTokenStoreContract,
 	} {
 		want := "server: " + field + " must implement storage.StoreAssurance under AssuranceProduction: once the store passes " + contractName(t, suite) + ", add a Capabilities method"
 		if !hasPrefixIn(lines, want) {
@@ -78,7 +79,7 @@ func hasPrefixIn(lines []string, prefix string) bool {
 // store that doesn't declare AtomicConsume, which the suite tests.
 func TestAtomicConsumeRefusalNamesTheContract(t *testing.T) {
 	err := checkStoreAssurance("Dependencies.Grants", notAtomicStore{}, "TestGrantStoreContract", true, false)
-	if err == nil || !strings.Contains(err.Error(), "must declare AtomicConsume") || !strings.HasSuffix(err.Error(), "as "+contractName(t, storage.TestGrantStoreContract)+" tests") {
+	if err == nil || !strings.Contains(err.Error(), "must declare AtomicConsume") || !strings.HasSuffix(err.Error(), "as "+contractName(t, storagetest.TestGrantStoreContract)+" tests") {
 		t.Errorf("checkStoreAssurance = %v, want it to name the contract", err)
 	}
 }

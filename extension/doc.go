@@ -11,9 +11,7 @@
 // validated value back out through a typed accessor
 // (extension.Get(validated.Extensions, Definition)) — never a generic
 // map[string]any, which would allow name collisions and invalid type
-// assertions. Set and Get are package-level generic functions rather
-// than methods on Values: they predate Go 1.27, before which a method
-// couldn't introduce a type parameter of its own. A RAR detail type
+// assertions. A RAR detail type
 // additionally bounds the number of detail objects, bytes per object,
 // total bytes, JSON depth, and duplicate/unknown JSON members.
 //

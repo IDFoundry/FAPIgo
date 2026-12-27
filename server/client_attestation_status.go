@@ -59,8 +59,8 @@ type ClientAttestationStatusChecker interface {
 	// Token's ttl and exp rather than fetching on every request.
 	//
 	// A checker that fetches a status list from a URI in the attestation
-	// must fetch through fapihttp's hardened fetcher (fapihttp.New over
-	// fapihttp.NewClient's client): the URI is the attester's to choose,
+	// must fetch through fapihttp's hardened fetcher (fapihttp.NewFetcher over
+	// fapihttp.NewHTTPClient's client): the URI is the attester's to choose,
 	// and the request reaches this method before anything about it is
 	// trusted beyond the attestation's signature. It must also bind the
 	// Status List Token's signer to the attester that signed the

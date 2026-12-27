@@ -52,7 +52,7 @@ const (
 // network (peerCertPool, pinned to the shared self-signed cert
 // RootCAs when one is actually configured — resolved.TLSCertFile,
 // empty under -insecure-http, where there's no TLS to verify at all —
-// rather than InsecureSkipVerify), federationFetcherCfg (fapihttp.Config's
+// rather than InsecureSkipVerify), federationFetcherCfg (fapihttp.FetcherConfig's
 // own shared template for every federation peer fetch this binary
 // makes, AllowedPrivateHosts deliberately left unset here — see below
 // for why), and, when appropriate, the static federationFetcher itself.
@@ -72,24 +72,24 @@ const (
 // one resolves a registered client's own, potentially arbitrary
 // jwks_uri, and keeps its narrower, unmodified SSRF posture: no reason
 // to widen what that unrelated path accepts.
-func buildFederationFetcher(resolved ResolvedConfig, allowLoopbackHTTP, federationTrustAnchorAdmin bool) (federationFetcher *fapihttp.Client, federationFetcherCfg fapihttp.Config, peerCertPool *x509.CertPool, err error) {
+func buildFederationFetcher(resolved ResolvedConfig, allowLoopbackHTTP, federationTrustAnchorAdmin bool) (federationFetcher *fapihttp.Fetcher, federationFetcherCfg fapihttp.FetcherConfig, peerCertPool *x509.CertPool, err error) {
 	var peerHTTPClient *http.Client
 	if resolved.Federation != nil {
 		peerHTTPClient = &http.Client{Timeout: httpFetchTimeout}
 		if resolved.TLSCertFile != "" {
 			certPEM, err := os.ReadFile(resolved.TLSCertFile) // #nosec G304 -- operator's own -cert/tls.cert_file config value, not untrusted input
 			if err != nil {
-				return nil, fapihttp.Config{}, nil, fmt.Errorf("federation: read cert file for peer trust pool: %w", err)
+				return nil, fapihttp.FetcherConfig{}, nil, fmt.Errorf("federation: read cert file for peer trust pool: %w", err)
 			}
 			peerCertPool = x509.NewCertPool()
 			if !peerCertPool.AppendCertsFromPEM(certPEM) {
-				return nil, fapihttp.Config{}, nil, fmt.Errorf("federation: no certificates found in %s", resolved.TLSCertFile)
+				return nil, fapihttp.FetcherConfig{}, nil, fmt.Errorf("federation: no certificates found in %s", resolved.TLSCertFile)
 			}
 			peerHTTPClient.Transport = &http.Transport{TLSClientConfig: fapitest.PeerTLSConfig(peerCertPool, nil)}
 		}
 	}
 
-	federationFetcherCfg = fapihttp.Config{
+	federationFetcherCfg = fapihttp.FetcherConfig{
 		MaxResponseBytes:  1 << 20,
 		RequestTimeout:    httpFetchTimeout,
 		MaxRedirects:      2,
@@ -100,15 +100,15 @@ func buildFederationFetcher(resolved ResolvedConfig, allowLoopbackHTTP, federati
 		for _, ta := range resolved.Federation.TrustAnchors {
 			u, err := url.Parse(ta.EntityID)
 			if err != nil {
-				return nil, fapihttp.Config{}, nil, fmt.Errorf("federation: trust anchor entity id %q: %w", ta.EntityID, err)
+				return nil, fapihttp.FetcherConfig{}, nil, fmt.Errorf("federation: trust anchor entity id %q: %w", ta.EntityID, err)
 			}
 			allowedPrivateHosts = append(allowedPrivateHosts, u.Hostname())
 		}
 		cfg := federationFetcherCfg
 		cfg.AllowedPrivateHosts = allowedPrivateHosts
-		federationFetcher, err = fapihttp.New(peerHTTPClient, cfg)
+		federationFetcher, err = fapihttp.NewFetcher(peerHTTPClient, cfg)
 		if err != nil {
-			return nil, fapihttp.Config{}, nil, err
+			return nil, fapihttp.FetcherConfig{}, nil, err
 		}
 	}
 	return federationFetcher, federationFetcherCfg, peerCertPool, nil
@@ -194,7 +194,7 @@ func newServerMux(resolved ResolvedConfig, allowLoopbackHTTP, dpopNonceChallenge
 		}
 	}
 
-	fetcher, err := fapihttp.New(&http.Client{Timeout: httpFetchTimeout}, fapihttp.Config{
+	fetcher, err := fapihttp.NewFetcher(&http.Client{Timeout: httpFetchTimeout}, fapihttp.FetcherConfig{
 		MaxResponseBytes:  1 << 20,
 		RequestTimeout:    httpFetchTimeout,
 		MaxRedirects:      2,

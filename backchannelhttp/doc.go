@@ -9,7 +9,7 @@
 // lives outside client/server/resource rather than inside any one of them.
 //
 // New always sends through a client it builds itself with
-// fapihttp.NewClient, from Config.Transport, rather than accepting one:
+// fapihttp.NewHTTPClient, from Config.Transport, rather than accepting one:
 // a notification endpoint can be supplied by a federation relying party,
 // so an unguarded client would be a server-side request forgery vector.
 // This package adds nothing beyond that transport and CIBA

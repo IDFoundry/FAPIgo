@@ -236,7 +236,7 @@ func (c *jwksCache[V]) refreshSingleflight(ctx context.Context) (V, error) {
 	c.inflight = call
 	c.mu.Unlock()
 
-	// Detached: fapihttp.Client.Fetch applies its own RequestTimeout, so
+	// Detached: fapihttp.Fetcher.Fetch applies its own RequestTimeout, so
 	// the fetch still cannot hang forever; WithoutCancel only stops one
 	// caller's cancellation from aborting a fetch shared by others.
 	go c.runRefresh(context.WithoutCancel(ctx), call)

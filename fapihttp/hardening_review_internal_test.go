@@ -17,13 +17,13 @@ import (
 )
 
 // TestNewClientCopiesHostLists: changing the AllowedPrivateHosts slice
-// passed to NewClient afterwards neither widens what the dialer allows
+// passed to NewHTTPClient afterwards neither widens what the dialer allows
 // nor makes it disagree with what HardeningOf reports.
 func TestNewClientCopiesHostLists(t *testing.T) {
 	cfg := RecommendedTransportConfig()
 	cfg.DialTimeout = 200 * time.Millisecond
 	cfg.AllowedPrivateHosts = []string{"jwks.internal.example"}
-	c, err := NewClient(cfg)
+	c, err := NewHTTPClient(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -38,35 +38,35 @@ func TestNewClientCopiesHostLists(t *testing.T) {
 	}
 }
 
-// TestNewCopiesHostLists: New keeps its own copy of Config's host lists.
+// TestNewCopiesHostLists: NewFetcher keeps its own copy of FetcherConfig's host lists.
 func TestNewCopiesHostLists(t *testing.T) {
-	cfg := RecommendedConfig()
+	cfg := RecommendedFetcherConfig()
 	cfg.AllowedPrivateHosts = []string{"jwks.internal.example"}
 	cfg.AllowedLoopbackHosts = []string{"dev.localhost"}
-	f, err := New(http.DefaultClient, cfg)
+	f, err := NewFetcher(http.DefaultClient, cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
 	cfg.AllowedPrivateHosts[0] = "10.255.255.1"
 	cfg.AllowedLoopbackHosts[0] = "evil.localhost"
 	if f.cfg.AllowedPrivateHosts[0] != "jwks.internal.example" || f.cfg.AllowedLoopbackHosts[0] != "dev.localhost" {
-		t.Fatalf("New's config followed the caller's slices: %v %v", f.cfg.AllowedPrivateHosts, f.cfg.AllowedLoopbackHosts)
+		t.Fatalf("NewFetcher's config followed the caller's slices: %v %v", f.cfg.AllowedPrivateHosts, f.cfg.AllowedLoopbackHosts)
 	}
 }
 
 // TestHardeningOfRefusesAnotherTransportsDialer: a dialer taken from a
-// NewClient transport built with a loopback exception, swapped into a
+// NewHTTPClient transport built with a loopback exception, swapped into a
 // strict one, isn't this transport's dialer, so the strict transport
 // stops counting as hardened instead of reporting no loopback exception
 // while dialing loopback.
 func TestHardeningOfRefusesAnotherTransportsDialer(t *testing.T) {
-	strict, err := NewClient(RecommendedTransportConfig())
+	strict, err := NewHTTPClient(RecommendedTransportConfig())
 	if err != nil {
 		t.Fatal(err)
 	}
 	looseCfg := RecommendedTransportConfig()
 	looseCfg.AllowLoopbackHosts = true
-	loose, err := NewClient(looseCfg)
+	loose, err := NewHTTPClient(looseCfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -80,10 +80,10 @@ func TestHardeningOfRefusesAnotherTransportsDialer(t *testing.T) {
 }
 
 // TestHardeningOfNeverCallsAForeignDialer: HardeningOf probes only a
-// closure NewClient built; any other DialContext is refused without
+// closure NewHTTPClient built; any other DialContext is refused without
 // being called.
 func TestHardeningOfNeverCallsAForeignDialer(t *testing.T) {
-	c, err := NewClient(RecommendedTransportConfig())
+	c, err := NewHTTPClient(RecommendedTransportConfig())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -96,7 +96,7 @@ func TestHardeningOfNeverCallsAForeignDialer(t *testing.T) {
 		t.Fatal("HardeningOf = true for a foreign dialer")
 	}
 	if called {
-		t.Fatal("HardeningOf called a dialer NewClient didn't build")
+		t.Fatal("HardeningOf called a dialer NewHTTPClient didn't build")
 	}
 }
 
@@ -120,7 +120,7 @@ func TestHardeningOfRefusesTLSWeakenings(t *testing.T) {
 		"added verify connection": func(c *tls.Config) { c.VerifyConnection = func(tls.ConnectionState) error { return nil } },
 	} {
 		t.Run(name, func(t *testing.T) {
-			c, err := NewClient(RecommendedTransportConfig())
+			c, err := NewHTTPClient(RecommendedTransportConfig())
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -135,14 +135,14 @@ func TestHardeningOfRefusesTLSWeakenings(t *testing.T) {
 // TestHardeningOfChecksConstructionTLSSettings: RootCAs and
 // VerifyConnection set through TransportConfig count as hardened, and
 // replacing or removing them afterwards doesn't; neither does another
-// NewClient transport's VerifyConnection, and a foreign one is never
+// NewHTTPClient transport's VerifyConnection, and a foreign one is never
 // called by the check.
 func TestHardeningOfChecksConstructionTLSSettings(t *testing.T) {
 	build := func(t *testing.T) *http.Client {
 		cfg := RecommendedTransportConfig()
 		cfg.RootCAs = x509.NewCertPool()
 		cfg.VerifyConnection = func(tls.ConnectionState) error { return nil }
-		c, err := NewClient(cfg)
+		c, err := NewHTTPClient(cfg)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -173,7 +173,7 @@ func TestHardeningOfChecksConstructionTLSSettings(t *testing.T) {
 		})
 	}
 	if called {
-		t.Error("HardeningOf called a VerifyConnection NewClient didn't build")
+		t.Error("HardeningOf called a VerifyConnection NewHTTPClient didn't build")
 	}
 }
 
@@ -191,7 +191,7 @@ func TestNewClientTLSSettingsApplyToHandshakes(t *testing.T) {
 		verified = len(cs.VerifiedChains) > 0
 		return nil
 	}
-	c, err := NewClient(cfg)
+	c, err := NewHTTPClient(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -227,7 +227,7 @@ func assertSchemesReserved(t *testing.T, c *http.Client) {
 		func() {
 			defer func() {
 				if recover() == nil {
-					t.Errorf("RegisterProtocol(%q) didn't panic on a NewClient transport", scheme)
+					t.Errorf("RegisterProtocol(%q) didn't panic on a NewHTTPClient transport", scheme)
 				}
 			}()
 			c.Transport.(*http.Transport).RegisterProtocol(scheme, foreignRoundTripper{&used})
@@ -238,18 +238,18 @@ func assertSchemesReserved(t *testing.T, c *http.Client) {
 	}
 }
 
-// TestNewClientReservesSchemes: a fresh NewClient transport, used or
+// TestNewClientReservesSchemes: a fresh NewHTTPClient transport, used or
 // not, refuses another RoundTripper for "https" or "http", which would
 // otherwise reach any address while HardeningOf still reported it
 // hardened.
 func TestNewClientReservesSchemes(t *testing.T) {
-	c, err := NewClient(RecommendedTransportConfig())
+	c, err := NewHTTPClient(RecommendedTransportConfig())
 	if err != nil {
 		t.Fatal(err)
 	}
 	assertSchemesReserved(t, c)
 	if _, ok := HardeningOf(c); !ok {
-		t.Error("HardeningOf = false for an untouched NewClient transport")
+		t.Error("HardeningOf = false for an untouched NewHTTPClient transport")
 	}
 }
 
@@ -263,7 +263,7 @@ func TestNewClientStillSpeaksHTTP2(t *testing.T) {
 	cfg := RecommendedTransportConfig()
 	cfg.AllowLoopbackHosts = true
 	cfg.RootCAs = srv.Client().Transport.(*http.Transport).TLSClientConfig.RootCAs
-	c, err := NewClient(cfg)
+	c, err := NewHTTPClient(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -305,7 +305,7 @@ func TestNewClientWithoutHTTP2Child(t *testing.T) {
 	cfg := RecommendedTransportConfig()
 	cfg.AllowLoopbackHosts = true
 	cfg.RootCAs = srv.Client().Transport.(*http.Transport).TLSClientConfig.RootCAs
-	c, err := NewClient(cfg)
+	c, err := NewHTTPClient(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -320,7 +320,7 @@ func TestNewClientWithoutHTTP2Child(t *testing.T) {
 	assertSchemesReserved(t, c)
 }
 
-// TestNewClientOffersOnlyECDHEGCMUnderTLS12: NewClient offers only the
+// TestNewClientOffersOnlyECDHEGCMUnderTLS12: NewHTTPClient offers only the
 // ECDHE AES-GCM cipher suites under TLS 1.2 (tls12CipherSuites), so a server that
 // offers nothing else is reached and one offering only a CBC suite
 // isn't. A subset of the permitted suites still counts as hardened.
@@ -336,7 +336,7 @@ func TestNewClientOffersOnlyECDHEGCMUnderTLS12(t *testing.T) {
 		cfg.AllowLoopbackHosts = true
 		cfg.RootCAs = x509.NewCertPool()
 		cfg.RootCAs.AddCert(ts.Certificate())
-		c, err := NewClient(cfg)
+		c, err := NewHTTPClient(cfg)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -350,7 +350,7 @@ func TestNewClientOffersOnlyECDHEGCMUnderTLS12(t *testing.T) {
 		ts.Close()
 	}
 
-	c, err := NewClient(RecommendedTransportConfig())
+	c, err := NewHTTPClient(RecommendedTransportConfig())
 	if err != nil {
 		t.Fatal(err)
 	}

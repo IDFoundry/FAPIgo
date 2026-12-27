@@ -86,7 +86,7 @@ type BeginBackchannelAuthenticationRequest struct {
 
 	// AuthorizationDetails carries Rich Authorization Requests (RFC 9396)
 	// detail objects for this request, one entry per object — build each
-	// with extension.RARSet, mirroring
+	// with extension.RAREncode, mirroring
 	// BeginAuthorizationRequest.AuthorizationDetails. Unlike PAR, CIBA
 	// always signs a request object, so this is embedded as native JSON
 	// unconditionally, with no plain-parameter path to consider. An

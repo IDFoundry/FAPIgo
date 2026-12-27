@@ -78,9 +78,9 @@ func liveHeap() int64 {
 // remembered for an hour: the cache fills without a burst or a clock.
 func TestUnknownLongClientAssertionKeyIDsAreNotKept(t *testing.T) {
 	h := newHarness(t, server.ProfileFAPISecurity, false)
-	fetcher, err := fapihttp.New(servedJWKS(ecJWKS(t, &h.key.PublicKey, "real-key")), fapihttp.Config{MaxResponseBytes: 1 << 16, RequestTimeout: 10 * time.Second, AllowLoopbackHTTP: true})
+	fetcher, err := fapihttp.NewFetcher(servedJWKS(ecJWKS(t, &h.key.PublicKey, "real-key")), fapihttp.FetcherConfig{MaxResponseBytes: 1 << 16, RequestTimeout: 10 * time.Second, AllowLoopbackHTTP: true})
 	if err != nil {
-		t.Fatalf("fapihttp.New: %v", err)
+		t.Fatalf("fapihttp.NewFetcher: %v", err)
 	}
 	jwksURI, err := fapi.ParseEndpointURL("http://127.0.0.1/jwks", fapi.AllowLoopbackHTTP())
 	if err != nil {

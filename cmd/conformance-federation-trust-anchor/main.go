@@ -33,7 +33,7 @@
 // private network — fapihttp's default SSRF hardening blocks any
 // private-range address unconditionally, so this binary explicitly
 // allow-lists exactly its own host and every configured subordinate's
-// own host (fapihttp.Config.AllowedPrivateHosts — see its own doc
+// own host (fapihttp.FetcherConfig.AllowedPrivateHosts — see its own doc
 // comment for why an explicit hostname list, not a CIDR one, is the
 // right shape for a fixed, closed deployment like this one) rather than
 // disabling that protection more broadly.
@@ -199,7 +199,7 @@ func main() {
 	// part of resolving any subordinate) plus each configured
 	// subordinate's own host. This whole binary only ever runs inside a
 	// closed docker-compose network of known, fixed, operator-configured
-	// peer hostnames — see fapihttp.Config.AllowedPrivateHosts' own doc
+	// peer hostnames — see fapihttp.FetcherConfig.AllowedPrivateHosts' own doc
 	// comment for why an explicit hostname allow-list, not a CIDR one, is
 	// the right shape for exactly this kind of deployment (a peer
 	// service's own resolved IP is dynamic and outside this binary's
@@ -233,7 +233,7 @@ func main() {
 		Timeout:   resolveHTTPTimeout,
 		Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: peerCertPool, MinVersion: tls.VersionTLS12}},
 	}
-	fetcher, err := fapihttp.New(peerHTTPClient, fapihttp.Config{
+	fetcher, err := fapihttp.NewFetcher(peerHTTPClient, fapihttp.FetcherConfig{
 		MaxResponseBytes:    1 << 20,
 		RequestTimeout:      resolveHTTPTimeout,
 		MaxRedirects:        2,

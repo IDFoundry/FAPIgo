@@ -100,12 +100,12 @@ func TestClientKeySourceFetchesEncryptionKeys(t *testing.T) {
 		_, _ = w.Write(jwks)
 	}))
 	defer ts.Close()
-	fetcher, err := fapihttp.New(ts.Client(), fapihttp.Config{
+	fetcher, err := fapihttp.NewFetcher(ts.Client(), fapihttp.FetcherConfig{
 		MaxResponseBytes: 1 << 16, RequestTimeout: 5 * time.Second, MaxRedirects: 1,
 		AllowLoopbackHTTP: true,
 	})
 	if err != nil {
-		t.Fatalf("fapihttp.New: %v", err)
+		t.Fatalf("fapihttp.NewFetcher: %v", err)
 	}
 	src, err := NewClientKeySource(fetcher, []ClientKeySpec{{ClientID: "client-1", JWKSURI: ts.URL + "/jwks"}},
 		WithCacheTTL(time.Minute), WithMinRefreshInterval(10*time.Second))
@@ -159,7 +159,7 @@ func TestClientKeySourceReportsFetchFailures(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			ts := httptest.NewTLSServer(handler)
 			defer ts.Close()
-			fetcher, err := fapihttp.New(ts.Client(), fapihttp.Config{
+			fetcher, err := fapihttp.NewFetcher(ts.Client(), fapihttp.FetcherConfig{
 				MaxResponseBytes: 1 << 16, RequestTimeout: 5 * time.Second, MaxRedirects: 1, AllowLoopbackHTTP: true,
 			})
 			if err != nil {

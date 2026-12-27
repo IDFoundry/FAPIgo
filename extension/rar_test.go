@@ -409,59 +409,59 @@ func TestRARRegistryValidateRefusesUnregisteredGrantedType(t *testing.T) {
 	}
 }
 
-// --- RARSet ---------------------------------------------------------------
+// --- RAREncode ---------------------------------------------------------------
 
 // bareInstructedAmount deliberately has no "type" field at all, to prove
-// RARSet adds the discriminator itself rather than requiring the
+// RAREncode adds the discriminator itself rather than requiring the
 // caller's struct to declare and keep it in sync.
 type bareInstructedAmount struct {
 	InstructedAmt string `json:"instructed_amount"`
 }
 
-func TestRARSetStampsTypeOnStructWithoutOwnTypeField(t *testing.T) {
+func TestRAREncodeStampsTypeOnStructWithoutOwnTypeField(t *testing.T) {
 	def := extension.RARDefinition[bareInstructedAmount]{
 		Type: "payment_initiation", MaxObjects: 5, MaxBytesPerObject: 512,
 	}
-	raw, err := extension.RARSet(def, bareInstructedAmount{InstructedAmt: "100.00"})
+	raw, err := extension.RAREncode(def, bareInstructedAmount{InstructedAmt: "100.00"})
 	if err != nil {
-		t.Fatalf("RARSet: %v", err)
+		t.Fatalf("RAREncode: %v", err)
 	}
 	var got struct {
 		Type          string `json:"type"`
 		InstructedAmt string `json:"instructed_amount"`
 	}
 	if err := json.Unmarshal(raw, &got); err != nil {
-		t.Fatalf("unmarshal RARSet output: %v", err)
+		t.Fatalf("unmarshal RAREncode output: %v", err)
 	}
 	if got.Type != "payment_initiation" || got.InstructedAmt != "100.00" {
-		t.Fatalf("RARSet output = %+v, want type=payment_initiation instructed_amount=100.00", got)
+		t.Fatalf("RAREncode output = %+v, want type=payment_initiation instructed_amount=100.00", got)
 	}
 }
 
-func TestRARSetOverridesMismatchedTypeField(t *testing.T) {
+func TestRAREncodeOverridesMismatchedTypeField(t *testing.T) {
 	// paymentDef.Type is "payment_initiation" — construct a value that
-	// disagrees with it and confirm RARSet's own def.Type wins.
-	raw, err := extension.RARSet(paymentDef, paymentDetail{Type: "wrong_type", InstructedAmt: "50.00"})
+	// disagrees with it and confirm RAREncode's own def.Type wins.
+	raw, err := extension.RAREncode(paymentDef, paymentDetail{Type: "wrong_type", InstructedAmt: "50.00"})
 	if err != nil {
-		t.Fatalf("RARSet: %v", err)
+		t.Fatalf("RAREncode: %v", err)
 	}
 	var got paymentDetail
 	if err := json.Unmarshal(raw, &got); err != nil {
-		t.Fatalf("unmarshal RARSet output: %v", err)
+		t.Fatalf("unmarshal RAREncode output: %v", err)
 	}
 	if got.Type != "payment_initiation" {
-		t.Fatalf("Type = %q, want %q (RARSet must override the value's own mismatched type)", got.Type, "payment_initiation")
+		t.Fatalf("Type = %q, want %q (RAREncode must override the value's own mismatched type)", got.Type, "payment_initiation")
 	}
 }
 
-func TestRARSetRoundTripsThroughRegistryParseAndRARGet(t *testing.T) {
+func TestRAREncodeRoundTripsThroughRegistryParseAndRARGet(t *testing.T) {
 	reg, err := extension.NewRARRegistry(4096, 4, paymentDef)
 	if err != nil {
 		t.Fatalf("NewRARRegistry: %v", err)
 	}
-	raw, err := extension.RARSet(paymentDef, paymentDetail{InstructedAmt: "250.00"})
+	raw, err := extension.RAREncode(paymentDef, paymentDetail{InstructedAmt: "250.00"})
 	if err != nil {
-		t.Fatalf("RARSet: %v", err)
+		t.Fatalf("RAREncode: %v", err)
 	}
 	array, err := json.Marshal([]json.RawMessage{raw})
 	if err != nil {
@@ -480,44 +480,66 @@ func TestRARSetRoundTripsThroughRegistryParseAndRARGet(t *testing.T) {
 	}
 }
 
-// TestRARSetDoesNotEscapeHTML: RARSet keeps '<', '>' and '&' as they
+// TestRAREncodeDoesNotEscapeHTML: RAREncode keeps '<', '>' and '&' as they
 // are, in the value's members and in def.Type alike, rather than growing
 // each to a six-byte \u003c-style escape as json.Marshal does — an
-// object read with RARGet and re-encoded with RARSet must stay within
+// object read with RARGet and re-encoded with RAREncode must stay within
 // the bounds it was validated against.
-func TestRARSetDoesNotEscapeHTML(t *testing.T) {
+func TestRAREncodeDoesNotEscapeHTML(t *testing.T) {
 	def := extension.RARDefinition[bareInstructedAmount]{Type: "a<b>&c", MaxObjects: 1, MaxBytesPerObject: 128}
-	raw, err := extension.RARSet(def, bareInstructedAmount{InstructedAmt: "<1&2>"})
+	raw, err := extension.RAREncode(def, bareInstructedAmount{InstructedAmt: "<1&2>"})
 	if err != nil {
-		t.Fatalf("RARSet: %v", err)
+		t.Fatalf("RAREncode: %v", err)
 	}
 	if want := `{"instructed_amount":"<1&2>","type":"a<b>&c"}`; string(raw) != want {
-		t.Fatalf("RARSet = %s, want %s", raw, want)
+		t.Fatalf("RAREncode = %s, want %s", raw, want)
 	}
 }
 
-func TestRARSetRejectsNonObjectValue(t *testing.T) {
+func TestRAREncodeRejectsNonObjectValue(t *testing.T) {
 	def := extension.RARDefinition[string]{Type: "payment_initiation", MaxObjects: 1, MaxBytesPerObject: 128}
-	if _, err := extension.RARSet(def, "not an object"); err == nil {
-		t.Fatalf("RARSet(string) = nil error, want error (a bare string is not a JSON object)")
+	if _, err := extension.RAREncode(def, "not an object"); err == nil {
+		t.Fatalf("RAREncode(string) = nil error, want error (a bare string is not a JSON object)")
 	}
 }
 
-func TestRARSetRejectsValueThatCannotMarshal(t *testing.T) {
+func TestRAREncodeRejectsValueThatCannotMarshal(t *testing.T) {
 	type withNaN struct {
 		Amount float64 `json:"amount"`
 	}
 	def := extension.RARDefinition[withNaN]{Type: "payment_initiation", MaxObjects: 1, MaxBytesPerObject: 128}
 	// encoding/json cannot represent NaN/Inf float values at all — the
 	// most realistic way a caller's own value fails to marshal.
-	if _, err := extension.RARSet(def, withNaN{Amount: math.NaN()}); err == nil {
-		t.Fatalf("RARSet(NaN) = nil error, want error")
+	if _, err := extension.RAREncode(def, withNaN{Amount: math.NaN()}); err == nil {
+		t.Fatalf("RAREncode(NaN) = nil error, want error")
 	}
 }
 
-func TestRARSetRejectsNilPointerValue(t *testing.T) {
+func TestRAREncodeRejectsNilPointerValue(t *testing.T) {
 	def := extension.RARDefinition[*paymentDetail]{Type: "payment_initiation", MaxObjects: 1, MaxBytesPerObject: 128}
-	if _, err := extension.RARSet(def, nil); err == nil {
-		t.Fatalf("RARSet(nil *paymentDetail) = nil error, want error (encodes as JSON null, not an object)")
+	if _, err := extension.RAREncode(def, nil); err == nil {
+		t.Fatalf("RAREncode(nil *paymentDetail) = nil error, want error (encodes as JSON null, not an object)")
+	}
+}
+
+// TestRARSetIsRAREncode: the earlier name encodes exactly as RAREncode
+// does, so code that still calls it sends the same detail object.
+func TestRARSetIsRAREncode(t *testing.T) {
+	type payment struct {
+		Amount string `json:"amount"`
+		Note   string `json:"note"`
+	}
+	def := extension.RARDefinition[payment]{Type: "payment", MaxObjects: 1, MaxBytesPerObject: 256}
+	v := payment{Amount: "12.50", Note: "a < b & c"}
+	want, err := extension.RAREncode(def, v)
+	if err != nil {
+		t.Fatalf("RAREncode: %v", err)
+	}
+	got, err := extension.RARSet(def, v)
+	if err != nil {
+		t.Fatalf("RARSet: %v", err)
+	}
+	if string(got) != string(want) {
+		t.Errorf("RARSet = %s, want what RAREncode returns: %s", got, want)
 	}
 }

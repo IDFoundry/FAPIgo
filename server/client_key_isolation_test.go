@@ -15,11 +15,12 @@ import (
 	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/internal/clientassertion"
 	"go.idfoundry.dev/fapigo/keys"
+	"go.idfoundry.dev/fapigo/keys/keystest"
 	"go.idfoundry.dev/fapigo/server"
 	"go.idfoundry.dev/fapigo/storage"
 )
 
-// kidIndexClientKeys is the mistake keys.TestClientKeySourceContract
+// kidIndexClientKeys is the mistake keystest.TestClientKeySourceContract
 // exists to catch: a ClientKeySource that indexes every client's keys
 // by kid alone, ignoring the client ID it is asked about, so a client
 // signing with its own key and kid is verified as whichever client it
@@ -119,7 +120,7 @@ func ecJWKS(t *testing.T, pub *ecdsa.PublicKey, kid string) []byte {
 // key sources — including when both clients publish the same kid. The
 // kid-indexed source, which ignores the client ID, lets it through:
 // the server accepts whichever key the source returns, which is why
-// keys.TestClientKeySourceContract checks per-client isolation.
+// keystest.TestClientKeySourceContract checks per-client isolation.
 func TestClientAssertionWithAnotherClientsKeyIsRefused(t *testing.T) {
 	cases := []clientKeySourceCase{
 		{name: "StaticClientKeys", victimKID: "victim", attackerKID: "attacker", source: staticClientKeysFor},
@@ -176,10 +177,10 @@ const contractChildEnv = "FAPIGO_TEST_KID_INDEX_CONTRACT_CHILD"
 // TestClientKeySourceContractRejectsKidIndexedSource: the kid-indexed
 // source, which lets one client authenticate as another (see
 // TestClientAssertionWithAnotherClientsKeyIsRefused), fails
-// keys.TestClientKeySourceContract on per-client isolation.
+// keystest.TestClientKeySourceContract on per-client isolation.
 func TestClientKeySourceContractRejectsKidIndexedSource(t *testing.T) {
 	if os.Getenv(contractChildEnv) == "1" {
-		keys.TestClientKeySourceContract(t, newKidIndexFromJWKS)
+		keystest.TestClientKeySourceContract(t, newKidIndexFromJWKS)
 		return
 	}
 	cmd := exec.Command(os.Args[0], "-test.run=^TestClientKeySourceContractRejectsKidIndexedSource$", "-test.v")

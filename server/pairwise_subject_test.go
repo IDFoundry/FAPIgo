@@ -15,6 +15,7 @@ import (
 
 	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/pairwise"
+	"go.idfoundry.dev/fapigo/pairwise/pairwisetest"
 	"go.idfoundry.dev/fapigo/server"
 	"go.idfoundry.dev/fapigo/storage"
 	"go.idfoundry.dev/fapigo/storage/memstore"
@@ -76,7 +77,7 @@ func (m *mappingDeriver) LookupInternalSubject(_ context.Context, issuer, sector
 // TestMappingDeriverContract keeps the test deriver honest.
 func TestMappingDeriverContract(t *testing.T) {
 	shared := newMappingDeriver()
-	pairwise.TestDeriverContract(t, func(*testing.T) pairwise.Deriver { return shared })
+	pairwisetest.TestDeriverContract(t, func(*testing.T) pairwise.Deriver { return shared })
 }
 
 // mustPrefix builds a pairwise.Prefix.

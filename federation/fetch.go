@@ -166,7 +166,7 @@ func quoteEntityID(id string) string {
 // not a re-serialization of the parsed claims, which is not guaranteed
 // to be byte-identical (canonicalization, member order) and would
 // break the signature a verifier checks it against.
-func fetchEntityConfiguration(ctx context.Context, fetcher *fapihttp.Client, entityID string) (intfed.Statement, string, error) {
+func fetchEntityConfiguration(ctx context.Context, fetcher *fapihttp.Fetcher, entityID string) (intfed.Statement, string, error) {
 	target, err := wellKnownURL(entityID)
 	if err != nil {
 		return intfed.Statement{}, "", err
@@ -189,7 +189,7 @@ func fetchEntityConfiguration(ctx context.Context, fetcher *fapihttp.Client, ent
 // compact-serialized token alongside the parsed Statement — see
 // fetchEntityConfiguration's own doc comment for why the raw token,
 // specifically, is needed.
-func fetchSubordinateStatement(ctx context.Context, fetcher *fapihttp.Client, issuerFetchEndpoint, subjectID string) (intfed.Statement, string, error) {
+func fetchSubordinateStatement(ctx context.Context, fetcher *fapihttp.Fetcher, issuerFetchEndpoint, subjectID string) (intfed.Statement, string, error) {
 	target, err := url.Parse(issuerFetchEndpoint)
 	if err != nil {
 		return intfed.Statement{}, "", fmt.Errorf("federation: invalid federation_fetch_endpoint %q: %w", issuerFetchEndpoint, err)

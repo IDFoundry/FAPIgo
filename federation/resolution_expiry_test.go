@@ -53,7 +53,7 @@ func (t onFetchTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 type slowResolution struct {
 	f        *automaticRegistrationFixture
 	clock    *settableClock
-	fetcher  *fapihttp.Client
+	fetcher  *fapihttp.Fetcher
 	resolver *federation.Resolver
 }
 
@@ -68,12 +68,12 @@ func newSlowResolution(t *testing.T, f *automaticRegistrationFixture, path strin
 			}
 		},
 	}
-	fetcher, err := fapihttp.New(&http.Client{Transport: transport}, fapihttp.Config{
+	fetcher, err := fapihttp.NewFetcher(&http.Client{Transport: transport}, fapihttp.FetcherConfig{
 		MaxResponseBytes: 1 << 16, RequestTimeout: 5 * time.Second, MaxRedirects: 1,
 		AllowLoopbackHTTP: true,
 	})
 	if err != nil {
-		t.Fatalf("fapihttp.New: %v", err)
+		t.Fatalf("fapihttp.NewFetcher: %v", err)
 	}
 	resolver, err := federation.NewResolver(federation.Config{
 		TrustAnchors: []federation.TrustAnchor{{EntityID: f.taID, JWKS: f.taJWKS}},

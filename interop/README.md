@@ -298,7 +298,7 @@ that for the driver's notification endpoint only.
 The client is built the way an integrator would build one:
 `client.Discover` through a hardened `fapihttp` fetcher, the JWKS from
 the metadata, `RecommendedAlgorithms` and `RecommendedLimits` (plus a
-one-minute CIBA request lifetime), `fapihttp.NewClient`'s transport, and
+one-minute CIBA request lifetime), `fapihttp.NewHTTPClient`'s transport, and
 `NewFromDiscovery`, which picks the mTLS aliases and requires `iss` on
 authorization responses. It runs at `AssuranceDevelopment` because of
 the test environment, in three places `AssuranceProduction` refuses:

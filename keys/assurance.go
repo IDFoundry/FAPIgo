@@ -15,7 +15,7 @@ type KeySourceCapabilities struct {
 	// LiveFetchHardened is true iff every live network fetch this key
 	// source performs goes through fapihttp's own SSRF/size-limit/
 	// redirect protections (ARCHITECTURE.md design rule 6) over a
-	// fetcher that is fapihttp.Client.HardenedForProduction (NewClient's
+	// fetcher that is fapihttp.Fetcher.HardenedForProduction (NewClient's
 	// intact transport, which validates the address it dials, with no
 	// loopback exception granted), or the implementation performs no
 	// live fetch at all (administratively pre-resolved or cached keys
@@ -33,7 +33,7 @@ type KeySourceCapabilities struct {
 // package) and keys/ephemeral.ClientKeySource are this module's own
 // bundled live-fetch implementations; only JWKSIssuerKeySource and
 // ClientJWKSSource declare LiveFetchHardened — true only when their
-// fapihttp.Client is HardenedForProduction (or, for ClientJWKSSource,
+// fapihttp.Fetcher is HardenedForProduction (or, for ClientJWKSSource,
 // when it has none and so fetches nothing) — and LocalIssuerKeys,
 // StaticClientKeys and StaticAttesterKeys, which fetch nothing,
 // declare it too. keys/ephemeral is explicitly "local development

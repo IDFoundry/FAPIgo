@@ -295,15 +295,15 @@ type Config struct {
 	// machine's private, non-loopback IPv4 interface addresses (RFC 1918),
 	// instead of plain HTTP on loopback, with a throwaway self-signed
 	// certificate for that address. The harness's client then sends its
-	// requests through fapihttp.NewClient's hardened transport
+	// requests through fapihttp.NewHTTPClient's hardened transport
 	// (client.Dependencies.HTTP), with that certificate in
 	// TransportConfig.RootCAs and the address in
 	// TransportConfig.AllowedPrivateHosts. That is what a client or
 	// fetcher under AssuranceProduction needs: its transport never dials
 	// a loopback address, and refuses a private one not listed. A
-	// fapihttp.Client fetcher built over that transport (fapihttp.New)
+	// fapihttp.Fetcher fetcher built over that transport (fapihttp.NewFetcher)
 	// checks the address before dialing too, so it needs the address in
-	// its own fapihttp.Config.AllowedPrivateHosts as well: both layers
+	// its own fapihttp.FetcherConfig.AllowedPrivateHosts as well: both layers
 	// must list it. ServerURL and RootCAs give a test what it needs to
 	// build one.
 	//
@@ -506,7 +506,7 @@ func New(t *testing.T, cfg Config) *Harness {
 	// the whole codebase (httptest's own), rather than constructing a
 	// second one here, mirroring cmd/conformance-client/mtls.go's own
 	// mtlsSuiteHTTPClient. Under PrivateNetwork it is
-	// fapihttp.NewClient's instead.
+	// fapihttp.NewHTTPClient's instead.
 	httpClient := harnessHTTPClient(t, as, tlsClientCert, mtlsTLSCert, private)
 
 	userInfoURL, err := fapi.ParseEndpointURL(as.ts.URL+"/userinfo", fapi.AllowLoopbackHTTP())
@@ -880,7 +880,7 @@ func registeredClientConfig(cfg Config, clientAlg fapi.SignatureAlgorithm, conte
 // mtlsTLSCert when tlsClientCert, see New's own comment at its call
 // site — that never follows redirects, so authorization redirects come
 // back to the harness instead. Under Config.PrivateNetwork (private
-// non-nil) it is fapihttp.NewClient's, which never follows one either,
+// non-nil) it is fapihttp.NewHTTPClient's, which never follows one either,
 // trusting the harness's certificate and allowed to dial its address.
 func harnessHTTPClient(t *testing.T, as *authServer, tlsClientCert bool, mtlsTLSCert tls.Certificate, private *privateNetwork) *http.Client {
 	t.Helper()
@@ -891,9 +891,9 @@ func harnessHTTPClient(t *testing.T, as *authServer, tlsClientCert bool, mtlsTLS
 		if tlsClientCert {
 			tc.Certificates = []tls.Certificate{mtlsTLSCert}
 		}
-		httpClient, err := fapihttp.NewClient(tc)
+		httpClient, err := fapihttp.NewHTTPClient(tc)
 		if err != nil {
-			t.Fatalf("fapitest: fapihttp.NewClient: %v", err)
+			t.Fatalf("fapitest: fapihttp.NewHTTPClient: %v", err)
 		}
 		return httpClient
 	}

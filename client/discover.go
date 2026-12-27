@@ -244,7 +244,7 @@ func (d DiscoveredMetadata) checkUserInfoEncryptionSupport(algs Algorithms) erro
 }
 
 // IssuerKeySource builds a keys.JWKSIssuerKeySource from this metadata's
-// own JWKSURI, using fetcher — typically the same *fapihttp.Client
+// own JWKSURI, using fetcher — typically the same *fapihttp.Fetcher
 // already passed to Discover. A thin convenience over
 // keys.NewJWKSIssuerKeySource: there's no other JWKS URI a caller would
 // sensibly use for this issuer's own verification keys, so this removes
@@ -253,7 +253,7 @@ func (d DiscoveredMetadata) checkUserInfoEncryptionSupport(algs Algorithms) erro
 // only, so a client of any other issuer sharing it is refused them. It
 // needs metadata Discover or DiscoverViaFederation returned, which names
 // the issuer.
-func (d DiscoveredMetadata) IssuerKeySource(fetcher *fapihttp.Client, cacheTTL time.Duration, opts ...keys.JWKSOption) (*keys.JWKSIssuerKeySource, error) {
+func (d DiscoveredMetadata) IssuerKeySource(fetcher *fapihttp.Fetcher, cacheTTL time.Duration, opts ...keys.JWKSOption) (*keys.JWKSIssuerKeySource, error) {
 	if d.issuer.IsZero() {
 		return nil, errors.New("client: DiscoveredMetadata.IssuerKeySource: the metadata names no issuer: use what Discover or DiscoverViaFederation returned")
 	}
@@ -289,11 +289,11 @@ func (d DiscoveredMetadata) IssuerKeySource(fetcher *fapihttp.Client, cacheTTL t
 // AssuranceProduction, New and NewFromDiscovery refuse an issuer or
 // endpoint on a loopback host, over http or https.
 //
-// fetcher is a *fapihttp.Client from fapihttp.New — usually wrapping
-// fapihttp.NewClient's transport — not the *http.Client that
+// fetcher is a *fapihttp.Fetcher from fapihttp.NewFetcher — usually wrapping
+// fapihttp.NewHTTPClient's transport — not the *http.Client that
 // Dependencies.HTTP takes.
 //
-// In production, fetcher must be fapihttp.New over fapihttp.NewClient's
+// In production, fetcher must be fapihttp.NewFetcher over fapihttp.NewHTTPClient's
 // client (fetcher.HardenedForProduction() reports it). Discover takes no
 // assurance level, so it can't check: over any other client, Fetch still
 // validates each URL and the addresses its host resolves to, but not the
@@ -301,7 +301,7 @@ func (d DiscoveredMetadata) IssuerKeySource(fetcher *fapihttp.Client, cacheTTL t
 // between (DNS rebinding) can point at an internal host. The keys and
 // endpoints Discover returns are checked again where they're used
 // (IssuerKeySource, New); the fetch itself isn't.
-func Discover(ctx context.Context, fetcher *fapihttp.Client, issuer fapi.URL, opts ...fapi.URLOption) (DiscoveredMetadata, error) {
+func Discover(ctx context.Context, fetcher *fapihttp.Fetcher, issuer fapi.URL, opts ...fapi.URLOption) (DiscoveredMetadata, error) {
 	if fetcher == nil {
 		return DiscoveredMetadata{}, fmt.Errorf("client: Discover: fetcher is required")
 	}

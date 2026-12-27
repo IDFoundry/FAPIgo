@@ -14,7 +14,7 @@ are things no constructor can check.
   [Step 2](../GETTING_STARTED.md#2-build-a-config)
 - [ ] **Durable stores** that declare `storage.StoreAssurance` *and* pass
   the contract tests in your own test suite, since the declaration isn't
-  verified: `storage.TestClientRepositoryContract`,
+  verified: `storagetest.TestClientRepositoryContract`,
   `TestTransactionStoreContract`, `TestGrantStoreContract`,
   `TestReplayStoreContract`, `TestRevocationStoreContract`, plus
   `TestAccessTokenStoreContract` (opaque access tokens),
@@ -38,7 +38,7 @@ are things no constructor can check.
   plan for [rotating them](../GETTING_STARTED.md#9-rotating-a-signing-key).
 - [ ] **Client keys** from `keys.NewStaticClientKeys` or
   `keys.NewClientJWKSSource`. A `keys.ClientKeySource` of your own must
-  pass `keys.TestClientKeySourceContract`.
+  pass `keystest.TestClientKeySourceContract`.
   [Step 1](../GETTING_STARTED.md#1-dependencies-use-the-reference-implementations-to-start)
 - [ ] **An audit sink** (`Dependencies.Audit`), `server.SystemClock{}`
   and `crypto/rand.Reader`. Auditing is best-effort: an event the sink
@@ -153,7 +153,7 @@ are things no constructor can check.
   `Dependencies.PushedRequestLookup` to the `storage.PushedRequestLookup`
   built on your `Transactions` storage, if it has one (sqlstore's
   `db.PushedRequestLookup()` from sqlstore v0.11.0; one of your own
-  must pass `storage.TestPushedRequestLookupContract`): a `request_uri`
+  must pass `storagetest.TestPushedRequestLookupContract`): a `request_uri`
   that is unknown, expired, already used or presented with another
   `client_id` is then refused before anything is written. Without it,
   every such request leaves a record until it expires.
@@ -236,7 +236,7 @@ are things no constructor can check.
 ## Client (`client`)
 
 - [ ] **`client.AssuranceProduction`**, with `Dependencies.HTTP` from
-  `fapihttp.NewClient` and any client certificate or private roots given
+  `fapihttp.NewHTTPClient` and any client certificate or private roots given
   when it's built.
   `client.NewPublicClient` and `client.NewResourceClient` apply the same
   checks to what they use.
@@ -249,7 +249,7 @@ are things no constructor can check.
   `client.New` and `client.NewPublicClient` refuse an issuer or
   endpoint there, and `ResourceClient.Do` a request.
 - [ ] **A durable session store** that passes
-  `storage.TestSessionStoreContract` (`sqlstore`'s `Sessions()` does;
+  `storagetest.TestSessionStoreContract` (`sqlstore`'s `Sessions()` does;
   for a native app with `CallbackBindingDeviceLocalStore`, on SQLite),
   and durable keys declaring `keys.KeyCustodyAssurance`.
 - [ ] *(yours)* **Bind each authorization to the browser** that began it,
@@ -280,7 +280,7 @@ FAPI 2.0 and HAIP 1.0.
 
 - [ ] **`client.AssuranceProduction` for a `PublicClient` too.**
   `NewPublicClient` then checks what it uses, and nothing else:
-  `PublicClientDependencies.HTTP` from `fapihttp.NewClient` with no
+  `PublicClientDependencies.HTTP` from `fapihttp.NewHTTPClient` with no
   loopback exception, `crypto/rand.Reader` itself, `client.SystemClock{}`
   (or a clock declaring `client.ClockAssurance`), a DPoP key declaring
   durable custody (`keys.DeclareCustody`), `Limits.MaxClockSkew` from 10
@@ -344,7 +344,7 @@ included, composes this way:
 - [ ] **The host is listed on both layers**, spelled as the URLs spell
   it (the lists match exactly, ignoring case):
   `fapihttp.TransportConfig.AllowedPrivateHosts`, which the transport
-  checks at every dial, and `fapihttp.Config.AllowedPrivateHosts`, which
+  checks at every dial, and `fapihttp.FetcherConfig.AllowedPrivateHosts`, which
   a fetcher checks before it connects. On the transport alone, a
   client's own requests through `Dependencies.HTTP` (PAR, token,
   UserInfo, resource calls) go through, but a fetch (discovery, a JWKS)
@@ -355,11 +355,11 @@ included, composes this way:
 tc := fapihttp.RecommendedTransportConfig()
 tc.RootCAs = privateCAs                          // the CA that issued the server's certificate
 tc.AllowedPrivateHosts = []string{"as.internal"} // the host as the URLs spell it
-transport, err := fapihttp.NewClient(tc)         // client.Dependencies.HTTP
+transport, err := fapihttp.NewHTTPClient(tc)         // client.Dependencies.HTTP
 
-fc := fapihttp.RecommendedConfig()
+fc := fapihttp.RecommendedFetcherConfig()
 fc.AllowedPrivateHosts = tc.AllowedPrivateHosts
-fetcher, err := fapihttp.New(transport, fc) // client.Discover, keys.NewJWKSIssuerKeySource
+fetcher, err := fapihttp.NewFetcher(transport, fc) // client.Discover, keys.NewJWKSIssuerKeySource
 ```
 
 `AllowedPrivateHosts`, on either layer, leaves a fetcher
@@ -391,7 +391,7 @@ tests under development assurance.
 A listed host is reachable through every URL the fetcher is given,
 including ones others choose: a federation resolver's fetcher should
 list it only if anyone may send it a GET (see
-`fapihttp.Config.AllowedPrivateHosts`).
+`fapihttp.FetcherConfig.AllowedPrivateHosts`).
 
 ## Storage with `sqlstore`
 

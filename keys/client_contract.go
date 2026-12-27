@@ -78,6 +78,10 @@ type contractFixture struct {
 // passes these cases; it is a check against the common mistakes (a
 // kid-indexed cache shared across clients, a default key set for an
 // unknown client), not a proof.
+//
+// Deprecated: use keystest.TestClientKeySourceContract, the same suite in a package that
+// doesn't put package testing into every program importing this one.
+// This function is removed in the release after v0.103.0.
 func TestClientKeySourceContract(t *testing.T, newSource func(t *testing.T, clients map[fapi.ClientID][]byte) ClientKeySource) {
 	t.Helper()
 	fixture := newContractFixture(t)

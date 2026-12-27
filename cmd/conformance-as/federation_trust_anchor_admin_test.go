@@ -37,8 +37,8 @@ func (stubClientKeySource) ResolveVerificationKeys(context.Context, keys.ClientK
 	return keys.VerificationKeySet{}, nil
 }
 
-func testFetcherCfg() fapihttp.Config {
-	return fapihttp.Config{MaxResponseBytes: 1 << 16, RequestTimeout: 5 * time.Second, MaxRedirects: 1}
+func testFetcherCfg() fapihttp.FetcherConfig {
+	return fapihttp.FetcherConfig{MaxResponseBytes: 1 << 16, RequestTimeout: 5 * time.Second, MaxRedirects: 1}
 }
 
 func testDynamicFederationClientsConfig() dynamicFederationClientsConfig {

@@ -8,22 +8,22 @@ import (
 	"go.idfoundry.dev/fapigo/fapihttp"
 )
 
-// trustAnchorFetcher is fapihttp.New over fapihttp.NewClient's client,
+// trustAnchorFetcher is fapihttp.NewFetcher over fapihttp.NewHTTPClient's client,
 // with a loopback exception on the transport, the fetcher, both or
 // neither.
-func trustAnchorFetcher(t *testing.T, transportLoopback, fetcherLoopback bool) *fapihttp.Client {
+func trustAnchorFetcher(t *testing.T, transportLoopback, fetcherLoopback bool) *fapihttp.Fetcher {
 	t.Helper()
 	transportCfg := fapihttp.RecommendedTransportConfig()
 	transportCfg.AllowLoopbackHosts = transportLoopback
-	transport, err := fapihttp.NewClient(transportCfg)
+	transport, err := fapihttp.NewHTTPClient(transportCfg)
 	if err != nil {
-		t.Fatalf("fapihttp.NewClient: %v", err)
+		t.Fatalf("fapihttp.NewHTTPClient: %v", err)
 	}
-	cfg := fapihttp.RecommendedConfig()
+	cfg := fapihttp.RecommendedFetcherConfig()
 	cfg.AllowLoopbackHosts = fetcherLoopback
-	fetcher, err := fapihttp.New(transport, cfg)
+	fetcher, err := fapihttp.NewFetcher(transport, cfg)
 	if err != nil {
-		t.Fatalf("fapihttp.New: %v", err)
+		t.Fatalf("fapihttp.NewFetcher: %v", err)
 	}
 	return fetcher
 }
@@ -65,7 +65,7 @@ func TestNewResolverRefusesLoopbackTrustAnchorOverHardenedFetcher(t *testing.T) 
 // development and isn't HardenedForProduction, so NewResolver accepts a
 // Trust Anchor on a loopback host over it.
 func TestNewResolverAcceptsLoopbackTrustAnchorWithAnException(t *testing.T) {
-	for name, fetcher := range map[string]*fapihttp.Client{
+	for name, fetcher := range map[string]*fapihttp.Fetcher{
 		"both":      trustAnchorFetcher(t, true, true),
 		"transport": trustAnchorFetcher(t, true, false),
 		"fetcher":   trustAnchorFetcher(t, false, true),

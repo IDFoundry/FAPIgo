@@ -32,7 +32,7 @@ func testNotification(t *testing.T, endpointURL string) server.BackchannelNotifi
 // servers, which listen on loopback.
 var loopbackTransport = fapihttp.TransportConfig{DialTimeout: time.Second, TLSHandshakeTimeout: time.Second, AllowLoopbackHTTP: true}
 
-// TestNewRejectsZeroTransport: fapihttp.NewClient's refusal of
+// TestNewRejectsZeroTransport: fapihttp.NewHTTPClient's refusal of
 // Config.Transport names the field by its path from Config.
 func TestNewRejectsZeroTransport(t *testing.T) {
 	const want = "backchannelhttp: Config.Transport.DialTimeout must be positive"

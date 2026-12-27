@@ -479,8 +479,8 @@ func runModule(ctx context.Context, d moduleDriver, testName string) moduleResul
 // its hosts — localhost.emobix.co.uk by default — are public names that
 // resolve to loopback, so fapihttp's SSRF check must be told about each
 // one by name. Nothing else that resolves to loopback is reachable.
-func suiteFetcherConfig(loopbackHosts ...string) fapihttp.Config {
-	return fapihttp.Config{
+func suiteFetcherConfig(loopbackHosts ...string) fapihttp.FetcherConfig {
+	return fapihttp.FetcherConfig{
 		MaxResponseBytes:     1 << 20,
 		RequestTimeout:       fetchTimeout,
 		MaxRedirects:         5,
@@ -504,7 +504,7 @@ func buildModuleClient(ctx context.Context, d moduleDriver, module suiteModule) 
 	}
 
 	issuerURL := issuer.URL()
-	fetcher, err := fapihttp.New(rawHTTP, suiteFetcherConfig(issuerURL.Hostname()))
+	fetcher, err := fapihttp.NewFetcher(rawHTTP, suiteFetcherConfig(issuerURL.Hostname()))
 	if err != nil {
 		return nil, moduleResult{Verdict: "ERROR", DriverErr: "build fetcher: " + err.Error(), ModuleID: module.ID}
 	}

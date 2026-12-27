@@ -12,24 +12,24 @@ import (
 	"go.idfoundry.dev/fapigo/keys"
 )
 
-// fetcherOver is fapihttp.New over transport with cfg's exceptions and
+// fetcherOver is fapihttp.NewFetcher over transport with cfg's exceptions and
 // test bounds.
-func fetcherOver(t *testing.T, transport fapihttp.HTTPClient, cfg fapihttp.Config) *fapihttp.Client {
+func fetcherOver(t *testing.T, transport fapihttp.HTTPClient, cfg fapihttp.FetcherConfig) *fapihttp.Fetcher {
 	t.Helper()
 	cfg.MaxResponseBytes, cfg.RequestTimeout = 1<<16, time.Second
-	fetcher, err := fapihttp.New(transport, cfg)
+	fetcher, err := fapihttp.NewFetcher(transport, cfg)
 	if err != nil {
-		t.Fatalf("fapihttp.New: %v", err)
+		t.Fatalf("fapihttp.NewFetcher: %v", err)
 	}
 	return fetcher
 }
 
-// newClientFor is fapihttp.NewClient's client for cfg.
+// newClientFor is fapihttp.NewHTTPClient's client for cfg.
 func newClientFor(t *testing.T, cfg fapihttp.TransportConfig) *http.Client {
 	t.Helper()
-	c, err := fapihttp.NewClient(cfg)
+	c, err := fapihttp.NewHTTPClient(cfg)
 	if err != nil {
-		t.Fatalf("fapihttp.NewClient: %v", err)
+		t.Fatalf("fapihttp.NewHTTPClient: %v", err)
 	}
 	return c
 }
@@ -69,7 +69,7 @@ var loopbackJWKSURIs = []struct{ uri, host string }{
 // refuses that URI, naming its host, rather than build a source whose
 // every verification fails.
 func TestNewJWKSIssuerKeySourceRefusesLoopbackOverHardenedFetcher(t *testing.T) {
-	hardened := fetcherOver(t, newClientFor(t, fapihttp.RecommendedTransportConfig()), fapihttp.Config{})
+	hardened := fetcherOver(t, newClientFor(t, fapihttp.RecommendedTransportConfig()), fapihttp.FetcherConfig{})
 	if !hardened.HardenedForProduction() {
 		t.Fatal("fetcher over NewClient's client with no exception isn't HardenedForProduction")
 	}
@@ -93,11 +93,11 @@ func TestNewJWKSIssuerKeySourceAcceptsLoopbackWithAnException(t *testing.T) {
 	hardenedTransport := newClientFor(t, fapihttp.RecommendedTransportConfig())
 	loopbackTransportConfig := fapihttp.RecommendedTransportConfig()
 	loopbackTransportConfig.AllowLoopbackHosts = true
-	fetchers := map[string]*fapihttp.Client{
-		"fetcher allows loopback hosts":   fetcherOver(t, hardenedTransport, fapihttp.Config{AllowLoopbackHosts: true}),
-		"fetcher allows loopback http":    fetcherOver(t, hardenedTransport, fapihttp.Config{AllowLoopbackHTTP: true}),
-		"fetcher lists a loopback host":   fetcherOver(t, hardenedTransport, fapihttp.Config{AllowedLoopbackHosts: []string{"localhost"}}),
-		"transport allows loopback hosts": fetcherOver(t, newClientFor(t, loopbackTransportConfig), fapihttp.Config{}),
+	fetchers := map[string]*fapihttp.Fetcher{
+		"fetcher allows loopback hosts":   fetcherOver(t, hardenedTransport, fapihttp.FetcherConfig{AllowLoopbackHosts: true}),
+		"fetcher allows loopback http":    fetcherOver(t, hardenedTransport, fapihttp.FetcherConfig{AllowLoopbackHTTP: true}),
+		"fetcher lists a loopback host":   fetcherOver(t, hardenedTransport, fapihttp.FetcherConfig{AllowedLoopbackHosts: []string{"localhost"}}),
+		"transport allows loopback hosts": fetcherOver(t, newClientFor(t, loopbackTransportConfig), fapihttp.FetcherConfig{}),
 	}
 	for name, fetcher := range fetchers {
 		for _, lo := range loopbackJWKSURIs {
@@ -119,7 +119,7 @@ func TestNewJWKSIssuerKeySourceAcceptsLoopbackWithAnException(t *testing.T) {
 // AllowedPrivateHosts on both layers, and a name that merely resembles
 // localhost aren't loopback, and a hardened fetcher accepts them.
 func TestNewJWKSIssuerKeySourceAcceptsNonLoopbackOverHardenedFetcher(t *testing.T) {
-	hardened := fetcherOver(t, newClientFor(t, fapihttp.RecommendedTransportConfig()), fapihttp.Config{})
+	hardened := fetcherOver(t, newClientFor(t, fapihttp.RecommendedTransportConfig()), fapihttp.FetcherConfig{})
 	for _, uri := range []string{
 		"https://10.30.1.126:9443/jwks",
 		"https://192.168.1.20/jwks",

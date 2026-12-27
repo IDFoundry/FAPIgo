@@ -43,15 +43,15 @@ func p256JWKJSON(t *testing.T, pub *ecdsa.PublicKey, kid, alg string) string {
 	return fmt.Sprintf(`{"kty":"EC","crv":"P-256","x":%q,"y":%q,"kid":%q,"use":"sig"%s}`, x, y, kid, algField)
 }
 
-func newTestFetcher(t *testing.T) *fapihttp.Client {
+func newTestFetcher(t *testing.T) *fapihttp.Fetcher {
 	t.Helper()
-	c, err := fapihttp.New(http.DefaultClient, fapihttp.Config{
+	c, err := fapihttp.NewFetcher(http.DefaultClient, fapihttp.FetcherConfig{
 		MaxResponseBytes: 1 << 16,
 		RequestTimeout:   5 * time.Second,
 		MaxRedirects:     1,
 	})
 	if err != nil {
-		t.Fatalf("fapihttp.New: %v", err)
+		t.Fatalf("fapihttp.NewFetcher: %v", err)
 	}
 	return c
 }
@@ -130,7 +130,7 @@ func TestJWKSIssuerKeySourceRefusesOtherIssuer(t *testing.T) {
 
 // TestJWKSIssuerKeySourceDeclaresLiveFetchHardened covers
 // JWKSIssuerKeySource's own keys.KeySourceAssurance implementation:
-// every live fetch goes through its *fapihttp.Client, so it declares
+// every live fetch goes through its *fapihttp.Fetcher, so it declares
 // LiveFetchHardened when that fetcher is over NewClient's client and
 // grants no loopback exception, which is for local development only. A
 // fetcher over a plain http.Client isn't hardened. AllowedPrivateHosts
@@ -140,27 +140,27 @@ func TestJWKSIssuerKeySourceDeclaresLiveFetchHardened(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ParseEndpointURL: %v", err)
 	}
-	hardened, err := fapihttp.NewClient(fapihttp.RecommendedTransportConfig())
+	hardened, err := fapihttp.NewHTTPClient(fapihttp.RecommendedTransportConfig())
 	if err != nil {
-		t.Fatalf("fapihttp.NewClient: %v", err)
+		t.Fatalf("fapihttp.NewHTTPClient: %v", err)
 	}
 	for name, tc := range map[string]struct {
 		transport fapihttp.HTTPClient
-		cfg       fapihttp.Config
+		cfg       fapihttp.FetcherConfig
 		want      bool
 	}{
-		"no exceptions":          {hardened, fapihttp.Config{}, true},
-		"allowed private hosts":  {hardened, fapihttp.Config{AllowedPrivateHosts: []string{"keys.internal"}}, true},
-		"allow loopback hosts":   {hardened, fapihttp.Config{AllowLoopbackHosts: true}, false},
-		"allow loopback http":    {hardened, fapihttp.Config{AllowLoopbackHTTP: true}, false},
-		"allowed loopback hosts": {hardened, fapihttp.Config{AllowedLoopbackHosts: []string{"suite.example.com"}}, false},
-		"plain http.Client":      {&http.Client{}, fapihttp.Config{}, false},
+		"no exceptions":          {hardened, fapihttp.FetcherConfig{}, true},
+		"allowed private hosts":  {hardened, fapihttp.FetcherConfig{AllowedPrivateHosts: []string{"keys.internal"}}, true},
+		"allow loopback hosts":   {hardened, fapihttp.FetcherConfig{AllowLoopbackHosts: true}, false},
+		"allow loopback http":    {hardened, fapihttp.FetcherConfig{AllowLoopbackHTTP: true}, false},
+		"allowed loopback hosts": {hardened, fapihttp.FetcherConfig{AllowedLoopbackHosts: []string{"suite.example.com"}}, false},
+		"plain http.Client":      {&http.Client{}, fapihttp.FetcherConfig{}, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			tc.cfg.MaxResponseBytes, tc.cfg.RequestTimeout = 1<<16, time.Second
-			fetcher, err := fapihttp.New(tc.transport, tc.cfg)
+			fetcher, err := fapihttp.NewFetcher(tc.transport, tc.cfg)
 			if err != nil {
-				t.Fatalf("fapihttp.New: %v", err)
+				t.Fatalf("fapihttp.NewFetcher: %v", err)
 			}
 			src, err := keys.NewJWKSIssuerKeySource(fetcher, jwksIssuer(t), jwksURI, time.Minute)
 			if err != nil {
@@ -208,9 +208,9 @@ func TestJWKSIssuerKeySourceAcceptsRegisteredMediaType(t *testing.T) {
 	}
 }
 
-func newTestFetcherTLS(t *testing.T, ts *httptest.Server) *fapihttp.Client {
+func newTestFetcherTLS(t *testing.T, ts *httptest.Server) *fapihttp.Fetcher {
 	t.Helper()
-	c, err := fapihttp.New(ts.Client(), fapihttp.Config{
+	c, err := fapihttp.NewFetcher(ts.Client(), fapihttp.FetcherConfig{
 		MaxResponseBytes: 1 << 16,
 		RequestTimeout:   5 * time.Second,
 		MaxRedirects:     1,
@@ -220,7 +220,7 @@ func newTestFetcherTLS(t *testing.T, ts *httptest.Server) *fapihttp.Client {
 		AllowLoopbackHTTP: true,
 	})
 	if err != nil {
-		t.Fatalf("fapihttp.New: %v", err)
+		t.Fatalf("fapihttp.NewFetcher: %v", err)
 	}
 	return c
 }

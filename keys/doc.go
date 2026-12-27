@@ -48,8 +48,8 @@
 // production assurance require every signing KeyManager and Decrypter
 // to declare durable KeyCustody through KeyCustodyAssurance. Remote
 // verification keys come from JWKSIssuerKeySource (a live, fapihttp-
-// hardened JWKS fetch, declared hardened only while its fapihttp.Client
-// is HardenedForProduction: built over fapihttp.NewClient's client, with
+// hardened JWKS fetch, declared hardened only while its fapihttp.Fetcher
+// is HardenedForProduction: built over fapihttp.NewHTTPClient's client, with
 // no loopback exception on either) or LocalIssuerKeys (an authorization
 // server's own KeyManager, for a verifier in the same process);
 // production assurance requires such a key source to declare

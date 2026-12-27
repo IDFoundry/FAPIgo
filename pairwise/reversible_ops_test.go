@@ -14,6 +14,7 @@ import (
 
 	"go.idfoundry.dev/fapigo/keys"
 	"go.idfoundry.dev/fapigo/pairwise"
+	"go.idfoundry.dev/fapigo/pairwise/pairwisetest"
 )
 
 // hsmOps is a ReversibleOps over the standard library, standing in for
@@ -103,7 +104,7 @@ func newReversibleWith(t *testing.T, ops pairwise.ReversibleOps) pairwise.Derive
 }
 
 func TestNewReversibleWithDeriverContract(t *testing.T) {
-	pairwise.TestDeriverContract(t, func(t *testing.T) pairwise.Deriver {
+	pairwisetest.TestDeriverContract(t, func(t *testing.T) pairwise.Deriver {
 		return newReversibleWith(t, newHSMOps(t, testMACKey, testEncKey))
 	})
 }

@@ -36,9 +36,9 @@ func TestFetchAndPostSendAcceptLanguageAndReturnHeaders(t *testing.T) {
 		_, _ = w.Write([]byte(`{}`))
 	}))
 	defer ts.Close()
-	c, err := fapihttp.New(noRedirectClient(ts), validLoopbackConfig())
+	c, err := fapihttp.NewFetcher(noRedirectClient(ts), validLoopbackConfig())
 	if err != nil {
-		t.Fatalf("New: %v", err)
+		t.Fatalf("NewFetcher: %v", err)
 	}
 	ctx := context.Background()
 
@@ -76,9 +76,9 @@ func TestFetchAndPostSendAcceptLanguageAndReturnHeaders(t *testing.T) {
 // TestFetchAndPostRefuseAnInvalidAcceptLanguage: AcceptLanguage follows
 // Accept's rules, so a line break can't smuggle another header in.
 func TestFetchAndPostRefuseAnInvalidAcceptLanguage(t *testing.T) {
-	c, err := fapihttp.New(http.DefaultClient, validLoopbackConfig())
+	c, err := fapihttp.NewFetcher(http.DefaultClient, validLoopbackConfig())
 	if err != nil {
-		t.Fatalf("New: %v", err)
+		t.Fatalf("NewFetcher: %v", err)
 	}
 	for _, value := range []string{"en\r\nCookie: x", strings.Repeat("a", 1025)} {
 		if _, err := c.Fetch(context.Background(), fapihttp.FetchRequest{

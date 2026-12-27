@@ -295,7 +295,7 @@ func TestSmokeMTLSFlow(t *testing.T) {
 		t.Errorf("mtls_endpoint_aliases.userinfo_endpoint = %q, want %q", metadataDoc.MTLSEndpointAliases.UserInfoEndpoint, mtlsUserInfoURL.String())
 	}
 
-	fetcher, err := fapihttp.New(httpClient, fapihttp.Config{
+	fetcher, err := fapihttp.NewFetcher(httpClient, fapihttp.FetcherConfig{
 		MaxResponseBytes: 1 << 20, RequestTimeout: 10 * time.Second, MaxRedirects: 0,
 		AllowLoopbackHTTP: true,
 	})

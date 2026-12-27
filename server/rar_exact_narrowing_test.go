@@ -11,7 +11,7 @@ import (
 )
 
 // limitDetail is a payment detail whose "limit" is a plain int: consent
-// that reads it with extension.RARGet and grants it with RARSet stores
+// that reads it with extension.RARGet and grants it with RAREncode stores
 // "limit":0, the strictest limit there is, and encoding/json reads a
 // "limit" left out, null or -0 as that same 0.
 type limitDetail struct {
@@ -25,7 +25,7 @@ var limitRARDef = extension.RARDefinition[limitDetail]{Type: "payment", MaxObjec
 
 const (
 	limitRequested = `[{"type":"payment","account":"acct-1","limit":0}]`
-	// limitGranted is limitRequested as RARSet re-encodes it at consent.
+	// limitGranted is limitRequested as RAREncode re-encodes it at consent.
 	limitGranted = `[{"account":"acct-1","limit":0,"type":"payment"}]`
 )
 
@@ -53,7 +53,7 @@ func allowRequestedRARHarness(t *testing.T, registry *extension.RARRegistry, ass
 type rarConsent func(t *testing.T, requested extension.RARValues) []json.RawMessage
 
 // consentAsRequested grants every requested object of def's type as the
-// RAR guide shows: read with RARGet, granted re-encoded with RARSet.
+// RAR guide shows: read with RARGet, granted re-encoded with RAREncode.
 func consentAsRequested[T any](def extension.RARDefinition[T]) rarConsent {
 	return func(t *testing.T, requested extension.RARValues) []json.RawMessage {
 		t.Helper()
@@ -63,9 +63,9 @@ func consentAsRequested[T any](def extension.RARDefinition[T]) rarConsent {
 		}
 		granted := make([]json.RawMessage, 0, len(details))
 		for _, d := range details {
-			raw, err := extension.RARSet(def, d.Fields)
+			raw, err := extension.RAREncode(def, d.Fields)
 			if err != nil {
-				t.Fatalf("RARSet: %v", err)
+				t.Fatalf("RAREncode: %v", err)
 			}
 			granted = append(granted, raw)
 		}

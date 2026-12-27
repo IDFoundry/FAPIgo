@@ -7,7 +7,7 @@ import (
 	"go.idfoundry.dev/fapigo/extension"
 )
 
-// untypedDetail declares no "type" field, as RARSet's own doc comment
+// untypedDetail declares no "type" field, as RAREncode's own doc comment
 // says a detail type need not.
 type untypedDetail struct {
 	Amount string `json:"amount"`
@@ -44,16 +44,16 @@ func parseOne[T any](t *testing.T, def extension.RARDefinition[T], detail json.R
 	return err
 }
 
-// TestRARSetOutputParses covers a detail type without a "type" field:
-// RARSet adds the member, and Parse must accept its own output.
-func TestRARSetOutputParses(t *testing.T) {
+// TestRAREncodeOutputParses covers a detail type without a "type" field:
+// RAREncode adds the member, and Parse must accept its own output.
+func TestRAREncodeOutputParses(t *testing.T) {
 	def := extension.RARDefinition[untypedDetail]{Type: "payment", MaxObjects: 1, MaxBytesPerObject: 256}
-	raw, err := extension.RARSet(def, untypedDetail{Amount: "1.00"})
+	raw, err := extension.RAREncode(def, untypedDetail{Amount: "1.00"})
 	if err != nil {
-		t.Fatalf("RARSet: %v", err)
+		t.Fatalf("RAREncode: %v", err)
 	}
 	if err := parseOne(t, def, raw); err != nil {
-		t.Fatalf("Parse(RARSet output %s) = %v, want nil", raw, err)
+		t.Fatalf("Parse(RAREncode output %s) = %v, want nil", raw, err)
 	}
 }
 

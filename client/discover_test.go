@@ -16,9 +16,9 @@ import (
 	"go.idfoundry.dev/fapigo/internal/metadata"
 )
 
-func newDiscoveryFetcher(t *testing.T, ts *httptest.Server) *fapihttp.Client {
+func newDiscoveryFetcher(t *testing.T, ts *httptest.Server) *fapihttp.Fetcher {
 	t.Helper()
-	c, err := fapihttp.New(ts.Client(), fapihttp.Config{
+	c, err := fapihttp.NewFetcher(ts.Client(), fapihttp.FetcherConfig{
 		MaxResponseBytes: 1 << 16,
 		RequestTimeout:   5 * time.Second,
 		MaxRedirects:     1,
@@ -28,7 +28,7 @@ func newDiscoveryFetcher(t *testing.T, ts *httptest.Server) *fapihttp.Client {
 		AllowLoopbackHTTP: true,
 	})
 	if err != nil {
-		t.Fatalf("fapihttp.New: %v", err)
+		t.Fatalf("fapihttp.NewFetcher: %v", err)
 	}
 	return c
 }

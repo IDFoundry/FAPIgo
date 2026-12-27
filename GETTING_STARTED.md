@@ -88,11 +88,11 @@ design — lets any registered client authenticate as any other.
 (their `jwks`, or `crypto.PublicKey`s, validated once at
 construction); `keys.NewClientJWKSSource` resolves each client's
 registered `jwks_uri` (or inline `jwks`) through your client registry
-and a hardened `fapihttp.Client`, caching per client. Both only ever
+and a hardened `fapihttp.Fetcher`, caching per client. Both only ever
 look a `kid` up within the requesting client's own keys, refuse an
 unknown client, and also serve clients' encryption keys
 (`keys.ClientEncryptionKeySource`). If you do write your own, run
-`keys.TestClientKeySourceContract` against it in your tests.
+`keystest.TestClientKeySourceContract` against it in your tests.
 
 ## 2. Build a `Config`
 
@@ -671,12 +671,12 @@ func (s *sink) Record(ctx context.Context, e server.AuditEvent) error {
 }
 ```
 
-(`fetcher` is a `*fapihttp.Client` — only needed if any client's keys
+(`fetcher` is a `*fapihttp.Fetcher` — only needed if any client's keys
 are fetched live from a `jwks_uri` rather than supplied inline; pass
 `nil` if every client uses an inline `jwks`. Build one with
-`fapihttp.New(transport, fapihttp.RecommendedConfig())`, where
+`fapihttp.NewFetcher(transport, fapihttp.RecommendedFetcherConfig())`, where
 `transport` comes from
-`fapihttp.NewClient(fapihttp.RecommendedTransportConfig())`. Under
+`fapihttp.NewHTTPClient(fapihttp.RecommendedTransportConfig())`. Under
 `AssuranceProduction` it must be: a fetcher over any other HTTP client
 isn't `HardenedForProduction`, so a JWKS key source fetching through it
 doesn't declare `LiveFetchHardened` and `New` refuses it, as it does a
@@ -890,13 +890,13 @@ fetch status lists; a checker does, along these lines:
 
 ```go
 type walletStatus struct {
-	lists *statusLists // yours: fetches through lists.fetcher, a *fapihttp.Client, caches by ttl/exp
+	lists *statusLists // yours: fetches through lists.fetcher, a *fapihttp.Fetcher, caches by ttl/exp
 }
 
 // CheckConfiguration implements server.ClientAttestationStatusAssurance.
 func (w walletStatus) CheckConfiguration(level server.AssuranceLevel) error {
 	if level == server.AssuranceProduction && !w.lists.fetcher.HardenedForProduction() {
-		return errors.New("status lists must be fetched through fapihttp.New over fapihttp.NewClient's client")
+		return errors.New("status lists must be fetched through fapihttp.NewFetcher over fapihttp.NewHTTPClient's client")
 	}
 	return nil
 }
@@ -1649,8 +1649,8 @@ trusted proxy route). As with the server,
 `resource.AssuranceProduction` refuses `memstore`'s stores and
 `keys/ephemeral`'s key sources: it requires the issuer key source to
 declare `keys.KeySourceAssurance` (`keys.LocalIssuerKeys` does, and so
-does `keys.JWKSIssuerKeySource` on a `fapihttp.New` fetcher over
-`fapihttp.NewClient`'s client, with no loopback exception on either),
+does `keys.JWKSIssuerKeySource` on a `fapihttp.NewFetcher` fetcher over
+`fapihttp.NewHTTPClient`'s client, with no loopback exception on either),
 the opaque-token, replay, nonce and
 revocation stores to declare `storage.StoreAssurance`, and
 `crypto/rand.Reader` when DPoP nonces are on. It requires
@@ -2215,11 +2215,11 @@ shared between instances, is refused there.
 // Two HTTP types: the transport (an *http.Client that refuses private
 // and loopback addresses when it dials) for the client's own requests,
 // and a fetcher wrapping it for discovery and the issuer's JWKS.
-transport, err := fapihttp.NewClient(fapihttp.RecommendedTransportConfig())
+transport, err := fapihttp.NewHTTPClient(fapihttp.RecommendedTransportConfig())
 if err != nil {
 	return err
 }
-fetcher, err := fapihttp.New(transport, fapihttp.RecommendedConfig())
+fetcher, err := fapihttp.NewFetcher(transport, fapihttp.RecommendedFetcherConfig())
 if err != nil {
 	return err
 }
@@ -2284,7 +2284,7 @@ and requires `Clock` to be `client.SystemClock{}` (or a clock declaring
 `client.ClockAssurance`) reading the real time.
 
 Under `AssuranceProduction`, `New` also refuses any `Dependencies.HTTP` but
-`fapihttp.NewClient`'s client (or a copy of it): one with a proxy,
+`fapihttp.NewHTTPClient`'s client (or a copy of it): one with a proxy,
 another dialer or weaker TLS settings swapped into its transport, a
 cloned or wrapped transport, or one allowing loopback addresses, is
 refused. Since that transport never dials a loopback address, `New` also
@@ -2307,7 +2307,7 @@ cfg.Certificates = []tls.Certificate{clientCert} // or cfg.GetClientCertificate
 // cfg.RootCAs = privateRoots           // only for a server under a private CA
 // cfg.VerifyConnection = pinServerKey  // optional pinning
 // cfg.RequireHybridKeyExchange = true  // optional: post-quantum key exchange only
-transport, err := fapihttp.NewClient(cfg)
+transport, err := fapihttp.NewHTTPClient(cfg)
 ```
 
 Go's TLS defaults already prefer a hybrid post-quantum key exchange

@@ -95,7 +95,7 @@ type threeLevelFederation struct {
 	taID, i1ID, leID       string
 	taKey, i1Key, leKey    *ecdsa.PrivateKey
 	taJWKS, i1JWKS, leJWKS json.RawMessage
-	fetcher                *fapihttp.Client
+	fetcher                *fapihttp.Fetcher
 	now                    time.Time
 
 	// taConfigToken/taAboutI1Token/i1AboutLEToken/leConfigToken are the
@@ -193,12 +193,12 @@ func setupThreeLevelFederationWith(t *testing.T, opts threeLevelOptions) *threeL
 	pool.AddCert(leServer.Certificate())
 	httpClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: pool}}}
 
-	fetcher, err := fapihttp.New(httpClient, fapihttp.Config{
+	fetcher, err := fapihttp.NewFetcher(httpClient, fapihttp.FetcherConfig{
 		MaxResponseBytes: 1 << 16, RequestTimeout: 5 * time.Second, MaxRedirects: 1,
 		AllowLoopbackHTTP: true,
 	})
 	if err != nil {
-		t.Fatalf("fapihttp.New: %v", err)
+		t.Fatalf("fapihttp.NewFetcher: %v", err)
 	}
 
 	return &threeLevelFederation{
@@ -417,13 +417,13 @@ func TestNewResolverRejectsInvalidConfig(t *testing.T) {
 	}
 }
 
-func mustFetcher(t *testing.T) *fapihttp.Client {
+func mustFetcher(t *testing.T) *fapihttp.Fetcher {
 	t.Helper()
-	c, err := fapihttp.New(http.DefaultClient, fapihttp.Config{
+	c, err := fapihttp.NewFetcher(http.DefaultClient, fapihttp.FetcherConfig{
 		MaxResponseBytes: 1 << 16, RequestTimeout: 5 * time.Second, MaxRedirects: 1,
 	})
 	if err != nil {
-		t.Fatalf("fapihttp.New: %v", err)
+		t.Fatalf("fapihttp.NewFetcher: %v", err)
 	}
 	return c
 }
@@ -463,19 +463,19 @@ func singleEntityServer(t *testing.T, configureToken func(entityID string) strin
 	return entityID, ts
 }
 
-func fetcherFor(t *testing.T, servers ...*httptest.Server) *fapihttp.Client {
+func fetcherFor(t *testing.T, servers ...*httptest.Server) *fapihttp.Fetcher {
 	t.Helper()
 	pool := x509.NewCertPool()
 	for _, s := range servers {
 		pool.AddCert(s.Certificate())
 	}
 	httpClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: pool}}}
-	fetcher, err := fapihttp.New(httpClient, fapihttp.Config{
+	fetcher, err := fapihttp.NewFetcher(httpClient, fapihttp.FetcherConfig{
 		MaxResponseBytes: 1 << 16, RequestTimeout: 5 * time.Second, MaxRedirects: 1,
 		AllowLoopbackHTTP: true,
 	})
 	if err != nil {
-		t.Fatalf("fapihttp.New: %v", err)
+		t.Fatalf("fapihttp.NewFetcher: %v", err)
 	}
 	return fetcher
 }

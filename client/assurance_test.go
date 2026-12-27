@@ -286,13 +286,13 @@ func productionDeps(t *testing.T) client.Dependencies {
 	return deps
 }
 
-// hardenedHTTPClient is fapihttp.NewClient's client for cfg, the only
+// hardenedHTTPClient is fapihttp.NewHTTPClient's client for cfg, the only
 // kind AssuranceProduction accepts as Dependencies.HTTP.
 func hardenedHTTPClient(t *testing.T, cfg fapihttp.TransportConfig) *http.Client {
 	t.Helper()
-	c, err := fapihttp.NewClient(cfg)
+	c, err := fapihttp.NewHTTPClient(cfg)
 	if err != nil {
-		t.Fatalf("fapihttp.NewClient: %v", err)
+		t.Fatalf("fapihttp.NewHTTPClient: %v", err)
 	}
 	return c
 }
@@ -399,7 +399,7 @@ func TestNewReportsEveryProductionRefusal(t *testing.T) {
 		t.Fatal("New(production, three refusals) = nil error, want error")
 	}
 	for _, want := range []string{
-		"Dependencies.Sessions must implement storage.StoreAssurance under AssuranceProduction: once the store passes storage.TestSessionStoreContract, add a Capabilities method",
+		"Dependencies.Sessions must implement storage.StoreAssurance under AssuranceProduction: once the store passes storagetest.TestSessionStoreContract, add a Capabilities method",
 		"Dependencies.Keys must implement keys.KeyCustodyAssurance",
 		"Dependencies.Random must be crypto/rand.Reader itself",
 	} {

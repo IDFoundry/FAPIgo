@@ -100,7 +100,7 @@ each client's registered `jwks_uri` (or inline `jwks`), cached per
 client. Both look a `kid` up only within the requesting client's own
 keys. A source that looks it up across every client's keys lets one
 client authenticate as another; if you write your own, run
-`keys.TestClientKeySourceContract` against it.
+`keystest.TestClientKeySourceContract` against it.
 
 ## See it running
 

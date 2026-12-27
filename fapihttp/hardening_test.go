@@ -14,14 +14,14 @@ import (
 
 func hardenedClient(t *testing.T, cfg fapihttp.TransportConfig) *http.Client {
 	t.Helper()
-	c, err := fapihttp.NewClient(cfg)
+	c, err := fapihttp.NewHTTPClient(cfg)
 	if err != nil {
-		t.Fatalf("NewClient: %v", err)
+		t.Fatalf("NewHTTPClient: %v", err)
 	}
 	return c
 }
 
-// TestHardeningOfRecognisesNewClient: NewClient's client, and a copy of
+// TestHardeningOfRecognisesNewClient: NewHTTPClient's client, and a copy of
 // it with its own Timeout and CheckRedirect, are recognised, with the
 // exceptions they were built with; adding a client certificate
 // afterwards doesn't change that.
@@ -32,7 +32,7 @@ func TestHardeningOfRecognisesNewClient(t *testing.T) {
 
 	h, ok := fapihttp.HardeningOf(c)
 	if !ok {
-		t.Fatal("HardeningOf(NewClient's client) = false, want true")
+		t.Fatal("HardeningOf(NewHTTPClient's client) = false, want true")
 	}
 	if h.AllowsLoopback() {
 		t.Error("AllowsLoopback = true, want false")
@@ -49,7 +49,7 @@ func TestHardeningOfRecognisesNewClient(t *testing.T) {
 	copied.Timeout = 5
 	copied.CheckRedirect = nil
 	if _, ok := fapihttp.HardeningOf(&copied); !ok {
-		t.Error("HardeningOf(a copy of NewClient's client) = false, want true")
+		t.Error("HardeningOf(a copy of NewHTTPClient's client) = false, want true")
 	}
 
 	c.Transport.(*http.Transport).TLSClientConfig.Certificates = []tls.Certificate{{}}
@@ -77,7 +77,7 @@ func TestHardeningOfReportsLoopback(t *testing.T) {
 	}
 }
 
-// TestHardeningOfRefusesOtherClients: clients NewClient didn't build,
+// TestHardeningOfRefusesOtherClients: clients NewHTTPClient didn't build,
 // and its transport cloned or wrapped, aren't recognised.
 func TestHardeningOfRefusesOtherClients(t *testing.T) {
 	c := hardenedClient(t, fapihttp.RecommendedTransportConfig())
@@ -128,7 +128,7 @@ func TestHardeningOfRefusesTamperedTransports(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			c := hardenedClient(t, fapihttp.RecommendedTransportConfig())
 			tamper(c.Transport.(*http.Transport))
-			// Another NewClient transport's dialer may grant different
+			// Another NewHTTPClient transport's dialer may grant different
 			// exceptions, so it doesn't count either.
 			if _, ok := fapihttp.HardeningOf(c); ok {
 				t.Error("HardeningOf = true, want false")

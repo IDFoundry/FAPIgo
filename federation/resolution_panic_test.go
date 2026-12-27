@@ -80,7 +80,7 @@ func runChildTest(t *testing.T, name string, env ...string) {
 // repositoryOver is an AutomaticClientRepository resolving through
 // fetcher, under a Trust Anchor no entity here chains to, with cfg and
 // clock.
-func repositoryOver(t *testing.T, fetcher *fapihttp.Client, cfg federation.AutomaticRegistrationConfig, clock federation.Clock) *federation.AutomaticClientRepository {
+func repositoryOver(t *testing.T, fetcher *fapihttp.Fetcher, cfg federation.AutomaticRegistrationConfig, clock federation.Clock) *federation.AutomaticClientRepository {
 	t.Helper()
 	resolver, err := federation.NewResolver(federation.Config{
 		TrustAnchors: []federation.TrustAnchor{{EntityID: "https://ta.example.org", JWKS: jwksFor(t, "a", generateKey(t))}},
@@ -170,11 +170,11 @@ func (p panickingTransport) Do(*http.Request) (*http.Response, error) {
 // resolves again.
 func panicInTransport(t *testing.T) {
 	var calls atomic.Int32
-	fetcher, err := fapihttp.New(panickingTransport{calls: &calls}, fapihttp.Config{
+	fetcher, err := fapihttp.NewFetcher(panickingTransport{calls: &calls}, fapihttp.FetcherConfig{
 		MaxResponseBytes: 1 << 16, RequestTimeout: 5 * time.Second, MaxRedirects: 1, AllowLoopbackHosts: true,
 	})
 	if err != nil {
-		t.Fatalf("fapihttp.New: %v", err)
+		t.Fatalf("fapihttp.NewFetcher: %v", err)
 	}
 	repo := repositoryOver(t, fetcher, validAutomaticRegistrationConfig(), federation.SystemClock{})
 	const id fapi.ClientID = "https://127.0.0.1/rp"

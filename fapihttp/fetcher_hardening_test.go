@@ -10,24 +10,24 @@ import (
 
 func fetcher(t *testing.T, transport fapihttp.HTTPClient, cfg fapihttp.Config) *fapihttp.Client {
 	t.Helper()
-	f, err := fapihttp.New(transport, cfg)
+	f, err := fapihttp.NewFetcher(transport, cfg)
 	if err != nil {
-		t.Fatalf("New: %v", err)
+		t.Fatalf("NewFetcher: %v", err)
 	}
 	return f
 }
 
-// TestClientHardeningFollowsItsTransport: a fetcher over NewClient's
+// TestClientHardeningFollowsItsTransport: a fetcher over NewHTTPClient's
 // client is hardened, with the transport's exceptions; one over any
 // other HTTPClient isn't; and HardenedForProduction also refuses a
-// loopback exception on either the transport or the fetcher's Config,
+// loopback exception on either the transport or the fetcher's FetcherConfig,
 // but not an allowed private host.
 func TestClientHardeningFollowsItsTransport(t *testing.T) {
 	loopbackTransport := fapihttp.RecommendedTransportConfig()
 	loopbackTransport.AllowLoopbackHosts = true
 	privateTransport := fapihttp.RecommendedTransportConfig()
 	privateTransport.AllowedPrivateHosts = []string{"as.internal"}
-	loopbackConfig := fapihttp.RecommendedConfig()
+	loopbackConfig := fapihttp.RecommendedFetcherConfig()
 	loopbackConfig.AllowLoopbackHosts = true
 
 	tests := map[string]struct {
@@ -36,13 +36,13 @@ func TestClientHardeningFollowsItsTransport(t *testing.T) {
 		wantHardened   bool
 		wantProduction bool
 	}{
-		"NewClient":                     {hardenedClient(t, fapihttp.RecommendedTransportConfig()), fapihttp.RecommendedConfig(), true, true},
-		"NewClient, private host":       {hardenedClient(t, privateTransport), fapihttp.RecommendedConfig(), true, true},
-		"NewClient, loopback transport": {hardenedClient(t, loopbackTransport), fapihttp.RecommendedConfig(), true, false},
-		"NewClient, loopback config":    {hardenedClient(t, fapihttp.RecommendedTransportConfig()), loopbackConfig, true, false},
-		"http.DefaultClient":            {http.DefaultClient, fapihttp.RecommendedConfig(), false, false},
-		"plain client":                  {&http.Client{}, fapihttp.RecommendedConfig(), false, false},
-		"wrapper":                       {doerFunc(http.DefaultClient.Do), fapihttp.RecommendedConfig(), false, false},
+		"NewHTTPClient":                     {hardenedClient(t, fapihttp.RecommendedTransportConfig()), fapihttp.RecommendedFetcherConfig(), true, true},
+		"NewHTTPClient, private host":       {hardenedClient(t, privateTransport), fapihttp.RecommendedFetcherConfig(), true, true},
+		"NewHTTPClient, loopback transport": {hardenedClient(t, loopbackTransport), fapihttp.RecommendedFetcherConfig(), true, false},
+		"NewHTTPClient, loopback config":    {hardenedClient(t, fapihttp.RecommendedTransportConfig()), loopbackConfig, true, false},
+		"http.DefaultClient":                {http.DefaultClient, fapihttp.RecommendedFetcherConfig(), false, false},
+		"plain client":                      {&http.Client{}, fapihttp.RecommendedFetcherConfig(), false, false},
+		"wrapper":                           {doerFunc(http.DefaultClient.Do), fapihttp.RecommendedFetcherConfig(), false, false},
 	}
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {
@@ -58,10 +58,10 @@ func TestClientHardeningFollowsItsTransport(t *testing.T) {
 }
 
 // TestClientHardeningRechecksItsTransport: a transport weakened after
-// New stops counting as hardened from then on.
+// NewFetcher stops counting as hardened from then on.
 func TestClientHardeningRechecksItsTransport(t *testing.T) {
 	transport := hardenedClient(t, fapihttp.RecommendedTransportConfig())
-	f := fetcher(t, transport, fapihttp.RecommendedConfig())
+	f := fetcher(t, transport, fapihttp.RecommendedFetcherConfig())
 	if !f.HardenedForProduction() {
 		t.Fatal("HardenedForProduction before tampering = false, want true")
 	}

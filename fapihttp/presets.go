@@ -2,11 +2,11 @@ package fapihttp
 
 import "time"
 
-// RecommendedTransportConfig returns a TransportConfig for NewClient with
+// RecommendedTransportConfig returns a TransportConfig for NewHTTPClient with
 // both of its required timeouts set and every host exception off — the
 // production-ready starting point. Adjust the timeouts for your network;
 // set a loopback exception only for local development, where it also
-// stops NewClient's transport counting as hardened (see AllowsLoopback).
+// stops NewHTTPClient's transport counting as hardened (see AllowsLoopback).
 func RecommendedTransportConfig() TransportConfig {
 	return TransportConfig{
 		// Not spec-mandated — long enough for a TCP connection across
@@ -19,12 +19,12 @@ func RecommendedTransportConfig() TransportConfig {
 	}
 }
 
-// RecommendedConfig returns a Config for New with all of its required
+// RecommendedFetcherConfig returns a FetcherConfig for NewFetcher with all of its required
 // limits set and every host exception off — sized for what this module
 // fetches with it: discovery metadata, JWKS documents, OpenID Federation
 // entity statements and trust-mark responses.
-func RecommendedConfig() Config {
-	return Config{
+func RecommendedFetcherConfig() FetcherConfig {
+	return FetcherConfig{
 		// Not spec-mandated — 1 MiB comfortably holds a metadata
 		// document, a JWKS or an entity statement, while bounding what a
 		// hostile endpoint can make this process buffer.

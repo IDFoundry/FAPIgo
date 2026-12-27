@@ -22,7 +22,7 @@ func TestShippedConfigsBuildClientKeySources(t *testing.T) {
 	if len(paths) == 0 {
 		t.Fatal("no shipped configs found")
 	}
-	fetcher, err := fapihttp.New(http.DefaultClient, fapihttp.Config{MaxResponseBytes: 1 << 20, RequestTimeout: time.Second, MaxRedirects: 1})
+	fetcher, err := fapihttp.NewFetcher(http.DefaultClient, fapihttp.FetcherConfig{MaxResponseBytes: 1 << 20, RequestTimeout: time.Second, MaxRedirects: 1})
 	if err != nil {
 		t.Fatal(err)
 	}

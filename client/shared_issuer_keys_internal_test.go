@@ -59,11 +59,11 @@ func newSharedKeysOP(t *testing.T) sharedKeysOP {
 // source is a JWKSIssuerKeySource over op's JWKS, for issuer.
 func (op sharedKeysOP) source(t *testing.T, issuer string) *keys.JWKSIssuerKeySource {
 	t.Helper()
-	fetcher, err := fapihttp.New(op.jwks.Client(), fapihttp.Config{
+	fetcher, err := fapihttp.NewFetcher(op.jwks.Client(), fapihttp.FetcherConfig{
 		MaxResponseBytes: 1 << 16, RequestTimeout: 5 * time.Second, MaxRedirects: 1, AllowLoopbackHTTP: true,
 	})
 	if err != nil {
-		t.Fatalf("fapihttp.New: %v", err)
+		t.Fatalf("fapihttp.NewFetcher: %v", err)
 	}
 	jwksURI, err := fapi.ParseEndpointURL(op.jwks.URL + "/jwks")
 	if err != nil {

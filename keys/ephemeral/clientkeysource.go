@@ -105,13 +105,13 @@ type clientKeyEntry struct {
 // verify its signatures (keys.ClientKeySource) and those to encrypt ID
 // tokens and UserInfo responses to (keys.ClientEncryptionKeySource) —
 // either from an inline static JWKS or by fetching one live via
-// fapihttp.Client — which already applies the SSRF/size-limit/
+// fapihttp.Fetcher — which already applies the SSRF/size-limit/
 // content-type hardening ARCHITECTURE.md design rule 6 requires for
 // exactly this case, so this type reuses it rather than issuing its own
 // HTTP requests. See the package doc comment for why this is
 // development/testing only.
 type ClientKeySource struct {
-	fetcher            *fapihttp.Client
+	fetcher            *fapihttp.Fetcher
 	cacheTTL           time.Duration
 	minRefreshInterval time.Duration
 	now                func() time.Time
@@ -131,7 +131,7 @@ type ClientKeySource struct {
 // fails construction without one, rather than at that client's first
 // request. So does a spec with no ClientID, a ClientID already used by
 // an earlier spec, or a JWKSURI that isn't an absolute URL.
-func NewClientKeySource(fetcher *fapihttp.Client, specs []ClientKeySpec, opts ...Option) (*ClientKeySource, error) {
+func NewClientKeySource(fetcher *fapihttp.Fetcher, specs []ClientKeySpec, opts ...Option) (*ClientKeySource, error) {
 	s := &ClientKeySource{
 		fetcher:  fetcher,
 		cacheTTL: defaultClientJWKSCacheTTL,
@@ -305,7 +305,7 @@ func (s *ClientKeySource) cachedOrRateLimited(entry *clientKeyEntry, wantKeyID s
 
 // refetch fetches entry's JWKS and records the outcome for every caller
 // of that client. The fetch is detached from ctx's cancellation, as
-// keys.JWKSIssuerKeySource's is: fapihttp.Client.Fetch applies its own
+// keys.JWKSIssuerKeySource's is: fapihttp.Fetcher.Fetch applies its own
 // RequestTimeout, so it still can't hang, but one caller giving up (a
 // client disconnecting mid-request) can't be recorded as the client's
 // fetch failure and refuse everyone else's requests for refreshBackoff.

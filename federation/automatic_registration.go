@@ -458,7 +458,7 @@ type AutomaticRegistrationConfig struct {
 	// MaxAuthorityHints + 1 for the Trust Chain (see
 	// Limits.MaxAuthorityHints) and one for the RP's jwks_uri, run one
 	// after another, each taking up to the fetcher's
-	// fapihttp.Config.RequestTimeout, so a federation answering each just
+	// fapihttp.FetcherConfig.RequestTimeout, so a federation answering each just
 	// within it could otherwise hold a place for that many times
 	// RequestTimeout. A resolution stops, and frees its place, once every
 	// request waiting on it has gone, and at the latest once the
@@ -601,7 +601,7 @@ func newRememberedFailure(err error) error {
 // that Entity Identifier's statements name, before any of them is
 // trusted (see Resolver.Resolve and Dependencies.HTTP). The fetcher
 // bounds which hosts that can reach; a host listed in its
-// fapihttp.Config.AllowedPrivateHosts is reachable by unauthenticated
+// fapihttp.FetcherConfig.AllowedPrivateHosts is reachable by unauthenticated
 // callers this way. Each resolution runs on a goroutine of this
 // package's own, which the requests naming that client_id wait on,
 // except those answered from a registration it has cached or a failure
@@ -656,7 +656,7 @@ func newRememberedFailure(err error) error {
 type AutomaticClientRepository struct {
 	underlying storage.ClientRepository
 	resolver   *Resolver
-	fetcher    *fapihttp.Client
+	fetcher    *fapihttp.Fetcher
 	cfg        AutomaticRegistrationConfig
 	clock      Clock
 
@@ -712,13 +712,13 @@ type AutomaticRegistrationDependencies struct {
 
 	// HTTP fetches a client's own "jwks_uri", when its
 	// openid_relying_party metadata declares one instead of publishing
-	// its keys inline — typically the *fapihttp.Client that is
+	// its keys inline — typically the *fapihttp.Fetcher that is
 	// Resolver's own Dependencies.HTTP. In production both must be
-	// fapihttp.New over fapihttp.NewClient's client
+	// fapihttp.NewFetcher over fapihttp.NewHTTPClient's client
 	// (HardenedForProduction): a repository built by hand can't check
 	// that, while server.New checks the ones it builds from
 	// server.Dependencies.FederationHTTP.
-	HTTP *fapihttp.Client
+	HTTP *fapihttp.Fetcher
 
 	Clock Clock
 }
@@ -1304,7 +1304,7 @@ func metadataParameter(path fieldpath.Path) string {
 
 // fetchJWKS fetches and parses a client's remote jwks_uri, mirroring
 // keys/ephemeral/clientkeysource.go's own refetch convention — the
-// same hardened fapihttp.Client applies the SSRF/size-limit/
+// same hardened fapihttp.Fetcher applies the SSRF/size-limit/
 // content-type protections ARCHITECTURE.md requires for exactly this
 // case, so this reuses it rather than issuing its own HTTP request.
 func (a *AutomaticClientRepository) fetchJWKS(ctx context.Context, uri string) (json.RawMessage, error) {
@@ -1381,7 +1381,7 @@ func NewAutomaticClientKeySource(underlying keys.ClientKeySource, repo *Automati
 // Underlying's own declaration, if it makes one. This type's own
 // federation-derived resolution path is always hardened (it goes
 // through AutomaticClientRepository's Resolver, which requires a real
-// fapihttp.Client), but that alone doesn't make the whole type safe to
+// fapihttp.Fetcher), but that alone doesn't make the whole type safe to
 // declare LiveFetchHardened unconditionally: Underlying answers for every
 // statically registered client (see this type's own doc comment), so an
 // Underlying that isn't itself hardened — or doesn't declare — must not

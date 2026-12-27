@@ -73,6 +73,10 @@ type Capabilities struct {
 	// keys do not observe each other's partial effects — the backend
 	// provides at least SERIALIZABLE (or equivalent) isolation for the
 	// operations this package's interfaces define.
+	//
+	// Deprecated: nothing in this module reads it, so declaring it
+	// changes nothing. It is removed in a later release; stop setting
+	// it.
 	SerializableRedemption bool
 
 	// CrossInstanceConsistent means the store is safe to share across
@@ -82,5 +86,9 @@ type Capabilities struct {
 	CrossInstanceConsistent bool
 
 	// EncryptedAtRest means persisted data is encrypted at rest.
+	//
+	// Deprecated: nothing in this module reads it, so declaring it
+	// changes nothing. It is removed in a later release; stop setting
+	// it.
 	EncryptedAtRest bool
 }

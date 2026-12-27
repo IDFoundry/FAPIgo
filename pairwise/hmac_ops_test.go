@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"go.idfoundry.dev/fapigo/pairwise"
+	"go.idfoundry.dev/fapigo/pairwise/pairwisetest"
 )
 
 // hsmHMAC stands in for an HSM or KMS MAC key: HMAC-SHA-256 under a key
@@ -68,7 +69,7 @@ func TestNewHMACWithReproducesTheVectors(t *testing.T) {
 }
 
 func TestHMACWithDeriverContract(t *testing.T) {
-	pairwise.TestDeriverContract(t, func(t *testing.T) pairwise.Deriver {
+	pairwisetest.TestDeriverContract(t, func(t *testing.T) pairwise.Deriver {
 		d, err := pairwise.NewHMACWith(hsmHMAC{key: testKey})
 		if err != nil {
 			t.Fatal(err)

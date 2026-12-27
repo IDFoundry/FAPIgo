@@ -279,9 +279,9 @@ func TestSmokeClientCredentialsGrantFlow(t *testing.T) {
 func TestSmokeClientCredentialsGrantFlowWithAuthorizationDetails(t *testing.T) {
 	s := newClientCredentialsSmokeServer(t)
 
-	detail, err := extension.RARSet(sampleRARDefinition, sampleTransactionApprovalDetail{Actions: []string{"approve"}, Amount: "SGD 500.00"})
+	detail, err := extension.RAREncode(sampleRARDefinition, sampleTransactionApprovalDetail{Actions: []string{"approve"}, Amount: "SGD 500.00"})
 	if err != nil {
-		t.Fatalf("RARSet: %v", err)
+		t.Fatalf("RAREncode: %v", err)
 	}
 	authorizationDetailsJSON, err := json.Marshal([]json.RawMessage{detail})
 	if err != nil {

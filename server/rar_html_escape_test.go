@@ -17,7 +17,7 @@ import (
 // encoding/json escapes as HTML ('<', '>' and '&' each become a six-byte
 // \u003c-style escape), so re-encoding it with json.Marshal would grow it
 // well past the bound below. Its members are in the order
-// extension.RARSet encodes them, so a grant re-encoded with RARSet is
+// extension.RAREncode encodes them, so a grant re-encoded with RAREncode is
 // byte for byte the object requested.
 var rarHTMLObject = `{"actions":["approve"],"amount":"` + strings.Repeat("<>&", 20) + `","type":"payment"}`
 
@@ -149,13 +149,13 @@ func TestAuthorizationDetailsKeepTheirBytesThroughGrantAndRefresh(t *testing.T) 
 	}
 }
 
-// TestAuthorizationDetailsKeepTheirBytesThroughRARSet is
+// TestAuthorizationDetailsKeepTheirBytesThroughRAREncode is
 // TestAuthorizationDetailsKeepTheirBytesThroughGrantAndRefresh for a
 // consent page that reads the requested details with extension.RARGet
-// and grants them re-encoded with extension.RARSet, as the RAR guide
-// does: RARSet mustn't grow them past the bounds they were validated
+// and grants them re-encoded with extension.RAREncode, as the RAR guide
+// does: RAREncode mustn't grow them past the bounds they were validated
 // against by escaping '<', '>' and '&'.
-func TestAuthorizationDetailsKeepTheirBytesThroughRARSet(t *testing.T) {
+func TestAuthorizationDetailsKeepTheirBytesThroughRAREncode(t *testing.T) {
 	h := rarHTMLHarness(t)
 	code := rarHTMLIssueCodeGranting(t, h, func(t *testing.T, interaction server.InteractionRequest) []json.RawMessage {
 		t.Helper()
@@ -163,9 +163,9 @@ func TestAuthorizationDetailsKeepTheirBytesThroughRARSet(t *testing.T) {
 		if err != nil || len(details) != 1 {
 			t.Fatalf("RARGet = %v, %v; want the one requested object", details, err)
 		}
-		granted, err := extension.RARSet(rarHTMLDef, details[0].Fields)
+		granted, err := extension.RAREncode(rarHTMLDef, details[0].Fields)
 		if err != nil {
-			t.Fatalf("RARSet: %v", err)
+			t.Fatalf("RAREncode: %v", err)
 		}
 		return []json.RawMessage{granted}
 	})

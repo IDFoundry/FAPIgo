@@ -330,22 +330,22 @@ type Dependencies struct {
 	// server never touches unless the corresponding Config capability
 	// is enabled.
 	//
-	// Build it with fapihttp.New over fapihttp.NewClient's client: the
+	// Build it with fapihttp.NewFetcher over fapihttp.NewHTTPClient's client: the
 	// Entity Identifiers it fetches come from Relying Parties, and only
 	// that transport checks the address it actually dials, which is what
 	// holds under DNS rebinding. Under AssuranceProduction, New refuses a
-	// fetcher that isn't fapihttp.Client.HardenedForProduction (one over
+	// fetcher that isn't fapihttp.Fetcher.HardenedForProduction (one over
 	// any other HTTPClient, a transport changed since NewClient built it,
 	// or a loopback exception on either). Resolution runs for a client_id
 	// before the client is authenticated, and fetches URLs the named
 	// Entity Identifier's statements choose before any is trusted (see
 	// federation.Resolver.Resolve), so every host this fetcher can reach,
-	// any in its fapihttp.Config.AllowedPrivateHosts included, can be
+	// any in its fapihttp.FetcherConfig.AllowedPrivateHosts included, can be
 	// sent a GET by an unauthenticated caller. Its
-	// fapihttp.Config.RequestTimeout bounds each of those fetches, and
+	// fapihttp.FetcherConfig.RequestTimeout bounds each of those fetches, and
 	// Config.AutomaticRegistration.MaxResolutionDuration all of one
 	// client_id's together.
-	FederationHTTP *fapihttp.Client
+	FederationHTTP *fapihttp.Fetcher
 
 	// ClientCertificateTrust decides how chain-of-trust for a client
 	// certificate is established before every
@@ -407,7 +407,7 @@ type Dependencies struct {
 	// pairwise.NewReversibleWith (recommended; reversible), pairwise.NewMapping
 	// (reversible, store-backed), pairwise.NewHMAC or pairwise.NewHMACWith
 	// (one-way), or a Deriver of the embedder's own (run
-	// pairwise.TestDeriverContract against it). Whether pairwise subs can
+	// pairwisetest.TestDeriverContract against it). Whether pairwise subs can
 	// be mapped back to their users is whether it implements
 	// pairwise.Lookup. Required when Config.Subjects' Default is pairwise,
 	// and nil otherwise means no client can have pairwise subjects. Set

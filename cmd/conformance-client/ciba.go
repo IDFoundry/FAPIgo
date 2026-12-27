@@ -246,7 +246,7 @@ func runCIBAModule(ctx context.Context, d cibaModuleDriver, testName string) str
 	}
 
 	issuerURL := issuer.URL()
-	fetcher, err := fapihttp.New(rawHTTP, suiteFetcherConfig(issuerURL.Hostname()))
+	fetcher, err := fapihttp.NewFetcher(rawHTTP, suiteFetcherConfig(issuerURL.Hostname()))
 	if err != nil {
 		return "ERROR: build fetcher: " + err.Error()
 	}

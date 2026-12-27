@@ -25,6 +25,10 @@ import (
 //
 // It can't check that a body is unlinkable without the secret; that is
 // for the construction's own review.
+//
+// Deprecated: use pairwisetest.TestDeriverContract, the same suite in a package that
+// doesn't put package testing into every program importing this one.
+// This function is removed in the release after v0.103.0.
 func TestDeriverContract(t *testing.T, factory func(t *testing.T) Deriver) {
 	t.Helper()
 	t.Run("ValidBody", func(t *testing.T) { testDeriverValidBody(t, factory) })

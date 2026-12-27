@@ -107,8 +107,8 @@ func (c *Client) EntityConfiguration(ctx context.Context, p federation.EntityCon
 // metadata enforces that: it refuses a key Dependencies.IssuerKeys
 // returns that is also one of the issuer's federation entity keys.
 //
-// In production, resolver's Dependencies.HTTP must be fapihttp.New over
-// fapihttp.NewClient's client (HardenedForProduction): neither this nor
+// In production, resolver's Dependencies.HTTP must be fapihttp.NewFetcher over
+// fapihttp.NewHTTPClient's client (HardenedForProduction): neither this nor
 // federation.NewResolver takes an assurance level, so neither can check.
 // This matters most when issuer comes from the user (a relying party
 // letting them choose their OP): Resolve then fetches that entity's

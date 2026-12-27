@@ -37,7 +37,7 @@ type automaticRegistrationFixture struct {
 	taKey      *ecdsa.PrivateKey
 	taJWKS     json.RawMessage
 	rpOIDCKey  *ecdsa.PrivateKey
-	fetcher    *fapihttp.Client
+	fetcher    *fapihttp.Fetcher
 	now        time.Time
 }
 
@@ -187,12 +187,12 @@ func setupAutomaticRegistrationFixtureWithKeys(t *testing.T, redirectURI string,
 	pool.AddCert(taServer.Certificate())
 	pool.AddCert(rpServer.Certificate())
 	httpClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: pool}}}
-	fetcher, err := fapihttp.New(httpClient, fapihttp.Config{
+	fetcher, err := fapihttp.NewFetcher(httpClient, fapihttp.FetcherConfig{
 		MaxResponseBytes: 1 << 16, RequestTimeout: 5 * time.Second, MaxRedirects: 1,
 		AllowLoopbackHTTP: true,
 	})
 	if err != nil {
-		t.Fatalf("fapihttp.New: %v", err)
+		t.Fatalf("fapihttp.NewFetcher: %v", err)
 	}
 
 	return &automaticRegistrationFixture{

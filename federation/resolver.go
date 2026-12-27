@@ -38,7 +38,7 @@ type TrustAnchor struct {
 	// Configuration is fetched as above. NewResolver refuses one
 	// ValidEntityID does. It refuses one on a loopback host ("localhost",
 	// a name under ".localhost", or a loopback IP literal) too, when
-	// Dependencies.HTTP is fapihttp.Client.HardenedForProduction: such a
+	// Dependencies.HTTP is fapihttp.Fetcher.HardenedForProduction: such a
 	// fetcher grants no loopback exception, so every resolution through
 	// this Trust Anchor would fail.
 	EntityID string
@@ -104,7 +104,7 @@ type Limits struct {
 	// several federations.
 	//
 	// That caps the number of fetches, not how long they take: each
-	// may take up to Dependencies.HTTP's fapihttp.Config.RequestTimeout,
+	// may take up to Dependencies.HTTP's fapihttp.FetcherConfig.RequestTimeout,
 	// and they run one after another, so superiors answering each just
 	// within it would stretch one Resolve call to that many times
 	// RequestTimeout. MaxResolutionDuration is the bound on the whole.
@@ -131,7 +131,7 @@ type Limits struct {
 	// all, every fetch it makes included. MaxPathLength and
 	// MaxAuthorityHints bound how many fetches a Resolve call makes,
 	// 2 × MaxPathLength × MaxAuthorityHints + 1, and Dependencies.HTTP's
-	// fapihttp.Config.RequestTimeout how long each may take, but they
+	// fapihttp.FetcherConfig.RequestTimeout how long each may take, but they
 	// run one after another: without this bound, a federation answering
 	// each fetch just within RequestTimeout could keep one resolution
 	// going for (2 × MaxPathLength × MaxAuthorityHints + 1) ×
@@ -229,7 +229,7 @@ type Dependencies struct {
 	// Statement fetch, through fapihttp's own hardened protections
 	// (ARCHITECTURE.md design rule 6) — never a bare *http.Client.
 	//
-	// In production it must be fapihttp.New over fapihttp.NewClient's
+	// In production it must be fapihttp.NewFetcher over fapihttp.NewHTTPClient's
 	// client (HTTP.HardenedForProduction()). NewResolver takes no
 	// assurance level, so it can't check; server.New does for the
 	// resolver it builds from server.Dependencies.FederationHTTP. Over
@@ -248,8 +248,8 @@ type Dependencies struct {
 	// the subject chooses those URLs — host, port, path and query, with
 	// only "sub" added — and HTTP gets a GET to each, whatever the chain
 	// later turns out to be. Every host HTTP may reach, including any in
-	// fapihttp.Config.AllowedPrivateHosts, is reachable that way.
-	HTTP *fapihttp.Client
+	// fapihttp.FetcherConfig.AllowedPrivateHosts, is reachable that way.
+	HTTP *fapihttp.Fetcher
 
 	Clock Clock
 }
@@ -384,13 +384,13 @@ func checkTrustAnchor(i int, a TrustAnchor) error {
 // Trust Anchor fetches its Entity Configuration, which that fetcher
 // would refuse every time. Each EntityID is one checkTrustAnchor
 // accepted, so it parses.
-func checkTrustAnchorHosts(anchors []TrustAnchor, fetcher *fapihttp.Client) error {
+func checkTrustAnchorHosts(anchors []TrustAnchor, fetcher *fapihttp.Fetcher) error {
 	if !fetcher.HardenedForProduction() {
 		return nil
 	}
 	for i, a := range anchors {
 		if u, err := url.Parse(a.EntityID); err == nil && loopback.IsHost(u.Hostname()) {
-			return fieldpath.Errorf("federation", "%v's host %q is loopback, which %v never fetches from: it is HardenedForProduction, so neither it nor its transport (fapihttp.NewClient's) grants a loopback exception; name a Trust Anchor at another address, listing a private one in both fapihttp.Config.AllowedPrivateHosts and fapihttp.TransportConfig.AllowedPrivateHosts",
+			return fieldpath.Errorf("federation", "%v's host %q is loopback, which %v never fetches from: it is HardenedForProduction, so neither it nor its transport (fapihttp.NewHTTPClient's) grants a loopback exception; name a Trust Anchor at another address, listing a private one in both fapihttp.FetcherConfig.AllowedPrivateHosts and fapihttp.TransportConfig.AllowedPrivateHosts",
 				fieldpath.Path(fmt.Sprintf("Config.TrustAnchors[%d].EntityID", i)), u.Hostname(), fieldpath.Path("Dependencies.HTTP"))
 		}
 	}
@@ -664,7 +664,7 @@ func newChainWalkState(subjectID string, leafStmt intfed.Statement, leafToken st
 // (see Dependencies.HTTP), and a caller that resolves an Entity
 // Identifier an unauthenticated party names (as automatic registration
 // does with a client_id) lets that party send them. So is how long each
-// takes to answer, up to fapihttp.Config.RequestTimeout: Resolve stops
+// takes to answer, up to fapihttp.FetcherConfig.RequestTimeout: Resolve stops
 // once Limits.MaxResolutionDuration has passed, with an error wrapping
 // context.DeadlineExceeded.
 //
@@ -952,7 +952,7 @@ func newStatementCache() *statementCache {
 	return &statementCache{configs: map[string]fetchedStatement{}, subordinates: map[string]fetchedStatement{}}
 }
 
-func (c *statementCache) entityConfiguration(ctx context.Context, fetcher *fapihttp.Client, entityID string) (intfed.Statement, string, error) {
+func (c *statementCache) entityConfiguration(ctx context.Context, fetcher *fapihttp.Fetcher, entityID string) (intfed.Statement, string, error) {
 	f, ok := c.configs[entityID]
 	if !ok {
 		f.stmt, f.token, f.err = fetchEntityConfiguration(ctx, fetcher, entityID)
@@ -961,7 +961,7 @@ func (c *statementCache) entityConfiguration(ctx context.Context, fetcher *fapih
 	return f.stmt, f.token, f.err
 }
 
-func (c *statementCache) subordinateStatement(ctx context.Context, fetcher *fapihttp.Client, fetchEndpoint, subjectID string) (intfed.Statement, string, error) {
+func (c *statementCache) subordinateStatement(ctx context.Context, fetcher *fapihttp.Fetcher, fetchEndpoint, subjectID string) (intfed.Statement, string, error) {
 	key := fetchEndpoint + "\x00" + subjectID
 	f, ok := c.subordinates[key]
 	if !ok {

@@ -196,7 +196,7 @@ func (p *phone) decide(w http.ResponseWriter, r *http.Request) {
 func grantFromForm(interaction server.BackchannelInteractionRequest, accounts, actions []string) ([]json.RawMessage, error) {
 	var granted []json.RawMessage
 	for _, pay := range paymentsOf(interaction.AuthorizationDetails) {
-		raw, err := extension.RARSet(paymentInitiationType, pay)
+		raw, err := extension.RAREncode(paymentInitiationType, pay)
 		if err != nil {
 			return nil, err
 		}
@@ -217,7 +217,7 @@ func grantFromForm(interaction server.BackchannelInteractionRequest, accounts, a
 		if len(narrowed.Accounts) == 0 || len(narrowed.Actions) == 0 {
 			return nil, errNothingTicked
 		}
-		raw, err := extension.RARSet(accountInformationType, narrowed)
+		raw, err := extension.RAREncode(accountInformationType, narrowed)
 		if err != nil {
 			return nil, err
 		}

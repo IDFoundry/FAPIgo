@@ -297,12 +297,12 @@ func selfAnchoredOpenIDProviderKeys(t *testing.T, buildMetadata func(entityID st
 	pool := x509.NewCertPool()
 	pool.AddCert(ts.Certificate())
 	httpClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: pool}}}
-	fetcher, err := fapihttp.New(httpClient, fapihttp.Config{
+	fetcher, err := fapihttp.NewFetcher(httpClient, fapihttp.FetcherConfig{
 		MaxResponseBytes: 1 << 16, RequestTimeout: 5 * time.Second, MaxRedirects: 1,
 		AllowLoopbackHTTP: true,
 	})
 	if err != nil {
-		t.Fatalf("fapihttp.New: %v", err)
+		t.Fatalf("fapihttp.NewFetcher: %v", err)
 	}
 	resolver, err = federation.NewResolver(federation.Config{
 		TrustAnchors: []federation.TrustAnchor{{EntityID: entityID, JWKS: jwks}},

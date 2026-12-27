@@ -20,7 +20,7 @@ type federationNetwork interface {
 	// serve starts h on a TLS test server, closed when t ends.
 	serve(t *testing.T, h http.Handler) *httptest.Server
 	// fetcher is a federation fetcher trusting servers' certificates.
-	fetcher(t *testing.T, servers []*httptest.Server) *fapihttp.Client
+	fetcher(t *testing.T, servers []*httptest.Server) *fapihttp.Fetcher
 }
 
 // loopbackFederation serves on loopback, for a fetcher with fapihttp's
@@ -34,18 +34,18 @@ func (loopbackFederation) serve(t *testing.T, h http.Handler) *httptest.Server {
 	return s
 }
 
-func (loopbackFederation) fetcher(t *testing.T, servers []*httptest.Server) *fapihttp.Client {
+func (loopbackFederation) fetcher(t *testing.T, servers []*httptest.Server) *fapihttp.Fetcher {
 	t.Helper()
 	pool := x509.NewCertPool()
 	for _, s := range servers {
 		pool.AddCert(s.Certificate())
 	}
-	fetcher, err := fapihttp.New(&http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: pool}}}, fapihttp.Config{
+	fetcher, err := fapihttp.NewFetcher(&http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: pool}}}, fapihttp.FetcherConfig{
 		MaxResponseBytes: 1 << 16, RequestTimeout: 5 * time.Second, MaxRedirects: 1,
 		AllowLoopbackHTTP: true,
 	})
 	if err != nil {
-		t.Fatalf("fapihttp.New: %v", err)
+		t.Fatalf("fapihttp.NewFetcher: %v", err)
 	}
 	return fetcher
 }
@@ -123,23 +123,23 @@ func (p privateFederation) serve(t *testing.T, h http.Handler) *httptest.Server 
 	return s
 }
 
-func (p privateFederation) fetcher(t *testing.T, _ []*httptest.Server) *fapihttp.Client {
+func (p privateFederation) fetcher(t *testing.T, _ []*httptest.Server) *fapihttp.Fetcher {
 	t.Helper()
 	pool := x509.NewCertPool()
 	pool.AddCert(p.cert.Leaf)
-	hc, err := fapihttp.NewClient(fapihttp.TransportConfig{
+	hc, err := fapihttp.NewHTTPClient(fapihttp.TransportConfig{
 		DialTimeout: 5 * time.Second, TLSHandshakeTimeout: 5 * time.Second,
 		AllowedPrivateHosts: []string{p.ip}, RootCAs: pool,
 	})
 	if err != nil {
-		t.Fatalf("fapihttp.NewClient: %v", err)
+		t.Fatalf("fapihttp.NewHTTPClient: %v", err)
 	}
-	fetcher, err := fapihttp.New(hc, fapihttp.Config{
+	fetcher, err := fapihttp.NewFetcher(hc, fapihttp.FetcherConfig{
 		MaxResponseBytes: 1 << 16, RequestTimeout: 5 * time.Second, MaxRedirects: 1,
 		AllowedPrivateHosts: []string{p.ip},
 	})
 	if err != nil {
-		t.Fatalf("fapihttp.New: %v", err)
+		t.Fatalf("fapihttp.NewFetcher: %v", err)
 	}
 	if !fetcher.HardenedForProduction() {
 		t.Fatal("the private federation's fetcher isn't hardened for production")

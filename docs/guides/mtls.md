@@ -21,7 +21,7 @@ get certificate-bound tokens.
 ## Client: a certificate on the HTTP client
 
 FAPIgo never holds the certificate's private key. Give the certificate
-to `fapihttp.NewClient` when you build the transport you pass as
+to `fapihttp.NewHTTPClient` when you build the transport you pass as
 `Dependencies.HTTP`, as `TransportConfig.Certificates` (or
 `GetClientCertificate`, to pick one per handshake). That transport
 refuses private, loopback and link-local addresses when it dials, so
@@ -35,7 +35,7 @@ client doing mutual TLS, one presenting no certificate:
 ```go
 tc := fapihttp.RecommendedTransportConfig()
 tc.Certificates = []tls.Certificate{clientCert} // or tc.GetClientCertificate
-transport, err := fapihttp.NewClient(tc)
+transport, err := fapihttp.NewHTTPClient(tc)
 if err != nil {
 	return err
 }

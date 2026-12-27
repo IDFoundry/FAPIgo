@@ -853,9 +853,9 @@ encoding/json would read as U+FFFD, so they would compare equal to other
 details and the token carrying them couldn't be signed; token-endpoint
 narrowing, also the client's own value, checks the same before its
 `Parse`. Stored and granted details aren't re-checked, so nothing already
-stored is stranded. `RARGet`/`RARSet` are the RAR
+stored is stranded. `RARGet`/`RAREncode` are the RAR
 counterparts of `Get`/`Set` — a client builds one detail object with
-`extension.RARSet(Definition, value)`, which also stamps the
+`extension.RAREncode(Definition, value)`, which also stamps the
 definition's own `Type` into the result, so a caller's value type never
 needs its own redundant `Type` field; a server (or a consent UI) reads
 validated objects back out, typed, with `extension.RARGet`, and a
@@ -914,7 +914,7 @@ cross-instance-consistent, encrypted-at-rest), of which the `server`,
 `client` and `resource` `AssuranceProduction` levels check durable,
 atomic-consume and, for a horizontally scaled server or resource
 server, cross-instance-consistent at construction time, and a reusable
-contract test suite (e.g. a `storage.TestGrantStoreContract(t,
+contract test suite (e.g. a `storagetest.TestGrantStoreContract(t,
 factory)` helper) that any storage implementation — first-party or
 downstream — runs for single-use redemption under concurrency, field
 round-tripping, unknown-key handling and revocation, rather than
@@ -1679,7 +1679,7 @@ the config was actually complete. Two real, previously-unknown gaps
 surfaced and were fixed instead — the suite self-hosts a *fresh* Trust
 Anchor per run (a random path segment, no static config can name it in
 advance) and this AS's own outbound federation fetcher lacked
-`fapihttp.Config.AllowedPrivateHosts`/TLS peer trust for reaching it.
+`fapihttp.FetcherConfig.AllowedPrivateHosts`/TLS peer trust for reaching it.
 Both fixed (`cmd/conformance-as -federation-trust-anchor-admin`, a
 runtime `POST /internal/federation/trust-anchors` admin endpoint —
 gated behind that flag and a bearer token,

@@ -109,7 +109,7 @@ type BeginAuthorizationRequest struct {
 
 	// AuthorizationDetails carries Rich Authorization Requests (RFC 9396)
 	// detail objects for this request, one entry per object — build each
-	// with extension.RARSet(Definition, value), which also stamps the
+	// with extension.RAREncode(Definition, value), which also stamps the
 	// definition's own "type" discriminator into the result, so a
 	// caller's value type never needs its own redundant Type field.
 	// Unlike Extensions, this is always sent as native JSON array text

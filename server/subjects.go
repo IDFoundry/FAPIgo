@@ -231,7 +231,7 @@ const (
 // body, or gives one user the same body in two sectors, or two users
 // the same body in one. A reversible deriver must also look its body up
 // again. It can't prove a custom deriver unlinkable (run
-// pairwise.TestDeriverContract for more), but it catches one that
+// pairwisetest.TestDeriverContract for more), but it catches one that
 // ignores its input.
 func probePairwiseSubjects(issuer string, deriver pairwise.Deriver) error {
 	ctx, cancel := context.WithTimeout(context.Background(), keyCheckTimeout)

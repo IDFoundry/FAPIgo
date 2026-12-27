@@ -50,9 +50,9 @@ func acceptRecorder(t *testing.T) (*httptest.Server, func() map[string]string) {
 // first request and again on the redirect hop Fetch follows.
 func TestFetchSendsAcceptOnEveryHop(t *testing.T) {
 	ts, seen := acceptRecorder(t)
-	c, err := fapihttp.New(noRedirectClient(ts), validLoopbackConfig())
+	c, err := fapihttp.NewFetcher(noRedirectClient(ts), validLoopbackConfig())
 	if err != nil {
-		t.Fatalf("New: %v", err)
+		t.Fatalf("NewFetcher: %v", err)
 	}
 	if _, err := c.Fetch(context.Background(), fapihttp.FetchRequest{
 		URL:                   mustParseURL(t, ts.URL+"/a"),
@@ -73,9 +73,9 @@ func TestFetchSendsAcceptOnEveryHop(t *testing.T) {
 // as before.
 func TestFetchWithoutAcceptSendsNone(t *testing.T) {
 	ts, seen := acceptRecorder(t)
-	c, err := fapihttp.New(noRedirectClient(ts), validLoopbackConfig())
+	c, err := fapihttp.NewFetcher(noRedirectClient(ts), validLoopbackConfig())
 	if err != nil {
-		t.Fatalf("New: %v", err)
+		t.Fatalf("NewFetcher: %v", err)
 	}
 	if _, err := c.Fetch(context.Background(), fapihttp.FetchRequest{
 		URL:                 mustParseURL(t, ts.URL+"/b"),
@@ -91,9 +91,9 @@ func TestFetchWithoutAcceptSendsNone(t *testing.T) {
 // TestPostSendsAccept: PostRequest.Accept is sent too.
 func TestPostSendsAccept(t *testing.T) {
 	ts, seen := acceptRecorder(t)
-	c, err := fapihttp.New(noRedirectClient(ts), validLoopbackConfig())
+	c, err := fapihttp.NewFetcher(noRedirectClient(ts), validLoopbackConfig())
 	if err != nil {
-		t.Fatalf("New: %v", err)
+		t.Fatalf("NewFetcher: %v", err)
 	}
 	if _, err := c.Post(context.Background(), fapihttp.PostRequest{
 		URL:                 mustParseURL(t, ts.URL+"/b"),
@@ -114,9 +114,9 @@ func TestPostSendsAccept(t *testing.T) {
 // request is sent.
 func TestFetchAndPostRefuseAnInvalidAccept(t *testing.T) {
 	ts, seen := acceptRecorder(t)
-	c, err := fapihttp.New(noRedirectClient(ts), validLoopbackConfig())
+	c, err := fapihttp.NewFetcher(noRedirectClient(ts), validLoopbackConfig())
 	if err != nil {
-		t.Fatalf("New: %v", err)
+		t.Fatalf("NewFetcher: %v", err)
 	}
 	for name, accept := range map[string]string{
 		"CRLF":      "application/jwt\r\nX-Injected: 1",

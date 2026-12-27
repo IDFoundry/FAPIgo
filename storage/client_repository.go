@@ -1261,6 +1261,10 @@ func withoutLoopbackPort(uri string) (string, bool) {
 // client's client assertions may be signed with — the only one, unless
 // it was registered with ClientAssertionAlgorithms. See
 // AllowsClientAssertionAlgorithm.
+//
+// Deprecated: it answers for the first algorithm only, so code deciding
+// by it is wrong for a client registered with several. Use
+// AllowsClientAssertionAlgorithm. It is removed in a later release.
 func (c RegisteredClient) ClientAssertionAlgorithm() fapi.SignatureAlgorithm {
 	return c.clientAssertionAlgorithm
 }
@@ -1296,6 +1300,10 @@ func (c RegisteredClient) SenderConstrain() SenderConstrain {
 // ClientAuthMethod returns how this client authenticates itself — the
 // first of its methods, and the only one unless it was registered with
 // ClientAuthMethods. See AllowsClientAuthMethod.
+//
+// Deprecated: it answers for the first method only, so code deciding by
+// it is wrong for a client registered with several. Use
+// AllowsClientAuthMethod. It is removed in a later release.
 func (c RegisteredClient) ClientAuthMethod() ClientAuthMethod {
 	return c.clientAuthMethod
 }
@@ -1315,6 +1323,10 @@ func (c RegisteredClient) AllowsClientAuthMethod(method ClientAuthMethod) bool {
 // ExpectedCertificateThumbprint returns the RFC 8705 §3.1 x5t#S256
 // value this client's TLS certificate must match under
 // ClientAuthMethodSelfSignedTLSClientAuth.
+//
+// Deprecated: it answers for one certificate only, where a client may be
+// registered with several during a rotation. Use
+// ExpectedCertificateThumbprints. It is removed in a later release.
 func (c RegisteredClient) ExpectedCertificateThumbprint() string {
 	return c.expectedCertificateThumbprint
 }

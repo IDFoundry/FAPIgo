@@ -8,6 +8,7 @@ import (
 
 	"go.idfoundry.dev/fapigo/storage"
 	"go.idfoundry.dev/fapigo/storage/memstore"
+	"go.idfoundry.dev/fapigo/storage/storagetest"
 )
 
 // contractName is the name of a contract suite of package storage, as a
@@ -30,7 +31,7 @@ func (notAtomicStore) Capabilities() storage.Capabilities {
 // suite for its interface.
 func TestStoreRefusalsNameTheirContract(t *testing.T) {
 	replay := checkStoreAssurance("Dependencies.Replay", notAtomicStore{}, "TestReplayStoreContract", true, false)
-	if replay == nil || !strings.HasSuffix(replay.Error(), "as "+contractName(storage.TestReplayStoreContract)+" tests") {
+	if replay == nil || !strings.HasSuffix(replay.Error(), "as "+contractName(storagetest.TestReplayStoreContract)+" tests") {
 		t.Errorf("refusal of a replay store without AtomicConsume = %v, want it to name the contract", replay)
 	}
 	err := validateAssurance(Config{Assurance: AssuranceProduction, Deployment: DeploymentSingleInstance}, Dependencies{
@@ -41,10 +42,10 @@ func TestStoreRefusalsNameTheirContract(t *testing.T) {
 		t.Fatal("memstore's stores passed production assurance")
 	}
 	for field, suite := range map[string]any{
-		"Dependencies.Replay":                                 storage.TestReplayStoreContract,
-		"Dependencies.Nonces":                                 storage.TestNonceStoreContract,
-		"Dependencies.Revocation":                             storage.TestRevocationStoreContract,
-		"Dependencies.AccessTokens: OpaqueAccessTokens.Store": storage.TestAccessTokenStoreContract,
+		"Dependencies.Replay":                                 storagetest.TestReplayStoreContract,
+		"Dependencies.Nonces":                                 storagetest.TestNonceStoreContract,
+		"Dependencies.Revocation":                             storagetest.TestRevocationStoreContract,
+		"Dependencies.AccessTokens: OpaqueAccessTokens.Store": storagetest.TestAccessTokenStoreContract,
 	} {
 		want := field + " must implement storage.StoreAssurance under AssuranceProduction: once the store passes " + contractName(suite) + ", add a Capabilities method"
 		if !strings.Contains(err.Error(), want) {

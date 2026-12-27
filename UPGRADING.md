@@ -319,6 +319,109 @@ A test that built a `ResolvedEntity` has to resolve one, with a
 Configurations. `encoding/json` now writes one as an empty object. A copy made that way was never complete: it had
 already lost the metadata policy it was resolved with.
 
+### `fapihttp`'s fetcher and HTTP client are named for what they are (fapihttp)
+
+**Affects:** code that names `fapihttp.Client`, `fapihttp.Config`,
+`fapihttp.New`, `fapihttp.NewClient` or `fapihttp.RecommendedConfig`.
+Nothing breaks in this release: the earlier names remain, marked
+deprecated. They are removed in the next one.
+
+**Why:** two different things were both called "client". `NewClient`
+didn't return a `Client`: it returned the `*http.Client` transport, and
+`New` returned the `*Client` that fetches through it. Several doc
+comments existed to untangle the two.
+
+| Earlier name | Now |
+|---|---|
+| `fapihttp.Client` | `fapihttp.Fetcher` |
+| `fapihttp.Config` | `fapihttp.FetcherConfig` |
+| `fapihttp.New` | `fapihttp.NewFetcher` |
+| `fapihttp.RecommendedConfig` | `fapihttp.RecommendedFetcherConfig` |
+| `fapihttp.NewClient` | `fapihttp.NewHTTPClient` |
+
+`TransportConfig`, `RecommendedTransportConfig` and `HTTPClient` keep
+their names. The errors that named `fapihttp.Config`'s fields name
+`fapihttp.FetcherConfig`'s.
+
+**What to change:** rename, at your convenience in this release and
+before the next.
+
+```go
+// Before
+transport, err := fapihttp.NewClient(fapihttp.RecommendedTransportConfig())
+fetcher, err := fapihttp.New(transport, fapihttp.RecommendedConfig())
+// After
+transport, err := fapihttp.NewHTTPClient(fapihttp.RecommendedTransportConfig())
+fetcher, err := fapihttp.NewFetcher(transport, fapihttp.RecommendedFetcherConfig())
+```
+
+### `extension.RARSet` is `extension.RAREncode` (extension)
+
+**Affects:** code that builds an authorization detail with
+`extension.RARSet`. Nothing breaks in this release: `RARSet` remains,
+marked deprecated, and is removed in the next one.
+
+**Why:** it sets nothing. It encodes one detail object as JSON, for the
+caller to append to a request's `AuthorizationDetails`, where
+`extension.Set` does put a value into an `extension.Values`. The name
+would otherwise be frozen at v1.
+
+**What to change:** the name. The parameters and the result are the
+same.
+
+```go
+// Before
+detail, err := extension.RARSet(PaymentType, payment)
+// After
+detail, err := extension.RAREncode(PaymentType, payment)
+```
+
+`extension.Get`, `Set` and `RARGet` stay package-level functions, and
+that is their final form: the package documentation no longer describes
+them as a workaround.
+
+### The contract test suites have packages of their own (storage, keys, pairwise)
+
+**Affects:** a store, a client key source or a pairwise deriver of your
+own that runs FAPIgo's contract suite in its tests. Nothing breaks in
+this release: the functions in `storage`, `keys` and `pairwise` remain,
+marked deprecated. They are removed in the next one.
+
+**Why:** the suites sat beside the interfaces they check, so `storage`,
+`keys` and `pairwise` imported package `testing`, and so did every
+program that imports them: every server, client and resource server.
+
+| Earlier name | Now |
+|---|---|
+| `storage.TestGrantStoreContract`, and the other 14 `storage.Test...Contract` | `storagetest.Test...Contract`, in `go.idfoundry.dev/fapigo/storage/storagetest` |
+| `keys.TestClientKeySourceContract` | `keystest.TestClientKeySourceContract`, in `.../keys/keystest` |
+| `pairwise.TestDeriverContract` | `pairwisetest.TestDeriverContract`, in `.../pairwise/pairwisetest` |
+
+Each has the name and the parameters it had. The errors that tell you
+which suite a store must pass name the new packages.
+
+**What to change:** the import and the qualifier, at your convenience
+in this release and before the next.
+
+```go
+// Before
+storage.TestGrantStoreContract(t, func() storage.GrantStore { return newStore(t) })
+// After
+storagetest.TestGrantStoreContract(t, func() storage.GrantStore { return newStore(t) })
+```
+
+### Seven `storage` exports nothing reads are deprecated (storage)
+
+**Affects:** a store of your own that sets them, or code that calls
+them. Nothing breaks in this release. They are removed in a later one.
+
+| Deprecated | Why | Instead |
+|---|---|---|
+| `Capabilities.SerializableRedemption`, `Capabilities.EncryptedAtRest` | Nothing in the module reads either, so declaring one changes nothing. | Stop setting them. |
+| `BackchannelAuthenticationAlreadyRedeemedError.IssuedAccessTokenKey`, `.IssuedRefreshTokenHash` | No store method records what a CIBA request issued, so they are never set, and never read. | Leave them zero. |
+| `RegisteredClient.ClientAuthMethod()`, `.ClientAssertionAlgorithm()` | Each answers for the first of several values, so code deciding by it is wrong for a client registered with more than one. | `AllowsClientAuthMethod`, `AllowsClientAssertionAlgorithm` |
+| `RegisteredClient.ExpectedCertificateThumbprint()` | It answers for one certificate, where a client may have several during a rotation. | `ExpectedCertificateThumbprints` |
+
 ### Enums are written by name (fapi, storage, resource, server)
 
 **Affects:** code that writes one of these with `encoding/json` or

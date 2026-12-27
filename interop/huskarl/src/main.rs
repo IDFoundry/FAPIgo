@@ -18,7 +18,7 @@ use harness::{Result, Run};
 
 type Leg = for<'a> fn(&'a Run) -> Pin<Box<dyn Future<Output = Result<()>> + 'a>>;
 
-const LEGS: [(&str, Leg); 6] = [
+const LEGS: [(&str, Leg); 7] = [
     (
         "1 authorization code + PAR + PKCE + private_key_jwt + DPoP, UserInfo, resource, refresh",
         |run| Box::pin(legs::authorization_code_dpop(run)),
@@ -36,6 +36,10 @@ const LEGS: [(&str, Leg); 6] = [
         |run| Box::pin(legs::client_credentials(run)),
     ),
     (
+        "5 CIBA poll: signed request + private_key_jwt + certificate-bound tokens, UserInfo, resource, refresh",
+        |run| Box::pin(legs::ciba_poll(run)),
+    ),
+    (
         "7 authorization code + private_key_jwt + DPoP, ES384 ID tokens (code and refresh)",
         |run| Box::pin(legs::id_token_es384(run)),
     ),
@@ -45,13 +49,9 @@ const LEGS: [(&str, Leg); 6] = [
     ),
 ];
 
-/// Legs interop/openid-client runs that this harness doesn't: CIBA poll
-/// isn't written yet, and huskarl's released API can't run the others.
-const SKIPPED: [(&str, &str); 7] = [
-    (
-        "5 CIBA poll",
-        "this leg isn't written yet (the pinned huskarl release has a poll-mode CIBA grant)",
-    ),
+/// Legs interop/openid-client runs that this harness doesn't, since
+/// huskarl's released API can't.
+const SKIPPED: [(&str, &str); 6] = [
     ("6 CIBA ping", "huskarl implements no CIBA ping mode"),
     (
         "8 ES512 ID tokens",

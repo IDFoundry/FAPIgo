@@ -1,26 +1,35 @@
 //! The legs. Each mirrors the interop/openid-client leg with the same
 //! number and client ID; see interop/README.md.
+use std::{sync::Arc, time::Duration};
+
 use huskarl::{
     core::{
         client_auth::{ClientAuthentication, NoAuth},
+        crypto::verifier::JwsVerifierFactory,
         dpop::{AuthorizationServerDPoP, DPoP, NoDPoP},
+        jwk::JwksSource,
+        server_metadata::AuthorizationServerMetadata,
     },
     grant::{
         authorization_code::{
             AuthorizationCodeGrant, CompleteInput, CompleteOutput, Jar, NoJar, ResponseMode,
             StartInput,
         },
+        ciba::{CibaHint, CibaPollGrant, PollResult, StartInput as CibaStartInput},
         client_credentials::{ClientCredentialsGrant, ClientCredentialsGrantParameters},
+        core::OAuth2ExchangeGrant,
         refresh::RefreshGrantParameters,
     },
-    prelude::*,
     token::AccessToken,
     userinfo::UserInfoClient,
 };
-use huskarl_crypto_native::asymmetric::signer::{GenerateAlgorithm, PrivateKey};
+use huskarl_crypto_native::{
+    NativeVerifierPlatform,
+    asymmetric::signer::{GenerateAlgorithm, PrivateKey},
+};
 use huskarl_reqwest::ReqwestClient;
 
-use crate::harness::{Result, Run, discover, ensure, get_resource};
+use crate::harness::{Result, Run, SUBJECT, discover, ensure, get_resource};
 
 const SCOPES: [&str; 3] = ["openid", "offline_access", "accounts"];
 
@@ -106,19 +115,34 @@ impl Flow {
             .ok_or_else(|| "huskarl returned no validated ID token with a sub".into())
     }
 
-    /// UserInfo through huskarl's `UserInfoClient`, which checks the
-    /// response's `sub` against the ID token's (OIDC Core §5.3.2).
     async fn userinfo(&self, http_client: &ReqwestClient, issuer: &str) -> Result<()> {
         let metadata = discover(http_client, issuer).await?;
-        let client = UserInfoClient::builder_from_grant(&self.grant, &metadata)?
-            .build()
-            .await?;
-        let sub = self.sub()?;
-        let userinfo = client
-            .get(http_client, self.output.token_response.access_token(), &sub)
-            .await?;
-        ensure(userinfo.sub == sub, "UserInfo sub matches the ID token's")
+        let access_token = self.output.token_response.access_token();
+        userinfo(
+            http_client,
+            &self.grant,
+            &metadata,
+            access_token,
+            &self.sub()?,
+        )
+        .await
     }
+}
+
+/// UserInfo through huskarl's `UserInfoClient`, which checks the
+/// response's `sub` against `sub`, the ID token's (OIDC Core §5.3.2).
+async fn userinfo(
+    http_client: &ReqwestClient,
+    grant: &impl OAuth2ExchangeGrant,
+    metadata: &AuthorizationServerMetadata,
+    access_token: &AccessToken,
+    sub: &str,
+) -> Result<()> {
+    let client = UserInfoClient::builder_from_grant(grant, metadata)?
+        .build()
+        .await?;
+    let userinfo = client.get(http_client, access_token, sub).await?;
+    ensure(userinfo.sub == sub, "UserInfo sub matches the ID token's")
 }
 
 struct FlowSetup<Auth, D, J> {
@@ -337,6 +361,82 @@ pub async fn client_credentials(run: &Run) -> Result<()> {
     let accounts = format!("{issuer}/accounts");
     let status = get_resource(&http_client, grant.to_refresh_grant(), &tokens, &accounts).await?;
     ensure(status == 200, format!("resource call: HTTP {status}"))
+}
+
+/// Leg 5: CIBA poll mode with a signed authentication request (CIBA Core
+/// §7.1.1), `private_key_jwt` and certificate-bound tokens, FAPI-CIBA's
+/// sender constraint, so huskarl calls the `mtls_endpoint_aliases`. The
+/// first poll is answered `authorization_pending`; the user then approves
+/// on their device (conformance-as's /backchannel-approve), and huskarl's
+/// own polling redeems the `auth_req_id`. UserInfo, `/accounts` and a
+/// refresh follow, over mTLS.
+pub async fn ciba_poll(run: &Run) -> Result<()> {
+    const CLIENT_ID: &str = "fapigo-ciba-poll-pkjwt";
+    let issuer = &run.urls.authorization_server;
+    let http_client = run.mtls_http_client("client-ciba").await?;
+    let metadata = discover(&http_client, issuer).await?;
+    let id_token_keys = JwksSource::builder()
+        .http_client(http_client.clone())
+        .build()
+        .build(metadata.jwks_uri.as_ref(), Arc::new(NativeVerifierPlatform))
+        .await?;
+    let grant = CibaPollGrant::builder_from_metadata(&metadata)?
+        .client_id(CLIENT_ID)
+        .http_client(http_client.clone())
+        .client_auth(run.private_key_jwt(CLIENT_ID)?)
+        .request_signer(run.signing_key(CLIENT_ID)?)
+        .jws_verifier(id_token_keys)
+        .build()?;
+
+    let started = grant
+        .start(
+            CibaStartInput::builder()
+                .hint(CibaHint::login_hint(SUBJECT))
+                .expected_sub(SUBJECT)
+                .scope(scopes())
+                .binding_message("interop test")
+                .build(),
+        )
+        .await?;
+    let mut pending = started.pending_state;
+    tokio::time::sleep(Duration::from_secs(pending.interval_secs.into())).await;
+    ensure(
+        matches!(grant.poll(&mut pending, None).await?, PollResult::Pending),
+        "a poll before the user's approval is answered authorization_pending",
+    )?;
+    run.approve_backchannel(&pending.auth_req_id).await?;
+    let output = grant.poll_to_completion(&mut pending, None).await?;
+
+    let tokens = &output.token_response;
+    ensure(
+        matches!(tokens.access_token(), AccessToken::Bearer(_)),
+        "certificate-bound access token has token_type Bearer",
+    )?;
+    userinfo(
+        &http_client,
+        &grant,
+        &metadata,
+        tokens.access_token(),
+        SUBJECT,
+    )
+    .await?;
+
+    let accounts = format!("{}/accounts", run.urls.authorization_server_mtls);
+    let status = get_resource(&http_client, grant.to_refresh_grant(), tokens, &accounts).await?;
+    ensure(
+        status == 200,
+        format!("resource call over mTLS with the certificate-bound token: HTTP {status}"),
+    )?;
+
+    let refresh_token = tokens
+        .refresh_token()
+        .ok_or("offline_access granted no refresh token")?
+        .clone();
+    grant
+        .to_refresh_grant()
+        .exchange(RefreshGrantParameters::refresh_token(refresh_token))
+        .await?;
+    Ok(())
 }
 
 /// One authorization-code flow with `private_key_jwt` and DPoP at

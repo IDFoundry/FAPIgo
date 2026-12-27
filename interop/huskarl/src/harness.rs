@@ -27,6 +27,10 @@ use huskarl_reqwest::{ReqwestClient, mtls::MtlsPem};
 
 pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
+/// The user every interaction signs in as: interop/openid-client/lib/env.mjs's
+/// SUBJECT, each server's `default_subject`.
+pub const SUBJECT: &str = "interop-user";
+
 /// Ports and URLs, read from the same `INTEROP_*` variables the runner
 /// exports and interop/openid-client/lib/env.mjs reads.
 pub struct Urls {
@@ -203,6 +207,36 @@ impl Run {
             )
             .into()),
         }
+    }
+
+    /// Plays the user's authentication device for a CIBA request:
+    /// conformance-as's POST /backchannel-approve, which takes only the
+    /// approval certificate its configuration pins.
+    pub async fn approve_backchannel(&self, auth_req_id: &str) -> Result<()> {
+        let identity = self.client_identity("client-approval")?;
+        let device = reqwest::Client::builder()
+            .tls_certs_only([self.ca.clone()])
+            .identity(reqwest::Identity::from_pem(
+                identity.expose_secret().as_bytes(),
+            )?)
+            .build()?;
+        // An auth_req_id needs no escaping in a query: it holds only
+        // letters, digits, ".", "-" and "_" (CIBA Core §7.3).
+        let response = device
+            .post(format!(
+                "{}/backchannel-approve?auth_req_id={auth_req_id}&action=allow",
+                self.urls.authorization_server_mtls
+            ))
+            .send()
+            .await?;
+        let status = response.status();
+        ensure(
+            status == reqwest::StatusCode::OK,
+            format!(
+                "backchannel approval: HTTP {status}: {}",
+                head(&response.text().await?)
+            ),
+        )
     }
 }
 

@@ -328,15 +328,15 @@ policy and constraints. Serve the statements from your
 
 ```go
 func fetch(w http.ResponseWriter, r *http.Request) {
-	sub, err := issuer.SubjectFromFetchRequest(r)
+	req, err := issuer.SubordinateStatementRequestFromHTTP(r)
 	if err != nil {
 		federation.WriteError(w, err)
 		return
 	}
 	token, err := issuer.SubordinateStatement(r.Context(), federation.SubordinateStatementParams{
-		Subject:        sub,
-		JWKS:           jwksOf(sub),
-		MetadataPolicy: policyFor(sub),
+		Subject:        req.Subject,
+		JWKS:           jwksOf(req.Subject),
+		MetadataPolicy: policyFor(req.Subject),
 		SourceEndpoint: fetchEndpoint,
 	})
 	// ...
@@ -349,7 +349,7 @@ doesn't store who your subordinates are.
 
 A Trust Anchor can also serve a resolve endpoint (§8.3), answering with
 the resolved metadata of an entity on its callers' behalf:
-`federation.ResolveRequestFromHTTP` reads the request, a `Resolver`
+`federation.ResolveEndpointRequestFromHTTP` reads the request, a `Resolver`
 resolves the subject, and `ResolveIssuer.Response` signs the answer. To
 use someone's resolve endpoint, call `Resolver.ResolveViaEndpoint` with
 `ExpectedIssuer` naming the resolver you trust, typically the Trust

@@ -16,7 +16,7 @@ type ErrorCode string
 const (
 	// ErrorInvalidRequest is §8.9's own "the request is incomplete or
 	// does not comply with current specifications" code — HTTP 400.
-	// SubjectFromFetchRequest and SubordinateIssuer.SubordinateStatement
+	// SubordinateStatementRequestFromHTTP and SubordinateIssuer.SubordinateStatement
 	// both use this for a missing/malformed "sub".
 	ErrorInvalidRequest ErrorCode = "invalid_request"
 
@@ -100,7 +100,7 @@ func defaultDescription(code ErrorCode) string {
 }
 
 // Error is the error type this package's own HTTP-adjacent helpers
-// (SubjectFromFetchRequest, RejectUnsupportedListingFilters,
+// (SubordinateStatementRequestFromHTTP, RejectUnsupportedListingFilters,
 // SubordinateIssuer.SubordinateStatement) return for a condition
 // OpenID Federation 1.0 §8.9 itself defines a wire error for — safe to
 // pass directly to WriteJSON.

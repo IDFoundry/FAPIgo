@@ -43,7 +43,10 @@ func TestResolverErrorsNameTheArgument(t *testing.T) {
 		return func() error { _, err := r.ResolveViaEndpoint(ctx, req); return err }
 	}
 	historicalKeys := func(endpoint, entityID string) func() error {
-		return func() error { _, err := r.FetchHistoricalKeys(ctx, endpoint, entityID); return err }
+		return func() error {
+			_, err := r.FetchHistoricalKeys(ctx, federation.HistoricalKeysRequest{Endpoint: endpoint, EntityID: entityID})
+			return err
+		}
 	}
 	verifyTrustMark := func(subject federation.ResolvedEntity, accreditation federation.TrustMarkAccreditation) func() error {
 		return func() error {
@@ -61,10 +64,10 @@ func TestResolverErrorsNameTheArgument(t *testing.T) {
 		"expected issuer":       {viaEndpoint(federation.ResolveRequest{Endpoint: id, Subject: id, TrustAnchor: id}), `ResolveRequest.ExpectedIssuer: federation: entity identifier "" must be an https URL with a host`},
 		"endpoint not a URL":    {viaEndpoint(federation.ResolveRequest{Endpoint: ":", Subject: id, TrustAnchor: id, ExpectedIssuer: id}), `ResolveRequest.Endpoint ":" is not a URL: parse ":": missing protocol scheme`},
 		"endpoint without TLS":  {viaEndpoint(federation.ResolveRequest{Endpoint: "http://ta.example/resolve", Subject: id, TrustAnchor: id, ExpectedIssuer: id}), `ResolveRequest.Endpoint "http://ta.example/resolve" must use https`},
-		"keys endpoint":         {historicalKeys("", id), "Resolver.FetchHistoricalKeys: endpoint is empty"},
-		"keys entity ID":        {historicalKeys(id, ""), "Resolver.FetchHistoricalKeys: entityID is empty"},
-		"keys endpoint no URL":  {historicalKeys(":", id), `Resolver.FetchHistoricalKeys: endpoint ":" is not a URL: parse ":": missing protocol scheme`},
-		"keys endpoint no TLS":  {historicalKeys("http://ta.example/keys", id), `Resolver.FetchHistoricalKeys: endpoint "http://ta.example/keys" must use https`},
+		"keys endpoint":         {historicalKeys("", id), "HistoricalKeysRequest.Endpoint is empty"},
+		"keys entity ID":        {historicalKeys(id, ""), "HistoricalKeysRequest.EntityID is empty"},
+		"keys endpoint no URL":  {historicalKeys(":", id), `HistoricalKeysRequest.Endpoint ":" is not a URL: parse ":": missing protocol scheme`},
+		"keys endpoint no TLS":  {historicalKeys("http://ta.example/keys", id), `HistoricalKeysRequest.Endpoint "http://ta.example/keys" must use https`},
 		"trust mark subject":    {verifyTrustMark(federation.ResolvedEntity{}, federation.RequireFederationAccreditation), "ResolvedEntity.EntityID is empty: pass the ResolvedEntity Resolve returned for the subject"},
 		"trust mark anchor":     {verifyTrustMark(federation.ResolvedEntity{EntityID: id, TrustAnchor: "https://other.example"}, federation.RequireFederationAccreditation), `ResolvedEntity.TrustAnchor "https://other.example" is not one of this Resolver's Config.TrustAnchors`},
 		"trust mark policy":     {verifyTrustMark(federation.ResolvedEntity{EntityID: id, TrustAnchor: id}, 0), "Resolver.VerifyTrustMark: accreditation must be RequireFederationAccreditation or AcceptAnyFederationIssuer"},

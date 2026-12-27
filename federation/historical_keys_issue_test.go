@@ -264,7 +264,7 @@ func TestHistoricalKeysIssuerRoundTripsThroughFetchHistoricalKeys(t *testing.T) 
 		t.Fatalf("federation_entity metadata: %v", err)
 	}
 
-	claims, err := resolver.FetchHistoricalKeys(context.Background(), fedEntity.Endpoint, entityID)
+	claims, err := resolver.FetchHistoricalKeys(context.Background(), federation.HistoricalKeysRequest{Endpoint: fedEntity.Endpoint, EntityID: entityID})
 	if err != nil {
 		t.Fatalf("FetchHistoricalKeys: %v", err)
 	}

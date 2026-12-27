@@ -70,6 +70,46 @@ method as well (`keys.ContextSigner`): the issuers call it with the
 context you gave them. A signer without one signs as before, and can't be
 interrupted.
 
+### Each federation endpoint's request has a type (federation)
+
+**Affects:** a federation endpoint that reads its request with
+`SubjectFromFetchRequest`, `SubordinateListingFiltersFromRequest`,
+`TrustMarkRequestFromHTTP`, `TrustMarkFromStatusRequest`,
+`TrustMarkListingFilters` or `ResolveRequestFromHTTP`, and a caller of
+`Resolver.FetchHistoricalKeys`.
+
+**Why:** the readers had five naming patterns between them, and three
+returned their values loose, two or three strings and lists in a row,
+which nothing could be added to. `FetchHistoricalKeys` took an endpoint
+and an Entity Identifier, two strings, side by side. Each reader is now
+`<Request>FromHTTP` and returns that request, as `server`'s are.
+
+**What fails:** the build.
+
+**What to change:** rename the call and read the fields.
+
+| Before | After | Fields |
+|---|---|---|
+| `SubjectFromFetchRequest(r)`, on the package and on `SubordinateIssuer` | `SubordinateStatementRequestFromHTTP(r)` | `Subject` |
+| `SubordinateListingFiltersFromRequest(r)` | `SubordinateListingFiltersFromHTTP(r)` | unchanged |
+| `TrustMarkRequestFromHTTP(r)` | the same name | `TrustMarkType`, `Subject` |
+| `TrustMarkFromStatusRequest(r)` | `TrustMarkStatusRequestFromHTTP(r)` | `TrustMark` |
+| `TrustMarkListingFilters(r)` | `TrustMarkListingRequestFromHTTP(r)` | `TrustMarkType`, `Subject` |
+| `ResolveRequestFromHTTP(r)` | `ResolveEndpointRequestFromHTTP(r)` | `Subject`, `TrustAnchors`, `EntityTypes` |
+
+```go
+// Before
+subject, trustAnchors, entityTypes, err := federation.ResolveRequestFromHTTP(r)
+claims, err := resolver.FetchHistoricalKeys(ctx, endpoint, entityID)
+// After
+req, err := federation.ResolveEndpointRequestFromHTTP(r) // req.Subject, req.TrustAnchors, req.EntityTypes
+claims, err := resolver.FetchHistoricalKeys(ctx, federation.HistoricalKeysRequest{Endpoint: endpoint, EntityID: entityID})
+```
+
+`ResolveRequest` is still the request `Resolver.ResolveViaEndpoint`
+sends. `FetchHistoricalKeys`' errors about its arguments now name
+`HistoricalKeysRequest.Endpoint` and `HistoricalKeysRequest.EntityID`.
+
 ## v0.102.0
 
 ### `SignUserInfoResponse` looks the client up (server, serverresource)

@@ -48,7 +48,7 @@
 // caller acting as a Trust Mark Issuer or a type's real owner.
 // Trust Marked Entities Listing (§8.5) needs no JWT type of its own at
 // all — its response is a bare JSON array, so
-// federation.TrustMarkListingFilters' request-shape validation is the
+// federation.TrustMarkListingRequestFromHTTP' request-shape validation is the
 // whole of what it needs from this package. The Trust Mark endpoint
 // (§8.6, a subject retrieving its own Trust Mark by type) likewise
 // needs none: it serves a Trust Mark JWT trustmark.go already covers,

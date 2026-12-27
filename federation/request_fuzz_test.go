@@ -10,7 +10,7 @@ import (
 )
 
 // FuzzFederationRequestsFromHTTP checks TrustMarkRequestFromHTTP
-// (§8.6.1) and ResolveRequestFromHTTP (§8.3.1), which read a request
+// (§8.6.1) and ResolveEndpointRequestFromHTTP (§8.3.1), which read a request
 // anyone can send to a federation endpoint, on a fuzzed method, raw
 // query and form body. Beyond never panicking:
 //
@@ -58,7 +58,8 @@ func subjectRefusal(query url.Values) bool {
 
 func checkTrustMarkRequest(t *testing.T, r *http.Request, query url.Values) {
 	t.Helper()
-	trustMarkType, subject, err := TrustMarkRequestFromHTTP(r)
+	parsed, err := TrustMarkRequestFromHTTP(r)
+	trustMarkType, subject := parsed.TrustMarkType, parsed.Subject
 	wantRefusal := query.Get("trust_mark_type") == "" || subjectRefusal(query)
 	if (err != nil) != wantRefusal {
 		t.Fatalf("TrustMarkRequestFromHTTP(%q) = %q, %q, %v; want refusal %v", r.URL.RawQuery, trustMarkType, subject, err, wantRefusal)
@@ -74,18 +75,19 @@ func checkTrustMarkRequest(t *testing.T, r *http.Request, query url.Values) {
 
 func checkResolveRequest(t *testing.T, r *http.Request, query url.Values) {
 	t.Helper()
-	subject, anchors, entityTypes, err := ResolveRequestFromHTTP(r)
+	parsed, err := ResolveEndpointRequestFromHTTP(r)
+	subject, anchors, entityTypes := parsed.Subject, parsed.TrustAnchors, parsed.EntityTypes
 	wantRefusal := subjectRefusal(query) || len(query["trust_anchor"]) == 0
 	if (err != nil) != wantRefusal {
-		t.Fatalf("ResolveRequestFromHTTP(%q) = %q, %q, %q, %v; want refusal %v", r.URL.RawQuery, subject, anchors, entityTypes, err, wantRefusal)
+		t.Fatalf("ResolveEndpointRequestFromHTTP(%q) = %q, %q, %q, %v; want refusal %v", r.URL.RawQuery, subject, anchors, entityTypes, err, wantRefusal)
 	}
 	if err != nil {
-		checkRequestRefusal(t, "ResolveRequestFromHTTP", err)
+		checkRequestRefusal(t, "ResolveEndpointRequestFromHTTP", err)
 		return
 	}
 	if subject != query.Get("sub") || ValidEntityID(subject) != nil || len(anchors) == 0 ||
 		!slices.Equal(anchors, query["trust_anchor"]) || !slices.Equal(entityTypes, query["entity_type"]) {
-		t.Fatalf("ResolveRequestFromHTTP(%q) = %q, %q, %q; not the query's own values", r.URL.RawQuery, subject, anchors, entityTypes)
+		t.Fatalf("ResolveEndpointRequestFromHTTP(%q) = %q, %q, %q; not the query's own values", r.URL.RawQuery, subject, anchors, entityTypes)
 	}
 }
 

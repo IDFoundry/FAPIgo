@@ -15,7 +15,22 @@ import (
 // 1.0 §8.7.2).
 const HistoricalKeysContentType = "application/jwk-set+jwt"
 
-// FetchHistoricalKeys queries entityID's Federation Historical Keys
+// HistoricalKeysRequest names the Federation Historical Keys endpoint
+// Resolver.FetchHistoricalKeys queries, and whose it is.
+type HistoricalKeysRequest struct {
+	// Endpoint is EntityID's own published
+	// federation_historical_keys_endpoint (its federation_entity
+	// metadata, §5.1.1), an https URL — typically read from a prior
+	// Resolve call's own ResolvedEntity.Metadata, or out of band.
+	// Required.
+	Endpoint string
+
+	// EntityID is the entity whose retired keys are asked for: the
+	// response must be signed by it. Required.
+	EntityID string
+}
+
+// FetchHistoricalKeys queries req.EntityID's Federation Historical Keys
 // endpoint (OpenID Federation 1.0 §8.7) and returns its previously used
 // Federation Entity Keys — published so a Trust Chain signed under a
 // since-rotated key remains verifiable after the rotation (§8.7's own
@@ -27,10 +42,11 @@ const HistoricalKeysContentType = "application/jwk-set+jwt"
 // Trust in the response rests on the exact same "resolve the issuer as
 // its own peer, cryptographically, before trusting its signature"
 // pattern VerifyTrustMark, CheckTrustMarkStatus and ResolveViaEndpoint
-// already use: entityID is resolved as a fresh Trust Chain against this
-// Resolver's own Config.TrustAnchors before the response's signature is
-// ever checked, using that resolution's own ResolvedEntity.JWKS —
-// entityID's currently active federation key, never a key the response
+// already use: req.EntityID is resolved as a fresh Trust Chain against
+// this Resolver's own Config.TrustAnchors before the response's
+// signature is ever checked, using that resolution's own
+// ResolvedEntity.JWKS — its currently active federation key, never a key
+// the response
 // itself merely claims to hold, and never one of the historical keys
 // the response is itself reporting on.
 //
@@ -42,26 +58,24 @@ const HistoricalKeysContentType = "application/jwk-set+jwt"
 // Resolve itself does not consult this endpoint as an automatic
 // fallback when a "kid" isn't found in an issuer's current jwks.
 //
-// endpoint is entityID's own published federation_historical_keys_endpoint
-// (its federation_entity metadata, §5.1.1) — typically read from a
-// prior Resolve call's own ResolvedEntity.Metadata, or out of band.
 // Only the no-client-authentication GET-request shape (§8.7.1) is
 // covered — the POST-with-client-authentication variant is not
 // implemented in this first version.
-func (r *Resolver) FetchHistoricalKeys(ctx context.Context, endpoint, entityID string) (HistoricalKeysClaims, error) {
+func (r *Resolver) FetchHistoricalKeys(ctx context.Context, req HistoricalKeysRequest) (HistoricalKeysClaims, error) {
+	endpoint, entityID := req.Endpoint, req.EntityID
 	if endpoint == "" {
-		return HistoricalKeysClaims{}, fmt.Errorf("federation: Resolver.FetchHistoricalKeys: endpoint is empty")
+		return HistoricalKeysClaims{}, fmt.Errorf("federation: HistoricalKeysRequest.Endpoint is empty")
 	}
 	if entityID == "" {
-		return HistoricalKeysClaims{}, fmt.Errorf("federation: Resolver.FetchHistoricalKeys: entityID is empty")
+		return HistoricalKeysClaims{}, fmt.Errorf("federation: HistoricalKeysRequest.EntityID is empty")
 	}
 
 	target, err := url.Parse(endpoint)
 	if err != nil {
-		return HistoricalKeysClaims{}, fmt.Errorf("federation: Resolver.FetchHistoricalKeys: endpoint %q is not a URL: %w", endpoint, err)
+		return HistoricalKeysClaims{}, fmt.Errorf("federation: HistoricalKeysRequest.Endpoint %q is not a URL: %w", endpoint, err)
 	}
 	if target.Scheme != "https" {
-		return HistoricalKeysClaims{}, fmt.Errorf("federation: Resolver.FetchHistoricalKeys: endpoint %q must use https", endpoint)
+		return HistoricalKeysClaims{}, fmt.Errorf("federation: HistoricalKeysRequest.Endpoint %q must use https", endpoint)
 	}
 
 	res, err := r.deps.HTTP.Fetch(ctx, fapihttp.FetchRequest{URL: target, ExpectedContentType: HistoricalKeysContentType})

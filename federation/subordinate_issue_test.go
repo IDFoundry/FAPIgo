@@ -228,7 +228,7 @@ func TestSubordinateStatementRejectsEmptyJWKS(t *testing.T) {
 	}
 }
 
-func TestSubordinateIssuerSubjectFromFetchRequest(t *testing.T) {
+func TestSubordinateIssuerSubordinateStatementRequestFromHTTP(t *testing.T) {
 	s, err := federation.NewSubordinateIssuer(federation.SubordinateIssueConfig{
 		EntityID: "https://ta.example.org", Lifetime: time.Hour,
 	}, federation.SubordinateIssueDependencies{
@@ -238,7 +238,8 @@ func TestSubordinateIssuerSubjectFromFetchRequest(t *testing.T) {
 		t.Fatalf("NewSubordinateIssuer: %v", err)
 	}
 	get := func(query string) (string, error) {
-		return s.SubjectFromFetchRequest(httptest.NewRequest(http.MethodGet, "https://ta.example.org/fetch"+query, nil))
+		req, err := s.SubordinateStatementRequestFromHTTP(httptest.NewRequest(http.MethodGet, "https://ta.example.org/fetch"+query, nil))
+		return req.Subject, err
 	}
 	if sub, err := get("?sub=https%3A%2F%2Fle.example.org"); err != nil || sub != "https://le.example.org" {
 		t.Errorf("subordinate sub = %q, %v; want it accepted", sub, err)

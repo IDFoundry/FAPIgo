@@ -12,7 +12,7 @@
 // it wires into net/http is entirely this module's own public API:
 // federation.SelfIssuer for its own Entity Configuration,
 // federation.SubordinateIssuer for the Subordinate Statements it issues
-// about each configured subordinate, federation.SubjectFromFetchRequest/
+// about each configured subordinate, federation.SubordinateStatementRequestFromHTTP/
 // RejectUnsupportedListingFilters for the Fetch/List request-shape
 // checks OpenID Federation 1.0 §8.2/§9 require, federation.Resolver/
 // federation.ResolveIssuer for its own /resolve endpoint (§8.3) — this
@@ -288,11 +288,12 @@ func main() {
 		federation.WriteEntityStatement(w, token)
 	})
 	mux.HandleFunc("GET /fetch", func(w http.ResponseWriter, r *http.Request) {
-		sub, err := subordinateIssuer.SubjectFromFetchRequest(r)
+		req, err := subordinateIssuer.SubordinateStatementRequestFromHTTP(r)
 		if err != nil {
 			federation.WriteError(w, err)
 			return
 		}
+		sub := req.Subject
 		jwks, ok := subordinateJWKS[sub]
 		if !ok {
 			federation.NewError(federation.ErrorNotFound, http.StatusNotFound, "no such subordinate").WriteJSON(w)
@@ -324,11 +325,12 @@ func main() {
 	})
 
 	mux.HandleFunc("GET /resolve", func(w http.ResponseWriter, r *http.Request) {
-		subject, trustAnchors, entityTypes, err := federation.ResolveRequestFromHTTP(r)
+		req, err := federation.ResolveEndpointRequestFromHTTP(r)
 		if err != nil {
 			federation.WriteError(w, err)
 			return
 		}
+		subject := req.Subject
 		resolved, err := resolver.Resolve(r.Context(), subject)
 		if err != nil {
 			log.Printf("conformance-federation-trust-anchor: resolve %q: %v", subject, err) // #nosec G706 -- %q Go-quotes subject, escaping newlines/control characters, so a malicious "sub" cannot forge a fake log line
@@ -336,7 +338,7 @@ func main() {
 			return
 		}
 		token, err := resolveIssuer.Response(r.Context(), federation.ResolveResponseParams{
-			Resolved: resolved, TrustAnchors: trustAnchors, EntityTypes: entityTypes,
+			Resolved: resolved, TrustAnchors: req.TrustAnchors, EntityTypes: req.EntityTypes,
 		})
 		if err != nil {
 			log.Printf("conformance-federation-trust-anchor: build resolve response for %q: %v", subject, err) // #nosec G706 -- see above

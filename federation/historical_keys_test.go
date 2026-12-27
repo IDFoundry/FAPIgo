@@ -76,7 +76,7 @@ func selfAnchoredHistoricalKeysEndpoint(t *testing.T) (entityID, endpoint string
 func TestFetchHistoricalKeys(t *testing.T) {
 	entityID, endpoint, resolver, _ := selfAnchoredHistoricalKeysEndpoint(t)
 
-	claims, err := resolver.FetchHistoricalKeys(context.Background(), endpoint, entityID)
+	claims, err := resolver.FetchHistoricalKeys(context.Background(), federation.HistoricalKeysRequest{Endpoint: endpoint, EntityID: entityID})
 	if err != nil {
 		t.Fatalf("FetchHistoricalKeys: %v", err)
 	}
@@ -102,21 +102,21 @@ func TestFetchHistoricalKeysRejectsUnresolvableIssuer(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewResolver: %v", err)
 	}
-	if _, err := otherResolver.FetchHistoricalKeys(context.Background(), endpoint, "https://unrelated.example.org"); err == nil {
+	if _, err := otherResolver.FetchHistoricalKeys(context.Background(), federation.HistoricalKeysRequest{Endpoint: endpoint, EntityID: "https://unrelated.example.org"}); err == nil {
 		t.Fatalf("FetchHistoricalKeys(untrusted issuer) = nil error, want error")
 	}
 }
 
 func TestFetchHistoricalKeysRejectsNonHTTPSEndpoint(t *testing.T) {
 	entityID, _, resolver, _ := selfAnchoredHistoricalKeysEndpoint(t)
-	if _, err := resolver.FetchHistoricalKeys(context.Background(), "http://not-https.example.org/historical-keys", entityID); err == nil {
+	if _, err := resolver.FetchHistoricalKeys(context.Background(), federation.HistoricalKeysRequest{Endpoint: "http://not-https.example.org/historical-keys", EntityID: entityID}); err == nil {
 		t.Fatalf("FetchHistoricalKeys(non-https endpoint) = nil error, want error")
 	}
 }
 
 func TestFetchHistoricalKeysRejectsFetchFailure(t *testing.T) {
 	entityID, endpoint, resolver, _ := selfAnchoredHistoricalKeysEndpoint(t)
-	if _, err := resolver.FetchHistoricalKeys(context.Background(), endpoint+"-missing", entityID); err == nil {
+	if _, err := resolver.FetchHistoricalKeys(context.Background(), federation.HistoricalKeysRequest{Endpoint: endpoint + "-missing", EntityID: entityID}); err == nil {
 		t.Fatalf("FetchHistoricalKeys(fetch failure) = nil error, want error")
 	}
 }
@@ -149,7 +149,7 @@ func TestFetchHistoricalKeysRejectsMalformedResponseBody(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewResolver: %v", err)
 	}
-	if _, err := resolver.FetchHistoricalKeys(context.Background(), entityID+"/historical-keys", entityID); err == nil {
+	if _, err := resolver.FetchHistoricalKeys(context.Background(), federation.HistoricalKeysRequest{Endpoint: entityID + "/historical-keys", EntityID: entityID}); err == nil {
 		t.Fatalf("FetchHistoricalKeys(malformed response body) = nil error, want error")
 	}
 }
@@ -196,17 +196,17 @@ func TestFetchHistoricalKeysRejectsSignatureMismatch(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewResolver: %v", err)
 	}
-	if _, err := resolver.FetchHistoricalKeys(context.Background(), entityID+"/historical-keys", entityID); err == nil {
+	if _, err := resolver.FetchHistoricalKeys(context.Background(), federation.HistoricalKeysRequest{Endpoint: entityID + "/historical-keys", EntityID: entityID}); err == nil {
 		t.Fatalf("FetchHistoricalKeys(signature mismatch) = nil error, want error")
 	}
 }
 
 func TestFetchHistoricalKeysRequiresFields(t *testing.T) {
 	entityID, endpoint, resolver, _ := selfAnchoredHistoricalKeysEndpoint(t)
-	if _, err := resolver.FetchHistoricalKeys(context.Background(), "", entityID); err == nil {
+	if _, err := resolver.FetchHistoricalKeys(context.Background(), federation.HistoricalKeysRequest{Endpoint: "", EntityID: entityID}); err == nil {
 		t.Fatalf("FetchHistoricalKeys(no endpoint) = nil error, want error")
 	}
-	if _, err := resolver.FetchHistoricalKeys(context.Background(), endpoint, ""); err == nil {
+	if _, err := resolver.FetchHistoricalKeys(context.Background(), federation.HistoricalKeysRequest{Endpoint: endpoint, EntityID: ""}); err == nil {
 		t.Fatalf("FetchHistoricalKeys(no entity ID) = nil error, want error")
 	}
 }

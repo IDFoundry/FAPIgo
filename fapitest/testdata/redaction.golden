@@ -193,6 +193,8 @@ federation.EntityConfigurationParams.TrustMarks[0].TrustMark encoding,fallback,l
 federation.EntityConfigurationParams.TrustMarks[0].TrustMarkType encoding,fallback,log
 federation.Error.code fallback,log
 federation.Error.description fallback,log
+federation.HistoricalKeysRequest.Endpoint encoding,fallback,log
+federation.HistoricalKeysRequest.EntityID encoding,fallback,log
 federation.OpenIDRelyingPartyMetadata.ApplicationType encoding,fallback,log
 federation.OpenIDRelyingPartyMetadata.AuthorizationDetailsTypes[0] encoding,fallback,log
 federation.OpenIDRelyingPartyMetadata.AuthorizationSignedResponseAlg encoding,fallback,log
@@ -246,6 +248,9 @@ federation.RegisteredAlgorithms.RequestObject.Declared encoding,fallback,log
 federation.RegisteredAlgorithms.RequestObject.Supported[0] encoding,fallback,log
 federation.RegisteredAlgorithms.UserInfo.Declared encoding,fallback,log
 federation.RegisteredAlgorithms.UserInfo.Supported[0] encoding,fallback,log
+federation.ResolveEndpointRequest.EntityTypes[0] encoding,fallback,log
+federation.ResolveEndpointRequest.Subject encoding,fallback,log
+federation.ResolveEndpointRequest.TrustAnchors[0] encoding,fallback,log
 federation.ResolveRequest.Endpoint encoding,fallback,log
 federation.ResolveRequest.EntityTypes[0] encoding,fallback,log
 federation.ResolveRequest.ExpectedIssuer encoding,fallback,log
@@ -312,9 +317,15 @@ federation.SubordinateStatementParams.Metadata[] encoding,fallback,log
 federation.SubordinateStatementParams.Metadata{key} encoding,fallback,log
 federation.SubordinateStatementParams.SourceEndpoint encoding,fallback,log
 federation.SubordinateStatementParams.Subject encoding,fallback,log
+federation.SubordinateStatementRequest.Subject encoding,fallback,log
+federation.TrustMarkListingRequest.Subject encoding,fallback,log
+federation.TrustMarkListingRequest.TrustMarkType encoding,fallback,log
 federation.TrustMarkParams.Delegation encoding,fallback,log
 federation.TrustMarkParams.Subject encoding,fallback,log
 federation.TrustMarkParams.TrustMarkType encoding,fallback,log
+federation.TrustMarkRequest.Subject encoding,fallback,log
+federation.TrustMarkRequest.TrustMarkType encoding,fallback,log
+federation.TrustMarkStatusRequest.TrustMark encoding,fallback,log
 federation.VerifiedTrustMark.RawTrustMark.TrustMark encoding,fallback,log
 federation.VerifiedTrustMark.RawTrustMark.TrustMarkType encoding,fallback,log
 keys.AttesterKeyRequest.Issuer encoding,fallback,log

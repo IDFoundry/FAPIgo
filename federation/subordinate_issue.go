@@ -65,7 +65,7 @@ type SubordinateIssueDependencies struct {
 // Like every other type in this package, SubordinateIssuer is
 // transport-agnostic: it signs and returns a token; serving it over
 // HTTP at a federation_fetch_endpoint (OpenID Federation 1.0 §8.1,
-// SubjectFromFetchRequest's own doc comment) is the caller's own
+// SubordinateStatementRequestFromHTTP's own doc comment) is the caller's own
 // responsibility, matching how SelfIssuer's own output is served at
 // WellKnownPath.
 type SubordinateIssuer struct {
@@ -153,19 +153,20 @@ type SubordinateStatementParams struct {
 	SourceEndpoint string
 }
 
-// SubjectFromFetchRequest is the package-level SubjectFromFetchRequest,
-// also rejecting a "sub" naming this issuer itself with invalid_request
-// (OpenID Federation 1.0 §8.1.2) — before a handler looks the subject up
-// among its subordinates, where it would otherwise not be found.
-func (s *SubordinateIssuer) SubjectFromFetchRequest(r *http.Request) (string, error) {
-	sub, err := SubjectFromFetchRequest(r)
+// SubordinateStatementRequestFromHTTP is the package-level
+// SubordinateStatementRequestFromHTTP, also rejecting a "sub" naming
+// this issuer itself with invalid_request (OpenID Federation 1.0
+// §8.1.2) — before a handler looks the subject up among its
+// subordinates, where it would otherwise not be found.
+func (s *SubordinateIssuer) SubordinateStatementRequestFromHTTP(r *http.Request) (SubordinateStatementRequest, error) {
+	req, err := SubordinateStatementRequestFromHTTP(r)
 	if err != nil {
-		return "", err
+		return SubordinateStatementRequest{}, err
 	}
-	if sub == s.cfg.EntityID {
-		return "", newError(ErrorInvalidRequest, http.StatusBadRequest, `"sub" must not equal the issuing entity's own identifier`, nil)
+	if req.Subject == s.cfg.EntityID {
+		return SubordinateStatementRequest{}, newError(ErrorInvalidRequest, http.StatusBadRequest, `"sub" must not equal the issuing entity's own identifier`, nil)
 	}
-	return sub, nil
+	return req, nil
 }
 
 // SubordinateStatement signs and returns a Subordinate Statement
@@ -174,7 +175,7 @@ func (s *SubordinateIssuer) SubjectFromFetchRequest(r *http.Request) (string, er
 // entity-statement+jwt compact serialization meant to be served
 // verbatim, with Content-Type EntityStatementContentType, from this
 // entity's own federation_fetch_endpoint in response to a request
-// SubjectFromFetchRequest already validated. It signs under ctx, as
+// SubordinateStatementRequestFromHTTP already validated. It signs under ctx, as
 // SelfIssuer.EntityConfiguration describes.
 func (s *SubordinateIssuer) SubordinateStatement(ctx context.Context, p SubordinateStatementParams) (string, error) {
 	if p.Subject == "" {

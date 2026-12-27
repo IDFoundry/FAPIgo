@@ -16,7 +16,16 @@ import (
 // unfiltered list — see RejectUnsupportedListingFilters.
 var listingFilterParams = []string{"entity_type", "trust_marked", "trust_mark_type", "intermediate"}
 
-// SubjectFromFetchRequest extracts and validates the "sub" query
+// SubordinateStatementRequest is a Fetch Subordinate Statement Request
+// (OpenID Federation 1.0 §8.1.1), as SubordinateStatementRequestFromHTTP
+// reads one.
+type SubordinateStatementRequest struct {
+	// Subject is the "sub" parameter: the Entity Identifier the
+	// requested Subordinate Statement is about.
+	Subject string
+}
+
+// SubordinateStatementRequestFromHTTP extracts and validates the "sub" query
 // parameter from an OpenID Federation 1.0 §8.1.1 Fetch Subordinate
 // Statement Request — REQUIRED, and (implicitly, since it names an
 // Entity Identifier) syntactically valid. Returns a *Error
@@ -32,19 +41,19 @@ var listingFilterParams = []string{"entity_type", "trust_marked", "trust_mark_ty
 // The one other case §8.1.2 separately calls out — "sub" naming the
 // issuing entity itself, for which invalid_request is RECOMMENDED — isn't
 // checked here, since only the issuer knows its own identity. Prefer
-// SubordinateIssuer.SubjectFromFetchRequest, which checks both: a handler
+// SubordinateIssuer.SubordinateStatementRequestFromHTTP, which checks both: a handler
 // that looks "sub" up among its subordinates before reaching
 // SubordinateIssuer.SubordinateStatement would otherwise answer
 // not_found.
-func SubjectFromFetchRequest(r *http.Request) (string, error) {
+func SubordinateStatementRequestFromHTTP(r *http.Request) (SubordinateStatementRequest, error) {
 	sub := r.URL.Query().Get("sub")
 	if sub == "" {
-		return "", newError(ErrorInvalidRequest, http.StatusBadRequest, `"sub" is required`, nil)
+		return SubordinateStatementRequest{}, newError(ErrorInvalidRequest, http.StatusBadRequest, `"sub" is required`, nil)
 	}
 	if err := ValidEntityID(sub); err != nil {
-		return "", newError(ErrorInvalidRequest, http.StatusBadRequest, `"sub" is not a valid Entity Identifier`, err)
+		return SubordinateStatementRequest{}, newError(ErrorInvalidRequest, http.StatusBadRequest, `"sub" is not a valid Entity Identifier`, err)
 	}
-	return sub, nil
+	return SubordinateStatementRequest{Subject: sub}, nil
 }
 
 // RejectUnsupportedListingFilters checks r for any of OpenID Federation
@@ -61,7 +70,7 @@ func SubjectFromFetchRequest(r *http.Request) (string, error) {
 // ignored (a caller that asked for entity_type=openid_provider would
 // otherwise get back RPs too, having no way to tell the filter was
 // never applied). An embedder that can honor some or all of the four
-// instead calls SubordinateListingFiltersFromRequest and applies the
+// instead calls SubordinateListingFiltersFromHTTP and applies the
 // result itself — the two are independent, not sequenced; call
 // whichever matches what the embedder's own storage can actually
 // filter by.
@@ -77,15 +86,15 @@ func RejectUnsupportedListingFilters(r *http.Request) error {
 
 // SubordinateListingFilters is the parsed, validated form of OpenID
 // Federation 1.0 §8.2.1's four OPTIONAL Subordinate Listing filter
-// query parameters, from SubordinateListingFiltersFromRequest. Every
+// query parameters, from SubordinateListingFiltersFromHTTP. Every
 // field's Go zero value ("this filter wasn't requested") already means
 // "apply no filter of this kind", so a caller that skips
-// SubordinateListingFiltersFromRequest entirely never needs to build
+// SubordinateListingFiltersFromHTTP entirely never needs to build
 // one by hand.
 //
 // Matching this package's own "caller's own storage decides, this
 // package only validates the request shape" division
-// (RejectUnsupportedListingFilters, TrustMarkListingFilters,
+// (RejectUnsupportedListingFilters, TrustMarkListingRequestFromHTTP,
 // SubordinateStatementParams), this package builds no filtered listing
 // itself — an embedder applies these fields against its own knowledge
 // of its Immediate Subordinates' Entity Types, Trust Marks, and
@@ -114,7 +123,7 @@ type SubordinateListingFilters struct {
 	Intermediate, IntermediateSet bool
 }
 
-// SubordinateListingFiltersFromRequest extracts and validates OpenID
+// SubordinateListingFiltersFromHTTP extracts and validates OpenID
 // Federation 1.0 §8.2.1's four OPTIONAL Subordinate Listing filter
 // query parameters from r — entity_type (repeatable), trust_marked
 // (boolean), trust_mark_type, and intermediate (boolean) — into a
@@ -125,7 +134,7 @@ type SubordinateListingFilters struct {
 // as Boolean, and this package accepts no other spelling of one.
 //
 // entity_type isn't validated as a recognized Entity Type Identifier:
-// like ResolveRequestFromHTTP's own identically-shaped "entity_type"
+// like ResolveEndpointRequestFromHTTP's own identically-shaped "entity_type"
 // parameter, Entity Type Identifiers aren't a closed set this package
 // could check against.
 //
@@ -134,7 +143,7 @@ type SubordinateListingFilters struct {
 // comment for how the two functions relate. An embedder that can
 // honor only some of these four still returns ErrorUnsupportedParameter
 // (via NewError) itself for whichever ones it can't.
-func SubordinateListingFiltersFromRequest(r *http.Request) (SubordinateListingFilters, error) {
+func SubordinateListingFiltersFromHTTP(r *http.Request) (SubordinateListingFilters, error) {
 	query := r.URL.Query()
 
 	filters := SubordinateListingFilters{
@@ -161,10 +170,21 @@ func SubordinateListingFiltersFromRequest(r *http.Request) (SubordinateListingFi
 	return filters, nil
 }
 
+// TrustMarkRequest is a Trust Mark Request (OpenID Federation 1.0
+// §8.6.1), as TrustMarkRequestFromHTTP reads one.
+type TrustMarkRequest struct {
+	// TrustMarkType is the "trust_mark_type" parameter.
+	TrustMarkType string
+
+	// Subject is the "sub" parameter: the Entity Identifier the
+	// requested Trust Mark is about.
+	Subject string
+}
+
 // TrustMarkRequestFromHTTP extracts and validates the query parameters
 // of an OpenID Federation 1.0 §8.6.1 Trust Mark Request:
 // "trust_mark_type" and "sub" — both REQUIRED here, unlike
-// TrustMarkListingFilters' own "sub", which is OPTIONAL for that
+// TrustMarkListingRequestFromHTTP' own "sub", which is OPTIONAL for that
 // endpoint. Returns a *Error (ErrorInvalidRequest, HTTP 400, ready to
 // pass to WriteJSON) when either is absent, or "sub" is not a valid
 // Entity Identifier.
@@ -178,30 +198,29 @@ func SubordinateListingFiltersFromRequest(r *http.Request) (SubordinateListingFi
 // parse; an embedder needing that variant reads r.PostForm's own
 // values directly.
 //
-// This package offers no way to look up whether subject actually has a
-// trustMarkType Trust Mark — an embedder's own storage of issued Trust
+// This package offers no way to look up whether the subject actually has
+// a Trust Mark of that type — an embedder's own storage of issued Trust
 // Marks answers that once these two values are known, the same
 // "caller's own storage decides, this package only validates the
-// request shape" division TrustMarkListingFilters and
-// SubordinateListingFiltersFromRequest already establish. When it
+// request shape" division TrustMarkListingRequestFromHTTP and
+// SubordinateListingFiltersFromHTTP already establish. When it
 // doesn't, build the §8.6.2-shaped 404 with
 // NewError(ErrorNotFound, http.StatusNotFound, ...); when it does,
 // TrustMarkIssuer.TrustMark's own returned token is the response body
 // to serve, Content-Type TrustMarkContentType.
-func TrustMarkRequestFromHTTP(r *http.Request) (trustMarkType, subject string, err error) {
+func TrustMarkRequestFromHTTP(r *http.Request) (TrustMarkRequest, error) {
 	query := r.URL.Query()
-	trustMarkType = query.Get("trust_mark_type")
-	if trustMarkType == "" {
-		return "", "", newError(ErrorInvalidRequest, http.StatusBadRequest, `"trust_mark_type" is required`, nil)
+	req := TrustMarkRequest{TrustMarkType: query.Get("trust_mark_type"), Subject: query.Get("sub")}
+	if req.TrustMarkType == "" {
+		return TrustMarkRequest{}, newError(ErrorInvalidRequest, http.StatusBadRequest, `"trust_mark_type" is required`, nil)
 	}
-	subject = query.Get("sub")
-	if subject == "" {
-		return "", "", newError(ErrorInvalidRequest, http.StatusBadRequest, `"sub" is required`, nil)
+	if req.Subject == "" {
+		return TrustMarkRequest{}, newError(ErrorInvalidRequest, http.StatusBadRequest, `"sub" is required`, nil)
 	}
-	if verr := ValidEntityID(subject); verr != nil {
-		return "", "", newError(ErrorInvalidRequest, http.StatusBadRequest, `"sub" is not a valid Entity Identifier`, verr)
+	if err := ValidEntityID(req.Subject); err != nil {
+		return TrustMarkRequest{}, newError(ErrorInvalidRequest, http.StatusBadRequest, `"sub" is not a valid Entity Identifier`, err)
 	}
-	return trustMarkType, subject, nil
+	return req, nil
 }
 
 func parseListingFilterBool(name, raw string) (bool, error) {
@@ -223,7 +242,15 @@ const (
 	maxStatusRequestParameters = 100
 )
 
-// TrustMarkFromStatusRequest extracts and validates the "trust_mark"
+// TrustMarkStatusRequest is a Trust Mark Status Request (OpenID
+// Federation 1.0 §8.4.1), as TrustMarkStatusRequestFromHTTP reads one.
+type TrustMarkStatusRequest struct {
+	// TrustMark is the "trust_mark" parameter: the Trust Mark JWT whose
+	// status is asked for, unverified.
+	TrustMark string
+}
+
+// TrustMarkStatusRequestFromHTTP extracts and validates the "trust_mark"
 // POST form parameter from an OpenID Federation 1.0 §8.4.1 Trust Mark
 // Status Request — REQUIRED. Returns a *Error (ErrorInvalidRequest,
 // HTTP 400, ready to pass to WriteJSON) when absent, and for a body over
@@ -235,19 +262,19 @@ const (
 // §8.4.1's client-authenticated variant is POST with its parameters in
 // the body too, so this reads both; there is no GET variant to
 // additionally support the way Fetch has one.
-func TrustMarkFromStatusRequest(r *http.Request) (string, error) {
+func TrustMarkStatusRequestFromHTTP(r *http.Request) (TrustMarkStatusRequest, error) {
 	form := r.PostForm
 	if form == nil {
 		var err error
 		if form, err = statusRequestForm(r); err != nil {
-			return "", newError(ErrorInvalidRequest, http.StatusBadRequest, "the request body must be a form of at most 1 MiB and 100 parameters", err)
+			return TrustMarkStatusRequest{}, newError(ErrorInvalidRequest, http.StatusBadRequest, "the request body must be a form of at most 1 MiB and 100 parameters", err)
 		}
 	}
 	trustMark := form.Get("trust_mark")
 	if trustMark == "" {
-		return "", newError(ErrorInvalidRequest, http.StatusBadRequest, `"trust_mark" is required`, nil)
+		return TrustMarkStatusRequest{}, newError(ErrorInvalidRequest, http.StatusBadRequest, `"trust_mark" is required`, nil)
 	}
-	return trustMark, nil
+	return TrustMarkStatusRequest{TrustMark: trustMark}, nil
 }
 
 // statusRequestForm parses r's body, counting its parameters before
@@ -270,7 +297,19 @@ func statusRequestForm(r *http.Request) (url.Values, error) {
 	return url.ParseQuery(string(body))
 }
 
-// TrustMarkListingFilters extracts and validates the query parameters
+// TrustMarkListingRequest is a Trust Marked Entities Listing Request
+// (OpenID Federation 1.0 §8.5.1), as TrustMarkListingRequestFromHTTP
+// reads one.
+type TrustMarkListingRequest struct {
+	// TrustMarkType is the "trust_mark_type" parameter.
+	TrustMarkType string
+
+	// Subject is the "sub" parameter, which narrows the listing to one
+	// entity. Empty when the request has none.
+	Subject string
+}
+
+// TrustMarkListingRequestFromHTTP extracts and validates the query parameters
 // of an OpenID Federation 1.0 §8.5.1 Trust Marked Entities Listing Request:
 // "trust_mark_type" (REQUIRED) and "sub" (OPTIONAL, validated as an
 // Entity Identifier when present). Returns a *Error (ErrorInvalidRequest,
@@ -283,17 +322,16 @@ func statusRequestForm(r *http.Request) (url.Values, error) {
 // this package only validates the request shape" division
 // RejectUnsupportedListingFilters and SubordinateStatementParams
 // already establish.
-func TrustMarkListingFilters(r *http.Request) (trustMarkType, subject string, err error) {
+func TrustMarkListingRequestFromHTTP(r *http.Request) (TrustMarkListingRequest, error) {
 	query := r.URL.Query()
-	trustMarkType = query.Get("trust_mark_type")
-	if trustMarkType == "" {
-		return "", "", newError(ErrorInvalidRequest, http.StatusBadRequest, `"trust_mark_type" is required`, nil)
+	req := TrustMarkListingRequest{TrustMarkType: query.Get("trust_mark_type"), Subject: query.Get("sub")}
+	if req.TrustMarkType == "" {
+		return TrustMarkListingRequest{}, newError(ErrorInvalidRequest, http.StatusBadRequest, `"trust_mark_type" is required`, nil)
 	}
-	subject = query.Get("sub")
-	if subject != "" {
-		if err := ValidEntityID(subject); err != nil {
-			return "", "", newError(ErrorInvalidRequest, http.StatusBadRequest, `"sub" is not a valid Entity Identifier`, err)
+	if req.Subject != "" {
+		if err := ValidEntityID(req.Subject); err != nil {
+			return TrustMarkListingRequest{}, newError(ErrorInvalidRequest, http.StatusBadRequest, `"sub" is not a valid Entity Identifier`, err)
 		}
 	}
-	return trustMarkType, subject, nil
+	return req, nil
 }

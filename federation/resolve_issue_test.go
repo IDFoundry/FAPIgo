@@ -323,11 +323,12 @@ func TestResolveIssuerResponseRejectsNoTokens(t *testing.T) {
 	}
 }
 
-func TestResolveRequestFromHTTP(t *testing.T) {
+func TestResolveEndpointRequestFromHTTP(t *testing.T) {
 	r := httptest.NewRequest("GET", "https://resolver.example.org/resolve?sub=https%3A%2F%2Fop.example.org&trust_anchor=https%3A%2F%2Fta1.example.org&trust_anchor=https%3A%2F%2Fta2.example.org&entity_type=openid_provider", nil)
-	subject, trustAnchors, entityTypes, err := federation.ResolveRequestFromHTTP(r)
+	parsed, err := federation.ResolveEndpointRequestFromHTTP(r)
+	subject, trustAnchors, entityTypes := parsed.Subject, parsed.TrustAnchors, parsed.EntityTypes
 	if err != nil {
-		t.Fatalf("ResolveRequestFromHTTP: %v", err)
+		t.Fatalf("ResolveEndpointRequestFromHTTP: %v", err)
 	}
 	if subject != "https://op.example.org" {
 		t.Errorf("subject = %q", subject)
@@ -340,7 +341,7 @@ func TestResolveRequestFromHTTP(t *testing.T) {
 	}
 }
 
-func TestResolveRequestFromHTTPRequiresFields(t *testing.T) {
+func TestResolveEndpointRequestFromHTTPRequiresFields(t *testing.T) {
 	cases := map[string]string{
 		"no sub":          "https://resolver.example.org/resolve?trust_anchor=https%3A%2F%2Fta.example.org",
 		"invalid sub":     "https://resolver.example.org/resolve?sub=not-a-url&trust_anchor=https%3A%2F%2Fta.example.org",
@@ -349,8 +350,8 @@ func TestResolveRequestFromHTTPRequiresFields(t *testing.T) {
 	for name, target := range cases {
 		t.Run(name, func(t *testing.T) {
 			r := httptest.NewRequest("GET", target, nil)
-			if _, _, _, err := federation.ResolveRequestFromHTTP(r); err == nil {
-				t.Fatalf("ResolveRequestFromHTTP(%s) = nil error, want error", name)
+			if _, err := federation.ResolveEndpointRequestFromHTTP(r); err == nil {
+				t.Fatalf("ResolveEndpointRequestFromHTTP(%s) = nil error, want error", name)
 			}
 		})
 	}

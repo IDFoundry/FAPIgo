@@ -116,8 +116,8 @@ type ResolveResponseParams struct {
 	Resolved ResolvedEntity
 
 	// TrustAnchors is the request's "trust_anchor" parameter, which MAY
-	// repeat (see ResolveRequestFromHTTP). Required: Resolved.TrustAnchor
-	// must be one of them.
+	// repeat (ResolveEndpointRequest.TrustAnchors). Required:
+	// Resolved.TrustAnchor must be one of them.
 	TrustAnchors []string
 
 	// EntityTypes is the request's "entity_type" parameter. Empty
@@ -217,12 +217,29 @@ func filterResolvedEntityTypes(metadata map[string]json.RawMessage, entityTypes 
 	return filtered
 }
 
-// ResolveRequestFromHTTP extracts and validates a Resolve Request
+// ResolveEndpointRequest is a Resolve Request (OpenID Federation 1.0
+// §8.3.1) as a resolve endpoint receives one, read by
+// ResolveEndpointRequestFromHTTP. ResolveRequest is the one a Resolver
+// sends.
+type ResolveEndpointRequest struct {
+	// Subject is the "sub" parameter: the Entity Identifier to resolve.
+	Subject string
+
+	// TrustAnchors is the "trust_anchor" parameter, which MAY repeat:
+	// every value is individually acceptable, per §8.3.1's own "the
+	// resolver MAY return a successful resolve response using any of
+	// the Trust Anchor values provided". Pass it on as
+	// ResolveResponseParams.TrustAnchors unchanged.
+	TrustAnchors []string
+
+	// EntityTypes is the "entity_type" parameter, which MAY repeat. Nil
+	// when the request has none.
+	EntityTypes []string
+}
+
+// ResolveEndpointRequestFromHTTP extracts and validates a Resolve Request
 // (OpenID Federation 1.0 §8.3.1) from r's query parameters: "sub"
-// (REQUIRED), "trust_anchor" (REQUIRED, and MAY repeat — every value is
-// individually acceptable, per §8.3.1's own "the resolver MAY return a
-// successful resolve response using any of the Trust Anchor values
-// provided"; pass trustAnchors to Response unchanged), and
+// (REQUIRED), "trust_anchor" (REQUIRED, and MAY repeat), and
 // "entity_type" (OPTIONAL, MAY also repeat). Returns a *Error
 // (ErrorInvalidRequest, HTTP 400, ready to pass to WriteJSON) when
 // "sub" or "trust_anchor" is absent, or "sub" is not a valid Entity
@@ -233,18 +250,17 @@ func filterResolvedEntityTypes(metadata map[string]json.RawMessage, entityTypes 
 // POST with the same parameters in the body instead, which this helper
 // does not parse; an embedder needing that variant reads r.PostForm's
 // own values directly.
-func ResolveRequestFromHTTP(r *http.Request) (subject string, trustAnchors, entityTypes []string, err error) {
+func ResolveEndpointRequestFromHTTP(r *http.Request) (ResolveEndpointRequest, error) {
 	query := r.URL.Query()
-	subject = query.Get("sub")
-	if subject == "" {
-		return "", nil, nil, newError(ErrorInvalidRequest, http.StatusBadRequest, `"sub" is required`, nil)
+	req := ResolveEndpointRequest{Subject: query.Get("sub"), TrustAnchors: query["trust_anchor"], EntityTypes: query["entity_type"]}
+	if req.Subject == "" {
+		return ResolveEndpointRequest{}, newError(ErrorInvalidRequest, http.StatusBadRequest, `"sub" is required`, nil)
 	}
-	if verr := ValidEntityID(subject); verr != nil {
-		return "", nil, nil, newError(ErrorInvalidRequest, http.StatusBadRequest, `"sub" is not a valid Entity Identifier`, verr)
+	if err := ValidEntityID(req.Subject); err != nil {
+		return ResolveEndpointRequest{}, newError(ErrorInvalidRequest, http.StatusBadRequest, `"sub" is not a valid Entity Identifier`, err)
 	}
-	trustAnchors = query["trust_anchor"]
-	if len(trustAnchors) == 0 {
-		return "", nil, nil, newError(ErrorInvalidRequest, http.StatusBadRequest, `"trust_anchor" is required`, nil)
+	if len(req.TrustAnchors) == 0 {
+		return ResolveEndpointRequest{}, newError(ErrorInvalidRequest, http.StatusBadRequest, `"trust_anchor" is required`, nil)
 	}
-	return subject, trustAnchors, query["entity_type"], nil
+	return req, nil
 }

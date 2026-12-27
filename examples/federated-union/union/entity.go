@@ -178,11 +178,12 @@ func (e *entity) SubordinateStatement(ctx context.Context, sub string) (string, 
 }
 
 func (e *entity) serveFetch(w http.ResponseWriter, r *http.Request) {
-	sub, err := e.subIssuer.SubjectFromFetchRequest(r)
+	req, err := e.subIssuer.SubordinateStatementRequestFromHTTP(r)
 	if err != nil {
 		federation.WriteError(w, err)
 		return
 	}
+	sub := req.Subject
 	token, ok, err := e.SubordinateStatement(r.Context(), sub)
 	if err != nil {
 		internalError(w, err)

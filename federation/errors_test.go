@@ -38,11 +38,11 @@ func TestErrorMessageIncludesCause(t *testing.T) {
 	// NewError never sets a cause (see its own doc comment) — the only
 	// way to exercise Error()'s "with cause" branch from this package's
 	// public API is a real validation failure that wraps one, e.g.
-	// SubjectFromFetchRequest's own ValidEntityID rejection.
+	// SubordinateStatementRequestFromHTTP's own ValidEntityID rejection.
 	r := httptest.NewRequest(http.MethodGet, "https://ta.example.org/fetch?sub=not-a-url", nil)
-	_, err := federation.SubjectFromFetchRequest(r)
+	_, err := federation.SubordinateStatementRequestFromHTTP(r)
 	if err == nil {
-		t.Fatal("SubjectFromFetchRequest(invalid sub) = nil error, want error")
+		t.Fatal("SubordinateStatementRequestFromHTTP(invalid sub) = nil error, want error")
 	}
 	if err.Error() == "" {
 		t.Error("Error() = \"\", want a non-empty message including the underlying cause")

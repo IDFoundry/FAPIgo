@@ -125,13 +125,17 @@ manifest_version() {
 	sed -nE "s/^[[:space:]]*\"$component\":[[:space:]]*\"([^\"]+)\".*/\\1/p" .release-manifest.json
 }
 
-major() { echo "${1%%.*}"; }
+# major prints a version's major number.
+major() {
+	local version=$1
+	echo "${version%%.*}"
+}
 
 # later A B: version A is later than version B.
 later() {
-	local a b i
-	IFS=. read -r -a a <<<"$1"
-	IFS=. read -r -a b <<<"$2"
+	local version=$1 than=$2 a b i
+	IFS=. read -r -a a <<<"$version"
+	IFS=. read -r -a b <<<"$than"
 	for i in 0 1 2; do
 		((a[i] > b[i])) && return 0
 		((a[i] < b[i])) && return 1
@@ -141,9 +145,9 @@ later() {
 
 # version_for prints the version --version named for a component, if any.
 version_for() {
-	local o
+	local component=$1 o
 	for o in ${overrides[@]+"${overrides[@]}"}; do
-		if [[ "${o%%=*}" == "$1" ]]; then
+		if [[ "${o%%=*}" == "$component" ]]; then
 			echo "${o#*=}"
 			return
 		fi
@@ -159,11 +163,16 @@ for o in ${overrides[@]+"${overrides[@]}"}; do
 	[[ "${o#*=}" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || die "--version $o: ${o#*=} isn't a version of the form x.y.z"
 done
 
-# The pinned apidiff, built once, and each component's report.
+# The pinned apidiff, built once, and what each component's release
+# changes: its report, its CHANGELOG.md and the manifest. Nothing in the
+# checkout changes until every component has passed, so that a refusal
+# leaves it clean, to run again.
 prepared=$(mktemp -d)
 trap 'rm -rf "$prepared"' EXIT
+cp .release-manifest.json "$prepared/manifest"
 
 released=()
+changelogs=()
 accepted=()
 for entry in "${components[@]}"; do
 	IFS='|' read -r name prefix changelog paths <<<"$entry"
@@ -173,13 +182,13 @@ for entry in "${components[@]}"; do
 	computed=$(git_cliff "${args[@]}" --bumped-version 2>/dev/null)
 	computed=${computed#"$prefix"}
 	named=$(version_for "$name")
+	if [[ -n "$named" ]] && ! later "$named" "$current"; then
+		die "$name: --version $named isn't later than the released $current"
+	fi
 	next=${named:-$computed}
 	if [[ "$next" == "$current" ]]; then
 		echo "$name: nothing to release since $prefix$current"
 		continue
-	fi
-	if [[ -n "$named" ]] && ! later "$named" "$current"; then
-		die "$name: --version $named isn't later than the released $current"
 	fi
 	if [[ "$(major "$next")" != "$(major "$current")" ]]; then
 		if [[ -z "$named" ]]; then
@@ -223,11 +232,11 @@ for entry in "${components[@]}"; do
 		echo
 		printf '%s\n' "$section" | sed '/./,$!d'
 		tail -n +2 "$changelog"
-	} >"$changelog.new"
-	mv "$changelog.new" "$changelog"
-	sed -i.bak -E "s/(\"$name\":[[:space:]]*\")[^\"]+\"/\\1$next\"/" .release-manifest.json && rm -f .release-manifest.json.bak
+	} >"$prepared/$name.changelog"
+	sed -i.bak -E "s/(\"$name\":[[:space:]]*\")[^\"]+\"/\\1$next\"/" "$prepared/manifest"
 	echo "$name: $prefix$current -> $prefix$next"
 	released+=("$name $next")
+	changelogs+=("$changelog")
 done
 
 if [[ ${#released[@]} -eq 0 ]]; then
@@ -246,10 +255,13 @@ for name in ${accepted[@]+"${accepted[@]}"}; do
 	# shellcheck disable=SC2016 # the backticks are Markdown
 	printf '\n**%s is released with the incompatible changes listed below** (`--accept-incompatible`). Say here why a major version allows each.\n' "$name" >>"$description"
 done
-for r in "${released[@]}"; do
+for i in "${!released[@]}"; do
+	name=${released[$i]%% *}
+	cp "$prepared/$name.changelog" "${changelogs[$i]}"
 	printf '\n' >>"$description"
-	cat "$prepared/${r%% *}.report" >>"$description"
+	cat "$prepared/$name.report" >>"$description"
 done
+cp "$prepared/manifest" .release-manifest.json
 git add .release-manifest.json CHANGELOG.md sqlstore/CHANGELOG.md
 git commit --quiet -m "$title"
 echo

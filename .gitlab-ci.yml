@@ -173,8 +173,9 @@ lint:
     - .github/scripts/check-fuzz-matrix.sh
     - .github/scripts/check-postgres-pin.sh
     # The release scripts' own tests: the release job's version check,
-    # and release-prep.sh's compatibility report.
-    - go test ./.gitlab/scripts/
+    # the check of which commits release what, and release-prep.sh's
+    # compatibility report.
+    - go test ./.gitlab/scripts/...
     - python3 -B -m unittest discover -s .gitlab/scripts/releasecompat
     # The guides' snippets build an HTTP dependency with
     # fapihttp.NewClient: a hand-built *http.Client has none of its
@@ -194,6 +195,15 @@ lint:
         git cat-file -e "$CI_MERGE_REQUEST_DIFF_BASE_SHA^{commit}" 2>/dev/null ||
           git fetch --quiet --depth=1 origin "$CI_MERGE_REQUEST_DIFF_BASE_SHA"
         .github/scripts/check-complexity.sh "$CI_MERGE_REQUEST_DIFF_BASE_SHA"
+      fi
+    # No commit of the merge request releases both the library and
+    # sqlstore. Its commits are listed from the one it branched from,
+    # which needs the history between them.
+    - |
+      if [ -n "${CI_MERGE_REQUEST_DIFF_BASE_SHA:-}" ]; then
+        git merge-base --is-ancestor "$CI_MERGE_REQUEST_DIFF_BASE_SHA" HEAD 2>/dev/null ||
+          git fetch --quiet --depth=500 origin "$CI_COMMIT_SHA"
+        go run ./.gitlab/scripts/commitpaths "$CI_MERGE_REQUEST_DIFF_BASE_SHA"
       fi
 
 # The Go blocks in GETTING_STARTED.md, README.md and docs/, type-checked

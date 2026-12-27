@@ -74,7 +74,12 @@ a breaking commit means once a component is 1.0.0 or later).
 (`sqlstore/vX.Y.Z`, its own `sqlstore/CHANGELOG.md`):
 a commit touching only `sqlstore/` releases it and not the library,
 so keep a change to `sqlstore/` in its own commit (`feat(sqlstore): …`),
-apart from changes elsewhere. It builds against the FAPIgo release its
+apart from changes elsewhere. A commit that releases and touches both
+releases both, with its one changelog entry and breaking-change note in
+each: a comment under `sqlstore/` in a library change is enough to make
+a `sqlstore` release. The `lint` job refuses such a commit
+(`.gitlab/scripts/commitpaths`); one that releases nothing (`docs`,
+`test`, `chore` and the like) may touch both. It builds against the FAPIgo release its
 `go.mod` requires — CI tests it with the in-repo `replace` dropped — so
 a change that needs new library API lands in the library first, and
 `sqlstore` raises its requirement once that's released. Its tests need
@@ -178,8 +183,9 @@ header comment describes the runners. A merge request's pipeline runs:
 - `lint`: `gofmt -l`, golangci-lint, two checks of files under
   `.github/`, a check that the merge request makes no function too
   complex (see below for all three), a check that nothing under
-  `docs/` builds an `*http.Client` by hand, and the release scripts'
-  own tests;
+  `docs/` builds an `*http.Client` by hand, a check that no commit
+  releases both the library and `sqlstore`, and the release scripts' own
+  tests;
 - `docs-snippets`: type-checks the Go blocks in `GETTING_STARTED.md`,
   `README.md` and `docs/` against the current API (see below);
 - `test`: `go vet`, `go build` and `go test -race` with coverage, and

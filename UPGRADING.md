@@ -273,6 +273,138 @@ func (r *MyTokens) AccessTokenAssurance() resource.AccessTokenAssurance {
 func (r *MyTokens) ResolverAssurance() resource.AccessTokenAssurance {
 ```
 
+### A `RARPolicy` takes a request, and refuses with `ErrAuthorizationDetailsNotAllowed` (server)
+
+**Affects:** a `server.RARPolicy` of your own:
+`Dependencies.AuthorizationCodeRARPolicy`, `CIBARARPolicy` or
+`ClientCredentialsRARPolicy`.
+
+**Why:** `Authorize` took the client's ID and the details, side by
+side. It couldn't be told the grant, which is why `Dependencies` has
+three fields, and it had to look the client up again to read its
+registration. Every error it returned, an unreachable policy engine
+included, was answered `invalid_authorization_details`: the client was
+told its request was wrong when the server had failed.
+`Dependencies.ResourcePolicy` already told the two apart.
+
+**What changes:**
+
+- `Authorize` takes a `server.RARPolicyRequest`: the registered client,
+  the grant type and the requested details.
+- To refuse, return nothing granted, or an error that is or wraps
+  `server.ErrAuthorizationDetailsNotAllowed`. Either is answered
+  `invalid_authorization_details`, as before.
+- Any other error is answered `server_error` (500).
+
+**What fails:** the build. After that, a policy that returned a plain
+error to refuse answers 500 where it answered 400.
+
+**What to change:** take the request, and wrap the sentinel in the
+errors that mean "no".
+
+```go
+// Before
+func (p policy) Authorize(ctx context.Context, clientID fapi.ClientID, requested []json.RawMessage) ([]json.RawMessage, error) {
+	limit, err := p.limits.For(ctx, clientID)
+	if err != nil {
+		return nil, err
+	}
+	if over(requested, limit) {
+		return nil, errors.New("over the limit")
+	}
+	return requested, nil
+}
+// After
+func (p policy) Authorize(ctx context.Context, request server.RARPolicyRequest) ([]json.RawMessage, error) {
+	limit, err := p.limits.For(ctx, request.Client.ID())
+	if err != nil {
+		return nil, err // couldn't decide: server_error
+	}
+	if over(request.Requested, limit) {
+		return nil, fmt.Errorf("over the limit: %w", server.ErrAuthorizationDetailsNotAllowed)
+	}
+	return request.Requested, nil
+}
+```
+
+### An `IdentityClaimsSource` takes a request (server, serverresource)
+
+**Affects:** a `server.IdentityClaimsSource` of your own
+(`Dependencies.IdentityClaims`, and what `serverresource.UserInfoClaims`
+is given).
+
+**Why:** `ResolveIdentityClaims` took the subject and the claim names
+side by side, and nothing else: not the client the values are released
+to. Every OpenID Connect deployment implements this interface, and
+after 1.0 anything more it needed to be told would have meant a second
+interface. A request struct can gain fields.
+
+**What changes:** it takes a `server.IdentityClaimsRequest`, with the
+`Subject` and `Names` it took before and the `ClientID` the values are
+released to.
+
+**What fails:** the build.
+
+**What to change:** read the two values from the request.
+
+```go
+// Before
+func (s source) ResolveIdentityClaims(ctx context.Context, subject string, names []string) (map[string]json.RawMessage, error) {
+	return s.lookup(ctx, subject, names)
+}
+// After
+func (s source) ResolveIdentityClaims(ctx context.Context, request server.IdentityClaimsRequest) (map[string]json.RawMessage, error) {
+	return s.lookup(ctx, request.Subject, request.Names)
+}
+```
+
+### `server.RevocationSink` is `storage.RevocationStore` (server)
+
+**Affects:** code that names the type `server.RevocationSink`: a
+variable, a field or a function parameter. A store that implements it
+needs no change.
+
+**Why:** it had the same two methods as `storage.RevocationStore`, so
+one store had two names, and "sink" stopped describing it when the
+server began reading it back. Every other store in `Dependencies` is a
+`storage` type.
+
+**What changes:** `Dependencies.Revocation` is a
+`storage.RevocationStore`, and `server.RevocationSink` is removed.
+`server.NoRevocation` is unchanged.
+
+**What fails:** the build, where the type is named.
+
+**What to change:** name the `storage` type.
+
+```go
+// Before
+var revocation server.RevocationSink = db.Revocation()
+// After
+var revocation storage.RevocationStore = db.Revocation()
+```
+
+### `CheckClientRegistration` takes a context (server)
+
+**Affects:** code that calls `Server.CheckClientRegistration`, when
+registering a client or over every client at startup.
+
+**Why:** it took none, so it could never make a check that reads
+anything outside the registration and `Config`. Its documentation
+already names one it can't make: resolving the client's encryption
+key. After 1.0 that check would have needed a second method.
+
+**What fails:** the build.
+
+**What to change:** pass the context.
+
+```go
+// Before
+err := srv.CheckClientRegistration(client)
+// After
+err := srv.CheckClientRegistration(ctx, client)
+```
+
 ## v0.102.0
 
 ### `SignUserInfoResponse` looks the client up (server, serverresource)

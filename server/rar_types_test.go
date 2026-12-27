@@ -7,7 +7,6 @@ import (
 	"sync/atomic"
 	"testing"
 
-	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/server"
 )
 
@@ -17,9 +16,9 @@ type countingRARPolicy struct {
 	calls *atomic.Int32
 }
 
-func (p countingRARPolicy) Authorize(ctx context.Context, clientID fapi.ClientID, requested []json.RawMessage) ([]json.RawMessage, error) {
+func (p countingRARPolicy) Authorize(ctx context.Context, request server.RARPolicyRequest) ([]json.RawMessage, error) {
 	p.calls.Add(1)
-	return p.fakeRARPolicy.Authorize(ctx, clientID, requested)
+	return p.fakeRARPolicy.Authorize(ctx, request)
 }
 
 func newCountingPolicy() countingRARPolicy {

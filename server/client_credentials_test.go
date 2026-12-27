@@ -4,7 +4,9 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -123,14 +125,20 @@ func clientCredentialsFormParams(assertion, scope string) []server.FormParameter
 // object whose "type" member is in allow, up to maxGranted of them (0
 // means unlimited — enough to test allow/deny-by-type and narrowing a
 // multi-object request down to a subset), or returns authorizeErr
-// verbatim if set.
+// verbatim if set. It records the request it was asked about in seen,
+// when that is set.
 type fakeRARPolicy struct {
 	allow        map[string]bool
 	maxGranted   int
 	authorizeErr error
+	seen         *server.RARPolicyRequest
 }
 
-func (p fakeRARPolicy) Authorize(_ context.Context, _ fapi.ClientID, requested []json.RawMessage) ([]json.RawMessage, error) {
+func (p fakeRARPolicy) Authorize(_ context.Context, request server.RARPolicyRequest) ([]json.RawMessage, error) {
+	requested := request.Requested
+	if p.seen != nil {
+		*p.seen = request
+	}
 	if p.authorizeErr != nil {
 		return nil, p.authorizeErr
 	}
@@ -399,25 +407,131 @@ func TestRequestClientCredentialsTokenRejectsAuthorizationDetailsPolicyDeniesAll
 	}
 }
 
-// TestRequestClientCredentialsTokenRejectsAuthorizationDetailsPolicyError
-// covers ClientCredentialsRARPolicy.Authorize itself failing (e.g. an
-// unreachable policy engine) — surfaced the same way a denial is, since
-// the client-visible response can't distinguish the two.
-func TestRequestClientCredentialsTokenRejectsAuthorizationDetailsPolicyError(t *testing.T) {
-	policy := fakeRARPolicy{authorizeErr: fmt.Errorf("policy engine unreachable")}
-	h := newHarnessWithClientCredentialsGrantAndRAR(t, newTestRARRegistry(t), policy)
-	params := clientCredentialsFormParams(h.clientAssertion(t), "accounts")
-	params = append(params, formParam("authorization_details", `[{"type":"payment","actions":["approve"]}]`))
-
-	_, err := h.server.RequestClientCredentialsToken(context.Background(), server.ClientCredentialsTokenRequest{
-		HTTP:       server.FormRequest{Parameters: params},
-		DPoPProofs: []string{createDPoPProof(t, generateKey(t), h.now)},
-	})
-	if err == nil {
-		t.Fatalf("RequestClientCredentialsToken = nil error, want error")
+// policyOutcomes are what a RARPolicy's error is answered with: a
+// refusal, by ErrAuthorizationDetailsNotAllowed or an error wrapping
+// it, is the request's fault, invalid_authorization_details; any other
+// error is a policy that couldn't decide, server_error. Each keeps the
+// policy's error as its cause.
+func policyOutcomes() map[string]struct {
+	err    error
+	want   server.ErrorCode
+	status int
+} {
+	return map[string]struct {
+		err    error
+		want   server.ErrorCode
+		status int
+	}{
+		"refused":          {server.ErrAuthorizationDetailsNotAllowed, server.ErrorInvalidAuthorizationDetails, 400},
+		"refused, wrapped": {fmt.Errorf("over the mandate's limit: %w", server.ErrAuthorizationDetailsNotAllowed), server.ErrorInvalidAuthorizationDetails, 400},
+		"couldn't decide":  {errors.New("policy engine unreachable"), server.ErrorServerError, 500},
 	}
-	if code := serverErrorCode(t, err); code != server.ErrorInvalidAuthorizationDetails {
-		t.Fatalf("error code = %q, want %q", code, server.ErrorInvalidAuthorizationDetails)
+}
+
+// wantPolicyOutcome fails t unless err is the *server.Error with code
+// want and status, keeping policyErr as its cause.
+func wantPolicyOutcome(t *testing.T, err, policyErr error, want server.ErrorCode, status int) {
+	t.Helper()
+	var srvErr *server.Error
+	if !errors.As(err, &srvErr) || srvErr.Code() != want || srvErr.HTTPStatus() != status {
+		t.Fatalf("error = %v, want %d %s", err, status, want)
+	}
+	if !errors.Is(err, policyErr) {
+		t.Errorf("error = %v, want it to keep the policy's %v", err, policyErr)
+	}
+}
+
+// TestRequestClientCredentialsTokenTellsARefusalFromAFailedPolicy: at
+// the token endpoint, ClientCredentialsRARPolicy refusing is
+// invalid_authorization_details, and failing to decide (an unreachable
+// policy engine, say) is server_error: the request wasn't at fault.
+func TestRequestClientCredentialsTokenTellsARefusalFromAFailedPolicy(t *testing.T) {
+	for name, tc := range policyOutcomes() {
+		t.Run(name, func(t *testing.T) {
+			h := newHarnessWithClientCredentialsGrantAndRAR(t, newTestRARRegistry(t), fakeRARPolicy{authorizeErr: tc.err})
+			params := clientCredentialsFormParams(h.clientAssertion(t), "accounts")
+			params = append(params, formParam("authorization_details", `[{"type":"payment","actions":["approve"]}]`))
+			_, err := h.server.RequestClientCredentialsToken(context.Background(), server.ClientCredentialsTokenRequest{
+				HTTP:       server.FormRequest{Parameters: params},
+				DPoPProofs: []string{createDPoPProof(t, generateKey(t), h.now)},
+			})
+			wantPolicyOutcome(t, err, tc.err, tc.want, tc.status)
+		})
+	}
+}
+
+// TestRARPolicyIsToldTheClientAndTheGrant: the policy is given the
+// registered client, the grant the details are requested under and the
+// details, at each of the three places one is consulted, so one policy
+// can serve several and decide by the client's registration.
+func TestRARPolicyIsToldTheClientAndTheGrant(t *testing.T) {
+	check := func(t *testing.T, seen server.RARPolicyRequest, grantType string) {
+		t.Helper()
+		if seen.Client.ID() != testClientID || seen.GrantType != grantType {
+			t.Errorf("policy was asked about client %q under %q, want %q under %q", seen.Client.ID(), seen.GrantType, testClientID, grantType)
+		}
+		if len(seen.Requested) != 1 || !strings.Contains(string(seen.Requested[0]), `"payment"`) {
+			t.Errorf("policy was asked about %s, want the one payment detail", seen.Requested)
+		}
+	}
+	policy := func(seen *server.RARPolicyRequest) fakeRARPolicy {
+		return fakeRARPolicy{allow: map[string]bool{"payment": true}, seen: seen}
+	}
+	t.Run("client credentials", func(t *testing.T) {
+		var seen server.RARPolicyRequest
+		h := newHarnessWithClientCredentialsGrantAndRAR(t, newTestRARRegistry(t), policy(&seen))
+		params := clientCredentialsFormParams(h.clientAssertion(t), "accounts")
+		params = append(params, formParam("authorization_details", `[{"type":"payment","actions":["approve"]}]`))
+		if _, err := h.server.RequestClientCredentialsToken(context.Background(), server.ClientCredentialsTokenRequest{
+			HTTP:       server.FormRequest{Parameters: params},
+			DPoPProofs: []string{createDPoPProof(t, generateKey(t), h.now)},
+		}); err != nil {
+			t.Fatalf("RequestClientCredentialsToken: %v", err)
+		}
+		check(t, seen, "client_credentials")
+	})
+	t.Run("pushed authorization request", func(t *testing.T) {
+		var seen, ciba server.RARPolicyRequest
+		h := newHarnessWithRAR(t, server.ProfileFAPISecurity, newTestRARRegistry(t), policy(&seen), policy(&ciba))
+		if _, err := h.server.PushAuthorizationRequest(context.Background(), server.PushAuthorizationRequest{
+			HTTP: server.FormRequest{Parameters: plainFormParameters(t, h.clientAssertion(t), map[string]string{
+				"authorization_details": `[{"type":"payment","actions":["approve"]}]`,
+			})},
+		}); err != nil {
+			t.Fatalf("PushAuthorizationRequest: %v", err)
+		}
+		check(t, seen, "authorization_code")
+		if ciba.GrantType != "" {
+			t.Errorf("the CIBA policy was asked about a pushed authorization request: %+v", ciba)
+		}
+	})
+	t.Run("backchannel authentication request", func(t *testing.T) {
+		var seen, authCode server.RARPolicyRequest
+		h := newHarnessWithRAR(t, server.ProfileFAPISecurity, newTestRARRegistry(t), policy(&authCode), policy(&seen))
+		params := standardBackchannelParams(t)
+		params["authorization_details"] = jsonRaw(t, []testPaymentDetail{{Type: "payment", Actions: []string{"approve"}}})
+		beginBackchannel(t, h, params)
+		check(t, seen, server.CIBAGrantType)
+		if authCode.GrantType != "" {
+			t.Errorf("the authorization code policy was asked about a backchannel request: %+v", authCode)
+		}
+	})
+}
+
+// TestPushAuthorizationRequestTellsARefusalFromAFailedPolicy: at the
+// pushed authorization request endpoint too, a policy that couldn't
+// decide is server_error, not the client's invalid_authorization_details.
+func TestPushAuthorizationRequestTellsARefusalFromAFailedPolicy(t *testing.T) {
+	for name, tc := range policyOutcomes() {
+		t.Run(name, func(t *testing.T) {
+			h := newHarnessWithRAR(t, server.ProfileFAPISecurity, newTestRARRegistry(t), fakeRARPolicy{authorizeErr: tc.err}, nil)
+			_, err := h.server.PushAuthorizationRequest(context.Background(), server.PushAuthorizationRequest{
+				HTTP: server.FormRequest{Parameters: plainFormParameters(t, h.clientAssertion(t), map[string]string{
+					"authorization_details": `[{"type":"payment","actions":["approve"]}]`,
+				})},
+			})
+			wantPolicyOutcome(t, err, tc.err, tc.want, tc.status)
+		})
 	}
 }
 

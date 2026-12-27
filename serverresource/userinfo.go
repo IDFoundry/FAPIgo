@@ -71,7 +71,9 @@ func UserInfoClaims(ctx context.Context, authz resource.AuthorizationContext, so
 			// ask the source about.
 			return nil, errors.New("serverresource: the access token's subject isn't mapped to an end user: a UserInfo endpoint can't use resource.PairwiseClientSubjectsOnly")
 		}
-		resolved, err := source.ResolveIdentityClaims(ctx, authz.InternalSubject, names)
+		resolved, err := source.ResolveIdentityClaims(ctx, server.IdentityClaimsRequest{
+			Subject: authz.InternalSubject, ClientID: fapi.ClientID(authz.ClientID), Names: slices.Clone(names),
+		})
 		if err != nil {
 			return nil, fmt.Errorf("serverresource: resolving UserInfo claims: %w", err)
 		}

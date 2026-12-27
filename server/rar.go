@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"slices"
 
-	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/extension"
 	"go.idfoundry.dev/fapigo/internal/strictjson"
 	"go.idfoundry.dev/fapigo/storage"
@@ -167,10 +166,10 @@ func withAuthorizationDetails(details json.RawMessage, base map[string]json.RawM
 //     content — any amount, any account — of the types it may request.
 //   - Dependencies.AuthorizationCodeRARPolicy / Dependencies.CIBARARPolicy: a
 //     request-time gate for the Authorization Code and
-//     CIBA grants respectively — two independent fields (not one shared
-//     between them, since neither checkExtensions nor
-//     checkBackchannelExtensions tells a RARPolicy which grant it's
-//     being consulted for) — consulted before a request's own
+//     CIBA grants respectively — two independent fields, so that a
+//     grant whose field is left unset stays closed; one policy can
+//     serve several, telling them apart by RARPolicyRequest.GrantType
+//     — consulted before a request's own
 //     authorization_details is ever stored or shown to a resource
 //     owner, so an unentitled client can't even *ask* for a detail
 //     type on that grant, regardless of what a resource owner might
@@ -197,23 +196,49 @@ func withAuthorizationDetails(details json.RawMessage, base map[string]json.RawM
 // without a policy decision saying so — AllowRequestedAuthorizationDetails
 // when the registration is the only rule.
 type RARPolicy interface {
-	// Authorize returns the subset of requested (each entry one of its
-	// already-validated — RARRegistry.Parse has run — detail objects)
-	// that clientID's own policy permits, narrowed or reordered however
-	// the implementation decides; applyRARPolicy checks the result is
-	// an acceptable narrowing of requested the same way
-	// validateGrantedAuthorizationDetails already checks a resource
-	// owner's own decision (RARDefinition.ValidateGrant, or exact-match
-	// if that hook is nil for a given type). Returning an empty granted
-	// (no error) is a legitimate "deny everything requested" decision —
-	// applyRARPolicy surfaces that as ErrorInvalidAuthorizationDetails
-	// itself, so an implementation doesn't need to return an error just
-	// to express a full denial. Returning an error instead signals a
-	// policy-evaluation failure (a lookup error, an unreachable policy
-	// engine) — also surfaced as ErrorInvalidAuthorizationDetails, since
-	// the caller cannot tell the two apart from the client-visible
-	// response.
-	Authorize(ctx context.Context, clientID fapi.ClientID, requested []json.RawMessage) ([]json.RawMessage, error)
+	// Authorize returns the subset of request.Requested that the
+	// client's own policy permits, narrowed or reordered however the
+	// implementation decides. The server checks the result is an
+	// acceptable narrowing of what was requested, the same way it
+	// checks a resource owner's own decision
+	// (RARDefinition.ValidateGrant, or exact-match if that hook is nil
+	// for a given type).
+	//
+	// To refuse, return nothing granted, or an error that is or wraps
+	// ErrAuthorizationDetailsNotAllowed: either is answered
+	// ErrorInvalidAuthorizationDetails, so an implementation doesn't
+	// need an error just to express a full denial. Any other error
+	// means the policy couldn't decide (a lookup that failed, a policy
+	// engine that couldn't be reached) and is answered
+	// ErrorServerError, as Dependencies.ResourcePolicy's is: the
+	// client's request wasn't at fault, and may be sent again.
+	Authorize(ctx context.Context, request RARPolicyRequest) ([]json.RawMessage, error)
+}
+
+// ErrAuthorizationDetailsNotAllowed is what a RARPolicy returns, or
+// wraps, to refuse the authorization details a request asked for. The
+// request is answered ErrorInvalidAuthorizationDetails. Wrap it to say
+// why in the server's logs and audit events; the client is told only
+// that the details aren't permitted.
+var ErrAuthorizationDetailsNotAllowed = errors.New("server: authorization details not allowed")
+
+// RARPolicyRequest is what a RARPolicy decides on.
+type RARPolicyRequest struct {
+	// Client is the client asking, as it is registered.
+	Client storage.RegisteredClient
+
+	// GrantType is the grant the details are requested under:
+	// "authorization_code" for a pushed authorization request
+	// (Dependencies.AuthorizationCodeRARPolicy), CIBAGrantType for a
+	// backchannel authentication request (Dependencies.CIBARARPolicy),
+	// or "client_credentials" for a client credentials token request
+	// (Dependencies.ClientCredentialsRARPolicy).
+	GrantType string
+
+	// Requested is the request's authorization details, one entry for
+	// each. Every one has already been validated (RARRegistry's
+	// ParseRequest has run) and is of a type Client is registered for.
+	Requested []json.RawMessage
 }
 
 // AllowRequestedAuthorizationDetails is a RARPolicy that grants every
@@ -226,54 +251,64 @@ type RARPolicy interface {
 type AllowRequestedAuthorizationDetails struct{}
 
 // Authorize implements RARPolicy.
-func (AllowRequestedAuthorizationDetails) Authorize(_ context.Context, _ fapi.ClientID, requested []json.RawMessage) ([]json.RawMessage, error) {
-	return requested, nil
+func (AllowRequestedAuthorizationDetails) Authorize(_ context.Context, request RARPolicyRequest) ([]json.RawMessage, error) {
+	return request.Requested, nil
 }
 
 // applyRARPolicy narrows requested (already structurally validated by
 // parseRequestedAuthorizationDetails — a registered type, correct
-// shape, within bounds) against policy — the shared implementation
-// behind RequestClientCredentialsToken's own
+// shape, within bounds) against policy, for a request under grantType —
+// the shared implementation behind RequestClientCredentialsToken's own
 // Dependencies.ClientCredentialsRARPolicy check and the Authorization
 // Code and CIBA grants' own request-time
 // Dependencies.AuthorizationCodeRARPolicy/CIBARARPolicy checks.
 // requested empty (no authorization_details in the request at all)
 // returns (nil, nil) unconditionally, even with policy == nil — a
 // request that never asked for anything has nothing for a policy to
-// decide. Every caller wraps a non-nil error in
-// ErrorInvalidAuthorizationDetails (RFC 9396 §6's own dedicated code
-// for exactly this decision).
-func (s *Server) applyRARPolicy(ctx context.Context, client storage.RegisteredClient, policy RARPolicy, requested json.RawMessage) (json.RawMessage, error) {
+// decide. A refusal is ErrorInvalidAuthorizationDetails (RFC 9396 §6's
+// own dedicated code for exactly this decision); a policy that couldn't
+// decide is ErrorServerError.
+func (s *Server) applyRARPolicy(ctx context.Context, client storage.RegisteredClient, policy RARPolicy, grantType string, requested json.RawMessage) (json.RawMessage, *Error) {
 	if len(requested) == 0 {
 		return nil, nil
 	}
 	if policy == nil {
-		return nil, fmt.Errorf("no authorization_details policy is configured")
+		return nil, authorizationDetailsNotPermitted(errors.New("no authorization_details policy is configured"))
 	}
 	var requestedObjects []json.RawMessage
 	if err := json.Unmarshal(requested, &requestedObjects); err != nil {
-		return nil, fmt.Errorf("failed to decode validated authorization_details: %w", err)
+		return nil, authorizationDetailsNotPermitted(fmt.Errorf("failed to decode validated authorization_details: %w", err))
 	}
 	if err := checkAuthorizationDetailsTypes(client, requestedObjects); err != nil {
 		if unknown := unknownRARTypes(s.cfg.RAR, client.AuthorizationDetailsTypes()); len(unknown) > 0 {
 			// For the logs: a registration naming a type this server
 			// doesn't know is usually a typo.
-			return nil, fmt.Errorf("%w; the client's registration lists %q, which Config.RAR doesn't register", err, unknown)
+			return nil, authorizationDetailsNotPermitted(fmt.Errorf("%w; the client's registration lists %q, which Config.RAR doesn't register", err, unknown))
 		}
-		return nil, err
+		return nil, authorizationDetailsNotPermitted(err)
 	}
-	granted, err := policy.Authorize(ctx, client.ID(), requestedObjects)
-	if err != nil {
-		return nil, fmt.Errorf("authorization_details policy rejected the request: %w", err)
+	granted, err := policy.Authorize(ctx, RARPolicyRequest{Client: client, GrantType: grantType, Requested: requestedObjects})
+	switch {
+	case err == nil:
+	case errors.Is(err, ErrAuthorizationDetailsNotAllowed):
+		return nil, authorizationDetailsNotPermitted(fmt.Errorf("authorization_details policy rejected the request: %w", err))
+	default:
+		return nil, newError(ErrorServerError, 500, "failed to decide the requested authorization_details", err)
 	}
 	if len(granted) == 0 {
-		return nil, fmt.Errorf("policy does not permit any of the requested authorization_details")
+		return nil, authorizationDetailsNotPermitted(errors.New("policy does not permit any of the requested authorization_details"))
 	}
 	validated, err := s.validateGrantedAuthorizationDetails(requested, granted)
 	if err != nil {
-		return nil, fmt.Errorf("policy decision is not an acceptable narrowing of the request: %w", err)
+		return nil, authorizationDetailsNotPermitted(fmt.Errorf("policy decision is not an acceptable narrowing of the request: %w", err))
 	}
 	return validated, nil
+}
+
+// authorizationDetailsNotPermitted is the refusal of a request's
+// authorization details, for cause.
+func authorizationDetailsNotPermitted(cause error) *Error {
+	return newError(ErrorInvalidAuthorizationDetails, 400, "authorization_details is not permitted for this client", cause)
 }
 
 // checkAuthorizationDetailsTypes refuses a requested detail whose type
@@ -374,7 +409,11 @@ func unknownRARTypes(registry *extension.RARRegistry, types []string) []string {
 // before offering a second signing algorithm, say, call it on a Server
 // built with the Config you're moving to, which needn't serve anything:
 // one offering a single algorithm has no choice to report missing.
-func (s *Server) CheckClientRegistration(client storage.RegisteredClient) error {
+//
+// It takes a context for the checks that will need one, such as
+// resolving the client's encryption key. Today's read only the
+// registration and Config.
+func (s *Server) CheckClientRegistration(_ context.Context, client storage.RegisteredClient) error {
 	if unknown := unknownRARTypes(s.cfg.RAR, client.AuthorizationDetailsTypes()); len(unknown) > 0 {
 		return fmt.Errorf("server: client %q: authorization_details_types %q aren't registered in Config.RAR", client.ID(), unknown)
 	}

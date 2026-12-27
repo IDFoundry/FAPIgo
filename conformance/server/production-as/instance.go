@@ -89,7 +89,7 @@ func newInstance(ctx context.Context, in instanceConfig) (http.Handler, error) {
 		return nil, err
 	}
 	for _, client := range registered {
-		if err := i.srv.CheckClientRegistration(client); err != nil {
+		if err := i.srv.CheckClientRegistration(context.Background(), client); err != nil {
 			return nil, fmt.Errorf("client %s: %w", client.ID(), err)
 		}
 	}

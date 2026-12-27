@@ -179,7 +179,7 @@ func (w *World) newBank(ctx context.Context, apps apps) (*bank, error) {
 	// A registration naming a detail type the bank doesn't register (a
 	// typo, say) fails here, not at the first request for it.
 	for _, c := range registered {
-		if err := b.srv.CheckClientRegistration(c); err != nil {
+		if err := b.srv.CheckClientRegistration(context.Background(), c); err != nil {
 			return nil, err
 		}
 	}

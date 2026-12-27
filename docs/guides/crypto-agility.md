@@ -72,7 +72,7 @@ anything):
 next, err := server.New(nextCfg, deps) // nextCfg has the second algorithm, deps its key
 // ...
 for _, c := range allClients {
-	if err := next.CheckClientRegistration(c); err != nil {
+	if err := next.CheckClientRegistration(ctx, c); err != nil {
 		log.Printf("client %s: %v", c.ID(), err)
 	}
 }

@@ -40,7 +40,8 @@ var identityClaims = map[string]any{
 // user implements server.IdentityClaimsSource.
 type user struct{}
 
-func (user) ResolveIdentityClaims(_ context.Context, subject string, names []string) (map[string]json.RawMessage, error) {
+func (user) ResolveIdentityClaims(_ context.Context, request server.IdentityClaimsRequest) (map[string]json.RawMessage, error) {
+	subject, names := request.Subject, request.Names
 	if subject != username {
 		return nil, nil
 	}

@@ -10,10 +10,14 @@ import (
 )
 
 // Dependencies are this server's injected collaborators. New rejects a
-// nil value for any field except Audit, whose requirement depends on
-// Config.Assurance — there is no implicit fallback for any of them (no
-// silently-installed in-memory store, no default clock, no default
-// randomness source). It also rejects, in every field, a typed nil: an
+// nil value for every field whose comment calls it required; Audit's
+// requirement depends on Config.Assurance. A field its comment calls
+// optional may be nil, and the comment says what the server then does
+// without it, which is never to install something in its place — there
+// is no implicit fallback for any of them (no silently-installed
+// in-memory store, no default clock, no default randomness source). A
+// field added in a later release is optional. New also rejects, in
+// every field, a typed nil: an
 // interface holding a nil pointer (or nil map, slice or func), which
 // isn't == nil but would fail on the first call.
 type Dependencies struct {
@@ -152,13 +156,18 @@ type Dependencies struct {
 	Audit AuditSink
 
 	// Revocation lets this server revoke an access token it already
-	// issued, on detected authorization-code reuse (RFC 6749 §4.1.2),
-	// and records the grants RevokeGrant revokes, which RevokeGrant needs
-	// to be able to read back. Required, like every field above except
-	// ClientEncryptionKeys and Audit — pass a real RevocationSink, or
+	// issued, on detected authorization-code reuse (RFC 6749 §4.1.2:
+	// "the authorization server SHOULD revoke (when possible) all
+	// tokens previously issued based on that authorization code"), and
+	// records the grants RevokeGrant revokes. It is read as well as
+	// written: the server checks a grant before redeeming its code or
+	// refresh token. Required, like every field above except
+	// ClientEncryptionKeys and Audit — pass a real
+	// storage.RevocationStore, the one the resource servers read, or
 	// NoRevocation{} to explicitly decline (see NoRevocation's own doc
-	// comment for why; RevokeGrant then fails).
-	Revocation RevocationSink
+	// comment for why declining must be a visible choice; RevokeGrant
+	// then fails).
+	Revocation storage.RevocationStore
 
 	// Clock supplies the current time. Under AssuranceProduction it
 	// must declare ClockAssurance, as SystemClock does.
@@ -303,13 +312,10 @@ type Dependencies struct {
 	// put in front of that resource owner in the first place.
 	//
 	// Deliberately two independent fields, not one shared between the
-	// two grants: neither checkExtensions (Authorization Code, called
-	// from PushAuthorizationRequest) nor checkBackchannelExtensions
-	// (CIBA) tells a RARPolicy which grant it's being consulted for, so
-	// a single shared field would give an integrator no way to permit
-	// authorization_details on one grant while refusing it on the
-	// other. Pass the same value to both when symmetric behavior is
-	// actually what's wanted.
+	// two grants: leaving one unset refuses authorization_details on
+	// that grant while the other permits them. Pass the same value to
+	// both when symmetric behavior is what's wanted; a policy that
+	// treats them differently reads RARPolicyRequest.GrantType.
 	AuthorizationCodeRARPolicy RARPolicy
 	CIBARARPolicy              RARPolicy
 

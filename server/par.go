@@ -855,9 +855,9 @@ func (s *Server) checkExtensions(ctx context.Context, client storage.RegisteredC
 		return nil, newError(ErrorInvalidAuthorizationDetails, 400, "authorization_details is invalid", err)
 	}
 	if len(requestedAuthorizationDetails) > 0 {
-		granted, policyErr := s.applyRARPolicy(ctx, client, s.deps.AuthorizationCodeRARPolicy, requestedAuthorizationDetails)
+		granted, policyErr := s.applyRARPolicy(ctx, client, s.deps.AuthorizationCodeRARPolicy, "authorization_code", requestedAuthorizationDetails)
 		if policyErr != nil {
-			return nil, newError(ErrorInvalidAuthorizationDetails, 400, "authorization_details is not permitted for this client", policyErr)
+			return nil, policyErr
 		}
 		params[authorizationDetailsParameter] = granted
 	}

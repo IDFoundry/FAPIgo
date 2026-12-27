@@ -33,7 +33,7 @@ func (c *settableClock) set(t time.Time) {
 }
 
 // expiringRevocationStore forgets a record once its expiresAt passes, as
-// a store with native TTL (Redis, DynamoDB) does, which RevocationSink's
+// a store with native TTL (Redis, DynamoDB) does, which RevocationStore's
 // doc invites.
 type expiringRevocationStore struct {
 	clock *settableClock

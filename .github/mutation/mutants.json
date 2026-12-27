@@ -13801,5 +13801,113 @@
     ],
     "run": "^TestRenamedMethod$",
     "why": "a method that takes arguments is not the declaration's earlier method"
+  },
+  {
+    "id": "srv-rar-policy-failure-is-server-error",
+    "file": "server/rar.go",
+    "old": "case errors.Is(err, ErrAuthorizationDetailsNotAllowed):",
+    "new": "case true:",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestRequestClientCredentialsTokenTellsARefusalFromAFailedPolicy$",
+    "why": "a RARPolicy that couldn't decide is server_error, not the client's invalid_authorization_details"
+  },
+  {
+    "id": "srv-rar-policy-refusal-is-the-requests-fault",
+    "file": "server/rar.go",
+    "old": "case errors.Is(err, ErrAuthorizationDetailsNotAllowed):",
+    "new": "case false:",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestPushAuthorizationRequestTellsARefusalFromAFailedPolicy$",
+    "why": "a RARPolicy's refusal is invalid_authorization_details"
+  },
+  {
+    "id": "srv-rar-policy-told-the-grant",
+    "file": "server/rar.go",
+    "old": "RARPolicyRequest{Client: client, GrantType: grantType, Requested: requestedObjects}",
+    "new": "RARPolicyRequest{Client: client, Requested: requestedObjects}",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestRARPolicyIsToldTheClientAndTheGrant$",
+    "why": "a RARPolicy is told the grant the details are requested under"
+  },
+  {
+    "id": "srv-rar-policy-told-the-client",
+    "file": "server/rar.go",
+    "old": "RARPolicyRequest{Client: client, GrantType: grantType, Requested: requestedObjects}",
+    "new": "RARPolicyRequest{GrantType: grantType, Requested: requestedObjects}",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestRARPolicyIsToldTheClientAndTheGrant$",
+    "why": "a RARPolicy is given the registered client"
+  },
+  {
+    "id": "srv-rar-policy-grant-at-par",
+    "file": "server/par.go",
+    "old": "s.deps.AuthorizationCodeRARPolicy, \"authorization_code\", requestedAuthorizationDetails)",
+    "new": "s.deps.AuthorizationCodeRARPolicy, CIBAGrantType, requestedAuthorizationDetails)",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestRARPolicyIsToldTheClientAndTheGrant$",
+    "why": "a pushed authorization request's policy is asked under authorization_code"
+  },
+  {
+    "id": "srv-rar-policy-grant-at-ciba",
+    "file": "server/backchannel_authentication.go",
+    "old": "s.deps.CIBARARPolicy, CIBAGrantType, requestedAuthorizationDetails)",
+    "new": "s.deps.CIBARARPolicy, \"authorization_code\", requestedAuthorizationDetails)",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestRARPolicyIsToldTheClientAndTheGrant$",
+    "why": "a backchannel authentication request's policy is asked under the CIBA grant type"
+  },
+  {
+    "id": "srv-rar-policy-grant-at-client-credentials",
+    "file": "server/client_credentials.go",
+    "old": "s.deps.ClientCredentialsRARPolicy, \"client_credentials\", requested)",
+    "new": "s.deps.ClientCredentialsRARPolicy, \"authorization_code\", requested)",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestRARPolicyIsToldTheClientAndTheGrant$",
+    "why": "a client credentials token request's policy is asked under client_credentials"
+  },
+  {
+    "id": "srv-identity-claims-told-the-client",
+    "file": "server/token.go",
+    "old": "IdentityClaimsRequest{Subject: subject, ClientID: clientID, Names: slices.Clone(names)}",
+    "new": "IdentityClaimsRequest{Subject: subject, Names: slices.Clone(names)}",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestIdentityClaimsSourceIsToldTheClient$",
+    "why": "the identity claims source is told the client an ID token's claims are released to"
+  },
+  {
+    "id": "serverresource-userinfo-claims-told-the-client",
+    "file": "serverresource/userinfo.go",
+    "old": "Subject: authz.InternalSubject, ClientID: fapi.ClientID(authz.ClientID), Names: slices.Clone(names),",
+    "new": "Subject: authz.InternalSubject, Names: slices.Clone(names),",
+    "module": "root",
+    "packages": [
+      "./serverresource"
+    ],
+    "run": "^TestUserInfoClaimsReturnsOnlyWhatWasRequested$",
+    "why": "the identity claims source is told the client a UserInfo response's claims are released to"
   }
 ]

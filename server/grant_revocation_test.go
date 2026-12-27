@@ -8,6 +8,7 @@ import (
 
 	"go.idfoundry.dev/fapigo/internal/clientassertion"
 	"go.idfoundry.dev/fapigo/server"
+	"go.idfoundry.dev/fapigo/storage"
 	"go.idfoundry.dev/fapigo/storage/memstore"
 )
 
@@ -72,7 +73,7 @@ func TestCompleteAuthorizationRejectsInvalidGrantID(t *testing.T) {
 // completion and RevokeGrant both refuse, rather than leaving a grant
 // revocable in name only.
 func TestGrantIDNeedsARevocationStore(t *testing.T) {
-	for name, sink := range map[string]server.RevocationSink{
+	for name, sink := range map[string]storage.RevocationStore{
 		"NoRevocation":  server.NoRevocation{},
 		"*NoRevocation": &server.NoRevocation{},
 	} {
@@ -156,7 +157,7 @@ func TestCIBARevokedGrant(t *testing.T) {
 // another's grant of the same ID.
 func TestGrantRevocationIsPerIssuer(t *testing.T) {
 	ctx := context.Background()
-	exchange := func(t *testing.T, sink server.RevocationSink) error {
+	exchange := func(t *testing.T, sink storage.RevocationStore) error {
 		t.Helper()
 		h := newHarnessWithBackchannelOptions(t, memstore.NewBackchannelAuthenticationStore(), nil, func(d *server.Dependencies) { d.Revocation = sink })
 		required := beginBackchannel(t, h, standardBackchannelParams(t))

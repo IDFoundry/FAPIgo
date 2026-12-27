@@ -236,7 +236,7 @@ func NewVerifier(cfg server.Config, deps server.Dependencies, opts Options) (*re
 // Dependencies.Nonces Options.Nonces, and so on. A field built from
 // none, or from more than one, isn't named: an error about it keeps
 // resource's own names.
-func resourceRenames(opts Options, revocation server.RevocationSink) func(fieldpath.Path) (fieldpath.Path, bool) {
+func resourceRenames(opts Options, revocation storage.RevocationStore) func(fieldpath.Path) (fieldpath.Path, bool) {
 	const issuer = fieldpath.Path("Config.Issuer")
 	nonceLifetime := fieldpath.Path("Options.NonceLifetime")
 	if opts.NonceLifetime == 0 {
@@ -386,7 +386,7 @@ func opaqueAccessTokens(cfg server.Config, t server.OpaqueAccessTokens, aud audi
 	return resolver, nil
 }
 
-func revocationChecker(sink server.RevocationSink, accessTokenLifetime time.Duration) (resource.RevocationChecker, error) {
+func revocationChecker(sink storage.RevocationStore, accessTokenLifetime time.Duration) (resource.RevocationChecker, error) {
 	switch sink.(type) {
 	case nil:
 		return nil, errors.New("serverresource: Dependencies.Revocation is required")

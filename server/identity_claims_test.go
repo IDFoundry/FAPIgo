@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -27,7 +28,8 @@ type fakeIdentityClaims struct {
 	claims  map[string]json.RawMessage
 }
 
-func (f fakeIdentityClaims) ResolveIdentityClaims(_ context.Context, subject string, names []string) (map[string]json.RawMessage, error) {
+func (f fakeIdentityClaims) ResolveIdentityClaims(_ context.Context, request server.IdentityClaimsRequest) (map[string]json.RawMessage, error) {
+	subject, names := request.Subject, request.Names
 	if subject != f.subject || len(names) == 0 {
 		return nil, nil
 	}
@@ -38,6 +40,39 @@ func (f fakeIdentityClaims) ResolveIdentityClaims(_ context.Context, subject str
 		}
 	}
 	return out, nil
+}
+
+// recordingIdentityClaims is fakeIdentityClaims, recording each request
+// it is asked.
+type recordingIdentityClaims struct {
+	fakeIdentityClaims
+	seen *[]server.IdentityClaimsRequest
+}
+
+func (r recordingIdentityClaims) ResolveIdentityClaims(ctx context.Context, request server.IdentityClaimsRequest) (map[string]json.RawMessage, error) {
+	*r.seen = append(*r.seen, request)
+	return r.fakeIdentityClaims.ResolveIdentityClaims(ctx, request)
+}
+
+// TestIdentityClaimsSourceIsToldTheClient: the source is asked for the
+// claims of the user who authorized, with the client its values are
+// released to and the names requested and approved, so it can release
+// by client.
+func TestIdentityClaimsSourceIsToldTheClient(t *testing.T) {
+	var seen []server.IdentityClaimsRequest
+	h := newHarnessWithIdentityClaims(t, recordingIdentityClaims{
+		fakeIdentityClaims{subject: "user-1", claims: map[string]json.RawMessage{"name": json.RawMessage(`"Conformance Test User"`)}}, &seen,
+	})
+	code := completeAuthorizationWithClaims(t, h, `{"id_token":{"name":null}}`)
+	if _, err := h.server.ExchangeAuthorizationCode(context.Background(), server.AuthorizationCodeExchangeRequest{
+		HTTP:       server.FormRequest{Parameters: exchangeFormParams(h.clientAssertion(t), code, testRedirectURI, testCodeVerifier)},
+		DPoPProofs: []string{createDPoPProof(t, generateKey(t), h.now)},
+	}); err != nil {
+		t.Fatalf("ExchangeAuthorizationCode: %v", err)
+	}
+	if len(seen) != 1 || seen[0].ClientID != testClientID || seen[0].Subject != "user-1" || !slices.Equal(seen[0].Names, []string{"name"}) {
+		t.Errorf("the source was asked %+v, want once: name, for user-1, released to %s", seen, testClientID)
+	}
 }
 
 // completeAuthorizationWithClaims mirrors completeAuthorizationWithDPoPJKT
@@ -642,7 +677,7 @@ func TestCIBAIdentityClaimsRequireApproval(t *testing.T) {
 // returns every claim it holds, whatever names asked for.
 type overSharingIdentityClaims map[string]json.RawMessage
 
-func (o overSharingIdentityClaims) ResolveIdentityClaims(context.Context, string, []string) (map[string]json.RawMessage, error) {
+func (o overSharingIdentityClaims) ResolveIdentityClaims(context.Context, server.IdentityClaimsRequest) (map[string]json.RawMessage, error) {
 	return o, nil
 }
 

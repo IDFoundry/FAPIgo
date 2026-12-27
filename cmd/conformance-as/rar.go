@@ -4,8 +4,8 @@ import (
 	"context"
 	"encoding/json"
 
-	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/extension"
+	"go.idfoundry.dev/fapigo/server"
 )
 
 // sampleTransactionApprovalDetail is a generic Rich Authorization
@@ -73,6 +73,6 @@ func approvedAuthorizationDetails(requested extension.RARValues) []json.RawMessa
 // stand-in here, matching approvedAuthorizationDetails' own scope.
 type sampleRARPolicy struct{}
 
-func (sampleRARPolicy) Authorize(_ context.Context, _ fapi.ClientID, requested []json.RawMessage) ([]json.RawMessage, error) {
-	return requested, nil
+func (sampleRARPolicy) Authorize(_ context.Context, request server.RARPolicyRequest) ([]json.RawMessage, error) {
+	return request.Requested, nil
 }

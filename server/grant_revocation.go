@@ -271,7 +271,7 @@ func (s *Server) checkGrantNotRevoked(ctx context.Context, grant grantRecord) *E
 // anyRevoked reports whether any of keys is revoked: in one call when
 // store is a storage.RevocationBatchChecker, otherwise one IsRevoked
 // per key, stopping at the first that is revoked or fails.
-func anyRevoked(ctx context.Context, store RevocationSink, keys []string) (bool, error) {
+func anyRevoked(ctx context.Context, store storage.RevocationStore, keys []string) (bool, error) {
 	if batch, ok := store.(storage.RevocationBatchChecker); ok {
 		return batch.IsAnyRevoked(ctx, keys)
 	}

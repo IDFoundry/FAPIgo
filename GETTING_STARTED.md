@@ -1796,8 +1796,8 @@ that AS's own metadata publishes them.
 format: if the AS revokes a token on detected authorization-code reuse
 (RFC 6749 §4.1.2 — step 4's `Revocation` field), or revokes a whole
 grant with `RevokeGrant`, this resource server must see that revocation
-too, or it will keep accepting a token the AS has already disowned. Wire it to the *same* `RevocationSink`/
-`RevocationChecker` pair the AS uses — `memstore.NewRevocationStore()`
+too, or it will keep accepting a token the AS has already disowned. Wire it to the *same*
+`storage.RevocationStore` the AS uses — `memstore.NewRevocationStore()`
 already implements both, if co-located — or `resource.NoRevocation{}`
 to explicitly decline (matching `server.NoRevocation{}`'s own
 reasoning for why declining must be a conscious choice). Under

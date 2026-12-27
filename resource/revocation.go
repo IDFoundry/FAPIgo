@@ -12,7 +12,7 @@ import (
 // 6749 §4.1.2), or after the application revoked its grant
 // (server.Server.RevokeGrant). RFC 6750 §3.1 governs the invalid_token
 // response a revoked token maps to. It is typically the same store the
-// server records revocations in (its server.RevocationSink).
+// server records revocations in (its storage.RevocationStore).
 // Dependencies.Revocation has no default: pass a real implementation,
 // or NoRevocation{} to explicitly decline — see NoRevocation's own doc
 // comment for why declining must be a visible choice, not a silent one.

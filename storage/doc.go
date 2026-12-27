@@ -106,7 +106,7 @@
 // TestReplayStoreContract, TestSessionStoreContract,
 // TestNonceStoreContract, TestAccessTokenStoreContract,
 // TestBackchannelAuthenticationStoreContract, TestRevocationStoreContract
-// (for the revocation store server.RevocationSink and
+// (for the revocation store the server and
 // resource.RevocationChecker share — see RevocationStore),
 // TestClientRepositoryContract and TestPairwiseSubjectStoreContract, and
 // for the optional stores TestInteractionLookupContract,

@@ -34,7 +34,7 @@ func TestPingClientRefusedWhenNotificationsDeclined(t *testing.T) {
 	ping := pingClientForDeclinedNotifier(t)
 	h.clients.clients[testClientID] = ping
 
-	if err := h.server.CheckClientRegistration(ping); err == nil || !strings.Contains(err.Error(), "ping") {
+	if err := h.server.CheckClientRegistration(context.Background(), ping); err == nil || !strings.Contains(err.Error(), "ping") {
 		t.Errorf("CheckClientRegistration = %v, want an error naming ping", err)
 	}
 
@@ -115,7 +115,7 @@ func TestEmbeddedNoBackchannelNotificationsDeclinesPing(t *testing.T) {
 	if got := declined.Metadata(context.Background()).BackchannelTokenDeliveryModesSupported; !slices.Equal(got, []string{"poll"}) {
 		t.Errorf("BackchannelTokenDeliveryModesSupported = %v, want [poll]", got)
 	}
-	if err := declined.CheckClientRegistration(pingClientForDeclinedNotifier(t)); err == nil || !strings.Contains(err.Error(), "ping") {
+	if err := declined.CheckClientRegistration(context.Background(), pingClientForDeclinedNotifier(t)); err == nil || !strings.Contains(err.Error(), "ping") {
 		t.Errorf("CheckClientRegistration = %v, want an error naming ping", err)
 	}
 

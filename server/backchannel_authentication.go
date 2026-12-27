@@ -422,9 +422,9 @@ func (s *Server) checkBackchannelExtensions(ctx context.Context, client storage.
 		return nil, newError(ErrorInvalidAuthorizationDetails, 400, "authorization_details is invalid", err)
 	}
 	if len(requestedAuthorizationDetails) > 0 {
-		granted, policyErr := s.applyRARPolicy(ctx, client, s.deps.CIBARARPolicy, requestedAuthorizationDetails)
+		granted, policyErr := s.applyRARPolicy(ctx, client, s.deps.CIBARARPolicy, CIBAGrantType, requestedAuthorizationDetails)
 		if policyErr != nil {
-			return nil, newError(ErrorInvalidAuthorizationDetails, 400, "authorization_details is not permitted for this client", policyErr)
+			return nil, policyErr
 		}
 		params[authorizationDetailsParameter] = granted
 	}

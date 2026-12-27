@@ -844,7 +844,7 @@ func TestCheckClientRegistrationReportsSigningAlgorithms(t *testing.T) {
 		{"JARM algorithm chosen", jarmServer.server, rsClient(t, testClientID, rsChoice{jarm: fapi.PS256}), ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			err := tc.server.CheckClientRegistration(tc.client)
+			err := tc.server.CheckClientRegistration(context.Background(), tc.client)
 			switch {
 			case tc.field == "" && err != nil:
 				t.Fatalf("CheckClientRegistration = %v, want nil", err)

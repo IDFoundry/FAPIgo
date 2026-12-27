@@ -46,7 +46,8 @@ var identityClaimNames = []string{
 // everything this source knows about a subject, regardless of what was
 // actually requested, would leak claims to a client that never asked
 // for them (OIDC Core §5.5 is opt-in disclosure, not a suggestion).
-func (s staticIdentityClaims) ResolveIdentityClaims(_ context.Context, subject string, names []string) (map[string]json.RawMessage, error) {
+func (s staticIdentityClaims) ResolveIdentityClaims(_ context.Context, request server.IdentityClaimsRequest) (map[string]json.RawMessage, error) {
+	subject, names := request.Subject, request.Names
 	if subject != s.subject || len(names) == 0 {
 		return nil, nil
 	}

@@ -106,7 +106,7 @@ type AuthorizationCodeAlreadyRedeemedError struct {
 	// claim, or an opaque token's own hash — see
 	// server.AccessTokenIssuer.IssueAccessToken), as the server recorded
 	// it; the server revokes it both namespaced by its issuer and as is
-	// (see server.RevocationSink) — "" if
+	// (see RevocationStore) — "" if
 	// RecordIssuedAccessToken was never called for this code (e.g. no
 	// revocation support wired in).
 	IssuedAccessTokenKey string

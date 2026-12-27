@@ -108,10 +108,10 @@ func (c *changingIdentityClaims) set(claims map[string]json.RawMessage) {
 	c.claims = claims
 }
 
-func (c *changingIdentityClaims) ResolveIdentityClaims(ctx context.Context, subject string, names []string) (map[string]json.RawMessage, error) {
+func (c *changingIdentityClaims) ResolveIdentityClaims(ctx context.Context, request server.IdentityClaimsRequest) (map[string]json.RawMessage, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return fakeIdentityClaims{subject: "user-1", claims: c.claims}.ResolveIdentityClaims(ctx, subject, names)
+	return fakeIdentityClaims{subject: "user-1", claims: c.claims}.ResolveIdentityClaims(ctx, request)
 }
 
 // TestRefreshedIDTokenHonoursRequestedValues: a refresh re-resolves the

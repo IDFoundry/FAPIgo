@@ -1,6 +1,7 @@
 package server_test
 
 import (
+	"context"
 	"errors"
 	"strings"
 	"testing"
@@ -208,7 +209,7 @@ func TestCheckClientRegistrationReportsEncryptionPairs(t *testing.T) {
 		{"server encrypts no UserInfo responses", none.server, encryptionClient(t, encPair{}, ecdhA256GCM, "accounts"), "UserInfoEncryptionKeyManagement"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			err := tc.server.CheckClientRegistration(tc.client)
+			err := tc.server.CheckClientRegistration(context.Background(), tc.client)
 			switch {
 			case tc.field == "" && err != nil:
 				t.Fatalf("CheckClientRegistration = %v, want nil", err)

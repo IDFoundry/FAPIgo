@@ -70,6 +70,28 @@ issuer.
 **What to change:** give the issuer as the authorization server's
 metadata has it, and parse it with `fapi.ParseIssuerURL`.
 
+### Audit events' types and outcomes are written by name (server)
+
+**Affects:** an `AuditSink` that writes a `server.AuditEvent`, or its
+`Type` or `Outcome`, as JSON, with `%v`, or through `log/slog`, and
+whatever reads what it wrote.
+
+**Why:** both were written as numbers, so an audit log said
+`"Type":4,"Outcome":2`, and nothing in it said what 4 was.
+
+**What fails:** nothing in your build. A query, alert or parser that looks
+for the numbers finds nothing new, and one that expects a number may fail
+on a name.
+
+**What to change:** match the names, which are the constants' in snake
+case: `AuditEventExchangeAuthorizationCode` is
+`exchange_authorization_code`, and the outcomes are `success` and
+`failure`. While both forms are in your log, match both. A JSON event
+decoded into a `server.AuditEvent` may have either.
+
+To keep the numbers, convert them yourself: `uint8(e.Type)`. A sink that
+does already is unaffected, as is one that writes names of its own.
+
 ## v0.101.0
 
 ### A certificate's subject is compared attribute by attribute (storage, server)

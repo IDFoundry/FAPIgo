@@ -25,15 +25,15 @@ func hybridTestServer(t *testing.T, groups []tls.CurveID) *httptest.Server {
 	return ts
 }
 
-// getWith makes a GET to ts with a NewClient transport built from cfg
+// getWith makes a GET to ts with a NewHTTPClient transport built from cfg
 // (loopback allowed, trusting ts), returning the negotiated key exchange.
 func getWith(t *testing.T, ts *httptest.Server, cfg fapihttp.TransportConfig) (tls.CurveID, error) {
 	t.Helper()
 	cfg.AllowLoopbackHosts = true
 	cfg.RootCAs = ts.Client().Transport.(*http.Transport).TLSClientConfig.RootCAs
-	client, err := fapihttp.NewClient(cfg)
+	client, err := fapihttp.NewHTTPClient(cfg)
 	if err != nil {
-		t.Fatalf("NewClient: %v", err)
+		t.Fatalf("NewHTTPClient: %v", err)
 	}
 	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, ts.URL, nil)
 	if err != nil {
@@ -116,9 +116,9 @@ func TestRequireHybridKeyExchangeChecksTheNegotiatedGroup(t *testing.T) {
 	var calls int
 	cfg := hybridConfig()
 	cfg.VerifyConnection = func(tls.ConnectionState) error { calls++; return refuse }
-	client, err := fapihttp.NewClient(cfg)
+	client, err := fapihttp.NewHTTPClient(cfg)
 	if err != nil {
-		t.Fatalf("NewClient: %v", err)
+		t.Fatalf("NewHTTPClient: %v", err)
 	}
 	verify := client.Transport.(*http.Transport).TLSClientConfig.VerifyConnection
 	if err := verify(tls.ConnectionState{ServerName: "as.example.com", CurveID: tls.X25519}); !errors.Is(err, fapihttp.ErrNoHybridKeyExchange) || calls != 0 {
@@ -128,9 +128,9 @@ func TestRequireHybridKeyExchangeChecksTheNegotiatedGroup(t *testing.T) {
 		t.Fatalf("SecP384r1MLKEM1024: err = %v after %d calls, want VerifyConnection's error", err, calls)
 	}
 
-	client, err = fapihttp.NewClient(hybridConfig())
+	client, err = fapihttp.NewHTTPClient(hybridConfig())
 	if err != nil {
-		t.Fatalf("NewClient: %v", err)
+		t.Fatalf("NewHTTPClient: %v", err)
 	}
 	verify = client.Transport.(*http.Transport).TLSClientConfig.VerifyConnection
 	if err := verify(tls.ConnectionState{ServerName: "as.example.com", CurveID: tls.X25519MLKEM768}); err != nil {

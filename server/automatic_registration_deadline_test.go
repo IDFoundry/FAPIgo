@@ -98,16 +98,16 @@ func neverAnsweringServer(t *testing.T) *httptest.Server {
 // fetcherTrusting is a federation fetcher trusting ts, whose
 // RequestTimeout, a minute, outlasts the test: only the resolution's own
 // deadline ends a fetch from ts sooner.
-func fetcherTrusting(t *testing.T, ts *httptest.Server) *fapihttp.Client {
+func fetcherTrusting(t *testing.T, ts *httptest.Server) *fapihttp.Fetcher {
 	t.Helper()
 	pool := x509.NewCertPool()
 	pool.AddCert(ts.Certificate())
 	httpClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: pool}}}
-	fetcher, err := fapihttp.New(httpClient, fapihttp.Config{
+	fetcher, err := fapihttp.NewFetcher(httpClient, fapihttp.FetcherConfig{
 		MaxResponseBytes: 1 << 16, RequestTimeout: time.Minute, MaxRedirects: 1, AllowLoopbackHTTP: true,
 	})
 	if err != nil {
-		t.Fatalf("fapihttp.New: %v", err)
+		t.Fatalf("fapihttp.NewFetcher: %v", err)
 	}
 	return fetcher
 }

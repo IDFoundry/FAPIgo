@@ -309,7 +309,7 @@ func TestNewPublicClientRefusesIncompleteConfigs(t *testing.T) {
 
 // productionPublicClientSetup is a PublicClient configuration
 // AssuranceProduction accepts: https URLs, RecommendedLimits, durable
-// key custody, fapihttp.NewClient's transport, SystemClock and
+// key custody, fapihttp.NewHTTPClient's transport, SystemClock and
 // crypto/rand.Reader.
 func productionPublicClientSetup(t *testing.T) (client.PublicClientConfig, client.PublicClientDependencies) {
 	t.Helper()

@@ -19,7 +19,7 @@ import (
 const maxDrainBytes = 64 << 10
 
 // Config bounds the Notifier New builds. Neither field has an implicit
-// default — New rejects a non-positive Timeout, and fapihttp.NewClient
+// default — New rejects a non-positive Timeout, and fapihttp.NewHTTPClient
 // rejects a zero Transport.
 type Config struct {
 	// Transport configures the fapihttp client New builds to send every
@@ -55,14 +55,14 @@ type Notifier struct {
 }
 
 // New returns a Notifier that sends every notification through an
-// SSRF-guarded client built from cfg.Transport by fapihttp.NewClient,
+// SSRF-guarded client built from cfg.Transport by fapihttp.NewHTTPClient,
 // bounded by cfg.Timeout. An error names the field of cfg at fault
 // (Config.Transport.DialTimeout).
 func New(cfg Config) (*Notifier, error) {
 	if cfg.Timeout <= 0 {
 		return nil, fmt.Errorf("backchannelhttp: Config.Timeout must be positive")
 	}
-	client, err := fapihttp.NewClient(cfg.Transport)
+	client, err := fapihttp.NewHTTPClient(cfg.Transport)
 	if err != nil {
 		return nil, fieldpath.Rename(err, "backchannelhttp", transportRenames)
 	}
@@ -72,7 +72,7 @@ func New(cfg Config) (*Notifier, error) {
 }
 
 // transportRenames names the fields of the fapihttp.TransportConfig New
-// passes fapihttp.NewClient, Config.Transport, from Config.
+// passes fapihttp.NewHTTPClient, Config.Transport, from Config.
 var transportRenames = fieldpath.Renames(map[fieldpath.Path]fieldpath.Path{"TransportConfig": "Config.Transport"})
 
 // newWithClient returns a Notifier over an arbitrary client, which it

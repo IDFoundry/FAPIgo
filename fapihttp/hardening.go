@@ -15,7 +15,7 @@ import (
 )
 
 // Hardening describes the hardened transport behind an *http.Client
-// NewClient built: which of TransportConfig's exceptions it was built
+// NewHTTPClient built: which of TransportConfig's exceptions it was built
 // with. HardeningOf returns it.
 type Hardening struct {
 	allowsLoopback            bool
@@ -43,12 +43,12 @@ func (h Hardening) AllowedPrivateHosts() []string {
 	return slices.Clone(h.allowedPrivateHosts)
 }
 
-// hardenedTransports records every transport NewClient builds, keyed
+// hardenedTransports records every transport NewHTTPClient builds, keyed
 // weakly so the record never keeps a transport alive: a cleanup deletes
 // the entry once the transport is collected.
 var hardenedTransports sync.Map // weak.Pointer[http.Transport] -> hardenedRecord
 
-// hardenedRecord is what NewClient built a transport with.
+// hardenedRecord is what NewHTTPClient built a transport with.
 type hardenedRecord struct {
 	hardening  Hardening
 	dialerCode uintptr         // the code pointer of the safeDialContext closure
@@ -58,14 +58,14 @@ type hardenedRecord struct {
 	rootCAs    *x509.CertPool  // TransportConfig.RootCAs; nil for the system's
 }
 
-// identityMarker is a value only one closure NewClient builds holds, so
+// identityMarker is a value only one closure NewHTTPClient builds holds, so
 // HardeningOf can tell which transport's closure it's looking at: Go
 // func values can't be compared, and every closure from one function
 // literal shares its code. It isn't zero-sized, so distinct markers
 // never share an address.
 type identityMarker struct{ _ byte }
 
-// identityProbe is the error a closure NewClient built answers an
+// identityProbe is the error a closure NewHTTPClient built answers an
 // identity probe with, carrying its marker.
 type identityProbe struct{ marker *identityMarker }
 
@@ -92,7 +92,7 @@ func verifyConnectionWith(marker *identityMarker, verify func(tls.ConnectionStat
 // mistake a real dial for it.
 const identityProbeNetwork = "fapihttp-identity-probe"
 
-// registerHardened records t, built by NewClient from cfg, whose dialer
+// registerHardened records t, built by NewHTTPClient from cfg, whose dialer
 // answers the identity probe with dialer, and its VerifyConnection (when
 // cfg set one) with verifier.
 func registerHardened(t *http.Transport, cfg TransportConfig, dialer, verifier *identityMarker) {
@@ -116,21 +116,21 @@ func registerHardened(t *http.Transport, cfg TransportConfig, dialer, verifier *
 }
 
 // HardeningOf reports whether c sends its requests through a transport
-// NewClient built that is still intact, and if so how it was built. A
+// NewHTTPClient built that is still intact, and if so how it was built. A
 // production check can refuse an *http.Client it doesn't recognise, and
 // one whose Hardening allows more than it should (AllowsLoopback, say).
 //
-// It recognises a copy of NewClient's *http.Client (one with Timeout,
+// It recognises a copy of NewHTTPClient's *http.Client (one with Timeout,
 // CheckRedirect or Jar changed, say), which shares its Transport. It
-// doesn't recognise a transport NewClient didn't build: http.Transport's
+// doesn't recognise a transport NewHTTPClient didn't build: http.Transport's
 // Clone, a transport wrapped in another RoundTripper (for
 // instrumentation, say), or any other. Those fail closed: false.
 //
 // A recognised transport counts as intact only while nothing that
 // decides where it connects, or how it checks the server, has been
-// changed since NewClient built it:
+// changed since NewHTTPClient built it:
 //   - its DialContext is still its own address-validating dialer
-//     (another NewClient transport's dialer, which may grant different
+//     (another NewHTTPClient transport's dialer, which may grant different
 //     exceptions, doesn't count), and Proxy, Dial, DialTLS and
 //     DialTLSContext are still unset: a proxy, or another dialer, would
 //     connect where the validation never looked;
@@ -140,7 +140,7 @@ func registerHardened(t *http.Transport, cfg TransportConfig, dialer, verifier *
 //     VerifyConnection it was built with (or none), has no
 //     VerifyPeerCertificate, ServerName, Time or KeyLogWriter set, and
 //     offers under TLS 1.2 only the ECDHE AES-GCM cipher suites
-//     NewClient set (tls12CipherSuites), or some of them;
+//     NewHTTPClient set (tls12CipherSuites), or some of them;
 //   - for a transport built with TransportConfig.RequireHybridKeyExchange,
 //     TLSClientConfig still requires TLS 1.3 and offers only hybrid
 //     post-quantum key exchanges (HybridKeyExchanges), or some of them.
@@ -148,7 +148,7 @@ func registerHardened(t *http.Transport, cfg TransportConfig, dialer, verifier *
 // Adding a client certificate (TransportConfig.Certificates, or setting
 // TLSClientConfig.Certificates afterwards) changes none of that. Nor can
 // Transport.RegisterProtocol route "https" or "http" requests anywhere
-// else: NewClient has both taken, so registering either panics.
+// else: NewHTTPClient has both taken, so registering either panics.
 func HardeningOf(c *http.Client) (Hardening, bool) {
 	if c == nil {
 		return Hardening{}, false
@@ -157,7 +157,7 @@ func HardeningOf(c *http.Client) (Hardening, bool) {
 }
 
 // HardeningOfTransport is HardeningOf for a RoundTripper: rt itself must
-// be the transport NewClient built, intact.
+// be the transport NewHTTPClient built, intact.
 func HardeningOfTransport(rt http.RoundTripper) (Hardening, bool) {
 	t, ok := rt.(*http.Transport)
 	if !ok || t == nil {
@@ -192,7 +192,7 @@ func transportIntact(t *http.Transport, record hardenedRecord) bool {
 }
 
 // isOwnDialer reports whether dial is the address-validating closure
-// NewClient built for record's transport. Only a closure with that code
+// NewHTTPClient built for record's transport. Only a closure with that code
 // is probed, so no other function is ever called.
 func isOwnDialer(dial func(context.Context, string, string) (net.Conn, error), record hardenedRecord) bool {
 	if dial == nil || reflect.ValueOf(dial).Pointer() != record.dialerCode {
@@ -203,7 +203,7 @@ func isOwnDialer(dial func(context.Context, string, string) (net.Conn, error), r
 	return errors.As(err, &probe) && probe.marker == record.dialer
 }
 
-// tlsIntact reports whether cfg still verifies the server as NewClient
+// tlsIntact reports whether cfg still verifies the server as NewHTTPClient
 // set it up to, over TLS 1.2 or later: certificate verification on,
 // against the same roots, with the same VerifyConnection (or none), no
 // fixed server name or clock, no secure-cipher-suite override, and no
@@ -245,7 +245,7 @@ func hybridOnly(cfg *tls.Config) bool {
 	return true
 }
 
-// isOwnVerifier reports whether verify is the VerifyConnection NewClient
+// isOwnVerifier reports whether verify is the VerifyConnection NewHTTPClient
 // set for record's transport: nil when TransportConfig set none, and
 // otherwise its own wrapper. Only a closure with the wrapper's code is
 // probed, so no other function is ever called.

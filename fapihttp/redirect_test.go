@@ -32,16 +32,16 @@ func redirectServer(t *testing.T, status int) (*httptest.Server, *atomic.Int32) 
 	return ts, &hits
 }
 
-// A plain *http.Client follows redirects by default; New's copy must
+// A plain *http.Client follows redirects by default; NewFetcher's copy must
 // not, so Post's "never follows a redirect" holds without the caller
 // configuring anything.
 func TestPostWithPlainHTTPClientDoesNotFollowRedirect(t *testing.T) {
 	ts, hits := redirectServer(t, http.StatusTemporaryRedirect)
 	plain := ts.Client()
 
-	c, err := fapihttp.New(plain, validLoopbackConfig())
+	c, err := fapihttp.NewFetcher(plain, validLoopbackConfig())
 	if err != nil {
-		t.Fatalf("New: %v", err)
+		t.Fatalf("NewFetcher: %v", err)
 	}
 	_, err = c.Post(context.Background(), fapihttp.PostRequest{
 		URL: mustParseURL(t, ts.URL), Body: []byte("secret=1"),
@@ -54,7 +54,7 @@ func TestPostWithPlainHTTPClientDoesNotFollowRedirect(t *testing.T) {
 		t.Fatalf("redirect target was hit %d times, want 0", n)
 	}
 	if plain.CheckRedirect != nil {
-		t.Fatal("New modified the caller's own http.Client")
+		t.Fatal("NewFetcher modified the caller's own http.Client")
 	}
 }
 
@@ -65,9 +65,9 @@ func TestFetchWithPlainHTTPClientHonoursMaxRedirects(t *testing.T) {
 	cfg := validLoopbackConfig()
 	cfg.MaxRedirects = 0
 
-	c, err := fapihttp.New(ts.Client(), cfg)
+	c, err := fapihttp.NewFetcher(ts.Client(), cfg)
 	if err != nil {
-		t.Fatalf("New: %v", err)
+		t.Fatalf("NewFetcher: %v", err)
 	}
 	_, err = c.Fetch(context.Background(), fapihttp.FetchRequest{
 		URL: mustParseURL(t, ts.URL), ExpectedContentType: "application/json",
@@ -97,9 +97,9 @@ func (followingClient) Do(req *http.Request) (*http.Response, error) {
 }
 
 func TestFetchAndPostRefuseAClientThatFollowedARedirect(t *testing.T) {
-	c, err := fapihttp.New(followingClient{}, validConfig())
+	c, err := fapihttp.NewFetcher(followingClient{}, validConfig())
 	if err != nil {
-		t.Fatalf("New: %v", err)
+		t.Fatalf("NewFetcher: %v", err)
 	}
 	target := mustParseURL(t, "https://1.1.1.1/jwks") // IP literal: no DNS
 	_, err = c.Fetch(context.Background(), fapihttp.FetchRequest{URL: target, ExpectedContentType: "application/json"})
@@ -116,20 +116,20 @@ func TestFetchAndPostRefuseAClientThatFollowedARedirect(t *testing.T) {
 }
 
 // wrappedClient is a metrics or tracing HTTPClient around an
-// *http.Client that follows redirects: New can't stop it following one.
+// *http.Client that follows redirects: NewFetcher can't stop it following one.
 type wrappedClient struct{ c *http.Client }
 
 func (w wrappedClient) Do(req *http.Request) (*http.Response, error) { return w.c.Do(req) }
 
 // Post's body isn't resent across a 307 or 308 even through a wrapper
-// New couldn't make non-following.
+// NewFetcher couldn't make non-following.
 func TestPostBodyIsNotResentThroughAWrappingHTTPClient(t *testing.T) {
 	for _, status := range []int{http.StatusTemporaryRedirect, http.StatusPermanentRedirect} {
 		t.Run(http.StatusText(status), func(t *testing.T) {
 			ts, hits := redirectServer(t, status)
-			c, err := fapihttp.New(wrappedClient{c: ts.Client()}, validLoopbackConfig())
+			c, err := fapihttp.NewFetcher(wrappedClient{c: ts.Client()}, validLoopbackConfig())
 			if err != nil {
-				t.Fatalf("New: %v", err)
+				t.Fatalf("NewFetcher: %v", err)
 			}
 			_, err = c.Post(context.Background(), fapihttp.PostRequest{
 				URL: mustParseURL(t, ts.URL), Body: []byte("secret=1"),

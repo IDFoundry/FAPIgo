@@ -132,11 +132,11 @@ func TestClientKeySourceServesThumbprintKeyIDFromFreshCache(t *testing.T) {
 		fmt.Fprintf(w, `{"keys":[%s]}`, p256JWKWithoutKeyID(&key.PublicKey))
 	}))
 	defer ts.Close()
-	fetcher, err := fapihttp.New(ts.Client(), fapihttp.Config{
+	fetcher, err := fapihttp.NewFetcher(ts.Client(), fapihttp.FetcherConfig{
 		MaxResponseBytes: 1 << 16, RequestTimeout: 5 * time.Second, MaxRedirects: 1, AllowLoopbackHTTP: true,
 	})
 	if err != nil {
-		t.Fatalf("fapihttp.New: %v", err)
+		t.Fatalf("fapihttp.NewFetcher: %v", err)
 	}
 	src, err := NewClientKeySource(fetcher, []ClientKeySpec{{ClientID: "client-1", JWKSURI: ts.URL + "/jwks"}},
 		WithCacheTTL(time.Minute), WithMinRefreshInterval(time.Second))

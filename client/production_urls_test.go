@@ -119,7 +119,7 @@ func doLoopbackResourceRequest(t *testing.T, assurance client.AssuranceLevel) (i
 	}
 	var calls int
 	if assurance != client.AssuranceProduction {
-		// Production only accepts fapihttp.NewClient's client, which
+		// Production only accepts fapihttp.NewHTTPClient's client, which
 		// can't count; its refusal comes before any request is built.
 		deps.HTTP = countingHTTP{calls: &calls}
 	}

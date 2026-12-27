@@ -86,11 +86,11 @@ func setupAccreditationFederation(t *testing.T, trustMarkIssuers func(taID, leID
 	pool := x509.NewCertPool()
 	pool.AddCert(taServer.Certificate())
 	pool.AddCert(leServer.Certificate())
-	fetcher, err := fapihttp.New(&http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: pool}}}, fapihttp.Config{
+	fetcher, err := fapihttp.NewFetcher(&http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: pool}}}, fapihttp.FetcherConfig{
 		MaxResponseBytes: 1 << 16, RequestTimeout: 5 * time.Second, MaxRedirects: 1, AllowLoopbackHTTP: true,
 	})
 	if err != nil {
-		t.Fatalf("fapihttp.New: %v", err)
+		t.Fatalf("fapihttp.NewFetcher: %v", err)
 	}
 	f.resolver, err = federation.NewResolver(federation.Config{
 		TrustAnchors: []federation.TrustAnchor{{EntityID: taID, JWKS: taJWKS}},

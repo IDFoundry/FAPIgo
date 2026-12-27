@@ -96,7 +96,7 @@
 // §7's two live-query companions are both covered too.
 // Resolver.CheckTrustMarkStatus is a real network call (like Resolve
 // itself) — it queries a Trust Mark's own issuer's Trust Mark Status
-// endpoint (§8.4, POST-only, hence fapihttp.Client.Post) and verifies the
+// endpoint (§8.4, POST-only, hence fapihttp.Fetcher.Post) and verifies the
 // signed response the same "resolve the issuer's Trust Chain first"
 // way VerifyTrustMark does. TrustMarkIssuer.StatusResponse and
 // TrustMarkStatusRequestFromHTTP are the producer-side counterpart — sign

@@ -79,7 +79,7 @@ func TestBeginAuthorizationSucceedsOverRealTLS(t *testing.T) {
 // assertion: a round-tripper that completes an https request but
 // leaves the response's TLS field nil (as a stripping proxy or a
 // misconfigured custom Transport would) is rejected with
-// fapihttp.ErrMissingTLS — the same backstop fapihttp.Client already
+// fapihttp.ErrMissingTLS — the same backstop fapihttp.Fetcher already
 // applies to discovery/JWKS fetches. The PAR/token POST path
 // (Dependencies.HTTP, a fully-trusted collaborator with no assertion
 // of its own) previously had no equivalent.

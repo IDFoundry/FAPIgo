@@ -25,7 +25,7 @@ import (
 
 // Discover reads an authorization server's OpenID Connect Discovery
 // document. Here the server is a local test server, so the fetcher
-// allows loopback hosts; against a real one, use fapihttp.NewClient's
+// allows loopback hosts; against a real one, use fapihttp.NewHTTPClient's
 // transport and leave every loopback option off.
 func ExampleDiscover() {
 	var issuer string
@@ -48,9 +48,9 @@ func ExampleDiscover() {
 	defer ts.Close()
 	issuer = ts.URL
 
-	cfg := fapihttp.RecommendedConfig()
+	cfg := fapihttp.RecommendedFetcherConfig()
 	cfg.AllowLoopbackHosts = true // the test server only
-	fetcher, err := fapihttp.New(ts.Client(), cfg)
+	fetcher, err := fapihttp.NewFetcher(ts.Client(), cfg)
 	if err != nil {
 		fmt.Println(err)
 		return
@@ -78,7 +78,7 @@ func ExampleDiscover() {
 // NewFromDiscovery builds a Client from its authorization server's
 // discovery document, which supplies the issuer and endpoints and is
 // checked against Config. Every HTTP request goes through
-// fapihttp.NewClient's transport, which refuses private and loopback
+// fapihttp.NewHTTPClient's transport, which refuses private and loopback
 // addresses when it dials, since the endpoints come from fetched
 // metadata.
 //
@@ -90,11 +90,11 @@ func ExampleDiscover() {
 // docs/PRODUCTION_CHECKLIST.md lists everything that changes.
 func ExampleNewFromDiscovery() {
 	ctx := context.Background()
-	transport, err := fapihttp.NewClient(fapihttp.RecommendedTransportConfig())
+	transport, err := fapihttp.NewHTTPClient(fapihttp.RecommendedTransportConfig())
 	if err != nil {
 		log.Fatal(err)
 	}
-	fetcher, err := fapihttp.New(transport, fapihttp.RecommendedConfig())
+	fetcher, err := fapihttp.NewFetcher(transport, fapihttp.RecommendedFetcherConfig())
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -227,7 +227,7 @@ func ExampleClient_CompleteAuthorization() {
 // docs/PRODUCTION_CHECKLIST.md.
 func ExamplePublicClient() {
 	ctx := context.Background()
-	transport, err := fapihttp.NewClient(fapihttp.RecommendedTransportConfig())
+	transport, err := fapihttp.NewHTTPClient(fapihttp.RecommendedTransportConfig())
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -309,7 +309,7 @@ func ExampleNewResourceClient() {
 		deferredRequest  []byte        // the Deferred Credential Request
 	)
 	ctx := context.Background()
-	transport, err := fapihttp.NewClient(fapihttp.RecommendedTransportConfig())
+	transport, err := fapihttp.NewHTTPClient(fapihttp.RecommendedTransportConfig())
 	if err != nil {
 		log.Fatal(err)
 	}

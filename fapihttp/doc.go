@@ -11,23 +11,23 @@
 // protections rather than trusting the caller to have applied them. It has
 // no role-specific behaviour of its own — every role differentiates its
 // fetches (e.g. the server does not fetch client JWKS the way the client
-// fetches AS discovery documents) through Client.Fetch's FetchRequest
+// fetches AS discovery documents) through Fetcher.Fetch's FetchRequest
 // fields, such as ExpectedContentType, rather than through separate
 // per-role types. FetchRequest.Accept and AcceptLanguage (and
 // PostRequest's) are the only request headers a caller can set: Accept
 // for a resource with more than one representation, such as OpenID4VCI's
 // signed Credential Issuer Metadata (Accept: application/jwt).
 //
-// NewClient additionally builds an *http.Client with a hardened
+// NewHTTPClient additionally builds an *http.Client with a hardened
 // *http.Transport (SSRF-resistant dialing that validates a resolved
 // address before connecting to it, TLS 1.2 minimum, no automatic
 // redirect following) for callers who don't need to supply their own — see
-// Client.Fetch for why a Fetch-level URL/origin check on its own cannot
+// Fetcher.Fetch for why a Fetch-level URL/origin check on its own cannot
 // substitute for that, and why fapihttp owns bounded redirect handling
 // itself instead of delegating it to the underlying HTTP client.
 //
-// HardeningOf recognises NewClient's *http.Client, and any copy of it,
-// while its transport stays as NewClient built it, so a dependency that
+// HardeningOf recognises NewHTTPClient's *http.Client, and any copy of it,
+// while its transport stays as NewHTTPClient built it, so a dependency that
 // must be hardened can be checked rather than only documented:
 // client.New refuses any other Dependencies.HTTP under
 // AssuranceProduction. TransportConfig.Certificates presents a client

@@ -226,7 +226,7 @@ func TestClientKeySourceFetchedJWKS(t *testing.T) {
 	}))
 	defer ts.Close()
 
-	fetcher, err := fapihttp.New(ts.Client(), fapihttp.Config{
+	fetcher, err := fapihttp.NewFetcher(ts.Client(), fapihttp.FetcherConfig{
 		MaxResponseBytes: 1 << 16,
 		RequestTimeout:   5 * time.Second,
 		MaxRedirects:     1,
@@ -236,7 +236,7 @@ func TestClientKeySourceFetchedJWKS(t *testing.T) {
 		AllowLoopbackHTTP: true,
 	})
 	if err != nil {
-		t.Fatalf("fapihttp.New: %v", err)
+		t.Fatalf("fapihttp.NewFetcher: %v", err)
 	}
 
 	src, err := NewClientKeySource(fetcher, []ClientKeySpec{{ClientID: "client-1", JWKSURI: ts.URL + "/jwks"}}, WithCacheTTL(time.Minute))
@@ -271,7 +271,7 @@ func TestClientKeySourceCachesWithinTTL(t *testing.T) {
 	}))
 	defer ts.Close()
 
-	fetcher, err := fapihttp.New(ts.Client(), fapihttp.Config{
+	fetcher, err := fapihttp.NewFetcher(ts.Client(), fapihttp.FetcherConfig{
 		MaxResponseBytes: 1 << 16,
 		RequestTimeout:   5 * time.Second,
 		MaxRedirects:     1,
@@ -281,7 +281,7 @@ func TestClientKeySourceCachesWithinTTL(t *testing.T) {
 		AllowLoopbackHTTP: true,
 	})
 	if err != nil {
-		t.Fatalf("fapihttp.New: %v", err)
+		t.Fatalf("fapihttp.NewFetcher: %v", err)
 	}
 
 	src, err := NewClientKeySource(fetcher, []ClientKeySpec{{ClientID: "client-1", JWKSURI: ts.URL + "/jwks"}}, WithCacheTTL(time.Minute))
@@ -332,7 +332,7 @@ func TestClientKeySourceRefetchesOnUnknownKeyIDEvenWhenCacheFresh(t *testing.T) 
 	}))
 	defer ts.Close()
 
-	fetcher, err := fapihttp.New(ts.Client(), fapihttp.Config{
+	fetcher, err := fapihttp.NewFetcher(ts.Client(), fapihttp.FetcherConfig{
 		MaxResponseBytes: 1 << 16,
 		RequestTimeout:   5 * time.Second,
 		MaxRedirects:     1,
@@ -342,7 +342,7 @@ func TestClientKeySourceRefetchesOnUnknownKeyIDEvenWhenCacheFresh(t *testing.T) 
 		AllowLoopbackHTTP: true,
 	})
 	if err != nil {
-		t.Fatalf("fapihttp.New: %v", err)
+		t.Fatalf("fapihttp.NewFetcher: %v", err)
 	}
 
 	src, err := NewClientKeySource(fetcher, []ClientKeySpec{{ClientID: "client-1", JWKSURI: ts.URL + "/jwks"}},
@@ -408,13 +408,13 @@ func TestNewClientKeySourceRejectsUnusableSpecs(t *testing.T) {
 		t.Fatalf("generate key: %v", err)
 	}
 	jwks := []byte(fmt.Sprintf(`{"keys":[%s]}`, p256JWKJSON(t, &priv.PublicKey, "kid-1", "ES256")))
-	fetcher, err := fapihttp.New(http.DefaultClient, fapihttp.Config{MaxResponseBytes: 1 << 16, RequestTimeout: time.Second, MaxRedirects: 1})
+	fetcher, err := fapihttp.NewFetcher(http.DefaultClient, fapihttp.FetcherConfig{MaxResponseBytes: 1 << 16, RequestTimeout: time.Second, MaxRedirects: 1})
 	if err != nil {
-		t.Fatalf("fapihttp.New: %v", err)
+		t.Fatalf("fapihttp.NewFetcher: %v", err)
 	}
 
 	for name, tc := range map[string]struct {
-		fetcher *fapihttp.Client
+		fetcher *fapihttp.Fetcher
 		specs   []ClientKeySpec
 		opts    []Option
 		want    string // the start of the error

@@ -106,12 +106,12 @@ func TestDiscoverEndToEnd(t *testing.T) {
 	httpClient := as.ts.Client()
 	httpClient.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 
-	fetcher, err := fapihttp.New(httpClient, fapihttp.Config{
+	fetcher, err := fapihttp.NewFetcher(httpClient, fapihttp.FetcherConfig{
 		MaxResponseBytes: 1 << 16, RequestTimeout: 5 * time.Second, MaxRedirects: 1,
 		AllowLoopbackHTTP: true,
 	})
 	if err != nil {
-		t.Fatalf("fapihttp.New: %v", err)
+		t.Fatalf("fapihttp.NewFetcher: %v", err)
 	}
 
 	discovered, err := client.Discover(context.Background(), fetcher, issuer, fapi.AllowLoopbackHTTP())

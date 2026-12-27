@@ -168,7 +168,7 @@ it on the hardened transport:
 ```go
 cfg := fapihttp.RecommendedTransportConfig()
 cfg.RequireHybridKeyExchange = true
-transport, err := fapihttp.NewClient(cfg)
+transport, err := fapihttp.NewHTTPClient(cfg)
 ```
 
 The transport offers only those groups, over TLS 1.3. A server that supports none of them

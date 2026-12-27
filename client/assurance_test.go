@@ -286,13 +286,13 @@ func productionDeps(t *testing.T) client.Dependencies {
 	return deps
 }
 
-// hardenedHTTPClient is fapihttp.NewClient's client for cfg, the only
+// hardenedHTTPClient is fapihttp.NewHTTPClient's client for cfg, the only
 // kind AssuranceProduction accepts as Dependencies.HTTP.
 func hardenedHTTPClient(t *testing.T, cfg fapihttp.TransportConfig) *http.Client {
 	t.Helper()
-	c, err := fapihttp.NewClient(cfg)
+	c, err := fapihttp.NewHTTPClient(cfg)
 	if err != nil {
-		t.Fatalf("fapihttp.NewClient: %v", err)
+		t.Fatalf("fapihttp.NewHTTPClient: %v", err)
 	}
 	return c
 }

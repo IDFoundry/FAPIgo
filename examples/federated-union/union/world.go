@@ -179,8 +179,8 @@ func (w *World) entityID(host string) string {
 
 // fetcher is the hardened federation fetch client for the entity at
 // host, going through the demo network.
-func (w *World) fetcher(host string) (*fapihttp.Client, error) {
-	return fapihttp.New(w.net.Client(host), fapihttp.Config{
+func (w *World) fetcher(host string) (*fapihttp.Fetcher, error) {
+	return fapihttp.NewFetcher(w.net.Client(host), fapihttp.FetcherConfig{
 		MaxResponseBytes: 1 << 20, RequestTimeout: 10 * time.Second, MaxRedirects: 2,
 		// Every demo host is a *.localhost name, which RFC 6761 reserves
 		// for loopback. https only: nothing here is served over http.

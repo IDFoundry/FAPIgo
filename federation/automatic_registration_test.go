@@ -39,7 +39,7 @@ type automaticRegistrationFixture struct {
 	taKey               *ecdsa.PrivateKey
 	taJWKS              json.RawMessage
 	rpFedKey, rpOIDCKey *ecdsa.PrivateKey
-	fetcher             *fapihttp.Client
+	fetcher             *fapihttp.Fetcher
 	now                 time.Time
 	rpConfigCalls       *int32
 	rpMux               *http.ServeMux
@@ -132,12 +132,12 @@ func setupAutomaticRegistrationFixtureWithPolicy(t *testing.T, metadataFn func(r
 	pool.AddCert(taServer.Certificate())
 	pool.AddCert(rpServer.Certificate())
 	httpClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: pool}}}
-	fetcher, err := fapihttp.New(httpClient, fapihttp.Config{
+	fetcher, err := fapihttp.NewFetcher(httpClient, fapihttp.FetcherConfig{
 		MaxResponseBytes: 1 << 16, RequestTimeout: 5 * time.Second, MaxRedirects: 1,
 		AllowLoopbackHTTP: true,
 	})
 	if err != nil {
-		t.Fatalf("fapihttp.New: %v", err)
+		t.Fatalf("fapihttp.NewFetcher: %v", err)
 	}
 
 	return &automaticRegistrationFixture{
@@ -289,54 +289,54 @@ func TestNewAutomaticClientRepositoryRejectsInvalidConfig(t *testing.T) {
 	f := setupAutomaticRegistrationFixture(t, nil)
 	resolver := f.newResolver(t)
 
-	cases := map[string]func() (storage.ClientRepository, *federation.Resolver, *fapihttp.Client, federation.AutomaticRegistrationConfig, federation.Clock){
-		"nil underlying": func() (storage.ClientRepository, *federation.Resolver, *fapihttp.Client, federation.AutomaticRegistrationConfig, federation.Clock) {
+	cases := map[string]func() (storage.ClientRepository, *federation.Resolver, *fapihttp.Fetcher, federation.AutomaticRegistrationConfig, federation.Clock){
+		"nil underlying": func() (storage.ClientRepository, *federation.Resolver, *fapihttp.Fetcher, federation.AutomaticRegistrationConfig, federation.Clock) {
 			return nil, resolver, f.fetcher, validAutomaticRegistrationConfig(), fixedClock{now: f.now}
 		},
-		"nil resolver": func() (storage.ClientRepository, *federation.Resolver, *fapihttp.Client, federation.AutomaticRegistrationConfig, federation.Clock) {
+		"nil resolver": func() (storage.ClientRepository, *federation.Resolver, *fapihttp.Fetcher, federation.AutomaticRegistrationConfig, federation.Clock) {
 			return alwaysFailsRepository{}, nil, f.fetcher, validAutomaticRegistrationConfig(), fixedClock{now: f.now}
 		},
-		"nil fetcher": func() (storage.ClientRepository, *federation.Resolver, *fapihttp.Client, federation.AutomaticRegistrationConfig, federation.Clock) {
+		"nil fetcher": func() (storage.ClientRepository, *federation.Resolver, *fapihttp.Fetcher, federation.AutomaticRegistrationConfig, federation.Clock) {
 			return alwaysFailsRepository{}, resolver, nil, validAutomaticRegistrationConfig(), fixedClock{now: f.now}
 		},
-		"empty allowed scopes": func() (storage.ClientRepository, *federation.Resolver, *fapihttp.Client, federation.AutomaticRegistrationConfig, federation.Clock) {
+		"empty allowed scopes": func() (storage.ClientRepository, *federation.Resolver, *fapihttp.Fetcher, federation.AutomaticRegistrationConfig, federation.Clock) {
 			cfg := validAutomaticRegistrationConfig()
 			cfg.AllowedScopes = nil
 			return alwaysFailsRepository{}, resolver, f.fetcher, cfg, fixedClock{now: f.now}
 		},
-		"zero max cache age": func() (storage.ClientRepository, *federation.Resolver, *fapihttp.Client, federation.AutomaticRegistrationConfig, federation.Clock) {
+		"zero max cache age": func() (storage.ClientRepository, *federation.Resolver, *fapihttp.Fetcher, federation.AutomaticRegistrationConfig, federation.Clock) {
 			cfg := validAutomaticRegistrationConfig()
 			cfg.MaxCacheAge = 0
 			return alwaysFailsRepository{}, resolver, f.fetcher, cfg, fixedClock{now: f.now}
 		},
-		"negative failure cache age": func() (storage.ClientRepository, *federation.Resolver, *fapihttp.Client, federation.AutomaticRegistrationConfig, federation.Clock) {
+		"negative failure cache age": func() (storage.ClientRepository, *federation.Resolver, *fapihttp.Fetcher, federation.AutomaticRegistrationConfig, federation.Clock) {
 			cfg := validAutomaticRegistrationConfig()
 			cfg.FailureCacheAge = -time.Second
 			return alwaysFailsRepository{}, resolver, f.fetcher, cfg, fixedClock{now: f.now}
 		},
 		// attest_jwt_client_auth binds a client to an attester only an
 		// operator can name: no RP metadata could ever register it.
-		"attestation allowed": func() (storage.ClientRepository, *federation.Resolver, *fapihttp.Client, federation.AutomaticRegistrationConfig, federation.Clock) {
+		"attestation allowed": func() (storage.ClientRepository, *federation.Resolver, *fapihttp.Fetcher, federation.AutomaticRegistrationConfig, federation.Clock) {
 			cfg := validAutomaticRegistrationConfig()
 			cfg.AllowedClientAuthMethods = []storage.ClientAuthMethod{storage.ClientAuthMethodPrivateKeyJWT, storage.ClientAuthMethodAttestation}
 			return alwaysFailsRepository{}, resolver, f.fetcher, cfg, fixedClock{now: f.now}
 		},
-		"relative allowed resource": func() (storage.ClientRepository, *federation.Resolver, *fapihttp.Client, federation.AutomaticRegistrationConfig, federation.Clock) {
+		"relative allowed resource": func() (storage.ClientRepository, *federation.Resolver, *fapihttp.Fetcher, federation.AutomaticRegistrationConfig, federation.Clock) {
 			cfg := validAutomaticRegistrationConfig()
 			cfg.AllowedResources = []string{"/api"}
 			return alwaysFailsRepository{}, resolver, f.fetcher, cfg, fixedClock{now: f.now}
 		},
-		"repeated allowed resource": func() (storage.ClientRepository, *federation.Resolver, *fapihttp.Client, federation.AutomaticRegistrationConfig, federation.Clock) {
+		"repeated allowed resource": func() (storage.ClientRepository, *federation.Resolver, *fapihttp.Fetcher, federation.AutomaticRegistrationConfig, federation.Clock) {
 			cfg := validAutomaticRegistrationConfig()
 			cfg.AllowedResources = []string{"https://rs.example", "https://rs.example"}
 			return alwaysFailsRepository{}, resolver, f.fetcher, cfg, fixedClock{now: f.now}
 		},
-		"invalid allowed client auth method": func() (storage.ClientRepository, *federation.Resolver, *fapihttp.Client, federation.AutomaticRegistrationConfig, federation.Clock) {
+		"invalid allowed client auth method": func() (storage.ClientRepository, *federation.Resolver, *fapihttp.Fetcher, federation.AutomaticRegistrationConfig, federation.Clock) {
 			cfg := validAutomaticRegistrationConfig()
 			cfg.AllowedClientAuthMethods = []storage.ClientAuthMethod{storage.ClientAuthMethod(255)}
 			return alwaysFailsRepository{}, resolver, f.fetcher, cfg, fixedClock{now: f.now}
 		},
-		"nil clock": func() (storage.ClientRepository, *federation.Resolver, *fapihttp.Client, federation.AutomaticRegistrationConfig, federation.Clock) {
+		"nil clock": func() (storage.ClientRepository, *federation.Resolver, *fapihttp.Fetcher, federation.AutomaticRegistrationConfig, federation.Clock) {
 			return alwaysFailsRepository{}, resolver, f.fetcher, validAutomaticRegistrationConfig(), nil
 		},
 	}

@@ -175,6 +175,42 @@ A test that built a `ResolvedEntity` has to resolve one, with a
 Configurations. `encoding/json` now writes one as an empty object. A copy made that way was never complete: it had
 already lost the metadata policy it was resolved with.
 
+### `fapihttp`'s fetcher and HTTP client are named for what they are (fapihttp)
+
+**Affects:** code that names `fapihttp.Client`, `fapihttp.Config`,
+`fapihttp.New`, `fapihttp.NewClient` or `fapihttp.RecommendedConfig`.
+Nothing breaks in this release: the earlier names remain, marked
+deprecated. They are removed in the next one.
+
+**Why:** two different things were both called "client". `NewClient`
+didn't return a `Client`: it returned the `*http.Client` transport, and
+`New` returned the `*Client` that fetches through it. Several doc
+comments existed to untangle the two.
+
+| Earlier name | Now |
+|---|---|
+| `fapihttp.Client` | `fapihttp.Fetcher` |
+| `fapihttp.Config` | `fapihttp.FetcherConfig` |
+| `fapihttp.New` | `fapihttp.NewFetcher` |
+| `fapihttp.RecommendedConfig` | `fapihttp.RecommendedFetcherConfig` |
+| `fapihttp.NewClient` | `fapihttp.NewHTTPClient` |
+
+`TransportConfig`, `RecommendedTransportConfig` and `HTTPClient` keep
+their names. The errors that named `fapihttp.Config`'s fields name
+`fapihttp.FetcherConfig`'s.
+
+**What to change:** rename, at your convenience in this release and
+before the next.
+
+```go
+// Before
+transport, err := fapihttp.NewClient(fapihttp.RecommendedTransportConfig())
+fetcher, err := fapihttp.New(transport, fapihttp.RecommendedConfig())
+// After
+transport, err := fapihttp.NewHTTPClient(fapihttp.RecommendedTransportConfig())
+fetcher, err := fapihttp.NewFetcher(transport, fapihttp.RecommendedFetcherConfig())
+```
+
 ### Enums are written by name (fapi, storage, resource, server)
 
 **Affects:** code that writes one of these with `encoding/json` or

@@ -12,7 +12,7 @@ import (
 )
 
 // TestNewProductionRequiresHardenedHTTP: under AssuranceProduction,
-// Dependencies.HTTP must be fapihttp.NewClient's client (or a copy),
+// Dependencies.HTTP must be fapihttp.NewHTTPClient's client (or a copy),
 // still intact and allowing no loopback address; development takes any
 // HTTP client.
 func TestNewProductionRequiresHardenedHTTP(t *testing.T) {

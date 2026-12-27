@@ -356,7 +356,7 @@ func checkProductionURL(assurance AssuranceLevel, name string, u url.URL) error 
 
 // checkProductionHost refuses, under AssuranceProduction, a URL on a
 // loopback host (loopback.IsHost). Production requires Dependencies.HTTP
-// to be fapihttp.NewClient's client with no loopback exception
+// to be fapihttp.NewHTTPClient's client with no loopback exception
 // (checkHTTPHardening), whose dialer refuses every loopback address, so
 // a client configured with one would fail at its first request there
 // instead of here. The issuer and the authorization endpoint aren't
@@ -367,7 +367,7 @@ func checkProductionURL(assurance AssuranceLevel, name string, u url.URL) error 
 // unset URL has no host and passes.
 func checkProductionHost(assurance AssuranceLevel, name, server string, u url.URL) error {
 	if assurance == AssuranceProduction && loopback.IsHost(u.Hostname()) {
-		return fmt.Errorf("client: %s's host %q is loopback, which is not permitted under AssuranceProduction: the transport production requires (fapihttp.NewClient's, with no loopback exception) never dials a loopback address; reach %s at another address, listing a private one in fapihttp.TransportConfig.AllowedPrivateHosts", name, u.Hostname(), server)
+		return fmt.Errorf("client: %s's host %q is loopback, which is not permitted under AssuranceProduction: the transport production requires (fapihttp.NewHTTPClient's, with no loopback exception) never dials a loopback address; reach %s at another address, listing a private one in fapihttp.TransportConfig.AllowedPrivateHosts", name, u.Hostname(), server)
 	}
 	return nil
 }

@@ -123,13 +123,13 @@ func newHookPanicServer(t *testing.T) *server.Server {
 		MaxCacheAge:          time.Hour,
 		OnResolutionFailure:  func(context.Context, fapi.ClientID, error) { panic("embedder hook bug") },
 	}
-	transport, err := fapihttp.NewClient(fapihttp.RecommendedTransportConfig())
+	transport, err := fapihttp.NewHTTPClient(fapihttp.RecommendedTransportConfig())
 	if err != nil {
-		t.Fatalf("fapihttp.NewClient: %v", err)
+		t.Fatalf("fapihttp.NewHTTPClient: %v", err)
 	}
-	fetcher, err := fapihttp.New(transport, fapihttp.RecommendedConfig())
+	fetcher, err := fapihttp.NewFetcher(transport, fapihttp.RecommendedFetcherConfig())
 	if err != nil {
-		t.Fatalf("fapihttp.New: %v", err)
+		t.Fatalf("fapihttp.NewFetcher: %v", err)
 	}
 	deps := validDependencies()
 	deps.Audit = &fakeAuditSink{}

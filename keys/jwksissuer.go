@@ -39,7 +39,7 @@ const jwksAlternateContentType = "application/jwk-set+json"
 // for the common case where that isn't practical, and implements
 // IssuerKeySource so both client and resource can use it.
 type JWKSIssuerKeySource struct {
-	fetcher *fapihttp.Client
+	fetcher *fapihttp.Fetcher
 	jwksURI *url.URL
 	timing  jwksCacheTiming
 	issuer  string
@@ -90,13 +90,13 @@ func WithRefreshBackoff(d time.Duration) JWKSOption {
 //
 // It refuses a jwksURI on a loopback host ("localhost", a name under
 // ".localhost", or a loopback IP literal) when fetcher is
-// fapihttp.Client.HardenedForProduction, as AssuranceProduction
+// fapihttp.Fetcher.HardenedForProduction, as AssuranceProduction
 // requires of every role taking this source: such a fetcher grants no
 // loopback exception, on itself or its transport, so it would refuse
 // every fetch from that URL, leaving each verification to fail instead
 // of this constructor. Over a fetcher with a loopback exception, for
 // local development, a loopback jwksURI is accepted.
-func NewJWKSIssuerKeySource(fetcher *fapihttp.Client, issuer, jwksURI fapi.URL, cacheTTL time.Duration, opts ...JWKSOption) (*JWKSIssuerKeySource, error) {
+func NewJWKSIssuerKeySource(fetcher *fapihttp.Fetcher, issuer, jwksURI fapi.URL, cacheTTL time.Duration, opts ...JWKSOption) (*JWKSIssuerKeySource, error) {
 	if fetcher == nil {
 		return nil, fmt.Errorf("keys: NewJWKSIssuerKeySource: fetcher is required")
 	}
@@ -114,7 +114,7 @@ func NewJWKSIssuerKeySource(fetcher *fapihttp.Client, issuer, jwksURI fapi.URL, 
 	}
 	u := jwksURI.URL()
 	if fetcher.HardenedForProduction() && loopback.IsHost(u.Hostname()) {
-		return nil, fmt.Errorf("keys: NewJWKSIssuerKeySource: jwksURI's host %q is loopback, which fetcher never fetches from: it is HardenedForProduction, as AssuranceProduction requires, so neither it nor its transport (fapihttp.NewClient's) grants a loopback exception; serve the JWKS at another address, listing a private one in both fapihttp.Config.AllowedPrivateHosts and fapihttp.TransportConfig.AllowedPrivateHosts", u.Hostname())
+		return nil, fmt.Errorf("keys: NewJWKSIssuerKeySource: jwksURI's host %q is loopback, which fetcher never fetches from: it is HardenedForProduction, as AssuranceProduction requires, so neither it nor its transport (fapihttp.NewHTTPClient's) grants a loopback exception; serve the JWKS at another address, listing a private one in both fapihttp.FetcherConfig.AllowedPrivateHosts and fapihttp.TransportConfig.AllowedPrivateHosts", u.Hostname())
 	}
 	s := &JWKSIssuerKeySource{
 		fetcher: fetcher,
@@ -135,8 +135,8 @@ func NewJWKSIssuerKeySource(fetcher *fapihttp.Client, issuer, jwksURI fapi.URL, 
 // KeySourceCapabilities implements KeySourceAssurance. fetcher is required and
 // non-nil (enforced by NewJWKSIssuerKeySource), so every live fetch
 // goes through fapihttp's checks. It declares LiveFetchHardened only when
-// fetcher is fapihttp.Client.HardenedForProduction: built over
-// fapihttp.NewClient's client, with that transport still intact, and
+// fetcher is fapihttp.Fetcher.HardenedForProduction: built over
+// fapihttp.NewHTTPClient's client, with that transport still intact, and
 // with no loopback exception on either. A fetcher over any other
 // HTTPClient, http.DefaultClient included, keeps Fetch's pre-dial
 // checks but isn't protected against DNS rebinding, so it isn't

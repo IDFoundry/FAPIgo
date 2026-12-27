@@ -783,13 +783,13 @@ func (p gfPolicy) wire(tb testing.TB) intfed.MetadataPolicy {
 
 // resolver builds a Resolver over s, trusting g's configured anchors,
 // and the fetcher it uses.
-func (k *gfKeys) resolver(tb testing.TB, g gfGraph, s *gfServer) (*federation.Resolver, *fapihttp.Client) {
+func (k *gfKeys) resolver(tb testing.TB, g gfGraph, s *gfServer) (*federation.Resolver, *fapihttp.Fetcher) {
 	tb.Helper()
-	fetcher, err := fapihttp.New(&http.Client{Transport: s}, fapihttp.Config{
+	fetcher, err := fapihttp.NewFetcher(&http.Client{Transport: s}, fapihttp.FetcherConfig{
 		MaxResponseBytes: 1 << 16, RequestTimeout: 5 * time.Second, AllowLoopbackHosts: true,
 	})
 	if err != nil {
-		tb.Fatalf("fapihttp.New: %v", err)
+		tb.Fatalf("fapihttp.NewFetcher: %v", err)
 	}
 	var anchors []federation.TrustAnchor
 	for e := range gfEntities {
@@ -978,7 +978,7 @@ func gfSeeds() [][]byte {
 	}
 }
 
-func gfResolve(t *testing.T, keys *gfKeys, data []byte) (gfGraph, *gfServer, *federation.Resolver, *fapihttp.Client) {
+func gfResolve(t *testing.T, keys *gfKeys, data []byte) (gfGraph, *gfServer, *federation.Resolver, *fapihttp.Fetcher) {
 	t.Helper()
 	g := decodeGFGraph(data)
 	s := keys.serve(t, g)

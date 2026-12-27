@@ -74,7 +74,7 @@ const (
 	// MaxIDTokenLifetime at most 24 hours (OpenID Providers commonly
 	// issue ID tokens for an hour, some for several), and
 	// MaxJARMResponseLifetime at most 10 minutes (JARM §2.1).
-	// Dependencies.HTTP must come from fapihttp.NewClient, and a client
+	// Dependencies.HTTP must come from fapihttp.NewHTTPClient, and a client
 	// doing mutual TLS (SenderConstrainMTLS, or certificate client
 	// authentication) must have it present a client certificate
 	// (fapihttp.TransportConfig.Certificates or GetClientCertificate).
@@ -151,13 +151,13 @@ func checkKeySourceAssurance(name string, source any) error {
 		return fmt.Errorf("client: %s must implement keys.KeySourceAssurance under AssuranceProduction: add a KeySourceCapabilities method reporting LiveFetchHardened (keys.JWKSIssuerKeySource over a hardened fetcher and keys.LocalIssuerKeys declare it)", name)
 	}
 	if !asserter.KeySourceCapabilities().LiveFetchHardened {
-		return fmt.Errorf("client: %s must declare LiveFetchHardened capability under AssuranceProduction: fetch keys only through a fapihttp.Client that is HardenedForProduction, or not at all", name)
+		return fmt.Errorf("client: %s must declare LiveFetchHardened capability under AssuranceProduction: fetch keys only through a fapihttp.Fetcher that is HardenedForProduction, or not at all", name)
 	}
 	return nil
 }
 
 // checkHTTPHardening requires httpClient, deps' HTTP, to be an *http.Client
-// fapihttp.HardeningOf recognises (one from fapihttp.NewClient, or a
+// fapihttp.HardeningOf recognises (one from fapihttp.NewHTTPClient, or a
 // copy of it, with its transport as NewClient built it) that allows no
 // loopback address: the endpoints this client calls can come from
 // fetched metadata, and only that transport keeps them off internal
@@ -166,11 +166,11 @@ func checkKeySourceAssurance(name string, source any) error {
 func checkHTTPHardening(deps string, httpClient fapihttp.HTTPClient) error {
 	c, ok := httpClient.(*http.Client)
 	if !ok {
-		return fmt.Errorf("client: %s.HTTP must be an *http.Client from fapihttp.NewClient under AssuranceProduction, not %T (for mutual TLS, set fapihttp.TransportConfig.Certificates)", deps, httpClient)
+		return fmt.Errorf("client: %s.HTTP must be an *http.Client from fapihttp.NewHTTPClient under AssuranceProduction, not %T (for mutual TLS, set fapihttp.TransportConfig.Certificates)", deps, httpClient)
 	}
 	hardening, ok := fapihttp.HardeningOf(c)
 	if !ok {
-		return fmt.Errorf("client: %s.HTTP must be an *http.Client from fapihttp.NewClient under AssuranceProduction, with its transport as NewClient built it: no proxy, dialer or TLS verification change, and not cloned or wrapped (for mutual TLS, set fapihttp.TransportConfig.Certificates)", deps)
+		return fmt.Errorf("client: %s.HTTP must be an *http.Client from fapihttp.NewHTTPClient under AssuranceProduction, with its transport as NewClient built it: no proxy, dialer or TLS verification change, and not cloned or wrapped (for mutual TLS, set fapihttp.TransportConfig.Certificates)", deps)
 	}
 	if hardening.AllowsLoopback() {
 		return fmt.Errorf("client: %s.HTTP's transport allows loopback addresses (fapihttp.TransportConfig's loopback fields), which is not permitted under AssuranceProduction", deps)
@@ -188,7 +188,7 @@ func checkHTTPHardening(deps string, httpClient fapihttp.HTTPClient) error {
 // certificate-bound one: both have token_type Bearer (RFC 8705 §3).
 //
 // Only an *http.Client whose transport is an *http.Transport (as
-// fapihttp.NewClient builds) without a custom TLS dialer can be read:
+// fapihttp.NewHTTPClient builds) without a custom TLS dialer can be read:
 // it presents a certificate when its TLSClientConfig has Certificates
 // or GetClientCertificate. A nil Transport is http.DefaultTransport,
 // which presents none. Any other transport is left to its own

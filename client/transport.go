@@ -42,7 +42,7 @@ func mergeHeaders(base, extra map[string]string) map[string]string {
 
 // postFormResponse is a hardened application/x-www-form-urlencoded POST:
 // bounded by c.cfg.Limits.HTTPTimeout and c.cfg.Limits.MaxHTTPResponseBytes,
-// with every extra header added by extraHeaders. fapihttp.Client.Fetch
+// with every extra header added by extraHeaders. fapihttp.Fetcher.Fetch
 // does not fit this call shape — it is a GET-only fetch for discovery
 // and JWKS documents (see its own doc comment) — so this package applies
 // the same class of protections directly for the POST calls PAR and
@@ -80,13 +80,13 @@ func (c *Client) postForm(ctx context.Context, url string, body []byte, extraHea
 
 	// Dependencies.HTTP is a fully-trusted collaborator (any
 	// http.Client-shaped value satisfies it) — unlike Discover's own
-	// fetcher, which fapihttp.Client itself asserts this for. A
+	// fetcher, which fapihttp.Fetcher itself asserts this for. A
 	// round-tripper that silently downgraded (a stripped proxy, a
 	// custom Transport that never dials TLS) leaves res.TLS nil after
 	// an https request; that's unambiguous evidence this wasn't really
 	// TLS, so PAR/token submission — the calls carrying the client
 	// assertion and receiving the token response — get the same
-	// backstop fapihttp.Client already applies to discovery/JWKS
+	// backstop fapihttp.Fetcher already applies to discovery/JWKS
 	// fetches. This does not, and cannot, detect a transport with
 	// certificate verification disabled (InsecureSkipVerify: true still
 	// performs a real handshake and populates res.TLS) — only that TLS

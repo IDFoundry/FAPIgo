@@ -25,15 +25,15 @@ import (
 // checkContentType call).
 const contentTypeHeader = "Content-Type"
 
-// HTTPClient is the narrow interface Client wraps — it matches
+// HTTPClient is the narrow interface Fetcher wraps — it matches
 // *http.Client's Do method, so a caller can supply either an
-// *http.Client (ideally one built by NewClient) or a purpose-built
+// *http.Client (ideally one built by NewHTTPClient) or a purpose-built
 // implementation, e.g. one that adds mTLS client certificates or routes
 // through a corporate proxy.
 //
-// Client follows redirects itself (Fetch, bounded and same-origin) or
+// Fetcher follows redirects itself (Fetch, bounded and same-origin) or
 // not at all (Post), so the HTTPClient must not follow one on its own:
-// New uses a copy of an *http.Client whose CheckRedirect never follows,
+// NewFetcher uses a copy of an *http.Client whose CheckRedirect never follows,
 // and a response from any other HTTPClient that did follow one is
 // refused with ErrRedirectFollowed. That copy can't be made of an
 // HTTPClient that isn't an *http.Client, such as a wrapper around one,
@@ -42,10 +42,10 @@ const contentTypeHeader = "Content-Type"
 // or 303 of a Post (which net/http turns into a body-less GET), still
 // sends that hop the request's headers before the response is refused.
 //
-// Strongly prefer an *http.Client built by NewClient. Its transport
+// Strongly prefer an *http.Client built by NewHTTPClient. Its transport
 // resolves each host itself, validates every candidate address before
 // dialing, and pins the dial to an address it already validated — the
-// only defense here that holds under DNS rebinding (see NewClient's doc
+// only defense here that holds under DNS rebinding (see NewHTTPClient's doc
 // comment). Fetch's own IP check (see FetchRequest.URL) is best-effort
 // pre-dial validation, not a substitute: passing any other HTTPClient,
 // including http.DefaultClient, means an actual round trip is made with
@@ -55,11 +55,11 @@ type HTTPClient interface {
 	Do(*http.Request) (*http.Response, error)
 }
 
-// Config bounds every fetch a Client performs. Its limits have no
-// implicit default: New rejects a zero MaxResponseBytes or
+// FetcherConfig bounds every fetch a Fetcher performs. Its limits have no
+// implicit default: NewFetcher rejects a zero MaxResponseBytes or
 // RequestTimeout, and a negative MaxRedirects (zero follows none). The
 // host exceptions are all off at their zero value.
-type Config struct {
+type FetcherConfig struct {
 	// MaxResponseBytes bounds how much of a response body Fetch reads
 	// before failing — applied regardless of any Content-Length header,
 	// which is untrusted until the body has actually been read.
@@ -113,79 +113,79 @@ type Config struct {
 	// Nil/empty (the zero value) exempts nothing, matching every other
 	// optional field here.
 	//
-	// The exemption holds for every URL the Client is given, not only
-	// the ones an operator configured. A Client that fetches URLs other
+	// The exemption holds for every URL the Fetcher is given, not only
+	// the ones an operator configured. A Fetcher that fetches URLs other
 	// parties choose — an OpenID Federation resolver following a Trust
 	// Chain, whose federation_fetch_endpoint URLs are fetched before the
 	// chain is trusted, and so, through automatic registration, for any
 	// client_id an unauthenticated caller names — lets them send a GET
 	// to any path and query on an allowed host. List a host here only if
 	// it is safe for anyone to reach that way, or give such fetches a
-	// Client without it.
+	// Fetcher without it.
 	AllowedPrivateHosts []string
 }
 
 // AllowsLoopback reports whether c grants any of its loopback
 // exceptions — AllowLoopbackHosts, AllowLoopbackHTTP or a non-empty
 // AllowedLoopbackHosts — which are for local development only. A
-// source that fetches through a Client with one of them must not
+// source that fetches through a Fetcher with one of them must not
 // declare itself hardened for production (see keys.KeySourceCapabilities'
 // LiveFetchHardened). AllowedPrivateHosts is not counted: it names an
 // operator's own fixed hosts and keeps every other address check.
-func (c Config) AllowsLoopback() bool {
+func (c FetcherConfig) AllowsLoopback() bool {
 	return c.AllowLoopbackHosts || c.AllowLoopbackHTTP || len(c.AllowedLoopbackHosts) > 0
 }
 
-// Client performs hardened GET fetches for discovery documents, JWKS
+// Fetcher performs hardened GET fetches for discovery documents, JWKS
 // documents, and similar security-sensitive resources — the recommended
 // building block for an embedder's own ClientKeySource or
 // IssuerKeySource implementation that fetches JWKS live, and for
 // client's own AS-discovery path. See ARCHITECTURE.md design rule 6. It
-// is entirely unexported — construct one with New.
-type Client struct {
+// is entirely unexported — construct one with NewFetcher.
+type Fetcher struct {
 	http       HTTPClient
-	cfg        Config
+	cfg        FetcherConfig
 	resolveIPs func(ctx context.Context, host string) ([]net.IP, error)
 }
 
-// New validates cfg and returns a Client wrapping http. An *http.Client
+// NewFetcher validates cfg and returns a Fetcher wrapping http. An *http.Client
 // is copied with its CheckRedirect replaced by one that never follows a
 // redirect (see HTTPClient), so the caller's own value is unchanged and
-// later changes to it don't reach the Client.
+// later changes to it don't reach the Fetcher.
 //
-// New returns the fetcher, distinct from NewClient's *http.Client
+// NewFetcher returns the fetcher, distinct from NewHTTPClient's *http.Client
 // transport, which it usually wraps:
 //
-//	transport, err := fapihttp.NewClient(fapihttp.RecommendedTransportConfig())
+//	transport, err := fapihttp.NewHTTPClient(fapihttp.RecommendedTransportConfig())
 //	...
-//	fetcher, err := fapihttp.New(transport, fapihttp.RecommendedConfig())
+//	fetcher, err := fapihttp.NewFetcher(transport, fapihttp.RecommendedFetcherConfig())
 //
 // client.Discover, keys.NewJWKSIssuerKeySource and the federation
 // package take the fetcher; client.Dependencies.HTTP takes the
 // transport.
 //
-// New accepts any HTTPClient, but only a Client over NewClient's client
+// NewFetcher accepts any HTTPClient, but only a Fetcher over NewHTTPClient's client
 // is HardenedForProduction: production checks on a fetching dependency
 // (keys.JWKSIssuerKeySource's LiveFetchHardened declaration,
 // server.Dependencies.FederationHTTP) refuse any other.
-func New(http HTTPClient, cfg Config) (*Client, error) {
+func NewFetcher(http HTTPClient, cfg FetcherConfig) (*Fetcher, error) {
 	if http == nil {
-		return nil, fmt.Errorf("fapihttp: New: http is required")
+		return nil, fmt.Errorf("fapihttp: NewFetcher: http is required")
 	}
 	if cfg.MaxResponseBytes <= 0 {
-		return nil, fieldpath.Errorf("fapihttp", "%v must be positive", fieldpath.Path("Config.MaxResponseBytes"))
+		return nil, fieldpath.Errorf("fapihttp", "%v must be positive", fieldpath.Path("FetcherConfig.MaxResponseBytes"))
 	}
 	if cfg.RequestTimeout <= 0 {
-		return nil, fieldpath.Errorf("fapihttp", "%v must be positive", fieldpath.Path("Config.RequestTimeout"))
+		return nil, fieldpath.Errorf("fapihttp", "%v must be positive", fieldpath.Path("FetcherConfig.RequestTimeout"))
 	}
 	if cfg.MaxRedirects < 0 {
-		return nil, fieldpath.Errorf("fapihttp", "%v must not be negative", fieldpath.Path("Config.MaxRedirects"))
+		return nil, fieldpath.Errorf("fapihttp", "%v must not be negative", fieldpath.Path("FetcherConfig.MaxRedirects"))
 	}
 	// Its own copy of the host lists: a caller changing the slices it
 	// passed in afterwards can't change what Fetch allows.
 	cfg.AllowedLoopbackHosts = slices.Clone(cfg.AllowedLoopbackHosts)
 	cfg.AllowedPrivateHosts = slices.Clone(cfg.AllowedPrivateHosts)
-	return &Client{http: nofollow.Client(http), cfg: cfg, resolveIPs: defaultResolveIPs}, nil
+	return &Fetcher{http: nofollow.Client(http), cfg: cfg, resolveIPs: defaultResolveIPs}, nil
 }
 
 // defaultResolveIPs resolves host via the system resolver.
@@ -215,8 +215,8 @@ type FetchRequest struct {
 	// That best-effort check is pre-dial validation only: it does not by
 	// itself defeat DNS rebinding, and it is not authoritative — full
 	// IP-level SSRF protection, including under DNS rebinding, is
-	// provided only by the transport NewClient builds (see HTTPClient
-	// and NewClient's doc comments). Passing any other HTTPClient —
+	// provided only by the transport NewHTTPClient builds (see HTTPClient
+	// and NewHTTPClient's doc comments). Passing any other HTTPClient —
 	// including http.DefaultClient — disables that protection. Redirects
 	// are followed only by Fetch's own bounded, same-origin handling,
 	// whatever HTTPClient is passed (see HTTPClient).
@@ -313,9 +313,9 @@ type FetchResponse struct {
 }
 
 // Fetch performs req, following at most c.cfg.MaxRedirects same-origin
-// redirects, and enforces every protection described in Config and
+// redirects, and enforces every protection described in FetcherConfig and
 // FetchRequest along the way.
-func (c *Client) Fetch(ctx context.Context, req FetchRequest) (FetchResponse, error) {
+func (c *Fetcher) Fetch(ctx context.Context, req FetchRequest) (FetchResponse, error) {
 	if req.URL == nil {
 		return FetchResponse{}, fmt.Errorf("fapihttp: FetchRequest.URL is required")
 	}
@@ -364,7 +364,7 @@ func (c *Client) Fetch(ctx context.Context, req FetchRequest) (FetchResponse, er
 // readResponse reads and validates res the same way for both Fetch's
 // final (non-redirect) response and every Post response: bounded read,
 // non-200 rejected, Content-Type checked. Always closes res.Body.
-func (c *Client) readResponse(res *http.Response, maxBytes int64, expectedContentType string, alternateContentTypes []string) (FetchResponse, error) {
+func (c *Fetcher) readResponse(res *http.Response, maxBytes int64, expectedContentType string, alternateContentTypes []string) (FetchResponse, error) {
 	body, readErr := readBounded(res.Body, maxBytes)
 	_ = res.Body.Close()
 	if readErr != nil {
@@ -423,7 +423,7 @@ type PostRequest struct {
 // A 3xx response is therefore treated as ErrUnexpectedStatus, the same
 // as any other non-200 — not specially followed the way Fetch's own
 // bounded, origin-checked redirect handling does for GET.
-func (c *Client) Post(ctx context.Context, req PostRequest) (FetchResponse, error) {
+func (c *Fetcher) Post(ctx context.Context, req PostRequest) (FetchResponse, error) {
 	if req.URL == nil {
 		return FetchResponse{}, fmt.Errorf("fapihttp: PostRequest.URL is required")
 	}
@@ -452,7 +452,7 @@ func (c *Client) Post(ctx context.Context, req PostRequest) (FetchResponse, erro
 	return c.readResponse(res, c.cfg.MaxResponseBytes, req.ExpectedContentType, req.AlternateContentTypes)
 }
 
-func (c *Client) roundTrip(ctx context.Context, target *url.URL, headers requestHeaders) (*http.Response, error) {
+func (c *Fetcher) roundTrip(ctx context.Context, target *url.URL, headers requestHeaders) (*http.Response, error) {
 	return c.doRoundTrip(ctx, http.MethodGet, target, nil, "", headers)
 }
 
@@ -460,7 +460,7 @@ func (c *Client) roundTrip(ctx context.Context, target *url.URL, headers request
 // headers, when set, become the Accept and Accept-Language headers —
 // Fetch's own behavior (GET, no body) is unchanged; Post is the only
 // other caller.
-func (c *Client) doRoundTrip(ctx context.Context, method string, target *url.URL, body []byte, contentType string, headers requestHeaders) (*http.Response, error) {
+func (c *Fetcher) doRoundTrip(ctx context.Context, method string, target *url.URL, body []byte, contentType string, headers requestHeaders) (*http.Response, error) {
 	var bodyReader io.Reader
 	if body != nil {
 		bodyReader = bytes.NewReader(body)
@@ -514,7 +514,7 @@ func requestOrigin(u *url.URL) string {
 	return canonical.LowerASCII(u.Scheme) + "://" + canonical.LowerASCII(u.Host)
 }
 
-func (c *Client) resolveRedirect(ctx context.Context, current *url.URL, location, origin string) (*url.URL, error) {
+func (c *Fetcher) resolveRedirect(ctx context.Context, current *url.URL, location, origin string) (*url.URL, error) {
 	if location == "" {
 		return nil, fmt.Errorf("fapihttp: redirect response has no Location header")
 	}
@@ -533,21 +533,21 @@ func (c *Client) resolveRedirect(ctx context.Context, current *url.URL, location
 }
 
 // AllowsLoopback reports whether c was built with a loopback exception
-// in its Config (see Config.AllowsLoopback).
-func (c *Client) AllowsLoopback() bool {
+// in its FetcherConfig (see FetcherConfig.AllowsLoopback).
+func (c *Fetcher) AllowsLoopback() bool {
 	return c.cfg.AllowsLoopback()
 }
 
-// Hardening reports whether c fetches through a transport NewClient
-// built that is still intact (HardeningOf on the *http.Client New was
+// Hardening reports whether c fetches through a transport NewHTTPClient
+// built that is still intact (HardeningOf on the *http.Client NewFetcher was
 // given), and if so how that transport was built. It checks at every
-// call, not once at New, so a transport weakened after New (a Proxy set,
+// call, not once at NewFetcher, so a transport weakened after NewFetcher (a Proxy set,
 // its DialContext replaced, verification skipped) is reported as not
-// hardened from then on. A Client over any other HTTPClient, including
+// hardened from then on. A Fetcher over any other HTTPClient, including
 // http.DefaultClient or a wrapper, isn't hardened: its fetches still get
 // Fetch's pre-dial URL and address checks, but nothing checks the address
 // its transport actually dials, so DNS rebinding isn't covered.
-func (c *Client) Hardening() (Hardening, bool) {
+func (c *Fetcher) Hardening() (Hardening, bool) {
 	hc, ok := c.http.(*http.Client)
 	if !ok {
 		return Hardening{}, false
@@ -556,14 +556,14 @@ func (c *Client) Hardening() (Hardening, bool) {
 }
 
 // HardenedForProduction reports whether every fetch c makes is protected
-// the way production requires: its transport is one NewClient built and
-// still intact (Hardening), and neither that transport nor c's own Config
+// the way production requires: its transport is one NewHTTPClient built and
+// still intact (Hardening), and neither that transport nor c's own FetcherConfig
 // grants a loopback exception. AllowedPrivateHosts, on either, doesn't
 // count against it: it names an operator's own fixed hosts and keeps
 // every other address check. Production checks on fetching dependencies
 // (keys.JWKSIssuerKeySource's LiveFetchHardened declaration,
 // server.Dependencies.FederationHTTP) use this.
-func (c *Client) HardenedForProduction() bool {
+func (c *Fetcher) HardenedForProduction() bool {
 	hardening, ok := c.Hardening()
 	return ok && !hardening.AllowsLoopback() && !c.AllowsLoopback()
 }
@@ -574,7 +574,7 @@ func (c *Client) HardenedForProduction() bool {
 // AllowLoopbackHTTP. See FetchRequest.URL and HTTPClient's doc comments
 // for what this does and does not guarantee. name names u in an error
 // about its shape: the request's field, or the redirect target.
-func (c *Client) validateFetchURL(ctx context.Context, name string, u *url.URL) error {
+func (c *Fetcher) validateFetchURL(ctx context.Context, name string, u *url.URL) error {
 	if !u.IsAbs() || u.Host == "" {
 		return fmt.Errorf("fapihttp: %s must be absolute", name)
 	}
@@ -601,7 +601,7 @@ func (c *Client) validateFetchURL(ctx context.Context, name string, u *url.URL) 
 // only: it does not defeat DNS rebinding, since the caller's own
 // HTTPClient may re-resolve the host at connect time — see
 // FetchRequest.URL's doc comment.
-func (c *Client) checkHostIPs(ctx context.Context, host string, allowLoopback bool) error {
+func (c *Fetcher) checkHostIPs(ctx context.Context, host string, allowLoopback bool) error {
 	allowPrivate := hostListed(host, c.cfg.AllowedPrivateHosts)
 	if ip := net.ParseIP(host); ip != nil {
 		if disallowedIP(ip, allowLoopback, allowPrivate) {
@@ -625,7 +625,7 @@ func (c *Client) checkHostIPs(ctx context.Context, host string, allowLoopback bo
 }
 
 // loopback is c's loopbackPolicy.
-func (c *Client) loopback() loopbackPolicy {
+func (c *Fetcher) loopback() loopbackPolicy {
 	return loopbackPolicy{
 		literalHosts: c.cfg.AllowLoopbackHosts || c.cfg.AllowLoopbackHTTP,
 		named:        c.cfg.AllowedLoopbackHosts,
@@ -634,7 +634,7 @@ func (c *Client) loopback() loopbackPolicy {
 
 // loopbackPolicy decides which hosts may reach a loopback address:
 // literal loopback hosts when literalHosts is set, and the named ones.
-// Shared by Client's pre-fetch check and NewClient's dial-time check.
+// Shared by Fetcher's pre-fetch check and NewHTTPClient's dial-time check.
 type loopbackPolicy struct {
 	literalHosts bool
 	named        []string
@@ -648,7 +648,7 @@ func (p loopbackPolicy) permits(host string) bool {
 
 // hostListed reports whether host (stripped of any port) exactly
 // matches one of allowed, case-insensitively — see
-// Config.AllowedPrivateHosts/AllowedLoopbackHosts for why this stays
+// FetcherConfig.AllowedPrivateHosts/AllowedLoopbackHosts for why this stays
 // this narrow.
 func hostListed(host string, allowed []string) bool {
 	h := host

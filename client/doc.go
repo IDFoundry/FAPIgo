@@ -21,7 +21,7 @@
 // objects and PAR submissions; verifying them is the server package's
 // responsibility.
 //
-// Give Dependencies.HTTP a client from fapihttp.NewClient: the
+// Give Dependencies.HTTP a client from fapihttp.NewHTTPClient: the
 // endpoints this client calls can come from metadata it fetched
 // (NewFromDiscovery, DiscoverViaFederation) rather than from you, and
 // fapihttp's transport refuses private, loopback and link-local

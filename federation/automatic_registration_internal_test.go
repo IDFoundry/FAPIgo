@@ -46,7 +46,7 @@ func newTestAutomaticClientRepository(automaticCfg AutomaticRegistrationConfig) 
 	return &AutomaticClientRepository{cfg: automaticCfg}
 }
 
-func newTestAutomaticClientRepositoryWithFetcher(t *testing.T, automaticCfg AutomaticRegistrationConfig, fetcher *fapihttp.Client) *AutomaticClientRepository {
+func newTestAutomaticClientRepositoryWithFetcher(t *testing.T, automaticCfg AutomaticRegistrationConfig, fetcher *fapihttp.Fetcher) *AutomaticClientRepository {
 	t.Helper()
 	return &AutomaticClientRepository{cfg: automaticCfg, fetcher: fetcher}
 }
@@ -884,24 +884,24 @@ func TestRegisteredClientConfigFromMetadataRejectsUnpairedUserInfoEncryption(t *
 	}
 }
 
-// testFetcher builds a *fapihttp.Client trusting servers' own TLS
+// testFetcher builds a *fapihttp.Fetcher trusting servers' own TLS
 // certificates — for the one test that needs registeredClientConfigFromMetadata
 // to actually fetch a jwks_uri. Passing zero servers still yields a
 // working fetcher (just one that trusts nothing extra), for a test that
 // only needs a well-formed, never-actually-reachable target.
-func testFetcher(t *testing.T, servers ...*httptest.Server) *fapihttp.Client {
+func testFetcher(t *testing.T, servers ...*httptest.Server) *fapihttp.Fetcher {
 	t.Helper()
 	pool := x509.NewCertPool()
 	for _, s := range servers {
 		pool.AddCert(s.Certificate())
 	}
 	httpClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: pool}}}
-	fetcher, err := fapihttp.New(httpClient, fapihttp.Config{
+	fetcher, err := fapihttp.NewFetcher(httpClient, fapihttp.FetcherConfig{
 		MaxResponseBytes: 1 << 16, RequestTimeout: 5 * time.Second, MaxRedirects: 1,
 		AllowLoopbackHTTP: true,
 	})
 	if err != nil {
-		t.Fatalf("fapihttp.New: %v", err)
+		t.Fatalf("fapihttp.NewFetcher: %v", err)
 	}
 	return fetcher
 }

@@ -107,7 +107,7 @@ func TestIssuerKeySourceNeedsTheIssuer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	fetcher, err := fapihttp.New(http.DefaultClient, fapihttp.Config{MaxResponseBytes: 1 << 16, RequestTimeout: time.Second})
+	fetcher, err := fapihttp.NewFetcher(http.DefaultClient, fapihttp.FetcherConfig{MaxResponseBytes: 1 << 16, RequestTimeout: time.Second})
 	if err != nil {
 		t.Fatal(err)
 	}

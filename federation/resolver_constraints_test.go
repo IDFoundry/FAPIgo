@@ -36,7 +36,7 @@ const loopbackHost = "127.0.0.1"
 type constrainedFederation struct {
 	taID, leID string
 	taJWKS     json.RawMessage
-	fetcher    *fapihttp.Client
+	fetcher    *fapihttp.Fetcher
 	now        time.Time
 }
 
@@ -122,12 +122,12 @@ func setupConstrainedFederationWith(t *testing.T, p constrainedFederationParams)
 	pool.AddCert(taServer.Certificate())
 	pool.AddCert(leServer.Certificate())
 	httpClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: pool}}}
-	fetcher, err := fapihttp.New(httpClient, fapihttp.Config{
+	fetcher, err := fapihttp.NewFetcher(httpClient, fapihttp.FetcherConfig{
 		MaxResponseBytes: 1 << 16, RequestTimeout: 5 * time.Second, MaxRedirects: 1,
 		AllowLoopbackHTTP: true,
 	})
 	if err != nil {
-		t.Fatalf("fapihttp.New: %v", err)
+		t.Fatalf("fapihttp.NewFetcher: %v", err)
 	}
 
 	return &constrainedFederation{taID: taID, leID: leID, taJWKS: taJWKS, fetcher: fetcher, now: now}
@@ -344,12 +344,12 @@ func setupThreeLevelConstrainedFederation(t *testing.T, taConstraints, intermedi
 	pool.AddCert(i1Server.Certificate())
 	pool.AddCert(leServer.Certificate())
 	httpClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: pool}}}
-	fetcher, err := fapihttp.New(httpClient, fapihttp.Config{
+	fetcher, err := fapihttp.NewFetcher(httpClient, fapihttp.FetcherConfig{
 		MaxResponseBytes: 1 << 16, RequestTimeout: 5 * time.Second, MaxRedirects: 1,
 		AllowLoopbackHTTP: true,
 	})
 	if err != nil {
-		t.Fatalf("fapihttp.New: %v", err)
+		t.Fatalf("fapihttp.NewFetcher: %v", err)
 	}
 
 	return &constrainedFederation{taID: taID, leID: leID, taJWKS: taJWKS, fetcher: fetcher, now: now}

@@ -46,12 +46,12 @@ func newRefreshHarness(t *testing.T, opts ...Option) refreshHarness {
 		fmt.Fprintf(w, `{"keys":[%s]}`, jwk)
 	}))
 	t.Cleanup(ts.Close)
-	fetcher, err := fapihttp.New(ts.Client(), fapihttp.Config{
+	fetcher, err := fapihttp.NewFetcher(ts.Client(), fapihttp.FetcherConfig{
 		MaxResponseBytes: 1 << 16, RequestTimeout: 5 * time.Second, MaxRedirects: 1,
 		AllowLoopbackHTTP: true,
 	})
 	if err != nil {
-		t.Fatalf("fapihttp.New: %v", err)
+		t.Fatalf("fapihttp.NewFetcher: %v", err)
 	}
 	if opts == nil {
 		opts = []Option{WithCacheTTL(time.Minute), WithMinRefreshInterval(10 * time.Second)}

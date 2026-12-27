@@ -1171,7 +1171,7 @@ func checkProductionClientSources(deps Dependencies, scaled, attestation bool) [
 		errs = append(errs, checkProductionClientAttestationStatus(deps.ClientAttestationStatus))
 	}
 	if deps.FederationHTTP != nil && !deps.FederationHTTP.HardenedForProduction() {
-		errs = append(errs, fmt.Errorf("server: Dependencies.FederationHTTP must be fapihttp.New over fapihttp.NewClient's client, with that transport unchanged and no loopback exception, under AssuranceProduction"))
+		errs = append(errs, fmt.Errorf("server: Dependencies.FederationHTTP must be fapihttp.NewFetcher over fapihttp.NewHTTPClient's client, with that transport unchanged and no loopback exception, under AssuranceProduction"))
 	}
 	errs = append(errs, checkProductionClientCertificateTrust(deps.ClientCertificateTrust))
 	return errs

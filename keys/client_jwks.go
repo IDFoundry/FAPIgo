@@ -40,7 +40,7 @@ type ClientJWKSLookup func(ctx context.Context, id fapi.ClientID) (jwksURI fapi.
 // ClientJWKSSource is a ClientKeySource and ClientEncryptionKeySource
 // that resolves each client's keys from its registration, as
 // ClientJWKSLookup reports it: an inline JWK Set is parsed once and
-// kept, and a jwks_uri is fetched live through a fapihttp.Client and
+// kept, and a jwks_uri is fetched live through a fapihttp.Fetcher and
 // cached per client, with the same stale-key handling as
 // JWKSIssuerKeySource — a fresh set is served for the cache TTL, a kid
 // the cached set lacks (the client may have rotated keys) forces at
@@ -63,7 +63,7 @@ type ClientJWKSLookup func(ctx context.Context, id fapi.ClientID) (jwksURI fapi.
 // fetch in the request path, where a deployment can register its
 // clients' keys up front.
 type ClientJWKSSource struct {
-	fetcher    *fapihttp.Client
+	fetcher    *fapihttp.Fetcher
 	lookup     ClientJWKSLookup
 	timing     jwksCacheTiming
 	maxClients int
@@ -124,7 +124,7 @@ func WithClientJWKSMaxClients(maxClients int) ClientJWKSOption {
 // fetcher may be nil when every client registers an inline JWK Set: a
 // client whose lookup then returns a jwks_uri is an error at
 // resolution.
-func NewClientJWKSSource(fetcher *fapihttp.Client, lookup ClientJWKSLookup, opts ...ClientJWKSOption) (*ClientJWKSSource, error) {
+func NewClientJWKSSource(fetcher *fapihttp.Fetcher, lookup ClientJWKSLookup, opts ...ClientJWKSOption) (*ClientJWKSSource, error) {
 	if lookup == nil {
 		return nil, fmt.Errorf("keys: NewClientJWKSSource: lookup is required")
 	}
@@ -150,7 +150,7 @@ func NewClientJWKSSource(fetcher *fapihttp.Client, lookup ClientJWKSLookup, opts
 }
 
 // KeySourceCapabilities implements KeySourceAssurance. It declares
-// LiveFetchHardened when fetcher is fapihttp.Client.HardenedForProduction
+// LiveFetchHardened when fetcher is fapihttp.Fetcher.HardenedForProduction
 // (see JWKSIssuerKeySource.KeySourceCapabilities), or when there is no fetcher,
 // so nothing is ever fetched.
 func (s *ClientJWKSSource) KeySourceCapabilities() KeySourceCapabilities {

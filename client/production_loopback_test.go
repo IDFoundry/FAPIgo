@@ -18,7 +18,7 @@ import (
 
 // loopbackHTTPSOrigins are https origins on a loopback host, with the
 // host an error names: the transport AssuranceProduction requires
-// (fapihttp.NewClient's, with no loopback exception) never dials one, so
+// (fapihttp.NewHTTPClient's, with no loopback exception) never dials one, so
 // production refuses them at construction. They cover 127.0.0.0/8 and
 // ::1 in their written forms, IPv4-mapped and zoned, and "localhost" and
 // the names under it (RFC 6761 §6.3), each with a trailing dot too.

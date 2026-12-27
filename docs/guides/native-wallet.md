@@ -88,7 +88,7 @@ claim of each verified attestation, along with the attester's key and
 certificate chain to check a Status List Token's signer against, and
 refuses a withdrawn attestation by returning an error wrapping
 `server.ErrClientAttestationRevoked` (`invalid_client`). Fetch lists
-through a `fapihttp.Client`, and cache them. A checker also checks its
+through a `fapihttp.Fetcher`, and cache them. A checker also checks its
 own configuration, a hardened fetcher say, in `CheckConfiguration`
 (`server.ClientAttestationStatusAssurance`), which `New` calls at every
 assurance level. Under `AssuranceProduction` the dependency is
@@ -160,12 +160,12 @@ c, err := client.New(client.Config{
   `IssuerKeys`, `Random` to be `crypto/rand.Reader`, `Clock` to be
   `client.SystemClock{}` (or declare `client.ClockAssurance`), `Limits`
   within its bounds (`RecommendedLimits` is), `HTTP` from
-  `fapihttp.NewClient` with no loopback exception,
+  `fapihttp.NewHTTPClient` with no loopback exception,
   `AuthorizationResponseIssPolicy` set to
   `RequireAuthorizationResponseIss`, and an https issuer and
   endpoints on a host that isn't loopback (`localhost`, a name under
   `.localhost`, or a loopback IP literal), which the transport from
-  `fapihttp.NewClient` never dials. A loopback redirect URI is still
+  `fapihttp.NewHTTPClient` never dials. A loopback redirect URI is still
   fine; a loopback authorization server, as in local testing, is not,
   over https or plain http, and `ProtectedResource`'s `Do` refuses a
   request to a loopback host before sending it.
@@ -174,7 +174,7 @@ c, err := client.New(client.Config{
   or `[::1]` — and a session store that doesn't declare
   `CrossInstanceConsistent`. `client.NewPublicClient` applies the same
   rules to what a `PublicClient` uses: the DPoP key's custody, `Random`,
-  `Clock`, `HTTP` from `fapihttp.NewClient`, `Limits.MaxClockSkew` from
+  `Clock`, `HTTP` from `fapihttp.NewHTTPClient`, `Limits.MaxClockSkew` from
   10 to 60 seconds, and an https issuer, token endpoint and revocation
   endpoint on a host that isn't loopback. It checks nothing else:
   refusing Bearer tokens (`BearerTokensRefused`), the authorization
@@ -234,7 +234,7 @@ storage; a browser-based client keeps the default binding, and
   	Assurance:     client.AssuranceProduction,
   }, client.ResourceClientDependencies{
   	Keys:   walletKeys, // hold the DPoP key the token is bound to
-  	HTTP:   transport,  // from fapihttp.NewClient
+  	HTTP:   transport,  // from fapihttp.NewHTTPClient
   	Clock:  client.SystemClock{},
   	Random: rand.Reader,
   }, client.TokenSet{AccessToken: accessToken, TokenType: tokenType})

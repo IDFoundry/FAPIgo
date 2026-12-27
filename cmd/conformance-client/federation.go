@@ -202,7 +202,7 @@ func runFederationRP(apiBase, evidenceDir, expectedFailuresFile string) error {
 	// Both directions this driver talks to under this profile resolve to
 	// loopback: the suite and, once federationRPListenHost's own DNS
 	// resolves back here on this host, this driver's own live endpoint.
-	fetcher, err := fapihttp.New(rawHTTP, suiteFetcherConfig(suiteURL.Hostname(), federationRPListenHost))
+	fetcher, err := fapihttp.NewFetcher(rawHTTP, suiteFetcherConfig(suiteURL.Hostname(), federationRPListenHost))
 	if err != nil {
 		return fmt.Errorf("build fetcher: %w", err)
 	}
@@ -292,7 +292,7 @@ type federationModuleDriver struct {
 	RedirectURI string
 	Resolver    *federation.Resolver
 	Keys        keys.KeyManager
-	Fetcher     *fapihttp.Client
+	Fetcher     *fapihttp.Fetcher
 }
 
 // runFederationModule mirrors runModule (main.go): create the module

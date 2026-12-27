@@ -191,7 +191,7 @@ these at once:
 - with a `federation` configuration, federation fetches through a
   plain `*http.Client` that trusts the run's self-signed certificates,
   where production requires `Dependencies.FederationHTTP` to be built
-  over `fapihttp.NewClient`'s.
+  over `fapihttp.NewHTTPClient`'s.
 
 The protected resource it hosts (`serverresource.NewVerifier`) follows
 the server's assurance level, and would be refused for the same
@@ -254,7 +254,7 @@ itself, and aren't a model for it:
 likewise runs under `client.AssuranceDevelopment`. Under
 `client.AssuranceProduction`, `client.New` would refuse its HTTP
 client, which trusts any TLS certificate and isn't built by
-`fapihttp.NewClient` (its issuer key source fetches through it, with a
+`fapihttp.NewHTTPClient` (its issuer key source fetches through it, with a
 loopback exception for the suite's host); its `memstore` session
 store; its keys, from `keys/ephemeral` or, with `-client-jwks`, loaded
 with no custody declared; the `TolerateAbsentAuthorizationResponseIss`

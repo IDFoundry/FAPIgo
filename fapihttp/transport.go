@@ -13,8 +13,8 @@ import (
 	"go.idfoundry.dev/fapigo/internal/fieldpath"
 )
 
-// TransportConfig bounds the hardened transport NewClient builds. Its
-// timeouts have no implicit default — NewClient rejects a zero
+// TransportConfig bounds the hardened transport NewHTTPClient builds. Its
+// timeouts have no implicit default — NewHTTPClient rejects a zero
 // DialTimeout or TLSHandshakeTimeout; the host exceptions are all off at
 // their zero value.
 type TransportConfig struct {
@@ -27,20 +27,20 @@ type TransportConfig struct {
 
 	// AllowLoopbackHosts, AllowLoopbackHTTP and AllowedLoopbackHosts
 	// decide which hosts may be dialed at a loopback address — the same
-	// rules as the Config fields of the same names, applied at dial
+	// rules as the FetcherConfig fields of the same names, applied at dial
 	// time (the transport never sees the scheme, so the two booleans act
 	// alike here). None exempts any private, link-local, unspecified or
 	// multicast address. A caller wanting both layers to agree sets
-	// these to the values passed to Config.
+	// these to the values passed to FetcherConfig.
 	AllowLoopbackHosts   bool
 	AllowLoopbackHTTP    bool
 	AllowedLoopbackHosts []string
 
-	// AllowedPrivateHosts — see Config.AllowedPrivateHosts' own doc
+	// AllowedPrivateHosts — see FetcherConfig.AllowedPrivateHosts' own doc
 	// comment (client.go): the identical exemption, applied here at
-	// dial time instead of Client.Fetch's own pre-dial check. A caller
+	// dial time instead of Fetcher.Fetch's own pre-dial check. A caller
 	// wanting both layers to honor the same allow-list sets this to the
-	// same value passed to Config.
+	// same value passed to FetcherConfig.
 	AllowedPrivateHosts []string
 
 	// VerifyConnection, if set, becomes the TLS configuration's
@@ -54,7 +54,7 @@ type TransportConfig struct {
 	// certificate authorities server certificates must chain to, in
 	// place of the system's (a private CA's servers, say). Set it here:
 	// HardeningOf refuses a transport whose RootCAs was changed after
-	// NewClient built it.
+	// NewHTTPClient built it.
 	RootCAs *x509.CertPool
 
 	// Certificates and GetClientCertificate present a client
@@ -118,24 +118,24 @@ func requireHybridKeyExchange(next func(tls.ConnectionState) error) func(tls.Con
 
 // AllowsLoopback reports whether c grants any of its loopback
 // exceptions — AllowLoopbackHosts, AllowLoopbackHTTP or a non-empty
-// AllowedLoopbackHosts — the same rule as Config.AllowsLoopback.
+// AllowedLoopbackHosts — the same rule as FetcherConfig.AllowsLoopback.
 func (c TransportConfig) AllowsLoopback() bool {
 	return c.AllowLoopbackHosts || c.AllowLoopbackHTTP || len(c.AllowedLoopbackHosts) > 0
 }
 
-// maxResponseHeaderBytes bounds a response's headers on NewClient's
+// maxResponseHeaderBytes bounds a response's headers on NewHTTPClient's
 // transport (http.Transport.MaxResponseHeaderBytes).
 const maxResponseHeaderBytes = 256 << 10
 
-// NewClient builds an *http.Client whose Transport resolves each host
+// NewHTTPClient builds an *http.Client whose Transport resolves each host
 // itself and validates every candidate address before dialing it —
 // rejecting loopback (unless the loopback fields permit the host), private, link-local,
 // unspecified and multicast addresses — and never follows a redirect on
 // its own (CheckRedirect always returns http.ErrUseLastResponse), so
-// Client.Fetch's own bounded, origin-checked redirect handling is the
+// Fetcher.Fetch's own bounded, origin-checked redirect handling is the
 // only place a redirect is ever followed.
 //
-// Passing the result as New's HTTPClient argument is the recommended way
+// Passing the result as NewFetcher's HTTPClient argument is the recommended way
 // to get SSRF protection that also holds under DNS rebinding: Fetch's own
 // URL/origin validation happens before each round trip, but the name
 // could resolve to a different, disallowed address by the time the
@@ -145,7 +145,7 @@ const maxResponseHeaderBytes = 256 << 10
 // hostname at connect time.
 //
 // HardeningOf recognises the result, and any copy of it, for as long as
-// its transport stays as NewClient built it, so a production check can
+// its transport stays as NewHTTPClient built it, so a production check can
 // refuse any other *http.Client. Set what the transport needs through
 // cfg (RootCAs, VerifyConnection, Certificates) rather than on the
 // Transport afterwards. Its Transport already has "https" and "http"
@@ -158,12 +158,12 @@ const maxResponseHeaderBytes = 256 << 10
 // and an authorization server, resource server or JWKS endpoint has no
 // need for more.
 //
-// NewClient returns the transport: the *http.Client that
-// client.Dependencies.HTTP takes directly, and that New wraps into a
-// *Client, the fetcher client.Discover, keys.NewJWKSIssuerKeySource and
+// NewHTTPClient returns the transport: the *http.Client that
+// client.Dependencies.HTTP takes directly, and that NewFetcher wraps into a
+// *Fetcher, the fetcher client.Discover, keys.NewJWKSIssuerKeySource and
 // the federation package take. RecommendedTransportConfig gives a cfg to
 // start from.
-func NewClient(cfg TransportConfig) (*http.Client, error) {
+func NewHTTPClient(cfg TransportConfig) (*http.Client, error) {
 	if cfg.DialTimeout <= 0 {
 		return nil, fieldpath.Errorf("fapihttp", "%v must be positive", fieldpath.Path("TransportConfig.DialTimeout"))
 	}
@@ -256,7 +256,7 @@ func (skipAltProtocol) RoundTrip(*http.Request) (*http.Response, error) {
 // safeDialContext returns the address-validating dialer for one
 // transport: safeDialer.dial over base and the transport's exceptions.
 // It answers HardeningOf's identity probe with marker, which tells this
-// transport's dialer apart from another NewClient transport's.
+// transport's dialer apart from another NewHTTPClient transport's.
 func safeDialContext(base *net.Dialer, loopback loopbackPolicy, allowedPrivateHosts []string, marker *identityMarker) func(context.Context, string, string) (net.Conn, error) {
 	d := safeDialer{base: base, loopback: loopback, allowedPrivateHosts: allowedPrivateHosts}
 	return func(ctx context.Context, network, addr string) (net.Conn, error) {
@@ -379,7 +379,7 @@ var extraBlockedCIDRs = func() []*net.IPNet {
 
 // disallowedIP reports whether ip is not an acceptable target for a
 // server-initiated fetch: loopback (unless allowLoopback), private
-// (unless allowPrivate — see Config.AllowedPrivateHosts' own doc
+// (unless allowPrivate — see FetcherConfig.AllowedPrivateHosts' own doc
 // comment for what that does and does not exempt), link-local,
 // unspecified, multicast, one of extraBlockedCIDRs, or an IPv6
 // transition address that tunnels one of the above.
@@ -472,7 +472,7 @@ func isZero(b []byte) bool {
 	return true
 }
 
-// tls12CipherSuites are the only TLS 1.2 cipher suites NewClient's
+// tls12CipherSuites are the only TLS 1.2 cipher suites NewHTTPClient's
 // transport offers: ECDHE with AES-GCM. The two RSA ones are the ECDHE
 // suites FAPI-CIBA §7.9 (as FAPI 1.0 Part 2 §8.5) permits under TLS
 // 1.2; Go has no DHE suites, the other two that list names. §7.9 doesn't

@@ -32,8 +32,8 @@ func TestNewClientRejectsInvalidConfig(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			cfg := validTransportConfig()
 			tc.mutate(&cfg)
-			if _, err := fapihttp.NewClient(cfg); err == nil || err.Error() != tc.want {
-				t.Fatalf("NewClient(%s) = %v, want %q", name, err, tc.want)
+			if _, err := fapihttp.NewHTTPClient(cfg); err == nil || err.Error() != tc.want {
+				t.Fatalf("NewHTTPClient(%s) = %v, want %q", name, err, tc.want)
 			}
 		})
 	}
@@ -47,9 +47,9 @@ func TestNewClientDoesNotFollowRedirectsItself(t *testing.T) {
 
 	cfg := validTransportConfig()
 	cfg.AllowLoopbackHTTP = true
-	client, err := fapihttp.NewClient(cfg)
+	client, err := fapihttp.NewHTTPClient(cfg)
 	if err != nil {
-		t.Fatalf("NewClient: %v", err)
+		t.Fatalf("NewHTTPClient: %v", err)
 	}
 
 	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, ts.URL, nil)
@@ -72,9 +72,9 @@ func TestNewClientBlocksLoopbackByDefault(t *testing.T) {
 	}))
 	defer ts.Close()
 
-	client, err := fapihttp.NewClient(validTransportConfig())
+	client, err := fapihttp.NewHTTPClient(validTransportConfig())
 	if err != nil {
-		t.Fatalf("NewClient: %v", err)
+		t.Fatalf("NewHTTPClient: %v", err)
 	}
 
 	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, ts.URL, nil)
@@ -94,9 +94,9 @@ func TestNewClientAllowsLoopbackWhenConfigured(t *testing.T) {
 
 	cfg := validTransportConfig()
 	cfg.AllowLoopbackHTTP = true
-	client, err := fapihttp.NewClient(cfg)
+	client, err := fapihttp.NewHTTPClient(cfg)
 	if err != nil {
-		t.Fatalf("NewClient: %v", err)
+		t.Fatalf("NewHTTPClient: %v", err)
 	}
 
 	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, ts.URL, nil)
@@ -124,9 +124,9 @@ func TestNewClientLoopbackHostsDialsLoopbackLiteral(t *testing.T) {
 
 	cfg := validTransportConfig()
 	cfg.AllowLoopbackHosts = true
-	client, err := fapihttp.NewClient(cfg)
+	client, err := fapihttp.NewHTTPClient(cfg)
 	if err != nil {
-		t.Fatalf("NewClient: %v", err)
+		t.Fatalf("NewHTTPClient: %v", err)
 	}
 	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, ts.URL, nil)
 	if err != nil {
@@ -164,9 +164,9 @@ func TestNewClientVerifyConnection(t *testing.T) {
 				chains = len(cs.VerifiedChains)
 				return tc.hookErr
 			}
-			client, err := fapihttp.NewClient(cfg)
+			client, err := fapihttp.NewHTTPClient(cfg)
 			if err != nil {
-				t.Fatalf("NewClient: %v", err)
+				t.Fatalf("NewHTTPClient: %v", err)
 			}
 			client.Transport.(*http.Transport).TLSClientConfig.RootCAs = ts.Client().Transport.(*http.Transport).TLSClientConfig.RootCAs
 
@@ -203,9 +203,9 @@ func TestNewClientBoundsResponseHeaders(t *testing.T) {
 	defer ts.Close()
 	cfg := validTransportConfig()
 	cfg.AllowLoopbackHTTP = true
-	client, err := fapihttp.NewClient(cfg)
+	client, err := fapihttp.NewHTTPClient(cfg)
 	if err != nil {
-		t.Fatalf("NewClient: %v", err)
+		t.Fatalf("NewHTTPClient: %v", err)
 	}
 	get := func(path string) error {
 		req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, ts.URL+path, nil)

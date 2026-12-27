@@ -11,17 +11,17 @@ import (
 	"go.idfoundry.dev/fapigo/resource"
 )
 
-// NewClient builds the transport, an *http.Client that refuses private,
-// loopback and link-local addresses when it dials; New wraps it into the
+// NewHTTPClient builds the transport, an *http.Client that refuses private,
+// loopback and link-local addresses when it dials; NewFetcher wraps it into the
 // fetcher that discovery, JWKS and federation fetches take. The presets
 // set every required limit.
 func ExampleNew() {
-	transport, err := fapihttp.NewClient(fapihttp.RecommendedTransportConfig())
+	transport, err := fapihttp.NewHTTPClient(fapihttp.RecommendedTransportConfig())
 	if err != nil {
 		fmt.Println(err)
 		return
 	}
-	fetcher, err := fapihttp.New(transport, fapihttp.RecommendedConfig())
+	fetcher, err := fapihttp.NewFetcher(transport, fapihttp.RecommendedFetcherConfig())
 	if err != nil {
 		fmt.Println(err)
 		return
@@ -64,7 +64,7 @@ func ExampleForwardedClientCertificate() {
 func ExampleTransportConfig_requireHybridKeyExchange() {
 	cfg := fapihttp.RecommendedTransportConfig()
 	cfg.RequireHybridKeyExchange = true
-	transport, err := fapihttp.NewClient(cfg)
+	transport, err := fapihttp.NewHTTPClient(cfg)
 	if err != nil {
 		fmt.Println(err)
 		return

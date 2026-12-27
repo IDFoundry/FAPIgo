@@ -25,7 +25,7 @@ import (
 // unrelated to fetcher's own federation — for tests whose failure
 // occurs before a Trust Chain ever reaches a trust anchor, where the
 // resolver's own trust anchor configuration is otherwise irrelevant.
-func dummyResolver(t *testing.T, fetcher *fapihttp.Client, now time.Time) *federation.Resolver {
+func dummyResolver(t *testing.T, fetcher *fapihttp.Fetcher, now time.Time) *federation.Resolver {
 	t.Helper()
 	anchorKey := generateKey(t)
 	r, err := federation.NewResolver(federation.Config{
@@ -44,7 +44,7 @@ func dummyResolver(t *testing.T, fetcher *fapihttp.Client, now time.Time) *feder
 // metadata from its entity ID — for tests that fail at or before the
 // Superior's own statement is actually validated or used, so the
 // Superior needs no authority_hints or trust-anchor status of its own.
-func setupLeafWithSuperior(t *testing.T, now time.Time, metadataFn func(supID string) map[string]json.RawMessage) (leID, supID string, supMux *http.ServeMux, supKey *ecdsa.PrivateKey, fetcher *fapihttp.Client) {
+func setupLeafWithSuperior(t *testing.T, now time.Time, metadataFn func(supID string) map[string]json.RawMessage) (leID, supID string, supMux *http.ServeMux, supKey *ecdsa.PrivateKey, fetcher *fapihttp.Fetcher) {
 	t.Helper()
 	supKey = generateKey(t)
 	supMux = http.NewServeMux()
@@ -261,7 +261,7 @@ func setupFlakyIntermediateFederation(t *testing.T, secondHandlerFactory func(i1
 type threeLevelFederationHandle struct {
 	taID, leID string
 	taJWKS     json.RawMessage
-	fetcher    *fapihttp.Client
+	fetcher    *fapihttp.Fetcher
 	now        time.Time
 }
 

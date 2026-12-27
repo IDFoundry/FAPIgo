@@ -48,7 +48,7 @@ func okpJWKSFor(t *testing.T, kid string, key ed25519.PrivateKey, alg string) js
 type okpFederation struct {
 	taID, leID string
 	taJWKS     json.RawMessage
-	fetcher    *fapihttp.Client
+	fetcher    *fapihttp.Fetcher
 	now        time.Time
 }
 

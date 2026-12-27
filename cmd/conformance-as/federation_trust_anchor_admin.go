@@ -43,7 +43,7 @@ import (
 // client can't provide, both found by tracing a live run against the
 // OIDF suite all the way to a successful PAR call:
 //
-//  1. fapihttp.Config.AllowedPrivateHosts must be exactly the current
+//  1. fapihttp.FetcherConfig.AllowedPrivateHosts must be exactly the current
 //     trust anchors' own hosts, not a fixed set — the Trust Anchor's
 //     own host being allowed isn't enough, since resolving any subject
 //     under it (the suite's own self-hosted Relying Party, in this
@@ -78,7 +78,7 @@ type dynamicFederationClientsConfig struct {
 	// FetcherCfg is a template: every field except AllowedPrivateHosts,
 	// which rebuild computes fresh from the current trust anchor set on
 	// every call.
-	FetcherCfg fapihttp.Config
+	FetcherCfg fapihttp.FetcherConfig
 	Limits     federation.Limits
 	AutoCfg    federation.AutomaticRegistrationConfig
 	Clock      federation.Clock
@@ -98,7 +98,7 @@ func newDynamicFederationClients(initial []federation.TrustAnchor, underlyingCli
 	return d, nil
 }
 
-// rebuild constructs a fresh *http.Client + fapihttp.Client
+// rebuild constructs a fresh *http.Client + fapihttp.Fetcher
 // (AllowedPrivateHosts, and the fapitest.PeerTLSConfig verification exception,
 // both set to exactly trustAnchors' own hosts) and a fresh Resolver/
 // AutomaticClientRepository/AutomaticClientKeySource trio built on it,
@@ -121,7 +121,7 @@ func (d *dynamicFederationClients) rebuild(trustAnchors []federation.TrustAnchor
 	}
 	fetcherCfg := d.cfg.FetcherCfg
 	fetcherCfg.AllowedPrivateHosts = allowedPrivateHosts
-	fetcher, err := fapihttp.New(httpClient, fetcherCfg)
+	fetcher, err := fapihttp.NewFetcher(httpClient, fetcherCfg)
 	if err != nil {
 		return fmt.Errorf("build fetcher: %w", err)
 	}

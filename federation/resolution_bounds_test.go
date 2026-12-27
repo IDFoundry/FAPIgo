@@ -384,14 +384,14 @@ func resolveWithin(t *testing.T, repo *federation.AutomaticClientRepository, id 
 // slowFetcher is a fetcher trusting pool whose RequestTimeout, a minute,
 // outlasts any test: only a deadline of the caller's ends a stalled
 // fetch sooner.
-func slowFetcher(t *testing.T, pool *x509.CertPool) *fapihttp.Client {
+func slowFetcher(t *testing.T, pool *x509.CertPool) *fapihttp.Fetcher {
 	t.Helper()
 	httpClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: pool}}}
-	fetcher, err := fapihttp.New(httpClient, fapihttp.Config{
+	fetcher, err := fapihttp.NewFetcher(httpClient, fapihttp.FetcherConfig{
 		MaxResponseBytes: 1 << 16, RequestTimeout: time.Minute, MaxRedirects: 1, AllowLoopbackHTTP: true,
 	})
 	if err != nil {
-		t.Fatalf("fapihttp.New: %v", err)
+		t.Fatalf("fapihttp.NewFetcher: %v", err)
 	}
 	return fetcher
 }

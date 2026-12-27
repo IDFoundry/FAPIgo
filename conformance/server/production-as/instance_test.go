@@ -127,7 +127,7 @@ func testSecrets(t *testing.T) secrets {
 }
 
 // client is a FAPIgo client of the deployment. It is given the endpoints
-// and the signing keys rather than discovering them: a fapihttp.Client
+// and the signing keys rather than discovering them: a fapihttp.Fetcher
 // looks the issuer's host up, and this one exists only for d.http.
 func (d *deployment) client(t *testing.T) *client.Client {
 	t.Helper()

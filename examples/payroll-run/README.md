@@ -199,7 +199,7 @@ The code:
   `keys.KeySourceAssurance`. `client.NewFromDiscovery` refuses the
   bank's `*.localhost` issuer first, and then only Ledgerline's HTTP
   client: the demo's, which allows loopback addresses, rather than one
-  from `fapihttp.NewClient` with the certificate in
+  from `fapihttp.NewHTTPClient` with the certificate in
   `TransportConfig.Certificates`. Work through the [production
   checklist](../../docs/PRODUCTION_CHECKLIST.md) before copying this
   wiring.

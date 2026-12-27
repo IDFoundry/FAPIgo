@@ -50,7 +50,7 @@ type trustMarkFederation struct {
 	taID, leID string
 	taKey      *ecdsa.PrivateKey
 	taJWKS     json.RawMessage
-	fetcher    *fapihttp.Client
+	fetcher    *fapihttp.Fetcher
 	now        time.Time
 }
 
@@ -125,12 +125,12 @@ func setupTrustMarkFederation(t *testing.T, buildOverrides func(taID, leID strin
 	pool.AddCert(taServer.Certificate())
 	pool.AddCert(leServer.Certificate())
 	httpClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: pool}}}
-	fetcher, err := fapihttp.New(httpClient, fapihttp.Config{
+	fetcher, err := fapihttp.NewFetcher(httpClient, fapihttp.FetcherConfig{
 		MaxResponseBytes: 1 << 16, RequestTimeout: 5 * time.Second, MaxRedirects: 1,
 		AllowLoopbackHTTP: true,
 	})
 	if err != nil {
-		t.Fatalf("fapihttp.New: %v", err)
+		t.Fatalf("fapihttp.NewFetcher: %v", err)
 	}
 
 	return &trustMarkFederation{taID: taID, leID: leID, taKey: taKey, taJWKS: taJWKS, fetcher: fetcher, now: now}
@@ -466,7 +466,7 @@ type trustMarkStatusFederation struct {
 	issuerID   string
 	issuerKey  *ecdsa.PrivateKey
 	issuerJWKS json.RawMessage
-	fetcher    *fapihttp.Client
+	fetcher    *fapihttp.Fetcher
 	now        time.Time
 	mux        *http.ServeMux
 }
@@ -514,12 +514,12 @@ func setupTrustMarkStatusFederation(t *testing.T, statusHandler http.HandlerFunc
 	pool := x509.NewCertPool()
 	pool.AddCert(server.Certificate())
 	httpClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: pool}}}
-	fetcher, err := fapihttp.New(httpClient, fapihttp.Config{
+	fetcher, err := fapihttp.NewFetcher(httpClient, fapihttp.FetcherConfig{
 		MaxResponseBytes: 1 << 16, RequestTimeout: 5 * time.Second, MaxRedirects: 1,
 		AllowLoopbackHTTP: true,
 	})
 	if err != nil {
-		t.Fatalf("fapihttp.New: %v", err)
+		t.Fatalf("fapihttp.NewFetcher: %v", err)
 	}
 
 	return &trustMarkStatusFederation{
@@ -630,12 +630,12 @@ func TestCheckTrustMarkStatusRejectsMalformedIssuerMetadata(t *testing.T) {
 	pool := x509.NewCertPool()
 	pool.AddCert(server.Certificate())
 	httpClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: pool}}}
-	fetcher, err := fapihttp.New(httpClient, fapihttp.Config{
+	fetcher, err := fapihttp.NewFetcher(httpClient, fapihttp.FetcherConfig{
 		MaxResponseBytes: 1 << 16, RequestTimeout: 5 * time.Second, MaxRedirects: 1,
 		AllowLoopbackHTTP: true,
 	})
 	if err != nil {
-		t.Fatalf("fapihttp.New: %v", err)
+		t.Fatalf("fapihttp.NewFetcher: %v", err)
 	}
 	r, err := federation.NewResolver(federation.Config{
 		TrustAnchors: []federation.TrustAnchor{{EntityID: issuerID, JWKS: issuerJWKS}},
@@ -696,12 +696,12 @@ func TestCheckTrustMarkStatusRejectsMissingStatusEndpoint(t *testing.T) {
 	pool := x509.NewCertPool()
 	pool.AddCert(server.Certificate())
 	httpClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: pool}}}
-	fetcher, err := fapihttp.New(httpClient, fapihttp.Config{
+	fetcher, err := fapihttp.NewFetcher(httpClient, fapihttp.FetcherConfig{
 		MaxResponseBytes: 1 << 16, RequestTimeout: 5 * time.Second, MaxRedirects: 1,
 		AllowLoopbackHTTP: true,
 	})
 	if err != nil {
-		t.Fatalf("fapihttp.New: %v", err)
+		t.Fatalf("fapihttp.NewFetcher: %v", err)
 	}
 	r, err := federation.NewResolver(federation.Config{
 		TrustAnchors: []federation.TrustAnchor{{EntityID: issuerID, JWKS: issuerJWKS}},

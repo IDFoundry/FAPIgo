@@ -161,9 +161,9 @@ func trustingClient(t *testing.T, h *fapitest.Harness) *http.Client {
 	tc := fapihttp.RecommendedTransportConfig()
 	tc.RootCAs = h.RootCAs()
 	tc.AllowedPrivateHosts = []string{harnessHost(t, h)}
-	c, err := fapihttp.NewClient(tc)
+	c, err := fapihttp.NewHTTPClient(tc)
 	if err != nil {
-		t.Fatalf("fapihttp.NewClient: %v", err)
+		t.Fatalf("fapihttp.NewHTTPClient: %v", err)
 	}
 	return c
 }
@@ -192,10 +192,10 @@ func harnessHost(t *testing.T, h *fapitest.Harness) string {
 func TestProductionJWKSIssuerKeySource(t *testing.T) {
 	var (
 		jwksURL fapi.URL
-		fetcher *fapihttp.Client
+		fetcher *fapihttp.Fetcher
 		source  *keys.JWKSIssuerKeySource
 		// transport is the harness client's HTTP client:
-		// fapihttp.NewClient's, its TransportConfig listing the address.
+		// fapihttp.NewHTTPClient's, its TransportConfig listing the address.
 		transport *http.Client
 	)
 	serverHook := productionServer(&recordingAudit{}, nil)
@@ -250,9 +250,9 @@ func TestProductionJWKSIssuerKeySource(t *testing.T) {
 	// transport's dialer refuses the address.
 	tc := fapihttp.RecommendedTransportConfig()
 	tc.RootCAs = h.RootCAs()
-	unlisted, err := fapihttp.NewClient(tc)
+	unlisted, err := fapihttp.NewHTTPClient(tc)
 	if err != nil {
-		t.Fatalf("fapihttp.NewClient: %v", err)
+		t.Fatalf("fapihttp.NewHTTPClient: %v", err)
 	}
 	fetcherOnly, fetcherOnlySource := jwksSource(t, unlisted, []string{host}, jwksURL, issuer)
 	_, err = fetcherOnlySource.ResolveIssuerKeys(ctx, keyRequest)
@@ -265,9 +265,9 @@ func TestProductionJWKSIssuerKeySource(t *testing.T) {
 
 	// Both layers list it: the keys are fetched.
 	tc.AllowedPrivateHosts = []string{host}
-	listed, err := fapihttp.NewClient(tc)
+	listed, err := fapihttp.NewHTTPClient(tc)
 	if err != nil {
-		t.Fatalf("fapihttp.NewClient: %v", err)
+		t.Fatalf("fapihttp.NewHTTPClient: %v", err)
 	}
 	_, bothSource := jwksSource(t, listed, []string{host}, jwksURL, issuer)
 	set, err := bothSource.ResolveIssuerKeys(ctx, keyRequest)
@@ -279,13 +279,13 @@ func TestProductionJWKSIssuerKeySource(t *testing.T) {
 // jwksSource builds a fetcher over transport, its Config listing
 // allowed as AllowedPrivateHosts, and a JWKSIssuerKeySource for issuer
 // over it fetching jwksURL.
-func jwksSource(t *testing.T, transport *http.Client, allowed []string, jwksURL, issuer fapi.URL) (*fapihttp.Client, *keys.JWKSIssuerKeySource) {
+func jwksSource(t *testing.T, transport *http.Client, allowed []string, jwksURL, issuer fapi.URL) (*fapihttp.Fetcher, *keys.JWKSIssuerKeySource) {
 	t.Helper()
-	fc := fapihttp.RecommendedConfig()
+	fc := fapihttp.RecommendedFetcherConfig()
 	fc.AllowedPrivateHosts = allowed
-	fetcher, err := fapihttp.New(transport, fc)
+	fetcher, err := fapihttp.NewFetcher(transport, fc)
 	if err != nil {
-		t.Fatalf("fapihttp.New: %v", err)
+		t.Fatalf("fapihttp.NewFetcher: %v", err)
 	}
 	source, err := keys.NewJWKSIssuerKeySource(fetcher, issuer, jwksURL, time.Minute)
 	if err != nil {

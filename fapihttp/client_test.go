@@ -26,7 +26,7 @@ func validConfig() fapihttp.Config {
 // validLoopbackConfig is validConfig with AllowLoopbackHTTP set, for
 // tests that legitimately target a local httptest server: since H-2's
 // pre-dial IP check blocks loopback addresses by default (the same as
-// NewClient's dial-time protection), a test hitting 127.0.0.1 needs to
+// NewHTTPClient's dial-time protection), a test hitting 127.0.0.1 needs to
 // opt in, just as a real deployment pointing at a loopback issuer would.
 func validLoopbackConfig() fapihttp.Config {
 	cfg := validConfig()
@@ -44,7 +44,7 @@ func mustParseURL(t *testing.T, raw string) *url.URL {
 }
 
 // noRedirectClient returns ts.Client() with automatic redirect-following
-// disabled, the policy NewClient always sets. New applies it to any
+// disabled, the policy NewHTTPClient always sets. NewFetcher applies it to any
 // *http.Client it's given (see redirect_test.go), so this only keeps
 // the tests below independent of that.
 func noRedirectClient(ts *httptest.Server) *http.Client {
@@ -58,25 +58,25 @@ func TestNewRejectsInvalidConfig(t *testing.T) {
 		mutate func(*fapihttp.Config)
 		want   string
 	}{
-		"zero max response bytes": {func(c *fapihttp.Config) { c.MaxResponseBytes = 0 }, "fapihttp: Config.MaxResponseBytes must be positive"},
-		"zero request timeout":    {func(c *fapihttp.Config) { c.RequestTimeout = 0 }, "fapihttp: Config.RequestTimeout must be positive"},
-		"negative max redirects":  {func(c *fapihttp.Config) { c.MaxRedirects = -1 }, "fapihttp: Config.MaxRedirects must not be negative"},
+		"zero max response bytes": {func(c *fapihttp.Config) { c.MaxResponseBytes = 0 }, "fapihttp: FetcherConfig.MaxResponseBytes must be positive"},
+		"zero request timeout":    {func(c *fapihttp.Config) { c.RequestTimeout = 0 }, "fapihttp: FetcherConfig.RequestTimeout must be positive"},
+		"negative max redirects":  {func(c *fapihttp.Config) { c.MaxRedirects = -1 }, "fapihttp: FetcherConfig.MaxRedirects must not be negative"},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
 			cfg := validConfig()
 			tc.mutate(&cfg)
-			if _, err := fapihttp.New(http.DefaultClient, cfg); err == nil || err.Error() != tc.want {
-				t.Fatalf("New(%s) = %v, want %q", name, err, tc.want)
+			if _, err := fapihttp.NewFetcher(http.DefaultClient, cfg); err == nil || err.Error() != tc.want {
+				t.Fatalf("NewFetcher(%s) = %v, want %q", name, err, tc.want)
 			}
 		})
 	}
 }
 
 func TestNewRejectsNilHTTPClient(t *testing.T) {
-	const want = "fapihttp: New: http is required"
-	if _, err := fapihttp.New(nil, validConfig()); err == nil || err.Error() != want {
-		t.Fatalf("New(nil client) = %v, want %q", err, want)
+	const want = "fapihttp: NewFetcher: http is required"
+	if _, err := fapihttp.NewFetcher(nil, validConfig()); err == nil || err.Error() != want {
+		t.Fatalf("NewFetcher(nil client) = %v, want %q", err, want)
 	}
 }
 
@@ -87,9 +87,9 @@ func TestFetchAcceptsValidResponse(t *testing.T) {
 	}))
 	defer ts.Close()
 
-	c, err := fapihttp.New(ts.Client(), validLoopbackConfig())
+	c, err := fapihttp.NewFetcher(ts.Client(), validLoopbackConfig())
 	if err != nil {
-		t.Fatalf("New: %v", err)
+		t.Fatalf("NewFetcher: %v", err)
 	}
 	res, err := c.Fetch(context.Background(), fapihttp.FetchRequest{
 		URL:                 mustParseURL(t, ts.URL),
@@ -113,9 +113,9 @@ func TestFetchRejectsContentTypeMismatch(t *testing.T) {
 	}))
 	defer ts.Close()
 
-	c, err := fapihttp.New(ts.Client(), validLoopbackConfig())
+	c, err := fapihttp.NewFetcher(ts.Client(), validLoopbackConfig())
 	if err != nil {
-		t.Fatalf("New: %v", err)
+		t.Fatalf("NewFetcher: %v", err)
 	}
 	_, err = c.Fetch(context.Background(), fapihttp.FetchRequest{
 		URL:                 mustParseURL(t, ts.URL),
@@ -137,9 +137,9 @@ func TestFetchAcceptsAlternateContentType(t *testing.T) {
 	}))
 	defer ts.Close()
 
-	c, err := fapihttp.New(ts.Client(), validLoopbackConfig())
+	c, err := fapihttp.NewFetcher(ts.Client(), validLoopbackConfig())
 	if err != nil {
-		t.Fatalf("New: %v", err)
+		t.Fatalf("NewFetcher: %v", err)
 	}
 	res, err := c.Fetch(context.Background(), fapihttp.FetchRequest{
 		URL:                   mustParseURL(t, ts.URL),
@@ -165,9 +165,9 @@ func TestFetchRejectsUnlistedAlternateContentType(t *testing.T) {
 	}))
 	defer ts.Close()
 
-	c, err := fapihttp.New(ts.Client(), validLoopbackConfig())
+	c, err := fapihttp.NewFetcher(ts.Client(), validLoopbackConfig())
 	if err != nil {
-		t.Fatalf("New: %v", err)
+		t.Fatalf("NewFetcher: %v", err)
 	}
 	_, err = c.Fetch(context.Background(), fapihttp.FetchRequest{
 		URL:                   mustParseURL(t, ts.URL),
@@ -189,9 +189,9 @@ func TestFetchRejectsMissingContentType(t *testing.T) {
 	}))
 	defer ts.Close()
 
-	c, err := fapihttp.New(ts.Client(), validLoopbackConfig())
+	c, err := fapihttp.NewFetcher(ts.Client(), validLoopbackConfig())
 	if err != nil {
-		t.Fatalf("New: %v", err)
+		t.Fatalf("NewFetcher: %v", err)
 	}
 	_, err = c.Fetch(context.Background(), fapihttp.FetchRequest{
 		URL:                 mustParseURL(t, ts.URL),
@@ -211,9 +211,9 @@ func TestFetchRejectsOversizedBody(t *testing.T) {
 
 	cfg := validLoopbackConfig()
 	cfg.MaxResponseBytes = 16
-	c, err := fapihttp.New(ts.Client(), cfg)
+	c, err := fapihttp.NewFetcher(ts.Client(), cfg)
 	if err != nil {
-		t.Fatalf("New: %v", err)
+		t.Fatalf("NewFetcher: %v", err)
 	}
 	_, err = c.Fetch(context.Background(), fapihttp.FetchRequest{
 		URL:                 mustParseURL(t, ts.URL),
@@ -232,9 +232,9 @@ func TestFetchRejectsNonOKStatus(t *testing.T) {
 	}))
 	defer ts.Close()
 
-	c, err := fapihttp.New(ts.Client(), validLoopbackConfig())
+	c, err := fapihttp.NewFetcher(ts.Client(), validLoopbackConfig())
 	if err != nil {
-		t.Fatalf("New: %v", err)
+		t.Fatalf("NewFetcher: %v", err)
 	}
 	_, err = c.Fetch(context.Background(), fapihttp.FetchRequest{
 		URL:                 mustParseURL(t, ts.URL),
@@ -257,9 +257,9 @@ func TestFetchFollowsSameOriginRedirectWithinBound(t *testing.T) {
 	}))
 	defer ts.Close()
 
-	c, err := fapihttp.New(noRedirectClient(ts), validLoopbackConfig())
+	c, err := fapihttp.NewFetcher(noRedirectClient(ts), validLoopbackConfig())
 	if err != nil {
-		t.Fatalf("New: %v", err)
+		t.Fatalf("NewFetcher: %v", err)
 	}
 	res, err := c.Fetch(context.Background(), fapihttp.FetchRequest{
 		URL:                 mustParseURL(t, ts.URL+"/a"),
@@ -282,9 +282,9 @@ func TestFetchRejectsRedirectBeyondBound(t *testing.T) {
 
 	cfg := validLoopbackConfig()
 	cfg.MaxRedirects = 0
-	c, err := fapihttp.New(noRedirectClient(ts), cfg)
+	c, err := fapihttp.NewFetcher(noRedirectClient(ts), cfg)
 	if err != nil {
-		t.Fatalf("New: %v", err)
+		t.Fatalf("NewFetcher: %v", err)
 	}
 	_, err = c.Fetch(context.Background(), fapihttp.FetchRequest{
 		URL:                 mustParseURL(t, ts.URL+"/a"),
@@ -301,9 +301,9 @@ func TestFetchRejectsCrossOriginRedirect(t *testing.T) {
 	}))
 	defer ts.Close()
 
-	c, err := fapihttp.New(noRedirectClient(ts), validLoopbackConfig())
+	c, err := fapihttp.NewFetcher(noRedirectClient(ts), validLoopbackConfig())
 	if err != nil {
-		t.Fatalf("New: %v", err)
+		t.Fatalf("NewFetcher: %v", err)
 	}
 	_, err = c.Fetch(context.Background(), fapihttp.FetchRequest{
 		URL:                 mustParseURL(t, ts.URL),
@@ -321,9 +321,9 @@ func TestFetchRejectsInsecureURLByDefault(t *testing.T) {
 	}))
 	defer ts.Close()
 
-	c, err := fapihttp.New(ts.Client(), validConfig())
+	c, err := fapihttp.NewFetcher(ts.Client(), validConfig())
 	if err != nil {
-		t.Fatalf("New: %v", err)
+		t.Fatalf("NewFetcher: %v", err)
 	}
 	_, err = c.Fetch(context.Background(), fapihttp.FetchRequest{
 		URL:                 mustParseURL(t, ts.URL),
@@ -349,9 +349,9 @@ func TestFetchRejectsEmbeddedCredentials(t *testing.T) {
 	}))
 	defer ts.Close()
 
-	c, err := fapihttp.New(ts.Client(), validConfig())
+	c, err := fapihttp.NewFetcher(ts.Client(), validConfig())
 	if err != nil {
-		t.Fatalf("New: %v", err)
+		t.Fatalf("NewFetcher: %v", err)
 	}
 	u := mustParseURL(t, ts.URL)
 	u.User = url.UserPassword("user", "pass")
@@ -373,9 +373,9 @@ func TestFetchRejectsEmbeddedCredentials(t *testing.T) {
 // still gets loopback blocked, because Fetch's own best-effort pre-dial
 // check runs regardless of which HTTPClient the caller supplied.
 func TestFetchStdlibClientDoesNotReachLoopback(t *testing.T) {
-	c, err := fapihttp.New(http.DefaultClient, validConfig())
+	c, err := fapihttp.NewFetcher(http.DefaultClient, validConfig())
 	if err != nil {
-		t.Fatalf("New: %v", err)
+		t.Fatalf("NewFetcher: %v", err)
 	}
 	_, err = c.Fetch(context.Background(), fapihttp.FetchRequest{
 		URL:                 mustParseURL(t, "https://127.0.0.1:1/jwks"),
@@ -393,9 +393,9 @@ func TestFetchAllowsLoopbackHTTPWhenConfigured(t *testing.T) {
 	}))
 	defer ts.Close()
 
-	c, err := fapihttp.New(ts.Client(), validLoopbackConfig())
+	c, err := fapihttp.NewFetcher(ts.Client(), validLoopbackConfig())
 	if err != nil {
-		t.Fatalf("New: %v", err)
+		t.Fatalf("NewFetcher: %v", err)
 	}
 	if _, err := c.Fetch(context.Background(), fapihttp.FetchRequest{
 		URL:                 mustParseURL(t, ts.URL),
@@ -424,9 +424,9 @@ func TestFetchRejectsMissingTLSState(t *testing.T) {
 		Body:       io.NopCloser(strings.NewReader(`{}`)),
 		TLS:        nil,
 	}}
-	c, err := fapihttp.New(fake, validConfig())
+	c, err := fapihttp.NewFetcher(fake, validConfig())
 	if err != nil {
-		t.Fatalf("New: %v", err)
+		t.Fatalf("NewFetcher: %v", err)
 	}
 	// An IP literal (rather than a hostname fapihttp would otherwise have
 	// to resolve) so this test's SSRF pre-check needs no real DNS lookup
@@ -454,9 +454,9 @@ func TestPostSendsBodyAndContentType(t *testing.T) {
 	}))
 	defer ts.Close()
 
-	c, err := fapihttp.New(ts.Client(), validLoopbackConfig())
+	c, err := fapihttp.NewFetcher(ts.Client(), validLoopbackConfig())
 	if err != nil {
-		t.Fatalf("New: %v", err)
+		t.Fatalf("NewFetcher: %v", err)
 	}
 	res, err := c.Post(context.Background(), fapihttp.PostRequest{
 		URL:                 mustParseURL(t, ts.URL),
@@ -482,9 +482,9 @@ func TestPostSendsBodyAndContentType(t *testing.T) {
 }
 
 func TestPostRejectsMissingFields(t *testing.T) {
-	c, err := fapihttp.New(http.DefaultClient, validConfig())
+	c, err := fapihttp.NewFetcher(http.DefaultClient, validConfig())
 	if err != nil {
-		t.Fatalf("New: %v", err)
+		t.Fatalf("NewFetcher: %v", err)
 	}
 	cases := map[string]fapihttp.PostRequest{
 		"no url":                   {ContentType: "application/x-www-form-urlencoded", ExpectedContentType: "application/json"},
@@ -507,9 +507,9 @@ func TestPostRejectsContentTypeMismatch(t *testing.T) {
 	}))
 	defer ts.Close()
 
-	c, err := fapihttp.New(ts.Client(), validLoopbackConfig())
+	c, err := fapihttp.NewFetcher(ts.Client(), validLoopbackConfig())
 	if err != nil {
-		t.Fatalf("New: %v", err)
+		t.Fatalf("NewFetcher: %v", err)
 	}
 	_, err = c.Post(context.Background(), fapihttp.PostRequest{
 		URL: mustParseURL(t, ts.URL), Body: []byte("x=1"),
@@ -529,9 +529,9 @@ func TestPostRejectsOversizedBody(t *testing.T) {
 
 	cfg := validLoopbackConfig()
 	cfg.MaxResponseBytes = 16
-	c, err := fapihttp.New(ts.Client(), cfg)
+	c, err := fapihttp.NewFetcher(ts.Client(), cfg)
 	if err != nil {
-		t.Fatalf("New: %v", err)
+		t.Fatalf("NewFetcher: %v", err)
 	}
 	_, err = c.Post(context.Background(), fapihttp.PostRequest{
 		URL: mustParseURL(t, ts.URL), Body: []byte("x=1"),
@@ -550,9 +550,9 @@ func TestPostRejectsNonOKStatus(t *testing.T) {
 	}))
 	defer ts.Close()
 
-	c, err := fapihttp.New(ts.Client(), validLoopbackConfig())
+	c, err := fapihttp.NewFetcher(ts.Client(), validLoopbackConfig())
 	if err != nil {
-		t.Fatalf("New: %v", err)
+		t.Fatalf("NewFetcher: %v", err)
 	}
 	_, err = c.Post(context.Background(), fapihttp.PostRequest{
 		URL: mustParseURL(t, ts.URL), Body: []byte("x=1"),
@@ -573,9 +573,9 @@ func TestPostDoesNotFollowRedirects(t *testing.T) {
 	}))
 	defer ts.Close()
 
-	c, err := fapihttp.New(noRedirectClient(ts), validLoopbackConfig())
+	c, err := fapihttp.NewFetcher(noRedirectClient(ts), validLoopbackConfig())
 	if err != nil {
-		t.Fatalf("New: %v", err)
+		t.Fatalf("NewFetcher: %v", err)
 	}
 	_, err = c.Post(context.Background(), fapihttp.PostRequest{
 		URL: mustParseURL(t, ts.URL), Body: []byte("x=1"),
@@ -591,9 +591,9 @@ func TestPostDoesNotFollowRedirects(t *testing.T) {
 // SSRF/scheme rule, which Fetch's own test suite already covers for the
 // shared validateFetchURL/checkHostIPs code.
 func TestPostRejectsInsecureURL(t *testing.T) {
-	c, err := fapihttp.New(http.DefaultClient, validConfig())
+	c, err := fapihttp.NewFetcher(http.DefaultClient, validConfig())
 	if err != nil {
-		t.Fatalf("New: %v", err)
+		t.Fatalf("NewFetcher: %v", err)
 	}
 	_, err = c.Post(context.Background(), fapihttp.PostRequest{
 		URL: mustParseURL(t, "http://example.org"), Body: []byte("x=1"),
@@ -611,9 +611,9 @@ func TestPostRejectsMissingTLSState(t *testing.T) {
 		Body:       io.NopCloser(strings.NewReader(`{}`)),
 		TLS:        nil,
 	}}
-	c, err := fapihttp.New(fake, validConfig())
+	c, err := fapihttp.NewFetcher(fake, validConfig())
 	if err != nil {
-		t.Fatalf("New: %v", err)
+		t.Fatalf("NewFetcher: %v", err)
 	}
 	_, err = c.Post(context.Background(), fapihttp.PostRequest{
 		URL: mustParseURL(t, "https://1.1.1.1/status"), Body: []byte("x=1"),
@@ -644,9 +644,9 @@ func TestFetchRejectsMissingFields(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{}`))
 	})
-	c, err := fapihttp.New(ts.Client(), validLoopbackConfig())
+	c, err := fapihttp.NewFetcher(ts.Client(), validLoopbackConfig())
 	if err != nil {
-		t.Fatalf("New: %v", err)
+		t.Fatalf("NewFetcher: %v", err)
 	}
 	for name, req := range map[string]fapihttp.FetchRequest{
 		"no url":                   {ExpectedContentType: "application/json"},
@@ -667,9 +667,9 @@ func TestFetchRejectsRedirectWithoutLocation(t *testing.T) {
 	ts, hits := countingServer(t, func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusFound)
 	})
-	c, err := fapihttp.New(ts.Client(), validLoopbackConfig())
+	c, err := fapihttp.NewFetcher(ts.Client(), validLoopbackConfig())
 	if err != nil {
-		t.Fatalf("New: %v", err)
+		t.Fatalf("NewFetcher: %v", err)
 	}
 	_, err = c.Fetch(context.Background(), fapihttp.FetchRequest{URL: mustParseURL(t, ts.URL), ExpectedContentType: "application/json"})
 	if err == nil || errors.Is(err, fapihttp.ErrTooManyRedirects) || !strings.Contains(err.Error(), "no Location") {
@@ -700,9 +700,9 @@ func TestFetchRejectsAbsentOrMalformedContentType(t *testing.T) {
 				_, _ = w.Write([]byte(`{}`))
 			}))
 			defer ts.Close()
-			c, err := fapihttp.New(ts.Client(), validLoopbackConfig())
+			c, err := fapihttp.NewFetcher(ts.Client(), validLoopbackConfig())
 			if err != nil {
-				t.Fatalf("New: %v", err)
+				t.Fatalf("NewFetcher: %v", err)
 			}
 			u := mustParseURL(t, ts.URL)
 			if _, err := c.Fetch(context.Background(), fapihttp.FetchRequest{URL: u, ExpectedContentType: "application/json"}); !errors.Is(err, fapihttp.ErrUnexpectedContentType) || !strings.Contains(err.Error(), tc.want) {
@@ -723,9 +723,9 @@ func TestFetchResolvesHostNames(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{}`))
 	})
-	c, err := fapihttp.New(ts.Client(), validLoopbackConfig())
+	c, err := fapihttp.NewFetcher(ts.Client(), validLoopbackConfig())
 	if err != nil {
-		t.Fatalf("New: %v", err)
+		t.Fatalf("NewFetcher: %v", err)
 	}
 	u := mustParseURL(t, ts.URL)
 	u.Host = "localhost:" + u.Port()

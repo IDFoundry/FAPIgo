@@ -129,11 +129,11 @@ func (panickingTransport) Do(*http.Request) (*http.Response, error) {
 // fails to resolve the client's keys, as a failed fetch of its jwks_uri
 // does.
 func panicInClientJWKSTransport(t *testing.T) {
-	fetcher, err := fapihttp.New(panickingTransport{}, fapihttp.Config{
+	fetcher, err := fapihttp.NewFetcher(panickingTransport{}, fapihttp.FetcherConfig{
 		MaxResponseBytes: 1 << 16, RequestTimeout: 5 * time.Second, MaxRedirects: 1, AllowLoopbackHosts: true,
 	})
 	if err != nil {
-		t.Fatalf("fapihttp.New: %v", err)
+		t.Fatalf("fapihttp.NewFetcher: %v", err)
 	}
 	jwksURI, err := fapi.ParseEndpointURL("https://127.0.0.1/jwks")
 	if err != nil {

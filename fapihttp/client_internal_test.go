@@ -74,9 +74,9 @@ func mustParseTestURL(t *testing.T, raw string) *url.URL {
 // here, before any round trip is attempted at all.
 func TestFetchRejectsHTTPSResolvingToLoopback(t *testing.T) {
 	resolver := &fakeIPResolver{results: [][]net.IP{{net.ParseIP("127.0.0.1")}}}
-	c := &Client{
+	c := &Fetcher{
 		http:       failIfCalledHTTPClient{t: t},
-		cfg:        Config{MaxResponseBytes: 1024, RequestTimeout: 5 * time.Second, MaxRedirects: 1},
+		cfg:        FetcherConfig{MaxResponseBytes: 1024, RequestTimeout: 5 * time.Second, MaxRedirects: 1},
 		resolveIPs: resolver.resolve,
 	}
 	_, err := c.Fetch(context.Background(), FetchRequest{
@@ -93,9 +93,9 @@ func TestFetchRejectsHTTPSResolvingToLoopback(t *testing.T) {
 // refused before any round trip rather than handed to the dialer.
 func TestFetchRejectsHostResolvingToNoAddresses(t *testing.T) {
 	resolver := &fakeIPResolver{results: [][]net.IP{{}}}
-	c := &Client{
+	c := &Fetcher{
 		http:       failIfCalledHTTPClient{t: t},
-		cfg:        Config{MaxResponseBytes: 1024, RequestTimeout: 5 * time.Second, MaxRedirects: 1},
+		cfg:        FetcherConfig{MaxResponseBytes: 1024, RequestTimeout: 5 * time.Second, MaxRedirects: 1},
 		resolveIPs: resolver.resolve,
 	}
 	_, err := c.Fetch(context.Background(), FetchRequest{
@@ -107,7 +107,7 @@ func TestFetchRejectsHostResolvingToNoAddresses(t *testing.T) {
 	}
 }
 
-// TestFetchAllowsPrivateIPForAllowedHost proves Config.AllowedPrivateHosts
+// TestFetchAllowsPrivateIPForAllowedHost proves FetcherConfig.AllowedPrivateHosts
 // lets Fetch through for a host that resolves to a private address, when
 // (and only when) that exact host is on the list — a real docker-compose
 // peer-service scenario, not the fixed loopback address every other
@@ -120,9 +120,9 @@ func TestFetchAllowsPrivateIPForAllowedHost(t *testing.T) {
 		Body:       io.NopCloser(strings.NewReader("{}")),
 		TLS:        &tls.ConnectionState{},
 	}
-	c := &Client{
+	c := &Fetcher{
 		http: &sequencedHTTPClient{t: t, responses: []*http.Response{okResp}},
-		cfg: Config{
+		cfg: FetcherConfig{
 			MaxResponseBytes: 1024, RequestTimeout: 5 * time.Second, MaxRedirects: 1,
 			AllowedPrivateHosts: []string{"internal.test"},
 		},
@@ -138,14 +138,14 @@ func TestFetchAllowsPrivateIPForAllowedHost(t *testing.T) {
 }
 
 // TestFetchRejectsPrivateIPForHostNotAllowed proves
-// Config.AllowedPrivateHosts is exact-match, not a blanket exemption: a
+// FetcherConfig.AllowedPrivateHosts is exact-match, not a blanket exemption: a
 // different private-resolving host, absent from the list, is still
 // blocked.
 func TestFetchRejectsPrivateIPForHostNotAllowed(t *testing.T) {
 	resolver := &fakeIPResolver{results: [][]net.IP{{net.ParseIP("10.0.0.5")}}}
-	c := &Client{
+	c := &Fetcher{
 		http: failIfCalledHTTPClient{t: t},
-		cfg: Config{
+		cfg: FetcherConfig{
 			MaxResponseBytes: 1024, RequestTimeout: 5 * time.Second, MaxRedirects: 1,
 			AllowedPrivateHosts: []string{"some-other-host.test"},
 		},
@@ -178,9 +178,9 @@ func TestFetchRejectsRedirectToInternalIP(t *testing.T) {
 		Body:       io.NopCloser(strings.NewReader("")),
 		TLS:        &tls.ConnectionState{},
 	}
-	c := &Client{
+	c := &Fetcher{
 		http:       &sequencedHTTPClient{t: t, responses: []*http.Response{redirectResp}},
-		cfg:        Config{MaxResponseBytes: 1024, RequestTimeout: 5 * time.Second, MaxRedirects: 1},
+		cfg:        FetcherConfig{MaxResponseBytes: 1024, RequestTimeout: 5 * time.Second, MaxRedirects: 1},
 		resolveIPs: resolver.resolve,
 	}
 	_, err := c.Fetch(context.Background(), FetchRequest{
@@ -228,30 +228,30 @@ func TestFetchLoopbackRules(t *testing.T) {
 	loopbackIP := []net.IP{net.ParseIP("127.0.0.1")}
 	for _, tc := range []struct {
 		name string
-		cfg  Config
+		cfg  FetcherConfig
 		url  string
 		ips  []net.IP
 		want error
 	}{
-		{"nothing set, https literal", Config{}, "https://127.0.0.1/jwks", nil, ErrSSRFBlocked},
-		{"hosts, https literal", Config{AllowLoopbackHosts: true}, "https://127.0.0.1/jwks", nil, nil},
-		{"hosts, https .localhost", Config{AllowLoopbackHosts: true}, "https://id.eastmark.localhost/jwks", loopbackIP, nil},
-		{"hosts, http literal", Config{AllowLoopbackHosts: true}, "http://127.0.0.1/jwks", nil, ErrInsecureURL},
-		{"nothing set, https trailing-dot localhost", Config{}, "https://localhost./jwks", loopbackIP, ErrSSRFBlocked},
-		{"hosts, https trailing-dot localhost", Config{AllowLoopbackHosts: true}, "https://localhost./jwks", loopbackIP, nil},
-		{"hosts, http trailing-dot localhost", Config{AllowLoopbackHosts: true}, "http://localhost./jwks", loopbackIP, ErrInsecureURL},
-		{"http, http literal", Config{AllowLoopbackHTTP: true}, "http://localhost/jwks", loopbackIP, nil},
-		{"http, http trailing-dot localhost", Config{AllowLoopbackHTTP: true}, "http://localhost.:8080/jwks", loopbackIP, nil},
-		{"http, https literal", Config{AllowLoopbackHTTP: true}, "https://[::1]/jwks", nil, nil},
-		{"http, https name resolving to loopback", Config{AllowLoopbackHTTP: true}, "https://evil.example/jwks", loopbackIP, ErrSSRFBlocked},
-		{"hosts, https name resolving to loopback", Config{AllowLoopbackHosts: true}, "https://evil.example/jwks", loopbackIP, ErrSSRFBlocked},
-		{"listed, https name resolving to loopback", Config{AllowedLoopbackHosts: []string{"suite.example"}}, "https://suite.example/jwks", loopbackIP, nil},
-		{"listed, http without AllowLoopbackHTTP", Config{AllowedLoopbackHosts: []string{"suite.example"}}, "http://suite.example/jwks", loopbackIP, ErrInsecureURL},
-		{"listed, only loopback lifted", Config{AllowedLoopbackHosts: []string{"suite.example"}}, "https://suite.example/jwks", []net.IP{net.ParseIP("10.0.0.5")}, ErrSSRFBlocked},
+		{"nothing set, https literal", FetcherConfig{}, "https://127.0.0.1/jwks", nil, ErrSSRFBlocked},
+		{"hosts, https literal", FetcherConfig{AllowLoopbackHosts: true}, "https://127.0.0.1/jwks", nil, nil},
+		{"hosts, https .localhost", FetcherConfig{AllowLoopbackHosts: true}, "https://id.eastmark.localhost/jwks", loopbackIP, nil},
+		{"hosts, http literal", FetcherConfig{AllowLoopbackHosts: true}, "http://127.0.0.1/jwks", nil, ErrInsecureURL},
+		{"nothing set, https trailing-dot localhost", FetcherConfig{}, "https://localhost./jwks", loopbackIP, ErrSSRFBlocked},
+		{"hosts, https trailing-dot localhost", FetcherConfig{AllowLoopbackHosts: true}, "https://localhost./jwks", loopbackIP, nil},
+		{"hosts, http trailing-dot localhost", FetcherConfig{AllowLoopbackHosts: true}, "http://localhost./jwks", loopbackIP, ErrInsecureURL},
+		{"http, http literal", FetcherConfig{AllowLoopbackHTTP: true}, "http://localhost/jwks", loopbackIP, nil},
+		{"http, http trailing-dot localhost", FetcherConfig{AllowLoopbackHTTP: true}, "http://localhost.:8080/jwks", loopbackIP, nil},
+		{"http, https literal", FetcherConfig{AllowLoopbackHTTP: true}, "https://[::1]/jwks", nil, nil},
+		{"http, https name resolving to loopback", FetcherConfig{AllowLoopbackHTTP: true}, "https://evil.example/jwks", loopbackIP, ErrSSRFBlocked},
+		{"hosts, https name resolving to loopback", FetcherConfig{AllowLoopbackHosts: true}, "https://evil.example/jwks", loopbackIP, ErrSSRFBlocked},
+		{"listed, https name resolving to loopback", FetcherConfig{AllowedLoopbackHosts: []string{"suite.example"}}, "https://suite.example/jwks", loopbackIP, nil},
+		{"listed, http without AllowLoopbackHTTP", FetcherConfig{AllowedLoopbackHosts: []string{"suite.example"}}, "http://suite.example/jwks", loopbackIP, ErrInsecureURL},
+		{"listed, only loopback lifted", FetcherConfig{AllowedLoopbackHosts: []string{"suite.example"}}, "https://suite.example/jwks", []net.IP{net.ParseIP("10.0.0.5")}, ErrSSRFBlocked},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			tc.cfg.MaxResponseBytes, tc.cfg.RequestTimeout, tc.cfg.MaxRedirects = 1024, 5*time.Second, 1
-			c := &Client{
+			c := &Fetcher{
 				http: failIfCalledHTTPClient{t: t}, cfg: tc.cfg,
 				resolveIPs: func(context.Context, string) ([]net.IP, error) { return tc.ips, nil },
 			}

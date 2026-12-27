@@ -53,9 +53,9 @@ func newClient(ctx context.Context, rc runConfig, leg legConfig, shape clientSha
 	if err != nil {
 		return nil, err
 	}
-	fetcherConfig := fapihttp.RecommendedConfig()
+	fetcherConfig := fapihttp.RecommendedFetcherConfig()
 	fetcherConfig.AllowLoopbackHosts = true
-	fetcher, err := fapihttp.New(httpClient, fetcherConfig)
+	fetcher, err := fapihttp.NewFetcher(httpClient, fetcherConfig)
 	if err != nil {
 		return nil, fmt.Errorf("build fetcher: %w", err)
 	}
@@ -214,7 +214,7 @@ func algorithmsFor(shape clientShape, signingAlg fapi.SignatureAlgorithm) client
 	return algs
 }
 
-// newHTTPClient is fapihttp.NewClient's hardened transport, trusting
+// newHTTPClient is fapihttp.NewHTTPClient's hardened transport, trusting
 // the run's test CA and presenting tlsClient's certificate if set.
 func newHTTPClient(rc runConfig, tlsClient *tlsFiles) (*http.Client, error) {
 	roots, err := loadCAPool(rc.CAFile)
@@ -231,7 +231,7 @@ func newHTTPClient(rc runConfig, tlsClient *tlsFiles) (*http.Client, error) {
 		}
 		transport.Certificates = []tls.Certificate{cert}
 	}
-	httpClient, err := fapihttp.NewClient(transport)
+	httpClient, err := fapihttp.NewHTTPClient(transport)
 	if err != nil {
 		return nil, fmt.Errorf("build HTTP client: %w", err)
 	}

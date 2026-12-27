@@ -367,7 +367,7 @@ func TestNewResourceClientUnderProduction(t *testing.T) {
 		clockTime = "client: ResourceClientDependencies.Clock reads 1h0m0s away from the system's time, more than ResourceClientConfig.Limits.MaxClockSkew (10s)"
 		custody   = "client: ResourceClientDependencies.Keys must implement keys.KeyCustodyAssurance under AssuranceProduction"
 		durable   = "client: ResourceClientDependencies.Keys must declare Durable key custody under AssuranceProduction"
-		transport = "client: ResourceClientDependencies.HTTP must be an *http.Client from fapihttp.NewClient under AssuranceProduction"
+		transport = "client: ResourceClientDependencies.HTTP must be an *http.Client from fapihttp.NewHTTPClient under AssuranceProduction"
 		loopback  = "client: ResourceClientDependencies.HTTP's transport allows loopback addresses"
 	)
 	for _, tc := range []struct {

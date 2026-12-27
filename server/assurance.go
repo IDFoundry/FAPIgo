@@ -261,7 +261,7 @@ func checkKeySourceAssurance(name string, source any) error {
 		return fmt.Errorf("server: %s must implement keys.KeySourceAssurance under AssuranceProduction: add a KeySourceCapabilities method reporting LiveFetchHardened", name)
 	}
 	if !asserter.KeySourceCapabilities().LiveFetchHardened {
-		return fmt.Errorf("server: %s must declare LiveFetchHardened capability under AssuranceProduction: fetch keys only through a fapihttp.Client that is HardenedForProduction, or not at all", name)
+		return fmt.Errorf("server: %s must declare LiveFetchHardened capability under AssuranceProduction: fetch keys only through a fapihttp.Fetcher that is HardenedForProduction, or not at all", name)
 	}
 	return nil
 }
@@ -288,7 +288,7 @@ func checkNotifierAssurance(notifier BackchannelNotifier) error {
 		return fmt.Errorf("server: Dependencies.BackchannelNotifier must implement server.BackchannelNotifierAssurance under AssuranceProduction (backchannelhttp.Notifier does)")
 	}
 	if !asserter.BackchannelNotifierCapabilities().OutboundHardened {
-		return fmt.Errorf("server: Dependencies.BackchannelNotifier must declare OutboundHardened capability under AssuranceProduction: send through a client fapihttp.NewClient built, with no loopback exception, as backchannelhttp.Notifier does")
+		return fmt.Errorf("server: Dependencies.BackchannelNotifier must declare OutboundHardened capability under AssuranceProduction: send through a client fapihttp.NewHTTPClient built, with no loopback exception, as backchannelhttp.Notifier does")
 	}
 	return nil
 }

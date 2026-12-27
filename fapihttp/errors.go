@@ -16,11 +16,11 @@ var (
 	// fields
 	// (AllowLoopbackHosts, AllowLoopbackHTTP, AllowedLoopbackHosts) nor
 	// AllowedPrivateHosts excepted it. Fetch and Post refuse a host with
-	// any such address before connecting; NewClient's transport skips
+	// any such address before connecting; NewHTTPClient's transport skips
 	// such addresses when dialing, and fails only when none is left.
 	ErrSSRFBlocked = errors.New("fapihttp: target address is not allowed")
 
-	// ErrTooManyRedirects indicates a fetch followed Config.MaxRedirects
+	// ErrTooManyRedirects indicates a fetch followed FetcherConfig.MaxRedirects
 	// redirect hops and the response was still a redirect.
 	ErrTooManyRedirects = errors.New("fapihttp: too many redirects")
 
@@ -29,7 +29,7 @@ var (
 	ErrRedirectOriginMismatch = errors.New("fapihttp: redirect target has a different origin than the request")
 
 	// ErrResponseTooLarge indicates a response body exceeded
-	// Config.MaxResponseBytes.
+	// FetcherConfig.MaxResponseBytes.
 	ErrResponseTooLarge = errors.New("fapihttp: response body exceeds the configured size limit")
 
 	// ErrUnexpectedContentType indicates a response's Content-Type header
@@ -47,7 +47,7 @@ var (
 
 	// ErrRedirectFollowed indicates the supplied HTTPClient followed a
 	// redirect itself, so the response answers a request to a target
-	// this package never validated. New stops an *http.Client from doing
+	// this package never validated. NewFetcher stops an *http.Client from doing
 	// so; this catches any other HTTPClient that does.
 	ErrRedirectFollowed = errors.New("fapihttp: the http client followed a redirect itself")
 

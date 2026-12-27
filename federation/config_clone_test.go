@@ -186,7 +186,7 @@ func TestNewResolverCopiesTrustAnchorEntityIDs(t *testing.T) {
 type selfSignedAnchor struct {
 	entityID string
 	key      *ecdsa.PrivateKey
-	fetcher  *fapihttp.Client
+	fetcher  *fapihttp.Fetcher
 	now      time.Time
 }
 

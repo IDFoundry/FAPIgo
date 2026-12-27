@@ -118,15 +118,15 @@ func TestNewRefusesAMalformedTrustAnchorEntityID(t *testing.T) {
 
 // hardenedFederationHTTP is a fetcher that is HardenedForProduction, as
 // AssuranceProduction requires of Dependencies.FederationHTTP.
-func hardenedFederationHTTP(t *testing.T) *fapihttp.Client {
+func hardenedFederationHTTP(t *testing.T) *fapihttp.Fetcher {
 	t.Helper()
-	transport, err := fapihttp.NewClient(fapihttp.RecommendedTransportConfig())
+	transport, err := fapihttp.NewHTTPClient(fapihttp.RecommendedTransportConfig())
 	if err != nil {
-		t.Fatalf("fapihttp.NewClient: %v", err)
+		t.Fatalf("fapihttp.NewHTTPClient: %v", err)
 	}
-	fetcher, err := fapihttp.New(transport, fapihttp.RecommendedConfig())
+	fetcher, err := fapihttp.NewFetcher(transport, fapihttp.RecommendedFetcherConfig())
 	if err != nil {
-		t.Fatalf("fapihttp.New: %v", err)
+		t.Fatalf("fapihttp.NewFetcher: %v", err)
 	}
 	return fetcher
 }

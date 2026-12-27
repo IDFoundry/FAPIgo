@@ -1676,7 +1676,7 @@ the config was actually complete. Two real, previously-unknown gaps
 surfaced and were fixed instead — the suite self-hosts a *fresh* Trust
 Anchor per run (a random path segment, no static config can name it in
 advance) and this AS's own outbound federation fetcher lacked
-`fapihttp.Config.AllowedPrivateHosts`/TLS peer trust for reaching it.
+`fapihttp.FetcherConfig.AllowedPrivateHosts`/TLS peer trust for reaching it.
 Both fixed (`cmd/conformance-as -federation-trust-anchor-admin`, a
 runtime `POST /internal/federation/trust-anchors` admin endpoint —
 gated behind that flag and a bearer token,

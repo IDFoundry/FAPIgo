@@ -12,7 +12,7 @@ import (
 
 // newResolverTrusting is NewResolver's error for Trust Anchors named
 // entityIDs over fetcher.
-func newResolverTrusting(fetcher *fapihttp.Client, entityIDs ...string) error {
+func newResolverTrusting(fetcher *fapihttp.Fetcher, entityIDs ...string) error {
 	var anchors []federation.TrustAnchor
 	for _, id := range entityIDs {
 		anchors = append(anchors, federation.TrustAnchor{EntityID: id, JWKS: json.RawMessage(`{"keys":[]}`)})
@@ -32,9 +32,9 @@ func newResolverTrusting(fetcher *fapihttp.Client, entityIDs ...string) error {
 // Configuration only over https.
 func TestNewResolverRefusesAMalformedTrustAnchorEntityID(t *testing.T) {
 	const at = "federation: Config.TrustAnchors[1].EntityID: federation: "
-	loopbackHTTP, err := fapihttp.New(http.DefaultClient, fapihttp.Config{MaxResponseBytes: 1 << 16, RequestTimeout: time.Second, AllowLoopbackHTTP: true})
+	loopbackHTTP, err := fapihttp.NewFetcher(http.DefaultClient, fapihttp.FetcherConfig{MaxResponseBytes: 1 << 16, RequestTimeout: time.Second, AllowLoopbackHTTP: true})
 	if err != nil {
-		t.Fatalf("fapihttp.New: %v", err)
+		t.Fatalf("fapihttp.NewFetcher: %v", err)
 	}
 	for id, want := range map[string]string{
 		"http://ta.example.org":       `entity identifier "http://ta.example.org" must be an https URL with a host`,
@@ -49,7 +49,7 @@ func TestNewResolverRefusesAMalformedTrustAnchorEntityID(t *testing.T) {
 		"https://tä.example.org/ent":  `entity identifier "https://tä.example.org/ent" must have an ASCII host (letters, digits, hyphens and dots, the A-label form of an internationalized name), or an IP address`,
 	} {
 		t.Run(id, func(t *testing.T) {
-			for _, fetcher := range []*fapihttp.Client{mustFetcher(t), loopbackHTTP} {
+			for _, fetcher := range []*fapihttp.Fetcher{mustFetcher(t), loopbackHTTP} {
 				if err := newResolverTrusting(fetcher, "https://ta.example.com", id); err == nil || err.Error() != at+want {
 					t.Errorf("NewResolver = %v\nwant %s", err, at+want)
 				}

@@ -45,10 +45,10 @@ func TestPolicyDoesNotRecreateAFilteredEntityType(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Resolve: %v", err)
 	}
-	if rp, ok := resolved.Metadata["openid_relying_party"]; ok {
+	if rp, ok := resolved.Metadata()["openid_relying_party"]; ok {
 		t.Fatalf("Resolved Metadata has openid_relying_party %s, which allowed_entity_types removed", rp)
 	}
-	if _, ok := resolved.Metadata["openid_provider"]; !ok {
+	if _, ok := resolved.Metadata()["openid_provider"]; !ok {
 		t.Error("Resolved Metadata lost the allowed openid_provider type")
 	}
 }
@@ -68,7 +68,7 @@ func TestPolicyForAnAbsentEntityTypeIsIgnored(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Resolve of an OP under an essential RP policy: %v", err)
 	}
-	if _, ok := resolved.Metadata["openid_relying_party"]; ok {
+	if _, ok := resolved.Metadata()["openid_relying_party"]; ok {
 		t.Error("a policy created openid_relying_party metadata for an entity that never declared it")
 	}
 }
@@ -83,8 +83,8 @@ func TestChainExpiresWithItsSubordinateStatement(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Resolve: %v", err)
 	}
-	if limit := f.now.Add(2 * time.Minute); resolved.ExpiresAt.After(limit) {
-		t.Errorf("ExpiresAt = %v, want no later than the Subordinate Statement's exp %v", resolved.ExpiresAt, limit)
+	if limit := f.now.Add(2 * time.Minute); resolved.ExpiresAt().After(limit) {
+		t.Errorf("ExpiresAt = %v, want no later than the Subordinate Statement's exp %v", resolved.ExpiresAt(), limit)
 	}
 }
 
@@ -100,8 +100,8 @@ func TestChainExpiresWithAnIntermediateSubordinateStatement(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Resolve: %v", err)
 	}
-	if limit := g.now.Add(2 * time.Minute); resolved.ExpiresAt.After(limit) {
-		t.Errorf("ExpiresAt = %v, want no later than i1's statement's exp %v", resolved.ExpiresAt, limit)
+	if limit := g.now.Add(2 * time.Minute); resolved.ExpiresAt().After(limit) {
+		t.Errorf("ExpiresAt = %v, want no later than i1's statement's exp %v", resolved.ExpiresAt(), limit)
 	}
 }
 

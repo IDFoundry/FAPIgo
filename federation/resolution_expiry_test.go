@@ -94,7 +94,7 @@ func chainExpiry(t *testing.T, f *automaticRegistrationFixture) time.Time {
 	if err != nil {
 		t.Fatalf("Resolve: %v", err)
 	}
-	return resolved.ExpiresAt
+	return resolved.ExpiresAt()
 }
 
 // TestResolveRefusesChainExpiredWhileResolving: Resolve verifies each
@@ -122,7 +122,7 @@ func TestResolveRefusesChainExpiredWhileResolving(t *testing.T) {
 			resolved, err := slow.resolver.Resolve(context.Background(), f.rpID)
 			if tc.refused {
 				if err == nil {
-					t.Fatalf("Resolve finishing at %v = chain expiring at %v, nil error; want the expired chain refused", slow.clock.Now(), resolved.ExpiresAt)
+					t.Fatalf("Resolve finishing at %v = chain expiring at %v, nil error; want the expired chain refused", slow.clock.Now(), resolved.ExpiresAt())
 				}
 				return
 			}

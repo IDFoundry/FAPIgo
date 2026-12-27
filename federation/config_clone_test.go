@@ -150,7 +150,7 @@ func TestResolveReturnsACopyOfTrustAnchorJWKS(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Resolve: %v", err)
 	}
-	copy(resolved.JWKS, jwksFor(t, "ta", generateKey(t)))
+	copy(resolved.JWKS(), jwksFor(t, "ta", generateKey(t)))
 	if _, err := r.Resolve(context.Background(), anchor.entityID); err != nil {
 		t.Fatalf("Resolve after the returned JWKS was overwritten: %v", err)
 	}

@@ -117,7 +117,7 @@ type ResolveResponseParams struct {
 
 	// TrustAnchors is the request's "trust_anchor" parameter, which MAY
 	// repeat (ResolveEndpointRequest.TrustAnchors). Required:
-	// Resolved.TrustAnchor must be one of them.
+	// Resolved's Trust Anchor must be one of them.
 	TrustAnchors []string
 
 	// EntityTypes is the request's "entity_type" parameter. Empty
@@ -139,7 +139,7 @@ type ResolveResponseParams struct {
 // and, optionally, p.EntityTypes. It signs under ctx, as
 // SelfIssuer.EntityConfiguration describes.
 //
-// Response itself checks p.Resolved.TrustAnchor is one of
+// Response itself checks p.Resolved's Trust Anchor is one of
 // p.TrustAnchors — §8.3.1's own "trust_anchor request parameter MAY
 // occur multiple times, in which case[] the resolver MAY return a
 // successful resolve response using any of the Trust Anchor values
@@ -161,14 +161,14 @@ type ResolveResponseParams struct {
 // issuing an already-expired response.
 func (i *ResolveIssuer) Response(ctx context.Context, p ResolveResponseParams) (string, error) {
 	resolved := p.Resolved
-	if len(resolved.Tokens) == 0 {
-		return "", fmt.Errorf("federation: ResolveResponseParams.Resolved.Tokens is empty: pass the ResolvedEntity a Resolver returned")
+	if resolved.IsZero() || len(resolved.tokens) == 0 {
+		return "", fmt.Errorf("federation: ResolveResponseParams.Resolved is empty: pass the ResolvedEntity a Resolver returned")
 	}
-	if !slices.Contains(p.TrustAnchors, resolved.TrustAnchor) {
-		return "", fmt.Errorf("federation: ResolveResponseParams.Resolved.TrustAnchor %q is not among TrustAnchors, the requested trust anchors %q", resolved.TrustAnchor, p.TrustAnchors)
+	if !slices.Contains(p.TrustAnchors, resolved.trustAnchor) {
+		return "", fmt.Errorf("federation: ResolveResponseParams.Resolved's Trust Anchor %q is not among TrustAnchors, the requested trust anchors %q", resolved.trustAnchor, p.TrustAnchors)
 	}
 
-	metadata := resolved.Metadata
+	metadata := resolved.metadata
 	if len(p.EntityTypes) > 0 {
 		metadata = filterResolvedEntityTypes(metadata, p.EntityTypes)
 	}
@@ -180,7 +180,7 @@ func (i *ResolveIssuer) Response(ctx context.Context, p ResolveResponseParams) (
 	}
 
 	now := i.deps.Clock.Now()
-	expiresAt := resolved.ExpiresAt
+	expiresAt := resolved.expiresAt
 	for _, tm := range p.TrustMarks {
 		if !tm.ExpiresAt.IsZero() && tm.ExpiresAt.Before(expiresAt) {
 			expiresAt = tm.ExpiresAt
@@ -201,9 +201,9 @@ func (i *ResolveIssuer) Response(ctx context.Context, p ResolveResponseParams) (
 
 	return intfed.CreateResolveResponse(intfed.CreateResolveResponseParams{
 		Signer: underContext(ctx, i.deps.Signer), Algorithm: i.deps.Algorithm, KeyID: i.deps.KeyID,
-		Issuer: i.cfg.EntityID, Subject: resolved.EntityID,
+		Issuer: i.cfg.EntityID, Subject: resolved.entityID,
 		Now: now, Lifetime: lifetime,
-		Metadata: metadata, TrustChain: resolved.Tokens, TrustMarks: rawTrustMarks,
+		Metadata: metadata, TrustChain: resolved.tokens, TrustMarks: rawTrustMarks,
 	})
 }
 

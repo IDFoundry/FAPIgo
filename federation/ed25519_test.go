@@ -113,8 +113,8 @@ func (f *okpFederation) resolve(t *testing.T, algorithms []fapi.SignatureAlgorit
 		t.Fatalf("NewResolver: %v", err)
 	}
 	resolved, err := r.Resolve(context.Background(), f.leID)
-	if err == nil && (resolved.EntityID != f.leID || resolved.TrustAnchor != f.taID) {
-		t.Fatalf("Resolve = %s under %s, want %s under %s", resolved.EntityID, resolved.TrustAnchor, f.leID, f.taID)
+	if err == nil && (resolved.EntityID() != f.leID || resolved.TrustAnchor() != f.taID) {
+		t.Fatalf("Resolve = %s under %s, want %s under %s", resolved.EntityID(), resolved.TrustAnchor(), f.leID, f.taID)
 	}
 	return err
 }

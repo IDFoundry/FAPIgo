@@ -260,7 +260,7 @@ func TestHistoricalKeysIssuerRoundTripsThroughFetchHistoricalKeys(t *testing.T) 
 	var fedEntity struct {
 		Endpoint string `json:"federation_historical_keys_endpoint"`
 	}
-	if err := json.Unmarshal(resolved.Metadata["federation_entity"], &fedEntity); err != nil {
+	if err := json.Unmarshal(resolved.Metadata()["federation_entity"], &fedEntity); err != nil {
 		t.Fatalf("federation_entity metadata: %v", err)
 	}
 

@@ -137,6 +137,44 @@ federation.NewAutomaticClientRepository(cfg, federation.AutomaticRegistrationDep
 An error for a missing one names its field,
 `AutomaticRegistrationDependencies.Resolver` for instance.
 
+### `ResolvedEntity` is opaque (federation)
+
+**Affects:** code that reads the fields of a `federation.ResolvedEntity`,
+or builds one.
+
+**Why:** its documentation said never to pass one built by hand, but
+every field was exported. `Resolver.VerifyTrustMark` took the subject's
+Entity Identifier and Trust Anchor from it, so a hand-built one chose the
+federation that judged the Trust Mark, and `ResolveIssuer.Response`
+signed its metadata beside whatever Trust Chain it carried. Only
+`Resolver.Resolve` and `client.DiscoveredMetadata.ResolvedEntity` return
+one now, and nothing it returns reaches back into it.
+
+**What fails:** the build.
+
+**What to change:** call the method of the same name.
+
+```go
+// Before
+resolved.EntityID
+resolved.Metadata["openid_provider"]
+// After
+resolved.EntityID()
+resolved.Metadata()["openid_provider"]
+```
+
+The methods are `EntityID`, `TrustAnchor`, `Chain`, `Metadata`,
+`ExpiresAt`, `JWKS`, `TrustMarks`, `TrustMarkOwners`, `TrustMarkIssuers`
+and `Tokens`. One that returns a slice, a map or a JSON value returns a
+copy, so keep the result if you read it more than once. `IsZero` reports
+the zero value, which `VerifyTrustMark` and `ResolveIssuer.Response`
+refuse.
+
+A test that built a `ResolvedEntity` has to resolve one, with a
+`Resolver` over an `httptest` server that serves the Entity
+Configurations. `encoding/json` now writes one as an empty object. A copy made that way was never complete: it had
+already lost the metadata policy it was resolved with.
+
 ## v0.102.0
 
 ### `SignUserInfoResponse` looks the client up (server, serverresource)

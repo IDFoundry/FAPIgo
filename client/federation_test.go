@@ -396,10 +396,10 @@ func TestDiscoverViaFederation(t *testing.T) {
 	if !ok {
 		t.Fatal("ResolvedEntity() ok = false for DiscoverViaFederation metadata")
 	}
-	if resolved.EntityID != entityID || len(resolved.Chain) == 0 {
+	if resolved.EntityID() != entityID || len(resolved.Chain()) == 0 {
 		t.Errorf("ResolvedEntity() = %+v, want %s's resolved chain", resolved, entityID)
 	}
-	if _, ok := resolved.Metadata["openid_provider"]; !ok {
+	if _, ok := resolved.Metadata()["openid_provider"]; !ok {
 		t.Error("ResolvedEntity().Metadata has no openid_provider")
 	}
 }

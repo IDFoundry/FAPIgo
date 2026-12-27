@@ -148,10 +148,10 @@ func TestVerifyTrustMarkAccreditationComesFromTheSubjectsTrustAnchor(t *testing.
 			if err != nil {
 				t.Fatalf("Resolve(subject): %v", err)
 			}
-			if subject.TrustAnchor != f.yID {
-				t.Fatalf("subject resolved through %q, want Y %q", subject.TrustAnchor, f.yID)
+			if subject.TrustAnchor() != f.yID {
+				t.Fatalf("subject resolved through %q, want Y %q", subject.TrustAnchor(), f.yID)
 			}
-			claims, err := f.resolver.VerifyTrustMark(context.Background(), subject, subject.TrustMarks[0], federation.RequireFederationAccreditation)
+			claims, err := f.resolver.VerifyTrustMark(context.Background(), subject, subject.TrustMarks()[0], federation.RequireFederationAccreditation)
 			if tc.wantErr == "" {
 				if err != nil {
 					t.Fatalf("VerifyTrustMark: %v, want accepted", err)
@@ -176,8 +176,11 @@ func TestVerifyTrustMarkRefusesAnUnconfiguredTrustAnchor(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Resolve(subject): %v", err)
 	}
-	subject.TrustAnchor = "https://elsewhere.example"
-	if _, err := f.resolver.VerifyTrustMark(context.Background(), subject, subject.TrustMarks[0], federation.RequireFederationAccreditation); err == nil || !strings.Contains(err.Error(), "not one of this Resolver's Config.TrustAnchors") {
+	// As another Resolver, with other Trust Anchors, would return it.
+	elsewhere := federation.NewResolvedEntityForTest(federation.ResolvedEntityFields{
+		EntityID: subject.EntityID(), TrustAnchor: "https://elsewhere.example", TrustMarks: subject.TrustMarks(),
+	})
+	if _, err := f.resolver.VerifyTrustMark(context.Background(), elsewhere, subject.TrustMarks()[0], federation.RequireFederationAccreditation); err == nil || !strings.Contains(err.Error(), "not one of this Resolver's Config.TrustAnchors") {
 		t.Fatalf("VerifyTrustMark(unconfigured trust anchor) = %v, want refused", err)
 	}
 }

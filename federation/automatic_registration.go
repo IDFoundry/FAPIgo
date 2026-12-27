@@ -1242,7 +1242,7 @@ func (a *AutomaticClientRepository) register(ctx context.Context, id fapi.Client
 	if err != nil {
 		return cachedClient{}, RegisteredAlgorithms{}, fmt.Errorf("federation: resolve client %s: %w", quoteEntityID(string(id)), err)
 	}
-	raw, ok := resolved.Metadata[relyingPartyEntityType]
+	raw, ok := resolved.metadata[relyingPartyEntityType]
 	if !ok {
 		return cachedClient{}, RegisteredAlgorithms{}, fmt.Errorf("federation: %q has no %s metadata", id, relyingPartyEntityType)
 	}
@@ -1264,14 +1264,14 @@ func (a *AutomaticClientRepository) register(ctx context.Context, id fapi.Client
 	// chain has expired by now is never handed out, not even to the
 	// requests waiting on this resolution.
 	now := a.clock.Now()
-	if err := a.resolver.checkChainUnexpired(string(id), resolved.ExpiresAt, now); err != nil {
+	if err := a.resolver.checkChainUnexpired(string(id), resolved.expiresAt, now); err != nil {
 		return cachedClient{}, RegisteredAlgorithms{}, err
 	}
-	expiresAt := resolved.ExpiresAt
+	expiresAt := resolved.expiresAt
 	if maxAge := now.Add(a.cfg.MaxCacheAge); maxAge.Before(expiresAt) {
 		expiresAt = maxAge
 	}
-	superior, branch := chainPosition(resolved.Chain)
+	superior, branch := chainPosition(resolved.chain)
 	return cachedClient{client: client, jwks: reg.jwks, expiresAt: expiresAt, superior: superior, branch: branch}, reg.algorithms, nil
 }
 

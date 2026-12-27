@@ -87,7 +87,7 @@ func TestPublicTypesBuildAndResolvePolicy(t *testing.T) {
 	var rp struct {
 		GrantTypes []string `json:"grant_types"`
 	}
-	if err := json.Unmarshal(resolved.Metadata["openid_relying_party"], &rp); err != nil {
+	if err := json.Unmarshal(resolved.Metadata()["openid_relying_party"], &rp); err != nil {
 		t.Fatalf("unmarshal resolved metadata: %v", err)
 	}
 	if len(rp.GrantTypes) != 1 || rp.GrantTypes[0] != "authorization_code" {
@@ -184,10 +184,10 @@ func TestEntityConfigurationPublishesVerifiableTrustMark(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Resolve: %v", err)
 	}
-	if len(resolved.TrustMarks) != 1 {
-		t.Fatalf("TrustMarks = %v, want the published mark", resolved.TrustMarks)
+	if len(resolved.TrustMarks()) != 1 {
+		t.Fatalf("TrustMarks = %v, want the published mark", resolved.TrustMarks())
 	}
-	claims, err := r.VerifyTrustMark(context.Background(), resolved, resolved.TrustMarks[0], federation.RequireFederationAccreditation)
+	claims, err := r.VerifyTrustMark(context.Background(), resolved, resolved.TrustMarks()[0], federation.RequireFederationAccreditation)
 	if err != nil {
 		t.Fatalf("VerifyTrustMark: %v", err)
 	}

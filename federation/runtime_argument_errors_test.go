@@ -68,9 +68,9 @@ func TestResolverErrorsNameTheArgument(t *testing.T) {
 		"keys entity ID":        {historicalKeys(id, ""), "HistoricalKeysRequest.EntityID is empty"},
 		"keys endpoint no URL":  {historicalKeys(":", id), `HistoricalKeysRequest.Endpoint ":" is not a URL: parse ":": missing protocol scheme`},
 		"keys endpoint no TLS":  {historicalKeys("http://ta.example/keys", id), `HistoricalKeysRequest.Endpoint "http://ta.example/keys" must use https`},
-		"trust mark subject":    {verifyTrustMark(federation.ResolvedEntity{}, federation.RequireFederationAccreditation), "ResolvedEntity.EntityID is empty: pass the ResolvedEntity Resolve returned for the subject"},
-		"trust mark anchor":     {verifyTrustMark(federation.ResolvedEntity{EntityID: id, TrustAnchor: "https://other.example"}, federation.RequireFederationAccreditation), `ResolvedEntity.TrustAnchor "https://other.example" is not one of this Resolver's Config.TrustAnchors`},
-		"trust mark policy":     {verifyTrustMark(federation.ResolvedEntity{EntityID: id, TrustAnchor: id}, 0), "Resolver.VerifyTrustMark: accreditation must be RequireFederationAccreditation or AcceptAnyFederationIssuer"},
+		"trust mark subject":    {verifyTrustMark(federation.ResolvedEntity{}, federation.RequireFederationAccreditation), "Resolver.VerifyTrustMark: subject is empty: pass the ResolvedEntity Resolve returned for the subject"},
+		"trust mark anchor":     {verifyTrustMark(federation.NewResolvedEntityForTest(federation.ResolvedEntityFields{EntityID: id, TrustAnchor: "https://other.example"}), federation.RequireFederationAccreditation), `Resolver.VerifyTrustMark: subject's Trust Anchor "https://other.example" is not one of this Resolver's Config.TrustAnchors`},
+		"trust mark policy":     {verifyTrustMark(federation.NewResolvedEntityForTest(federation.ResolvedEntityFields{EntityID: id, TrustAnchor: id}), 0), "Resolver.VerifyTrustMark: accreditation must be RequireFederationAccreditation or AcceptAnyFederationIssuer"},
 		"trust mark for status": {func() error { _, err := r.CheckTrustMarkStatus(ctx, ""); return err }, "Resolver.CheckTrustMarkStatus: trustMarkToken is empty"},
 	})
 }
@@ -120,9 +120,9 @@ func TestIssuerErrorsNameTheArgument(t *testing.T) {
 			_, err := subordinates.SubordinateStatement(context.Background(), federation.SubordinateStatementParams{Subject: "https://le.example.org"})
 			return err
 		}, "SubordinateStatementParams.JWKS is required"},
-		"resolved entity tokens": {resolve(federation.ResolvedEntity{}, subject), "ResolveResponseParams.Resolved.Tokens is empty: pass the ResolvedEntity a Resolver returned"},
-		"resolved entity anchor": {resolve(federation.ResolvedEntity{Tokens: []string{"a.b.c"}, TrustAnchor: subject, Metadata: map[string]json.RawMessage{}}, "https://ta.example.org"),
-			`ResolveResponseParams.Resolved.TrustAnchor "https://rp.example.org" is not among TrustAnchors, the requested trust anchors ["https://ta.example.org"]`},
+		"resolved entity tokens": {resolve(federation.ResolvedEntity{}, subject), "ResolveResponseParams.Resolved is empty: pass the ResolvedEntity a Resolver returned"},
+		"resolved entity anchor": {resolve(federation.NewResolvedEntityForTest(federation.ResolvedEntityFields{EntityID: "https://le.example.org", Tokens: []string{"a.b.c"}, TrustAnchor: subject, Metadata: map[string]json.RawMessage{}}), "https://ta.example.org"),
+			`ResolveResponseParams.Resolved's Trust Anchor "https://rp.example.org" is not among TrustAnchors, the requested trust anchors ["https://ta.example.org"]`},
 	})
 }
 

@@ -106,11 +106,11 @@ func issuingCalls(t *testing.T, signer *contextSigner) map[string]func(context.C
 	historical, err := federation.NewHistoricalKeysIssuer(federation.HistoricalKeysIssueConfig{EntityID: id},
 		federation.HistoricalKeysIssueDependencies{Signer: handle, Algorithm: fapi.ES256, KeyID: kid, Clock: clock})
 	must(err)
-	resolved := federation.ResolvedEntity{
+	resolved := federation.NewResolvedEntityForTest(federation.ResolvedEntityFields{
 		EntityID: subject, TrustAnchor: id, Tokens: []string{"a.b.c"},
 		Metadata:  map[string]json.RawMessage{"federation_entity": json.RawMessage(`{}`)},
 		ExpiresAt: clock.now.Add(time.Hour),
-	}
+	})
 
 	return map[string]func(context.Context) (string, error){
 		"SelfIssuer.EntityConfiguration": func(ctx context.Context) (string, error) {

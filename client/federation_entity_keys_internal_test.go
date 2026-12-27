@@ -16,23 +16,28 @@ import (
 // Configuration that is missing, isn't a compact JWS, or carries a
 // payload that isn't a JSON object, and a JWK Set that doesn't parse,
 // each contribute no key rather than failing: Resolve has already
-// verified what it returned, so these only arise from a ResolvedEntity
-// built some other way.
+// verified what it returned, so a ResolvedEntity never holds these.
 func TestFederationEntityKeysToleratesWhatItCantRead(t *testing.T) {
 	jws := func(payload string) string {
 		enc := base64.RawURLEncoding.EncodeToString
 		return enc([]byte(`{"alg":"ES256"}`)) + "." + enc([]byte(payload)) + "." + enc([]byte("sig"))
 	}
-	for name, resolved := range map[string]federation.ResolvedEntity{
+	for name, tc := range map[string]struct {
+		trusted json.RawMessage
+		tokens  []string
+	}{
 		"no tokens":               {},
-		"not a compact JWS":       {Tokens: []string{"not.a.jws.at.all"}},
-		"payload not an object":   {Tokens: []string{jws(`[1,2]`)}},
-		"no jwks claim":           {Tokens: []string{jws(`{"iss":"https://op.example"}`)}},
-		"JWKS that doesn't parse": {JWKS: json.RawMessage(`{"keys":"nope"}`)},
+		"not a compact JWS":       {tokens: []string{"not.a.jws.at.all"}},
+		"payload not an object":   {tokens: []string{jws(`[1,2]`)}},
+		"no jwks claim":           {tokens: []string{jws(`{"iss":"https://op.example"}`)}},
+		"JWKS that doesn't parse": {trusted: json.RawMessage(`{"keys":"nope"}`)},
 	} {
-		if got := federationEntityKeys(resolved); len(got) != 0 {
-			t.Errorf("%s: federationEntityKeys = %d keys, want none", name, len(got))
+		if got := entityKeysOf(tc.trusted, tc.tokens); len(got) != 0 {
+			t.Errorf("%s: entityKeysOf = %d keys, want none", name, len(got))
 		}
+	}
+	if got := federationEntityKeys(federation.ResolvedEntity{}); len(got) != 0 {
+		t.Errorf("federationEntityKeys(no entity) = %d keys, want none", len(got))
 	}
 }
 

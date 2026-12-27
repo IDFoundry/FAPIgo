@@ -134,11 +134,11 @@ func DiscoverViaFederation(ctx context.Context, resolver *federation.Resolver, i
 	if err != nil {
 		return DiscoveredMetadata{}, fmt.Errorf("client: discover via federation: resolve trust chain: %w", err)
 	}
-	raw, ok := resolved.Metadata[openIDProviderEntityType]
+	raw, ok := resolved.Metadata()[openIDProviderEntityType]
 	if !ok {
 		return DiscoveredMetadata{}, fmt.Errorf("client: discover via federation: %q has no %s metadata", issuer, openIDProviderEntityType)
 	}
-	doc, err := metadata.ParseAndValidate(raw, resolved.EntityID)
+	doc, err := metadata.ParseAndValidate(raw, resolved.EntityID())
 	if err != nil {
 		return DiscoveredMetadata{}, fmt.Errorf("client: discover via federation: %w", err)
 	}
@@ -220,12 +220,19 @@ func (c *Client) checkTrustChain() error {
 
 // federationEntityKeys are resolved's federation entity keys: the JWK
 // Set its Trust Chain trusts for it (resolved.JWKS) and the one its own
-// Entity Configuration publishes (the "jwks" of resolved.Tokens[0]),
-// which Resolve has verified with the first. Entries ParseTrustedJWKSet
-// skips are left out: no signature is verified with them either.
+// Entity Configuration publishes (the "jwks" of the first of
+// resolved.Tokens), which Resolve has verified with the first.
 func federationEntityKeys(resolved federation.ResolvedEntity) []crypto.PublicKey {
+	return entityKeysOf(resolved.JWKS(), resolved.Tokens())
+}
+
+// entityKeysOf are the keys of trusted, an entity's JWK Set as its Trust
+// Chain gives it, and of the one its own Entity Configuration, the first
+// of tokens, publishes. Entries ParseTrustedJWKSet skips are left out:
+// no signature is verified with them either.
+func entityKeysOf(trusted json.RawMessage, tokens []string) []crypto.PublicKey {
 	var out []crypto.PublicKey
-	for _, set := range []json.RawMessage{resolved.JWKS, entityConfigurationJWKS(resolved)} {
+	for _, set := range []json.RawMessage{trusted, entityConfigurationJWKS(tokens)} {
 		parsed, err := jose.ParseTrustedJWKSet(set)
 		if err != nil {
 			continue
@@ -237,14 +244,15 @@ func federationEntityKeys(resolved federation.ResolvedEntity) []crypto.PublicKey
 	return out
 }
 
-// entityConfigurationJWKS is the "jwks" claim of resolved's own Entity
-// Configuration (resolved.Tokens[0]), nil when there is none to read.
-// Resolve verified the token, so it is read without verifying again.
-func entityConfigurationJWKS(resolved federation.ResolvedEntity) json.RawMessage {
-	if len(resolved.Tokens) == 0 {
+// entityConfigurationJWKS is the "jwks" claim of an entity's own Entity
+// Configuration, the first of its Trust Chain's tokens, nil when there
+// is none to read. Resolve verified the token, so it is read without
+// verifying again.
+func entityConfigurationJWKS(tokens []string) json.RawMessage {
+	if len(tokens) == 0 {
 		return nil
 	}
-	compact, err := jose.ParseCompactMax(resolved.Tokens[0], len(resolved.Tokens[0]))
+	compact, err := jose.ParseCompactMax(tokens[0], len(tokens[0]))
 	if err != nil {
 		return nil
 	}

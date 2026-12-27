@@ -223,11 +223,11 @@ func TestResolveViaEndpointAcceptsAResolveIssuerResponse(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ResolveViaEndpoint: %v", err)
 	}
-	if claims.TrustAnchor != resolved.TrustAnchor {
-		t.Errorf("TrustAnchor = %q, want the resolved %q", claims.TrustAnchor, resolved.TrustAnchor)
+	if claims.TrustAnchor != resolved.TrustAnchor() {
+		t.Errorf("TrustAnchor = %q, want the resolved %q", claims.TrustAnchor, resolved.TrustAnchor())
 	}
-	if !slices.Equal(claims.TrustChain, resolved.Tokens) {
-		t.Errorf("TrustChain has %d entries, want the %d resolved", len(claims.TrustChain), len(resolved.Tokens))
+	if !slices.Equal(claims.TrustChain, resolved.Tokens()) {
+		t.Errorf("TrustChain has %d entries, want the %d resolved", len(claims.TrustChain), len(resolved.Tokens()))
 	}
 }
 

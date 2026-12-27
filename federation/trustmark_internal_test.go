@@ -186,7 +186,7 @@ func TestVerifyTrustMarkAgainstJWKSRejectsNoMatchingCandidate(t *testing.T) {
 func TestCheckTrustMarkAccreditation(t *testing.T) {
 	const markType = "https://federation.example.org/marks/certified"
 	anchor := func(issuers map[string][]string) ResolvedEntity {
-		return ResolvedEntity{EntityID: "https://ta.example.org", TrustMarkIssuers: issuers}
+		return ResolvedEntity{entityID: "https://ta.example.org", trustMarkIssuers: issuers}
 	}
 	claims := intfed.TrustMarkClaims{Issuer: "https://issuer.example.org", TrustMarkType: markType}
 	cases := map[string]struct {

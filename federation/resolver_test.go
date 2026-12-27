@@ -232,25 +232,25 @@ func TestResolveThreeLevelChain(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Resolve: %v", err)
 	}
-	if result.EntityID != f.leID {
-		t.Errorf("EntityID = %q, want %q", result.EntityID, f.leID)
+	if result.EntityID() != f.leID {
+		t.Errorf("EntityID = %q, want %q", result.EntityID(), f.leID)
 	}
-	if result.TrustAnchor != f.taID {
-		t.Errorf("TrustAnchor = %q, want %q", result.TrustAnchor, f.taID)
+	if result.TrustAnchor() != f.taID {
+		t.Errorf("TrustAnchor = %q, want %q", result.TrustAnchor(), f.taID)
 	}
 	wantChain := []string{f.leID, f.i1ID, f.taID}
-	if len(result.Chain) != len(wantChain) {
-		t.Fatalf("Chain = %v, want %v", result.Chain, wantChain)
+	if len(result.Chain()) != len(wantChain) {
+		t.Fatalf("Chain = %v, want %v", result.Chain(), wantChain)
 	}
 	for i, id := range wantChain {
-		if result.Chain[i] != id {
-			t.Errorf("Chain[%d] = %q, want %q", i, result.Chain[i], id)
+		if result.Chain()[i] != id {
+			t.Errorf("Chain[%d] = %q, want %q", i, result.Chain()[i], id)
 		}
 	}
 
-	rp, ok := result.Metadata["openid_relying_party"]
+	rp, ok := result.Metadata()["openid_relying_party"]
 	if !ok {
-		t.Fatalf("Metadata missing openid_relying_party: %v", result.Metadata)
+		t.Fatalf("Metadata missing openid_relying_party: %v", result.Metadata())
 	}
 	var claims map[string]json.RawMessage
 	if err := json.Unmarshal(rp, &claims); err != nil {
@@ -281,12 +281,12 @@ func TestResolveTokensMatchesTrustChain(t *testing.T) {
 		t.Fatalf("Resolve: %v", err)
 	}
 	want := []string{f.leConfigToken, f.i1AboutLEToken, f.taAboutI1Token, f.taConfigToken}
-	if len(result.Tokens) != len(want) {
-		t.Fatalf("len(Tokens) = %d, want %d: %v", len(result.Tokens), len(want), result.Tokens)
+	if len(result.Tokens()) != len(want) {
+		t.Fatalf("len(Tokens) = %d, want %d: %v", len(result.Tokens()), len(want), result.Tokens())
 	}
 	for i, token := range want {
-		if result.Tokens[i] != token {
-			t.Errorf("Tokens[%d] = %q, want %q", i, result.Tokens[i], token)
+		if result.Tokens()[i] != token {
+			t.Errorf("Tokens[%d] = %q, want %q", i, result.Tokens()[i], token)
 		}
 	}
 }
@@ -299,11 +299,11 @@ func TestResolveSubjectIsTrustAnchor(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Resolve(trust anchor itself): %v", err)
 	}
-	if result.TrustAnchor != f.taID || len(result.Chain) != 1 || result.Chain[0] != f.taID {
+	if result.TrustAnchor() != f.taID || len(result.Chain()) != 1 || result.Chain()[0] != f.taID {
 		t.Errorf("result = %+v, want a degenerate zero-hop chain naming only the trust anchor", result)
 	}
-	if len(result.Tokens) != 1 || result.Tokens[0] != f.taConfigToken {
-		t.Errorf("Tokens = %v, want [%q] (the trust anchor's own self-signed config)", result.Tokens, f.taConfigToken)
+	if len(result.Tokens()) != 1 || result.Tokens()[0] != f.taConfigToken {
+		t.Errorf("Tokens = %v, want [%q] (the trust anchor's own self-signed config)", result.Tokens(), f.taConfigToken)
 	}
 }
 
@@ -670,9 +670,9 @@ func TestWellKnownURLRejectsInvalidEntityID(t *testing.T) {
 // resolvedParams is entityType's resolved metadata parameters.
 func resolvedParams(t *testing.T, result federation.ResolvedEntity, entityType string) map[string]json.RawMessage {
 	t.Helper()
-	raw, ok := result.Metadata[entityType]
+	raw, ok := result.Metadata()[entityType]
 	if !ok {
-		t.Fatalf("Metadata missing %s: %v", entityType, result.Metadata)
+		t.Fatalf("Metadata missing %s: %v", entityType, result.Metadata())
 	}
 	var params map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &params); err != nil {
@@ -720,7 +720,7 @@ func TestResolveAppliesImmediateSuperiorMetadata(t *testing.T) {
 	if _, ok := rp["logo_uri"]; ok {
 		t.Errorf("logo_uri = %s, want absent: the Trust Anchor's statement is about I1, not the leaf", rp["logo_uri"])
 	}
-	if _, ok := result.Metadata["openid_provider"]; ok {
+	if _, ok := result.Metadata()["openid_provider"]; ok {
 		t.Error("openid_provider present, want absent: the leaf declares no such Entity Type")
 	}
 }
@@ -766,7 +766,7 @@ func TestResolveIgnoresSuperiorMetadataForUndeclaredEntityType(t *testing.T) {
 	if got := string(rp["response_types"]); got != `["code"]` {
 		t.Errorf("response_types = %s, want the leaf's own value", got)
 	}
-	if _, ok := result.Metadata["federation_entity"]; ok {
+	if _, ok := result.Metadata()["federation_entity"]; ok {
 		t.Error("federation_entity present, want absent: the leaf declares no such Entity Type")
 	}
 }

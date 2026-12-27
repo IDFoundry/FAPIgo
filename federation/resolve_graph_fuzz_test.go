@@ -856,9 +856,9 @@ func checkResolveAgainstOracle(t *testing.T, g gfGraph, res federation.ResolvedE
 		checkRefusalAgreed(t, g, err)
 		return
 	}
-	chain, ok := gfChainIndices(res.Chain)
-	if !ok || !g.discoverable(chain) || res.EntityID != gfEntityID(gfLeaf) || res.TrustAnchor != res.Chain[len(res.Chain)-1] {
-		t.Fatalf("Resolve returned chain %v (trust anchor %s), not one the graph's authority hints make", res.Chain, res.TrustAnchor)
+	chain, ok := gfChainIndices(res.Chain())
+	if !ok || !g.discoverable(chain) || res.EntityID() != gfEntityID(gfLeaf) || res.TrustAnchor() != res.Chain()[len(res.Chain())-1] {
+		t.Fatalf("Resolve returned chain %v (trust anchor %s), not one the graph's authority hints make", res.Chain(), res.TrustAnchor())
 	}
 	o := g.evaluate(chain)
 	if o.unmodelled {
@@ -867,7 +867,7 @@ func checkResolveAgainstOracle(t *testing.T, g gfGraph, res federation.ResolvedE
 	if !o.valid {
 		t.Fatalf("Resolve accepted chain %v, which the oracle refuses: %s", chain, o.why)
 	}
-	checkResolvedRP(t, chain, o.rp, res.Metadata)
+	checkResolvedRP(t, chain, o.rp, res.Metadata())
 }
 
 func checkRefusalAgreed(t *testing.T, g gfGraph, err error) {
@@ -941,7 +941,7 @@ func checkClientWithinPolicy(t *testing.T, merged gfPolicy, client storage.Regis
 		return
 	}
 	var rp gfResolvedRP
-	_ = json.Unmarshal(res.Metadata[gfRPType], &rp)
+	_ = json.Unmarshal(res.Metadata()[gfRPType], &rp)
 	if !slices.Contains(rp.Grants, "client_credentials") || merged.grantSubset != nil && !slices.Contains(merged.grantSubset, "client_credentials") {
 		t.Fatalf("client_credentials registered, though resolved grant_types %v / subset_of %v don't allow it", rp.Grants, merged.grantSubset)
 	}
@@ -1036,7 +1036,7 @@ func FuzzAutomaticRegistrationFederationGraph(f *testing.F) {
 		if !client.AutomaticFederationRegistration() {
 			t.Fatal("registered client lacks the federation marker")
 		}
-		chain, _ := gfChainIndices(res.Chain)
+		chain, _ := gfChainIndices(res.Chain())
 		merged, why := g.mergedPolicy(chain)
 		if why != "" {
 			t.Fatalf("registered over chain %v, whose policies the oracle can't merge: %s", chain, why)

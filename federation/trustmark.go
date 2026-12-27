@@ -50,12 +50,12 @@ import (
 // package doc for the Trust Mark Status and Trust Marked Entities
 // Listing (§8.5) support this package has.
 func (r *Resolver) VerifyTrustMark(ctx context.Context, subject ResolvedEntity, raw RawTrustMark, accreditation TrustMarkAccreditation) (TrustMarkClaims, error) {
-	if subject.EntityID == "" {
-		return TrustMarkClaims{}, fmt.Errorf("federation: ResolvedEntity.EntityID is empty: pass the ResolvedEntity Resolve returned for the subject")
+	if subject.IsZero() {
+		return TrustMarkClaims{}, fmt.Errorf("federation: Resolver.VerifyTrustMark: subject is empty: pass the ResolvedEntity Resolve returned for the subject")
 	}
-	anchor, ok := r.trustAnchorsByID[subject.TrustAnchor]
+	anchor, ok := r.trustAnchorsByID[subject.trustAnchor]
 	if !ok {
-		return TrustMarkClaims{}, fmt.Errorf("federation: ResolvedEntity.TrustAnchor %q is not one of this Resolver's Config.TrustAnchors", subject.TrustAnchor)
+		return TrustMarkClaims{}, fmt.Errorf("federation: Resolver.VerifyTrustMark: subject's Trust Anchor %q is not one of this Resolver's Config.TrustAnchors", subject.trustAnchor)
 	}
 	if accreditation != RequireFederationAccreditation && accreditation != AcceptAnyFederationIssuer {
 		return TrustMarkClaims{}, fmt.Errorf("federation: Resolver.VerifyTrustMark: accreditation must be RequireFederationAccreditation or AcceptAnyFederationIssuer")
@@ -74,7 +74,7 @@ func (r *Resolver) VerifyTrustMark(ctx context.Context, subject ResolvedEntity, 
 	if err != nil {
 		return TrustMarkClaims{}, fmt.Errorf("federation: resolve trust mark issuer %q through trust anchor %q: %w", tm.ClaimedIssuer(), anchor.EntityID, err)
 	}
-	claims, err := r.verifyTrustMarkAgainstJWKS(tm, issuer.JWKS, subject.EntityID, raw.TrustMarkType, tm.Algorithm(), r.deps.Clock.Now())
+	claims, err := r.verifyTrustMarkAgainstJWKS(tm, issuer.jwks, subject.entityID, raw.TrustMarkType, tm.Algorithm(), r.deps.Clock.Now())
 	if err != nil {
 		return TrustMarkClaims{}, fmt.Errorf("federation: trust mark: %w", err)
 	}
@@ -132,12 +132,12 @@ const (
 // checkTrustMarkAccreditation applies RequireFederationAccreditation
 // against trustAnchor's own "trust_mark_issuers" claim.
 func checkTrustMarkAccreditation(trustAnchor ResolvedEntity, claims TrustMarkClaims) error {
-	issuers, listed := trustAnchor.TrustMarkIssuers[claims.TrustMarkType]
+	issuers, listed := trustAnchor.trustMarkIssuers[claims.TrustMarkType]
 	if !listed {
-		return fmt.Errorf("trust_mark_type %q is not in trust anchor %q's trust_mark_issuers", claims.TrustMarkType, trustAnchor.EntityID)
+		return fmt.Errorf("trust_mark_type %q is not in trust anchor %q's trust_mark_issuers", claims.TrustMarkType, trustAnchor.entityID)
 	}
 	if len(issuers) > 0 && !slices.Contains(issuers, claims.Issuer) {
-		return fmt.Errorf("trust anchor %q does not accredit %q to issue trust_mark_type %q", trustAnchor.EntityID, claims.Issuer, claims.TrustMarkType)
+		return fmt.Errorf("trust anchor %q does not accredit %q to issue trust_mark_type %q", trustAnchor.entityID, claims.Issuer, claims.TrustMarkType)
 	}
 	return nil
 }
@@ -149,7 +149,7 @@ func checkTrustMarkAccreditation(trustAnchor ResolvedEntity, claims TrustMarkCla
 // validated, since the owner's keys come from that claim (§7.2.2 step
 // 9), so the mark is refused rather than its delegation ignored.
 func (r *Resolver) checkTrustMarkDelegation(trustAnchor ResolvedEntity, tm intfed.TrustMark, claims TrustMarkClaims) error {
-	owner, required := trustAnchor.TrustMarkOwners[claims.TrustMarkType]
+	owner, required := trustAnchor.trustMarkOwners[claims.TrustMarkType]
 	if !required {
 		if tm.ClaimedDelegation() != "" {
 			return fmt.Errorf("the trust mark carries a delegation claim, but trust_mark_type %q has no owner in the trust anchor's trust_mark_owners claim to validate it against", claims.TrustMarkType)
@@ -310,7 +310,7 @@ func (r *Resolver) CheckTrustMarkStatus(ctx context.Context, trustMarkToken stri
 	if err != nil {
 		return TrustMarkStatusResponseClaims{}, fmt.Errorf("federation: parse trust mark status response: %w", err)
 	}
-	claims, err := verifyAgainstCandidateKeys(r.algorithms, issuer.JWKS, response.KeyID(), response.Algorithm(), func(pub crypto.PublicKey) (TrustMarkStatusResponseClaims, error) {
+	claims, err := verifyAgainstCandidateKeys(r.algorithms, issuer.jwks, response.KeyID(), response.Algorithm(), func(pub crypto.PublicKey) (TrustMarkStatusResponseClaims, error) {
 		return response.Verify(pub, intfed.TrustMarkStatusResponseVerifyPolicy{
 			ExpectedIssuer: tm.ClaimedIssuer(), ExpectedTrustMark: trustMarkToken,
 			Algorithm: response.Algorithm(), Now: r.deps.Clock.Now(), MaxClockSkew: r.cfg.Limits.MaxClockSkew,

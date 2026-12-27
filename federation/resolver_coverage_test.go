@@ -426,8 +426,8 @@ func TestResolveTracksEarliestExpiryAcrossChain(t *testing.T) {
 	// against a similarly truncated expectation rather than f.now's own
 	// sub-second precision.
 	wantExpiry := f.now.Add(30 * time.Minute).Truncate(time.Second)
-	if !result.ExpiresAt.Equal(wantExpiry) {
-		t.Errorf("ExpiresAt = %v, want the earliest exp across the chain (TA's own, %v)", result.ExpiresAt, wantExpiry)
+	if !result.ExpiresAt().Equal(wantExpiry) {
+		t.Errorf("ExpiresAt = %v, want the earliest exp across the chain (TA's own, %v)", result.ExpiresAt(), wantExpiry)
 	}
 }
 
@@ -615,8 +615,8 @@ func TestResolveSkipsUnreachableOrInvalidHintsToReachSuperior(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Resolve(should skip the visited/mismatched/unverifiable hints and reach TA via the last hint): %v", err)
 	}
-	if result.TrustAnchor != taID {
-		t.Errorf("TrustAnchor = %q, want %q", result.TrustAnchor, taID)
+	if result.TrustAnchor() != taID {
+		t.Errorf("TrustAnchor = %q, want %q", result.TrustAnchor(), taID)
 	}
 }
 
@@ -701,7 +701,7 @@ func TestResolveThroughATrustAnchorWithoutAUsableKeyFails(t *testing.T) {
 			for _, id := range []string{f.taID, f.leID} {
 				resolved, err := r.Resolve(context.Background(), id)
 				if err == nil {
-					t.Errorf("Resolve(%s) = Trust Anchor %s, want an error", id, resolved.TrustAnchor)
+					t.Errorf("Resolve(%s) = Trust Anchor %s, want an error", id, resolved.TrustAnchor())
 				} else if !strings.Contains(err.Error(), "does not validate against its configured keys") {
 					t.Errorf("Resolve(%s) = %v, want the Trust Anchor's statement refused under its configured keys", id, err)
 				}

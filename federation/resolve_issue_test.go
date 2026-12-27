@@ -100,10 +100,10 @@ func TestResolveIssuerResponse(t *testing.T) {
 	if claims.Subject != f.leID {
 		t.Errorf("Subject = %q, want %q", claims.Subject, f.leID)
 	}
-	if len(claims.TrustChain) != len(resolved.Tokens) {
-		t.Fatalf("TrustChain = %v, want %v", claims.TrustChain, resolved.Tokens)
+	if len(claims.TrustChain) != len(resolved.Tokens()) {
+		t.Fatalf("TrustChain = %v, want %v", claims.TrustChain, resolved.Tokens())
 	}
-	for i, tok := range resolved.Tokens {
+	for i, tok := range resolved.Tokens() {
 		if claims.TrustChain[i] != tok {
 			t.Errorf("TrustChain[%d] = %q, want %q", i, claims.TrustChain[i], tok)
 		}
@@ -119,7 +119,7 @@ func TestResolveIssuerResponse(t *testing.T) {
 // — insufficient to actually exercise narrowing) with two Entity Types,
 // confirming entityTypes keeps only the requested one.
 func TestResolveIssuerResponseFiltersEntityTypes(t *testing.T) {
-	resolved := federation.ResolvedEntity{
+	resolved := federation.NewResolvedEntityForTest(federation.ResolvedEntityFields{
 		EntityID: "https://op.example.org", TrustAnchor: "https://ta.example.org",
 		Metadata: map[string]json.RawMessage{
 			"openid_provider":   json.RawMessage(`{"issuer":"https://op.example.org"}`),
@@ -127,7 +127,7 @@ func TestResolveIssuerResponseFiltersEntityTypes(t *testing.T) {
 		},
 		ExpiresAt: time.Now().Add(time.Hour),
 		Tokens:    []string{"placeholder-chain-entry"},
-	}
+	})
 
 	key := generateKey(t)
 	issuer, err := federation.NewResolveIssuer(federation.ResolveIssueConfig{EntityID: "https://resolver.example.org"},
@@ -171,10 +171,10 @@ func TestResolveIssuerResponseIncludesVerifiedTrustMark(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Resolve: %v", err)
 	}
-	if len(resolved.TrustMarks) != 1 {
-		t.Fatalf("TrustMarks = %v, want 1 entry", resolved.TrustMarks)
+	if len(resolved.TrustMarks()) != 1 {
+		t.Fatalf("TrustMarks = %v, want 1 entry", resolved.TrustMarks())
 	}
-	claims, err := r.VerifyTrustMark(context.Background(), resolved, resolved.TrustMarks[0], federation.AcceptAnyFederationIssuer)
+	claims, err := r.VerifyTrustMark(context.Background(), resolved, resolved.TrustMarks()[0], federation.AcceptAnyFederationIssuer)
 	if err != nil {
 		t.Fatalf("VerifyTrustMark: %v", err)
 	}
@@ -191,9 +191,9 @@ func TestResolveIssuerResponseIncludesVerifiedTrustMark(t *testing.T) {
 	// marks fixture, not a metadata one — but CreateResolveResponse
 	// requires a non-empty "metadata" claim; inject a minimal
 	// placeholder, incidental to what this test actually exercises.
-	resolved.Metadata = map[string]json.RawMessage{"openid_relying_party": json.RawMessage(`{}`)}
+	resolved = federation.WithMetadataForTest(resolved, map[string]json.RawMessage{"openid_relying_party": json.RawMessage(`{}`)})
 
-	trustMarks := []federation.VerifiedTrustMark{{RawTrustMark: resolved.TrustMarks[0], ExpiresAt: claims.ExpiresAt}}
+	trustMarks := []federation.VerifiedTrustMark{{RawTrustMark: resolved.TrustMarks()[0], ExpiresAt: claims.ExpiresAt}}
 	token, err := issuer.Response(context.Background(), federation.ResolveResponseParams{Resolved: resolved, TrustAnchors: []string{f.taID}, TrustMarks: trustMarks})
 	if err != nil {
 		t.Fatalf("Response: %v", err)
@@ -216,7 +216,7 @@ func TestResolveIssuerResponseIncludesVerifiedTrustMark(t *testing.T) {
 	if respClaims.TrustMarks[0].TrustMarkType != testTrustMarkType {
 		t.Errorf("TrustMarks[0].TrustMarkType = %q, want %q", respClaims.TrustMarks[0].TrustMarkType, testTrustMarkType)
 	}
-	if respClaims.TrustMarks[0].TrustMark != resolved.TrustMarks[0].TrustMark {
+	if respClaims.TrustMarks[0].TrustMark != resolved.TrustMarks()[0].TrustMark {
 		t.Errorf("TrustMarks[0].TrustMark = %q, want the original trust mark JWT", respClaims.TrustMarks[0].TrustMark)
 	}
 }
@@ -313,11 +313,11 @@ func TestResolveIssuerResponseRejectsNoTokens(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewResolveIssuer: %v", err)
 	}
-	resolved := federation.ResolvedEntity{
+	resolved := federation.NewResolvedEntityForTest(federation.ResolvedEntityFields{
 		EntityID: "https://op.example.org", TrustAnchor: "https://ta.example.org",
 		Metadata:  map[string]json.RawMessage{"openid_provider": json.RawMessage(`{}`)},
 		ExpiresAt: time.Now().Add(time.Hour),
-	}
+	})
 	if _, err := issuer.Response(context.Background(), federation.ResolveResponseParams{Resolved: resolved, TrustAnchors: []string{"https://ta.example.org"}}); err == nil {
 		t.Fatalf("Response(no tokens) = nil error, want error")
 	}
@@ -368,10 +368,10 @@ func TestResolveIssuerResponseRefusesConflictingMetadata(t *testing.T) {
 		t.Fatalf("NewResolveIssuer: %v", err)
 	}
 	respond := func(metadata map[string]json.RawMessage) error {
-		_, err := issuer.Response(context.Background(), federation.ResolveResponseParams{Resolved: federation.ResolvedEntity{
+		_, err := issuer.Response(context.Background(), federation.ResolveResponseParams{Resolved: federation.NewResolvedEntityForTest(federation.ResolvedEntityFields{
 			EntityID: "https://op.example.org", TrustAnchor: "https://ta.example.org",
 			Metadata: metadata, ExpiresAt: time.Now().Add(time.Hour), Tokens: []string{"placeholder-chain-entry"},
-		}, TrustAnchors: []string{"https://ta.example.org"}})
+		}), TrustAnchors: []string{"https://ta.example.org"}})
 		return err
 	}
 	if err := respond(map[string]json.RawMessage{"openid_provider": json.RawMessage(`{"issuer":"https://op.example.org","issuer":"https://op.example.org"}`)}); err != nil {

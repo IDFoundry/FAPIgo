@@ -170,7 +170,7 @@ func (g *federationGraph) chain(result federation.ResolvedEntity) []string {
 		byID[e.id] = name
 	}
 	var names []string
-	for _, id := range result.Chain {
+	for _, id := range result.Chain() {
 		names = append(names, byID[id])
 	}
 	return names
@@ -196,8 +196,8 @@ func TestResolveBacktracksPastADeadEnd(t *testing.T) {
 	// Nothing from the abandoned branch is left in the chain's tokens:
 	// the leaf's configuration, one statement per hop, and the Trust
 	// Anchor's configuration.
-	if len(result.Tokens) != len(result.Chain)+1 {
-		t.Errorf("Tokens has %d entries, want %d", len(result.Tokens), len(result.Chain)+1)
+	if len(result.Tokens()) != len(result.Chain())+1 {
+		t.Errorf("Tokens has %d entries, want %d", len(result.Tokens()), len(result.Chain())+1)
 	}
 }
 

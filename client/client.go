@@ -184,7 +184,7 @@ func NewFromDiscovery(discovered DiscoveredMetadata, cfg Config, deps Dependenci
 		return nil, err
 	}
 	if resolved, ok := discovered.ResolvedEntity(); ok {
-		c.trustChainExpiresAt = resolved.ExpiresAt
+		c.trustChainExpiresAt = resolved.ExpiresAt()
 		c.issuerEntityKeys = federationEntityKeys(resolved)
 	}
 	return c, nil

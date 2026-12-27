@@ -189,11 +189,11 @@ func TestDPoPNonceIsCheckedBeforeTheJTIIsRecorded(t *testing.T) {
 			return err
 		}},
 		"backchannel authentication": {testBackchannelAuthenticationEndpoint, ciba.deps.Nonces, ciba.now, func(t *testing.T, proof string) error {
-			action, err := ciba.server.BeginBackchannelAuthentication(ctx, server.BeginBackchannelAuthenticationRequest{
+			action, err := beginBackchannelAuthentication(ctx, ciba.server, server.BeginBackchannelAuthenticationRequest{
 				HTTP:       server.FormRequest{Parameters: backchannelFormParams(ciba.clientAssertion(t), ciba.backchannelRequestObject(t, standardBackchannelParams(t)))},
 				DPoPProofs: []string{proof},
 			})
-			if local, ok := action.(server.BackchannelAuthenticationLocalError); ok {
+			if local, ok := action.(backchannelLocalError); ok {
 				return local.Error
 			}
 			return err

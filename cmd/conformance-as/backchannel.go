@@ -64,26 +64,18 @@ func (h *backchannelHandler) handleAuthenticate(w http.ResponseWriter, r *http.R
 		writeOAuthJSONError(w, err)
 		return
 	}
-	action, err := h.srv.BeginBackchannelAuthentication(r.Context(), req)
+	required, err := h.srv.BeginBackchannelAuthentication(r.Context(), req)
 	if err != nil {
-		http.Error(w, "internal error", http.StatusInternalServerError)
+		writeOAuthJSONError(w, err)
 		return
 	}
+	approved := approvedAuthorizationDetails(required.Interaction.AuthorizationDetails)
+	h.pending.Put(required.AuthReqID.String(), pendingBackchannelAuthentication{
+		handle: required.Handle, scope: required.Interaction.Scope, authorizationDetails: approved,
+		identityClaims: required.Interaction.RequestedClaims.Names(),
+	}, required.ExpiresIn)
 
-	switch action := action.(type) {
-	case server.BackchannelInteractionRequired:
-		approved := approvedAuthorizationDetails(action.Interaction.AuthorizationDetails)
-		h.pending.Put(action.AuthReqID.String(), pendingBackchannelAuthentication{
-			handle: action.Handle, scope: action.Interaction.Scope, authorizationDetails: approved,
-			identityClaims: action.Interaction.RequestedClaims.Names(),
-		}, action.ExpiresIn)
-
-		action.WriteJSON(w)
-	case server.BackchannelAuthenticationLocalError:
-		writeOAuthJSONError(w, action.Error)
-	default:
-		http.Error(w, "internal error", http.StatusInternalServerError)
-	}
+	required.WriteJSON(w)
 }
 
 // decideError is returned by backchannelHandler.decide — its status

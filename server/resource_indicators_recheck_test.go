@@ -183,7 +183,7 @@ func cibaGrantForResources(t *testing.T, h harness, resources ...string) string 
 	t.Helper()
 	params := standardBackchannelParams(t)
 	params["resource"] = jsonRaw(t, resources)
-	action, err := h.server.BeginBackchannelAuthentication(context.Background(), server.BeginBackchannelAuthenticationRequest{
+	action, err := beginBackchannelAuthentication(context.Background(), h.server, server.BeginBackchannelAuthenticationRequest{
 		HTTP: server.FormRequest{Parameters: backchannelFormParams(h.clientAssertion(t), h.backchannelRequestObject(t, params))},
 	})
 	if err != nil {

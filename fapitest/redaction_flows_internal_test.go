@@ -643,18 +643,13 @@ func (f *cibaFlow) authorize(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	f.record(req)
-	action, err := f.srv.BeginBackchannelAuthentication(r.Context(), req)
+	required, err := f.srv.BeginBackchannelAuthentication(r.Context(), req)
 	if err != nil {
 		server.WriteError(w, err)
 		return
 	}
-	switch a := action.(type) {
-	case server.BackchannelInteractionRequired:
-		f.record(a)
-		a.WriteJSON(w)
-	case server.BackchannelAuthenticationLocalError:
-		a.Error.WriteJSON(w)
-	}
+	f.record(required)
+	required.WriteJSON(w)
 }
 
 // token is the authorization server's token endpoint, for CIBA polls.

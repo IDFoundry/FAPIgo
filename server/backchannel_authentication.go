@@ -44,19 +44,10 @@ var coreBackchannelAuthenticationParameters = map[string]struct{}{
 	"authorization_details": {},
 }
 
-// BackchannelAuthenticationAction is a closed sum type returned by
-// BeginBackchannelAuthentication, mirroring AuthorizationAction for the
-// browser-based flow.
-//
-// Its variants are BackchannelInteractionRequired and
-// BackchannelAuthenticationLocalError; switch on the concrete type.
-type BackchannelAuthenticationAction interface {
-	backchannelAuthenticationAction()
-}
-
-// BackchannelInteractionRequired means the embedding application must
-// authenticate (and obtain consent from) the end user out-of-band
-// before this request can be decided. Handle must be passed back to
+// BackchannelInteractionRequired is BeginBackchannelAuthentication's
+// result: the embedding application must authenticate (and obtain
+// consent from) the end user out-of-band before this request can be
+// decided. Handle must be passed back to
 // CompleteBackchannelAuthentication once that concludes. It prints and
 // logs with its Handle and AuthReqID as [REDACTED].
 type BackchannelInteractionRequired struct {
@@ -70,9 +61,6 @@ type BackchannelInteractionRequired struct {
 
 	Interaction BackchannelInteractionRequest
 }
-
-// Discriminator for BackchannelAuthenticationAction — deliberately empty.
-func (BackchannelInteractionRequired) backchannelAuthenticationAction() {}
 
 // WriteJSON writes a as a complete CIBA §7.3 backchannel
 // authentication response (the successful authentication request
@@ -101,18 +89,6 @@ func (a BackchannelInteractionRequired) WriteJSON(w http.ResponseWriter) {
 		Interval:  int64(a.Interval / time.Second),
 	})
 }
-
-// BackchannelAuthenticationLocalError means the caller must report an
-// error rather than issue an auth_req_id — CIBA has no redirect to
-// carry an error in, so (unlike LocalErrorResponse's browser-flow
-// contrast with a redirect) this is simply this method's one error
-// shape.
-type BackchannelAuthenticationLocalError struct {
-	Error *Error
-}
-
-// Discriminator for BackchannelAuthenticationAction — deliberately empty.
-func (BackchannelAuthenticationLocalError) backchannelAuthenticationAction() {}
 
 // BeginBackchannelAuthenticationRequest is the input to
 // Server.BeginBackchannelAuthentication.
@@ -156,9 +132,14 @@ type BeginBackchannelAuthenticationRequest struct {
 // Limits.MaxPendingBackchannelAuthenticationRequests allows, or more
 // from its client than MaxPendingBackchannelAuthenticationRequestsPerClient,
 // with access_denied.
-func (s *Server) BeginBackchannelAuthentication(ctx context.Context, req BeginBackchannelAuthenticationRequest) (BackchannelAuthenticationAction, error) {
+//
+// A request it refuses is an *Error, to answer with WriteError: CIBA
+// has no redirect to carry an error in, so, unlike BeginAuthorization,
+// a refusal is this method's error and its result is only ever a
+// request to decide.
+func (s *Server) BeginBackchannelAuthentication(ctx context.Context, req BeginBackchannelAuthenticationRequest) (BackchannelInteractionRequired, error) {
 	if s.cfg.Endpoints.BackchannelAuthentication.IsZero() {
-		return s.backchannelBeginFail(ctx, "", newError(ErrorServerError, 500, "backchannel authentication is not configured", nil)), nil
+		return s.backchannelBeginFail(ctx, "", newError(ErrorServerError, 500, "backchannel authentication is not configured", nil))
 	}
 
 	// A "resource" outside the signed request is ignored, as every
@@ -166,7 +147,7 @@ func (s *Server) BeginBackchannelAuthentication(ctx context.Context, req BeginBa
 	formParams, _ := s.takeResourceParameters(req.HTTP.Parameters)
 	params, err := formParametersToMap(formParams)
 	if err != nil {
-		return s.backchannelBeginFail(ctx, "", newError(ErrorInvalidRequest, 400, "the request's parameters are duplicated, too many, or too large", err)), nil
+		return s.backchannelBeginFail(ctx, "", newError(ErrorInvalidRequest, 400, "the request's parameters are duplicated, too many, or too large", err))
 	}
 	// Under Config.CIBAEndpointURLAudiences, CIBA Core 1.0 §7.1's widened
 	// audiences for this endpoint: "the OP MUST accept its Issuer
@@ -181,7 +162,7 @@ func (s *Server) BeginBackchannelAuthentication(ctx context.Context, req BeginBa
 		[]fapi.URL{s.cfg.Endpoints.BackchannelAuthentication, s.cfg.Endpoints.Token},
 		[]fapi.URL{s.cfg.MTLSEndpoints.BackchannelAuthentication, s.cfg.MTLSEndpoints.Token})
 	if authErr != nil {
-		return s.backchannelBeginFail(ctx, "", authErr), nil
+		return s.backchannelBeginFail(ctx, "", authErr)
 	}
 	// Before the signed authentication request, which records its jti:
 	// see verifyOptionalDPoPProof. A client authenticating with its
@@ -190,17 +171,17 @@ func (s *Server) BeginBackchannelAuthentication(ctx context.Context, req BeginBa
 	// says which of the two received it.
 	dpopThumbprint, dpopErr := s.verifyOptionalDPoPProof(ctx, client, dpopProof, s.cfg.Endpoints.BackchannelAuthentication, s.cfg.MTLSEndpoints.BackchannelAuthentication, req.HTTP.EndpointRoute)
 	if dpopErr != nil {
-		return s.backchannelBeginFail(ctx, client.ID(), dpopErr), nil
+		return s.backchannelBeginFail(ctx, client.ID(), dpopErr)
 	}
 
 	verified, resolveErr := s.resolveBackchannelAuthenticationParameters(ctx, params, client)
 	if resolveErr != nil {
-		return s.backchannelBeginFail(ctx, client.ID(), resolveErr), nil
+		return s.backchannelBeginFail(ctx, client.ID(), resolveErr)
 	}
 
 	validated, validateErr := s.validateBackchannelAuthenticationRequest(ctx, verified, client)
 	if validateErr != nil {
-		return s.backchannelBeginFail(ctx, client.ID(), validateErr), nil
+		return s.backchannelBeginFail(ctx, client.ID(), validateErr)
 	}
 	// validateBackchannelAuthenticationParameters requires the openid
 	// scope, so the request leads to an ID token: a client that no
@@ -209,41 +190,41 @@ func (s *Server) BeginBackchannelAuthentication(ctx context.Context, req BeginBa
 	// asked anything. Both are checked again when the ID token is issued,
 	// as the client's registration may change in between.
 	if idTokenErr := s.checkIDTokenAlgorithms(client); idTokenErr != nil {
-		return s.backchannelBeginFail(ctx, client.ID(), idTokenErr), nil
+		return s.backchannelBeginFail(ctx, client.ID(), idTokenErr)
 	}
 
 	subjects, subjectErr := s.backchannelSubjects(ctx, client, validated.params)
 	requiredSubject, requiredInternal := subjects.required, subjects.internal
 	if subjectErr != nil {
-		return s.backchannelBeginFail(ctx, client.ID(), subjectErr), nil
+		return s.backchannelBeginFail(ctx, client.ID(), subjectErr)
 	}
 
 	if jktErr := refuseDPoPJKTFromMTLSClient(client, validated.params); jktErr != nil {
-		return s.backchannelBeginFail(ctx, client.ID(), jktErr), nil
+		return s.backchannelBeginFail(ctx, client.ID(), jktErr)
 	}
 	dpopJKT, bindErr := reconcileBackchannelDPoPBinding(dpopThumbprint, validated.params)
 	if bindErr != nil {
-		return s.backchannelBeginFail(ctx, client.ID(), bindErr), nil
+		return s.backchannelBeginFail(ctx, client.ID(), bindErr)
 	}
 
 	interaction, err := s.backchannelInteraction(client, validated.params, validated.resources)
 	if err != nil {
-		return s.backchannelBeginFail(ctx, client.ID(), newError(ErrorServerError, 500, "validated extension parameters could not be read back", err)), nil
+		return s.backchannelBeginFail(ctx, client.ID(), newError(ErrorServerError, 500, "validated extension parameters could not be read back", err))
 	}
 	interaction.RequiredSubject = requestRecord{RequiredSubject: requiredSubject, RequiredInternalSubject: requiredInternal}.requiredSubjectForApplication()
 	resolvedSubject, resolveSubjectErr := s.resolveBackchannelSubject(ctx, client.ID(), interaction.Hints, subjects.resolverMust)
 	if resolveSubjectErr != nil {
-		return s.backchannelBeginFail(ctx, client.ID(), resolveSubjectErr), nil
+		return s.backchannelBeginFail(ctx, client.ID(), resolveSubjectErr)
 	}
 	about := auditedGrant{subject: resolvedSubject}
 
 	authReqIDRaw, err := generateAuthReqID(s.deps.Random)
 	if err != nil {
-		return s.backchannelBeginFailFor(ctx, client.ID(), about, newError(ErrorServerError, 500, "failed to generate auth_req_id", err)), nil
+		return s.backchannelBeginFailFor(ctx, client.ID(), about, newError(ErrorServerError, 500, "failed to generate auth_req_id", err))
 	}
 	handleRaw, err := generateBackchannelAuthenticationHandle(s.deps.Random)
 	if err != nil {
-		return s.backchannelBeginFailFor(ctx, client.ID(), about, newError(ErrorServerError, 500, "failed to generate backchannel authentication handle", err)), nil
+		return s.backchannelBeginFailFor(ctx, client.ID(), about, newError(ErrorServerError, 500, "failed to generate backchannel authentication handle", err))
 	}
 
 	now := s.deps.Clock.Now()
@@ -273,7 +254,7 @@ func (s *Server) BeginBackchannelAuthentication(ctx context.Context, req BeginBa
 	essentialACR, _ := essentialACRValues(validated.params)
 	request, err := s.encodeRequestRecord(requestRecord{Parameters: validated.params, TokenClaims: validated.tokenClaims, DPoPJKT: dpopJKT, ExpiresAt: &expiresAt, EssentialACRValues: essentialACR, RequiredSubject: requiredSubject, RequiredInternalSubject: requiredInternal, ResolvedSubject: resolvedSubject, Resources: validated.resources, ClientInstanceKey: authn.InstanceKey})
 	if err != nil {
-		return s.backchannelBeginFailFor(ctx, client.ID(), about, newError(ErrorServerError, 500, "failed to encode backchannel authentication request", err)), nil
+		return s.backchannelBeginFailFor(ctx, client.ID(), about, newError(ErrorServerError, 500, "failed to encode backchannel authentication request", err))
 	}
 	if storeErr := s.storeBackchannelRequest(ctx, handleRaw, resolvedSubject, storage.NewBackchannelAuthentication{
 		AuthReqIDHash:           backchannelAuthReqIDHash(s.cfg.Issuer.String(), authReqIDRaw, authn.InstanceKey, dpopJKT),
@@ -286,7 +267,7 @@ func (s *Server) BeginBackchannelAuthentication(ctx context.Context, req BeginBa
 		PollInterval:            s.cfg.Limits.BackchannelAuthenticationPollInterval,
 		ExpiresAt:               expiresAt,
 	}); storeErr != nil {
-		return s.backchannelBeginFailFor(ctx, client.ID(), about, storeErr), nil
+		return s.backchannelBeginFailFor(ctx, client.ID(), about, storeErr)
 	}
 
 	action := BackchannelInteractionRequired{
@@ -809,15 +790,15 @@ func (s *Server) backchannelInteractionRequestFrom(clientID fapi.ClientID, param
 
 // backchannelBeginFail audits a backchannel authentication request
 // refused with err before it is known whom it asks, and returns err.
-func (s *Server) backchannelBeginFail(ctx context.Context, clientID fapi.ClientID, err *Error) BackchannelAuthenticationAction {
+func (s *Server) backchannelBeginFail(ctx context.Context, clientID fapi.ClientID, err *Error) (BackchannelInteractionRequired, error) {
 	return s.backchannelBeginFailFor(ctx, clientID, auditedGrant{}, err)
 }
 
 // backchannelBeginFailFor is backchannelBeginFail for a request asking
 // about's subject.
-func (s *Server) backchannelBeginFailFor(ctx context.Context, clientID fapi.ClientID, about auditedGrant, err *Error) BackchannelAuthenticationAction {
+func (s *Server) backchannelBeginFailFor(ctx context.Context, clientID fapi.ClientID, about auditedGrant, err *Error) (BackchannelInteractionRequired, error) {
 	s.auditFailure(ctx, AuditEventBeginBackchannelAuthentication, clientID, about, err)
-	return BackchannelAuthenticationLocalError{Error: err}
+	return BackchannelInteractionRequired{}, err
 }
 
 // backchannelInteraction is the BackchannelInteractionRequest for a

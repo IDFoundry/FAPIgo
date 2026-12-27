@@ -636,15 +636,15 @@ func TestBeginBackchannelAuthenticationRejectsAuthorizationDetailsWithoutPolicyC
 	})
 
 	requestObj := h.backchannelRequestObject(t, params)
-	action, err := h.server.BeginBackchannelAuthentication(context.Background(), server.BeginBackchannelAuthenticationRequest{
+	action, err := beginBackchannelAuthentication(context.Background(), h.server, server.BeginBackchannelAuthenticationRequest{
 		HTTP: server.FormRequest{Parameters: backchannelFormParams(h.clientAssertion(t), requestObj)},
 	})
 	if err != nil {
 		t.Fatalf("BeginBackchannelAuthentication: %v", err)
 	}
-	localErr, ok := action.(server.BackchannelAuthenticationLocalError)
+	localErr, ok := action.(backchannelLocalError)
 	if !ok {
-		t.Fatalf("action = %T, want server.BackchannelAuthenticationLocalError (CIBARARPolicy is not configured)", action)
+		t.Fatalf("action = %T, want backchannelLocalError (CIBARARPolicy is not configured)", action)
 	}
 	if localErr.Error.Code() != server.ErrorInvalidAuthorizationDetails {
 		t.Fatalf("Code = %q, want %q", localErr.Error.Code(), server.ErrorInvalidAuthorizationDetails)
@@ -673,15 +673,15 @@ func TestRARPolicyIsIndependentPerFlow(t *testing.T) {
 	params := standardBackchannelParams(t)
 	params["authorization_details"] = jsonRaw(t, []testPaymentDetail{{Type: "payment", Actions: []string{"approve"}}})
 	requestObj := h.backchannelRequestObject(t, params)
-	action, err := h.server.BeginBackchannelAuthentication(context.Background(), server.BeginBackchannelAuthenticationRequest{
+	action, err := beginBackchannelAuthentication(context.Background(), h.server, server.BeginBackchannelAuthenticationRequest{
 		HTTP: server.FormRequest{Parameters: backchannelFormParams(h.clientAssertion(t), requestObj)},
 	})
 	if err != nil {
 		t.Fatalf("BeginBackchannelAuthentication: %v", err)
 	}
-	localErr, ok := action.(server.BackchannelAuthenticationLocalError)
+	localErr, ok := action.(backchannelLocalError)
 	if !ok {
-		t.Fatalf("action = %T, want server.BackchannelAuthenticationLocalError (CIBARARPolicy is not configured, even though AuthorizationCodeRARPolicy is)", action)
+		t.Fatalf("action = %T, want backchannelLocalError (CIBARARPolicy is not configured, even though AuthorizationCodeRARPolicy is)", action)
 	}
 	if localErr.Error.Code() != server.ErrorInvalidAuthorizationDetails {
 		t.Fatalf("Code = %q, want %q", localErr.Error.Code(), server.ErrorInvalidAuthorizationDetails)

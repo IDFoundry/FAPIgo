@@ -452,10 +452,6 @@ server.BackchannelAuthenticationHandle.value log
 server.BackchannelAuthenticationHints.IDTokenHint encoding,fallback
 server.BackchannelAuthenticationHints.LoginHint encoding,fallback,log
 server.BackchannelAuthenticationHints.LoginHintToken encoding,fallback
-server.BackchannelAuthenticationLocalError.Error.*.challenge fallback
-server.BackchannelAuthenticationLocalError.Error.*.code fallback,log
-server.BackchannelAuthenticationLocalError.Error.*.description fallback,log
-server.BackchannelAuthenticationLocalError.Error.*.nonce fallback
 server.BackchannelInteractionRequest.ACRValues[0] encoding,fallback,log
 server.BackchannelInteractionRequest.AuthorizationDetails.byType[][0] encoding,fallback,log
 server.BackchannelInteractionRequest.AuthorizationDetails.byType{key} fallback,log

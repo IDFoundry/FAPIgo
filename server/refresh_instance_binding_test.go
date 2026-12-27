@@ -193,7 +193,7 @@ func TestCIBARefreshTokenBoundToClientInstanceKey(t *testing.T) {
 	params := standardBackchannelParams(t)
 	params["scope"] = jsonRaw(t, "openid accounts offline_access")
 	attestations, pops := issuing.headers()
-	action, err := h.server.BeginBackchannelAuthentication(ctx, server.BeginBackchannelAuthenticationRequest{
+	action, err := beginBackchannelAuthentication(ctx, h.server, server.BeginBackchannelAuthenticationRequest{
 		HTTP: server.FormRequest{Parameters: []server.FormParameter{
 			formParam("client_id", testClientID.String()),
 			formParam("request", h.backchannelRequestObject(t, params)),

@@ -433,13 +433,13 @@ func TestPairwiseCIBA(t *testing.T) {
 		params := standardBackchannelParams(t)
 		delete(params, "login_hint")
 		params["id_token_hint"] = jsonRaw(t, serverHint(t, h, func(c map[string]any) { c["sub"] = clientSubjectOf(t, h, "user-1") }))
-		action, err := h.server.BeginBackchannelAuthentication(context.Background(), server.BeginBackchannelAuthenticationRequest{
+		action, err := beginBackchannelAuthentication(context.Background(), h.server, server.BeginBackchannelAuthenticationRequest{
 			HTTP: server.FormRequest{Parameters: backchannelFormParams(h.clientAssertion(t), h.backchannelRequestObject(t, params))},
 		})
 		if err != nil {
 			t.Fatalf("BeginBackchannelAuthentication: %v", err)
 		}
-		if local, ok := action.(server.BackchannelAuthenticationLocalError); !ok || local.Error.Code() != server.ErrorInvalidRequest {
+		if local, ok := action.(backchannelLocalError); !ok || local.Error.Code() != server.ErrorInvalidRequest {
 			t.Fatalf("action = %#v, want an invalid_request local error", action)
 		}
 	})

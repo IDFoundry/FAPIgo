@@ -292,15 +292,15 @@ func TestStoreOutageAtReplayCheck(t *testing.T) {
 	t.Run("backchannel authentication request", func(t *testing.T) {
 		// The client assertion is recorded first.
 		h := withDependencies(t, newHarnessWithBackchannelStore(t, memstore.NewBackchannelAuthenticationStore()), replayDown(clientSignedJWT, 1))
-		action, err := h.server.BeginBackchannelAuthentication(context.Background(), server.BeginBackchannelAuthenticationRequest{
+		action, err := beginBackchannelAuthentication(context.Background(), h.server, server.BeginBackchannelAuthenticationRequest{
 			HTTP: server.FormRequest{Parameters: backchannelFormParams(h.clientAssertion(t), h.backchannelRequestObject(t, standardBackchannelParams(t)))},
 		})
 		if err != nil {
 			t.Fatalf("BeginBackchannelAuthentication: %v", err)
 		}
-		local, ok := action.(server.BackchannelAuthenticationLocalError)
+		local, ok := action.(backchannelLocalError)
 		if !ok {
-			t.Fatalf("action = %T, want server.BackchannelAuthenticationLocalError", action)
+			t.Fatalf("action = %T, want backchannelLocalError", action)
 		}
 		checkServerError(t, local.Error, server.ErrorServerError, 500)
 	})
@@ -409,15 +409,15 @@ func TestClientKeysOutageIsServerError(t *testing.T) {
 			return pushRequestObject(t, h, h.requestObject(t, standardAuthParams(t)))
 		}},
 		{"backchannel authentication request", keys.BackchannelAuthenticationRequestVerification, server.ErrorInvalidRequest, 400, backchannelHarness, func(t *testing.T, h harness) error {
-			action, err := h.server.BeginBackchannelAuthentication(context.Background(), server.BeginBackchannelAuthenticationRequest{
+			action, err := beginBackchannelAuthentication(context.Background(), h.server, server.BeginBackchannelAuthenticationRequest{
 				HTTP: server.FormRequest{Parameters: backchannelFormParams(h.clientAssertion(t), h.backchannelRequestObject(t, standardBackchannelParams(t)))},
 			})
 			if err != nil {
 				return err
 			}
-			local, ok := action.(server.BackchannelAuthenticationLocalError)
+			local, ok := action.(backchannelLocalError)
 			if !ok {
-				t.Fatalf("action = %T, want server.BackchannelAuthenticationLocalError", action)
+				t.Fatalf("action = %T, want backchannelLocalError", action)
 			}
 			return local.Error
 		}},

@@ -172,7 +172,6 @@ var guardedTypes = map[string]reflect.Type{
 	"server.AuthorizationRedirect":                          reflect.TypeFor[server.AuthorizationRedirect](),
 	"server.BackchannelAuthenticationHandle":                reflect.TypeFor[server.BackchannelAuthenticationHandle](),
 	"server.BackchannelAuthenticationHints":                 reflect.TypeFor[server.BackchannelAuthenticationHints](),
-	"server.BackchannelAuthenticationLocalError":            reflect.TypeFor[server.BackchannelAuthenticationLocalError](),
 	"server.BackchannelInteractionRequest":                  reflect.TypeFor[server.BackchannelInteractionRequest](),
 	"server.BackchannelInteractionRequired":                 reflect.TypeFor[server.BackchannelInteractionRequired](),
 	"server.BackchannelNotification":                        reflect.TypeFor[server.BackchannelNotification](),

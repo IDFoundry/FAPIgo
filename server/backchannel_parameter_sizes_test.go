@@ -71,11 +71,11 @@ func newBackchannelBeginCallsHarness(t *testing.T) (harness, backchannelBeginCal
 
 // beginBackchannelWith is BeginBackchannelAuthentication for
 // standardBackchannelParams with name set to value.
-func beginBackchannelWith(t *testing.T, h harness, name string, value json.RawMessage) server.BackchannelAuthenticationAction {
+func beginBackchannelWith(t *testing.T, h harness, name string, value json.RawMessage) backchannelAction {
 	t.Helper()
 	params := standardBackchannelParams(t)
 	params[name] = value
-	action, err := h.server.BeginBackchannelAuthentication(context.Background(), server.BeginBackchannelAuthenticationRequest{
+	action, err := beginBackchannelAuthentication(context.Background(), h.server, server.BeginBackchannelAuthenticationRequest{
 		HTTP: server.FormRequest{Parameters: backchannelFormParams(h.clientAssertion(t), h.backchannelRequestObject(t, params))},
 	})
 	if err != nil {
@@ -124,7 +124,7 @@ func TestBeginBackchannelAuthenticationBoundsCoreParameterSizes(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			h, calls := newBackchannelBeginCallsHarness(t)
 			action := beginBackchannelWith(t, h, parameterOf(name), value)
-			local, ok := action.(server.BackchannelAuthenticationLocalError)
+			local, ok := action.(backchannelLocalError)
 			if !ok || local.Error.Code() != server.ErrorInvalidRequest {
 				t.Fatalf("action = %#v, want an invalid_request local error", action)
 			}

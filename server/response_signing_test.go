@@ -288,7 +288,7 @@ func rsExchange(t *testing.T, h harness, id fapi.ClientID, code string) (server.
 }
 
 // rsBeginCIBA begins a CIBA request from id for "openid accounts".
-func rsBeginCIBA(t *testing.T, h harness, id fapi.ClientID) server.BackchannelAuthenticationAction {
+func rsBeginCIBA(t *testing.T, h harness, id fapi.ClientID) backchannelAction {
 	t.Helper()
 	obj, err := requestobject.Create(requestobject.CreateParams{
 		Signer: h.key, Algorithm: fapi.ES256, ClientID: id.String(), Audience: testIssuer,
@@ -297,7 +297,7 @@ func rsBeginCIBA(t *testing.T, h harness, id fapi.ClientID) server.BackchannelAu
 	if err != nil {
 		t.Fatalf("requestobject.Create: %v", err)
 	}
-	action, err := h.server.BeginBackchannelAuthentication(context.Background(), server.BeginBackchannelAuthenticationRequest{
+	action, err := beginBackchannelAuthentication(context.Background(), h.server, server.BeginBackchannelAuthenticationRequest{
 		HTTP: server.FormRequest{Parameters: backchannelFormParams(rsAssertion(t, h, id), obj)},
 	})
 	if err != nil {
@@ -445,9 +445,9 @@ func TestResponseSigningAlgorithmChoiceAtCIBA(t *testing.T) {
 				}
 				return
 			}
-			local, ok := action.(server.BackchannelAuthenticationLocalError)
+			local, ok := action.(backchannelLocalError)
 			if !ok {
-				t.Fatalf("action = %T, want server.BackchannelAuthenticationLocalError", action)
+				t.Fatalf("action = %T, want backchannelLocalError", action)
 			}
 			wantSigningServerError(t, local.Error, "ID token")
 		})

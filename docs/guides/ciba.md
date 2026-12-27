@@ -135,18 +135,13 @@ func backchannelAuthentication(w http.ResponseWriter, r *http.Request) {
 		server.WriteError(w, err)
 		return
 	}
-	action, err := srv.BeginBackchannelAuthentication(r.Context(), req)
+	required, err := srv.BeginBackchannelAuthentication(r.Context(), req)
 	if err != nil {
-		server.WriteError(w, err)
+		server.WriteError(w, err) // a refused request: its OAuth error
 		return
 	}
-	switch a := action.(type) {
-	case server.BackchannelAuthenticationLocalError:
-		a.Error.WriteJSON(w)
-	case server.BackchannelInteractionRequired:
-		askTheUser(a.Handle, a.Interaction) // your app: notify the user's device
-		a.WriteJSON(w)                      // auth_req_id, expires_in, interval
-	}
+	askTheUser(required.Handle, required.Interaction) // your app: notify the user's device
+	required.WriteJSON(w)                             // auth_req_id, expires_in, interval
 }
 ```
 

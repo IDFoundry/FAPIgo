@@ -228,14 +228,14 @@ func TestClientAttestationStatusAtCIBA(t *testing.T) {
 	instance := &attestedInstance{t: t, h: h, attesterKey: attesterKey, instanceKey: generateKey(t)}
 	begin := func() error {
 		attestations, pops := instance.headers()
-		action, err := h.server.BeginBackchannelAuthentication(context.Background(), server.BeginBackchannelAuthenticationRequest{
+		action, err := beginBackchannelAuthentication(context.Background(), h.server, server.BeginBackchannelAuthenticationRequest{
 			HTTP: server.FormRequest{Parameters: []server.FormParameter{
 				formParam("client_id", testClientID.String()),
 				formParam("request", h.backchannelRequestObject(t, standardBackchannelParams(t))),
 			}},
 			ClientAttestations: attestations, ClientAttestationPoPs: pops,
 		})
-		if local, ok := action.(server.BackchannelAuthenticationLocalError); ok {
+		if local, ok := action.(backchannelLocalError); ok {
 			return local.Error
 		}
 		return err

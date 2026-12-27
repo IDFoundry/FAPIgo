@@ -150,7 +150,7 @@ func TestBackchannelRequestedExpiryRefused(t *testing.T) {
 	for _, requested := range []string{`0`, `-30`, `"0"`, `"-30"`, `30.5`, `3e2`, `"5m"`, `" 30"`, `-9223372036854775809`} {
 		t.Run(requested, func(t *testing.T) {
 			h, _ := newHarnessWithBackchannel(t)
-			local, ok := beginBackchannelWith(t, h, "requested_expiry", json.RawMessage(requested)).(server.BackchannelAuthenticationLocalError)
+			local, ok := beginBackchannelWith(t, h, "requested_expiry", json.RawMessage(requested)).(backchannelLocalError)
 			if !ok {
 				t.Fatal("the request was accepted")
 			}

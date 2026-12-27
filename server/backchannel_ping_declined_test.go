@@ -40,15 +40,15 @@ func TestPingClientRefusedWhenNotificationsDeclined(t *testing.T) {
 
 	params := standardBackchannelParams(t)
 	params["client_notification_token"] = jsonRaw(t, "notify-me-0123456789abcdef-0123456789abcdef")
-	action, err := h.server.BeginBackchannelAuthentication(context.Background(), server.BeginBackchannelAuthenticationRequest{
+	action, err := beginBackchannelAuthentication(context.Background(), h.server, server.BeginBackchannelAuthenticationRequest{
 		HTTP: server.FormRequest{Parameters: backchannelFormParams(h.clientAssertion(t), h.backchannelRequestObject(t, params))},
 	})
 	if err != nil {
 		t.Fatalf("BeginBackchannelAuthentication: %v", err)
 	}
-	le, ok := action.(server.BackchannelAuthenticationLocalError)
+	le, ok := action.(backchannelLocalError)
 	if !ok {
-		t.Fatalf("action = %T, want BackchannelAuthenticationLocalError", action)
+		t.Fatalf("action = %T, want a refusal", action)
 	}
 	if le.Error.Code() != server.ErrorUnauthorizedClient {
 		t.Fatalf("error = %v, want unauthorized_client", le.Error.Code())
@@ -95,7 +95,7 @@ func TestEmbeddedNoBackchannelNotificationsDeclinesPing(t *testing.T) {
 	h, _, _ := newHarnessWithBackchannelPing(t)
 	params := standardBackchannelParams(t)
 	params["client_notification_token"] = jsonRaw(t, "notify-me-0123456789abcdef-123")
-	action, err := h.server.BeginBackchannelAuthentication(context.Background(), server.BeginBackchannelAuthenticationRequest{
+	action, err := beginBackchannelAuthentication(context.Background(), h.server, server.BeginBackchannelAuthenticationRequest{
 		HTTP: server.FormRequest{Parameters: backchannelFormParams(h.clientAssertion(t), h.backchannelRequestObject(t, params))},
 	})
 	if err != nil {

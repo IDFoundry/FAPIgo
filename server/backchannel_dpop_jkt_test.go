@@ -126,13 +126,13 @@ func TestBackchannelAuthenticationRefusesBadDPoPJKT(t *testing.T) {
 				}
 				req.DPoPProofs = []string{proof}
 			}
-			action, err := h.server.BeginBackchannelAuthentication(context.Background(), req)
+			action, err := beginBackchannelAuthentication(context.Background(), h.server, req)
 			if err != nil {
 				t.Fatalf("BeginBackchannelAuthentication: %v", err)
 			}
-			localErr, ok := action.(server.BackchannelAuthenticationLocalError)
+			localErr, ok := action.(backchannelLocalError)
 			if !ok {
-				t.Fatalf("action = %T, want BackchannelAuthenticationLocalError", action)
+				t.Fatalf("action = %T, want a refusal", action)
 			}
 			if localErr.Error.Code() != server.ErrorInvalidRequest {
 				t.Fatalf("Code = %q, want invalid_request", localErr.Error.Code())
@@ -156,13 +156,13 @@ func TestBackchannelAuthenticationChallengesDPoPNonce(t *testing.T) {
 		func(deps *server.Dependencies) { deps.Nonces = memstore.NewNonceStore() },
 	)
 	dpopKey := generateKey(t)
-	begin := func(nonce string) server.BackchannelAuthenticationAction {
+	begin := func(nonce string) backchannelAction {
 		t.Helper()
 		proof, err := dpop.CreateProof(dpop.ProofRequest{Signer: dpopKey, Algorithm: fapi.ES256, Method: "POST", URL: endpoint, Now: h.now, Nonce: nonce})
 		if err != nil {
 			t.Fatalf("CreateProof: %v", err)
 		}
-		action, err := h.server.BeginBackchannelAuthentication(context.Background(), server.BeginBackchannelAuthenticationRequest{
+		action, err := beginBackchannelAuthentication(context.Background(), h.server, server.BeginBackchannelAuthenticationRequest{
 			HTTP:       server.FormRequest{Parameters: backchannelFormParams(h.clientAssertion(t), h.backchannelRequestObject(t, standardBackchannelParams(t)))},
 			DPoPProofs: []string{proof},
 		})
@@ -173,9 +173,9 @@ func TestBackchannelAuthenticationChallengesDPoPNonce(t *testing.T) {
 	}
 
 	action := begin("")
-	localErr, ok := action.(server.BackchannelAuthenticationLocalError)
+	localErr, ok := action.(backchannelLocalError)
 	if !ok {
-		t.Fatalf("proof without a nonce: action = %T, want BackchannelAuthenticationLocalError", action)
+		t.Fatalf("proof without a nonce: action = %T, want a refusal", action)
 	}
 	if localErr.Error.Code() != server.ErrorUseDPoPNonce {
 		t.Fatalf("Code = %q, want %q", localErr.Error.Code(), server.ErrorUseDPoPNonce)
@@ -207,13 +207,13 @@ func TestBackchannelAuthenticationNonceChallengeKeepsRequestUsable(t *testing.T)
 	)
 	dpopKey := generateKey(t)
 	requestObj := h.backchannelRequestObject(t, standardBackchannelParams(t))
-	begin := func(nonce string) server.BackchannelAuthenticationAction {
+	begin := func(nonce string) backchannelAction {
 		t.Helper()
 		proof, err := dpop.CreateProof(dpop.ProofRequest{Signer: dpopKey, Algorithm: fapi.ES256, Method: "POST", URL: endpoint, Now: h.now, Nonce: nonce})
 		if err != nil {
 			t.Fatalf("CreateProof: %v", err)
 		}
-		action, err := h.server.BeginBackchannelAuthentication(context.Background(), server.BeginBackchannelAuthenticationRequest{
+		action, err := beginBackchannelAuthentication(context.Background(), h.server, server.BeginBackchannelAuthenticationRequest{
 			HTTP:       server.FormRequest{Parameters: backchannelFormParams(h.clientAssertion(t), requestObj)},
 			DPoPProofs: []string{proof},
 		})
@@ -223,9 +223,9 @@ func TestBackchannelAuthenticationNonceChallengeKeepsRequestUsable(t *testing.T)
 		return action
 	}
 
-	localErr, ok := begin("").(server.BackchannelAuthenticationLocalError)
+	localErr, ok := begin("").(backchannelLocalError)
 	if !ok || localErr.Error.Code() != server.ErrorUseDPoPNonce {
-		t.Fatalf("proof without a nonce: want a use_dpop_nonce BackchannelAuthenticationLocalError")
+		t.Fatalf("proof without a nonce: want a use_dpop_nonce refusal")
 	}
 	issued := localErr.Error.NextDPoPNonce()
 
@@ -233,13 +233,13 @@ func TestBackchannelAuthenticationNonceChallengeKeepsRequestUsable(t *testing.T)
 		t.Fatalf("retry of the same signed request with the issued nonce: action = %#v, want BackchannelInteractionRequired", action)
 	}
 
-	localErr, ok = begin(issued).(server.BackchannelAuthenticationLocalError)
+	localErr, ok = begin(issued).(backchannelLocalError)
 	if !ok || localErr.Error.Code() != server.ErrorInvalidRequest {
-		t.Fatalf("signed request used a second time: want an invalid_request BackchannelAuthenticationLocalError")
+		t.Fatalf("signed request used a second time: want an invalid_request refusal")
 	}
 }
 
-func isBackchannelInteractionRequired(action server.BackchannelAuthenticationAction) bool {
+func isBackchannelInteractionRequired(action backchannelAction) bool {
 	_, ok := action.(server.BackchannelInteractionRequired)
 	return ok
 }

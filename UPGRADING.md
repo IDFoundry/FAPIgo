@@ -399,6 +399,50 @@ w.Header().Set("DPoP-Nonce", srvErr.Nonce())
 w.Header().Set("DPoP-Nonce", srvErr.NextDPoPNonce())
 ```
 
+### `BeginBackchannelAuthentication` returns its refusal as an error (server)
+
+**Affects:** a backchannel authentication endpoint (CIBA).
+
+**Why:** the method returned a two-variant result and an error that
+was always nil. One variant was the request to decide, and the other,
+`BackchannelAuthenticationLocalError`, was the only way it reported a
+refusal. Every endpoint wrote a switch and an error branch that could
+never run, where `PushAuthorizationRequest` and the token methods
+return a result and an error.
+
+**What changes:** it returns `(BackchannelInteractionRequired, error)`.
+A refused request is a `*server.Error`. `BackchannelAuthenticationAction`
+and `BackchannelAuthenticationLocalError` are removed. What is refused,
+and what is audited, is as before.
+
+**What fails:** the build.
+
+**What to change:**
+
+```go
+// Before
+action, err := srv.BeginBackchannelAuthentication(ctx, req)
+if err != nil {
+	server.WriteError(w, err)
+	return
+}
+switch a := action.(type) {
+case server.BackchannelAuthenticationLocalError:
+	a.Error.WriteJSON(w)
+case server.BackchannelInteractionRequired:
+	askTheUser(a.Handle, a.Interaction)
+	a.WriteJSON(w)
+}
+// After
+required, err := srv.BeginBackchannelAuthentication(ctx, req)
+if err != nil {
+	server.WriteError(w, err)
+	return
+}
+askTheUser(required.Handle, required.Interaction)
+required.WriteJSON(w)
+```
+
 ### A key source declares itself through `KeySourceCapabilities` (keys)
 
 **Affects:** a key source of your own that implements

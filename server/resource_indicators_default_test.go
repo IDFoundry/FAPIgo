@@ -178,7 +178,7 @@ func TestResourceIndicatorsAllowedResourcesDefaultCIBA(t *testing.T) {
 			registerClientResources(t, h, true, tc.allowed...)
 			action := beginResourceCIBA(t, h, nil)
 			if tc.wantBegin != "" {
-				local, ok := action.(server.BackchannelAuthenticationLocalError)
+				local, ok := action.(backchannelLocalError)
 				if !ok || local.Error.Code() != tc.wantBegin {
 					t.Fatalf("action = %#v, want a local %q error", action, tc.wantBegin)
 				}

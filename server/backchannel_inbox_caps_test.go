@@ -113,13 +113,13 @@ func capsHarness(t *testing.T, store storage.BackchannelAuthenticationStore, inb
 }
 
 // beginAs sends a CIBA request from c naming loginHint.
-func beginAs(t *testing.T, h harness, c cibaClient, loginHint string) server.BackchannelAuthenticationAction {
+func beginAs(t *testing.T, h harness, c cibaClient, loginHint string) backchannelAction {
 	t.Helper()
 	return beginInContext(t, context.Background(), h, c, loginHint)
 }
 
 // beginInContext is beginAs, with ctx as the request's context.
-func beginInContext(t *testing.T, ctx context.Context, h harness, c cibaClient, loginHint string) server.BackchannelAuthenticationAction {
+func beginInContext(t *testing.T, ctx context.Context, h harness, c cibaClient, loginHint string) backchannelAction {
 	t.Helper()
 	params := standardBackchannelParams(t)
 	params["login_hint"] = jsonRaw(t, loginHint)
@@ -139,7 +139,7 @@ func beginInContext(t *testing.T, ctx context.Context, h harness, c cibaClient, 
 	if err != nil {
 		t.Fatalf("CreateAssertion: %v", err)
 	}
-	action, err := h.server.BeginBackchannelAuthentication(ctx, server.BeginBackchannelAuthenticationRequest{
+	action, err := beginBackchannelAuthentication(ctx, h.server, server.BeginBackchannelAuthenticationRequest{
 		HTTP: server.FormRequest{Parameters: backchannelFormParams(assertion, obj)},
 	})
 	if err != nil {
@@ -150,7 +150,7 @@ func beginInContext(t *testing.T, ctx context.Context, h harness, c cibaClient, 
 
 // requireFiled fails unless action is a request accepted for the user's
 // decision.
-func requireFiled(t *testing.T, action server.BackchannelAuthenticationAction, what string) server.BackchannelInteractionRequired {
+func requireFiled(t *testing.T, action backchannelAction, what string) server.BackchannelInteractionRequired {
 	t.Helper()
 	required, ok := action.(server.BackchannelInteractionRequired)
 	if !ok {
@@ -161,9 +161,9 @@ func requireFiled(t *testing.T, action server.BackchannelAuthenticationAction, w
 
 // requireBackchannelRefusal fails unless action refuses the request
 // with code and HTTP status.
-func requireBackchannelRefusal(t *testing.T, action server.BackchannelAuthenticationAction, what string, code server.ErrorCode, status int) *server.Error {
+func requireBackchannelRefusal(t *testing.T, action backchannelAction, what string, code server.ErrorCode, status int) *server.Error {
 	t.Helper()
-	local, ok := action.(server.BackchannelAuthenticationLocalError)
+	local, ok := action.(backchannelLocalError)
 	if !ok {
 		t.Fatalf("%s = %+v, want it refused with %s", what, action, code)
 	}
@@ -175,7 +175,7 @@ func requireBackchannelRefusal(t *testing.T, action server.BackchannelAuthentica
 
 // requireOverCap fails unless action refuses the request as one too many
 // pending for its user: access_denied, HTTP 403 (CIBA Core §13).
-func requireOverCap(t *testing.T, action server.BackchannelAuthenticationAction, what string) *server.Error {
+func requireOverCap(t *testing.T, action backchannelAction, what string) *server.Error {
 	t.Helper()
 	return requireBackchannelRefusal(t, action, what, server.ErrorAccessDenied, 403)
 }

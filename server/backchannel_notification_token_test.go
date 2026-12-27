@@ -72,7 +72,7 @@ func TestNotificationTokenFloorExcludesPadding(t *testing.T) {
 				h := level.newHarness(t)
 				params := standardBackchannelParams(t)
 				params["client_notification_token"] = jsonRaw(t, tc.token)
-				action, err := h.server.BeginBackchannelAuthentication(context.Background(), server.BeginBackchannelAuthenticationRequest{
+				action, err := beginBackchannelAuthentication(context.Background(), h.server, server.BeginBackchannelAuthenticationRequest{
 					HTTP: server.FormRequest{Parameters: backchannelFormParams(h.clientAssertion(t), h.backchannelRequestObject(t, params))},
 				})
 				if err != nil {

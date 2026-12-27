@@ -36,11 +36,11 @@ func inboxHarness(t *testing.T, inbox storage.BackchannelInbox) harness {
 	})
 }
 
-func beginForInbox(t *testing.T, h harness, loginHint string) server.BackchannelAuthenticationAction {
+func beginForInbox(t *testing.T, h harness, loginHint string) backchannelAction {
 	t.Helper()
 	params := standardBackchannelParams(t)
 	params["login_hint"] = jsonRaw(t, loginHint)
-	action, err := h.server.BeginBackchannelAuthentication(context.Background(), server.BeginBackchannelAuthenticationRequest{
+	action, err := beginBackchannelAuthentication(context.Background(), h.server, server.BeginBackchannelAuthenticationRequest{
 		HTTP: server.FormRequest{Parameters: backchannelFormParams(h.clientAssertion(t), h.backchannelRequestObject(t, params))},
 	})
 	if err != nil {
@@ -133,7 +133,7 @@ func TestBackchannelSubjectsBindTheRequest(t *testing.T) {
 // resolve is refused with unknown_user_id, and nothing is filed.
 func TestBackchannelSubjectsRefuseUnknownHints(t *testing.T) {
 	h := inboxHarness(t, memstore.NewBackchannelInbox())
-	local, ok := beginForInbox(t, h, "nobody").(server.BackchannelAuthenticationLocalError)
+	local, ok := beginForInbox(t, h, "nobody").(backchannelLocalError)
 	if !ok || local.Error.Code() != server.ErrorUnknownUserID {
 		t.Fatalf("begin with an unknown hint = %+v, want unknown_user_id", local)
 	}
@@ -150,7 +150,7 @@ func (failingInbox) AddBackchannelRequest(context.Context, storage.NewBackchanne
 // user's inbox couldn't take isn't stored, so none is pending unseen.
 func TestBackchannelInboxFilingFailureRefusesTheRequest(t *testing.T) {
 	h := inboxHarness(t, failingInbox{memstore.NewBackchannelInbox()})
-	local, ok := beginForInbox(t, h, "user-1").(server.BackchannelAuthenticationLocalError)
+	local, ok := beginForInbox(t, h, "user-1").(backchannelLocalError)
 	if !ok || local.Error.Code() != server.ErrorServerError {
 		t.Fatalf("begin with the inbox down = %+v, want server_error", local)
 	}
@@ -366,7 +366,7 @@ func TestBackchannelSubjectsMustNameSomeone(t *testing.T) {
 	h := newHarnessWithBackchannelOptions(t, memstore.NewBackchannelAuthenticationStore(), nil, func(d *server.Dependencies) {
 		d.BackchannelSubjects = emptySubjects{}
 	})
-	local, ok := beginForInbox(t, h, "user-1").(server.BackchannelAuthenticationLocalError)
+	local, ok := beginForInbox(t, h, "user-1").(backchannelLocalError)
 	if !ok || local.Error.Code() != server.ErrorServerError {
 		t.Fatalf("begin with a resolver naming nobody = %+v, want server_error", local)
 	}
@@ -469,7 +469,7 @@ func (r fixedSubjects) ResolveBackchannelSubject(context.Context, fapi.ClientID,
 // beginWithIDTokenHint begins a CIBA request at h whose id_token_hint
 // names sub, with Dependencies.BackchannelSubjects resolving every hint
 // to resolved.
-func beginWithIDTokenHint(t *testing.T, h harness, sub, resolved string) server.BackchannelAuthenticationAction {
+func beginWithIDTokenHint(t *testing.T, h harness, sub, resolved string) backchannelAction {
 	t.Helper()
 	params := standardBackchannelParams(t)
 	delete(params, "login_hint")
@@ -480,7 +480,7 @@ func beginWithIDTokenHint(t *testing.T, h harness, sub, resolved string) server.
 		t.Fatalf("New: %v", err)
 	}
 	h.server = srv
-	action, err := h.server.BeginBackchannelAuthentication(context.Background(), server.BeginBackchannelAuthenticationRequest{
+	action, err := beginBackchannelAuthentication(context.Background(), h.server, server.BeginBackchannelAuthenticationRequest{
 		HTTP: server.FormRequest{Parameters: backchannelFormParams(h.clientAssertion(t), h.backchannelRequestObject(t, params))},
 	})
 	if err != nil {
@@ -498,14 +498,14 @@ func TestBackchannelSubjectsMustAgreeWithTheIDTokenHint(t *testing.T) {
 	t.Run("pairwise", func(t *testing.T) {
 		h := cibaWithPairwise(t, newMappingDeriver())
 		action := beginWithIDTokenHint(t, h, clientSubjectOf(t, h, "user-1"), "user-2")
-		if local, ok := action.(server.BackchannelAuthenticationLocalError); !ok || local.Error.Code() != server.ErrorServerError {
+		if local, ok := action.(backchannelLocalError); !ok || local.Error.Code() != server.ErrorServerError {
 			t.Fatalf("begin with a resolver disagreeing with the id_token_hint = %+v, want server_error", action)
 		}
 	})
 	t.Run("public", func(t *testing.T) {
 		h, _ := newHarnessWithBackchannel(t)
 		action := beginWithIDTokenHint(t, h, "user-1", "user-2")
-		if local, ok := action.(server.BackchannelAuthenticationLocalError); !ok || local.Error.Code() != server.ErrorServerError {
+		if local, ok := action.(backchannelLocalError); !ok || local.Error.Code() != server.ErrorServerError {
 			t.Fatalf("begin with a resolver disagreeing with the id_token_hint = %+v, want server_error", action)
 		}
 	})

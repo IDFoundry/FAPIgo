@@ -153,15 +153,15 @@ func TestBackchannelErrorDescriptionsAreErrorText(t *testing.T) {
 			params := standardBackchannelParams(t)
 			params["claims"] = json.RawMessage(claims)
 			requestObj := h.backchannelRequestObject(t, params)
-			action, err := h.server.BeginBackchannelAuthentication(context.Background(), server.BeginBackchannelAuthenticationRequest{
+			action, err := beginBackchannelAuthentication(context.Background(), h.server, server.BeginBackchannelAuthenticationRequest{
 				HTTP: server.FormRequest{Parameters: backchannelFormParams(h.clientAssertion(t), requestObj)},
 			})
 			if err != nil {
 				t.Fatal(err)
 			}
-			localErr, ok := action.(server.BackchannelAuthenticationLocalError)
+			localErr, ok := action.(backchannelLocalError)
 			if !ok {
-				t.Fatalf("action = %T, want BackchannelAuthenticationLocalError", action)
+				t.Fatalf("action = %T, want a refusal", action)
 			}
 			assertPublicDescription(t, localErr.Error)
 		})

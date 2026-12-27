@@ -80,13 +80,13 @@ func beginMintedBackchannel(t *testing.T, details string) error {
 	h := mintedRARHarness(t)
 	params := standardBackchannelParams(t)
 	params["authorization_details"] = json.RawMessage(details)
-	action, err := h.server.BeginBackchannelAuthentication(context.Background(), server.BeginBackchannelAuthenticationRequest{
+	action, err := beginBackchannelAuthentication(context.Background(), h.server, server.BeginBackchannelAuthenticationRequest{
 		HTTP: server.FormRequest{Parameters: backchannelFormParams(h.clientAssertion(t), h.backchannelRequestObject(t, params))},
 	})
 	if err != nil {
 		return err
 	}
-	if localErr, ok := action.(server.BackchannelAuthenticationLocalError); ok {
+	if localErr, ok := action.(backchannelLocalError); ok {
 		return localErr.Error
 	}
 	return nil

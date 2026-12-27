@@ -183,11 +183,11 @@ func TestRefreshScopeBound(t *testing.T) {
 	}
 }
 
-func beginBackchannelScope(t *testing.T, h harness, scope string) server.BackchannelAuthenticationAction {
+func beginBackchannelScope(t *testing.T, h harness, scope string) backchannelAction {
 	t.Helper()
 	params := standardBackchannelParams(t)
 	params["scope"] = jsonRaw(t, scope)
-	action, err := h.server.BeginBackchannelAuthentication(context.Background(), server.BeginBackchannelAuthenticationRequest{
+	action, err := beginBackchannelAuthentication(context.Background(), h.server, server.BeginBackchannelAuthenticationRequest{
 		HTTP: server.FormRequest{Parameters: backchannelFormParams(h.clientAssertion(t), h.backchannelRequestObject(t, params))},
 	})
 	if err != nil {
@@ -226,7 +226,7 @@ func TestCIBAScopeBoundFollowsTheClientsRegistration(t *testing.T) {
 				}
 				return
 			}
-			local, ok := action.(server.BackchannelAuthenticationLocalError)
+			local, ok := action.(backchannelLocalError)
 			if !ok || local.Error.Code() != server.ErrorInvalidRequest {
 				t.Fatalf("action = %#v, want an invalid_request local error", action)
 			}

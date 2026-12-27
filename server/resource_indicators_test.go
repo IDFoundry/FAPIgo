@@ -572,7 +572,7 @@ func TestResourceIndicatorsCIBA(t *testing.T) {
 			})
 			action := beginResourceCIBA(t, h, tc.resource)
 			if tc.wantBegin != "" {
-				local, ok := action.(server.BackchannelAuthenticationLocalError)
+				local, ok := action.(backchannelLocalError)
 				if !ok || local.Error.Code() != tc.wantBegin {
 					t.Fatalf("action = %#v, want a local %q error", action, tc.wantBegin)
 				}
@@ -597,13 +597,13 @@ func TestResourceIndicatorsCIBA(t *testing.T) {
 
 // beginResourceCIBA starts a backchannel authentication whose signed
 // request names resource ("resource" left out when it's nil).
-func beginResourceCIBA(t *testing.T, h harness, resource any) server.BackchannelAuthenticationAction {
+func beginResourceCIBA(t *testing.T, h harness, resource any) backchannelAction {
 	t.Helper()
 	params := standardBackchannelParams(t)
 	if resource != nil {
 		params["resource"] = jsonRaw(t, resource)
 	}
-	action, err := h.server.BeginBackchannelAuthentication(context.Background(), server.BeginBackchannelAuthenticationRequest{
+	action, err := beginBackchannelAuthentication(context.Background(), h.server, server.BeginBackchannelAuthenticationRequest{
 		HTTP: server.FormRequest{Parameters: backchannelFormParams(h.clientAssertion(t), h.backchannelRequestObject(t, params))},
 	})
 	if err != nil {

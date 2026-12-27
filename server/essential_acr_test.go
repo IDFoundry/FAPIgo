@@ -227,13 +227,13 @@ func TestCIBARejectsMalformedACRClaim(t *testing.T) {
 	h, _ := newHarnessWithBackchannel(t)
 	params := standardBackchannelParams(t)
 	params["claims"] = json.RawMessage(acrClaims(`{"essential":true,"values":"urn:gold"}`))
-	action, err := h.server.BeginBackchannelAuthentication(context.Background(), server.BeginBackchannelAuthenticationRequest{
+	action, err := beginBackchannelAuthentication(context.Background(), h.server, server.BeginBackchannelAuthenticationRequest{
 		HTTP: server.FormRequest{Parameters: backchannelFormParams(h.clientAssertion(t), h.backchannelRequestObject(t, params))},
 	})
 	if err != nil {
 		t.Fatalf("BeginBackchannelAuthentication: %v", err)
 	}
-	local, ok := action.(server.BackchannelAuthenticationLocalError)
+	local, ok := action.(backchannelLocalError)
 	if !ok || local.Error.Code() != server.ErrorInvalidRequest {
 		t.Fatalf("action = %#v, want an invalid_request local error", action)
 	}

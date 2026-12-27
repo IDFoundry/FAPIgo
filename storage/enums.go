@@ -1,6 +1,10 @@
 package storage
 
-import "fmt"
+import (
+	"fmt"
+
+	"go.idfoundry.dev/fapigo/internal/enumtext"
+)
 
 // String returns the canonical wire value for c — the same value a
 // config-driven deployment would read from a client_auth_method (RFC
@@ -81,6 +85,22 @@ func ParseClientAuthMethod(s string) (ClientAuthMethod, error) {
 	}
 }
 
+// MarshalText implements encoding.TextMarshaler: c's name, as String
+// gives it, so encoding/json and log/slog write c by name.
+func (c ClientAuthMethod) MarshalText() ([]byte, error) { return []byte(c.String()), nil }
+
+// UnmarshalText implements encoding.TextUnmarshaler: it reads a name as
+// ParseClientAuthMethod does.
+func (c *ClientAuthMethod) UnmarshalText(text []byte) error {
+	return enumtext.Unmarshal(c, text, ParseClientAuthMethod)
+}
+
+// UnmarshalJSON implements json.Unmarshaler: it reads the name
+// MarshalText writes, and the number releases before v0.103.0 wrote.
+func (c *ClientAuthMethod) UnmarshalJSON(data []byte) error {
+	return enumtext.UnmarshalJSON(c, data, "storage.ClientAuthMethod", ParseClientAuthMethod)
+}
+
 // String returns the canonical wire value for s ("dpop" or "mtls"), the
 // same value a config-driven deployment would read from a
 // sender_constrain field — or "" if s is not one of this package's
@@ -123,6 +143,22 @@ func ParseSenderConstrain(s string) (SenderConstrain, error) {
 	default:
 		return 0, fmt.Errorf("storage: unrecognized sender constrain %q", s)
 	}
+}
+
+// MarshalText implements encoding.TextMarshaler: s's name, as String
+// gives it, so encoding/json and log/slog write s by name.
+func (s SenderConstrain) MarshalText() ([]byte, error) { return []byte(s.String()), nil }
+
+// UnmarshalText implements encoding.TextUnmarshaler: it reads a name as
+// ParseSenderConstrain does.
+func (s *SenderConstrain) UnmarshalText(text []byte) error {
+	return enumtext.Unmarshal(s, text, ParseSenderConstrain)
+}
+
+// UnmarshalJSON implements json.Unmarshaler: it reads the name
+// MarshalText writes, and the number releases before v0.103.0 wrote.
+func (s *SenderConstrain) UnmarshalJSON(data []byte) error {
+	return enumtext.UnmarshalJSON(s, data, "storage.SenderConstrain", ParseSenderConstrain)
 }
 
 // String returns the canonical wire value for m — CIBA Core 1.0's own
@@ -172,6 +208,22 @@ func ParseBackchannelTokenDeliveryMode(s string) (BackchannelTokenDeliveryMode, 
 	}
 }
 
+// MarshalText implements encoding.TextMarshaler: m's name, as String
+// gives it, so encoding/json and log/slog write m by name.
+func (m BackchannelTokenDeliveryMode) MarshalText() ([]byte, error) { return []byte(m.String()), nil }
+
+// UnmarshalText implements encoding.TextUnmarshaler: it reads a name as
+// ParseBackchannelTokenDeliveryMode does.
+func (m *BackchannelTokenDeliveryMode) UnmarshalText(text []byte) error {
+	return enumtext.Unmarshal(m, text, ParseBackchannelTokenDeliveryMode)
+}
+
+// UnmarshalJSON implements json.Unmarshaler: it reads the name
+// MarshalText writes, and the number releases before v0.103.0 wrote.
+func (m *BackchannelTokenDeliveryMode) UnmarshalJSON(data []byte) error {
+	return enumtext.UnmarshalJSON(m, data, "storage.BackchannelTokenDeliveryMode", ParseBackchannelTokenDeliveryMode)
+}
+
 // String returns the canonical wire value for t — OpenID Connect Dynamic
 // Client Registration's application_type, "web" or "native" — or "" if t
 // is not one of this package's recognized values.
@@ -205,4 +257,20 @@ func ParseApplicationType(s string) (ApplicationType, error) {
 	default:
 		return 0, fmt.Errorf("storage: unrecognized application type %q", s)
 	}
+}
+
+// MarshalText implements encoding.TextMarshaler: t's name, as String
+// gives it, so encoding/json and log/slog write t by name.
+func (t ApplicationType) MarshalText() ([]byte, error) { return []byte(t.String()), nil }
+
+// UnmarshalText implements encoding.TextUnmarshaler: it reads a name as
+// ParseApplicationType does.
+func (t *ApplicationType) UnmarshalText(text []byte) error {
+	return enumtext.Unmarshal(t, text, ParseApplicationType)
+}
+
+// UnmarshalJSON implements json.Unmarshaler: it reads the name
+// MarshalText writes, and the number releases before v0.103.0 wrote.
+func (t *ApplicationType) UnmarshalJSON(data []byte) error {
+	return enumtext.UnmarshalJSON(t, data, "storage.ApplicationType", ParseApplicationType)
 }

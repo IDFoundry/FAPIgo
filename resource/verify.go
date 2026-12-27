@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"go.idfoundry.dev/fapigo/internal/dpop"
+	"go.idfoundry.dev/fapigo/internal/enumtext"
 	"go.idfoundry.dev/fapigo/internal/grantrevocation"
 	"go.idfoundry.dev/fapigo/internal/mtls"
 	"go.idfoundry.dev/fapigo/internal/timeutil"
@@ -122,6 +123,46 @@ const (
 	// the client's own client_id and there is no end user.
 	SubjectClient
 )
+
+// String returns k's name ("end_user" or "client"), or "" if k is
+// neither.
+func (k SubjectKind) String() string {
+	switch k {
+	case SubjectEndUser:
+		return "end_user"
+	case SubjectClient:
+		return "client"
+	default:
+		return ""
+	}
+}
+
+// parseSubjectKind maps a name String returns to its SubjectKind.
+func parseSubjectKind(name string) (SubjectKind, error) {
+	for _, k := range []SubjectKind{SubjectEndUser, SubjectClient} {
+		if k.String() == name {
+			return k, nil
+		}
+	}
+	return 0, fmt.Errorf("resource: unrecognized subject kind %q", name)
+}
+
+// MarshalText implements encoding.TextMarshaler: k's name, as String
+// gives it, so encoding/json and log/slog write k by name. The zero
+// value, which is no SubjectKind, is written as "".
+func (k SubjectKind) MarshalText() ([]byte, error) { return []byte(k.String()), nil }
+
+// UnmarshalText implements encoding.TextUnmarshaler: it reads a name
+// String returns, and "" as the zero value.
+func (k *SubjectKind) UnmarshalText(text []byte) error {
+	return enumtext.Unmarshal(k, text, parseSubjectKind)
+}
+
+// UnmarshalJSON implements json.Unmarshaler: it reads the name
+// MarshalText writes, and the number releases before v0.103.0 wrote.
+func (k *SubjectKind) UnmarshalJSON(data []byte) error {
+	return enumtext.UnmarshalJSON(k, data, "resource.SubjectKind", parseSubjectKind)
+}
 
 // AuthorizationContext is what Verify returns for a successfully
 // verified request: who is acting (InternalSubject and ClientSubject, and

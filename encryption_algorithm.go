@@ -1,6 +1,10 @@
 package fapi
 
-import "fmt"
+import (
+	"fmt"
+
+	"go.idfoundry.dev/fapigo/internal/enumtext"
+)
 
 // KeyManagementAlgorithm is a closed set of JWE key-management
 // algorithms this module supports — how the content-encryption key
@@ -71,6 +75,23 @@ func ParseKeyManagementAlgorithm(alg string) (KeyManagementAlgorithm, error) {
 	}
 }
 
+// MarshalText implements encoding.TextMarshaler: a's name, as String
+// gives it, so encoding/json and log/slog write a by name. The zero
+// value, which is no KeyManagementAlgorithm, is written as "".
+func (a KeyManagementAlgorithm) MarshalText() ([]byte, error) { return []byte(a.String()), nil }
+
+// UnmarshalText implements encoding.TextUnmarshaler: it reads a name as
+// ParseKeyManagementAlgorithm does, and "" as the zero value.
+func (a *KeyManagementAlgorithm) UnmarshalText(text []byte) error {
+	return enumtext.Unmarshal(a, text, ParseKeyManagementAlgorithm)
+}
+
+// UnmarshalJSON implements json.Unmarshaler: it reads the name
+// MarshalText writes, and the number releases before v0.103.0 wrote.
+func (a *KeyManagementAlgorithm) UnmarshalJSON(data []byte) error {
+	return enumtext.UnmarshalJSON(a, data, "fapi.KeyManagementAlgorithm", ParseKeyManagementAlgorithm)
+}
+
 // ContentEncryptionAlgorithm is a closed set of JWE content-encryption
 // algorithms this module supports — how the payload itself is encrypted
 // once a CEK has been established (RFC 7518 §5).
@@ -135,4 +156,21 @@ func ParseContentEncryptionAlgorithm(enc string) (ContentEncryptionAlgorithm, er
 	default:
 		return 0, fmt.Errorf("fapi: unsupported content encryption algorithm %q", enc)
 	}
+}
+
+// MarshalText implements encoding.TextMarshaler: a's name, as String
+// gives it, so encoding/json and log/slog write a by name. The zero
+// value, which is no ContentEncryptionAlgorithm, is written as "".
+func (a ContentEncryptionAlgorithm) MarshalText() ([]byte, error) { return []byte(a.String()), nil }
+
+// UnmarshalText implements encoding.TextUnmarshaler: it reads a name as
+// ParseContentEncryptionAlgorithm does, and "" as the zero value.
+func (a *ContentEncryptionAlgorithm) UnmarshalText(text []byte) error {
+	return enumtext.Unmarshal(a, text, ParseContentEncryptionAlgorithm)
+}
+
+// UnmarshalJSON implements json.Unmarshaler: it reads the name
+// MarshalText writes, and the number releases before v0.103.0 wrote.
+func (a *ContentEncryptionAlgorithm) UnmarshalJSON(data []byte) error {
+	return enumtext.UnmarshalJSON(a, data, "fapi.ContentEncryptionAlgorithm", ParseContentEncryptionAlgorithm)
 }

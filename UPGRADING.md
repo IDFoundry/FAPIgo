@@ -175,6 +175,52 @@ A test that built a `ResolvedEntity` has to resolve one, with a
 Configurations. `encoding/json` now writes one as an empty object. A copy made that way was never complete: it had
 already lost the metadata policy it was resolved with.
 
+### Enums are written by name (fapi, storage, resource, server)
+
+**Affects:** code that writes one of these with `encoding/json` or
+`log/slog`, or reads what it wrote: `fapi.SignatureAlgorithm`,
+`KeyManagementAlgorithm`, `ContentEncryptionAlgorithm` and `SubjectType`;
+`storage.ClientAuthMethod`, `SenderConstrain`, `ApplicationType`,
+`BackchannelTokenDeliveryMode` and `BackchannelAuthenticationStatus`; and
+`resource.SubjectKind`. That is an audit sink that writes a whole
+`server.AuditEvent`, a handler that logs a `resource.AuthorizationContext`,
+and a store of your own that writes a `storage` record or a
+`storage.RegisteredClientConfig` as JSON.
+
+**Why:** each was written as its number, the order its constants are
+declared in, which nothing promised to keep. v0.102.0 gave an audit
+event's type and outcome their names. This does the same for every other
+enum, so no number is left for a later release to hold still.
+
+**What fails:** nothing at build. What you write changes.
+
+```
+Before  {"Type":"exchange_authorization_code","Algorithm":2,"ClientAlgorithm":1}
+After   {"Type":"exchange_authorization_code","Algorithm":"PS256","ClientAlgorithm":"ES256"}
+```
+
+A field left unset is written as `""`. Four enums have no unset value,
+since their zero value is their default, and are always written as a
+name: `ClientAuthMethod` (`private_key_jwt`), `SenderConstrain` (`dpop`),
+`ApplicationType` (`web`) and `BackchannelTokenDeliveryMode` (`poll`).
+
+**What to change:**
+
+- Change the queries, alerts and dashboards that look for the numbers.
+- To read what an earlier release wrote, nothing: each type reads its
+  name and its number.
+- If a store of your own writes these with `encoding/json`, and instances
+  on different releases share it, an instance on an earlier release can't
+  read a name. Upgrade the instances that share the store together, or
+  convert the value yourself (`int(v)`, or `v.String()` and the type's
+  `Parse` function) so that what you store doesn't depend on how the
+  library encodes it. `sqlstore` already does, and nothing changes in
+  what it stores.
+
+`storage.BackchannelAuthenticationStatus` and `resource.SubjectKind` had
+no names: both have a `String` now, and the first a
+`ParseBackchannelAuthenticationStatus`.
+
 ## v0.102.0
 
 ### `SignUserInfoResponse` looks the client up (server, serverresource)

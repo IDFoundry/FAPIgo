@@ -69,6 +69,10 @@ adapts any `crypto.Signer` — what most HSM/KMS Go client wrappers
 already implement — directly into a `KeyManager`, one `keys.SignerSpec`
 per signing purpose and algorithm (its signer and kid, and any previous
 keys still to be published during a rotation); see `keys/doc.go`.
+`crypto.Signer` takes no context, so give a signer that calls out to an
+HSM or KMS a `SignContext` method too (`keys.ContextSigner`): the
+`KeyManager` then signs through it, under the context of the request
+being served, and the call can be cancelled or time out.
 Pass it `keys.DeclareCustody(keys.KeyCustody{Durable: true})` (plus
 `CrossInstanceConsistent` if every instance shares the keys) to state
 how those keys are held — production assurance requires the

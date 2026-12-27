@@ -128,7 +128,7 @@ func (s *Server) clientSubjectFor(ctx context.Context, client storage.Registered
 		return "", "", newError(ErrorServerError, 500, "the client is registered for pairwise subjects, but Dependencies.PairwiseSubjects is nil", nil)
 	}
 	if prefix := effectiveSubjects(s.cfg).Prefix.String(); prefix != "" && strings.HasPrefix(internal, prefix) {
-		return "", "", newError(ErrorServerError, 500, "the end user's internal subject begins with subjects.prefix, so it would read as a pairwise sub: internal subjects must not begin with the prefix", nil)
+		return "", "", newError(ErrorServerError, 500, "the end user's internal subject begins with Config.Subjects.Prefix, so it would read as a pairwise sub: internal subjects must not begin with the prefix", nil)
 	}
 	sector := client.Sector()
 	in, err := pairwise.NewInput(s.cfg.Issuer.String(), sector, internal)

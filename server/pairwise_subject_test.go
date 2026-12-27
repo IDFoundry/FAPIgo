@@ -753,7 +753,7 @@ func TestClientSwitchingSubjectTypeKeepsItsGrantsSub(t *testing.T) {
 		if code := serverErrorCode(t, err); code != server.ErrorInvalidRequest || !strings.Contains(err.Error(), "pairwise subject") {
 			t.Errorf("PushAuthorizationRequest with an ID token issued before the switch as id_token_hint = %v, want invalid_request for a sub that isn't a pairwise one", err)
 		}
-		_, serr := h.server.SignUserInfoResponse(context.Background(), h.clients.clients[testClientID], map[string]json.RawMessage{"sub": json.RawMessage(`"user-1"`)})
+		_, serr := h.server.SignUserInfoResponse(context.Background(), testClientID, map[string]json.RawMessage{"sub": json.RawMessage(`"user-1"`)})
 		if serr == nil || serr.Code() != server.ErrorServerError || !strings.Contains(serr.Error(), "pairwise sub") {
 			t.Errorf("SignUserInfoResponse with the old grants' sub = %v, want server_error for a sub that isn't the client's pairwise one", serr)
 		}
@@ -827,10 +827,6 @@ func TestSignUserInfoResponseRefusesInternalSubForPairwiseClient(t *testing.T) {
 			h := newHarness(t, server.ProfileFAPISecurity, true)
 			h.cfg.Algorithms.UserInfo = server.AlgorithmSet{fapi.ES256}
 			h = withPairwise(t, h, pairwiseClient(false), tc.deriver)
-			client, err := h.clients.ResolveClient(context.Background(), testClientID)
-			if err != nil {
-				t.Fatal(err)
-			}
 			clientSub := clientSubjectOf(t, h, "user-1")
 			for sub, wantRefused := range map[string]bool{
 				clientSub: false,
@@ -842,7 +838,7 @@ func TestSignUserInfoResponseRefusesInternalSubForPairwiseClient(t *testing.T) {
 				"": true,
 			} {
 				raw, _ := json.Marshal(sub)
-				_, serr := h.server.SignUserInfoResponse(context.Background(), client, map[string]json.RawMessage{"sub": raw})
+				_, serr := h.server.SignUserInfoResponse(context.Background(), testClientID, map[string]json.RawMessage{"sub": raw})
 				if refused := serr != nil; refused != wantRefused {
 					t.Errorf("sub %q: refused = %v (%v), want %v", sub, refused, serr, wantRefused)
 				}
@@ -960,12 +956,8 @@ func TestSignUserInfoResponseChecksPairwiseSubShape(t *testing.T) {
 	h := newHarness(t, server.ProfileFAPISecurity, true)
 	h.cfg.Algorithms.UserInfo = server.AlgorithmSet{fapi.ES256}
 	h = withPairwise(t, h, pairwiseClient(false), hmacDeriver(t))
-	client, err := h.clients.ResolveClient(context.Background(), testClientID)
-	if err != nil {
-		t.Fatal(err)
-	}
 	raw, _ := json.Marshal(testPairwisePrefix + "not a body!")
-	if _, err := h.server.SignUserInfoResponse(context.Background(), client, map[string]json.RawMessage{"sub": raw}); err == nil {
+	if _, err := h.server.SignUserInfoResponse(context.Background(), testClientID, map[string]json.RawMessage{"sub": raw}); err == nil {
 		t.Error("a malformed pairwise body was signed, want it refused")
 	}
 
@@ -978,12 +970,8 @@ func TestSignUserInfoResponseChecksPairwiseSubShape(t *testing.T) {
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
-	client, err = h.clients.ResolveClient(context.Background(), testClientID)
-	if err != nil {
-		t.Fatal(err)
-	}
 	raw, _ = json.Marshal("user-1")
-	if _, err := srv.SignUserInfoResponse(context.Background(), client, map[string]json.RawMessage{"sub": raw}); err == nil {
+	if _, err := srv.SignUserInfoResponse(context.Background(), testClientID, map[string]json.RawMessage{"sub": raw}); err == nil {
 		t.Error("a public client under SubjectTypesPairwiseOnly was signed for, want it refused")
 	}
 }
@@ -1022,17 +1010,13 @@ func TestSignUserInfoResponseWithAnEmptyPrefix(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.server = srv
-	client, err := h.clients.ResolveClient(context.Background(), testClientID)
-	if err != nil {
-		t.Fatal(err)
-	}
 	for sub, wantRefused := range map[string]bool{
 		clientSubjectOf(t, h, "user-1"): false,
 		"user-1":                        true,
 		"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA": true,
 	} {
 		raw, _ := json.Marshal(sub)
-		if _, serr := h.server.SignUserInfoResponse(context.Background(), client, map[string]json.RawMessage{"sub": raw}); (serr != nil) != wantRefused {
+		if _, serr := h.server.SignUserInfoResponse(context.Background(), testClientID, map[string]json.RawMessage{"sub": raw}); (serr != nil) != wantRefused {
 			t.Errorf("sub %q: refused = %v (%v), want %v", sub, serr != nil, serr, wantRefused)
 		}
 	}
@@ -1049,12 +1033,8 @@ func TestSignUserInfoResponseAfterASectorChange(t *testing.T) {
 	moved := pairwiseClient(false)
 	moved.Sector = "moved.example"
 	register(t, h, moved)
-	client, err := h.clients.ResolveClient(context.Background(), testClientID)
-	if err != nil {
-		t.Fatal(err)
-	}
 	raw, _ := json.Marshal(before)
-	if _, serr := h.server.SignUserInfoResponse(context.Background(), client, map[string]json.RawMessage{"sub": raw}); serr != nil {
+	if _, serr := h.server.SignUserInfoResponse(context.Background(), testClientID, map[string]json.RawMessage{"sub": raw}); serr != nil {
 		t.Errorf("SignUserInfoResponse with the grant's earlier-sector sub: %v", serr)
 	}
 }

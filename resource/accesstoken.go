@@ -15,6 +15,7 @@ import (
 	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/internal/depcheck"
 	"go.idfoundry.dev/fapigo/internal/fieldpath"
+	"go.idfoundry.dev/fapigo/internal/issuerurl"
 	"go.idfoundry.dev/fapigo/internal/jose"
 	"go.idfoundry.dev/fapigo/internal/resourceerr"
 	"go.idfoundry.dev/fapigo/internal/token"
@@ -167,7 +168,8 @@ type JWTAccessTokens struct {
 	IssuerKeys keys.IssuerKeySource
 
 	// Issuer is the authorization server's issuer identifier; a token's
-	// "iss" must equal it. Required.
+	// "iss" must equal it. Required, and without a query (RFC 8414 §2):
+	// parse it with fapi.ParseIssuerURL.
 	Issuer fapi.URL
 
 	// Audience is the value a token's "aud" must contain. Required.
@@ -300,6 +302,8 @@ func (j JWTAccessTokens) validate(pkg string, name func(field string) fieldpath.
 		return requiredError(pkg, name("IssuerKeys"))
 	case j.Issuer.IsZero():
 		return requiredError(pkg, name("Issuer"))
+	case issuerurl.HasQuery(j.Issuer.URL()):
+		return fieldpath.Errorf(pkg, "%v %s", name("Issuer"), issuerurl.NoQuery)
 	case j.Audience == "":
 		return requiredError(pkg, name("Audience"))
 	case slices.Contains(j.AdditionalAudiences, ""):
@@ -459,7 +463,8 @@ type OpaqueAccessTokens struct {
 	// storage), and this is the backstop when they are: without it, a
 	// token one tenant issued would be accepted by another's resource
 	// server and act for that tenant's user with the same subject.
-	// Required.
+	// Required, and without a query (RFC 8414 §2): parse it with
+	// fapi.ParseIssuerURL.
 	Issuer fapi.URL
 
 	// Audience, if set, is the audience a token's record must name: a
@@ -526,6 +531,8 @@ func (o OpaqueAccessTokens) validate(pkg string, name func(field string) fieldpa
 		return requiredError(pkg, name("Store"))
 	case o.Issuer.IsZero():
 		return requiredError(pkg, name("Issuer"))
+	case issuerurl.HasQuery(o.Issuer.URL()):
+		return fieldpath.Errorf(pkg, "%v %s", name("Issuer"), issuerurl.NoQuery)
 	case o.Audience == "" && len(o.AdditionalAudiences) > 0:
 		return fieldpath.Errorf(pkg, "%v requires %v", name("AdditionalAudiences"), name("Audience"))
 	case slices.Contains(o.AdditionalAudiences, ""):

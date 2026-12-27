@@ -12,6 +12,7 @@ import (
 	"go.idfoundry.dev/fapigo/internal/depcheck"
 	"go.idfoundry.dev/fapigo/internal/dpopnonce"
 	"go.idfoundry.dev/fapigo/internal/fieldpath"
+	"go.idfoundry.dev/fapigo/internal/issuerurl"
 	"go.idfoundry.dev/fapigo/internal/jose"
 	"go.idfoundry.dev/fapigo/keys"
 	"go.idfoundry.dev/fapigo/storage"
@@ -303,8 +304,8 @@ func validateRequiredEndpoints(cfg Config) error {
 	if cfg.Issuer.IsZero() {
 		return fmt.Errorf("server: Config.Issuer is required")
 	}
-	if u := cfg.Issuer.URL(); u.RawQuery != "" || u.ForceQuery {
-		return fmt.Errorf("server: Config.Issuer must not contain a query (RFC 8414 §2): parse it with fapi.ParseIssuerURL")
+	if issuerurl.HasQuery(cfg.Issuer.URL()) {
+		return fmt.Errorf("server: Config.Issuer %s", issuerurl.NoQuery)
 	}
 	if cfg.Endpoints.Token.IsZero() {
 		return fmt.Errorf("server: Config.Endpoints.Token is required")

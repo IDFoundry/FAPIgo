@@ -12,6 +12,7 @@ import (
 	"go.idfoundry.dev/fapigo/federation"
 	"go.idfoundry.dev/fapigo/internal/depcheck"
 	"go.idfoundry.dev/fapigo/internal/extalg"
+	"go.idfoundry.dev/fapigo/internal/issuerurl"
 	"go.idfoundry.dev/fapigo/internal/jose"
 	"go.idfoundry.dev/fapigo/internal/loopback"
 	"go.idfoundry.dev/fapigo/internal/nofollow"
@@ -312,8 +313,8 @@ func validateRequiredConfig(cfg Config) error {
 // fapi.ParseEndpointURL doesn't. cfg names the struct the issuer is in
 // (Config or PublicClientConfig).
 func checkIssuerHasNoQuery(cfg string, issuer fapi.URL) error {
-	if u := issuer.URL(); u.RawQuery != "" || u.ForceQuery {
-		return fmt.Errorf("client: %s.Issuer must not contain a query (RFC 8414 §2): parse it with fapi.ParseIssuerURL", cfg)
+	if issuerurl.HasQuery(issuer.URL()) {
+		return fmt.Errorf("client: %s.Issuer %s", cfg, issuerurl.NoQuery)
 	}
 	return nil
 }

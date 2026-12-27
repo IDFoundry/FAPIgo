@@ -1582,7 +1582,7 @@ type ClientRepository interface {
 	// authorization begins. An error wrapping ErrStoreUnavailable, or
 	// one returned after the request's context ended, means the store
 	// couldn't answer, and is answered with 500 server_error instead —
-	// at those endpoints, and in serverresource.SignUserInfoResponse.
+	// at those endpoints, and in Server.SignUserInfoResponse.
 	// Return ErrStoreUnavailable (wrapped) for an outage, so a client
 	// isn't told its credentials are wrong. The client returned must be
 	// the one registered under exactly id, never another: run

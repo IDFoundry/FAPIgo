@@ -8,6 +8,7 @@ import (
 
 	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/fapihttp"
+	"go.idfoundry.dev/fapigo/internal/issuerurl"
 	"go.idfoundry.dev/fapigo/internal/jose"
 	"go.idfoundry.dev/fapigo/internal/loopback"
 )
@@ -74,7 +75,9 @@ func WithRefreshBackoff(d time.Duration) JWKSOption {
 }
 
 // NewJWKSIssuerKeySource returns a JWKSIssuerKeySource fetching issuer's
-// keys from jwksURI via fetcher, caching the result for cacheTTL.
+// keys from jwksURI via fetcher, caching the result for cacheTTL. It
+// refuses an issuer with a query, which no issuer identifier has (RFC
+// 8414 §2): parse it with fapi.ParseIssuerURL.
 //
 // The source serves issuer's keys only: ResolveIssuerKeys refuses a
 // request naming any other issuer, before fetching, as LocalIssuerKeys
@@ -99,6 +102,9 @@ func NewJWKSIssuerKeySource(fetcher *fapihttp.Client, issuer, jwksURI fapi.URL, 
 	}
 	if issuer.IsZero() {
 		return nil, fmt.Errorf("keys: NewJWKSIssuerKeySource: issuer is required")
+	}
+	if issuerurl.HasQuery(issuer.URL()) {
+		return nil, fmt.Errorf("keys: NewJWKSIssuerKeySource: issuer %s", issuerurl.NoQuery)
 	}
 	if jwksURI.IsZero() {
 		return nil, fmt.Errorf("keys: NewJWKSIssuerKeySource: jwksURI is required")

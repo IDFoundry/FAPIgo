@@ -101,9 +101,9 @@ signs with the client's own `userinfo_signed_response_alg`
 be in `Algorithms.UserInfo`, or with the set's only entry for a client
 that chose none. In a UserInfo handler, call
 `serverresource.SignUserInfoResponse` with the verified access token's
-`resource.AuthorizationContext`: it resolves the client the token was
-issued to, so the response can only be addressed to that client, and
-refuses claims whose `sub` isn't the token's subject.
+`resource.AuthorizationContext`: the server looks up the client the
+token was issued to, so the response can only be addressed to that
+client, and claims whose `sub` isn't the token's subject are refused.
 On the client, setting `Algorithms.UserInfo` makes `FetchUserInfo`
 verify the response, and refuse a plain JSON one: setting it means the
 client registered `userinfo_signed_response_alg`, so every response

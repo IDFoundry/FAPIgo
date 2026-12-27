@@ -15,7 +15,6 @@ import (
 	"go.idfoundry.dev/fapigo/internal/strictjson"
 	"go.idfoundry.dev/fapigo/resource"
 	"go.idfoundry.dev/fapigo/server"
-	"go.idfoundry.dev/fapigo/storage"
 )
 
 // UserInfoClaims builds a UserInfo response's claims (OIDC Core §5.3.2)
@@ -126,35 +125,34 @@ func clientSubjectOf(authz resource.AuthorizationContext) string {
 // SignUserInfoResponse signs claims (and encrypts them, if the client
 // registered for that) with srv.SignUserInfoResponse for the client the
 // access token behind authz was issued to — its aud, its encryption
-// key — resolved through clients, so the signed response can't be
-// addressed to any other client.
+// key — so the signed response can't be addressed to any other client.
+// srv looks the client up, one registered automatically through OpenID
+// Federation included.
 //
 // claims must carry the sub the client was given for the token's user
 // as "sub" (OIDC Core §5.3.2; resource.AuthorizationContext.ClientSubject),
 // as UserInfoClaims' result does; a "sub" for anyone else, or none, is
 // refused, so the response can't vouch for another end user either. A
-// client clients can't resolve is a 401 invalid_token *resource.Error:
-// the token is for a client this server no longer knows — unless the
-// repository couldn't answer at all (its error wraps
-// storage.ErrStoreUnavailable, or the context was cancelled or timed
-// out), which is a 500 server_error *resource.Error instead. Either
-// keeps the repository's error as its cause. A signing failure is srv's
-// *server.Error.
-func SignUserInfoResponse(ctx context.Context, srv *server.Server, clients storage.ClientRepository, authz resource.AuthorizationContext, claims map[string]json.RawMessage) (string, error) {
+// client srv doesn't know is a 401 invalid_token *resource.Error: the
+// token is for a client no longer registered. A store that couldn't
+// answer (its error wraps storage.ErrStoreUnavailable, or the context
+// was cancelled or timed out) is a 500 server_error *resource.Error
+// instead. Either keeps the store's error as its cause. Any other
+// failure to sign is srv's *server.Error.
+func SignUserInfoResponse(ctx context.Context, srv *server.Server, authz resource.AuthorizationContext, claims map[string]json.RawMessage) (string, error) {
 	var sub string
 	if raw, ok := claims["sub"]; !ok || json.Unmarshal(raw, &sub) != nil || sub != clientSubjectOf(authz) || sub == "" {
 		return "", errors.New("serverresource: the UserInfo claims' sub isn't the access token's subject")
 	}
-	client, err := clients.ResolveClient(ctx, fapi.ClientID(authz.ClientID))
-	if err != nil {
-		if resourceerr.StoreUnavailable(err) {
-			return "", resourceerr.NewWithCause(string(resource.ErrorServerError), http.StatusInternalServerError, "failed to look up the access token's client", err)
-		}
+	signed, err := srv.SignUserInfoResponse(ctx, fapi.ClientID(authz.ClientID), claims)
+	switch {
+	case err == nil:
+		return signed, nil
+	case err.Code() == server.ErrorInvalidClient:
 		return "", resourceerr.NewWithCause(string(resource.ErrorInvalidToken), http.StatusUnauthorized, "the access token's client is unknown", err)
+	case resourceerr.StoreUnavailable(err):
+		return "", resourceerr.NewWithCause(string(resource.ErrorServerError), http.StatusInternalServerError, err.PublicDescription(), err)
+	default:
+		return "", err
 	}
-	signed, srvErr := srv.SignUserInfoResponse(ctx, client, claims)
-	if srvErr != nil {
-		return "", srvErr
-	}
-	return signed, nil
 }

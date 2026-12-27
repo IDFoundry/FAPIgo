@@ -463,8 +463,8 @@ func TestUserInfoSigningAlgorithmChoice(t *testing.T) {
 	for _, rule := range rsRules {
 		t.Run(rule.name, func(t *testing.T) {
 			h := newRSHarness(t, server.ProfileFAPISecurity, rsAlgorithms{idToken: server.AlgorithmSet{fapi.ES256}, jarm: server.AlgorithmSet{fapi.ES256}, userInfo: rule.set}, km)
-			client := rsRegister(t, h, testClientID, rsChoice{userInfo: rule.chosen})
-			signed, srvErr := h.server.SignUserInfoResponse(context.Background(), client, claims)
+			rsRegister(t, h, testClientID, rsChoice{userInfo: rule.chosen})
+			signed, srvErr := h.server.SignUserInfoResponse(context.Background(), testClientID, claims)
 			if !rule.ok {
 				wantSigningServerError(t, srvErr, "UserInfo response")
 				return
@@ -483,8 +483,8 @@ func TestUserInfoSigningAlgorithmChoice(t *testing.T) {
 	}
 	t.Run("no UserInfo set", func(t *testing.T) {
 		h := newRSHarness(t, server.ProfileFAPISecurity, rsAlgorithms{idToken: server.AlgorithmSet{fapi.ES256}, jarm: server.AlgorithmSet{fapi.ES256}}, km)
-		client := rsRegister(t, h, testClientID, rsChoice{userInfo: fapi.ES256})
-		_, srvErr := h.server.SignUserInfoResponse(context.Background(), client, claims)
+		rsRegister(t, h, testClientID, rsChoice{userInfo: fapi.ES256})
+		_, srvErr := h.server.SignUserInfoResponse(context.Background(), testClientID, claims)
 		wantSigningServerError(t, srvErr, "userinfo signing is not configured")
 	})
 }
@@ -552,7 +552,7 @@ func TestResponsesSignedWithEachClientsAlgorithm(t *testing.T) {
 
 	h := newRSHarness(t, server.ProfileFAPISecurity, rsAlgorithms{idToken: both, jarm: both, userInfo: both}, km)
 	for id, alg := range clients {
-		client := rsRegister(t, h, id, rsChoice{idToken: alg, jarm: alg, userInfo: alg})
+		rsRegister(t, h, id, rsChoice{idToken: alg, jarm: alg, userInfo: alg})
 		t.Run(id.String(), func(t *testing.T) {
 			result, err := rsExchange(t, h, id, rsCode(t, h, id))
 			if err != nil {
@@ -570,7 +570,7 @@ func TestResponsesSignedWithEachClientsAlgorithm(t *testing.T) {
 			}
 			checkIDTokenSignedWith(t, h, id, km, alg, cibaResult)
 
-			signed, srvErr := h.server.SignUserInfoResponse(context.Background(), client, map[string]json.RawMessage{"sub": jsonRaw(t, "user-1")})
+			signed, srvErr := h.server.SignUserInfoResponse(context.Background(), id, map[string]json.RawMessage{"sub": jsonRaw(t, "user-1")})
 			if srvErr != nil {
 				t.Fatalf("SignUserInfoResponse: %v", srvErr)
 			}
@@ -640,8 +640,8 @@ func TestResponseSigningNeverFallsBack(t *testing.T) {
 	t.Run("ID token and UserInfo", func(t *testing.T) {
 		km := newRSKeyManager(t, fapi.ES256, fapi.PS256)
 		h := newRSHarness(t, server.ProfileFAPISecurity, rsAlgorithms{idToken: both, jarm: both, userInfo: both}, km)
-		esClient := rsRegister(t, h, rsClientES256, rsChoice{idToken: fapi.ES256, userInfo: fapi.ES256})
-		psClient := rsRegister(t, h, rsClientPS256, rsChoice{idToken: fapi.PS256, userInfo: fapi.PS256})
+		rsRegister(t, h, rsClientES256, rsChoice{idToken: fapi.ES256, userInfo: fapi.ES256})
+		rsRegister(t, h, rsClientPS256, rsChoice{idToken: fapi.PS256, userInfo: fapi.PS256})
 		esCode, psCode := rsCode(t, h, rsClientES256), rsCode(t, h, rsClientPS256)
 		km.withdraw(fapi.PS256)
 
@@ -654,9 +654,9 @@ func TestResponseSigningNeverFallsBack(t *testing.T) {
 		checkIDTokenSignedWith(t, h, rsClientES256, km, fapi.ES256, result)
 
 		claims := map[string]json.RawMessage{"sub": jsonRaw(t, "user-1")}
-		_, srvErr := h.server.SignUserInfoResponse(context.Background(), psClient, claims)
+		_, srvErr := h.server.SignUserInfoResponse(context.Background(), rsClientPS256, claims)
 		wantSigningServerError(t, srvErr, "userinfo")
-		if _, srvErr := h.server.SignUserInfoResponse(context.Background(), esClient, claims); srvErr != nil {
+		if _, srvErr := h.server.SignUserInfoResponse(context.Background(), rsClientES256, claims); srvErr != nil {
 			t.Fatalf("SignUserInfoResponse(ES256 client): %v", srvErr)
 		}
 	})

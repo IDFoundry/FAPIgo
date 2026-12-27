@@ -5,6 +5,7 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
+	"strings"
 	"testing"
 
 	fapi "go.idfoundry.dev/fapigo"
@@ -46,6 +47,9 @@ func TestNewLocalIssuerKeysRequiresIssuerAndManager(t *testing.T) {
 	}
 	if _, err := keys.NewLocalIssuerKeys(fapi.URL{}, km); err == nil {
 		t.Error("NewLocalIssuerKeys(zero issuer) = nil error, want error")
+	}
+	if _, err := keys.NewLocalIssuerKeys(issuerWithAQuery(t), km); err == nil || !strings.Contains(err.Error(), "issuer must not contain a query (RFC 8414 §2)") {
+		t.Errorf("NewLocalIssuerKeys(issuer with a query) = %v, want it refused", err)
 	}
 	if _, err := keys.NewLocalIssuerKeys(mustIssuer(t), nil); err == nil {
 		t.Error("NewLocalIssuerKeys(nil manager) = nil error, want error")

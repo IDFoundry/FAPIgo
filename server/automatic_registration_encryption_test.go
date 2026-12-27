@@ -13,7 +13,6 @@ import (
 	"time"
 
 	fapi "go.idfoundry.dev/fapigo"
-	"go.idfoundry.dev/fapigo/federation"
 	"go.idfoundry.dev/fapigo/internal/jose"
 	"go.idfoundry.dev/fapigo/internal/jwe"
 	"go.idfoundry.dev/fapigo/internal/token"
@@ -235,37 +234,6 @@ func checkIDToken(t *testing.T, idToken string, serverKey *ecdsa.PublicKey, clie
 	}
 }
 
-// federatedClient is f's Relying Party as an AutomaticClientRepository
-// of the embedder's own registers it, as a UserInfo endpoint looking up
-// the access token's client would find it.
-func federatedClient(t *testing.T, f *automaticRegistrationFixture) storage.RegisteredClient {
-	t.Helper()
-	resolver, err := federation.NewResolver(federation.Config{
-		TrustAnchors: []federation.TrustAnchor{{EntityID: f.taID, JWKS: f.taJWKS}},
-		Limits:       federation.Limits{MaxPathLength: 5, MaxAuthorityHints: 5, MaxStatementLifetime: 2 * time.Hour, MaxClockSkew: 5 * time.Second},
-	}, federation.Dependencies{HTTP: f.fetcher, Clock: fixedClock{now: f.now}})
-	if err != nil {
-		t.Fatalf("NewResolver: %v", err)
-	}
-	km := []fapi.KeyManagementAlgorithm{fapi.ECDHESA256KW, fapi.RSAOAEP256}
-	ce := []fapi.ContentEncryptionAlgorithm{fapi.A256GCM}
-	repo, err := federation.NewAutomaticClientRepository(&fakeClientRepository{}, resolver, f.fetcher, federation.AutomaticRegistrationConfig{
-		AllowedScopes: []string{"openid", "accounts"}, MaxCacheAge: time.Hour,
-		ClientAssertionAlgorithms: []fapi.SignatureAlgorithm{fapi.ES256}, RequestObjectAlgorithms: []fapi.SignatureAlgorithm{fapi.ES256},
-		IDTokenSigningAlgorithms: []fapi.SignatureAlgorithm{fapi.ES256}, UserInfoSigningAlgorithms: []fapi.SignatureAlgorithm{fapi.ES256},
-		IDTokenEncryptionKeyManagementAlgorithms: km, IDTokenEncryptionContentEncryptionAlgorithms: ce,
-		UserInfoEncryptionKeyManagementAlgorithms: km, UserInfoEncryptionContentEncryptionAlgorithms: ce,
-	}, fixedClock{now: f.now})
-	if err != nil {
-		t.Fatalf("NewAutomaticClientRepository: %v", err)
-	}
-	client, err := repo.ResolveClient(context.Background(), fapi.ClientID(f.rpID))
-	if err != nil {
-		t.Fatalf("ResolveClient: %v", err)
-	}
-	return client
-}
-
 // TestAutomaticRegistrationEncryptsToRelyingPartyMetadataKeys: New
 // resolves a federated Relying Party's keys to encrypt to from its own
 // metadata, so one asking for encrypted ID tokens and UserInfo
@@ -314,7 +282,7 @@ func TestAutomaticRegistrationEncryptsToRelyingPartyMetadataKeys(t *testing.T) {
 	idToken := decryptResponse(t, tokens.IDToken.Reveal(), fapi.ECDHESA256KW, ecKey, "rp-enc-ec")
 	checkIDToken(t, idToken, serverKey, fapi.ClientID(f.rpID), tokens.AccessToken.Reveal(), f.now)
 
-	signed, srvErr := srv.SignUserInfoResponse(context.Background(), federatedClient(t, f), testUserInfoClaims(t))
+	signed, srvErr := srv.SignUserInfoResponse(context.Background(), fapi.ClientID(f.rpID), testUserInfoClaims(t))
 	if srvErr != nil {
 		t.Fatalf("SignUserInfoResponse: %v", srvErr)
 	}

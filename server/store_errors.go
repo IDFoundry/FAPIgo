@@ -19,8 +19,8 @@ func storeUnavailable(ctx context.Context, err error) bool {
 	return errors.Is(err, storage.ErrStoreUnavailable) || ctx.Err() != nil
 }
 
-// storeOutage reports whether a store call (other than ResolveClient,
-// which storeUnavailable covers) failed because the store couldn't
+// storeOutage reports whether a store call (other than ResolveClient at
+// an endpoint, which storeUnavailable covers) failed because the store couldn't
 // answer: storeUnavailable says so, or the error wraps context.Canceled
 // or context.DeadlineExceeded, as a resource server also counts it. No
 // store's timeout means unknown.

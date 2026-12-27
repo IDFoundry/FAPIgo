@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -379,10 +380,24 @@ func TestNewJWKSIssuerKeySourceRejectsInvalidArgs(t *testing.T) {
 	if _, err := keys.NewJWKSIssuerKeySource(newTestFetcher(t), fapi.URL{}, validURI, time.Minute); err == nil {
 		t.Fatalf("NewJWKSIssuerKeySource(zero issuer) = nil error, want error")
 	}
+	if _, err := keys.NewJWKSIssuerKeySource(newTestFetcher(t), issuerWithAQuery(t), validURI, time.Minute); err == nil || !strings.Contains(err.Error(), "issuer must not contain a query (RFC 8414 §2)") {
+		t.Fatalf("NewJWKSIssuerKeySource(issuer with a query) = %v, want it refused", err)
+	}
 	if _, err := keys.NewJWKSIssuerKeySource(newTestFetcher(t), jwksIssuer(t), fapi.URL{}, time.Minute); err == nil {
 		t.Fatalf("NewJWKSIssuerKeySource(zero URI) = nil error, want error")
 	}
 	if _, err := keys.NewJWKSIssuerKeySource(newTestFetcher(t), jwksIssuer(t), validURI, 0); err == nil {
 		t.Fatalf("NewJWKSIssuerKeySource(zero TTL) = nil error, want error")
 	}
+}
+
+// issuerWithAQuery is an issuer parsed as an endpoint URL, which may have
+// a query, as no issuer identifier does (RFC 8414 §2).
+func issuerWithAQuery(t *testing.T) fapi.URL {
+	t.Helper()
+	issuer, err := fapi.ParseEndpointURL("https://as.example.com/?tenant=1")
+	if err != nil {
+		t.Fatalf("ParseEndpointURL: %v", err)
+	}
+	return issuer
 }

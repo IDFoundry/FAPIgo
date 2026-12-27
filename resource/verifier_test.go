@@ -218,6 +218,10 @@ func TestNewJWTAccessTokensRejectsInvalid(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ParseIssuerURL: %v", err)
 	}
+	queried, err := fapi.ParseEndpointURL(testIssuer + "/?tenant=1")
+	if err != nil {
+		t.Fatalf("ParseEndpointURL: %v", err)
+	}
 	type params struct {
 		issuerKeys       keys.IssuerKeySource
 		issuer           fapi.URL
@@ -235,6 +239,7 @@ func TestNewJWTAccessTokensRejectsInvalid(t *testing.T) {
 	}{
 		"nil issuer keys":         {func(p *params) { p.issuerKeys = nil }, "issuerKeys is required"},
 		"zero issuer":             {func(p *params) { p.issuer = fapi.URL{} }, "issuer is required"},
+		"issuer with a query":     {func(p *params) { p.issuer = queried }, "issuer must not contain a query (RFC 8414 §2): parse it with fapi.ParseIssuerURL"},
 		"empty audience":          {func(p *params) { p.audience = "" }, "audience is required"},
 		"invalid algorithm":       {func(p *params) { p.algorithm = 0 }, "algorithm is invalid"},
 		"zero max token lifetime": {func(p *params) { p.maxTokenLifetime = 0 }, "maxTokenLifetime must be positive"},
@@ -356,6 +361,13 @@ func TestNewOpaqueAccessTokensRejectsInvalid(t *testing.T) {
 	}
 	if _, err := resource.NewOpaqueAccessTokens(memstore.NewAccessTokenStore(), fapi.URL{}); err == nil || err.Error() != "resource: NewOpaqueAccessTokens: issuer is required" {
 		t.Fatalf("NewOpaqueAccessTokens(no issuer) = %v, want issuer named", err)
+	}
+	queried, err := fapi.ParseEndpointURL(testIssuer + "/?tenant=1")
+	if err != nil {
+		t.Fatalf("ParseEndpointURL: %v", err)
+	}
+	if _, err := resource.NewOpaqueAccessTokens(memstore.NewAccessTokenStore(), queried); err == nil || err.Error() != "resource: NewOpaqueAccessTokens: issuer must not contain a query (RFC 8414 §2): parse it with fapi.ParseIssuerURL" {
+		t.Fatalf("NewOpaqueAccessTokens(issuer with a query) = %v, want it refused", err)
 	}
 }
 

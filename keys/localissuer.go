@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/internal/issuerurl"
 )
 
 // LocalIssuerKeys is an IssuerKeySource for a verifier running in the
@@ -33,10 +34,14 @@ type LocalIssuerKeys struct {
 
 // NewLocalIssuerKeys returns a LocalIssuerKeys for issuer, resolving
 // keys from manager — the same KeyManager passed to the authorization
-// server as Dependencies.Keys (or used by its access-token issuer).
+// server as Dependencies.Keys (or used by its access-token issuer). It
+// refuses an issuer with a query, as server.New does.
 func NewLocalIssuerKeys(issuer fapi.URL, manager KeyManager) (*LocalIssuerKeys, error) {
 	if issuer.IsZero() {
 		return nil, fmt.Errorf("keys: NewLocalIssuerKeys: issuer is required")
+	}
+	if issuerurl.HasQuery(issuer.URL()) {
+		return nil, fmt.Errorf("keys: NewLocalIssuerKeys: issuer %s", issuerurl.NoQuery)
 	}
 	if manager == nil {
 		return nil, fmt.Errorf("keys: NewLocalIssuerKeys: manager is required")

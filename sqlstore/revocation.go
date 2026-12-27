@@ -10,15 +10,14 @@ import (
 )
 
 // RevocationStore is a storage.RevocationStore: both
-// server.Dependencies.Revocation (a server.RevocationSink) and a
-// resource server's resource.RevocationChecker, one table shared
-// between them.
+// server.Dependencies.Revocation and a resource server's
+// resource.RevocationChecker, one table shared between them.
 type RevocationStore struct{ d *DB }
 
 // Revocation returns d's storage.RevocationStore.
 func (d *DB) Revocation() *RevocationStore { return &RevocationStore{d} }
 
-// Revoke implements server.RevocationSink: one upsert, keeping the
+// Revoke implements storage.RevocationStore: one upsert, keeping the
 // later of the key's expiries when it's revoked again.
 func (s *RevocationStore) Revoke(ctx context.Context, key string, expiresAt time.Time) error {
 	if !validTextKey(key) {

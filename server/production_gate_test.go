@@ -166,7 +166,7 @@ func TestProductionChecksAttesterKeySource(t *testing.T) {
 		trust   server.AttesterTrust
 		wantErr bool
 	}{
-		"static keys":            {server.RegisteredAttesterKeys{Keys: keys.StaticAttesterKeys{}}, false},
+		"static keys":            {server.RegisteredAttesterKeys{Keys: &keys.StaticAttesterKeys{}}, false},
 		"undeclared":             {server.RegisteredAttesterKeys{Keys: bareAttesterKeys{}}, true},
 		"undeclared, by pointer": {&server.RegisteredAttesterKeys{Keys: bareAttesterKeys{}}, true},
 		"undeclared, embedded":   {embeddedRegisteredAttesterKeys{server.RegisteredAttesterKeys{Keys: bareAttesterKeys{}}}, true},

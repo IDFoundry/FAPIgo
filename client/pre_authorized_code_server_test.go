@@ -123,6 +123,12 @@ func newPreAuthIssuer(t *testing.T) *preAuthIssuer {
 		AttestationBasedClientAuthentication: true,
 		AdditionalGrantTypes:                 []string{client.PreAuthorizedCodeGrantType},
 	}
+	attesters, err := keys.NewStaticAttesterKeys(map[string][]keys.VerificationKey{
+		preAuthAttester: {{Algorithm: fapi.ES256, PublicKey: &attesterKey.PublicKey}},
+	})
+	if err != nil {
+		t.Fatalf("NewStaticAttesterKeys: %v", err)
+	}
 	deps := server.Dependencies{
 		Clients:                memstore.NewClientRepository([]storage.RegisteredClient{wallet}),
 		Transactions:           memstore.NewTransactionStore(),
@@ -134,11 +140,9 @@ func newPreAuthIssuer(t *testing.T) *preAuthIssuer {
 		AccessTokens:           server.JWTAccessTokens{Keys: asKeys, Algorithm: fapi.ES256},
 		Revocation:             memstore.NewRevocationStore(),
 		ClientCertificateTrust: server.NoClientCertificateChainTrust{},
-		AttesterTrust: server.RegisteredAttesterKeys{Keys: keys.StaticAttesterKeys{
-			preAuthAttester: {{Algorithm: fapi.ES256, PublicKey: &attesterKey.PublicKey}},
-		}},
-		Clock:  server.SystemClock{},
-		Random: rand.Reader,
+		AttesterTrust:          server.RegisteredAttesterKeys{Keys: attesters},
+		Clock:                  server.SystemClock{},
+		Random:                 rand.Reader,
 	}
 	iss.srv, err = server.New(cfg, deps)
 	if err != nil {

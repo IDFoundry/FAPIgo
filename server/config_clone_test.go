@@ -148,7 +148,7 @@ func everySliceConfig(t *testing.T, f *automaticRegistrationFixture) (server.Con
 		cfg.Algorithms.ClientAttestationPoP = server.AlgorithmSet{fapi.ES256}
 		cfg.Limits.MaxClientAttestationLifetime = time.Hour
 		cfg.Limits.MaxClientAttestationPoPAge = time.Minute
-		deps.AttesterTrust = server.RegisteredAttesterKeys{Keys: keys.StaticAttesterKeys{}}
+		deps.AttesterTrust = server.RegisteredAttesterKeys{Keys: &keys.StaticAttesterKeys{}}
 
 		cfg.Algorithms.IDTokenEncryptionKeyManagement = server.KeyManagementAlgorithmSet{fapi.RSAOAEP256}
 		cfg.Algorithms.IDTokenEncryptionContentEncryption = server.ContentEncryptionAlgorithmSet{fapi.A256GCM}

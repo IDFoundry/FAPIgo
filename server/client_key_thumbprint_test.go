@@ -279,9 +279,9 @@ func TestAttesterKeyWithoutKeyIDDoesNotMatchItsThumbprint(t *testing.T) {
 		"registered without a kid, its thumbprint named": {"", thumbprint, false},
 	} {
 		t.Run(name, func(t *testing.T) {
-			trust := server.RegisteredAttesterKeys{Keys: keys.StaticAttesterKeys{
+			trust := server.RegisteredAttesterKeys{Keys: staticAttesterKeys(t, map[string][]keys.VerificationKey{
 				testAttesterIssuer: {{KeyID: tc.registered, Algorithm: fapi.ES256, PublicKey: &attesterKey.PublicKey}},
-			}}
+			})}
 			h := newAttestationHarness(t, now, nil, trust, nil)
 			_, err := h.server.AuthenticateAttestedClient(context.Background(), server.AttestedClientAuthenticationRequest{
 				ClientAttestations:    []string{createX5CAttestation(t, attesterKey, nil, tc.named, &instanceKey.PublicKey, now)},

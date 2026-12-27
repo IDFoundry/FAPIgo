@@ -872,6 +872,43 @@ harness approves is set through `fapitest.Config`.
 
 **What to change:** remove the reference.
 
+### `keys.StaticAttesterKeys` is built with `NewStaticAttesterKeys` (keys, server)
+
+**Affects:** a server that trusts attesters by registered key
+(`server.RegisteredAttesterKeys`) and builds a
+`keys.StaticAttesterKeys` as a map.
+
+**Why:** it was an exported map type. `server.New` validated it once,
+and a change to the map afterwards went unchecked. A map also can't
+gain anything per attester later, and attestation's Go API is part of
+what 1.0 promises.
+
+**What changes:** `StaticAttesterKeys` is opaque.
+`keys.NewStaticAttesterKeys` takes the same map, makes the checks
+`server.New` made (an attester with no issuer, a key that doesn't suit
+its algorithm, one kid naming two different keys of an attester) and
+copies the keys, so the map can't change what the server trusts.
+Rotating an attester's key means building a new one.
+
+**What fails:** the build.
+
+**What to change:** call the constructor.
+
+```go
+// Before
+trust := server.RegisteredAttesterKeys{Keys: keys.StaticAttesterKeys{
+	attesterIssuer: {{KeyID: "a1", Algorithm: fapi.ES256, PublicKey: pub}},
+}}
+// After
+attesters, err := keys.NewStaticAttesterKeys(map[string][]keys.VerificationKey{
+	attesterIssuer: {{KeyID: "a1", Algorithm: fapi.ES256, PublicKey: pub}},
+})
+if err != nil {
+	return err
+}
+trust := server.RegisteredAttesterKeys{Keys: attesters}
+```
+
 ### A custom access token resolver declares itself through `ResolverAssurance` (resource)
 
 **Affects:** an `AccessTokenResolver` of your own that implements

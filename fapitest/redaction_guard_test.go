@@ -308,7 +308,7 @@ var exemptTypes = map[string]string{
 	"federation.AutomaticClientRepository": engine, "federation.HistoricalKeysIssuer": engine, "federation.ResolveIssuer": engine,
 	"federation.Resolver": engine, "federation.SelfIssuer": engine, "federation.SubordinateIssuer": engine,
 	"federation.SystemClock": engine, "federation.TrustMarkIssuer": engine, "keys.ClientJWKSSource": engine,
-	"keys.JWKSIssuerKeySource": engine, "keys.LocalIssuerKeys": engine, "keys.StaticClientKeys": engine,
+	"keys.JWKSIssuerKeySource": engine, "keys.LocalIssuerKeys": engine, "keys.StaticClientKeys": engine, "keys.StaticAttesterKeys": engine,
 	"ephemeral.ClientKeySource": engine, "pairwise.MappingDeriver": engine,
 }
 

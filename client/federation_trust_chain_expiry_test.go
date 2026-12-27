@@ -108,7 +108,7 @@ func trustChainGatedCalls(c *client.Client) map[string]error {
 	_, errs["FetchUserInfo"] = c.FetchUserInfo(ctx, tokens)
 	errs["RevokeToken"] = c.RevokeToken(ctx, tokens)
 	_, errs["VerifyIssuerJWS"] = c.VerifyIssuerJWS(ctx, "x.y.z")
-	_, _, errs["ClientAttestationHeaders"] = c.ClientAttestationHeaders(ctx)
+	_, errs["ClientAttestationHeaders"] = c.ClientAttestationHeaders(ctx)
 	return errs
 }
 

@@ -591,10 +591,14 @@ func TestClientAttestationHeaders(t *testing.T) {
 	})
 	replay := &recordingPoPReplay{seen: map[string]bool{}}
 	for range 2 {
-		attestation, popCompact, err := c.ClientAttestationHeaders(context.Background())
+		headers, err := c.ClientAttestationHeaders(context.Background())
 		if err != nil {
 			t.Fatalf("ClientAttestationHeaders: %v", err)
 		}
+		if len(headers) != 2 {
+			t.Errorf("headers = %v, want the attestation and its PoP only", headers)
+		}
+		attestation, popCompact := headers.Get("OAuth-Client-Attestation"), headers.Get("OAuth-Client-Attestation-PoP")
 		if attestation != testAttestationJWT {
 			t.Errorf("attestation = %q, want %q", attestation, testAttestationJWT)
 		}
@@ -630,7 +634,7 @@ func TestClientAttestationHeadersRequiresAttestation(t *testing.T) {
 	if err != nil {
 		t.Fatalf("client.New: %v", err)
 	}
-	_, _, err = c.ClientAttestationHeaders(context.Background())
+	_, err = c.ClientAttestationHeaders(context.Background())
 	var cerr *client.Error
 	if !errors.As(err, &cerr) || cerr.Code() != client.ErrorInvalidRequest {
 		t.Fatalf("ClientAttestationHeaders(private_key_jwt client) = %v, want invalid_request", err)
@@ -639,7 +643,7 @@ func TestClientAttestationHeadersRequiresAttestation(t *testing.T) {
 
 func TestClientAttestationHeadersPropagatesSourceError(t *testing.T) {
 	c, _ := newTestClientWithAttestationSource(t, fakeAttestationSource{err: errors.New("attester unavailable")})
-	_, _, err := c.ClientAttestationHeaders(context.Background())
+	_, err := c.ClientAttestationHeaders(context.Background())
 	var cerr *client.Error
 	if !errors.As(err, &cerr) || cerr.Code() != client.ErrorInternal {
 		t.Fatalf("ClientAttestationHeaders(failing source) = %v, want internal", err)

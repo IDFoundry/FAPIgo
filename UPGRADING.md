@@ -127,6 +127,43 @@ client.PublicClientConfig{
 }
 ```
 
+### `ClientAttestationHeaders` returns an `http.Header` (client)
+
+**Affects:** code that calls `Client.ClientAttestationHeaders`, to
+authenticate by attestation on a request the client doesn't send
+itself, or that declares an interface with its signature.
+
+**Why:** it returned two bare strings, the attestation and its proof of
+possession, and left the header names to the caller. The names come
+from an IETF draft that has already changed between the two versions
+this client is used with, and a later one may add a header. The Go API
+is part of what 1.0 promises, so it now returns the headers themselves:
+a renamed or added header changes what is in the result, not the
+method.
+
+**What fails:** the build.
+
+**What to change:** copy the headers onto the request. Read one by its
+name if you need its value.
+
+```go
+// Before
+attestation, pop, err := c.ClientAttestationHeaders(ctx)
+if err != nil {
+	return err
+}
+req.Header.Set("OAuth-Client-Attestation", attestation)
+req.Header.Set("OAuth-Client-Attestation-PoP", pop)
+// After
+headers, err := c.ClientAttestationHeaders(ctx)
+if err != nil {
+	return err
+}
+for name, values := range headers {
+	req.Header[name] = values
+}
+```
+
 ### The federation issuers take a context (federation, server, client)
 
 **Affects:** code that calls `SelfIssuer.EntityConfiguration`,

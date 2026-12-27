@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Runs all twenty-seven FAPI2/FAPI-CIBA/OpenID-Federation test
+# Runs all twenty-eight FAPI2/FAPI-CIBA/OpenID-Federation test
 # configurations this repo has driver support for — one underlying OIDF
-# conformance suite, exercised under twenty-seven different plan/variant
-# combinations: AS baseline, AS rar, AS plain-oauth, AS client-auth-pki, AS pairwise, AS message-signing, AS
+# conformance suite, exercised under twenty-eight different plan/variant
+# combinations: AS baseline, AS rar, AS plain-oauth, AS client-auth-pki, AS pairwise, AS production, AS message-signing, AS
 # ciba-mtls, AS ciba-ping, AS mtls, AS message-signing-mtls, AS
 # client-auth-mtls, AS client-auth-mtls-and-mtls, AS
 # ciba-client-auth-mtls, AS ciba-ping-client-auth-mtls, AS
@@ -295,7 +295,7 @@ wait_as_ready() {
 	# the time anyone's looking at a failed CI run the containers are
 	# long gone (torn down by the workflow's own cleanup step).
 	(cd "$SERVER_DIR" && docker compose ps) >&2 || true
-	(cd "$SERVER_DIR" && docker compose logs --tail=100 conformance-as-baseline conformance-as-pairwise conformance-as-message-signing conformance-as-ciba-mtls conformance-as-mtls conformance-as-message-signing-mtls conformance-as-client-auth-mtls) >&2 || true
+	(cd "$SERVER_DIR" && docker compose logs --tail=100 conformance-as-production production-as-1 production-as-2 production-db conformance-as-baseline conformance-as-pairwise conformance-as-message-signing conformance-as-ciba-mtls conformance-as-mtls conformance-as-message-signing-mtls conformance-as-client-auth-mtls) >&2 || true
 	exit 1
 }
 
@@ -471,6 +471,37 @@ run_federation_rp_plan() {
 	else
 		OVERALL_CLEAN=false
 		record_result "RP $name" "UNEXPECTED RESULTS — $passed/$total PASSED, deviated from expected-failures-federation.json (see $log_file)"
+	fi
+}
+
+# run_production_plan — AS baseline's plan against production-as, under
+# server.AssuranceProduction on PostgreSQL (../server/docker-compose.yml).
+#
+# Two things run_as_plan can't see are checked as well. Before anyone has
+# signed in, a production server ends a request it can't begin on a page of
+# its own, never a redirect (RFC 9700 §4.11.2), and the suite asks for a
+# person to look at that page: those modules end in REVIEW, and no others
+# may (check-reviews.py). And both instances behind the load balancer must
+# have done some of the work, or the run said nothing about sharing state.
+run_production_plan() {
+	local name="production" problem="" n
+	run_as_plan "$name" \
+		'fapi2-security-profile-final-test-plan[client_auth_type=private_key_jwt][sender_constrain=dpop][fapi_profile=plain_fapi][openid=openid_connect]' \
+		"$SERVER_DIR/oidf-config/production-plan.json" \
+		"$SERVER_DIR/expected-warnings-production.json" \
+		"$SERVER_DIR/expected-skips-production.json"
+	if ! python3 "$SCRIPT_DIR/check-reviews.py" "$WORKDIR/as-$name.log" "$SERVER_DIR/expected-reviews-$name.json" >"$WORKDIR/as-$name-reviews.log" 2>&1; then
+		problem="the modules that ended in REVIEW aren't the ones expected (see $WORKDIR/as-$name-reviews.log)"
+	fi
+	for n in 1 2; do
+		(cd "$SERVER_DIR" && docker compose logs --no-color --no-log-prefix "production-as-$n") >"$WORKDIR/production-as-$n.log" 2>&1 || true
+		if ! grep -q '"msg":"audit"' "$WORKDIR/production-as-$n.log"; then
+			problem="${problem:+$problem; }production-as-$n handled nothing (see $WORKDIR/production-as-$n.log)"
+		fi
+	done
+	if [[ -n "$problem" ]]; then
+		OVERALL_CLEAN=false
+		record_result "AS $name" "UNEXPECTED RESULTS — $problem; the plan itself: $(lookup_result "AS $name")"
 	fi
 }
 
@@ -655,7 +686,7 @@ log "bringing up conformance-as containers"
 # since it'd make every routine run take minutes even when nothing
 # changed.
 python3 "$SERVER_DIR/scripts/generate-variants.py"
-(cd "$SERVER_DIR" && docker compose up -d --build conformance-as-client-auth-pki conformance-as-baseline conformance-as-pairwise conformance-as-message-signing conformance-as-ciba-mtls conformance-as-mtls conformance-as-message-signing-mtls conformance-as-client-auth-mtls conformance-as-client-auth-mtls-and-mtls) >"$WORKDIR/docker-compose.log" 2>&1
+(cd "$SERVER_DIR" && docker compose up -d --build conformance-as-production conformance-as-client-auth-pki conformance-as-baseline conformance-as-pairwise conformance-as-message-signing conformance-as-ciba-mtls conformance-as-mtls conformance-as-message-signing-mtls conformance-as-client-auth-mtls conformance-as-client-auth-mtls-and-mtls) >"$WORKDIR/docker-compose.log" 2>&1
 # The suite's callback is trusted only on loopback inside its own server container.
 if [[ -z "${OIDF_SUITE_SERVER_CONTAINER:-}" ]]; then
 	OIDF_SUITE_SERVER_CONTAINER=$(docker ps --filter "network=${SUITE_NETWORK:-conformance-suite_default}" --filter label=com.docker.compose.service=server --format '{{.ID}}')
@@ -680,6 +711,7 @@ wait_as_ready 18454
 wait_as_ready 18455
 wait_as_ready 18458
 wait_as_ready 18459
+wait_as_ready 18460
 
 run_as_plan "baseline" \
 	'fapi2-security-profile-final-test-plan[client_auth_type=private_key_jwt][sender_constrain=dpop][fapi_profile=plain_fapi][openid=openid_connect]' \
@@ -712,6 +744,8 @@ run_as_plan "pairwise" \
 	"$SERVER_DIR/oidf-config/pairwise-plan.json" \
 	"$SERVER_DIR/expected-warnings-pairwise.json" \
 	"$SERVER_DIR/expected-skips-pairwise.json"
+
+run_production_plan
 
 run_as_plan "message-signing" \
 	'fapi2-message-signing-final-test-plan[client_auth_type=private_key_jwt][sender_constrain=dpop][fapi_profile=plain_fapi][openid=openid_connect][fapi_request_method=signed_non_repudiation][fapi_response_mode=jarm]' \

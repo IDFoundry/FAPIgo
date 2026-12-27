@@ -1,0 +1,18 @@
+[
+  {
+    "test-name": "fapi2-security-profile-final-ensure-unsigned-authorization-request-without-using-par-fails",
+    "note": "The request was sent without PAR. Permanent under server.AssuranceProduction: nobody has signed in yet, so the server ends the request on an error page of its own rather than redirect it (RFC 9700 §4.11.2), and the suite can only ask a person to look at that page. production-as's own tests (TestRefusalsReachTheRightPlace) check that page. The other legs' server redirects the error, which only development assurance allows, and passes this module."
+  },
+  {
+    "test-name": "fapi2-security-profile-final-par-attempt-reuse-request_uri",
+    "note": "The request_uri was already used. Permanent under server.AssuranceProduction: nobody has signed in yet, so the server ends the request on an error page of its own rather than redirect it (RFC 9700 §4.11.2), and the suite can only ask a person to look at that page. production-as's own tests (TestRefusalsReachTheRightPlace) check that page. The other legs' server redirects the error, which only development assurance allows, and passes this module."
+  },
+  {
+    "test-name": "fapi2-security-profile-final-par-attempt-to-use-expired-request_uri",
+    "note": "The request_uri had expired. Permanent under server.AssuranceProduction: nobody has signed in yet, so the server ends the request on an error page of its own rather than redirect it (RFC 9700 §4.11.2), and the suite can only ask a person to look at that page. production-as's own tests (TestRefusalsReachTheRightPlace) check that page. The other legs' server redirects the error, which only development assurance allows, and passes this module."
+  },
+  {
+    "test-name": "fapi2-security-profile-final-par-attempt-to-use-request_uri-for-different-client",
+    "note": "The request_uri was issued to another client. Permanent under server.AssuranceProduction: nobody has signed in yet, so the server ends the request on an error page of its own rather than redirect it (RFC 9700 §4.11.2), and the suite can only ask a person to look at that page. production-as's own tests (TestRefusalsReachTheRightPlace) check that page. The other legs' server redirects the error, which only development assurance allows, and passes this module."
+  }
+]

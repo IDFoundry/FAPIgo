@@ -1076,6 +1076,14 @@ The three generated plans use the `conformance-as-client-auth-pki` service.
 - `plain-oauth` requests `accounts offline_access` and uses the accounts
   resource in an authorization-code flow.
 
+The same command writes the `production` configuration's plan, which is
+`baseline`'s, with the settings of `conformance/server/production-as`
+(`production.generated.json`) and the signing, sealing and cookie keys its
+two instances share (`production-secrets.json`), all git-ignored. The keys
+are kept across runs, since the records in its database are sealed with
+one. See [A server under production
+assurance](../../README.md#a-server-under-production-assurance).
+
 The suite's private client keys stay in git-ignored files under
 `oidf-config/`. The AS receives the public CA certificate. These local runs are separate from the public
 certification submission for version 0.25.0.

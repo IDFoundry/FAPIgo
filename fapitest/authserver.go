@@ -48,7 +48,7 @@ type AutoApprove struct {
 // (server.FormRequestFromHTTP) and the interaction-auto-approval
 // authorization endpoint AutoApprove describes.
 type authServer struct {
-	t        *testing.T
+	t        reporter
 	srv      *server.Server
 	resource *resource.Verifier
 	approve  AutoApprove
@@ -57,6 +57,31 @@ type authServer struct {
 	// clock stamps auth_time: the harness's manual clock, or the
 	// server's own Dependencies.Clock once New has applied Config.Server.
 	clock server.Clock
+}
+
+// reporter is what a handler needs of the test: a way to mark it failed
+// from the HTTP server's goroutine. *testing.T is one.
+type reporter interface {
+	Errorf(format string, args ...any)
+}
+
+// harnessFailed marks the test failed for a failure of the harness
+// itself, as opposed to an answer the server gave: one the test's own
+// code didn't cause and can't assert on. A handler runs on the HTTP
+// server's goroutine, where t.Fatalf must not be called: it ends that
+// goroutine, not the test, and leaves the request without a response.
+// Errorf may be called from any goroutine.
+func (a *authServer) harnessFailed(format string, args ...any) {
+	a.t.Errorf("fapitest: "+format, args...)
+}
+
+// failRequest is harnessFailed for a failure before anything of the
+// response was written: it also answers 500, so that the request the
+// test is waiting on returns, and the test ends as failed rather than
+// hanging until its deadline.
+func (a *authServer) failRequest(w http.ResponseWriter, format string, args ...any) {
+	a.harnessFailed(format, args...)
+	http.Error(w, "fapitest: the harness failed: see the test's log", http.StatusInternalServerError)
 }
 
 // newAuthServer starts the HTTP listener before srv exists — its
@@ -139,7 +164,7 @@ func (a *authServer) handleMetadata(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set(contentTypeHeader, contentTypeJSON)
 	if err := json.NewEncoder(w).Encode(doc); err != nil {
-		a.t.Fatalf("fapitest: encode metadata: %v", err)
+		a.harnessFailed("encode metadata: %v", err)
 	}
 }
 
@@ -147,11 +172,12 @@ func (a *authServer) handleMetadata(w http.ResponseWriter, r *http.Request) {
 func (a *authServer) handleJWKS(w http.ResponseWriter, r *http.Request) {
 	set, err := a.srv.PublicJWKS(r.Context())
 	if err != nil {
-		a.t.Fatalf("fapitest: PublicJWKS: %v", err)
+		a.failRequest(w, "PublicJWKS: %v", err)
+		return
 	}
 	w.Header().Set(contentTypeHeader, contentTypeJSON)
 	if err := json.NewEncoder(w).Encode(set); err != nil {
-		a.t.Fatalf("fapitest: encode JWKS: %v", err)
+		a.harnessFailed("encode JWKS: %v", err)
 	}
 }
 
@@ -175,13 +201,14 @@ func (a *authServer) handlePAR(w http.ResponseWriter, r *http.Request) {
 	}
 	body, err := par.EncodeResult(par.PushResult{RequestURI: result.RequestURI.String(), ExpiresIn: result.ExpiresIn})
 	if err != nil {
-		a.t.Fatalf("fapitest: encode PAR result: %v", err)
+		a.failRequest(w, "encode PAR result: %v", err)
+		return
 	}
 	setDPoPNonce(w, result.NextDPoPNonce)
 	w.Header().Set(contentTypeHeader, contentTypeJSON)
 	w.WriteHeader(http.StatusCreated)
 	if _, err := w.Write(body); err != nil {
-		a.t.Fatalf("fapitest: write PAR result: %v", err)
+		a.harnessFailed("write PAR result: %v", err)
 	}
 }
 
@@ -194,7 +221,8 @@ func (a *authServer) handleAuthorize(w http.ResponseWriter, r *http.Request) {
 		ClientID:   clientIDFromQuery(q),
 	})
 	if err != nil {
-		a.t.Fatalf("fapitest: BeginAuthorization: %v", err)
+		a.failRequest(w, "BeginAuthorization: %v", err)
+		return
 	}
 
 	interaction, ok := action.(server.InteractionRequired)
@@ -205,11 +233,13 @@ func (a *authServer) handleAuthorize(w http.ResponseWriter, r *http.Request) {
 
 	subjectID, err := server.NewSubjectID(a.approve.Subject)
 	if err != nil {
-		a.t.Fatalf("fapitest: NewSubjectID: %v", err)
+		a.failRequest(w, "NewSubjectID: %v", err)
+		return
 	}
 	subject, err := server.NewAuthenticatedSubject(subjectID)
 	if err != nil {
-		a.t.Fatalf("fapitest: NewAuthenticatedSubject: %v", err)
+		a.failRequest(w, "NewAuthenticatedSubject: %v", err)
+		return
 	}
 	authTime := a.approve.AuthTime
 	if authTime.IsZero() {
@@ -217,7 +247,8 @@ func (a *authServer) handleAuthorize(w http.ResponseWriter, r *http.Request) {
 	}
 	authCtx, err := server.NewAuthenticationContext(authTime, a.approve.ACR, a.approve.AMR)
 	if err != nil {
-		a.t.Fatalf("fapitest: NewAuthenticationContext: %v", err)
+		a.failRequest(w, "NewAuthenticationContext: %v", err)
+		return
 	}
 
 	result, err := a.srv.CompleteAuthorization(ctx, server.CompleteAuthorizationRequest{
@@ -228,7 +259,8 @@ func (a *authServer) handleAuthorize(w http.ResponseWriter, r *http.Request) {
 		}),
 	})
 	if err != nil {
-		a.t.Fatalf("fapitest: CompleteAuthorization: %v", err)
+		a.failRequest(w, "CompleteAuthorization: %v", err)
+		return
 	}
 	a.writeAuthorizationResult(w, result)
 }
@@ -295,7 +327,7 @@ func (a *authServer) handleToken(w http.ResponseWriter, r *http.Request) {
 	setDPoPNonce(w, result.NextDPoPNonce)
 	w.Header().Set(contentTypeHeader, contentTypeJSON)
 	if err := json.NewEncoder(w).Encode(resp); err != nil {
-		a.t.Fatalf("fapitest: encode token response: %v", err)
+		a.harnessFailed("encode token response: %v", err)
 	}
 }
 
@@ -318,7 +350,8 @@ func (a *authServer) handleUserInfo(w http.ResponseWriter, r *http.Request) {
 	req := resource.VerifyRequestFromHTTP(r)
 	target, err := url.Parse(a.ts.URL + r.URL.EscapedPath())
 	if err != nil {
-		a.t.Fatalf("fapitest: build UserInfo target: %v", err)
+		a.failRequest(w, "build UserInfo target: %v", err)
+		return
 	}
 	req.URL = target
 	authz, err := a.resource.Verify(r.Context(), req)
@@ -330,7 +363,7 @@ func (a *authServer) handleUserInfo(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set(contentTypeHeader, contentTypeJSON)
 	w.WriteHeader(http.StatusOK)
 	if err := json.NewEncoder(w).Encode(map[string]any{"sub": authz.ClientSubject}); err != nil {
-		a.t.Fatalf("fapitest: encode userinfo response: %v", err)
+		a.harnessFailed("encode userinfo response: %v", err)
 	}
 }
 
@@ -350,7 +383,8 @@ func (a *authServer) writeAuthorizationAction(w http.ResponseWriter, action serv
 	case server.LocalErrorResponse:
 		a.writeServerError(w, v.Error)
 	default:
-		a.t.Fatalf("fapitest: unrecognized AuthorizationAction %T", action)
+		a.failRequest(w, "unrecognized AuthorizationAction %T", action)
+		return
 	}
 }
 
@@ -362,7 +396,8 @@ func (a *authServer) writeAuthorizationResult(w http.ResponseWriter, result serv
 	case server.AuthorizationLocalError:
 		a.writeServerError(w, v.Error)
 	default:
-		a.t.Fatalf("fapitest: unrecognized AuthorizationResult %T", result)
+		a.failRequest(w, "unrecognized AuthorizationResult %T", result)
+		return
 	}
 }
 
@@ -387,12 +422,13 @@ func setDPoPNonce(w http.ResponseWriter, nonce string) {
 func (a *authServer) writeOAuthError(w http.ResponseWriter, status int, code, description string) {
 	body, err := par.EncodeErrorResponse(par.ErrorResponse{Code: code, Description: description})
 	if err != nil {
-		a.t.Fatalf("fapitest: encode error response: %v", err)
+		a.failRequest(w, "encode error response: %v", err)
+		return
 	}
 	w.Header().Set(contentTypeHeader, contentTypeJSON)
 	w.WriteHeader(status)
 	if _, err := w.Write(body); err != nil {
-		a.t.Fatalf("fapitest: write error response: %v", err)
+		a.harnessFailed("write error response: %v", err)
 	}
 }
 

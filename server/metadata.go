@@ -84,8 +84,8 @@ type Metadata struct {
 	IDTokenEncryptionAlgValuesSupported []string `json:"id_token_encryption_alg_values_supported,omitempty"`
 	IDTokenEncryptionEncValuesSupported []string `json:"id_token_encryption_enc_values_supported,omitempty"`
 
-	// UserinfoSigningAlgValuesSupported/UserinfoEncryptionAlgValuesSupported/
-	// UserinfoEncryptionEncValuesSupported mirror the ID-token triple
+	// UserInfoSigningAlgValuesSupported/UserInfoEncryptionAlgValuesSupported/
+	// UserInfoEncryptionEncValuesSupported mirror the ID-token triple
 	// above, for the UserInfo response instead (OIDC Discovery 1.0 §3).
 	// Set only when the corresponding Config.Algorithms.UserInfo* field
 	// is configured — most servers never sign or encrypt UserInfo
@@ -96,9 +96,9 @@ type Metadata struct {
 	// under Config.OAuthOnly, where they're omitted whatever is
 	// configured: UserInfo needs an "openid" grant, which such a server
 	// never makes.
-	UserinfoSigningAlgValuesSupported    []string `json:"userinfo_signing_alg_values_supported,omitempty"`
-	UserinfoEncryptionAlgValuesSupported []string `json:"userinfo_encryption_alg_values_supported,omitempty"`
-	UserinfoEncryptionEncValuesSupported []string `json:"userinfo_encryption_enc_values_supported,omitempty"`
+	UserInfoSigningAlgValuesSupported    []string `json:"userinfo_signing_alg_values_supported,omitempty"`
+	UserInfoEncryptionAlgValuesSupported []string `json:"userinfo_encryption_alg_values_supported,omitempty"`
+	UserInfoEncryptionEncValuesSupported []string `json:"userinfo_encryption_enc_values_supported,omitempty"`
 
 	// BackchannelAuthenticationEndpoint, BackchannelTokenDeliveryModesSupported
 	// and BackchannelAuthenticationRequestSigningAlgValuesSupported are
@@ -378,13 +378,13 @@ func (s *Server) addOIDCMetadata(md *Metadata) {
 		md.IDTokenEncryptionEncValuesSupported = s.cfg.Algorithms.IDTokenEncryptionContentEncryption.Strings()
 	}
 	if len(s.cfg.Algorithms.UserInfo) > 0 {
-		md.UserinfoSigningAlgValuesSupported = s.cfg.Algorithms.UserInfo.Strings()
+		md.UserInfoSigningAlgValuesSupported = s.cfg.Algorithms.UserInfo.Strings()
 	}
 	if len(s.cfg.Algorithms.UserInfoEncryptionKeyManagement) > 0 {
-		md.UserinfoEncryptionAlgValuesSupported = s.cfg.Algorithms.UserInfoEncryptionKeyManagement.Strings()
+		md.UserInfoEncryptionAlgValuesSupported = s.cfg.Algorithms.UserInfoEncryptionKeyManagement.Strings()
 	}
 	if len(s.cfg.Algorithms.UserInfoEncryptionContentEncryption) > 0 {
-		md.UserinfoEncryptionEncValuesSupported = s.cfg.Algorithms.UserInfoEncryptionContentEncryption.Strings()
+		md.UserInfoEncryptionEncValuesSupported = s.cfg.Algorithms.UserInfoEncryptionContentEncryption.Strings()
 	}
 }
 

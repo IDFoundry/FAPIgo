@@ -127,7 +127,7 @@ func newServerMux(resolved ResolvedConfig, allowLoopbackHTTP, dpopNonceChallenge
 	if err != nil {
 		return nil, err
 	}
-	userinfoURL, err := buildUserinfoURL(resolved.Issuer, allowLoopbackHTTP)
+	userinfoURL, err := buildUserInfoURL(resolved.Issuer, allowLoopbackHTTP)
 	if err != nil {
 		return nil, err
 	}
@@ -140,16 +140,16 @@ func newServerMux(resolved ResolvedConfig, allowLoopbackHTTP, dpopNonceChallenge
 		return nil, err
 	}
 	// Populated only under -mtls (resolved.MTLSEndpoints is the zero
-	// value otherwise) — see buildMTLSUserinfoURL's own doc comment for
+	// value otherwise) — see buildMTLSUserInfoURL's own doc comment for
 	// why this is computed here rather than folded into
 	// server.MTLSEndpoints.
-	var mtlsUserinfoURL *fapi.URL
+	var mtlsUserInfoURL *fapi.URL
 	if !resolved.MTLSEndpoints.IsZero() {
-		u, err := buildMTLSUserinfoURL(resolved.Issuer, resolved.MTLSListenAddr)
+		u, err := buildMTLSUserInfoURL(resolved.Issuer, resolved.MTLSListenAddr)
 		if err != nil {
 			return nil, err
 		}
-		mtlsUserinfoURL = &u
+		mtlsUserInfoURL = &u
 	}
 
 	// server.RecommendedAlgorithms() (config.go) gives ID tokens and
@@ -483,7 +483,7 @@ func newServerMux(resolved ResolvedConfig, allowLoopbackHTTP, dpopNonceChallenge
 	// with a store of the resource side's own; with it off,
 	// serverresource.NewVerifier follows the server's
 	// server.NoDPoPNonces{} and declines too.
-	resourceURLs, err := protectedResourceURLs(userinfoURL, accountsURL, mtlsUserinfoURL)
+	resourceURLs, err := protectedResourceURLs(userinfoURL, accountsURL, mtlsUserInfoURL)
 	if err != nil {
 		return nil, err
 	}
@@ -513,7 +513,7 @@ func newServerMux(resolved ResolvedConfig, allowLoopbackHTTP, dpopNonceChallenge
 		}
 		extraJWKS = append(extraJWKS, akp)
 	}
-	return newRouter(srv, consent, backchannel, resolved.AdvertisedScopes, resourceVerifier, &userinfoURLValue, mtlsUserinfoURL, identityClaims, userinfoSigning, cibaApprovalUIToken, resolved.Federation != nil, dynClients, federationTrustAnchorAdminToken, extraJWKS), nil
+	return newRouter(srv, consent, backchannel, resolved.AdvertisedScopes, resourceVerifier, &userinfoURLValue, mtlsUserInfoURL, identityClaims, userinfoSigning, cibaApprovalUIToken, resolved.Federation != nil, dynClients, federationTrustAnchorAdminToken, extraJWKS), nil
 }
 
 // pairwisePrefix is put in front of every pairwise sub this binary
@@ -561,20 +561,20 @@ func pairwiseSubjects(enabled bool) (server.SubjectConfig, pairwise.Deriver, err
 
 // protectedResourceURLs are the resource verifier's URLs: the two
 // protected endpoints', and both again at the mTLS alias origin when
-// there is one (mtlsUserinfoURL non-nil), since the alias listener
+// there is one (mtlsUserInfoURL non-nil), since the alias listener
 // serves the same mux. A DPoP proof names the URL its client called,
 // never one taken from the request's Host header: each listener marks
 // its origin (listenerHandler).
-func protectedResourceURLs(userinfoURL, accountsURL fapi.URL, mtlsUserinfoURL *fapi.URL) ([]fapi.URL, error) {
+func protectedResourceURLs(userinfoURL, accountsURL fapi.URL, mtlsUserInfoURL *fapi.URL) ([]fapi.URL, error) {
 	urls := []fapi.URL{userinfoURL, accountsURL}
-	if mtlsUserinfoURL == nil {
+	if mtlsUserInfoURL == nil {
 		return urls, nil
 	}
-	aliasAccounts, err := fapi.ParseEndpointURL(strings.TrimSuffix(mtlsUserinfoURL.String(), "/userinfo") + "/accounts")
+	aliasAccounts, err := fapi.ParseEndpointURL(strings.TrimSuffix(mtlsUserInfoURL.String(), "/userinfo") + "/accounts")
 	if err != nil {
 		return nil, err
 	}
-	return append(urls, *mtlsUserinfoURL, aliasAccounts), nil
+	return append(urls, *mtlsUserInfoURL, aliasAccounts), nil
 }
 
 // onlyAlgorithm is set's one algorithm, refusing a set with none or

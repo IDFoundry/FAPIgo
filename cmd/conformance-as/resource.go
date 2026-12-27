@@ -64,7 +64,7 @@ func userinfoHandler(srv *server.Server, verifier *fapires.Verifier, identityCla
 		}
 		// Only the claims the authorization request's "claims" parameter
 		// asked for and the user approved, which the access token carries
-		// (server.RequestedUserinfoClaimsKey): a UserInfo call, arriving
+		// (server.RequestedUserInfoClaimsKey): a UserInfo call, arriving
 		// as a wholly separate later request, has no other way to know.
 		// Nothing requested means no identity claim at all, not
 		// everything this binary happens to know. A token without the

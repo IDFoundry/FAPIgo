@@ -46,8 +46,8 @@ func TestOpenIDRelyingPartyMetadataReachesAutomaticRegistration(t *testing.T) {
 		TLSClientCertificateBoundAccessTokens:      true,
 		IDTokenEncryptedResponseAlg:                "RSA-OAEP-256",
 		IDTokenEncryptedResponseEnc:                "A256GCM",
-		UserinfoEncryptedResponseAlg:               "ECDH-ES",
-		UserinfoEncryptedResponseEnc:               "A128GCM",
+		UserInfoEncryptedResponseAlg:               "ECDH-ES",
+		UserInfoEncryptedResponseEnc:               "A128GCM",
 		BackchannelTokenDeliveryMode:               "ping",
 		BackchannelClientNotificationEndpoint:      "https://rp.example.org/ciba",
 		BackchannelAuthenticationRequestSigningAlg: "PS256",
@@ -80,8 +80,8 @@ func TestOpenIDRelyingPartyMetadataReachesAutomaticRegistration(t *testing.T) {
 		{"tls_client_certificate_bound_access_tokens", got.TLSClientCertificateBoundAccessTokens, true},
 		{"id_token_encrypted_response_alg", deref(got.IDTokenEncryptedResponseAlg), "RSA-OAEP-256"},
 		{"id_token_encrypted_response_enc", deref(got.IDTokenEncryptedResponseEnc), "A256GCM"},
-		{"userinfo_encrypted_response_alg", deref(got.UserinfoEncryptedResponseAlg), "ECDH-ES"},
-		{"userinfo_encrypted_response_enc", deref(got.UserinfoEncryptedResponseEnc), "A128GCM"},
+		{"userinfo_encrypted_response_alg", deref(got.UserInfoEncryptedResponseAlg), "ECDH-ES"},
+		{"userinfo_encrypted_response_enc", deref(got.UserInfoEncryptedResponseEnc), "A128GCM"},
 		{"backchannel_token_delivery_mode", got.BackchannelTokenDeliveryMode, "ping"},
 		{"backchannel_client_notification_endpoint", got.BackchannelClientNotificationEndpoint, "https://rp.example.org/ciba"},
 		{"backchannel_authentication_request_signing_alg", got.BackchannelAuthenticationRequestSigningAlg, "PS256"},
@@ -107,7 +107,7 @@ func TestOpenIDRelyingPartyMetadataLeavesOutUnsetParameters(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got.Scope != nil || got.IDTokenEncryptedResponseAlg != nil || got.IDTokenEncryptedResponseEnc != nil ||
-		got.UserinfoEncryptedResponseAlg != nil || got.UserinfoEncryptedResponseEnc != nil || got.AuthorizationDetailsTypes != nil {
+		got.UserInfoEncryptedResponseAlg != nil || got.UserInfoEncryptedResponseEnc != nil || got.AuthorizationDetailsTypes != nil {
 		t.Errorf("automatic registration read parameters the RP didn't set: %s", raw)
 	}
 }
@@ -124,8 +124,8 @@ func TestOpenIDRelyingPartyMetadataSigningAlgorithmsReachAutomaticRegistration(t
 		IDTokenSigningAlgValuesSupported:           []string{"ES256", "ES512"},
 		AuthorizationSignedResponseAlg:             "PS256",
 		AuthorizationSigningAlgValuesSupported:     []string{"PS256", "EdDSA"},
-		UserinfoSignedResponseAlg:                  "EdDSA",
-		UserinfoSigningAlgValuesSupported:          []string{"EdDSA"},
+		UserInfoSignedResponseAlg:                  "EdDSA",
+		UserInfoSigningAlgValuesSupported:          []string{"EdDSA"},
 		RequestObjectSigningAlg:                    "ES384",
 		RequestObjectSigningAlgValuesSupported:     []string{"ES384", "ES256"},
 	})
@@ -146,8 +146,8 @@ func TestOpenIDRelyingPartyMetadataSigningAlgorithmsReachAutomaticRegistration(t
 		{"id_token_signing_alg_values_supported", got.IDTokenSigningAlgValuesSupported, []string{"ES256", "ES512"}},
 		{"authorization_signed_response_alg", got.AuthorizationSignedResponseAlg, "PS256"},
 		{"authorization_signing_alg_values_supported", got.AuthorizationSigningAlgValuesSupported, []string{"PS256", "EdDSA"}},
-		{"userinfo_signed_response_alg", got.UserinfoSignedResponseAlg, "EdDSA"},
-		{"userinfo_signing_alg_values_supported", got.UserinfoSigningAlgValuesSupported, []string{"EdDSA"}},
+		{"userinfo_signed_response_alg", got.UserInfoSignedResponseAlg, "EdDSA"},
+		{"userinfo_signing_alg_values_supported", got.UserInfoSigningAlgValuesSupported, []string{"EdDSA"}},
 		{"request_object_signing_alg", got.RequestObjectSigningAlg, "ES384"},
 		{"request_object_signing_alg_values_supported", got.RequestObjectSigningAlgValuesSupported, []string{"ES384", "ES256"}},
 	} {

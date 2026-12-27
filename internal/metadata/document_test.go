@@ -67,7 +67,7 @@ func TestParseAndValidateAcceptsIDTokenEncryptionFields(t *testing.T) {
 	}
 }
 
-func TestParseAndValidateAcceptsUserinfoEndpoint(t *testing.T) {
+func TestParseAndValidateAcceptsUserInfoEndpoint(t *testing.T) {
 	issuer := "https://as.example.com"
 	doc := metadata.Document{
 		Issuer:                             issuer,
@@ -75,7 +75,7 @@ func TestParseAndValidateAcceptsUserinfoEndpoint(t *testing.T) {
 		TokenEndpoint:                      issuer + "/token",
 		PushedAuthorizationRequestEndpoint: issuer + "/par",
 		JWKSURI:                            issuer + "/jwks",
-		UserinfoEndpoint:                   issuer + "/userinfo",
+		UserInfoEndpoint:                   issuer + "/userinfo",
 	}
 	body, err := json.Marshal(doc)
 	if err != nil {
@@ -85,8 +85,8 @@ func TestParseAndValidateAcceptsUserinfoEndpoint(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ParseAndValidate: %v", err)
 	}
-	if parsed.UserinfoEndpoint != issuer+"/userinfo" {
-		t.Errorf("UserinfoEndpoint = %q", parsed.UserinfoEndpoint)
+	if parsed.UserInfoEndpoint != issuer+"/userinfo" {
+		t.Errorf("UserInfoEndpoint = %q", parsed.UserInfoEndpoint)
 	}
 }
 
@@ -94,14 +94,14 @@ func TestParseAndValidateAcceptsUserinfoEndpoint(t *testing.T) {
 // with no UserInfo Endpoint, or one that just doesn't advertise it —
 // must parse with the field empty, not fail; it's OPTIONAL per OpenID
 // Connect Discovery 1.0 §3.
-func TestParseAndValidateOmitsUserinfoEndpointWhenAbsent(t *testing.T) {
+func TestParseAndValidateOmitsUserInfoEndpointWhenAbsent(t *testing.T) {
 	body := validDocumentJSON(t, "https://as.example.com")
 	doc, err := metadata.ParseAndValidate(body, "https://as.example.com")
 	if err != nil {
 		t.Fatalf("ParseAndValidate: %v", err)
 	}
-	if doc.UserinfoEndpoint != "" {
-		t.Errorf("UserinfoEndpoint = %q, want empty", doc.UserinfoEndpoint)
+	if doc.UserInfoEndpoint != "" {
+		t.Errorf("UserInfoEndpoint = %q, want empty", doc.UserInfoEndpoint)
 	}
 }
 

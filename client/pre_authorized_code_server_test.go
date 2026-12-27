@@ -251,7 +251,7 @@ func (iss *preAuthIssuer) redeemAnonymously(w http.ResponseWriter, r *http.Reque
 	}
 	if err != nil {
 		var srvErr *server.Error
-		if errors.As(err, &srvErr) && srvErr.Nonce() == "" && binding.NextDPoPNonce != "" {
+		if errors.As(err, &srvErr) && srvErr.NextDPoPNonce() == "" && binding.NextDPoPNonce != "" {
 			w.Header().Set("DPoP-Nonce", binding.NextDPoPNonce)
 		}
 		server.WriteError(w, err)

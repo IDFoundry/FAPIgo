@@ -215,11 +215,11 @@ func TestVerifyTokenRequestBindingNonces(t *testing.T) {
 	req := extensionTokenRequest(t, preAuthorizedForm(), dpopHeader(dpopProofAt(t, dpopKey, testTokenEndpoint, "", h.now)), nil)
 	_, err := h.server.VerifyTokenRequestBinding(context.Background(), client, req)
 	var challenge *server.Error
-	if !errors.As(err, &challenge) || challenge.Code() != server.ErrorUseDPoPNonce || challenge.Nonce() == "" {
+	if !errors.As(err, &challenge) || challenge.Code() != server.ErrorUseDPoPNonce || challenge.NextDPoPNonce() == "" {
 		t.Fatalf("VerifyTokenRequestBinding(no nonce) = %v, want use_dpop_nonce carrying a nonce", err)
 	}
 
-	req = extensionTokenRequest(t, preAuthorizedForm(), dpopHeader(dpopProofAt(t, dpopKey, testTokenEndpoint, challenge.Nonce(), h.now)), nil)
+	req = extensionTokenRequest(t, preAuthorizedForm(), dpopHeader(dpopProofAt(t, dpopKey, testTokenEndpoint, challenge.NextDPoPNonce(), h.now)), nil)
 	binding, err := h.server.VerifyTokenRequestBinding(context.Background(), client, req)
 	if err != nil {
 		t.Fatalf("VerifyTokenRequestBinding(with the nonce): %v", err)

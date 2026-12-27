@@ -88,7 +88,7 @@ func TestVerifyUnauthenticatedProofWritesNothing(t *testing.T) {
 			Method: "GET", URL: target, Authorization: "DPoP " + forged, DPoPProofs: []string{proof},
 		})
 		rerr, ok := err.(*resource.Error)
-		if !ok || rerr.Code() != resource.ErrorInvalidToken || rerr.Nonce() != "" {
+		if !ok || rerr.Code() != resource.ErrorInvalidToken || rerr.NextDPoPNonce() != "" {
 			t.Fatalf("Verify(forged token) = %v, want invalid_token with no nonce", err)
 		}
 	}

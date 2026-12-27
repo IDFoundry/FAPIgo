@@ -73,10 +73,10 @@ var refusedNonces = map[string]string{"missing": "", "unknown": "never-issued", 
 func wantNonceChallenge(t *testing.T, what string, err error) string {
 	t.Helper()
 	var challenge *server.Error
-	if !errors.As(err, &challenge) || challenge.Code() != server.ErrorUseDPoPNonce || challenge.HTTPStatus() != 400 || challenge.Nonce() == "" {
+	if !errors.As(err, &challenge) || challenge.Code() != server.ErrorUseDPoPNonce || challenge.HTTPStatus() != 400 || challenge.NextDPoPNonce() == "" {
 		t.Fatalf("%s = %v, want a 400 use_dpop_nonce carrying a nonce", what, err)
 	}
-	return challenge.Nonce()
+	return challenge.NextDPoPNonce()
 }
 
 // TestTokenRequestDPoPNonceChallengeSpendsNoJTI: a proof refused only

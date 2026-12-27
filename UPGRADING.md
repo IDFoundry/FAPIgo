@@ -360,6 +360,45 @@ default:
 }
 ```
 
+### `UserInfo` and `NextDPoPNonce` are spelled one way (server, resource, federation)
+
+**Affects:** code that names any of these.
+
+| Before | After |
+|---|---|
+| `server.RequestedUserinfoClaimsKey` | `server.RequestedUserInfoClaimsKey` |
+| `server.RequestedUserinfoClaimValuesKey` | `server.RequestedUserInfoClaimValuesKey` |
+| `server.Metadata.UserinfoSigningAlgValuesSupported` | `UserInfoSigningAlgValuesSupported` |
+| `server.Metadata.UserinfoEncryptionAlgValuesSupported` | `UserInfoEncryptionAlgValuesSupported` |
+| `server.Metadata.UserinfoEncryptionEncValuesSupported` | `UserInfoEncryptionEncValuesSupported` |
+| `federation.OpenIDRelyingPartyMetadata.UserinfoSignedResponseAlg` | `UserInfoSignedResponseAlg` |
+| `federation.OpenIDRelyingPartyMetadata.UserinfoSigningAlgValuesSupported` | `UserInfoSigningAlgValuesSupported` |
+| `federation.OpenIDRelyingPartyMetadata.UserinfoEncryptedResponseAlg` | `UserInfoEncryptedResponseAlg` |
+| `federation.OpenIDRelyingPartyMetadata.UserinfoEncryptedResponseEnc` | `UserInfoEncryptedResponseEnc` |
+| `(*server.Error).Nonce()` | `NextDPoPNonce()` |
+| `(*resource.Error).Nonce()` | `NextDPoPNonce()` |
+
+**Why:** every other identifier in the module spells it `UserInfo`
+(`SignUserInfoResponse`, `FetchUserInfo`, `Algorithms.UserInfo`), and
+every result that carries the next DPoP nonce calls it `NextDPoPNonce`
+(`TokenResult`, `PushAuthorizationResult`, `TokenBinding`,
+`resource.AuthorizationContext`). After 1.0 the second spelling could
+only have been added beside the first.
+
+Nothing written changes: the JSON names (`userinfo_signing_alg_values_supported`,
+`requested_userinfo_claims`) and the `DPoP-Nonce` header are as before.
+
+**What fails:** the build.
+
+**What to change:** rename.
+
+```go
+// Before
+w.Header().Set("DPoP-Nonce", srvErr.Nonce())
+// After
+w.Header().Set("DPoP-Nonce", srvErr.NextDPoPNonce())
+```
+
 ### A key source declares itself through `KeySourceCapabilities` (keys)
 
 **Affects:** a key source of your own that implements

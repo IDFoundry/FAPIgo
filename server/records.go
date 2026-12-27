@@ -226,20 +226,20 @@ type grantRecord struct {
 	// both the access and ID tokens.
 	TokenClaims map[string]json.RawMessage `json:"token_claims,omitempty"`
 
-	// RequestedIDTokenClaims and RequestedUserinfoClaims are the claim
+	// RequestedIDTokenClaims and RequestedUserInfoClaims are the claim
 	// names the request's "claims" parameter (OIDC Core §5.5) asked
 	// for, by delivery location. No identity claim outside these may be
 	// issued: an IdentityClaimsSource may hold more than was requested.
 	RequestedIDTokenClaims  []string `json:"requested_id_token_claims,omitempty"`
-	RequestedUserinfoClaims []string `json:"requested_userinfo_claims,omitempty"`
+	RequestedUserInfoClaims []string `json:"requested_userinfo_claims,omitempty"`
 
-	// RequestedIDTokenClaimValues and RequestedUserinfoClaimValues are,
+	// RequestedIDTokenClaimValues and RequestedUserInfoClaimValues are,
 	// for those of these names requested with "value" or "values" (OIDC
 	// Core §5.5.1), the values each may be released with
 	// (requestedClaimValues). A claim whose value isn't one of them is
 	// left out of the ID token, or the UserInfo response.
 	RequestedIDTokenClaimValues  claimvalues.Acceptable `json:"requested_id_token_claim_values,omitempty"`
-	RequestedUserinfoClaimValues claimvalues.Acceptable `json:"requested_userinfo_claim_values,omitempty"`
+	RequestedUserInfoClaimValues claimvalues.Acceptable `json:"requested_userinfo_claim_values,omitempty"`
 
 	// IDTokenClaims are the application's own ID-token-only claims
 	// (GrantedAuthorization.IDTokenClaims), already validated.
@@ -351,12 +351,12 @@ func issuedWithin(issuedAt *time.Time, lifetime time.Duration, now time.Time) bo
 // accessTokenClaims returns the non-standard claims for an access token
 // issued from g: its extension claims, the "claims" parameter's
 // userinfo-scoped names and requested values (see
-// RequestedUserinfoClaimsKey, RequestedUserinfoClaimValuesKey), its
+// RequestedUserInfoClaimsKey, RequestedUserInfoClaimValuesKey), its
 // granted authorization_details, and the claims naming its grant. The
 // server's own claims take precedence: an extension claim stored under
 // one of their names is dropped (withoutServerTokenClaims).
 func (g grantRecord) accessTokenClaims() (map[string]json.RawMessage, error) {
-	claims, err := withRequestedUserinfoClaims(g.RequestedUserinfoClaims, g.RequestedUserinfoClaimValues, withoutServerTokenClaims(g.TokenClaims))
+	claims, err := withRequestedUserInfoClaims(g.RequestedUserInfoClaims, g.RequestedUserInfoClaimValues, withoutServerTokenClaims(g.TokenClaims))
 	if err != nil {
 		return nil, err
 	}
@@ -500,7 +500,7 @@ func decodeRequestRecord(raw json.RawMessage) (requestRecord, error) {
 func encodeGrantRecord(g grantRecord) (json.RawMessage, error) {
 	g.Version = recordVersion
 	strs := []string{g.RedirectURI, g.CodeChallenge, g.Nonce, g.DPoPJKT, g.Thumbprint, g.Subject, g.ClientSubject, g.PairwiseSector, g.ACR}
-	for _, list := range [][]string{g.Scope, g.AMR, g.RequestedIDTokenClaims, g.RequestedUserinfoClaims} {
+	for _, list := range [][]string{g.Scope, g.AMR, g.RequestedIDTokenClaims, g.RequestedUserInfoClaims} {
 		strs = append(strs, list...)
 	}
 	if err := requireUTF8(strs...); err != nil {

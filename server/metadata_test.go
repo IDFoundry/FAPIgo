@@ -178,14 +178,14 @@ func TestMetadataOmitsUserInfoAlgorithmsWhenNotConfigured(t *testing.T) {
 	h := newHarness(t, server.ProfileFAPISecurity, true)
 	md := h.server.Metadata(context.Background())
 
-	if len(md.UserinfoSigningAlgValuesSupported) != 0 {
-		t.Fatalf("UserinfoSigningAlgValuesSupported = %v, want empty", md.UserinfoSigningAlgValuesSupported)
+	if len(md.UserInfoSigningAlgValuesSupported) != 0 {
+		t.Fatalf("UserInfoSigningAlgValuesSupported = %v, want empty", md.UserInfoSigningAlgValuesSupported)
 	}
-	if len(md.UserinfoEncryptionAlgValuesSupported) != 0 {
-		t.Fatalf("UserinfoEncryptionAlgValuesSupported = %v, want empty", md.UserinfoEncryptionAlgValuesSupported)
+	if len(md.UserInfoEncryptionAlgValuesSupported) != 0 {
+		t.Fatalf("UserInfoEncryptionAlgValuesSupported = %v, want empty", md.UserInfoEncryptionAlgValuesSupported)
 	}
-	if len(md.UserinfoEncryptionEncValuesSupported) != 0 {
-		t.Fatalf("UserinfoEncryptionEncValuesSupported = %v, want empty", md.UserinfoEncryptionEncValuesSupported)
+	if len(md.UserInfoEncryptionEncValuesSupported) != 0 {
+		t.Fatalf("UserInfoEncryptionEncValuesSupported = %v, want empty", md.UserInfoEncryptionEncValuesSupported)
 	}
 }
 
@@ -206,14 +206,14 @@ func TestMetadataAdvertisesUserInfoAlgorithmsWhenConfigured(t *testing.T) {
 	}
 	md := srv.Metadata(context.Background())
 
-	if !containsString(md.UserinfoSigningAlgValuesSupported, "ES256") || len(md.UserinfoSigningAlgValuesSupported) != 1 {
-		t.Fatalf("UserinfoSigningAlgValuesSupported = %v, want [ES256]", md.UserinfoSigningAlgValuesSupported)
+	if !containsString(md.UserInfoSigningAlgValuesSupported, "ES256") || len(md.UserInfoSigningAlgValuesSupported) != 1 {
+		t.Fatalf("UserInfoSigningAlgValuesSupported = %v, want [ES256]", md.UserInfoSigningAlgValuesSupported)
 	}
-	if !containsString(md.UserinfoEncryptionAlgValuesSupported, "RSA-OAEP-256") || !containsString(md.UserinfoEncryptionAlgValuesSupported, "ECDH-ES+A256KW") {
-		t.Fatalf("UserinfoEncryptionAlgValuesSupported = %v, want to contain RSA-OAEP-256 and ECDH-ES+A256KW", md.UserinfoEncryptionAlgValuesSupported)
+	if !containsString(md.UserInfoEncryptionAlgValuesSupported, "RSA-OAEP-256") || !containsString(md.UserInfoEncryptionAlgValuesSupported, "ECDH-ES+A256KW") {
+		t.Fatalf("UserInfoEncryptionAlgValuesSupported = %v, want to contain RSA-OAEP-256 and ECDH-ES+A256KW", md.UserInfoEncryptionAlgValuesSupported)
 	}
-	if !containsString(md.UserinfoEncryptionEncValuesSupported, "A256GCM") {
-		t.Fatalf("UserinfoEncryptionEncValuesSupported = %v, want to contain A256GCM", md.UserinfoEncryptionEncValuesSupported)
+	if !containsString(md.UserInfoEncryptionEncValuesSupported, "A256GCM") {
+		t.Fatalf("UserInfoEncryptionEncValuesSupported = %v, want to contain A256GCM", md.UserInfoEncryptionEncValuesSupported)
 	}
 }
 
@@ -340,9 +340,9 @@ func TestMetadataOAuthOnlyOmitsConfiguredOIDCAlgorithms(t *testing.T) {
 	for name, got := range map[string][]string{
 		"IDTokenEncryptionAlgValuesSupported":  md.IDTokenEncryptionAlgValuesSupported,
 		"IDTokenEncryptionEncValuesSupported":  md.IDTokenEncryptionEncValuesSupported,
-		"UserinfoSigningAlgValuesSupported":    md.UserinfoSigningAlgValuesSupported,
-		"UserinfoEncryptionAlgValuesSupported": md.UserinfoEncryptionAlgValuesSupported,
-		"UserinfoEncryptionEncValuesSupported": md.UserinfoEncryptionEncValuesSupported,
+		"UserInfoSigningAlgValuesSupported":    md.UserInfoSigningAlgValuesSupported,
+		"UserInfoEncryptionAlgValuesSupported": md.UserInfoEncryptionAlgValuesSupported,
+		"UserInfoEncryptionEncValuesSupported": md.UserInfoEncryptionEncValuesSupported,
 	} {
 		if len(got) != 0 {
 			t.Errorf("%s = %v, want empty under OAuthOnly", name, got)

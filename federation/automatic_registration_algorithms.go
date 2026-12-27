@@ -193,8 +193,8 @@ func (a *AutomaticClientRepository) requirementsFor(ctx context.Context, id fapi
 // the Relying Party declares: it asks for signed UserInfo responses,
 // which an OP signing none can't give it.
 func (a *AutomaticClientRepository) applySigningAlgorithms(cfg *storage.RegisteredClientConfig, algs *RegisteredAlgorithms, m relyingPartyMetadata, req EntityRequirements, limits choiceLimits) error {
-	if m.UserinfoSignedResponseAlg != "" && len(a.cfg.UserInfoSigningAlgorithms) == 0 {
-		return fmt.Errorf("userinfo_signed_response_alg %q is requested, but this OP doesn't sign UserInfo responses", m.UserinfoSignedResponseAlg)
+	if m.UserInfoSignedResponseAlg != "" && len(a.cfg.UserInfoSigningAlgorithms) == 0 {
+		return fmt.Errorf("userinfo_signed_response_alg %q is requested, but this OP doesn't sign UserInfo responses", m.UserInfoSignedResponseAlg)
 	}
 	for _, p := range []struct {
 		choice    signingChoice
@@ -241,7 +241,7 @@ func (a *AutomaticClientRepository) applySigningAlgorithms(cfg *storage.Register
 				what:    "signs UserInfo responses with",
 				offered: a.cfg.UserInfoSigningAlgorithms, required: req.UserInfo, permitted: limits.userInfoAlgs,
 			},
-			declared: m.UserinfoSignedResponseAlg, supported: m.UserinfoSigningAlgValuesSupported,
+			declared: m.UserInfoSignedResponseAlg, supported: m.UserInfoSigningAlgValuesSupported,
 			dst: &cfg.UserInfoSigningAlgorithm, record: &algs.UserInfo,
 		},
 	} {

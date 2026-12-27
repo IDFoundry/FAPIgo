@@ -739,7 +739,7 @@ func TestSigningAlgorithmSetsPublished(t *testing.T) {
 	}{
 		{"id_token_signing_alg_values_supported", md.IDTokenSigningAlgValuesSupported, []string{"PS256", "ES256"}},
 		{"authorization_signing_alg_values_supported", md.AuthorizationSigningAlgValuesSupported, []string{"ES256", "PS256"}},
-		{"userinfo_signing_alg_values_supported", md.UserinfoSigningAlgValuesSupported, []string{"PS256"}},
+		{"userinfo_signing_alg_values_supported", md.UserInfoSigningAlgValuesSupported, []string{"PS256"}},
 	} {
 		if !slices.Equal(field.got, field.want) {
 			t.Errorf("%s = %v, want %v", field.name, field.got, field.want)
@@ -770,8 +770,8 @@ func TestSigningAlgorithmSetsPublished(t *testing.T) {
 
 	baseline := newRSHarness(t, server.ProfileFAPISecurity, rsAlgorithms{idToken: server.AlgorithmSet{fapi.ES256}, jarm: server.AlgorithmSet{fapi.ES256, fapi.PS256}}, km)
 	md = baseline.server.Metadata(context.Background())
-	if md.AuthorizationSigningAlgValuesSupported != nil || md.UserinfoSigningAlgValuesSupported != nil {
-		t.Fatalf("baseline metadata lists authorization %v and userinfo %v signing algorithms, want neither", md.AuthorizationSigningAlgValuesSupported, md.UserinfoSigningAlgValuesSupported)
+	if md.AuthorizationSigningAlgValuesSupported != nil || md.UserInfoSigningAlgValuesSupported != nil {
+		t.Fatalf("baseline metadata lists authorization %v and userinfo %v signing algorithms, want neither", md.AuthorizationSigningAlgValuesSupported, md.UserInfoSigningAlgValuesSupported)
 	}
 }
 

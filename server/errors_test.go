@@ -83,15 +83,15 @@ func TestErrorWriteJSONIncludesDPoPNonceHeader(t *testing.T) {
 	if !ok {
 		t.Fatalf("error type = %T, want *server.Error", err)
 	}
-	if serr.Nonce() == "" {
+	if serr.NextDPoPNonce() == "" {
 		t.Fatalf("Nonce() is empty, want a freshly issued nonce")
 	}
 
 	rec := httptest.NewRecorder()
 	serr.WriteJSON(rec)
 
-	if got := rec.Header().Get("DPoP-Nonce"); got != serr.Nonce() {
-		t.Fatalf("DPoP-Nonce header = %q, want %q", got, serr.Nonce())
+	if got := rec.Header().Get("DPoP-Nonce"); got != serr.NextDPoPNonce() {
+		t.Fatalf("DPoP-Nonce header = %q, want %q", got, serr.NextDPoPNonce())
 	}
 	if rec.Code != serr.HTTPStatus() {
 		t.Fatalf("status = %d, want %d", rec.Code, serr.HTTPStatus())

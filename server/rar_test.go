@@ -527,7 +527,7 @@ func TestCompleteAuthorizationRejectsGrantedUnregisteredType(t *testing.T) {
 // covers withAuthorizationDetails merging into an already-non-empty
 // claims map — the request here also asks for a userinfo claim via the
 // standard "claims" parameter (OIDC Core §5.5), so
-// withRequestedUserinfoClaims has already populated the access token's
+// withRequestedUserInfoClaims has already populated the access token's
 // claims map by the time withAuthorizationDetails runs.
 func TestExchangeAuthorizationCodeMergesAuthorizationDetailsWithExistingTokenClaims(t *testing.T) {
 	h := newHarnessWithRAR(t, server.ProfileFAPISecurity, newTestRARRegistry(t), fakeRARPolicy{allow: map[string]bool{"payment": true}}, fakeRARPolicy{allow: map[string]bool{"payment": true}})

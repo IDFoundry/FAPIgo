@@ -170,11 +170,11 @@ func (e *Error) Code() ErrorCode { return e.code }
 // PublicDescription returns a short, safe-to-expose description.
 func (e *Error) PublicDescription() string { return e.description }
 
-// Nonce returns the nonce a caller should present next, which belongs
-// in the response's own DPoP-Nonce header (RFC 9449 §8, §9). It's
+// NextDPoPNonce returns the nonce a caller should present next, which
+// belongs in the response's own DPoP-Nonce header (RFC 9449 §8, §9). It's
 // non-empty when Code is ErrorUseDPoPNonce, and on a
 // NewInsufficientScopeError error when Verify issued a next nonce.
-func (e *Error) Nonce() string { return e.nonce }
+func (e *Error) NextDPoPNonce() string { return e.nonce }
 
 // HTTPStatus returns the HTTP status code an adapter should respond
 // with.
@@ -190,9 +190,9 @@ func (e *Error) Error() string {
 func (e *Error) Unwrap() error { return e.cause }
 
 // WriteJSON writes e as a complete RFC 6750 §3.1 challenge response to
-// w: a WWW-Authenticate header, the DPoP-Nonce header when Nonce is
-// non-empty (RFC 9449 §9 — see Nonce's own doc comment for when that
-// is), the "application/json" Content-Type, e's own HTTPStatus, and a
+// w: a WWW-Authenticate header, the DPoP-Nonce header when NextDPoPNonce
+// is non-empty (RFC 9449 §9 — see NextDPoPNonce's own doc comment for
+// when that is), the "application/json" Content-Type, e's own HTTPStatus, and a
 // {"error": ..., "error_description": ...} body built from Code and
 // PublicDescription — never Unwrap's cause. Every *Error this
 // package's own methods return, and any built with NewError, is safe

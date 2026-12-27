@@ -395,7 +395,7 @@ type Limits struct {
 	// non-standard claims handed to Dependencies.AccessTokens for an
 	// access token — authorization_details, extension parameters
 	// registered with ReturnInTokenClaims, and the requested userinfo
-	// claim names (RequestedUserinfoClaimsKey) — measured, as
+	// claim names (RequestedUserInfoClaimsKey) — measured, as
 	// MaxIDTokenClaimsBytes is, as each claim name's length plus its
 	// JSON-encoded value's. Nothing else bounds them: an
 	// authorization_details registry and an extension definition each

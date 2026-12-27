@@ -167,11 +167,11 @@ func TestVerifyTokenRequestDPoPNonces(t *testing.T) {
 
 	_, err := h.server.VerifyTokenRequestDPoP(context.Background(), clientlessTokenRequest(t, dpopProofAt(t, dpopKey, testTokenEndpoint, "", h.now)))
 	var challenge *server.Error
-	if !errors.As(err, &challenge) || challenge.Code() != server.ErrorUseDPoPNonce || challenge.Nonce() == "" {
+	if !errors.As(err, &challenge) || challenge.Code() != server.ErrorUseDPoPNonce || challenge.NextDPoPNonce() == "" {
 		t.Fatalf("VerifyTokenRequestDPoP(no nonce) = %v, want use_dpop_nonce carrying a nonce", err)
 	}
 
-	binding, err := h.server.VerifyTokenRequestDPoP(context.Background(), clientlessTokenRequest(t, dpopProofAt(t, dpopKey, testTokenEndpoint, challenge.Nonce(), h.now)))
+	binding, err := h.server.VerifyTokenRequestDPoP(context.Background(), clientlessTokenRequest(t, dpopProofAt(t, dpopKey, testTokenEndpoint, challenge.NextDPoPNonce(), h.now)))
 	if err != nil {
 		t.Fatalf("VerifyTokenRequestDPoP(with the nonce): %v", err)
 	}
@@ -304,11 +304,11 @@ func TestTokenRequestDPoPVerifierNonces(t *testing.T) {
 
 	_, err := v.Verify(context.Background(), clientlessTokenRequest(t, dpopProofAt(t, dpopKey, testTokenEndpoint, "", now)))
 	var challenge *server.Error
-	if !errors.As(err, &challenge) || challenge.Code() != server.ErrorUseDPoPNonce || challenge.HTTPStatus() != 400 || challenge.Nonce() == "" {
+	if !errors.As(err, &challenge) || challenge.Code() != server.ErrorUseDPoPNonce || challenge.HTTPStatus() != 400 || challenge.NextDPoPNonce() == "" {
 		t.Fatalf("Verify(no nonce) = %v, want a 400 use_dpop_nonce carrying a nonce", err)
 	}
 
-	binding, err := v.Verify(context.Background(), clientlessTokenRequest(t, dpopProofAt(t, dpopKey, testTokenEndpoint, challenge.Nonce(), now)))
+	binding, err := v.Verify(context.Background(), clientlessTokenRequest(t, dpopProofAt(t, dpopKey, testTokenEndpoint, challenge.NextDPoPNonce(), now)))
 	if err != nil {
 		t.Fatalf("Verify(with the nonce): %v", err)
 	}

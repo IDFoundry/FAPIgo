@@ -23,7 +23,7 @@ func FuzzParseAndValidate(f *testing.F) {
 	full, err := json.Marshal(Document{
 		Issuer: issuer, AuthorizationEndpoint: issuer + "/authorize",
 		TokenEndpoint: issuer + "/token", PushedAuthorizationRequestEndpoint: issuer + "/par",
-		JWKSURI: issuer + "/jwks", UserinfoEndpoint: issuer + "/userinfo",
+		JWKSURI: issuer + "/jwks", UserInfoEndpoint: issuer + "/userinfo",
 		BackchannelAuthenticationEndpoint:  issuer + "/bc-authorize",
 		ResponseTypesSupported:             []string{"code"},
 		GrantTypesSupported:                []string{"authorization_code"},

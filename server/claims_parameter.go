@@ -59,7 +59,7 @@ func validateClaimsParameter(params map[string]json.RawMessage) error {
 	// a case variant, at any depth is refused (requestobject.Parse), and
 	// so is the same "claims" object sent as a plain parameter: the
 	// values it requests are carried into the access token
-	// (RequestedUserinfoClaimValuesKey), which resource servers, this
+	// (RequestedUserInfoClaimValuesKey), which resource servers, this
 	// module's included, then refuse, or read differently from one
 	// another.
 	if err := strictjson.CheckConflictingMembers(object); err != nil {

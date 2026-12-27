@@ -181,7 +181,7 @@ func newSmokeHarnessWithOptions(t *testing.T, format AccessTokenFormat, dpopNonc
 	if err != nil {
 		t.Fatalf("build endpoints: %v", err)
 	}
-	userinfoURL, err := buildUserinfoURL(issuer, false)
+	userinfoURL, err := buildUserInfoURL(issuer, false)
 	if err != nil {
 		t.Fatalf("build userinfo url: %v", err)
 	}

@@ -49,7 +49,7 @@ func TestIDTokenIdentityClaimsHonourRequestedValues(t *testing.T) {
 // The access token records the values requested of userinfo claims, for
 // a UserInfo endpoint (serverresource.UserInfoClaims) to apply, and
 // nothing when none carried one.
-func TestAccessTokenRecordsRequestedUserinfoClaimValues(t *testing.T) {
+func TestAccessTokenRecordsRequestedUserInfoClaimValues(t *testing.T) {
 	h := newHarnessWithIdentityClaims(t, fakeIdentityClaims{subject: "user-1"})
 	for claims, want := range map[string]string{
 		`{"userinfo":{"email":{"value":"a@example.com"},"name":null}}`: `{"email":["a@example.com"]}`,
@@ -65,15 +65,15 @@ func TestAccessTokenRecordsRequestedUserinfoClaimValues(t *testing.T) {
 			if err != nil {
 				t.Fatalf("ExchangeAuthorizationCode: %v", err)
 			}
-			raw, ok := accessTokenParameters(t, h, result.AccessToken.Reveal())[server.RequestedUserinfoClaimValuesKey]
+			raw, ok := accessTokenParameters(t, h, result.AccessToken.Reveal())[server.RequestedUserInfoClaimValuesKey]
 			if want == "" {
 				if ok {
-					t.Fatalf("access token carries %s = %s, want none", server.RequestedUserinfoClaimValuesKey, raw)
+					t.Fatalf("access token carries %s = %s, want none", server.RequestedUserInfoClaimValuesKey, raw)
 				}
 				return
 			}
 			if !ok || string(raw) != want {
-				t.Fatalf("access token %s = %s, want %s", server.RequestedUserinfoClaimValuesKey, raw, want)
+				t.Fatalf("access token %s = %s, want %s", server.RequestedUserInfoClaimValuesKey, raw, want)
 			}
 		})
 	}
@@ -171,8 +171,8 @@ func TestRefreshedIDTokenHonoursRequestedValues(t *testing.T) {
 	wantClaims(t, "refreshed ID token", validateIDToken(t, h, refreshed.IDToken.Reveal(), refreshed.AccessToken.Reveal()).Parameters, map[string]string{
 		"locale": `"fr"`, "nickname": `"later"`, "name": `"Sam Okafor"`,
 	}, "email")
-	if raw := string(accessTokenParameters(t, h, refreshed.AccessToken.Reveal())[server.RequestedUserinfoClaimValuesKey]); raw != `{"phone_number":["+1 555 0100"]}` {
-		t.Errorf("refreshed access token %s = %s, want the values asked of phone_number", server.RequestedUserinfoClaimValuesKey, raw)
+	if raw := string(accessTokenParameters(t, h, refreshed.AccessToken.Reveal())[server.RequestedUserInfoClaimValuesKey]); raw != `{"phone_number":["+1 555 0100"]}` {
+		t.Errorf("refreshed access token %s = %s, want the values asked of phone_number", server.RequestedUserInfoClaimValuesKey, raw)
 	}
 }
 

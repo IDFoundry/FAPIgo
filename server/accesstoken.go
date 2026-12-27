@@ -125,8 +125,8 @@ const GrantIDClaim = "grant_id"
 // this server sets from a grant it recorded: grant_type (a
 // resource.Verifier refuses any value but client_credentials, which
 // marks the client's own token), code_grant_id, pairwise_sector,
-// client_sub, RequestedUserinfoClaimsKey or
-// RequestedUserinfoClaimValuesKey. Nothing checks such a token against
+// client_sub, RequestedUserInfoClaimsKey or
+// RequestedUserInfoClaimValuesKey. Nothing checks such a token against
 // Limits.MaxAccessTokenClaimsBytes or MaxAccessTokenBytes, or audits
 // it, and nothing issues a refresh token for its grant.
 type AccessTokenIssuer interface {

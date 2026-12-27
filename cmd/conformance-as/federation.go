@@ -30,11 +30,11 @@ type federationOpenIDProviderMetadata struct {
 // signed with the federation identity key Config.Federation configures
 // (see wiring.go's own federationSigningAlgorithm/keys.FederationEntitySigning).
 // Only registered at all when Config.Federation is set (router.go).
-func wellKnownFederationHandler(srv *server.Server, advertisedScopes []string, userinfoURL *url.URL, mtlsUserinfoURL *fapi.URL) http.HandlerFunc {
+func wellKnownFederationHandler(srv *server.Server, advertisedScopes []string, userinfoURL *url.URL, mtlsUserInfoURL *fapi.URL) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		ctx := r.Context()
 		doc := federationOpenIDProviderMetadata{
-			wireMetadata:                     buildWireMetadata(srv, ctx, advertisedScopes, userinfoURL, mtlsUserinfoURL),
+			wireMetadata:                     buildWireMetadata(srv, ctx, advertisedScopes, userinfoURL, mtlsUserInfoURL),
 			ClientRegistrationTypesSupported: []string{"automatic"},
 		}
 		opMetadata, err := json.Marshal(doc)

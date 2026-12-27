@@ -95,10 +95,10 @@ func (f *nonceRotationFailure) rotate() {
 func challengeNonce(t *testing.T, err error) string {
 	t.Helper()
 	var challenge *server.Error
-	if !errors.As(err, &challenge) || challenge.Nonce() == "" {
+	if !errors.As(err, &challenge) || challenge.NextDPoPNonce() == "" {
 		t.Fatalf("token request without a nonce = %v, want a use_dpop_nonce challenge", err)
 	}
-	return challenge.Nonce()
+	return challenge.NextDPoPNonce()
 }
 
 // tokenEndpointProof is a DPoP proof by key for the token endpoint,
@@ -317,7 +317,7 @@ func TestPushStoresNothingWhenTheNextNonceFails(t *testing.T) {
 	f.rotate()
 	result, err := push(nonce)
 	var srvErr *server.Error
-	if !errors.As(err, &srvErr) || srvErr.Code() != server.ErrorServerError || srvErr.HTTPStatus() != 500 || srvErr.PublicDescription() != "failed to issue dpop nonce" || srvErr.Nonce() != "" {
+	if !errors.As(err, &srvErr) || srvErr.Code() != server.ErrorServerError || srvErr.HTTPStatus() != 500 || srvErr.PublicDescription() != "failed to issue dpop nonce" || srvErr.NextDPoPNonce() != "" {
 		t.Fatalf("PushAuthorizationRequest = %v, want a 500 server_error, failed to issue dpop nonce, carrying no nonce", err)
 	}
 	if result.RequestURI != (server.RequestURI{}) || result.NextDPoPNonce != "" {

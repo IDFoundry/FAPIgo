@@ -148,7 +148,7 @@ type OpenIDRelyingPartyMetadata struct {
 	SignedJWKSURI string `json:"signed_jwks_uri,omitempty"`
 
 	// IDTokenSignedResponseAlg, AuthorizationSignedResponseAlg and
-	// UserinfoSignedResponseAlg are the algorithms this RP asks the OP to
+	// UserInfoSignedResponseAlg are the algorithms this RP asks the OP to
 	// sign its ID tokens, authorization responses (JARM §3) and UserInfo
 	// responses with, and RequestObjectSigningAlg the one it signs its
 	// request objects with (OpenID Connect Dynamic Client Registration
@@ -156,13 +156,13 @@ type OpenIDRelyingPartyMetadata struct {
 	// FAPIgo OP registers an RP naming none with.
 	IDTokenSignedResponseAlg       string `json:"id_token_signed_response_alg,omitempty"`
 	AuthorizationSignedResponseAlg string `json:"authorization_signed_response_alg,omitempty"`
-	UserinfoSignedResponseAlg      string `json:"userinfo_signed_response_alg,omitempty"`
+	UserInfoSignedResponseAlg      string `json:"userinfo_signed_response_alg,omitempty"`
 	RequireSignedRequestObject     bool   `json:"require_signed_request_object,omitempty"`
 	RequestObjectSigningAlg        string `json:"request_object_signing_alg,omitempty"`
 
 	// IDTokenSigningAlgValuesSupported,
 	// AuthorizationSigningAlgValuesSupported,
-	// UserinfoSigningAlgValuesSupported and
+	// UserInfoSigningAlgValuesSupported and
 	// RequestObjectSigningAlgValuesSupported are OpenID Connect RP
 	// Metadata Choices 1.0's lists of every algorithm this RP supports
 	// for each; the matching single value, when also set, must be among
@@ -174,12 +174,12 @@ type OpenIDRelyingPartyMetadata struct {
 	// that one when it can.
 	IDTokenSigningAlgValuesSupported       []string `json:"id_token_signing_alg_values_supported,omitempty"`
 	AuthorizationSigningAlgValuesSupported []string `json:"authorization_signing_alg_values_supported,omitempty"`
-	UserinfoSigningAlgValuesSupported      []string `json:"userinfo_signing_alg_values_supported,omitempty"`
+	UserInfoSigningAlgValuesSupported      []string `json:"userinfo_signing_alg_values_supported,omitempty"`
 	RequestObjectSigningAlgValuesSupported []string `json:"request_object_signing_alg_values_supported,omitempty"`
 
 	// IDTokenEncryptedResponseAlg and IDTokenEncryptedResponseEnc ask
-	// for encrypted ID tokens, and UserinfoEncryptedResponseAlg and
-	// UserinfoEncryptedResponseEnc for encrypted UserInfo responses: the
+	// for encrypted ID tokens, and UserInfoEncryptedResponseAlg and
+	// UserInfoEncryptedResponseEnc for encrypted UserInfo responses: the
 	// key management and content encryption algorithms (OpenID Connect
 	// Dynamic Client Registration 1.0 §2), such as "RSA-OAEP-256" and
 	// "A256GCM". Dynamic Client Registration lets the enc default, but a
@@ -192,8 +192,8 @@ type OpenIDRelyingPartyMetadata struct {
 	// Without such a key it refuses to register this RP.
 	IDTokenEncryptedResponseAlg  string `json:"id_token_encrypted_response_alg,omitempty"`
 	IDTokenEncryptedResponseEnc  string `json:"id_token_encrypted_response_enc,omitempty"`
-	UserinfoEncryptedResponseAlg string `json:"userinfo_encrypted_response_alg,omitempty"`
-	UserinfoEncryptedResponseEnc string `json:"userinfo_encrypted_response_enc,omitempty"`
+	UserInfoEncryptedResponseAlg string `json:"userinfo_encrypted_response_alg,omitempty"`
+	UserInfoEncryptedResponseEnc string `json:"userinfo_encrypted_response_enc,omitempty"`
 
 	// BackchannelTokenDeliveryMode is how this RP gets its tokens from a
 	// CIBA authentication (CIBA Core 1.0 §4): "poll" or "ping", which

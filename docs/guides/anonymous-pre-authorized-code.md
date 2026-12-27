@@ -185,8 +185,8 @@ What each `AccessTokenParams` field holds:
     and `pairwise_sector` and `client_sub`, which describe a pairwise
     subject;
   - `requested_userinfo_claims` and `requested_userinfo_claim_values`
-    (`server.RequestedUserinfoClaimsKey`,
-    `RequestedUserinfoClaimValuesKey`), which release identity claims at
+    (`server.RequestedUserInfoClaimsKey`,
+    `RequestedUserInfoClaimValuesKey`), which release identity claims at
     a UserInfo endpoint.
 
   `JWTAccessTokens` refuses a claim it sets itself (`iss`, `sub`,

@@ -179,14 +179,14 @@ func TestVerifyChallengesMissingNonce(t *testing.T) {
 	if rerr.Code() != resource.ErrorUseDPoPNonce {
 		t.Errorf("Code() = %v, want %v", rerr.Code(), resource.ErrorUseDPoPNonce)
 	}
-	if rerr.Nonce() == "" {
+	if rerr.NextDPoPNonce() == "" {
 		t.Errorf("Nonce() is empty, want a freshly issued nonce")
 	}
 
 	rec := httptest.NewRecorder()
 	rerr.WriteJSON(rec)
-	if got := rec.Header().Get("DPoP-Nonce"); got != rerr.Nonce() {
-		t.Errorf("DPoP-Nonce header = %q, want %q", got, rerr.Nonce())
+	if got := rec.Header().Get("DPoP-Nonce"); got != rerr.NextDPoPNonce() {
+		t.Errorf("DPoP-Nonce header = %q, want %q", got, rerr.NextDPoPNonce())
 	}
 }
 
@@ -219,7 +219,7 @@ func TestVerifyChallengesANonceItNeverIssued(t *testing.T) {
 		f := newNonceFixture(t, nonce, nil)
 		_, err := f.verify(t)
 		var rerr *resource.Error
-		if !errors.As(err, &rerr) || rerr.Code() != resource.ErrorUseDPoPNonce || rerr.HTTPStatus() != 401 || rerr.Nonce() == "" || rerr.Nonce() == nonce {
+		if !errors.As(err, &rerr) || rerr.Code() != resource.ErrorUseDPoPNonce || rerr.HTTPStatus() != 401 || rerr.NextDPoPNonce() == "" || rerr.NextDPoPNonce() == nonce {
 			t.Errorf("%s: Verify = %v, want a 401 use_dpop_nonce carrying the current nonce", name, err)
 		}
 		if len(f.replay.seen) != 0 {
@@ -263,7 +263,7 @@ func TestVerifyAcceptsValidNonceRepeatedly(t *testing.T) {
 	if !ok {
 		t.Fatalf("error type = %T, want *resource.Error", err)
 	}
-	issued := rerr.Nonce()
+	issued := rerr.NextDPoPNonce()
 
 	retry := newNonceFixture(t, issued, first.nonces)
 	authz, err := retry.verify(t)
@@ -293,14 +293,14 @@ func TestInsufficientScopeCarriesNextNonce(t *testing.T) {
 	if !ok {
 		t.Fatalf("error type = %T, want *resource.Error", err)
 	}
-	authz, err := newNonceFixture(t, rerr.Nonce(), first.nonces).verify(t)
+	authz, err := newNonceFixture(t, rerr.NextDPoPNonce(), first.nonces).verify(t)
 	if err != nil {
 		t.Fatalf("Verify(valid nonce): %v", err)
 	}
 
 	e := resource.NewInsufficientScopeError(authz, "payments need the payments scope")
-	if e.Nonce() != authz.NextDPoPNonce || e.Nonce() == "" {
-		t.Fatalf("Nonce() = %q, want NextDPoPNonce %q", e.Nonce(), authz.NextDPoPNonce)
+	if e.NextDPoPNonce() != authz.NextDPoPNonce || e.NextDPoPNonce() == "" {
+		t.Fatalf("Nonce() = %q, want NextDPoPNonce %q", e.NextDPoPNonce(), authz.NextDPoPNonce)
 	}
 	rec := httptest.NewRecorder()
 	e.WriteJSON(rec)
@@ -313,8 +313,8 @@ func TestInsufficientScopeCarriesNextNonce(t *testing.T) {
 	invalid := resource.NewInvalidTokenError(authz, "invalid token claim")
 	rec = httptest.NewRecorder()
 	invalid.WriteJSON(rec)
-	if got := rec.Header().Get("DPoP-Nonce"); invalid.Nonce() != authz.NextDPoPNonce || got != authz.NextDPoPNonce {
-		t.Errorf("invalid_token nonce = %q, DPoP-Nonce = %q, want %q", invalid.Nonce(), got, authz.NextDPoPNonce)
+	if got := rec.Header().Get("DPoP-Nonce"); invalid.NextDPoPNonce() != authz.NextDPoPNonce || got != authz.NextDPoPNonce {
+		t.Errorf("invalid_token nonce = %q, DPoP-Nonce = %q, want %q", invalid.NextDPoPNonce(), got, authz.NextDPoPNonce)
 	}
 }
 

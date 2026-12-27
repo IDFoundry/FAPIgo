@@ -226,7 +226,7 @@ func buildMTLSEndpoints(issuer fapi.URL, mtlsListenAddr string, ciba bool) (serv
 	return out, nil
 }
 
-// buildMTLSUserinfoURL derives this binary's own "/userinfo" endpoint's
+// buildMTLSUserInfoURL derives this binary's own "/userinfo" endpoint's
 // RFC 8705 §5 mTLS alias — same host/port-substitution construction as
 // buildMTLSEndpoints, just for the one path server.MTLSEndpoints
 // doesn't carry (userinfo is a resource-role, not server-role, concern
@@ -240,7 +240,7 @@ func buildMTLSEndpoints(issuer fapi.URL, mtlsListenAddr string, ciba bool) (serv
 // (fapi2-security-profile-final-test-claims-parameter-identity-claims
 // is the module that actually resolves userinfo_endpoint this way,
 // rather than using the plan's own resource.resourceUrl override).
-func buildMTLSUserinfoURL(issuer fapi.URL, mtlsListenAddr string) (fapi.URL, error) {
+func buildMTLSUserInfoURL(issuer fapi.URL, mtlsListenAddr string) (fapi.URL, error) {
 	_, mtlsPort, err := net.SplitHostPort(mtlsListenAddr)
 	if err != nil {
 		return fapi.URL{}, fmt.Errorf("mtls_listen_addr: %w", err)
@@ -289,11 +289,11 @@ func buildEndpoints(issuer fapi.URL, allowLoopbackHTTP bool) (server.Endpoints, 
 	}, nil
 }
 
-// buildUserinfoURL derives this binary's protected-resource endpoint
+// buildUserInfoURL derives this binary's protected-resource endpoint
 // URL ("/userinfo") from issuer, the same way buildEndpoints derives
 // the four protocol endpoints. See resource.go's userinfoHandler doc
 // comment for why this exists.
-func buildUserinfoURL(issuer fapi.URL, allowLoopbackHTTP bool) (fapi.URL, error) {
+func buildUserInfoURL(issuer fapi.URL, allowLoopbackHTTP bool) (fapi.URL, error) {
 	var opts []fapi.URLOption
 	if allowLoopbackHTTP {
 		opts = append(opts, fapi.AllowLoopbackHTTP())
@@ -302,7 +302,7 @@ func buildUserinfoURL(issuer fapi.URL, allowLoopbackHTTP bool) (fapi.URL, error)
 }
 
 // buildAccountsURL derives this binary's non-OIDC protected-resource
-// endpoint URL ("/accounts") from issuer, the same way buildUserinfoURL
+// endpoint URL ("/accounts") from issuer, the same way buildUserInfoURL
 // derives "/userinfo" — see accountsHandler's own doc comment
 // (resource.go) for why this binary needs a second resource endpoint
 // at all.
@@ -316,7 +316,7 @@ func buildAccountsURL(issuer fapi.URL, allowLoopbackHTTP bool) (fapi.URL, error)
 
 // buildBackchannelAuthenticationURL derives this binary's CIBA
 // backchannel authentication endpoint URL ("/backchannel-authenticate")
-// from issuer, the same way buildUserinfoURL derives "/userinfo".
+// from issuer, the same way buildUserInfoURL derives "/userinfo".
 func buildBackchannelAuthenticationURL(issuer fapi.URL, allowLoopbackHTTP bool) (fapi.URL, error) {
 	var opts []fapi.URLOption
 	if allowLoopbackHTTP {

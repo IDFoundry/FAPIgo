@@ -368,9 +368,9 @@ func TestNewFromDiscoveryUsesMTLSAliasesForAnMTLSClient(t *testing.T) {
 				TokenEndpoint:                      ts.URL + "/token",
 				PushedAuthorizationRequestEndpoint: ts.URL + "/par",
 				JWKSURI:                            ts.URL + "/jwks",
-				UserinfoEndpoint:                   ts.URL + "/userinfo",
+				UserInfoEndpoint:                   ts.URL + "/userinfo",
 				IDTokenSigningAlgValuesSupported:   []string{"ES256"},
-				MTLSEndpointAliases:                &discoveryMTLSEndpointAliases{UserinfoEndpoint: ts.URL + "/mtls/userinfo"},
+				MTLSEndpointAliases:                &discoveryMTLSEndpointAliases{UserInfoEndpoint: ts.URL + "/mtls/userinfo"},
 			})
 		}))
 		t.Cleanup(ts.Close)

@@ -139,7 +139,7 @@ func grantedAuthorizationDetails(registry *extension.RARRegistry, requested exte
 
 // withAuthorizationDetails merges details (RFC 9396's "authorization_details"
 // top-level claim) into base, for an issued access token's own claims —
-// mirrors withRequestedUserinfoClaims exactly, and is a no-op (returns base
+// mirrors withRequestedUserInfoClaims exactly, and is a no-op (returns base
 // unchanged) when details is empty.
 func withAuthorizationDetails(details json.RawMessage, base map[string]json.RawMessage) map[string]json.RawMessage {
 	if len(details) == 0 {

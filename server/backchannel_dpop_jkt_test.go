@@ -180,7 +180,7 @@ func TestBackchannelAuthenticationChallengesDPoPNonce(t *testing.T) {
 	if localErr.Error.Code() != server.ErrorUseDPoPNonce {
 		t.Fatalf("Code = %q, want %q", localErr.Error.Code(), server.ErrorUseDPoPNonce)
 	}
-	issued := localErr.Error.Nonce()
+	issued := localErr.Error.NextDPoPNonce()
 	if issued == "" {
 		t.Fatalf("use_dpop_nonce challenge carries no nonce")
 	}
@@ -227,7 +227,7 @@ func TestBackchannelAuthenticationNonceChallengeKeepsRequestUsable(t *testing.T)
 	if !ok || localErr.Error.Code() != server.ErrorUseDPoPNonce {
 		t.Fatalf("proof without a nonce: want a use_dpop_nonce BackchannelAuthenticationLocalError")
 	}
-	issued := localErr.Error.Nonce()
+	issued := localErr.Error.NextDPoPNonce()
 
 	if action := begin(issued); !isBackchannelInteractionRequired(action) {
 		t.Fatalf("retry of the same signed request with the issued nonce: action = %#v, want BackchannelInteractionRequired", action)

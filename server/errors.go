@@ -242,12 +242,12 @@ func (e *Error) Code() ErrorCode { return e.code }
 // PublicDescription returns a short, safe-to-expose description.
 func (e *Error) PublicDescription() string { return e.description }
 
-// Nonce returns the DPoP nonce the client should present next, which
-// belongs in the response's own DPoP-Nonce header (RFC 9449 §8):
+// NextDPoPNonce returns the DPoP nonce the client should present next,
+// which belongs in the response's own DPoP-Nonce header (RFC 9449 §8):
 // always set when Code is ErrorUseDPoPNonce, and on a token endpoint
 // error after the request's own nonce was spent, so the client's next
 // request isn't challenged first. WriteJSON sends it.
-func (e *Error) Nonce() string { return e.nonce }
+func (e *Error) NextDPoPNonce() string { return e.nonce }
 
 // Challenge returns the WWW-Authenticate header value the response
 // carries, "" for none: set on the invalid_client (401) a request gets
@@ -276,8 +276,9 @@ func (e *Error) Error() string {
 func (e *Error) Unwrap() error { return e.cause }
 
 // WriteJSON writes e as a complete RFC 6749 §5.2 OAuth JSON error
-// response to w: the DPoP-Nonce header when Nonce is non-empty (RFC
-// 9449 §8 — see Nonce's own doc comment for when that is), the
+// response to w: the DPoP-Nonce header when NextDPoPNonce is non-empty
+// (RFC 9449 §8 — see NextDPoPNonce's own doc comment for when that is),
+// the
 // WWW-Authenticate header when Challenge is non-empty, the
 // "application/json" Content-Type, e's own HTTPStatus, and a
 // {"error": ..., "error_description": ...} body built from Code and

@@ -68,7 +68,7 @@ type IdentityClaimsRequest struct {
 	Names []string
 }
 
-// RequestedUserinfoClaimsKey is the access-token claim name this
+// RequestedUserInfoClaimsKey is the access-token claim name this
 // package embeds the OIDC Core §5.5 "claims" parameter's userinfo-scoped
 // claim names under, when both IdentityClaims is configured and the
 // authorization request asked for at least one userinfo claim. This
@@ -80,10 +80,10 @@ type IdentityClaimsRequest struct {
 // later request carrying only the access token, with no other link back
 // to what was originally asked for. serverresource.UserInfoClaims reads
 // it and builds the response's claims from IdentityClaimsSource.
-const RequestedUserinfoClaimsKey = "requested_userinfo_claims"
+const RequestedUserInfoClaimsKey = "requested_userinfo_claims"
 
-// RequestedUserinfoClaimValuesKey is the access-token claim name this
-// package records, beside RequestedUserinfoClaimsKey, the values the
+// RequestedUserInfoClaimValuesKey is the access-token claim name this
+// package records, beside RequestedUserInfoClaimsKey, the values the
 // "claims" parameter's userinfo-scoped requests asked each claim to have
 // under: a JSON object mapping each claim requested with "value" or
 // "values" (OIDC Core §5.5.1) to the array of values it may be released
@@ -92,7 +92,7 @@ const RequestedUserinfoClaimsKey = "requested_userinfo_claims"
 // serverresource.UserInfoClaims drops a claim whose resolved value isn't
 // one of them; a claim absent from the object is unconstrained, and the
 // claim is absent from the token when no request carried a value.
-const RequestedUserinfoClaimValuesKey = "requested_userinfo_claim_values"
+const RequestedUserInfoClaimValuesKey = "requested_userinfo_claim_values"
 
 // parseRequestedClaimNames extracts the claim names requested for each
 // delivery location from raw (the "claims" parameter's raw JSON value,
@@ -213,7 +213,7 @@ func approvedClaimNames(params map[string]json.RawMessage, approved []string) (i
 // authorization server: they record the grant behind a token, so only
 // this server may set them.
 var serverTokenClaims = []string{
-	RequestedUserinfoClaimsKey, RequestedUserinfoClaimValuesKey, grantrevocation.Claim, grantrevocation.CodeClaim, token.GrantTypeClaim,
+	RequestedUserInfoClaimsKey, RequestedUserInfoClaimValuesKey, grantrevocation.Claim, grantrevocation.CodeClaim, token.GrantTypeClaim,
 	token.PairwiseSectorClaim, token.ClientSubjectClaim,
 }
 

@@ -223,10 +223,10 @@ func TestIssueAccessTokenCarriesTheNextNonce(t *testing.T) {
 	}
 	_, err = verify("")
 	var challenge *server.Error
-	if !errors.As(err, &challenge) || challenge.Nonce() == "" {
+	if !errors.As(err, &challenge) || challenge.NextDPoPNonce() == "" {
 		t.Fatalf("VerifyTokenRequestBinding(no nonce) = %v, want a nonce", err)
 	}
-	binding, err := verify(challenge.Nonce())
+	binding, err := verify(challenge.NextDPoPNonce())
 	if err != nil {
 		t.Fatalf("VerifyTokenRequestBinding: %v", err)
 	}

@@ -490,7 +490,7 @@ run_production_plan() {
 		"$SERVER_DIR/oidf-config/production-plan.json" \
 		"$SERVER_DIR/expected-warnings-production.json" \
 		"$SERVER_DIR/expected-skips-production.json"
-	if ! python3 "$SCRIPT_DIR/check-reviews.py" "$WORKDIR/as-$name.log" "$SERVER_DIR/expected-reviews-$name.json" >"$WORKDIR/as-$name-reviews.log" 2>&1; then
+	if ! python3 "$SCRIPT_DIR/check-reviews.py" "$name" <"$WORKDIR/as-$name.log" >"$WORKDIR/as-$name-reviews.log" 2>&1; then
 		problem="the modules that ended in REVIEW aren't the ones expected (see $WORKDIR/as-$name-reviews.log)"
 	fi
 	for n in 1 2; do

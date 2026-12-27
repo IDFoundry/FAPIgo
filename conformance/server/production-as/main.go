@@ -32,7 +32,7 @@ import (
 	"os"
 	"time"
 
-	_ "github.com/jackc/pgx/v5/stdlib"
+	_ "github.com/jackc/pgx/v5/stdlib" // the PostgreSQL driver, registered as "pgx"
 
 	"go.idfoundry.dev/fapigo/server"
 	"go.idfoundry.dev/fapigo/sqlstore"

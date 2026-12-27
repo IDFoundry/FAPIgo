@@ -18,6 +18,58 @@ Most production-assurance changes only affect `Config.Assurance =
 AssuranceProduction`. A development-assurance setup built on `memstore`
 and `keys/ephemeral` needs only the steps not marked *production only*.
 
+## v0.102.0
+
+### `SignUserInfoResponse` looks the client up (server, serverresource)
+
+**Affects:** a UserInfo endpoint that calls
+`serverresource.SignUserInfoResponse` or `Server.SignUserInfoResponse`.
+
+**Why:** both had you find the client. One registered automatically
+through OpenID Federation (`Config.AutomaticRegistration`) isn't in the
+repository you gave the server, so its users signed in, and its signed
+UserInfo requests were then refused with `invalid_token`, "the access
+token's client is unknown". The server looks the client up itself now, as
+its endpoints do.
+
+**What fails:** the build.
+
+**What to change:** drop the repository, or pass the client's ID.
+
+```go
+// Before
+serverresource.SignUserInfoResponse(ctx, srv, clients, authz, claims)
+srv.SignUserInfoResponse(ctx, client, claims)
+// After
+serverresource.SignUserInfoResponse(ctx, srv, authz, claims)
+srv.SignUserInfoResponse(ctx, fapi.ClientID(authz.ClientID), claims)
+```
+
+`Server.SignUserInfoResponse` returns `invalid_client` (401) for a client
+it doesn't know. Answer that with `invalid_token`, as
+`serverresource.SignUserInfoResponse` does.
+
+If you built a `federation.AutomaticClientRepository` only to look up
+federated clients at your UserInfo endpoint, you no longer need it.
+
+### An issuer with a query is refused (resource, keys)
+
+**Affects:** a resource server, or a key source, given an issuer with a
+`?` in it: a URL from `fapi.ParseEndpointURL`, which allows one, instead
+of `fapi.ParseIssuerURL`, which doesn't.
+
+**Why:** RFC 8414 §2 gives an issuer no query, and `server.New` and
+`client.New` refuse one. A resource server accepted it, and then refused
+every token that didn't name exactly that issuer.
+
+**What fails:** `resource.NewJWTAccessTokens`,
+`resource.NewOpaqueAccessTokens`, `resource.NewVerifier`,
+`keys.NewJWKSIssuerKeySource` and `keys.NewLocalIssuerKeys`, naming the
+issuer.
+
+**What to change:** give the issuer as the authorization server's
+metadata has it, and parse it with `fapi.ParseIssuerURL`.
+
 ## v0.101.0
 
 ### A certificate's subject is compared attribute by attribute (storage, server)

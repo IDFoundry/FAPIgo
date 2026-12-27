@@ -7952,6 +7952,30 @@
     "why": "Hardening.RequiresHybridKeyExchange reflects the recorded transport"
   },
   {
+    "id": "fapihttp-earlier-new-is-newfetcher",
+    "file": "fapihttp/deprecated.go",
+    "old": "{ return NewFetcher(client, cfg) }",
+    "new": "{ return &Fetcher{}, nil }",
+    "module": "root",
+    "packages": [
+      "./fapihttp"
+    ],
+    "run": "^TestEarlierNamesStillWork$",
+    "why": "the deprecated New validates and builds as NewFetcher does"
+  },
+  {
+    "id": "fapihttp-earlier-newclient-is-newhttpclient",
+    "file": "fapihttp/deprecated.go",
+    "old": "{ return NewHTTPClient(cfg) }",
+    "new": "{ return &http.Client{}, nil }",
+    "module": "root",
+    "packages": [
+      "./fapihttp"
+    ],
+    "run": "^TestEarlierNamesStillWork$",
+    "why": "the deprecated NewClient builds the hardened client NewHTTPClient does"
+  },
+  {
     "id": "clientassertion-verified-algorithm",
     "file": "internal/clientassertion/verify.go",
     "old": "Audience: c.Audience, Algorithm: a.compact.Header.Algorithm, KeyID:",

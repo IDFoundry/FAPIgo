@@ -125,13 +125,17 @@ manifest_version() {
 	sed -nE "s/^[[:space:]]*\"$component\":[[:space:]]*\"([^\"]+)\".*/\\1/p" .release-manifest.json
 }
 
-major() { echo "${1%%.*}"; }
+# major prints a version's major number.
+major() {
+	local version=$1
+	echo "${version%%.*}"
+}
 
 # later A B: version A is later than version B.
 later() {
-	local a b i
-	IFS=. read -r -a a <<<"$1"
-	IFS=. read -r -a b <<<"$2"
+	local version=$1 than=$2 a b i
+	IFS=. read -r -a a <<<"$version"
+	IFS=. read -r -a b <<<"$than"
 	for i in 0 1 2; do
 		((a[i] > b[i])) && return 0
 		((a[i] < b[i])) && return 1
@@ -141,9 +145,9 @@ later() {
 
 # version_for prints the version --version named for a component, if any.
 version_for() {
-	local o
+	local component=$1 o
 	for o in ${overrides[@]+"${overrides[@]}"}; do
-		if [[ "${o%%=*}" == "$1" ]]; then
+		if [[ "${o%%=*}" == "$component" ]]; then
 			echo "${o#*=}"
 			return
 		fi

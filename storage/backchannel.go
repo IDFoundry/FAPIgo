@@ -240,6 +240,11 @@ type PolledBackchannelAuthentication struct {
 // observes an already-consumed Approved record — a CIBA auth_req_id
 // issues tokens exactly once (CIBA §10.1.1).
 type BackchannelAuthenticationAlreadyRedeemedError struct {
+	// IssuedAccessTokenKey and IssuedRefreshTokenHash are never set and
+	// never read: no method of the store records what a CIBA request
+	// issued.
+	//
+	// Deprecated: leave both zero. They are removed in a later release.
 	IssuedAccessTokenKey   string
 	IssuedRefreshTokenHash *[32]byte
 }

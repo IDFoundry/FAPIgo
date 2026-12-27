@@ -241,6 +241,18 @@ storage.TestGrantStoreContract(t, func() storage.GrantStore { return newStore(t)
 storagetest.TestGrantStoreContract(t, func() storage.GrantStore { return newStore(t) })
 ```
 
+### Seven `storage` exports nothing reads are deprecated (storage)
+
+**Affects:** a store of your own that sets them, or code that calls
+them. Nothing breaks in this release. They are removed in a later one.
+
+| Deprecated | Why | Instead |
+|---|---|---|
+| `Capabilities.SerializableRedemption`, `Capabilities.EncryptedAtRest` | Nothing in the module reads either, so declaring one changes nothing. | Stop setting them. |
+| `BackchannelAuthenticationAlreadyRedeemedError.IssuedAccessTokenKey`, `.IssuedRefreshTokenHash` | No store method records what a CIBA request issued, so they are never set, and never read. | Leave them zero. |
+| `RegisteredClient.ClientAuthMethod()`, `.ClientAssertionAlgorithm()` | Each answers for the first of several values, so code deciding by it is wrong for a client registered with more than one. | `AllowsClientAuthMethod`, `AllowsClientAssertionAlgorithm` |
+| `RegisteredClient.ExpectedCertificateThumbprint()` | It answers for one certificate, where a client may have several during a rotation. | `ExpectedCertificateThumbprints` |
+
 ### Enums are written by name (fapi, storage, resource, server)
 
 **Affects:** code that writes one of these with `encoding/json` or

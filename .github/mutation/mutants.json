@@ -13153,5 +13153,113 @@
     ],
     "run": "^TestSignerHandleWithoutAKey$",
     "why": "the zero SignerHandle refuses to sign, rather than panicking"
+  },
+  {
+    "id": "issuerurl-empty-query",
+    "file": "internal/issuerurl/issuerurl.go",
+    "old": "issuer.RawQuery != \"\" || issuer.ForceQuery",
+    "new": "issuer.RawQuery != \"\"",
+    "module": "root",
+    "packages": [
+      "./internal/issuerurl"
+    ],
+    "run": "^TestHasQuery$",
+    "why": "an issuer ending in a bare ? has a query too"
+  },
+  {
+    "id": "keys-jwks-issuer-refuses-a-query",
+    "file": "keys/jwksissuer.go",
+    "old": "if issuerurl.HasQuery(issuer.URL()) {",
+    "new": "if issuerurl.HasQuery(issuer.URL()) && false {",
+    "module": "root",
+    "packages": [
+      "./keys"
+    ],
+    "run": "^TestNewJWKSIssuerKeySourceRejectsInvalidArgs$",
+    "why": "a JWKS issuer key source refuses an issuer with a query"
+  },
+  {
+    "id": "keys-local-issuer-refuses-a-query",
+    "file": "keys/localissuer.go",
+    "old": "if issuerurl.HasQuery(issuer.URL()) {",
+    "new": "if issuerurl.HasQuery(issuer.URL()) && false {",
+    "module": "root",
+    "packages": [
+      "./keys"
+    ],
+    "run": "^TestNewLocalIssuerKeysRequiresIssuerAndManager$",
+    "why": "a local issuer key source refuses an issuer with a query"
+  },
+  {
+    "id": "resource-jwt-issuer-refuses-a-query",
+    "file": "resource/accesstoken.go",
+    "old": "case issuerurl.HasQuery(j.Issuer.URL()):",
+    "new": "case issuerurl.HasQuery(j.Issuer.URL()) && false:",
+    "module": "root",
+    "packages": [
+      "./resource"
+    ],
+    "run": "^TestNewJWTAccessTokensRejectsInvalid$",
+    "why": "JWTAccessTokens refuses an issuer with a query, which no token's iss has"
+  },
+  {
+    "id": "resource-opaque-issuer-refuses-a-query",
+    "file": "resource/accesstoken.go",
+    "old": "case issuerurl.HasQuery(o.Issuer.URL()):",
+    "new": "case issuerurl.HasQuery(o.Issuer.URL()) && false:",
+    "module": "root",
+    "packages": [
+      "./resource"
+    ],
+    "run": "^TestNewOpaqueAccessTokensRejectsInvalid$",
+    "why": "OpaqueAccessTokens refuses an issuer with a query, which no token's record has"
+  },
+  {
+    "id": "srv-userinfo-client-lookup-outage",
+    "file": "server/userinfo.go",
+    "old": "return \"\", storeFailure(ctx, err, \"failed to look up the client\", newError(ErrorInvalidClient, 401, \"unknown client\", err))",
+    "new": "return \"\", newError(ErrorInvalidClient, 401, \"unknown client\", err)",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestSignUserInfoResponseLooksTheClientUp$",
+    "why": "a client lookup that couldn't be made isn't an unknown client, so the access token isn't refused for it"
+  },
+  {
+    "id": "serverresource-userinfo-unknown-client",
+    "file": "serverresource/userinfo.go",
+    "old": "case err.Code() == server.ErrorInvalidClient:",
+    "new": "case err.Code() == server.ErrorInvalidClient && false:",
+    "module": "root",
+    "packages": [
+      "./serverresource"
+    ],
+    "run": "^TestSignUserInfoResponseReportsLookupAndSigningFailures$",
+    "why": "an access token whose client is gone is answered with invalid_token"
+  },
+  {
+    "id": "serverresource-userinfo-store-outage",
+    "file": "serverresource/userinfo.go",
+    "old": "case resourceerr.StoreUnavailable(err):",
+    "new": "case resourceerr.StoreUnavailable(err) && false:",
+    "module": "root",
+    "packages": [
+      "./serverresource"
+    ],
+    "run": "^TestSignUserInfoResponseReportsLookupAndSigningFailures$",
+    "why": "a store that couldn't answer is a resource server's own server_error"
+  },
+  {
+    "id": "fapitest-userinfo-client-sub",
+    "file": "fapitest/authserver.go",
+    "old": "\"sub\": authz.ClientSubject}",
+    "new": "\"sub\": authz.InternalSubject}",
+    "module": "root",
+    "packages": [
+      "./fapitest"
+    ],
+    "run": "^TestFetchUserInfoForAPairwiseClient$",
+    "why": "the harness's UserInfo endpoint answers with the client's sub, not the user's internal subject"
   }
 ]

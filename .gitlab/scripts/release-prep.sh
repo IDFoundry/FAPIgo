@@ -163,11 +163,16 @@ for o in ${overrides[@]+"${overrides[@]}"}; do
 	[[ "${o#*=}" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || die "--version $o: ${o#*=} isn't a version of the form x.y.z"
 done
 
-# The pinned apidiff, built once, and each component's report.
+# The pinned apidiff, built once, and what each component's release
+# changes: its report, its CHANGELOG.md and the manifest. Nothing in the
+# checkout changes until every component has passed, so that a refusal
+# leaves it clean, to run again.
 prepared=$(mktemp -d)
 trap 'rm -rf "$prepared"' EXIT
+cp .release-manifest.json "$prepared/manifest"
 
 released=()
+changelogs=()
 accepted=()
 for entry in "${components[@]}"; do
 	IFS='|' read -r name prefix changelog paths <<<"$entry"
@@ -227,11 +232,11 @@ for entry in "${components[@]}"; do
 		echo
 		printf '%s\n' "$section" | sed '/./,$!d'
 		tail -n +2 "$changelog"
-	} >"$changelog.new"
-	mv "$changelog.new" "$changelog"
-	sed -i.bak -E "s/(\"$name\":[[:space:]]*\")[^\"]+\"/\\1$next\"/" .release-manifest.json && rm -f .release-manifest.json.bak
+	} >"$prepared/$name.changelog"
+	sed -i.bak -E "s/(\"$name\":[[:space:]]*\")[^\"]+\"/\\1$next\"/" "$prepared/manifest"
 	echo "$name: $prefix$current -> $prefix$next"
 	released+=("$name $next")
+	changelogs+=("$changelog")
 done
 
 if [[ ${#released[@]} -eq 0 ]]; then
@@ -250,10 +255,13 @@ for name in ${accepted[@]+"${accepted[@]}"}; do
 	# shellcheck disable=SC2016 # the backticks are Markdown
 	printf '\n**%s is released with the incompatible changes listed below** (`--accept-incompatible`). Say here why a major version allows each.\n' "$name" >>"$description"
 done
-for r in "${released[@]}"; do
+for i in "${!released[@]}"; do
+	name=${released[$i]%% *}
+	cp "$prepared/$name.changelog" "${changelogs[$i]}"
 	printf '\n' >>"$description"
-	cat "$prepared/${r%% *}.report" >>"$description"
+	cat "$prepared/$name.report" >>"$description"
 done
+cp "$prepared/manifest" .release-manifest.json
 git add .release-manifest.json CHANGELOG.md sqlstore/CHANGELOG.md
 git commit --quiet -m "$title"
 echo

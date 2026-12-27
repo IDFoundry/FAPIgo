@@ -12,6 +12,7 @@ import tempfile
 SERVER = Path(__file__).resolve().parents[1]
 CONFIG = SERVER / "oidf-config"
 CA_CERT = "ca.crt"
+P256 = "ec_paramgen_curve:P-256"
 
 
 def read(name):
@@ -65,7 +66,7 @@ def pki_material():
         def openssl(*args):
             subprocess.run(["openssl", *args], cwd=path, check=True, stdout=subprocess.DEVNULL)
 
-        openssl("req", "-new", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256",
+        openssl("req", "-new", "-x509", "-newkey", "ec", "-pkeyopt", P256,
                 "-nodes", "-sha256", "-days", "365", "-subj", "/CN=FAPIgo conformance client CA",
                 "-addext", "basicConstraints=critical,CA:TRUE", "-addext", "keyUsage=critical,keyCertSign",
                 "-keyout", "ca.key", "-out", CA_CERT)
@@ -74,7 +75,7 @@ def pki_material():
         result = {"root": (path / CA_CERT).read_text(), "clients": []}
         for i in (1, 2):
             cn = f"fapigo-sp-mtls-dpop-pki-{i}"
-            openssl("req", "-new", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-nodes",
+            openssl("req", "-new", "-newkey", "ec", "-pkeyopt", P256, "-nodes",
                     "-subj", f"/CN={cn}", "-keyout", "client.key", "-out", "client.csr")
             openssl("x509", "-req", "-sha256", "-days", "365", "-in", "client.csr", "-CA", CA_CERT,
                     "-CAkey", "ca.key", "-set_serial", str(i), "-extfile", "leaf.ext", "-out", "client.crt")
@@ -142,7 +143,7 @@ def production_variant():
     # sealed with them. Throwaway keys, readable by the container's own
     # user (see generate-server-cert.sh).
     if not (CONFIG / "production-secrets.json").exists():
-        key = subprocess.run(["openssl", "genpkey", "-algorithm", "EC", "-pkeyopt", "ec_paramgen_curve:P-256"],
+        key = subprocess.run(["openssl", "genpkey", "-algorithm", "EC", "-pkeyopt", P256],
                              check=True, capture_output=True, text=True).stdout
         write("production-secrets.json", {
             "signing_key_pem": key,

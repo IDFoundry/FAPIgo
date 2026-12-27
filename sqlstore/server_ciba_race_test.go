@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"maps"
 	"math/big"
+	"reflect"
 	"slices"
 	"sync"
 	"sync/atomic"
@@ -246,19 +247,44 @@ func (r *cibaRace) beginRequest() server.BeginBackchannelAuthenticationRequest {
 	}
 }
 
+// beginOutcome reads what BeginBackchannelAuthentication returned: the
+// request to decide, or the *server.Error it was refused with. These
+// tests run against the FAPIgo release go.mod requires and against this
+// checkout, and the method differs between them. A release up to
+// v0.102.0 reports a refusal as a variant of its result, a struct with
+// the error in its Error field, and a later one as its error. That
+// variant's type is gone from the later ones, so its field is read by
+// reflection, until go.mod requires a release without it.
+func beginOutcome(result any, err error) (server.BackchannelInteractionRequired, *server.Error, error) {
+	var refused *server.Error
+	if errors.As(err, &refused) {
+		return server.BackchannelInteractionRequired{}, refused, nil
+	}
+	if err != nil {
+		return server.BackchannelInteractionRequired{}, nil, err
+	}
+	if required, ok := result.(server.BackchannelInteractionRequired); ok {
+		return required, nil, nil
+	}
+	if v := reflect.ValueOf(result); v.Kind() == reflect.Struct {
+		if field := v.FieldByName("Error"); field.IsValid() && field.CanInterface() {
+			if refused, ok := field.Interface().(*server.Error); ok && refused != nil {
+				return server.BackchannelInteractionRequired{}, refused, nil
+			}
+		}
+	}
+	return server.BackchannelInteractionRequired{}, nil, fmt.Errorf("BeginBackchannelAuthentication = %T", result)
+}
+
 // begin starts a CIBA request, returning it.
 func (r *cibaRace) begin() server.BackchannelInteractionRequired {
 	r.t.Helper()
-	action, err := r.srv.BeginBackchannelAuthentication(context.Background(), r.beginRequest())
+	required, refused, err := beginOutcome(r.srv.BeginBackchannelAuthentication(context.Background(), r.beginRequest()))
 	must(r.t, err)
-	switch a := action.(type) {
-	case server.BackchannelInteractionRequired:
-		return a
-	case server.BackchannelAuthenticationLocalError:
-		r.t.Fatalf("BeginBackchannelAuthentication: %v", a.Error)
+	if refused != nil {
+		r.t.Fatalf("BeginBackchannelAuthentication: %v", refused)
 	}
-	r.t.Fatalf("BeginBackchannelAuthentication = %T", action)
-	return server.BackchannelInteractionRequired{}
+	return required
 }
 
 // poll is the client's token request for authReqID.
@@ -543,10 +569,10 @@ func (r *cibaRace) wantInboxFilledToTheCap(admitted int) {
 	for range cibaPendingCap - admitted {
 		r.begin()
 	}
-	action, err := r.srv.BeginBackchannelAuthentication(context.Background(), r.beginRequest())
+	_, refused, err := beginOutcome(r.srv.BeginBackchannelAuthentication(context.Background(), r.beginRequest()))
 	must(r.t, err)
-	if refused, ok := action.(server.BackchannelAuthenticationLocalError); !ok || refused.Error.Code() != server.ErrorAccessDenied {
-		r.t.Fatalf("a request past the cap = %+v, want access_denied", action)
+	if refused == nil || refused.Code() != server.ErrorAccessDenied {
+		r.t.Fatalf("a request past the cap = %v, want access_denied", refused)
 	}
 }
 
@@ -562,18 +588,16 @@ func (r *cibaRace) concurrentRequests(requests []server.BeginBackchannelAuthenti
 	for _, request := range requests {
 		wg.Go(func() {
 			<-start
-			action, err := r.srv.BeginBackchannelAuthentication(context.Background(), request)
+			_, refused, err := beginOutcome(r.srv.BeginBackchannelAuthentication(context.Background(), request))
 			mu.Lock()
 			defer mu.Unlock()
-			switch a := action.(type) {
-			case server.BackchannelInteractionRequired:
+			switch {
+			case err != nil:
+				problems = append(problems, fmt.Sprintf("a concurrent request: %v", err))
+			case refused == nil:
 				admitted++
-			case server.BackchannelAuthenticationLocalError:
-				if a.Error.Code() != server.ErrorAccessDenied || a.Error.HTTPStatus() != 403 {
-					problems = append(problems, fmt.Sprintf("a concurrent request refused with %s %d, want access_denied 403", a.Error.Code(), a.Error.HTTPStatus()))
-				}
-			default:
-				problems = append(problems, fmt.Sprintf("a concurrent request = %T, %v", action, err))
+			case refused.Code() != server.ErrorAccessDenied || refused.HTTPStatus() != 403:
+				problems = append(problems, fmt.Sprintf("a concurrent request refused with %s %d, want access_denied 403", refused.Code(), refused.HTTPStatus()))
 			}
 		})
 	}

@@ -155,6 +155,7 @@ leg fails.
 | 2 | `self_signed_tls_client_auth` + certificate-bound tokens | Runs. `NoAuth` over an mTLS `ReqwestClient` (`MtlsPem`), which makes huskarl use the `mtls_endpoint_aliases` for PAR, token, UserInfo and refresh. |
 | 3 | Message signing: JAR via PAR + JARM | Runs. The client's PS256 signing key as the grant's `jar` and for `private_key_jwt`, `ResponseMode::Jwt` (the mode conformance-as advertises), DPoP with a PS256 key setup.mjs generated (an RSA key generated in huskarl's unoptimized build would be slow). |
 | 4 | `client_credentials` + `private_key_jwt` + DPoP | Runs. `ClientCredentialsGrant`. |
+| 5 | CIBA poll | Runs. `CibaPollGrant` (new in huskarl 0.11.11) with a `request_signer`, whose signed request huskarl gives `typ` `oauth-authz-req+jwt`, `private_key_jwt`, and an mTLS `ReqwestClient`, as in leg 2. The leg polls once itself, for `authorization_pending`, approves, and leaves the rest to `poll_to_completion`; UserInfo, `/accounts` and `RefreshGrant` follow over mTLS. |
 | 7 | ES384 ID tokens, code and refresh | Runs. As leg 1, against the extension ID token instance: the server signs the client's ID tokens with ES384 and never another algorithm, so huskarl validating one is huskarl validating ES384. |
 | 8 | ES512 ID tokens, code and refresh | Skipped: huskarl-crypto-native 0.11.4 verifies ES256 and ES384 but not ES512. It has no P-521 support, and skips a JWK Set's P-521 key, so an ES512 ID token finds no key to verify with. ES512 is outside FAPI 2.0; the leg can be added when a release supports it. |
 | 9 | An unused ML-DSA-65 (AKP) key in the JWKS | Runs. As leg 7, against the unused AKP key instance, with an ES256 ID token. |
@@ -162,7 +163,6 @@ leg fails.
 | 11 | ML-DSA-65 client assertions and request object | Skipped: huskarl-crypto-native 0.11.4 implements no ML-DSA. |
 | 12 | ML-DSA-87 ID tokens | Skipped, for the same reason. |
 | 13 | ML-DSA-87 client assertions and request object | Skipped, for the same reason. |
-| 5 | CIBA poll | Skipped: the leg isn't written yet. huskarl had no CIBA grant in 0.11.10, which the suite was built on; the pinned 0.11.11 documents a poll-mode one (`CibaPollGrant`). |
 | 6 | CIBA ping | Skipped: huskarl implements no CIBA ping (or push) mode. |
 
 The consent form is submitted the same way as in the openid-client

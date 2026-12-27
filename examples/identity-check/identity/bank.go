@@ -416,7 +416,7 @@ func (b *bank) userinfo(w http.ResponseWriter, r *http.Request) {
 	// Signed for the token's own client and subject: a token for a client
 	// the bank no longer knows is a 401, the token's problem, not the
 	// bank's.
-	signed, err := serverresource.SignUserInfoResponse(r.Context(), b.srv, b.clients, authz, body)
+	signed, err := serverresource.SignUserInfoResponse(r.Context(), b.srv, authz, body)
 	if err != nil {
 		var rerr *resource.Error
 		var srvErr *server.Error

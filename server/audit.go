@@ -11,7 +11,8 @@ import (
 )
 
 // AuditEventType is a closed set of security-significant events the
-// server can record.
+// server can record. Text, JSON and log/slog's output have its name
+// (String), never its number.
 type AuditEventType uint8
 
 const (
@@ -91,7 +92,8 @@ const (
 	AuditEventRevokeReusedAuthorizationCode
 )
 
-// AuditOutcome is a closed set of outcomes for an AuditEvent.
+// AuditOutcome is a closed set of outcomes for an AuditEvent. As an
+// AuditEventType, it is written by name.
 type AuditOutcome uint8
 
 const (

@@ -652,6 +652,10 @@ happened, as the returned error's text says it. It is for people, not
 for code to match, and may quote what a client sent, so never send it
 to one.
 
+An event's `Type` and `Outcome` are written by name, in text, in JSON and
+by `log/slog`: `exchange_authorization_code` and `success`, say. Its two
+algorithms are numbers in JSON, so write `e.Algorithm.String()`.
+
 `Subject` identifies a person. Store and expire these events as you do
 other personal data, or clear the field in your sink:
 

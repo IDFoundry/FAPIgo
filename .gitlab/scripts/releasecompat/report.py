@@ -24,22 +24,55 @@ def output(*args, cwd=None, env=None):
     return subprocess.check_output(args, cwd=cwd, env=env, text=True)
 
 
+def extract(ref, directory, into):
+    """Extract a directory of a revision, and return where it is."""
+    into.mkdir(parents=True)
+    archive = into.parent / (into.name + ".tar")
+    subprocess.run(["git", "archive", "-o", archive, ref, "--", directory], check=True)
+    subprocess.run(["tar", "-xf", archive, "-C", into], check=True)
+    archive.unlink()
+    return into / directory
+
+
+def unreleased_library(ref, directory, module):
+    """The library's module path, when this component requires a version of it with no tag.
+
+    The library is the module at the repository's root. A component in a
+    directory of its own may require the library's next version, and is then
+    released together with it: that version is this revision's library, and
+    nobody can fetch it yet.
+    """
+    if directory == ".":
+        return None
+    for line in output("git", "show", f"{ref}:go.mod").splitlines():
+        if line.startswith("module "):
+            library = line.split()[1].strip('"')
+            break
+    else:
+        return None
+    for requirement in module.get("Require") or []:
+        if requirement["Path"] == library:
+            tag = f"refs/tags/{requirement['Version']}"
+            tagged = subprocess.run(["git", "rev-parse", "--quiet", "--verify", tag],
+                                    stdout=subprocess.DEVNULL).returncode == 0
+            return None if tagged else library
+    return None
+
+
 def consumer(ref, directory, scratch, env):
     """Load this revision as a dependency, so its development replaces do not apply."""
-    source = scratch / "source"
-    source.mkdir(parents=True)
-    archive = scratch / "source.tar"
-    subprocess.run(["git", "archive", "-o", archive, ref, "--", directory], check=True)
-    subprocess.run(["tar", "-xf", archive, "-C", source], check=True)
-    archive.unlink()
-    module_dir = source / directory
+    module_dir = extract(ref, directory, scratch / "source")
     module = json.loads(output("go", "mod", "edit", "-json", module_dir / "go.mod", env=env))
     path = module["Module"]["Path"]
+    replaces = f"replace {path} => {json.dumps(str(module_dir))}\n"
+    library = unreleased_library(ref, directory, module)
+    if library:
+        replaces += f"replace {library} => {json.dumps(str(extract(ref, '.', scratch / 'library')))}\n"
     work = scratch / "consumer"
     work.mkdir()
     (work / "go.mod").write_text(
         f"module example.invalid/release-review\n\ngo {module['Go']}\n\n"
-        f"require {path} v0.0.0\nreplace {path} => {json.dumps(str(module_dir))}\n"
+        f"require {path} v0.0.0\n{replaces}"
     )
     template = "{{if .Module}}{{.Module.Path}} {{.ImportPath}} {{.Name}}{{end}}"
     listing = output("go", "list", "-find", "-f", template, path + "/...", cwd=work, env=env)

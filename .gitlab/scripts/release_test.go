@@ -82,3 +82,75 @@ func TestComponentsNameTheirModules(t *testing.T) {
 		}
 	}
 }
+
+// TestRequiredLibraryVersion: the library version a go.mod requires is
+// read from a require block or a single require line, and a replace
+// directive, or a module of a longer path, isn't taken for it.
+func TestRequiredLibraryVersion(t *testing.T) {
+	dir := t.TempDir()
+	for contents, want := range map[string]string{
+		"module m\n\nrequire (\n\tgithub.com/x/y v1.2.3\n\tgo.idfoundry.dev/fapigo v0.103.0\n)\n\nreplace go.idfoundry.dev/fapigo => ../\n": "0.103.0",
+		"module m\n\nrequire go.idfoundry.dev/fapigo v1.4.0 // indirect\n":                                                                  "1.4.0",
+		"module m\n\nreplace go.idfoundry.dev/fapigo v0.1.0 => ../\n\nrequire go.idfoundry.dev/fapigo v0.99.0\n":                            "0.99.0",
+		"module m\n\nrequire go.idfoundry.dev/fapigo/sqlstore v0.18.0\n":                                                                    "",
+		"module go.idfoundry.dev/fapigo\n\ngo 1.27.5\n":                                                                                     "",
+	} {
+		path := filepath.Join(dir, "go.mod")
+		if err := os.WriteFile(path, []byte(contents), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := requiredLibraryVersion(path); err != nil || got != want {
+			t.Errorf("requiredLibraryVersion(%q) = %q, %v, want %q", contents, got, err, want)
+		}
+	}
+	if _, err := requiredLibraryVersion(filepath.Join(dir, "missing")); err == nil {
+		t.Error("requiredLibraryVersion(missing file) = nil error")
+	}
+}
+
+// TestCheckRequiredLibrary: a component is released when the library
+// version it requires is the released one or an earlier one, and
+// refused when it is later, which nobody could build.
+func TestCheckRequiredLibrary(t *testing.T) {
+	dir := t.TempDir()
+	goMod := filepath.Join(dir, "go.mod")
+	if err := os.WriteFile(goMod, []byte("module m\n\nrequire go.idfoundry.dev/fapigo v0.103.0\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, library := range []string{"0.103.0", "0.103.1", "0.104.0", "1.0.0"} {
+		if err := checkRequiredLibrary(goMod, library); err != nil {
+			t.Errorf("checkRequiredLibrary(requires 0.103.0, library %s) = %v, want it released", library, err)
+		}
+	}
+	for _, library := range []string{"0.102.0", "0.102.9", "0.99.0"} {
+		err := checkRequiredLibrary(goMod, library)
+		if err == nil || !strings.Contains(err.Error(), "nobody could build this release") {
+			t.Errorf("checkRequiredLibrary(requires 0.103.0, library %s) = %v, want it refused", library, err)
+		}
+	}
+	if err := checkRequiredLibrary(goMod, "next"); err == nil {
+		t.Error("checkRequiredLibrary(library \"next\") = nil, want a version that isn't x.y.z refused")
+	}
+	// The library's own go.mod requires no library: nothing to check.
+	if err := os.WriteFile(goMod, []byte("module go.idfoundry.dev/fapigo\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := checkRequiredLibrary(goMod, "0.1.0"); err != nil {
+		t.Errorf("checkRequiredLibrary(the library's go.mod) = %v, want nil", err)
+	}
+}
+
+// TestLibraryIsReleasedFirst: the library is the first component and
+// sqlstore's go.mod requires a version of it, so a sqlstore released in
+// the same run as the library version it requires finds that tag made.
+func TestLibraryIsReleasedFirst(t *testing.T) {
+	if components[0].name != libraryComponent {
+		t.Fatalf("the first component is %s, want the library", components[0].name)
+	}
+	for _, c := range components[1:] {
+		required, err := requiredLibraryVersion(filepath.Join("..", "..", c.goMod))
+		if err != nil || required == "" {
+			t.Errorf("%s's go.mod requires library version %q, %v: want one", c.name, required, err)
+		}
+	}
+}

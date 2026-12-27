@@ -33,6 +33,10 @@
 #     and the script stops. --accept-incompatible releases it, and the
 #     merge request's description says so.
 #
+# sqlstore is released only with a library it can be built against: the
+# fapigo version sqlstore/go.mod requires must be released already, or
+# be the one this run releases. Otherwise the script stops.
+#
 # Run from a clean, up-to-date main. Needs git, curl, Go and Python 3;
 # downloads the pinned git-cliff release for this platform into a cache
 # directory and checks it against the hashes below (or set GIT_CLIFF to a
@@ -242,6 +246,24 @@ done
 if [[ ${#released[@]} -eq 0 ]]; then
 	echo "Nothing to release."
 	exit 0
+fi
+
+# A sqlstore whose go.mod requires a library version nobody can fetch
+# can't be built: that version is released already, or with it.
+library_next=
+releases_sqlstore=false
+for r in "${released[@]}"; do
+	[[ "${r%% *}" == fapigo ]] && library_next=${r#* }
+	[[ "${r%% *}" == sqlstore ]] && releases_sqlstore=true
+done
+if $releases_sqlstore; then
+	required=$(sed -nE 's/^[[:space:]]*(require[[:space:]]+)?go\.idfoundry\.dev\/fapigo[[:space:]]+v([0-9]+\.[0-9]+\.[0-9]+).*/\2/p' sqlstore/go.mod | head -n 1)
+	[[ -n "$required" ]] || die "sqlstore: sqlstore/go.mod requires no version of go.idfoundry.dev/fapigo"
+	if [[ "$required" != "$library_next" ]] && ! git rev-parse --quiet --verify "refs/tags/v$required" >/dev/null; then
+		this_run="releases no fapigo"
+		[[ -n "$library_next" ]] && this_run="releases fapigo as v$library_next"
+		die "sqlstore: sqlstore/go.mod requires fapigo v$required, which isn't released, and this run $this_run: nobody could build this sqlstore. Release fapigo as v$required with it (--version fapigo=$required when its commits work out another version), or have sqlstore require a released version"
+	fi
 fi
 
 title="chore: release $(IFS=,; echo "${released[*]}" | sed 's/,/, /g')"

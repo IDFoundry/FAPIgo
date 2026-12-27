@@ -4,7 +4,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from report import api_changes, consumer, identifiers, migration_link, migration_sections, recent_sections, render, sections
+from report import (api_changes, consumer, identifiers, migration_link, migration_sections, recent_sections, render,
+                    sections, unreleased_library)
 
 
 class ReleaseReportTest(unittest.TestCase):
@@ -117,6 +118,33 @@ class ReleaseReportTest(unittest.TestCase):
         removed = list(api_changes(None, (None, root), (None, {}), self.root, env))
         self.assertEqual({row[0] for row in removed}, set(root))
         self.assertTrue(all(row[1] == "package removed" for row in removed))
+
+    def test_a_component_released_with_the_library_it_requires_loads_that_library(self):
+        files = {
+            "go.mod": "module example.com/kit\n\ngo 1.23\n",
+            "lib.go": "package kit\n\nfunc New() int { return 1 }\n",
+            "sqlstore/go.mod": "module example.com/kit/sqlstore\n\ngo 1.23\n\n"
+                               "require example.com/kit v0.2.0\n\nreplace example.com/kit => ../\n",
+            "sqlstore/db.go": "package sqlstore\n\nimport \"example.com/kit\"\n\nvar N = kit.New()\n",
+        }
+        for name, contents in files.items():
+            p = Path(name)
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text(contents)
+        sha = self.commit()
+        env = dict(os.environ, GOWORK="off", GOFLAGS="-mod=mod", GOPROXY="off")
+        requires = {"Require": [{"Path": "example.com/kit", "Version": "v0.2.0"}]}
+        # No v0.2.0 tag: nobody can fetch that version, so it is this revision's library.
+        self.assertEqual(unreleased_library(sha, "sqlstore", requires), "example.com/kit")
+        work, sql = consumer(sha, "sqlstore", self.root / "together", env)
+        self.assertEqual(sql, {"example.com/kit/sqlstore": "sqlstore"})
+        self.assertIn("replace example.com/kit => ", (work / "go.mod").read_text())
+        # The library itself requires no library, and a component that requires none has none to load.
+        self.assertIsNone(unreleased_library(sha, ".", requires))
+        self.assertIsNone(unreleased_library(sha, "sqlstore", {"Require": None}))
+        # Once the version is tagged it is loaded as a dependent gets it, from its release.
+        self.git("tag", "v0.2.0")
+        self.assertIsNone(unreleased_library(sha, "sqlstore", requires))
 
 
 if __name__ == "__main__":

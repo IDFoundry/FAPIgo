@@ -8,6 +8,10 @@
 // notes from the version's section of the component's CHANGELOG.md. It
 // authenticates with the job's own CI_JOB_TOKEN: no stored token.
 //
+// It refuses a version Go wouldn't serve: v2 or later for a module whose
+// path doesn't end in that major version (/v2), which would leave a tag
+// nobody can use, and later versions worked out from it.
+//
 // Usage (from the repository root): go run .gitlab/scripts/release.go [-dry-run]
 package main
 
@@ -22,6 +26,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -30,11 +35,12 @@ type component struct {
 	name      string // key in .release-manifest.json
 	tagPrefix string
 	changelog string
+	goMod     string // the module's go.mod
 }
 
 var components = []component{
-	{name: "fapigo", tagPrefix: "v", changelog: "CHANGELOG.md"},
-	{name: "sqlstore", tagPrefix: "sqlstore/v", changelog: "sqlstore/CHANGELOG.md"},
+	{name: "fapigo", tagPrefix: "v", changelog: "CHANGELOG.md", goMod: "go.mod"},
+	{name: "sqlstore", tagPrefix: "sqlstore/v", changelog: "sqlstore/CHANGELOG.md", goMod: "sqlstore/go.mod"},
 }
 
 func main() {
@@ -68,33 +74,88 @@ func run(dryRun bool) error {
 	}
 
 	for _, c := range components {
-		version, ok := manifest[c.name]
-		if !ok || version == "" {
-			return fmt.Errorf(".release-manifest.json has no version for %s", c.name)
+		if err := release(api, c, manifest[c.name], ref, dryRun); err != nil {
+			return err
 		}
-		tag := c.tagPrefix + version
-		notes, err := changelogSection(c.changelog, version)
-		if err != nil {
-			return fmt.Errorf("%s: %w", tag, err)
+	}
+	return nil
+}
+
+// release creates c's release at version, unless it exists already, or
+// with dryRun prints what it would be.
+func release(api gitlabAPI, c component, version, ref string, dryRun bool) error {
+	if version == "" {
+		return fmt.Errorf(".release-manifest.json has no version for %s", c.name)
+	}
+	tag := c.tagPrefix + version
+	notes, err := releaseNotes(c, version)
+	if err != nil {
+		return fmt.Errorf("%s: %w", tag, err)
+	}
+	if dryRun {
+		fmt.Printf("%s: would release at %s with notes:\n%s\n\n", tag, refOrHEAD(ref), notes)
+		return nil
+	}
+	exists, err := api.releaseExists(tag)
+	if err != nil {
+		return fmt.Errorf("%s: %w", tag, err)
+	}
+	if exists {
+		fmt.Printf("%s: already released\n", tag)
+		return nil
+	}
+	commit, err := api.createRelease(tag, ref, notes)
+	if err != nil {
+		return fmt.Errorf("%s: %w", tag, err)
+	}
+	// An existing tag is released where it is, not at ref.
+	fmt.Printf("%s: released, tag at %s\n", tag, commit)
+	return nil
+}
+
+// releaseNotes returns version's section of c's CHANGELOG.md, once the go
+// command would serve that version from c's module path.
+func releaseNotes(c component, version string) (string, error) {
+	modulePath, err := modulePathOf(c.goMod)
+	if err != nil {
+		return "", err
+	}
+	if err := checkServable(modulePath, version); err != nil {
+		return "", err
+	}
+	return changelogSection(c.changelog, version)
+}
+
+// modulePathOf returns the module path a go.mod declares.
+func modulePathOf(goMod string) (string, error) {
+	raw, err := os.ReadFile(goMod)
+	if err != nil {
+		return "", err
+	}
+	for _, line := range strings.Split(string(raw), "\n") {
+		if path, ok := strings.CutPrefix(strings.TrimSpace(line), "module "); ok {
+			return strings.Trim(strings.TrimSpace(path), `"`), nil
 		}
-		if dryRun {
-			fmt.Printf("%s: would release at %s with notes:\n%s\n\n", tag, refOrHEAD(ref), notes)
-			continue
+	}
+	return "", fmt.Errorf("%s declares no module path", goMod)
+}
+
+// checkServable refuses a version the go command wouldn't serve from
+// modulePath: one that isn't x.y.z, and one of major version 2 or later
+// unless the path ends in that major version, as /v2.
+func checkServable(modulePath, version string) error {
+	parts := strings.Split(version, ".")
+	if len(parts) != 3 {
+		return fmt.Errorf("version %q isn't of the form x.y.z", version)
+	}
+	for _, part := range parts {
+		if n, err := strconv.Atoi(part); err != nil || n < 0 || strconv.Itoa(n) != part {
+			return fmt.Errorf("version %q isn't of the form x.y.z", version)
 		}
-		exists, err := api.releaseExists(tag)
-		if err != nil {
-			return fmt.Errorf("%s: %w", tag, err)
-		}
-		if exists {
-			fmt.Printf("%s: already released\n", tag)
-			continue
-		}
-		commit, err := api.createRelease(tag, ref, notes)
-		if err != nil {
-			return fmt.Errorf("%s: %w", tag, err)
-		}
-		// An existing tag is released where it is, not at ref.
-		fmt.Printf("%s: released, tag at %s\n", tag, commit)
+	}
+	major, _ := strconv.Atoi(parts[0])
+	if suffix := fmt.Sprintf("/v%d", major); major >= 2 && !strings.HasSuffix(modulePath, suffix) {
+		return fmt.Errorf("Go serves a v%d only from a module path ending in %s, and this module is %s: a v%d tag would be one nobody can use. Give the module that path first (see CONTRIBUTING.md, Releasing)", major, suffix, modulePath, major)
 	}
 	return nil
 }

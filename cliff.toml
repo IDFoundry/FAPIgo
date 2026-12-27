@@ -54,6 +54,11 @@ commit_parsers = [
 
 [bump]
 # Pre-1.0: feat and breaking changes bump the minor version, fix the
-# patch (release-please's bump-minor-pre-major).
+# patch (release-please's bump-minor-pre-major). No commit makes 1.0.0:
+# release-prep.sh is told (--version).
+#
+# From 1.0.0 these two settings no longer apply, and a breaking change
+# bumps the major version. release-prep.sh stops there: Go serves a v2
+# only from a module path ending in /v2.
 features_always_bump_minor = true
 breaking_always_bump_major = false

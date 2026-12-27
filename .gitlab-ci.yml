@@ -172,6 +172,10 @@ lint:
       fi
     - .github/scripts/check-fuzz-matrix.sh
     - .github/scripts/check-postgres-pin.sh
+    # The release scripts' own tests: the release job's version check,
+    # and release-prep.sh's compatibility report.
+    - go test ./.gitlab/scripts/
+    - python3 -B -m unittest discover -s .gitlab/scripts/releasecompat
     # The guides' snippets build an HTTP dependency with
     # fapihttp.NewClient: a hand-built *http.Client has none of its
     # dial-time address checks, and client.New refuses one under

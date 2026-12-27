@@ -497,7 +497,7 @@ func (s *Server) checkGrantSubjectStillIssued(grant grantRecord) *Error {
 		return nil
 	}
 	if subjects.Prefix.IsSet() && grant.PairwisePrefix != subjects.Prefix.String() {
-		return newError(ErrorInvalidGrant, 400, "the grant's pairwise sub was issued under another subjects.prefix, so its tokens would no longer resolve", nil)
+		return newError(ErrorInvalidGrant, 400, "the grant's pairwise sub was issued under another Config.Subjects.Prefix, so its tokens would no longer resolve", nil)
 	}
 	return nil
 }

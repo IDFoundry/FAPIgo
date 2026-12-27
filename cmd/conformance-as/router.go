@@ -8,7 +8,6 @@ import (
 	fapi "go.idfoundry.dev/fapigo"
 	fapires "go.idfoundry.dev/fapigo/resource"
 	"go.idfoundry.dev/fapigo/server"
-	"go.idfoundry.dev/fapigo/storage"
 )
 
 // newRouter wires every endpoint server.Server exposes onto a plain
@@ -24,7 +23,7 @@ import (
 // POST, and an OIDF suite plan config's resource.resourceMethod is a
 // free-form per-run choice for the generic-resource role this endpoint
 // also plays — nothing here depends on which method the suite picks.
-func newRouter(srv *server.Server, consent *consentHandler, backchannel *backchannelHandler, advertisedScopes []string, resourceVerifier *fapires.Verifier, userinfoURL *url.URL, mtlsUserinfoURL *fapi.URL, identityClaims staticIdentityClaims, clients storage.ClientRepository, userinfoSigning bool, cibaApprovalUIToken string, federationEnabled bool, dynFederationClients *dynamicFederationClients, federationTrustAnchorAdminToken string, extraJWKS []json.RawMessage) *http.ServeMux {
+func newRouter(srv *server.Server, consent *consentHandler, backchannel *backchannelHandler, advertisedScopes []string, resourceVerifier *fapires.Verifier, userinfoURL *url.URL, mtlsUserinfoURL *fapi.URL, identityClaims staticIdentityClaims, userinfoSigning bool, cibaApprovalUIToken string, federationEnabled bool, dynFederationClients *dynamicFederationClients, federationTrustAnchorAdminToken string, extraJWKS []json.RawMessage) *http.ServeMux {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /.well-known/openid-configuration", metadataHandler(srv, advertisedScopes, userinfoURL, mtlsUserinfoURL))
 	// Off by default (Config.Federation unset) — see federation.go's own
@@ -41,7 +40,7 @@ func newRouter(srv *server.Server, consent *consentHandler, backchannel *backcha
 	mux.Handle("POST /authorize", server.AuthorizationPageHeaders(http.HandlerFunc(consent.handleBegin)))
 	mux.Handle("POST /authorize/decision", server.AuthorizationPageHeaders(http.HandlerFunc(consent.handleDecision)))
 	mux.HandleFunc("POST /token", tokenHandler(srv))
-	mux.HandleFunc("/userinfo", userinfoHandler(srv, resourceVerifier, identityClaims, clients, userinfoSigning))
+	mux.HandleFunc("/userinfo", userinfoHandler(srv, resourceVerifier, identityClaims, userinfoSigning))
 	// See accountsHandler's own doc comment (resource.go) for why this
 	// binary needs a second protected-resource endpoint.
 	mux.HandleFunc("/accounts", accountsHandler(resourceVerifier))

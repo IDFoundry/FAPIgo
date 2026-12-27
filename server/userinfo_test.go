@@ -5,7 +5,10 @@ import (
 	"crypto/rand"
 	"crypto/rsa"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"maps"
+	"net/http"
 	"testing"
 	"time"
 
@@ -24,10 +27,8 @@ import (
 // UserInfoEncryptionKeyManagement/ContentEncryption registration are
 // each independently controlled by a test, mirroring how the ID token
 // encryption harness lets server-wide policy and client registration
-// vary independently. Returns the exact storage.RegisteredClient
-// registered against the server, since (unlike newHarness's plain
-// client) its UserInfoEncryption fields matter to the tests below.
-func newHarnessWithUserInfo(t *testing.T, serverKeyManagement server.KeyManagementAlgorithmSet, serverContentEncryption server.ContentEncryptionAlgorithmSet, clientKeyManagement fapi.KeyManagementAlgorithm, clientContentEncryption fapi.ContentEncryptionAlgorithm, clientEncryptionKeys keys.ClientEncryptionKeySource) (harness, storage.RegisteredClient) {
+// vary independently. The client is registered as testClientID.
+func newHarnessWithUserInfo(t *testing.T, serverKeyManagement server.KeyManagementAlgorithmSet, serverContentEncryption server.ContentEncryptionAlgorithmSet, clientKeyManagement fapi.KeyManagementAlgorithm, clientContentEncryption fapi.ContentEncryptionAlgorithm, clientEncryptionKeys keys.ClientEncryptionKeySource) harness {
 	t.Helper()
 	now := time.Now()
 	key := generateKey(t)
@@ -103,7 +104,7 @@ func newHarnessWithUserInfo(t *testing.T, serverKeyManagement server.KeyManageme
 	if err != nil {
 		t.Fatalf("server.New: %v", err)
 	}
-	return harness{server: srv, key: key, serverKey: serverKey, now: now}, client
+	return harness{server: srv, key: key, serverKey: serverKey, now: now}
 }
 
 func testUserInfoClaims(t *testing.T) map[string]json.RawMessage {
@@ -124,9 +125,9 @@ func testUserInfoClaims(t *testing.T) map[string]json.RawMessage {
 // verifiable against the server's own signing key, carrying exactly the
 // claims passed in.
 func TestSignUserInfoResponseProducesVerifiableJWS(t *testing.T) {
-	h, client := newHarnessWithUserInfo(t, nil, nil, 0, 0, nil)
+	h := newHarnessWithUserInfo(t, nil, nil, 0, 0, nil)
 
-	signed, srvErr := h.server.SignUserInfoResponse(context.Background(), client, testUserInfoClaims(t))
+	signed, srvErr := h.server.SignUserInfoResponse(context.Background(), testClientID, testUserInfoClaims(t))
 	if srvErr != nil {
 		t.Fatalf("SignUserInfoResponse: %v", srvErr)
 	}
@@ -156,6 +157,57 @@ func TestSignUserInfoResponseProducesVerifiableJWS(t *testing.T) {
 	}
 }
 
+// TestSignUserInfoResponseLooksTheClientUp: the server looks the
+// client up itself. One it doesn't know is invalid_client, for the
+// UserInfo handler to refuse the access token with; a lookup that
+// couldn't be made, one that timed out included, is server_error, as it
+// says nothing about the token.
+func TestSignUserInfoResponseLooksTheClientUp(t *testing.T) {
+	errNoRow := errors.New("no such row")
+	for name, tc := range map[string]struct {
+		id     fapi.ClientID
+		err    error
+		code   server.ErrorCode
+		status int
+	}{
+		"registered":        {id: testClientID},
+		"unknown":           {id: "someone-else", code: server.ErrorInvalidClient, status: http.StatusUnauthorized},
+		"the store's error": {id: testClientID, err: errNoRow, code: server.ErrorInvalidClient, status: http.StatusUnauthorized},
+		"store unavailable": {id: testClientID, err: fmt.Errorf("db: %w", storage.ErrStoreUnavailable), code: server.ErrorServerError, status: http.StatusInternalServerError},
+		"lookup timed out":  {id: testClientID, err: fmt.Errorf("fetch: %w", context.DeadlineExceeded), code: server.ErrorServerError, status: http.StatusInternalServerError},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newHarness(t, server.ProfileFAPISecurity, true)
+			h.cfg.Algorithms.UserInfo = server.AlgorithmSet{fapi.ES256}
+			srv, err := server.New(h.cfg, h.deps)
+			if err != nil {
+				t.Fatalf("server.New: %v", err)
+			}
+			h.clients.err = tc.err
+			signed, srvErr := srv.SignUserInfoResponse(context.Background(), tc.id, testUserInfoClaims(t))
+			if tc.code != "" {
+				wantClientLookupError(t, srvErr, tc.code, tc.status, tc.err)
+				return
+			}
+			if srvErr != nil || signed == "" {
+				t.Fatalf("SignUserInfoResponse = %q, %v, want it signed", signed, srvErr)
+			}
+		})
+	}
+}
+
+// wantClientLookupError checks err is code with the HTTP status status, and
+// keeps the store's error, if there was one.
+func wantClientLookupError(t *testing.T, err *server.Error, code server.ErrorCode, status int, store error) {
+	t.Helper()
+	if err == nil || err.Code() != code || err.HTTPStatus() != status {
+		t.Fatalf("SignUserInfoResponse error = %v, want %d %s", err, status, code)
+	}
+	if store != nil && !errors.Is(err, store) {
+		t.Errorf("SignUserInfoResponse error = %v, want it to keep the store's %v", err, store)
+	}
+}
+
 // TestSignUserInfoResponseRejectsReservedClaims confirms a caller
 // cannot override iss/aud by setting them in its own claims map —
 // SignUserInfoResponse owns those two — nor set a claim that would
@@ -163,7 +215,7 @@ func TestSignUserInfoResponseProducesVerifiableJWS(t *testing.T) {
 // an ID token, or, carrying code, state or error, for a JARM response:
 // the same reserved-claim policy ID tokens and access tokens follow.
 func TestSignUserInfoResponseRejectsReservedClaims(t *testing.T) {
-	h, client := newHarnessWithUserInfo(t, nil, nil, 0, 0, nil)
+	h := newHarnessWithUserInfo(t, nil, nil, 0, 0, nil)
 
 	for _, reserved := range []string{
 		"iss", "aud", "events", "_claim_names", "_claim_sources", "sub_jwk",
@@ -176,7 +228,7 @@ func TestSignUserInfoResponseRejectsReservedClaims(t *testing.T) {
 			t.Fatalf("json.Marshal: %v", err)
 		}
 		claims[reserved] = v
-		if _, srvErr := h.server.SignUserInfoResponse(context.Background(), client, claims); srvErr == nil {
+		if _, srvErr := h.server.SignUserInfoResponse(context.Background(), testClientID, claims); srvErr == nil {
 			t.Fatalf("SignUserInfoResponse(claims setting %q) = nil error, want error", reserved)
 		}
 	}
@@ -190,11 +242,11 @@ func TestSignUserInfoResponseRejectsReservedClaims(t *testing.T) {
 // than sign a response its readers take different claims from. An
 // identical repeat is signed.
 func TestSignUserInfoResponseRefusesConflictingMembers(t *testing.T) {
-	h, client := newHarnessWithUserInfo(t, nil, nil, 0, 0, nil)
+	h := newHarnessWithUserInfo(t, nil, nil, 0, 0, nil)
 	sign := func(extra map[string]json.RawMessage) *server.Error {
 		claims := testUserInfoClaims(t)
 		maps.Copy(claims, extra)
-		_, srvErr := h.server.SignUserInfoResponse(context.Background(), client, claims)
+		_, srvErr := h.server.SignUserInfoResponse(context.Background(), testClientID, claims)
 		return srvErr
 	}
 	if srvErr := sign(map[string]json.RawMessage{"address": json.RawMessage(`{"country":"A","country":"A"}`)}); srvErr != nil {
@@ -220,7 +272,7 @@ func TestSignUserInfoResponseRefusesConflictingMembers(t *testing.T) {
 // public-subject client's response without one, or with one that isn't
 // a non-empty string, is refused rather than signed.
 func TestSignUserInfoResponseRequiresSub(t *testing.T) {
-	h, client := newHarnessWithUserInfo(t, nil, nil, 0, 0, nil)
+	h := newHarnessWithUserInfo(t, nil, nil, 0, 0, nil)
 	for name, sub := range map[string]json.RawMessage{
 		"absent": nil, "empty": json.RawMessage(`""`), "null": json.RawMessage(`null`), "number": json.RawMessage(`42`),
 	} {
@@ -230,7 +282,7 @@ func TestSignUserInfoResponseRequiresSub(t *testing.T) {
 			if sub != nil {
 				claims["sub"] = sub
 			}
-			signed, srvErr := h.server.SignUserInfoResponse(context.Background(), client, claims)
+			signed, srvErr := h.server.SignUserInfoResponse(context.Background(), testClientID, claims)
 			if srvErr == nil {
 				t.Fatalf("SignUserInfoResponse(sub %s) = %q, want an error", name, signed)
 			}
@@ -245,11 +297,11 @@ func TestSignUserInfoResponseRequiresSub(t *testing.T) {
 // decides a user's roles and groups itself, so it may put them in a
 // signed UserInfo response, unlike a client's extension value.
 func TestSignUserInfoResponseAllowsAuthorizationAttributes(t *testing.T) {
-	h, client := newHarnessWithUserInfo(t, nil, nil, 0, 0, nil)
+	h := newHarnessWithUserInfo(t, nil, nil, 0, 0, nil)
 	claims := testUserInfoClaims(t)
 	claims["roles"] = json.RawMessage(`["admin"]`)
 	claims["groups"] = json.RawMessage(`["staff"]`)
-	if _, srvErr := h.server.SignUserInfoResponse(context.Background(), client, claims); srvErr != nil {
+	if _, srvErr := h.server.SignUserInfoResponse(context.Background(), testClientID, claims); srvErr != nil {
 		t.Fatalf("SignUserInfoResponse(roles, groups) = %v", srvErr)
 	}
 }
@@ -267,14 +319,14 @@ func TestSignUserInfoResponseEncryptsWhenClientRegistered(t *testing.T) {
 	encKeys := &fakeClientEncryptionKeys{keysByClient: map[fapi.ClientID][]keys.ClientEncryptionKey{
 		testClientID: {{KeyID: "enc-key-1", Algorithm: fapi.RSAOAEP256, PublicKey: &rsaKey.PublicKey}},
 	}}
-	h, client := newHarnessWithUserInfo(t,
+	h := newHarnessWithUserInfo(t,
 		server.KeyManagementAlgorithmSet{fapi.RSAOAEP256},
 		server.ContentEncryptionAlgorithmSet{fapi.A256GCM},
 		fapi.RSAOAEP256, fapi.A256GCM,
 		encKeys,
 	)
 
-	signed, srvErr := h.server.SignUserInfoResponse(context.Background(), client, testUserInfoClaims(t))
+	signed, srvErr := h.server.SignUserInfoResponse(context.Background(), testClientID, testUserInfoClaims(t))
 	if srvErr != nil {
 		t.Fatalf("SignUserInfoResponse: %v", srvErr)
 	}
@@ -308,9 +360,8 @@ func TestSignUserInfoResponseEncryptsWhenClientRegistered(t *testing.T) {
 // silent fall-through to plain JSON — this method has one job.
 func TestSignUserInfoResponseFailsWhenNotConfigured(t *testing.T) {
 	h := newHarness(t, server.ProfileFAPISecurity, true)
-	client := testRegisteredClient(t)
 
-	_, srvErr := h.server.SignUserInfoResponse(context.Background(), client, testUserInfoClaims(t))
+	_, srvErr := h.server.SignUserInfoResponse(context.Background(), testClientID, testUserInfoClaims(t))
 	if srvErr == nil {
 		t.Fatalf("SignUserInfoResponse(unconfigured) = nil error, want error")
 	}
@@ -325,9 +376,9 @@ func TestSignUserInfoResponseFailsWhenNotConfigured(t *testing.T) {
 // doesn't include the algorithm — encryptUserInfoResponse must fail
 // rather than silently falling back to a bare signed JWT.
 func TestSignUserInfoResponseRejectsEncryptionNotPermittedByServer(t *testing.T) {
-	h, client := newHarnessWithUserInfo(t, nil, nil, fapi.RSAOAEP256, fapi.A256GCM, nil)
+	h := newHarnessWithUserInfo(t, nil, nil, fapi.RSAOAEP256, fapi.A256GCM, nil)
 
-	_, srvErr := h.server.SignUserInfoResponse(context.Background(), client, testUserInfoClaims(t))
+	_, srvErr := h.server.SignUserInfoResponse(context.Background(), testClientID, testUserInfoClaims(t))
 	if srvErr == nil {
 		t.Fatalf("SignUserInfoResponse(server disallows configured encryption) = nil error, want error")
 	}
@@ -348,14 +399,14 @@ func TestSignUserInfoResponseRejectsContentEncryptionNotPermittedByServer(t *tes
 	encKeys := &fakeClientEncryptionKeys{keysByClient: map[fapi.ClientID][]keys.ClientEncryptionKey{
 		testClientID: {{KeyID: "enc-key-1", Algorithm: fapi.RSAOAEP256, PublicKey: &rsaKey.PublicKey}},
 	}}
-	h, client := newHarnessWithUserInfo(t,
+	h := newHarnessWithUserInfo(t,
 		server.KeyManagementAlgorithmSet{fapi.RSAOAEP256},
 		server.ContentEncryptionAlgorithmSet{fapi.A256CBCHS512},
 		fapi.RSAOAEP256, fapi.A256GCM,
 		encKeys,
 	)
 
-	_, srvErr := h.server.SignUserInfoResponse(context.Background(), client, testUserInfoClaims(t))
+	_, srvErr := h.server.SignUserInfoResponse(context.Background(), testClientID, testUserInfoClaims(t))
 	if srvErr == nil {
 		t.Fatalf("SignUserInfoResponse(server disallows configured enc) = nil error, want error")
 	}

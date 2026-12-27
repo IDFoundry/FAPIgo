@@ -26,12 +26,18 @@ import (
 // doesn't know.
 var errNoSuchClient = errors.New("no such client")
 
-// failingClients is a client repository that answers every lookup with
-// err.
-type failingClients struct{ err error }
+// failableClients is a client repository that answers every lookup with
+// err once that is set.
+type failableClients struct {
+	storage.ClientRepository
+	err error
+}
 
-func (f failingClients) ResolveClient(context.Context, fapi.ClientID) (storage.RegisteredClient, error) {
-	return storage.RegisteredClient{}, f.err
+func (f *failableClients) ResolveClient(ctx context.Context, id fapi.ClientID) (storage.RegisteredClient, error) {
+	if f.err != nil {
+		return storage.RegisteredClient{}, f.err
+	}
+	return f.ClientRepository.ResolveClient(ctx, id)
 }
 
 // noClientKeys resolves no client keys: signing a UserInfo response
@@ -43,8 +49,8 @@ func (noClientKeys) ResolveVerificationKeys(context.Context, keys.ClientKeyReque
 }
 
 // userInfoServer is a server that signs UserInfo responses, and the
-// repository holding its two registered clients, rp-1 and rp-2.
-func userInfoServer(t *testing.T) (*server.Server, storage.ClientRepository) {
+// repository it looks its two registered clients up in, rp-1 and rp-2.
+func userInfoServer(t *testing.T) (*server.Server, *failableClients) {
 	t.Helper()
 	km, err := ephemeral.NewKeyManager(map[keys.SigningPurpose]fapi.SignatureAlgorithm{
 		keys.AccessTokenSigning: fapi.ES256, keys.UserInfoSigning: fapi.ES256,
@@ -65,7 +71,7 @@ func userInfoServer(t *testing.T) (*server.Server, storage.ClientRepository) {
 		}
 		registered = append(registered, client)
 	}
-	clients := memstore.NewClientRepository(registered)
+	clients := &failableClients{ClientRepository: memstore.NewClientRepository(registered)}
 
 	cfg := serverConfig(t)
 	endpoint := func(path string) fapi.URL {
@@ -128,9 +134,9 @@ func signedPayload(t *testing.T, compact string) map[string]any {
 // client the token was issued to, about the token's subject, and
 // refused for any other subject or for a client no longer registered.
 func TestSignUserInfoResponseIsForTheTokensClient(t *testing.T) {
-	srv, clients, authz, claims := signUserInfoFixture(t)
+	srv, _, authz, claims := signUserInfoFixture(t)
 
-	signed, err := serverresource.SignUserInfoResponse(context.Background(), srv, clients, authz, claims)
+	signed, err := serverresource.SignUserInfoResponse(context.Background(), srv, authz, claims)
 	if err != nil {
 		t.Fatalf("SignUserInfoResponse: %v", err)
 	}
@@ -145,7 +151,7 @@ func TestSignUserInfoResponseIsForTheTokensClient(t *testing.T) {
 		"malformed sub":   {"sub": json.RawMessage(`42`)},
 	} {
 		t.Run(name, func(t *testing.T) {
-			if _, err := serverresource.SignUserInfoResponse(context.Background(), srv, clients, authz, c); err == nil || !strings.Contains(err.Error(), "isn't the access token's subject") {
+			if _, err := serverresource.SignUserInfoResponse(context.Background(), srv, authz, c); err == nil || !strings.Contains(err.Error(), "isn't the access token's subject") {
 				t.Fatalf("SignUserInfoResponse(%s) error = %v, want the subject refused", name, err)
 			}
 		})
@@ -154,10 +160,10 @@ func TestSignUserInfoResponseIsForTheTokensClient(t *testing.T) {
 	t.Run("pairwise client", func(t *testing.T) {
 		pairwiseAuthz := authz
 		pairwiseAuthz.ClientSubject = "pw:abc"
-		if _, err := serverresource.SignUserInfoResponse(context.Background(), srv, clients, pairwiseAuthz, map[string]json.RawMessage{"sub": json.RawMessage(`"pw:abc"`)}); err != nil {
+		if _, err := serverresource.SignUserInfoResponse(context.Background(), srv, pairwiseAuthz, map[string]json.RawMessage{"sub": json.RawMessage(`"pw:abc"`)}); err != nil {
 			t.Fatalf("SignUserInfoResponse(the client's sub) = %v", err)
 		}
-		if _, err := serverresource.SignUserInfoResponse(context.Background(), srv, clients, pairwiseAuthz, map[string]json.RawMessage{"sub": json.RawMessage(`"user-1"`)}); err == nil || !strings.Contains(err.Error(), "isn't the access token's subject") {
+		if _, err := serverresource.SignUserInfoResponse(context.Background(), srv, pairwiseAuthz, map[string]json.RawMessage{"sub": json.RawMessage(`"user-1"`)}); err == nil || !strings.Contains(err.Error(), "isn't the access token's subject") {
 			t.Fatalf("SignUserInfoResponse(the internal sub) = %v, want it refused", err)
 		}
 	})
@@ -165,7 +171,7 @@ func TestSignUserInfoResponseIsForTheTokensClient(t *testing.T) {
 	t.Run("empty subject", func(t *testing.T) {
 		empty := authz
 		empty.InternalSubject = ""
-		if _, err := serverresource.SignUserInfoResponse(context.Background(), srv, clients, empty, map[string]json.RawMessage{"sub": json.RawMessage(`""`)}); err == nil {
+		if _, err := serverresource.SignUserInfoResponse(context.Background(), srv, empty, map[string]json.RawMessage{"sub": json.RawMessage(`""`)}); err == nil {
 			t.Fatal("SignUserInfoResponse(empty subject) succeeded")
 		}
 	})
@@ -183,7 +189,7 @@ func TestSignUserInfoResponseReportsLookupAndSigningFailures(t *testing.T) {
 	t.Run("unknown client", func(t *testing.T) {
 		unknown := authz
 		unknown.ClientID = "rp-gone"
-		_, err := serverresource.SignUserInfoResponse(context.Background(), srv, clients, unknown, claims)
+		_, err := serverresource.SignUserInfoResponse(context.Background(), srv, unknown, claims)
 		var rerr *resource.Error
 		if !errors.As(err, &rerr) || rerr.Code() != resource.ErrorInvalidToken || rerr.HTTPStatus() != http.StatusUnauthorized {
 			t.Fatalf("SignUserInfoResponse(unknown client) error = %v, want 401 invalid_token", err)
@@ -191,9 +197,9 @@ func TestSignUserInfoResponseReportsLookupAndSigningFailures(t *testing.T) {
 	})
 
 	t.Run("unknown client keeps the repository's error", func(t *testing.T) {
-		unknown := authz
-		unknown.ClientID = "rp-gone"
-		_, err := serverresource.SignUserInfoResponse(context.Background(), srv, failingClients{err: errNoSuchClient}, unknown, claims)
+		clients.err = errNoSuchClient
+		defer func() { clients.err = nil }()
+		_, err := serverresource.SignUserInfoResponse(context.Background(), srv, authz, claims)
 		var rerr *resource.Error
 		if !errors.As(err, &rerr) || rerr.HTTPStatus() != http.StatusUnauthorized || !errors.Is(err, errNoSuchClient) {
 			t.Fatalf("SignUserInfoResponse(unknown client) error = %v, want 401 keeping the repository's error", err)
@@ -206,7 +212,9 @@ func TestSignUserInfoResponseReportsLookupAndSigningFailures(t *testing.T) {
 		"deadline exceeded": fmt.Errorf("db: %w", context.DeadlineExceeded),
 	} {
 		t.Run(name, func(t *testing.T) {
-			_, err := serverresource.SignUserInfoResponse(context.Background(), srv, failingClients{err: repoErr}, authz, claims)
+			clients.err = repoErr
+			defer func() { clients.err = nil }()
+			_, err := serverresource.SignUserInfoResponse(context.Background(), srv, authz, claims)
 			var rerr *resource.Error
 			if !errors.As(err, &rerr) || rerr.Code() != resource.ErrorServerError || rerr.HTTPStatus() != http.StatusInternalServerError || !errors.Is(err, repoErr) {
 				t.Fatalf("SignUserInfoResponse(%s) error = %v, want 500 server_error keeping the repository's error", name, err)
@@ -216,9 +224,10 @@ func TestSignUserInfoResponseReportsLookupAndSigningFailures(t *testing.T) {
 
 	t.Run("signing failure", func(t *testing.T) {
 		reserved := map[string]json.RawMessage{"sub": json.RawMessage(`"user-1"`), "aud": json.RawMessage(`"rp-1"`)}
-		_, err := serverresource.SignUserInfoResponse(context.Background(), srv, clients, authz, reserved)
+		_, err := serverresource.SignUserInfoResponse(context.Background(), srv, authz, reserved)
 		var srvErr *server.Error
-		if !errors.As(err, &srvErr) || srvErr.Code() != server.ErrorServerError {
+		var rerr *resource.Error
+		if !errors.As(err, &srvErr) || srvErr.Code() != server.ErrorServerError || errors.As(err, &rerr) {
 			t.Fatalf("SignUserInfoResponse(reserved aud) error = %v, want the server's error", err)
 		}
 	})
@@ -227,7 +236,7 @@ func TestSignUserInfoResponseReportsLookupAndSigningFailures(t *testing.T) {
 // signUserInfoFixture returns a server, its client repository, the
 // authorization context of an openid access token for user-1 issued to
 // rp-2, and UserInfo claims about user-1.
-func signUserInfoFixture(t *testing.T) (*server.Server, storage.ClientRepository, resource.AuthorizationContext, map[string]json.RawMessage) {
+func signUserInfoFixture(t *testing.T) (*server.Server, *failableClients, resource.AuthorizationContext, map[string]json.RawMessage) {
 	t.Helper()
 	srv, clients := userInfoServer(t)
 	authz := resource.AuthorizationContext{InternalSubject: "user-1", ClientID: "rp-2", Scopes: []string{"openid"}}

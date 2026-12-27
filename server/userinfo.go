@@ -17,15 +17,26 @@ import (
 	"go.idfoundry.dev/fapigo/storage"
 )
 
-// SignUserInfoResponse signs claims as a JWS (OIDC Core §5.3.2), and —
-// if client registered for encrypted UserInfo responses — wraps it in a
-// JWE, for an embedder's own UserInfo HTTP handler to serve directly.
+// SignUserInfoResponse signs claims as a JWS (OIDC Core §5.3.2) for the
+// client clientID, and — if that client registered for encrypted
+// UserInfo responses — wraps it in a JWE, for an embedder's own UserInfo
+// HTTP handler to serve directly.
 // This package never implements a UserInfo endpoint itself (see
 // identity_claims.go); this method only gives that handler a ready-made
 // signed (and optionally encrypted) artifact, the same way issueIDToken
 // already does for the token endpoint.
 //
-// It always adds "iss" (Config.Issuer) and "aud" (client.ID()) to the
+// clientID is the client the access token was issued to
+// (resource.AuthorizationContext.ClientID). The server looks it up
+// itself, as its endpoints do, so a client registered automatically
+// through OpenID Federation (Config.AutomaticRegistration), which
+// Dependencies.Clients doesn't hold, is found too. A client it doesn't
+// know is ErrorInvalidClient, 401: the token is for a client no longer
+// registered, which a UserInfo endpoint answers with invalid_token. A
+// lookup that couldn't be made, one that timed out included, is
+// ErrorServerError.
+//
+// It always adds "iss" (Config.Issuer) and "aud" (clientID) to the
 // signed payload itself, on top of whatever claims is passed in — OIDC
 // Core §5.3.2: "If signed, the UserInfo Response MUST contain the
 // Claims iss (issuer) and aud (audience) as members. The iss value
@@ -86,10 +97,24 @@ import (
 // This is a backstop: compare the sub with the access token's
 // ClientSubject before calling it, as serverresource.SignUserInfoResponse
 // does.
-func (s *Server) SignUserInfoResponse(ctx context.Context, client storage.RegisteredClient, claims map[string]json.RawMessage) (string, *Error) {
+func (s *Server) SignUserInfoResponse(ctx context.Context, clientID fapi.ClientID, claims map[string]json.RawMessage) (string, *Error) {
 	if len(s.cfg.Algorithms.UserInfo) == 0 {
 		return "", newError(ErrorServerError, 500, "userinfo signing is not configured", nil)
 	}
+	client, err := s.deps.Clients.ResolveClient(ctx, clientID)
+	if err != nil {
+		// A timeout of the lookup's own counts as an outage here, unlike
+		// at an endpoint authenticating the client (unresolvedClientError):
+		// the token was issued to this client, so nothing suggests it
+		// doesn't exist.
+		return "", storeFailure(ctx, err, "failed to look up the client", newError(ErrorInvalidClient, 401, "unknown client", err))
+	}
+	return s.signUserInfoResponse(ctx, client, claims)
+}
+
+// signUserInfoResponse is SignUserInfoResponse for client, once looked
+// up.
+func (s *Server) signUserInfoResponse(ctx context.Context, client storage.RegisteredClient, claims map[string]json.RawMessage) (string, *Error) {
 	alg, algErr := s.signingAlgorithm(userInfoSigning, client)
 	if algErr != nil {
 		return "", algErr

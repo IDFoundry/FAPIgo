@@ -155,7 +155,7 @@ func TestPrefixedInternalSubjectEmbedderGrant(t *testing.T) {
 // subject itself is still refused as the UserInfo sub.
 func TestPrefixedInternalSubjectGrantIssuedBefore(t *testing.T) {
 	deriver := hmacDeriver(t)
-	h, client := userInfoPairwiseHarness(t, deriver)
+	h := userInfoPairwiseHarness(t, deriver)
 	code := completeSuccessfulAuthorization(t, h, []string{"openid", "accounts", "offline_access"})
 	grantSub := regrantStoredCodes(t, h, deriver, prefixedInternalSubject)
 
@@ -167,7 +167,7 @@ func TestPrefixedInternalSubjectGrantIssuedBefore(t *testing.T) {
 		t.Errorf("ID token sub = %q, want the grant's %q", got, grantSub)
 	}
 	store := h.deps.AccessTokens.(server.OpaqueAccessTokens).Store.(*memstore.AccessTokenStore)
-	assertOpaqueRecordSubjects(t, store, first.AccessToken.Reveal(), prefixedInternalSubject, grantSub, client.Sector())
+	assertOpaqueRecordSubjects(t, store, first.AccessToken.Reveal(), prefixedInternalSubject, grantSub, h.clients.clients[testClientID].Sector())
 	refreshed, err := refreshWith(t, h, first.RefreshToken.Reveal(), "")
 	if err != nil {
 		t.Fatalf("refresh: %v", err)
@@ -175,8 +175,8 @@ func TestPrefixedInternalSubjectGrantIssuedBefore(t *testing.T) {
 	if got := validateIDToken(t, h, refreshed.IDToken.Reveal(), refreshed.AccessToken.Reveal()).Subject; got != grantSub {
 		t.Errorf("refreshed ID token sub = %q, want the grant's %q", got, grantSub)
 	}
-	assertUserInfoSub(t, h, client, grantSub, false)
-	assertUserInfoSub(t, h, client, prefixedInternalSubject, true)
+	assertUserInfoSub(t, h, grantSub, false)
+	assertUserInfoSub(t, h, prefixedInternalSubject, true)
 }
 
 // regrantStoredCodes rewrites every stored authorization code's grant
@@ -234,7 +234,7 @@ func TestSignUserInfoResponseRefusesPrefixedInternalSubject(t *testing.T) {
 		"reversible": {reversiblePairwise, pairwise.ReversibleBodyLength},
 	} {
 		t.Run(name, func(t *testing.T) {
-			h, client := userInfoPairwiseHarness(t, tc.deriver(t))
+			h := userInfoPairwiseHarness(t, tc.deriver(t))
 			for sub, wantRefused := range map[string]bool{
 				clientSubjectOf(t, h, "user-1"):                           false,
 				prefixedInternalSubject:                                   true,
@@ -242,35 +242,30 @@ func TestSignUserInfoResponseRefusesPrefixedInternalSubject(t *testing.T) {
 				testPairwisePrefix + strings.Repeat("A", tc.bodyLength):   false,
 				testPairwisePrefix + strings.Repeat("A", tc.bodyLength+1): true,
 			} {
-				assertUserInfoSub(t, h, client, sub, wantRefused)
+				assertUserInfoSub(t, h, sub, wantRefused)
 			}
 		})
 	}
 }
 
 // userInfoPairwiseHarness is a harness signing UserInfo responses, with
-// testClientID registered pairwise under deriver, and that client.
-func userInfoPairwiseHarness(t *testing.T, deriver pairwise.Deriver) (harness, storage.RegisteredClient) {
+// testClientID registered pairwise under deriver.
+func userInfoPairwiseHarness(t *testing.T, deriver pairwise.Deriver) harness {
 	t.Helper()
 	h := newHarness(t, server.ProfileFAPISecurity, true)
 	h.cfg.Algorithms.UserInfo = server.AlgorithmSet{fapi.ES256}
-	h = withPairwise(t, h, pairwiseClient(false), deriver)
-	client, err := h.clients.ResolveClient(context.Background(), testClientID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return h, client
+	return withPairwise(t, h, pairwiseClient(false), deriver)
 }
 
-// assertUserInfoSub signs a UserInfo response with sub for client and
-// checks it is refused, with server_error, exactly when wantRefused.
-func assertUserInfoSub(t *testing.T, h harness, client storage.RegisteredClient, sub string, wantRefused bool) {
+// assertUserInfoSub signs a UserInfo response with sub for testClientID
+// and checks it is refused, with server_error, exactly when wantRefused.
+func assertUserInfoSub(t *testing.T, h harness, sub string, wantRefused bool) {
 	t.Helper()
 	raw, err := json.Marshal(sub)
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, serr := h.server.SignUserInfoResponse(context.Background(), client, map[string]json.RawMessage{"sub": raw})
+	_, serr := h.server.SignUserInfoResponse(context.Background(), testClientID, map[string]json.RawMessage{"sub": raw})
 	switch {
 	case wantRefused && (serr == nil || serr.Code() != server.ErrorServerError):
 		t.Errorf("sub %q: %v, want server_error", sub, serr)

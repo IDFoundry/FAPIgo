@@ -7,7 +7,6 @@ import (
 	fapires "go.idfoundry.dev/fapigo/resource"
 	"go.idfoundry.dev/fapigo/server"
 	"go.idfoundry.dev/fapigo/serverresource"
-	"go.idfoundry.dev/fapigo/storage"
 )
 
 // contentTypeHeader is the HTTP header name every JSON/JWT response
@@ -45,7 +44,7 @@ const contentTypeHeader = "Content-Type"
 // returning plain JSON, serving Content-Type: application/jwt per OIDC
 // Core §5.3.2 — the worked example proving server.Config.Algorithms.UserInfo
 // actually interoperates with client.FetchUserInfo end to end.
-func userinfoHandler(srv *server.Server, verifier *fapires.Verifier, identityClaims staticIdentityClaims, clients storage.ClientRepository, userinfoSigning bool) http.HandlerFunc {
+func userinfoHandler(srv *server.Server, verifier *fapires.Verifier, identityClaims staticIdentityClaims, userinfoSigning bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		// Set before anything else, and unconditionally, on every
 		// response this request produces — success or error alike
@@ -79,7 +78,7 @@ func userinfoHandler(srv *server.Server, verifier *fapires.Verifier, identityCla
 		authCtx.SetDPoPNonce(w.Header())
 
 		if userinfoSigning {
-			signed, err := serverresource.SignUserInfoResponse(r.Context(), srv, clients, authCtx, body)
+			signed, err := serverresource.SignUserInfoResponse(r.Context(), srv, authCtx, body)
 			if err != nil {
 				writeServerError(w, "failed to sign userinfo response")
 				return

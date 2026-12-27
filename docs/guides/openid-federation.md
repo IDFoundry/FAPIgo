@@ -241,6 +241,12 @@ its key source the same way:
 encryptionKeys, err := federation.NewAutomaticClientEncryptionKeySource(staticEncryptionKeys, repo)
 ```
 
+A UserInfo endpoint signs for a federated Relying Party as for any other
+client: `serverresource.SignUserInfoResponse` has the server look up the
+client the access token was issued to, resolving its Trust Chain again
+when its registration is no longer cached. One that no longer resolves
+gets `invalid_token`.
+
 A Relying Party's `subject_type` is
 honoured within `AutomaticRegistration.SubjectTypes` (pairwise alone by
 default when `Config.Subjects.Default` is pairwise). One that names none

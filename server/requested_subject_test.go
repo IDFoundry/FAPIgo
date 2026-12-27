@@ -590,7 +590,7 @@ func signedUserInfoResponse(t *testing.T, h harness, timeClaims bool) string {
 		claims["iat"] = json.RawMessage(strconv.FormatInt(h.now.Add(-time.Minute).Unix(), 10))
 		claims["exp"] = json.RawMessage(strconv.FormatInt(h.now.Add(time.Hour).Unix(), 10))
 	}
-	response, err := h.server.SignUserInfoResponse(context.Background(), h.clients.clients[testClientID], claims)
+	response, err := h.server.SignUserInfoResponse(context.Background(), testClientID, claims)
 	if err != nil {
 		t.Fatalf("SignUserInfoResponse: %v", err)
 	}

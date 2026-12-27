@@ -1430,8 +1430,8 @@
   {
     "id": "srv-refresh-revoked-grant-forgets",
     "file": "server/refresh.go",
-    "old": "if s.deps.Grants.RevokeRefreshToken(ctx, tokenHash) == nil {\n\t\t\t_ = s.forgetRevokedRefreshToken(ctx, tokenHash)",
-    "new": "if s.deps.Grants.RevokeRefreshToken(ctx, tokenHash) == nil {\n\t\t\t_ = tokenHash",
+    "old": "if s.deps.Grants.RevokeRefreshToken(ctx, storage.RefreshTokenRevocation{TokenHash: tokenHash}) == nil {\n\t\t\t_ = s.forgetRevokedRefreshToken(ctx, tokenHash)",
+    "new": "if s.deps.Grants.RevokeRefreshToken(ctx, storage.RefreshTokenRevocation{TokenHash: tokenHash}) == nil {\n\t\t\t_ = tokenHash",
     "module": "root",
     "packages": [
       "./server"
@@ -1538,8 +1538,8 @@
   {
     "id": "srv-revoked-grants-sweep-token-first",
     "file": "server/grant_registry.go",
-    "old": "if err := s.deps.Grants.RevokeRefreshToken(ctx, g.refreshTokenHash); err != nil {\n\t\t\tfailures = append(failures",
-    "new": "if err := s.deps.Grants.RevokeRefreshToken(ctx, g.refreshTokenHash); err != nil && false {\n\t\t\tfailures = append(failures",
+    "old": "if err := s.deps.Grants.RevokeRefreshToken(ctx, storage.RefreshTokenRevocation{TokenHash: g.refreshTokenHash}); err != nil {\n\t\t\tfailures = append(failures",
+    "new": "if err := s.deps.Grants.RevokeRefreshToken(ctx, storage.RefreshTokenRevocation{TokenHash: g.refreshTokenHash}); err != nil && false {\n\t\t\tfailures = append(failures",
     "module": "root",
     "packages": [
       "./server"
@@ -1622,8 +1622,8 @@
   {
     "id": "srv-withdrawal-failure-keeps-entry",
     "file": "server/grant_registry.go",
-    "old": "if err := s.deps.Grants.RevokeRefreshToken(ctx, refreshTokenHash); err != nil {\n\t\treturn errors.Join(cause, fmt.Errorf(\"%w: %w\", errRefreshTokenNotWithdrawn, err))",
-    "new": "if err := s.deps.Grants.RevokeRefreshToken(ctx, refreshTokenHash); err != nil {\n\t\t_ = s.forgetRevokedRefreshToken(ctx, refreshTokenHash)\n\t\treturn errors.Join(cause, fmt.Errorf(\"%w: %w\", errRefreshTokenNotWithdrawn, err))",
+    "old": "if err := s.deps.Grants.RevokeRefreshToken(ctx, storage.RefreshTokenRevocation{TokenHash: refreshTokenHash}); err != nil {\n\t\treturn errors.Join(cause, fmt.Errorf(\"%w: %w\", errRefreshTokenNotWithdrawn, err))",
+    "new": "if err := s.deps.Grants.RevokeRefreshToken(ctx, storage.RefreshTokenRevocation{TokenHash: refreshTokenHash}); err != nil {\n\t\t_ = s.forgetRevokedRefreshToken(ctx, refreshTokenHash)\n\t\treturn errors.Join(cause, fmt.Errorf(\"%w: %w\", errRefreshTokenNotWithdrawn, err))",
     "module": "root",
     "packages": [
       "./server"
@@ -2977,8 +2977,8 @@
   {
     "id": "memstore-refresh-token-revoked-before-stored",
     "file": "storage/memstore/grant_store.go",
-    "old": "s.refreshRevoked[tokenHash] = true",
-    "new": "if _, stored := s.refresh[tokenHash]; stored {\n\t\ts.refreshRevoked[tokenHash] = true\n\t}",
+    "old": "s.refreshRevoked[revocation.TokenHash] = true",
+    "new": "if _, stored := s.refresh[revocation.TokenHash]; stored {\n\t\ts.refreshRevoked[revocation.TokenHash] = true\n\t}",
     "module": "root",
     "packages": [
       "./storage/memstore"
@@ -3001,8 +3001,8 @@
   {
     "id": "memstore-refresh-token-revoke-unstored",
     "file": "storage/memstore/grant_store.go",
-    "old": "s.refreshRevoked[tokenHash] = true\n\treturn nil",
-    "new": "s.refreshRevoked[tokenHash] = true\n\tif _, stored := s.refresh[tokenHash]; !stored {\n\t\treturn fmt.Errorf(\"memstore: unknown refresh token\")\n\t}\n\treturn nil",
+    "old": "s.refreshRevoked[revocation.TokenHash] = true\n\treturn nil",
+    "new": "s.refreshRevoked[revocation.TokenHash] = true\n\tif _, stored := s.refresh[revocation.TokenHash]; !stored {\n\t\treturn fmt.Errorf(\"memstore: unknown refresh token\")\n\t}\n\treturn nil",
     "module": "root",
     "packages": [
       "./storage/memstore"
@@ -3013,8 +3013,8 @@
   {
     "id": "memstore-refresh-token-revoke-again",
     "file": "storage/memstore/grant_store.go",
-    "old": "s.refreshRevoked[tokenHash] = true\n\treturn nil",
-    "new": "if s.refreshRevoked[tokenHash] {\n\t\treturn fmt.Errorf(\"memstore: refresh token already revoked\")\n\t}\n\ts.refreshRevoked[tokenHash] = true\n\treturn nil",
+    "old": "s.refreshRevoked[revocation.TokenHash] = true\n\treturn nil",
+    "new": "if s.refreshRevoked[revocation.TokenHash] {\n\t\treturn fmt.Errorf(\"memstore: refresh token already revoked\")\n\t}\n\ts.refreshRevoked[revocation.TokenHash] = true\n\treturn nil",
     "module": "root",
     "packages": [
       "./storage/memstore"
@@ -3037,14 +3037,110 @@
   {
     "id": "memstore-refresh-token-revoke-every-token",
     "file": "storage/memstore/grant_store.go",
-    "old": "s.refreshRevoked[tokenHash] = true\n\treturn nil",
-    "new": "s.refreshRevoked[tokenHash] = true\n\tfor hash := range s.refresh {\n\t\ts.refreshRevoked[hash] = true\n\t}\n\treturn nil",
+    "old": "s.refreshRevoked[revocation.TokenHash] = true\n\treturn nil",
+    "new": "s.refreshRevoked[revocation.TokenHash] = true\n\tfor hash := range s.refresh {\n\t\ts.refreshRevoked[hash] = true\n\t}\n\treturn nil",
     "module": "root",
     "packages": [
       "./storage/memstore"
     ],
     "run": "^TestGrantStoreContract$",
     "why": "revoking one refresh token leaves the others redeemable"
+  },
+  {
+    "id": "srv-code-exchange-records-access-token-key",
+    "file": "server/token.go",
+    "old": "\tissued.AccessTokenKey = accessKey\n",
+    "new": "",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestCodeReuseRevokesTokensRecordedInOneWrite$",
+    "why": "a code exchange records its access token's key against the code, for a reuse to revoke the token by"
+  },
+  {
+    "id": "srv-code-exchange-records-access-token-expiry",
+    "file": "server/token.go",
+    "old": "AccessTokenExpiresAt: params.Now.Add(s.cfg.Limits.AccessTokenLifetime)}",
+    "new": "AccessTokenExpiresAt: params.Now}",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestExchangeAuthorizationCodeRecordsBothTokensInOneWrite$",
+    "why": "the record of a code's tokens is kept until the access token expires"
+  },
+  {
+    "id": "srv-code-exchange-records-refresh-token-expiry",
+    "file": "server/token.go",
+    "old": "= &hash, now.Add(s.cfg.Limits.RefreshTokenLifetime)",
+    "new": "= &hash, now",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestExchangeAuthorizationCodeRecordsBothTokensInOneWrite$",
+    "why": "the record of a code's tokens is kept until the refresh token expires"
+  },
+  {
+    "id": "srv-code-exchange-delivers-refresh-token",
+    "file": "server/token.go",
+    "old": "\tif issued.RefreshTokenHash != nil {\n\t\tresult.RefreshToken",
+    "new": "\tif issued.RefreshTokenHash != nil && false {\n\t\tresult.RefreshToken",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestExchangeAuthorizationCodeRecordsBothTokensInOneWrite$",
+    "why": "a code exchange delivers the refresh token it stored and recorded"
+  },
+  {
+    "id": "srv-withdraws-only-a-stored-refresh-token",
+    "file": "server/token.go",
+    "old": "\tif issued.RefreshTokenHash != nil {\n\t\t_ = s.withdrawRefreshToken",
+    "new": "\tif issued.RefreshTokenHash != nil && false {\n\t\t_ = s.withdrawRefreshToken",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestExchangeAuthorizationCodeWithdrawsTheRefreshTokenWhenIssuanceFails$",
+    "why": "a failed code exchange withdraws the refresh token it stored"
+  },
+  {
+    "id": "memstore-records-issued-access-token",
+    "file": "storage/memstore/grant_store.go",
+    "old": "\ts.codeAccessKey[tokens.CodeHash] = tokens.AccessTokenKey\n",
+    "new": "",
+    "module": "root",
+    "packages": [
+      "./storage/memstore"
+    ],
+    "run": "^TestGrantStoreContract$",
+    "why": "a reuse of a code reports the access token recorded for it"
+  },
+  {
+    "id": "memstore-records-issued-refresh-token",
+    "file": "storage/memstore/grant_store.go",
+    "old": "\tif tokens.RefreshTokenHash != nil {\n\t\ts.codeRefreshHash",
+    "new": "\tif tokens.RefreshTokenHash != nil && false {\n\t\ts.codeRefreshHash",
+    "module": "root",
+    "packages": [
+      "./storage/memstore"
+    ],
+    "run": "^TestGrantStoreContract$",
+    "why": "a reuse of a code reports the refresh token recorded for it"
+  },
+  {
+    "id": "memstore-records-no-refresh-token-never-issued",
+    "file": "storage/memstore/grant_store.go",
+    "old": "\tif tokens.RefreshTokenHash != nil {\n\t\ts.codeRefreshHash[tokens.CodeHash] = *tokens.RefreshTokenHash\n\t}",
+    "new": "\thash := [32]byte{}\n\tif tokens.RefreshTokenHash != nil {\n\t\thash = *tokens.RefreshTokenHash\n\t}\n\ts.codeRefreshHash[tokens.CodeHash] = hash",
+    "module": "root",
+    "packages": [
+      "./storage/memstore"
+    ],
+    "run": "^TestGrantStoreContract$",
+    "why": "a reuse of a code that issued no refresh token reports none, not a zero hash"
   },
   {
     "id": "memstore-refresh-token-keyed-create-keeps-revocation",
@@ -5229,28 +5325,16 @@
     "why": "IssueRefreshToken answers invalid_grant for a grant revoked while its refresh token was issued"
   },
   {
-    "id": "race-invalid-grant-code-recorder",
-    "file": "server/token.go",
-    "old": "\t\treturn signedKey{}, refreshTokenIssueFailure(err)\n\t}\n\taccessToken, accessKey, issueErr",
-    "new": "\t\treturn signedKey{}, newError(ErrorServerError, 500, \"failed to issue refresh token\", err)\n\t}\n\taccessToken, accessKey, issueErr",
-    "module": "root",
-    "packages": [
-      "./server"
-    ],
-    "run": "^TestCodeReuseWhileIssuedIsInvalidGrant$",
-    "why": "a code exchange recording its tokens together answers invalid_grant when a reuse revokes the grant mid-issuance"
-  },
-  {
     "id": "race-invalid-grant-code-optional",
     "file": "server/token.go",
-    "old": "\t\treturn refreshTokenIssueFailure(err)\n\t}\n\t// Recomputed",
-    "new": "\t\treturn newError(ErrorServerError, 500, \"failed to issue refresh token\", err)\n\t}\n\t// Recomputed",
+    "old": "\t\treturn \"\", refreshTokenIssueFailure(err)\n\t}\n\t// Recomputed",
+    "new": "\t\treturn \"\", newError(ErrorServerError, 500, \"failed to issue refresh token\", err)\n\t}\n\t// Recomputed",
     "module": "root",
     "packages": [
       "./server"
     ],
     "run": "^TestCodeReuseWhileIssuedIsInvalidGrant$",
-    "why": "a code exchange issuing its refresh token last answers invalid_grant when a reuse revokes the grant mid-issuance"
+    "why": "a code exchange answers invalid_grant when a reuse revokes the grant while its refresh token is issued"
   },
   {
     "id": "keys-signer-km-signer-redacted",
@@ -8134,14 +8218,14 @@
   {
     "id": "srv-code-exchange-tokens-key",
     "file": "server/token.go",
-    "old": "return signed, s.issueOptionalRefreshToken(",
-    "new": "return signedKey{keyID: signed.keyID}, s.issueOptionalRefreshToken(",
+    "old": "\treturn signed, idErr\n}\n\n// withdrawUndeliveredRefreshToken",
+    "new": "\treturn signedKey{keyID: signed.keyID}, idErr\n}\n\n// withdrawUndeliveredRefreshToken",
     "module": "root",
     "packages": [
       "./server"
     ],
     "run": "^TestAuditEventsRecordEachClientsSigningAlgorithm$",
-    "why": "a code exchange without a refresh token record reports its ID token's key"
+    "why": "a code exchange reports its ID token's key, algorithm included"
   },
   {
     "id": "srv-code-exchange-audit-keys",
@@ -10228,8 +10312,8 @@
   {
     "id": "srv-code-exchange-withdraws-refresh-token-id-token",
     "file": "server/token.go",
-    "old": "if idErr != nil {\n\t\t_ = s.withdrawRefreshToken(ctx, refreshHash, nil)\n\t}",
-    "new": "if idErr != nil && false {\n\t\t_ = s.withdrawRefreshToken(ctx, refreshHash, nil)\n\t}",
+    "old": "if idErr != nil {\n\t\ts.withdrawUndeliveredRefreshToken(ctx, issued)\n\t}",
+    "new": "if idErr != nil && false {\n\t\ts.withdrawUndeliveredRefreshToken(ctx, issued)\n\t}",
     "module": "root",
     "packages": [
       "./server"
@@ -10240,7 +10324,7 @@
   {
     "id": "srv-code-exchange-withdraws-refresh-token-access-token",
     "file": "server/token.go",
-    "old": "\t\t_ = s.withdrawRefreshToken(ctx, refreshHash, nil)\n\t\treturn signedKey{}, issueErr",
+    "old": "\t\ts.withdrawUndeliveredRefreshToken(ctx, issued)\n\t\treturn signedKey{}, issueErr",
     "new": "\t\treturn signedKey{}, issueErr",
     "module": "root",
     "packages": [
@@ -10372,26 +10456,14 @@
   {
     "id": "srv-fail-closed-code-exchange-keeps-access-key",
     "file": "server/token.go",
-    "old": "result.AccessToken, result.accessTokenKey = fapi.NewSecret(accessToken), accessKey\n\t\tsigned, idErr",
-    "new": "result.AccessToken = fapi.NewSecret(accessToken)\n\t\tsigned, idErr",
+    "old": "result.AccessToken, result.accessTokenKey = fapi.NewSecret(accessToken), accessKey\n\tif issued.RefreshTokenHash != nil {",
+    "new": "result.AccessToken = fapi.NewSecret(accessToken)\n\tif issued.RefreshTokenHash != nil {",
     "module": "root",
     "packages": [
       "./server"
     ],
     "run": "^TestFailClosedAuditRevokesWhatWasIssued$",
     "why": "a code exchange keeps its access token's revocation key, to revoke the token if the response is refused"
-  },
-  {
-    "id": "srv-fail-closed-recording-code-exchange-keeps-access-key",
-    "file": "server/token.go",
-    "old": "result.AccessToken, result.accessTokenKey = fapi.NewSecret(accessToken), accessKey\n\tresult.RefreshToken = fapi.NewSecret(refreshToken)",
-    "new": "result.AccessToken = fapi.NewSecret(accessToken)\n\tresult.RefreshToken = fapi.NewSecret(refreshToken)",
-    "module": "root",
-    "packages": [
-      "./server"
-    ],
-    "run": "^TestFailClosedAuditRevokesWhatWasIssued$",
-    "why": "a code exchange recording both tokens together keeps its access token's revocation key, to revoke the token if the response is refused"
   },
   {
     "id": "srv-fail-closed-ciba-revokes-refresh-token-and-grant",

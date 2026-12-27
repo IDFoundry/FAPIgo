@@ -198,9 +198,10 @@ func TestSignUserInfoResponseLooksTheClientUp(t *testing.T) {
 
 // wantClientLookupError checks err is code with the HTTP status status, and
 // keeps the store's error, if there was one.
-func wantClientLookupError(t *testing.T, err *server.Error, code server.ErrorCode, status int, store error) {
+func wantClientLookupError(t *testing.T, err error, code server.ErrorCode, status int, store error) {
 	t.Helper()
-	if err == nil || err.Code() != code || err.HTTPStatus() != status {
+	var refused *server.Error
+	if !errors.As(err, &refused) || refused.Code() != code || refused.HTTPStatus() != status {
 		t.Fatalf("SignUserInfoResponse error = %v, want %d %s", err, status, code)
 	}
 	if store != nil && !errors.Is(err, store) {
@@ -234,6 +235,30 @@ func TestSignUserInfoResponseRejectsReservedClaims(t *testing.T) {
 	}
 }
 
+// TestSignUserInfoResponseSuccessIsNoError: the method returns an error,
+// not a *server.Error, so a success is nil wherever it is assigned. A
+// nil *server.Error returned as one would be a non-nil error, and every
+// signed response would look like a failure to a caller comparing with
+// nil.
+func TestSignUserInfoResponseSuccessIsNoError(t *testing.T) {
+	h := newHarnessWithUserInfo(t, nil, nil, 0, 0, nil)
+	var err error
+	signed, err := h.server.SignUserInfoResponse(context.Background(), testClientID, testUserInfoClaims(t))
+	if err != nil {
+		t.Fatalf("SignUserInfoResponse = %v, want no error", err)
+	}
+	if signed == "" {
+		t.Fatal("SignUserInfoResponse signed nothing")
+	}
+	sign := func() error {
+		_, err := h.server.SignUserInfoResponse(context.Background(), testClientID, testUserInfoClaims(t))
+		return err
+	}
+	if err := sign(); err != nil {
+		t.Fatalf("SignUserInfoResponse through an error result = %v (%T), want nil", err, err)
+	}
+}
+
 // TestSignUserInfoResponseRefusesConflictingMembers: a relying party,
 // this module's client included, refuses a UserInfo response repeating
 // a member with differing copies, or as a case variant, at any depth,
@@ -243,7 +268,7 @@ func TestSignUserInfoResponseRejectsReservedClaims(t *testing.T) {
 // identical repeat is signed.
 func TestSignUserInfoResponseRefusesConflictingMembers(t *testing.T) {
 	h := newHarnessWithUserInfo(t, nil, nil, 0, 0, nil)
-	sign := func(extra map[string]json.RawMessage) *server.Error {
+	sign := func(extra map[string]json.RawMessage) error {
 		claims := testUserInfoClaims(t)
 		maps.Copy(claims, extra)
 		_, srvErr := h.server.SignUserInfoResponse(context.Background(), testClientID, claims)
@@ -261,8 +286,8 @@ func TestSignUserInfoResponseRefusesConflictingMembers(t *testing.T) {
 		if srvErr == nil {
 			t.Fatalf("%s: SignUserInfoResponse = nil error, want error", name)
 		}
-		if srvErr.Code() != server.ErrorServerError {
-			t.Fatalf("%s: error code = %q, want %q", name, srvErr.Code(), server.ErrorServerError)
+		if errorCodeOf(t, srvErr) != server.ErrorServerError {
+			t.Fatalf("%s: error code = %q, want %q", name, errorCodeOf(t, srvErr), server.ErrorServerError)
 		}
 	}
 }
@@ -286,8 +311,8 @@ func TestSignUserInfoResponseRequiresSub(t *testing.T) {
 			if srvErr == nil {
 				t.Fatalf("SignUserInfoResponse(sub %s) = %q, want an error", name, signed)
 			}
-			if srvErr.Code() != server.ErrorServerError {
-				t.Fatalf("error code = %q, want %q", srvErr.Code(), server.ErrorServerError)
+			if errorCodeOf(t, srvErr) != server.ErrorServerError {
+				t.Fatalf("error code = %q, want %q", errorCodeOf(t, srvErr), server.ErrorServerError)
 			}
 		})
 	}
@@ -365,8 +390,8 @@ func TestSignUserInfoResponseFailsWhenNotConfigured(t *testing.T) {
 	if srvErr == nil {
 		t.Fatalf("SignUserInfoResponse(unconfigured) = nil error, want error")
 	}
-	if srvErr.Code() != server.ErrorServerError {
-		t.Fatalf("error code = %q, want %q", srvErr.Code(), server.ErrorServerError)
+	if errorCodeOf(t, srvErr) != server.ErrorServerError {
+		t.Fatalf("error code = %q, want %q", errorCodeOf(t, srvErr), server.ErrorServerError)
 	}
 }
 
@@ -382,8 +407,8 @@ func TestSignUserInfoResponseRejectsEncryptionNotPermittedByServer(t *testing.T)
 	if srvErr == nil {
 		t.Fatalf("SignUserInfoResponse(server disallows configured encryption) = nil error, want error")
 	}
-	if srvErr.Code() != server.ErrorServerError {
-		t.Fatalf("error code = %q, want %q", srvErr.Code(), server.ErrorServerError)
+	if errorCodeOf(t, srvErr) != server.ErrorServerError {
+		t.Fatalf("error code = %q, want %q", errorCodeOf(t, srvErr), server.ErrorServerError)
 	}
 }
 
@@ -410,7 +435,7 @@ func TestSignUserInfoResponseRejectsContentEncryptionNotPermittedByServer(t *tes
 	if srvErr == nil {
 		t.Fatalf("SignUserInfoResponse(server disallows configured enc) = nil error, want error")
 	}
-	if srvErr.Code() != server.ErrorServerError {
-		t.Fatalf("error code = %q, want %q", srvErr.Code(), server.ErrorServerError)
+	if errorCodeOf(t, srvErr) != server.ErrorServerError {
+		t.Fatalf("error code = %q, want %q", errorCodeOf(t, srvErr), server.ErrorServerError)
 	}
 }

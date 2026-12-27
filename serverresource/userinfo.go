@@ -147,13 +147,17 @@ func SignUserInfoResponse(ctx context.Context, srv *server.Server, authz resourc
 		return "", errors.New("serverresource: the UserInfo claims' sub isn't the access token's subject")
 	}
 	signed, err := srv.SignUserInfoResponse(ctx, fapi.ClientID(authz.ClientID), claims)
-	switch {
-	case err == nil:
+	if err == nil {
 		return signed, nil
-	case err.Code() == server.ErrorInvalidClient:
+	}
+	var refused *server.Error
+	switch {
+	case !errors.As(err, &refused):
+		return "", err
+	case refused.Code() == server.ErrorInvalidClient:
 		return "", resourceerr.NewWithCause(string(resource.ErrorInvalidToken), http.StatusUnauthorized, "the access token's client is unknown", err)
 	case resourceerr.StoreUnavailable(err):
-		return "", resourceerr.NewWithCause(string(resource.ErrorServerError), http.StatusInternalServerError, err.PublicDescription(), err)
+		return "", resourceerr.NewWithCause(string(resource.ErrorServerError), http.StatusInternalServerError, refused.PublicDescription(), err)
 	default:
 		return "", err
 	}

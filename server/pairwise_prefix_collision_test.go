@@ -267,7 +267,7 @@ func assertUserInfoSub(t *testing.T, h harness, sub string, wantRefused bool) {
 	}
 	_, serr := h.server.SignUserInfoResponse(context.Background(), testClientID, map[string]json.RawMessage{"sub": raw})
 	switch {
-	case wantRefused && (serr == nil || serr.Code() != server.ErrorServerError):
+	case wantRefused && (serr == nil || errorCodeOf(t, serr) != server.ErrorServerError):
 		t.Errorf("sub %q: %v, want server_error", sub, serr)
 	case !wantRefused && serr != nil:
 		t.Errorf("sub %q: refused (%v), want it signed", sub, serr)

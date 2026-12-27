@@ -97,7 +97,7 @@ import (
 // This is a backstop: compare the sub with the access token's
 // ClientSubject before calling it, as serverresource.SignUserInfoResponse
 // does.
-func (s *Server) SignUserInfoResponse(ctx context.Context, clientID fapi.ClientID, claims map[string]json.RawMessage) (string, *Error) {
+func (s *Server) SignUserInfoResponse(ctx context.Context, clientID fapi.ClientID, claims map[string]json.RawMessage) (string, error) {
 	if len(s.cfg.Algorithms.UserInfo) == 0 {
 		return "", newError(ErrorServerError, 500, "userinfo signing is not configured", nil)
 	}
@@ -109,7 +109,13 @@ func (s *Server) SignUserInfoResponse(ctx context.Context, clientID fapi.ClientI
 		// doesn't exist.
 		return "", storeFailure(ctx, err, "failed to look up the client", newError(ErrorInvalidClient, 401, "unknown client", err))
 	}
-	return s.signUserInfoResponse(ctx, client, claims)
+	// Returned as an error only when there is one: a nil *Error in an
+	// error is not nil.
+	signed, signErr := s.signUserInfoResponse(ctx, client, claims)
+	if signErr != nil {
+		return "", signErr
+	}
+	return signed, nil
 }
 
 // signUserInfoResponse is SignUserInfoResponse for client, once looked

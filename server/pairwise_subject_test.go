@@ -754,7 +754,7 @@ func TestClientSwitchingSubjectTypeKeepsItsGrantsSub(t *testing.T) {
 			t.Errorf("PushAuthorizationRequest with an ID token issued before the switch as id_token_hint = %v, want invalid_request for a sub that isn't a pairwise one", err)
 		}
 		_, serr := h.server.SignUserInfoResponse(context.Background(), testClientID, map[string]json.RawMessage{"sub": json.RawMessage(`"user-1"`)})
-		if serr == nil || serr.Code() != server.ErrorServerError || !strings.Contains(serr.Error(), "pairwise sub") {
+		if serr == nil || errorCodeOf(t, serr) != server.ErrorServerError || !strings.Contains(serr.Error(), "pairwise sub") {
 			t.Errorf("SignUserInfoResponse with the old grants' sub = %v, want server_error for a sub that isn't the client's pairwise one", serr)
 		}
 	})

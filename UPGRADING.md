@@ -221,6 +221,39 @@ name: `ClientAuthMethod` (`private_key_jwt`), `SenderConstrain` (`dpop`),
 no names: both have a `String` now, and the first a
 `ParseBackchannelAuthenticationStatus`.
 
+### `SignUserInfoResponse` returns an `error` (server)
+
+**Affects:** code that calls `Server.SignUserInfoResponse` itself, not
+through `serverresource.SignUserInfoResponse`.
+
+**Why:** it returned `*server.Error`, the only method of `Server` whose
+error was the concrete type. Assigned to a variable that is already an
+`error`, a nil `*server.Error` is not nil, so every signed response read
+as a failure:
+
+```go
+body, err := userInfoClaims(r) // err is an error
+// ...
+signed, err := srv.SignUserInfoResponse(ctx, clientID, body)
+if err != nil { // true for every response, signed or not
+```
+
+**What fails:** the build, where the result is assigned to a
+`*server.Error` or one of its methods (`Code`, `HTTPStatus`) is called.
+
+**What to change:** read the error with `errors.As`, as for every other
+method of `Server`.
+
+```go
+// Before
+signed, srvErr := srv.SignUserInfoResponse(ctx, clientID, claims)
+if srvErr != nil && srvErr.Code() == server.ErrorInvalidClient {
+// After
+signed, err := srv.SignUserInfoResponse(ctx, clientID, claims)
+var srvErr *server.Error
+if errors.As(err, &srvErr) && srvErr.Code() == server.ErrorInvalidClient {
+```
+
 ### A key source declares itself through `KeySourceCapabilities` (keys)
 
 **Affects:** a key source of your own that implements

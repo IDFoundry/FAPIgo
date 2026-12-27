@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -65,6 +66,22 @@ func TestListGrantsListsRefreshTokenGrants(t *testing.T) {
 	}
 	if others := listGrants(t, h, "user-2"); len(others) != 0 {
 		t.Errorf("ListGrants(user-2) = %+v, want none", others)
+	}
+}
+
+// TestListedGrantIDIsItsOwnType: a listed grant's ID is not a string,
+// so it can't be passed to RevokeGrant, which takes the application's
+// own grant ID, would record a revocation for a grant that doesn't
+// exist, and report success.
+func TestListedGrantIDIsItsOwnType(t *testing.T) {
+	if id := reflect.TypeFor[server.ListedGrantID](); id == reflect.TypeFor[string]() || id.Kind() != reflect.String {
+		t.Errorf("ListedGrantID is %v (kind %v), want a string type of its own", id, id.Kind())
+	}
+	if field, _ := reflect.TypeFor[server.ListedGrant]().FieldByName("ID"); field.Type != reflect.TypeFor[server.ListedGrantID]() {
+		t.Errorf("ListedGrant.ID is a %v, want a ListedGrantID", field.Type)
+	}
+	if field, _ := reflect.TypeFor[server.ListedGrant]().FieldByName("GrantID"); field.Type != reflect.TypeFor[string]() {
+		t.Errorf("ListedGrant.GrantID is a %v, want the string RevokeGrant takes", field.Type)
 	}
 }
 
@@ -281,7 +298,7 @@ func TestListGrantsReadsEntries(t *testing.T) {
 		expired,
 	}
 	grants := listGrants(t, h, "user-1")
-	if len(grants) != 2 || grants[0].ID != registryKey("older") || grants[1].ID != registryKey("newer") {
+	if len(grants) != 2 || string(grants[0].ID) != registryKey("older") || string(grants[1].ID) != registryKey("newer") {
 		t.Fatalf("ListGrants = %+v, want older then newer", grants)
 	}
 	if len(grants[0].AuthorizationDetails) != 1 || !strings.Contains(string(grants[0].AuthorizationDetails[0]), `"payment"`) {
@@ -306,7 +323,7 @@ func TestListGrantsRefusesUnreadableEntries(t *testing.T) {
 			if _, err := h.server.ListGrants(context.Background(), mustSubjectID(t, "user-1")); err == nil {
 				t.Fatal("ListGrants = nil error, want error")
 			}
-			if err := h.server.RevokeListedGrant(context.Background(), mustSubjectID(t, "user-1"), registryKey("k")); err == nil || errors.Is(err, server.ErrGrantNotListed) {
+			if err := h.server.RevokeListedGrant(context.Background(), mustSubjectID(t, "user-1"), server.ListedGrantID(registryKey("k"))); err == nil || errors.Is(err, server.ErrGrantNotListed) {
 				t.Fatal("revoking = nil error, want error")
 			}
 		})
@@ -349,7 +366,7 @@ func TestRevokeListedGrantKeepsAnEntryItCouldntFinish(t *testing.T) {
 	registry := &stubRegistry{deleteErr: errors.New("registry down")}
 	h := stubRegistryHarness(t, registry)
 	registry.entries = []storage.GrantEntry{registryEntry(t, h, "k", testIssuer, "user-1", h.now, nil)}
-	if err := h.server.RevokeListedGrant(context.Background(), mustSubjectID(t, "user-1"), registryKey("k")); err == nil {
+	if err := h.server.RevokeListedGrant(context.Background(), mustSubjectID(t, "user-1"), server.ListedGrantID(registryKey("k"))); err == nil {
 		t.Fatal("RevokeListedGrant with the registry down = nil error, want error")
 	}
 	if len(registry.deleted) != 1 {
@@ -373,7 +390,7 @@ func TestRevokeListedGrantRefusesAnEntryWithoutItsToken(t *testing.T) {
 			if grants := listGrants(t, h, "user-1"); len(grants) != 0 {
 				t.Errorf("ListGrants = %+v, want the mismatched entry left out", grants)
 			}
-			if err := h.server.RevokeListedGrant(context.Background(), mustSubjectID(t, "user-1"), registryKey("k")); !errors.Is(err, server.ErrGrantNotListed) {
+			if err := h.server.RevokeListedGrant(context.Background(), mustSubjectID(t, "user-1"), server.ListedGrantID(registryKey("k"))); !errors.Is(err, server.ErrGrantNotListed) {
 				t.Fatalf("RevokeListedGrant(mismatched entry) = %v, want ErrGrantNotListed", err)
 			}
 			if len(registry.deleted) != 0 {
@@ -399,7 +416,7 @@ func TestRevokeListedGrantReportsEachFailure(t *testing.T) {
 			h := stubRegistryHarness(t, registry)
 			registry.entries = []storage.GrantEntry{registryEntry(t, h, "k", testIssuer, "user-1", h.now, tc.extra)}
 			tc.fail(h)
-			if err := h.server.RevokeListedGrant(context.Background(), mustSubjectID(t, "user-1"), registryKey("k")); err == nil {
+			if err := h.server.RevokeListedGrant(context.Background(), mustSubjectID(t, "user-1"), server.ListedGrantID(registryKey("k"))); err == nil {
 				t.Fatal("RevokeListedGrant = nil error, want the failure")
 			}
 			if len(registry.deleted) != 0 {
@@ -452,7 +469,7 @@ func TestRevokeListedGrantReportsAFailedSecondRevocation(t *testing.T) {
 	subject := mustSubjectID(t, "user-1")
 	for name, revoke := range map[string]func(h harness, id string) (revoked int, err error){
 		"RevokeListedGrant": func(h harness, id string) (int, error) {
-			return 0, h.server.RevokeListedGrant(ctx, subject, id)
+			return 0, h.server.RevokeListedGrant(ctx, subject, server.ListedGrantID(id))
 		},
 		"RevokeSubjectGrants": func(h harness, _ string) (int, error) {
 			return h.server.RevokeSubjectGrants(ctx, subject)
@@ -487,7 +504,7 @@ func checkFailedSecondRevocationRetried(t *testing.T, name string, subject serve
 	registry.grants = h.grants
 	refreshToken := owner.issueRefreshToken()
 	id := listGrants(t, h, "user-1")[0].ID
-	if n, err := revoke(h, id); n != 0 || err == nil || !strings.Contains(err.Error(), "grants down") {
+	if n, err := revoke(h, string(id)); n != 0 || err == nil || !strings.Contains(err.Error(), "grants down") {
 		t.Fatalf("%s = %d, %v, want the failed revocation reported, and nothing counted revoked", name, n, err)
 	}
 	if listed := listGrants(t, h, "user-1"); len(listed) != 1 || listed[0].ID != id {
@@ -594,7 +611,7 @@ func TestCodeReuseForgetsTheGrant(t *testing.T) {
 	if _, err := owner.exchangeCode(code, testCodeVerifier); err == nil {
 		t.Fatal("reusing the code succeeded")
 	}
-	if !slices.Contains(deleted, listed[0].ID) {
+	if !slices.Contains(deleted, string(listed[0].ID)) {
 		t.Errorf("DeleteGrant calls = %v, want the reused code's grant %q", deleted, listed[0].ID)
 	}
 }
@@ -638,7 +655,7 @@ func TestRevokeListedGrantPastAnUnreadableEntry(t *testing.T) {
 		{Key: "bad", ClientID: testClientID, Record: json.RawMessage(`{`), ExpiresAt: h.now.Add(time.Hour)},
 		registryEntry(t, h, "good", testIssuer, "user-1", h.now, nil),
 	}
-	if err := h.server.RevokeListedGrant(context.Background(), mustSubjectID(t, "user-1"), registryKey("good")); err != nil {
+	if err := h.server.RevokeListedGrant(context.Background(), mustSubjectID(t, "user-1"), server.ListedGrantID(registryKey("good"))); err != nil {
 		t.Fatalf("RevokeListedGrant(readable) = %v, want nil", err)
 	}
 	if err := h.server.RevokeListedGrant(context.Background(), mustSubjectID(t, "user-1"), "bad"); err == nil || errors.Is(err, server.ErrGrantNotListed) {

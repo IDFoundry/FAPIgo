@@ -443,6 +443,35 @@ askTheUser(required.Handle, required.Interaction)
 required.WriteJSON(w)
 ```
 
+### A listed grant's ID has a type of its own (server)
+
+**Affects:** code that calls `Server.RevokeListedGrant`, or reads
+`ListedGrant.ID`: a page where a user sees and withdraws the access
+they have given.
+
+**Why:** `ListedGrant.ID` and `ListedGrant.GrantID` were both strings,
+side by side. `RevokeGrant` takes the second. Passed the first, it
+compiled, recorded a revocation for a grant that doesn't exist, and
+returned nil: the user was told access was withdrawn, and it wasn't.
+
+**What changes:** `ListedGrant.ID` is a `server.ListedGrantID`, and
+`RevokeListedGrant` takes one. `GrantID` and `RevokeGrant` keep their
+strings.
+
+**What fails:** the build, where the ID is read from a form or put in a
+string field.
+
+**What to change:** convert where it leaves and enters your code.
+
+```go
+// Before
+view.ID = grant.ID
+err := srv.RevokeListedGrant(ctx, subject, r.FormValue("grant"))
+// After
+view.ID = string(grant.ID)
+err := srv.RevokeListedGrant(ctx, subject, server.ListedGrantID(r.FormValue("grant")))
+```
+
 ### A key source declares itself through `KeySourceCapabilities` (keys)
 
 **Affects:** a key source of your own that implements

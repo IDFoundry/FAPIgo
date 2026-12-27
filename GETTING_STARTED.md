@@ -1081,7 +1081,10 @@ came from, every access token issued from it. A grant
 with no refresh token isn't listed; its access token expires within
 `Limits.AccessTokenLifetime`. Neither call checks who is asking, so
 pass the subject your login session authenticated, never one from the
-request.
+request. `grant.ID` is a `server.ListedGrantID`, which only
+`RevokeListedGrant` takes: it isn't the `GrantID` your application gave
+the grant, which is what `RevokeGrant` takes. Read one back from a form
+with `server.ListedGrantID(r.FormValue("grant"))`.
 
 **How long a revoked grant stays revoked.** `srv.RevokeGrant` records
 the grant as revoked for at least 400 days, longer when the current

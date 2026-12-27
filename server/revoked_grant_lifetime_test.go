@@ -243,7 +243,7 @@ func testRevokeTokenAfterRevokeGrant(t *testing.T, kind grantStoreKind) {
 	if c.stored(refreshToken) {
 		t.Error("after RevokeGrant and RevokeToken, the GrantStore still holds the refresh token")
 	}
-	if !slices.Contains(deleted, listed[0].ID) {
+	if !slices.Contains(deleted, string(listed[0].ID)) {
 		t.Errorf("after RevokeGrant and RevokeToken, DeleteGrant calls = %v, want the grant's entry %q", deleted, listed[0].ID)
 	}
 	c.checkRefused(refreshToken, 3*time.Hour, 24*time.Hour-time.Second)
@@ -269,7 +269,7 @@ func testRevokeSubjectGrantsAfterRevokeGrant(t *testing.T, kind grantStoreKind) 
 	if c.stored(refreshToken) {
 		t.Error("after RevokeGrant and RevokeSubjectGrants, the GrantStore still holds the refresh token")
 	}
-	if !slices.Contains(deleted, listed[0].ID) {
+	if !slices.Contains(deleted, string(listed[0].ID)) {
 		t.Errorf("after RevokeGrant and RevokeSubjectGrants, DeleteGrant calls = %v, want the grant's entry %q", deleted, listed[0].ID)
 	}
 	c.checkRefused(refreshToken, 3*time.Hour, 24*time.Hour-time.Second)
@@ -383,7 +383,7 @@ func testRevokeGrantWithTheGrantStoreFailing(t *testing.T, partWay bool) {
 	if stored := c.stored(refreshToken); stored == partWay {
 		t.Fatalf("test setup: after the failing GrantStore, the GrantStore holds the refresh token: %v, want %v", stored, !partWay)
 	}
-	if partWay && !slices.Contains(deleted, listed[0].ID) {
+	if partWay && !slices.Contains(deleted, string(listed[0].ID)) {
 		t.Errorf("DeleteGrant calls = %v, want the entry %q of the token the failing GrantStore reported revoked", deleted, listed[0].ID)
 	}
 	grants.down = false
@@ -393,7 +393,7 @@ func testRevokeGrantWithTheGrantStoreFailing(t *testing.T, partWay bool) {
 	if c.stored(refreshToken) {
 		t.Error("calling RevokeGrant again left the refresh token stored")
 	}
-	if !slices.Contains(deleted, listed[0].ID) {
+	if !slices.Contains(deleted, string(listed[0].ID)) {
 		t.Errorf("after RevokeGrant again, DeleteGrant calls = %v, want the grant's entry %q", deleted, listed[0].ID)
 	}
 }
@@ -446,7 +446,7 @@ func TestRevokeGrantRevokesOnlyItsGrantsRefreshTokens(t *testing.T) {
 	kept := exchangeWithGrantID(t, h, "grant-2")
 	listedIDs := map[string]string{}
 	for _, g := range listGrants(t, h, "user-1") {
-		listedIDs[g.GrantID] = g.ID
+		listedIDs[g.GrantID] = string(g.ID)
 	}
 	tenantB, _ := otherTenant(t, h)
 	if err := tenantB.RevokeGrant(ctx, "grant-2"); err != nil {

@@ -114,7 +114,7 @@ func TestGrantListingReportsAGrantWhoseRevocationCantBeChecked(t *testing.T) {
 	if _, err := h.server.ListGrants(ctx, subject); !errors.Is(err, errStoreDown) {
 		t.Errorf("ListGrants, the revocation store down = %v, want the failure", err)
 	}
-	if err := h.server.RevokeListedGrant(ctx, subject, id); !errors.Is(err, errStoreDown) {
+	if err := h.server.RevokeListedGrant(ctx, subject, server.ListedGrantID(id)); !errors.Is(err, errStoreDown) {
 		t.Errorf("RevokeListedGrant, the revocation store down = %v, want the failure", err)
 	}
 	if n, err := h.server.RevokeSubjectGrants(ctx, subject); n != 0 || !errors.Is(err, errStoreDown) {

@@ -7976,6 +7976,18 @@
     "why": "the deprecated NewClient builds the hardened client NewHTTPClient does"
   },
   {
+    "id": "extension-earlier-rarset-is-rarencode",
+    "file": "extension/rar.go",
+    "old": "\treturn RAREncode(def, v)\n",
+    "new": "\treturn json.Marshal(v)\n",
+    "module": "root",
+    "packages": [
+      "./extension"
+    ],
+    "run": "^TestRARSetIsRAREncode$",
+    "why": "the deprecated RARSet stamps the type and leaves HTML unescaped, as RAREncode does"
+  },
+  {
     "id": "clientassertion-verified-algorithm",
     "file": "internal/clientassertion/verify.go",
     "old": "Audience: c.Audience, Algorithm: a.compact.Header.Algorithm, KeyID:",

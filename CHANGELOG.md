@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.102.0](https://gitlab.com/idfoundry/fapigo/-/compare/v0.101.0...v0.102.0) (2026-12-27)
+
+
+### ⚠ BREAKING CHANGES
+
+* resource and keys constructors refuse an issuer with a query, as server.New and client.New do
+* **server:** Server.SignUserInfoResponse takes the client's ID in place of the client, and serverresource.SignUserInfoResponse no longer takes a client repository
+* **server:** an AuditEvent's Type and Outcome are names, not numbers, in JSON, in log/slog output and with %v
+
+
+### Features
+
+* **server:** look up the client of a signed UserInfo response ([2fdb524](https://gitlab.com/idfoundry/fapigo/-/commit/2fdb524fe87a6fdbd6467ec854abfe061f35fb5b))
+* **server:** write audit events' types and outcomes by name ([fe4ad35](https://gitlab.com/idfoundry/fapigo/-/commit/fe4ad3554c5f4c7ed2faadc6306d6daab1027ff1))
+
+
+### Bug Fixes
+
+* **server:** name Config.Subjects.Prefix in two errors ([816827b](https://gitlab.com/idfoundry/fapigo/-/commit/816827bf20d946d981ab1c1bf55647c08ab48df7))
+* **fapitest:** answer UserInfo with the sub the client was given ([1a0dd5a](https://gitlab.com/idfoundry/fapigo/-/commit/1a0dd5a47307be83a149b14258387058dd65516c))
+* refuse an issuer with a query in resource servers and key sources ([7509289](https://gitlab.com/idfoundry/fapigo/-/commit/7509289629b1e04a309cb1c98cc7262b8f7770ec))
+
 ## [0.101.0](https://gitlab.com/idfoundry/fapigo/-/compare/v0.100.0...v0.101.0) (2026-12-27)
 
 

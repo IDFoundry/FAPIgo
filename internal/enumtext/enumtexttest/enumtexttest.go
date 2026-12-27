@@ -35,7 +35,9 @@ func Check[T comparable](t *testing.T, cases []Case[T]) {
 		checkText(t, c)
 	}
 	last := cases[len(cases)-1].Value
-	refused := []string{`"no such name"`, strconv.Itoa(highest + 1), `-1`, `256000`, `1.5`, `{}`, `[1]`, `true`}
+	// 256 more than a value's number is that number again in a uint8.
+	wrapped := strconv.Itoa(cases[len(cases)-1].Number + 256)
+	refused := []string{`"no such name"`, strconv.Itoa(highest + 1), `-1`, wrapped, `1.5`, `{}`, `[1]`, `true`}
 	if zeroIsAValue {
 		refused = append(refused, `""`)
 	} else {

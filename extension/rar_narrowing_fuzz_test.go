@@ -15,20 +15,23 @@ import (
 // and narrowing are exact matches.
 var plainCredentialDef = extension.RARDefinition[fuzzCredentialDetail]{Type: "credential", MaxObjects: 3, MaxBytesPerObject: 256}
 
-// subsetCredentialDef lets a grant drop actions, and nothing else.
+// subsetCredentialDef lets a grant, and a token request, drop actions,
+// and nothing else.
 var subsetCredentialDef = extension.RARDefinition[fuzzCredentialDetail]{
 	Type: "credential", MaxObjects: 3, MaxBytesPerObject: 256,
-	ValidateGrant: func(requested, granted fuzzCredentialDetail) error {
-		if granted.CredentialIdentifier != requested.CredentialIdentifier || !sameLimit(granted.Limit, requested.Limit) {
+	ValidateGrant: fewerActions, ValidateNarrowing: fewerActions,
+}
+
+func fewerActions(from, to fuzzCredentialDetail) error {
+	if to.CredentialIdentifier != from.CredentialIdentifier || !sameLimit(to.Limit, from.Limit) {
+		return extension.ErrRARGrantExceedsRequest
+	}
+	for _, a := range to.Actions {
+		if !slices.Contains(from.Actions, a) {
 			return extension.ErrRARGrantExceedsRequest
 		}
-		for _, a := range granted.Actions {
-			if !slices.Contains(requested.Actions, a) {
-				return extension.ErrRARGrantExceedsRequest
-			}
-		}
-		return nil
-	},
+	}
+	return nil
 }
 
 func sameLimit(a, b *float64) bool {
@@ -51,8 +54,8 @@ func refuseOmission[T any](T, []string) error {
 //     distinct granted object's: the narrowed objects are a sub-multiset
 //     of the granted ones, so greedy matching never lets two narrowed
 //     objects use one granted object;
-//   - with or without hooks, a grant always narrows to itself, and
-//     ValidateNarrowing falls back to ValidateGrant's hook;
+//   - with or without hooks, a grant always narrows to itself, and with
+//     one function for both hooks the two agree;
 //   - with every omission refused (ValidateOmission), it accepts exactly
 //     when the narrowed objects are the granted ones, canonically, in
 //     any order: whatever greedy matching leaves unmatched is left out;
@@ -247,7 +250,7 @@ func checkHookedNarrowing(t *testing.T, reg *extension.RARRegistry, grantedRaw, 
 	narrowErr := reg.ValidateNarrowing(granted, narrowed, nil)
 	grantErr := reg.ValidateGrant(granted, narrowed)
 	if (narrowErr == nil) != (grantErr == nil) {
-		t.Fatalf("with no ValidateNarrowing hook, ValidateNarrowing = %v but ValidateGrant = %v", narrowErr, grantErr)
+		t.Fatalf("with one function for both hooks, ValidateNarrowing = %v but ValidateGrant = %v", narrowErr, grantErr)
 	}
 }
 

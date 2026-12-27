@@ -180,7 +180,7 @@ func TestCodeExchangeFailingAfterRedemptionSpendsTheCode(t *testing.T) {
 			_, err = exchangeCode(t, h, code, dpopKey)
 			requireInvalidGrant(t, err)
 			requireRevokingReuseAudited(t, h.audit.all()[audited:], server.AuditEvent{Outcome: server.AuditOutcomeSuccess})
-			if !slices.Contains(h.revocation.all(), issued) {
+			if !slices.Contains(h.revocation.all(), storage.AccessTokenRevocationKey(testIssuer, issued)) {
 				t.Errorf("revoked %v, want the undelivered access token %q among them", h.revocation.all(), issued)
 			}
 		})

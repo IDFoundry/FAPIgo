@@ -81,10 +81,10 @@ type ResolvedAccessToken struct {
 
 	// Key is this token's revocation-lookup identifier — a JWT's jti
 	// claim for JWTAccessTokens, an opaque token's own hash for
-	// OpaqueAccessTokens — passed to Dependencies.Revocation.IsRevoked
-	// exactly as returned, and also namespaced by Issuer when Issuer is
-	// set (see RevocationChecker); its shape is an implementation detail
-	// specific to each AccessTokenResolver. Required: Verify answers a
+	// OpaqueAccessTokens — asked about, namespaced by Issuer, with
+	// Dependencies.Revocation.IsRevoked (see RevocationChecker); its
+	// shape is an implementation detail specific to each
+	// AccessTokenResolver. Required: Verify answers a
 	// resolved token with no Key as 500 server_error, since revocation
 	// couldn't apply to it.
 	Key string
@@ -99,11 +99,10 @@ type ResolvedAccessToken struct {
 	// an RFC 8707 resource indicator restricted it to, or the issuer),
 	// both already checked, and its IssuedAt is always zero.
 	//
-	// Verify namespaces the token's grant revocation keys by Issuer (see
-	// server.RevokeGrant), so a resolver whose tokens carry a grant_id
-	// or code_grant_id claim must report it: Verify refuses such a token
-	// with 500 server_error when Issuer is empty, since its grant's
-	// revocation couldn't be checked.
+	// Issuer is required, as Key is: the server records a revoked token
+	// or grant under a key naming its issuer (see RevocationChecker), so
+	// Verify answers a resolved token with no Issuer as 500 server_error,
+	// since revocation couldn't apply to it.
 	Issuer   string
 	Audience []string
 	IssuedAt time.Time
@@ -161,11 +160,10 @@ type JWTAccessTokens struct {
 	// IssuerKeys resolves the authorization server's access-token
 	// verification keys. Required. NewJWTAccessTokens and NewVerifier
 	// refuse a source bound to an issuer other than Issuer
-	// (keys.IssuerBound: a keys.LocalIssuerKeys, or a
-	// keys.JWKSIssuerKeySource built with keys.WithIssuer), since it
-	// would refuse every lookup. A source shared between verifiers of
-	// different issuers must be bound: an unbound one serves its keys
-	// for any issuer.
+	// (keys.IssuerBound: a keys.LocalIssuerKeys or
+	// keys.JWKSIssuerKeySource), since it would refuse every lookup. A
+	// source of your own shared between verifiers of different issuers
+	// must be bound too: an unbound one serves its keys for any issuer.
 	IssuerKeys keys.IssuerKeySource
 
 	// Issuer is the authorization server's issuer identifier; a token's

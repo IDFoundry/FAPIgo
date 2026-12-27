@@ -79,8 +79,8 @@ type TokenRevocationResult struct {
 // it came from, so the access tokens issued under it stop working too
 // (RFC 7009 §2.1): the grant's GrantID if it has one (RevokeGrant) —
 // which is why a GrantID must name one grant only
-// (GrantedAuthorization.GrantID) — and, when Dependencies.Revocation
-// can be read, the authorization code or CIBA request it was issued
+// (GrantedAuthorization.GrantID) — and, unless Dependencies.Revocation
+// is NoRevocation, the authorization code or CIBA request it was issued
 // from (as code reuse revokes a code's). A grant the embedder served
 // (IssueRefreshToken) is revoked only through its GrantID.
 //

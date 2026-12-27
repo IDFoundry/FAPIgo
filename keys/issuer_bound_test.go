@@ -17,7 +17,7 @@ var (
 )
 
 // TestJWKSIssuerKeySourceBoundIssuer: a JWKSIssuerKeySource reports the
-// issuer WithIssuer bound it to, and "" when built without it.
+// issuer it was built for.
 func TestJWKSIssuerKeySourceBoundIssuer(t *testing.T) {
 	ts := httptest.NewTLSServer(http.NotFoundHandler())
 	defer ts.Close()
@@ -29,19 +29,12 @@ func TestJWKSIssuerKeySourceBoundIssuer(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ParseIssuerURL: %v", err)
 	}
-	unbound, err := keys.NewJWKSIssuerKeySource(newTestFetcherTLS(t, ts), jwksURI, time.Minute)
+	src, err := keys.NewJWKSIssuerKeySource(newTestFetcherTLS(t, ts), issuer, jwksURI, time.Minute)
 	if err != nil {
 		t.Fatalf("NewJWKSIssuerKeySource: %v", err)
 	}
-	if got := unbound.BoundIssuer(); got != "" {
-		t.Errorf("unbound BoundIssuer() = %q, want \"\"", got)
-	}
-	bound, err := keys.NewJWKSIssuerKeySource(newTestFetcherTLS(t, ts), jwksURI, time.Minute, keys.WithIssuer(issuer))
-	if err != nil {
-		t.Fatalf("NewJWKSIssuerKeySource: %v", err)
-	}
-	if got := bound.BoundIssuer(); got != issuer.String() {
-		t.Errorf("bound BoundIssuer() = %q, want %q", got, issuer.String())
+	if got := src.BoundIssuer(); got != issuer.String() {
+		t.Errorf("BoundIssuer() = %q, want %q", got, issuer.String())
 	}
 }
 

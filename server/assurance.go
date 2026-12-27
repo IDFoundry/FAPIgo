@@ -117,7 +117,8 @@ const (
 	// minutes, MaxDPoPProofAge at most 5 minutes (RFC
 	// 9449 §11.1's "seconds or minutes"), DPoPNonceLifetime at most 15
 	// minutes, JARMResponseLifetime at most 10 minutes (JARM §2.1),
-	// InteractionLifetime at most an hour, with CIBA
+	// InteractionLifetime at most an hour, with Dependencies.Revocation
+	// NoRevocation AccessTokenLifetime at most 15 minutes, with CIBA
 	// BackchannelAuthenticationRequestLifetime at most an hour and, with
 	// AttestationBasedClientAuthentication, MaxClientAttestationPoPAge
 	// at most 5 minutes (a PoP JWT has no exp and is meant to be fresh

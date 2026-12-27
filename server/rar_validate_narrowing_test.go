@@ -214,21 +214,24 @@ func TestRefreshNarrowingCannotAddServerMintedMember(t *testing.T) {
 	assertIssuedMintedIDs(t, h, result, []string{"a"})
 }
 
-// A definition with only ValidateGrant judges a token request's narrowing
-// with it, as before ValidateNarrowing existed.
-func TestTokenRequestNarrowingFallsBackToValidateGrant(t *testing.T) {
+// A NarrowsExactly definition's ValidateGrant doesn't judge a token
+// request: the client can't add an identifier that consent could have,
+// nor drop one, and may ask for the grant as it is.
+func TestTokenRequestNarrowingNeverUsesValidateGrant(t *testing.T) {
 	def := mintedIDsRARDef
-	def.ValidateNarrowing = nil
+	def.ValidateNarrowing, def.NarrowsExactly = nil, true
 	h := mintedIDsHarness(t, def, allowMintedIDs())
 
-	result, err := rarExchangeCode(t, h, issueCodeGranting(t, h, mintedIDsNone), rarParam(mintedIDsChosen))
-	if err != nil {
-		t.Fatalf("ExchangeAuthorizationCode under ValidateGrant alone: %v", err)
-	}
-	assertIssuedMintedIDs(t, h, result, []string{"chosen-by-client"})
-
+	_, err := rarExchangeCode(t, h, issueCodeGranting(t, h, mintedIDsNone), rarParam(mintedIDsChosen))
+	assertInvalidAuthorizationDetails(t, err)
 	_, err = rarExchangeCode(t, h, issueCodeGranting(t, h, mintedIDsAB), rarParam(mintedIDsA))
 	assertInvalidAuthorizationDetails(t, err)
+
+	result, err := rarExchangeCode(t, h, issueCodeGranting(t, h, mintedIDsAB), rarParam(mintedIDsAB))
+	if err != nil {
+		t.Fatalf("ExchangeAuthorizationCode for the grant as it is: %v", err)
+	}
+	assertIssuedMintedIDs(t, h, result, []string{"a", "b"})
 }
 
 // mintingRARPolicy grants every requested object with identifiers added.

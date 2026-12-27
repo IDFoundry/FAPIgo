@@ -350,7 +350,9 @@ type Limits struct {
 	JARMResponseLifetime time.Duration
 
 	// AccessTokenLifetime bounds how long an issued access token remains
-	// valid.
+	// valid. Under AssuranceProduction it must be at most 15 minutes when
+	// Dependencies.Revocation is NoRevocation, since nothing then ends a
+	// token sooner.
 	AccessTokenLifetime time.Duration
 
 	// IDTokenLifetime bounds how long an issued ID token remains valid.

@@ -647,7 +647,7 @@ surfaced seven real, since-fixed library/harness gaps:
   on the list of permitted ciphers") — two distinct causes, both
   resolved.** First cause: `cmd/conformance-as/main.go`'s own cipher
   list (was `bcp195TLS12CipherSuites`, now the exported
-  `server.FAPIRWTLSCipherSuites`) included ChaCha20-Poly1305, correct per
+  `server.FAPIRWTLSCipherSuites()`) included ChaCha20-Poly1305, correct per
   FAPI2-SP-FINAL-5.2.2's own BCP195/RFC 7525 citation but broader than
   this specific check's own narrower, legacy FAPI-RW §8.5 list —
   narrowed to the four ECDHE AES-GCM suites (AES-128 and AES-256, each

@@ -713,6 +713,11 @@ const (
 	// end user can't be asked to approve a request days after the
 	// client made it.
 	fapiMaxBackchannelRequestPendingLifetime = time.Hour
+	// How long a stolen or withdrawn access token may stay usable when
+	// nothing can revoke it (NoRevocation): the bound
+	// resource.NoRevocationUntilExpiry holds a resource server that
+	// doesn't check revocation to.
+	maxUnrevocableAccessTokenLifetime = 15 * time.Minute
 )
 
 // validateFAPILimits refuses Limits outside the FAPI 2.0 Security
@@ -1129,6 +1134,7 @@ func validateProductionAssurance(cfg Config, deps Dependencies, cibaEnabled bool
 	errs = append(errs, checkProductionClientSources(deps, scaled, cfg.AttestationBasedClientAuthentication)...)
 	errs = append(errs, checkProductionStateStores(deps, scaled, cibaEnabled)...)
 	errs = append(errs, checkProductionTokenStores(deps, issuer, scaled)...)
+	errs = append(errs, checkProductionUnrevocableLifetime(cfg.Limits, deps.Revocation))
 	errs = append(errs, checkProductionPairwiseSubjects(cfg, deps, scaled))
 	return errors.Join(errs...)
 }
@@ -1259,6 +1265,16 @@ func checkProductionTokenStores(deps Dependencies, issuer AccessTokenAssurance, 
 		errs = append(errs, checkStoreAssurance("Dependencies.Revocation", deps.Revocation, "TestRevocationStoreContract", false, scaled))
 	}
 	return errs
+}
+
+// checkProductionUnrevocableLifetime holds Limits.AccessTokenLifetime to
+// maxUnrevocableAccessTokenLifetime when revocation is NoRevocation:
+// nothing else ends an access token.
+func checkProductionUnrevocableLifetime(l Limits, revocation RevocationSink) error {
+	if declinedRevocation(revocation) && l.AccessTokenLifetime > maxUnrevocableAccessTokenLifetime {
+		return fmt.Errorf("server: Config.Limits.AccessTokenLifetime must be at most %v under AssuranceProduction when Dependencies.Revocation is NoRevocation: an access token can't be ended before it expires", maxUnrevocableAccessTokenLifetime)
+	}
+	return nil
 }
 
 // declinedRevocation reports whether revocation is NoRevocation, by

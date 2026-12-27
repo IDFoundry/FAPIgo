@@ -132,9 +132,10 @@ const GrantIDClaim = "grant_id"
 type AccessTokenIssuer interface {
 	// IssueAccessToken returns the raw token plus a revocation-lookup
 	// key (a JWT's jti claim for JWTAccessTokens, an opaque token's
-	// own hash for OpaqueAccessTokens) — passed to
-	// Dependencies.Revocation exactly as returned; its shape is an
-	// implementation detail specific to each AccessTokenIssuer.
+	// own hash for OpaqueAccessTokens), which the token is revoked by in
+	// Dependencies.Revocation (storage.AccessTokenRevocationKey); its
+	// shape is an implementation detail specific to each
+	// AccessTokenIssuer.
 	IssueAccessToken(ctx context.Context, p AccessTokenParams) (accessToken string, key string, err error)
 }
 

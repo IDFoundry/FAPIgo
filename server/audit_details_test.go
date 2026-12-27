@@ -244,12 +244,11 @@ func TestFailedReuseRevocationSaysWhy(t *testing.T) {
 	}
 }
 
-// TestWithoutARevocationReaderEventsNameNoCodeGrant: a server whose
-// revocation store can't be read names no code grant, on the exchange or
-// on a reuse.
-func TestWithoutARevocationReaderEventsNameNoCodeGrant(t *testing.T) {
+// TestWithoutARevocationStoreEventsNameNoCodeGrant: a server with
+// NoRevocation names no code grant, on the exchange or on a reuse.
+func TestWithoutARevocationStoreEventsNameNoCodeGrant(t *testing.T) {
 	h := newHarness(t, server.ProfileFAPISecurity, true)
-	h = withDependencies(t, h, func(d *server.Dependencies) { d.Revocation = writeOnlyRevocationSink{} })
+	h = withDependencies(t, h, func(d *server.Dependencies) { d.Revocation = server.NoRevocation{} })
 	dpopKey := generateKey(t)
 	code := completeSuccessfulAuthorization(t, h, []string{"openid", "accounts", "offline_access"})
 	if _, err := exchangeCode(t, h, code, dpopKey); err != nil {

@@ -41,7 +41,7 @@ type JWKSIssuerKeySource struct {
 	fetcher *fapihttp.Client
 	jwksURI *url.URL
 	timing  jwksCacheTiming
-	issuer  string // "" when no WithIssuer
+	issuer  string
 	now     func() time.Time
 	cache   *jwksCache[[]IssuerKey]
 }
@@ -73,22 +73,17 @@ func WithRefreshBackoff(d time.Duration) JWKSOption {
 	return func(s *JWKSIssuerKeySource) { s.timing.refreshBackoff = d }
 }
 
-// WithIssuer binds the source to the issuer whose JWKS it fetches:
-// ResolveIssuerKeys then refuses a request naming any other issuer,
-// before fetching, as LocalIssuerKeys does, so one source shared by
-// mistake between clients (or verifiers) of different issuers can't
-// hand one issuer's keys to a check of another's. Without it the source
-// can't tell, and serves whatever its JWKS URI holds for any issuer.
-// DiscoveredMetadata.IssuerKeySource in package client sets it. A bound
-// source reports its issuer through IssuerBound, so client.New and
-// resource.NewVerifier refuse one bound to an issuer other than their
-// own at construction, rather than failing every verification.
-func WithIssuer(issuer fapi.URL) JWKSOption {
-	return func(s *JWKSIssuerKeySource) { s.issuer = issuer.String() }
-}
-
-// NewJWKSIssuerKeySource returns a JWKSIssuerKeySource fetching from
-// jwksURI via fetcher, caching the result for cacheTTL.
+// NewJWKSIssuerKeySource returns a JWKSIssuerKeySource fetching issuer's
+// keys from jwksURI via fetcher, caching the result for cacheTTL.
+//
+// The source serves issuer's keys only: ResolveIssuerKeys refuses a
+// request naming any other issuer, before fetching, as LocalIssuerKeys
+// does. So one source shared by mistake between clients (or verifiers)
+// of different issuers can't hand one issuer's keys to a check of
+// another's, which would let the first sign for the second. It reports
+// issuer through IssuerBound, so client.New and resource.NewVerifier
+// refuse a source for an issuer other than their own at construction,
+// rather than failing every verification.
 //
 // It refuses a jwksURI on a loopback host ("localhost", a name under
 // ".localhost", or a loopback IP literal) when fetcher is
@@ -98,9 +93,12 @@ func WithIssuer(issuer fapi.URL) JWKSOption {
 // every fetch from that URL, leaving each verification to fail instead
 // of this constructor. Over a fetcher with a loopback exception, for
 // local development, a loopback jwksURI is accepted.
-func NewJWKSIssuerKeySource(fetcher *fapihttp.Client, jwksURI fapi.URL, cacheTTL time.Duration, opts ...JWKSOption) (*JWKSIssuerKeySource, error) {
+func NewJWKSIssuerKeySource(fetcher *fapihttp.Client, issuer, jwksURI fapi.URL, cacheTTL time.Duration, opts ...JWKSOption) (*JWKSIssuerKeySource, error) {
 	if fetcher == nil {
 		return nil, fmt.Errorf("keys: NewJWKSIssuerKeySource: fetcher is required")
+	}
+	if issuer.IsZero() {
+		return nil, fmt.Errorf("keys: NewJWKSIssuerKeySource: issuer is required")
 	}
 	if jwksURI.IsZero() {
 		return nil, fmt.Errorf("keys: NewJWKSIssuerKeySource: jwksURI is required")
@@ -115,6 +113,7 @@ func NewJWKSIssuerKeySource(fetcher *fapihttp.Client, jwksURI fapi.URL, cacheTTL
 	s := &JWKSIssuerKeySource{
 		fetcher: fetcher,
 		jwksURI: &u,
+		issuer:  issuer.String(),
 		timing:  jwksCacheTiming{cacheTTL: cacheTTL},
 		now:     time.Now,
 	}
@@ -140,8 +139,8 @@ func (s *JWKSIssuerKeySource) Capabilities() KeySourceCapabilities {
 	return KeySourceCapabilities{LiveFetchHardened: s.fetcher.HardenedForProduction()}
 }
 
-// BoundIssuer implements IssuerBound: the issuer WithIssuer bound the
-// source to, or "" when it was built without WithIssuer.
+// BoundIssuer implements IssuerBound: the issuer whose keys the source
+// serves.
 func (s *JWKSIssuerKeySource) BoundIssuer() string {
 	return s.issuer
 }
@@ -156,10 +155,10 @@ func (s *JWKSIssuerKeySource) BoundIssuer() string {
 // minRefreshInterval and single-flighted, so an unauthenticated caller
 // cannot force unbounded concurrent upstream fetches by sending
 // requests with unknown kids (req.KeyID is taken from the unverified
-// token header, so it is attacker-controlled). With WithIssuer, a
-// request for another issuer is refused.
+// token header, so it is attacker-controlled). A request for an issuer
+// other than the source's own is refused.
 func (s *JWKSIssuerKeySource) ResolveIssuerKeys(ctx context.Context, req IssuerKeyRequest) (IssuerKeySet, error) {
-	if s.issuer != "" && req.Issuer != s.issuer {
+	if req.Issuer != s.issuer {
 		return IssuerKeySet{}, fmt.Errorf("keys: JWKSIssuerKeySource for %q cannot resolve keys for issuer %q", s.issuer, req.Issuer)
 	}
 	matched, err := resolveFromJWKSCache(ctx, s.cache, req.KeyID, func(current []IssuerKey) []IssuerKey {

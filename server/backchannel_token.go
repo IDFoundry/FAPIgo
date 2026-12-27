@@ -397,7 +397,7 @@ func (s *Server) reusedBackchannelGrant(err error, authReqIDHash [32]byte) audit
 // ends every access token from the grant. "" when grants can't be
 // revoked: no revocation store resource servers can read.
 func (s *Server) backchannelGrantID(authReqIDHash [32]byte) string {
-	if _, ok := s.grantRevocationReader(); !ok {
+	if !s.revokesGrants() {
 		return ""
 	}
 	return grantrevocation.BackchannelGrantID(authReqIDHash)

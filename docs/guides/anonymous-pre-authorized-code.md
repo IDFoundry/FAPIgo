@@ -203,7 +203,7 @@ What each `AccessTokenParams` field holds:
 | Scope must be among the client's `AllowedScopes`, and never `openid` | No registration to check: grant what the offer was for, never `openid` |
 | `AuthorizationDetails` are parsed with `Config.RAR`, in the client's registered types | Parse them with `Config.RAR` yourself (`ParseRequest` for details the wallet sent) |
 | `Resources` are checked against the client's `AllowedResources`, `Config.Resources` and `ResourcePolicy`, and become the audience | Nothing is checked: refuse `resource`, or check it yourself |
-| `GrantID` must be 1 to 128 characters from `A-Z`, `a-z`, `0-9`, `.`, `_`, `~` and `-`, with a `Dependencies.Revocation` that can be checked; one already revoked is `invalid_grant` | Make a new random ID for each grant, in those characters, and never reuse one; `RevokeGrant` needs that `Dependencies.Revocation` too |
+| `GrantID` must be 1 to 128 characters from `A-Z`, `a-z`, `0-9`, `.`, `_`, `~` and `-`, with a `Dependencies.Revocation` other than `server.NoRevocation{}`; one already revoked is `invalid_grant` | Make a new random ID for each grant, in those characters, and never reuse one; `RevokeGrant` needs that `Dependencies.Revocation` too |
 | `sub` is derived for the client's subject type and sector | Your subject, as is |
 | Claims over `Limits.MaxAccessTokenClaimsBytes`, or a token over `MaxAccessTokenBytes()`, are `server_error` | Check both, as above: a resource server refuses a JWT over its `MaxTokenBytes` (16 KiB by default) |
 | `AuditEventIssueAccessToken` is recorded, and under a fail-closed `AuditSink` a failed record revokes the token | Record the issuance yourself, before sending the token if your audit must fail closed |

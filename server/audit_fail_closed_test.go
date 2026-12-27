@@ -335,18 +335,17 @@ func requireRevokedSince(t *testing.T, h harness, before storeSnapshot, want rev
 
 // requireRevocationKeys fails unless keys, the revocation keys an
 // operation wrote, are those of what want says it issued, and nothing
-// else: an access token's key namespaced by the issuer and its raw key,
-// and a code or CIBA grant's key. A GrantID the application named never
+// else: an access token's key namespaced by the issuer, and a code or
+// CIBA grant's key. A GrantID the application named never
 // is.
 func requireRevocationKeys(t *testing.T, keys []string, want revokedIssued) {
 	t.Helper()
 	wantKeys := 0
 	if want.accessToken {
-		wantKeys += 2
+		wantKeys++
 		prefix := grantrevocation.AccessTokenKey(testIssuer, "")
-		i := slices.IndexFunc(keys, func(k string) bool { return strings.HasPrefix(k, prefix) })
-		if i < 0 || !slices.Contains(keys, strings.TrimPrefix(keys[i], prefix)) {
-			t.Errorf("revoked keys %q, want an access token's, under both of its keys", keys)
+		if !slices.ContainsFunc(keys, func(k string) bool { return strings.HasPrefix(k, prefix) }) {
+			t.Errorf("revoked keys %q, want an access token's", keys)
 		}
 	}
 	if want.codeGrant {

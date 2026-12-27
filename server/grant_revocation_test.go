@@ -11,12 +11,6 @@ import (
 	"go.idfoundry.dev/fapigo/storage/memstore"
 )
 
-// writeOnlyRevocationSink records revocations but can't be asked about
-// them: no grant can be made revocable with it.
-type writeOnlyRevocationSink struct{}
-
-func (writeOnlyRevocationSink) Revoke(context.Context, string, time.Time) error { return nil }
-
 // authorizeWithGrantID is an Authorize result for user-1 naming its
 // grant grantID.
 func authorizeWithGrantID(t *testing.T, now time.Time, grantID string, scope ...string) server.InteractionResult {
@@ -73,14 +67,14 @@ func TestCompleteAuthorizationRejectsInvalidGrantID(t *testing.T) {
 	}
 }
 
-// TestGrantIDNeedsACheckableRevocationStore covers a grant ID with a
+// TestGrantIDNeedsARevocationStore covers a grant ID with a
 // Dependencies.Revocation that couldn't enforce its revocation:
 // completion and RevokeGrant both refuse, rather than leaving a grant
 // revocable in name only.
-func TestGrantIDNeedsACheckableRevocationStore(t *testing.T) {
+func TestGrantIDNeedsARevocationStore(t *testing.T) {
 	for name, sink := range map[string]server.RevocationSink{
-		"NoRevocation": server.NoRevocation{},
-		"write-only":   writeOnlyRevocationSink{},
+		"NoRevocation":  server.NoRevocation{},
+		"*NoRevocation": &server.NoRevocation{},
 	} {
 		t.Run(name, func(t *testing.T) {
 			h := newHarnessWithBackchannelOptions(t, memstore.NewBackchannelAuthenticationStore(), nil, func(d *server.Dependencies) { d.Revocation = sink })
@@ -159,8 +153,7 @@ func TestCIBARevokedGrant(t *testing.T) {
 
 // TestGrantRevocationIsPerIssuer covers servers with different issuers
 // sharing one revocation store: one revoking a grant ID doesn't revoke
-// another's grant of the same ID, while a grant revoked under the
-// un-namespaced key servers before v0.61.0 wrote stays revoked.
+// another's grant of the same ID.
 func TestGrantRevocationIsPerIssuer(t *testing.T) {
 	ctx := context.Background()
 	exchange := func(t *testing.T, sink server.RevocationSink) error {
@@ -195,16 +188,6 @@ func TestGrantRevocationIsPerIssuer(t *testing.T) {
 		}
 		if revoked, _ := store.IsRevoked(ctx, "grant:grant-1@"+otherTenantIssuer); !revoked {
 			t.Error("tenant B's revocation wasn't recorded under its own issuer")
-		}
-	})
-
-	t.Run("revoked before v0.61.0", func(t *testing.T) {
-		store := memstore.NewRevocationStore()
-		if err := store.Revoke(ctx, "grant:grant-1", time.Now().Add(time.Hour)); err != nil {
-			t.Fatal(err)
-		}
-		if code := serverErrorCode(t, exchange(t, store)); code != server.ErrorInvalidGrant {
-			t.Fatalf("redeeming a grant revoked under the legacy key: error code %q, want %q", code, server.ErrorInvalidGrant)
 		}
 	})
 }

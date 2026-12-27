@@ -265,7 +265,7 @@ func runCIBAModule(ctx context.Context, d cibaModuleDriver, testName string) str
 		return awaitVerdict(rawHTTP, apiBase, module.ID, "issuer does not advertise ES256 as a backchannel authentication request signing algorithm").String()
 	}
 
-	issuerKeys, err := keys.NewJWKSIssuerKeySource(fetcher, discovered.JWKSURI, jwksCacheTTL)
+	issuerKeys, err := discovered.IssuerKeySource(fetcher, jwksCacheTTL)
 	if err != nil {
 		return "ERROR: build issuer key source: " + err.Error()
 	}

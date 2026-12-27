@@ -528,19 +528,18 @@ func TestExchangeAuthorizationCodeReuseRevokesAccessToken(t *testing.T) {
 		t.Fatalf("second ExchangeAuthorizationCode (replayed code) = nil error, want error")
 	}
 
-	// The first access token, under its jti namespaced by the issuer
-	// and its bare jti, and the code's grant (whatever else was issued
-	// from it).
+	// The first access token, under its jti namespaced by the issuer, and
+	// the code's grant (whatever else was issued from it).
 	requireReuseRevocations(t, h.revocation.all(), validatedAT.JTI)
 }
 
 // requireReuseRevocations fails unless revoked, a code reuse's Revoke
 // calls, revoke the first access token, whose own key is key, under
-// that key namespaced by the issuer and as is, then the code's grant.
+// that key namespaced by the issuer, then the code's grant.
 func requireReuseRevocations(t *testing.T, revoked []string, key string) {
 	t.Helper()
-	want := grantrevocation.AccessTokenKeys(testIssuer, key)
-	if len(revoked) != 3 || revoked[0] != want[0] || revoked[1] != want[1] || !strings.HasPrefix(revoked[2], "code-grant:") {
+	want := grantrevocation.AccessTokenKey(testIssuer, key)
+	if len(revoked) != 2 || revoked[0] != want || !strings.HasPrefix(revoked[1], "code-grant:") {
 		t.Fatalf("Revoke calls = %v, want %q, code-grant:...", revoked, want)
 	}
 }

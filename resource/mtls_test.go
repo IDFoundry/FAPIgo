@@ -219,7 +219,7 @@ func TestVerifyRejectsDPoPBoundTokenPresentedAsBearer(t *testing.T) {
 
 func TestVerifyRejectsRevokedMTLSBoundToken(t *testing.T) {
 	f := newMTLSFixture(t)
-	f.revocation.revoked = map[string]bool{f.jti: true}
+	f.revocation.revoked = map[string]bool{storage.AccessTokenRevocationKey(testIssuer, f.jti): true}
 
 	_, err := f.verifier.Verify(context.Background(), resource.VerifyRequest{
 		Method: "GET", URL: f.target,

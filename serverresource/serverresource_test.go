@@ -147,7 +147,7 @@ func TestVerifierSeesServerRevocation(t *testing.T) {
 			if _, err := verifier.Verify(ctx, req); err != nil {
 				t.Fatalf("Verify(issued token) = %v, want nil", err)
 			}
-			if err := deps.Revocation.Revoke(ctx, revocationKey, now.Add(time.Hour)); err != nil {
+			if err := deps.Revocation.Revoke(ctx, storage.AccessTokenRevocationKey(cfg.Issuer.String(), revocationKey), now.Add(time.Hour)); err != nil {
 				t.Fatalf("Revoke: %v", err)
 			}
 			if _, err := verifier.Verify(ctx, req); err == nil {
@@ -156,11 +156,6 @@ func TestVerifierSeesServerRevocation(t *testing.T) {
 		})
 	}
 }
-
-// revokeOnly is a server.RevocationSink the verifier can't check.
-type revokeOnly struct{}
-
-func (revokeOnly) Revoke(context.Context, string, time.Time) error { return nil }
 
 // customIssuer is an access-token issuer NewVerifier can't mirror.
 type customIssuer struct{}
@@ -178,10 +173,9 @@ func TestNewVerifierRejectsWhatItCannotMirror(t *testing.T) {
 		opts    serverresource.Options
 		wantErr string
 	}{
-		"revocation sink that can't be checked": {mutate: func(d *server.Dependencies) { d.Revocation = revokeOnly{} }, wantErr: "RevocationChecker"},
-		"nil revocation sink":                   {mutate: func(d *server.Dependencies) { d.Revocation = nil }, wantErr: "RevocationChecker"},
-		"custom access token issuer":            {mutate: func(d *server.Dependencies) { d.AccessTokens = customIssuer{} }, wantErr: "serverresource: Dependencies.AccessTokens (serverresource_test.customIssuer) is not"},
-		"nil access token issuer pointer":       {mutate: func(d *server.Dependencies) { d.AccessTokens = nilJWT }, wantErr: "serverresource: Dependencies.AccessTokens (*server.JWTAccessTokens) is not"},
+		"nil revocation sink":             {mutate: func(d *server.Dependencies) { d.Revocation = nil }, wantErr: "serverresource: Dependencies.Revocation is required"},
+		"custom access token issuer":      {mutate: func(d *server.Dependencies) { d.AccessTokens = customIssuer{} }, wantErr: "serverresource: Dependencies.AccessTokens (serverresource_test.customIssuer) is not"},
+		"nil access token issuer pointer": {mutate: func(d *server.Dependencies) { d.AccessTokens = nilJWT }, wantErr: "serverresource: Dependencies.AccessTokens (*server.JWTAccessTokens) is not"},
 		"server's own nonce store": {
 			mutate:  func(d *server.Dependencies) { d.Nonces = nonces },
 			opts:    serverresource.Options{Nonces: nonces, NonceLifetime: time.Minute},

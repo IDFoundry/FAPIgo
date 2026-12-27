@@ -40,6 +40,7 @@ var mintedRARDef = extension.RARDefinition[mintedDetail]{
 		}
 		return nil
 	},
+	NarrowsExactly: true,
 }
 
 const (

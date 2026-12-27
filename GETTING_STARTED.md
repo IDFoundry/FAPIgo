@@ -147,8 +147,9 @@ attestation-based client authentication, `MaxClientAttestationPoPAge`
 `RefreshTokenLifetime`, and how long a client attestation may live. It also
 requires `Dependencies.Clock` to be `server.SystemClock{}` (or a clock
 declaring `server.ClockAssurance`) reading the real time. Those are what bound a leaked
-token when nothing else does, so keep them short, and shorter still with
-`Dependencies.Revocation: server.NoRevocation{}`: then a reused
+token when nothing else does, so keep them short. With
+`Dependencies.Revocation: server.NoRevocation{}`, `AccessTokenLifetime`
+must be at most 15 minutes: then a reused
 authorization code revokes the refresh token it issued but not its
 access tokens, `RevokeGrant` refuses, `RevokeToken` removes a refresh
 token but not the access tokens issued from it, and a stolen access
@@ -646,7 +647,7 @@ identifier for that user, `GrantID` the ID you gave the grant, and
 the authorization that issued a code, its exchange, every refresh and
 the revocation, and is all that a reused code's event has to name the
 grant: look it up in the earlier events to find the user. (It is empty
-when `Dependencies.Revocation` can't be read.) `Cause` is why a failure
+when `Dependencies.Revocation` is `server.NoRevocation{}`.) `Cause` is why a failure
 happened, as the returned error's text says it. It is for people, not
 for code to match, and may quote what a client sent, so never send it
 to one.
@@ -684,11 +685,9 @@ signal that they were ever mismatched. `cmd/conformance-as/wiring.go`
 shows both sides wired consistently, switched on one runtime flag.
 
 **A reused authorization code revokes what it issued** (RFC 6749
-§4.1.2): its refresh token, even with `server.NoRevocation{}`; its
-first access token, through `Revocation`; and, when `Revocation` can
-also be read (it implements `IsRevoked`, as `memstore`'s and
-`sqlstore`'s revocation stores do), every access token from the code's
-grant, those refreshed from its refresh token included. A reuse is the
+§4.1.2): its refresh token, even with `server.NoRevocation{}`, and,
+through `Revocation`, every access token from the code's grant, those
+refreshed from its refresh token included. A reuse is the
 client the code was issued to presenting it again with the
 `code_verifier` of its PKCE challenge, its `redirect_uri` and the DPoP
 key its `dpop_jkt` names, if any (and, for a client authenticated by
@@ -1481,7 +1480,7 @@ package's (FAPI 2.0 Security Profile §5.2):
 
 - **TLS everywhere**, version 1.2 or later with BCP 195's recommended
   cipher suites. `&tls.Config{MinVersion: tls.VersionTLS12,
-  CipherSuites: server.FAPIRWTLSCipherSuites}` is what
+  CipherSuites: server.FAPIRWTLSCipherSuites()}` is what
   `cmd/conformance-as` serves: a narrower list, the one the OpenID
   conformance suite checks. Behind a proxy that terminates TLS, the
   proxy must follow them instead.
@@ -1764,7 +1763,7 @@ the reason this section exists at all. Pick the side matching your AS:
 // typically by fetching its published JWKS live (or, for a resource
 // server in the AS's own process, keys.NewLocalIssuerKeys(issuer,
 // keyManager), which reads the AS's key manager directly).
-issuerKeys, err := keys.NewJWKSIssuerKeySource(fetcher, asJWKSURL, 10*time.Minute)
+issuerKeys, err := keys.NewJWKSIssuerKeySource(fetcher, asIssuer, asJWKSURL, 10*time.Minute)
 accessTokens, err := resource.NewJWTAccessTokens(
 	issuerKeys, asIssuer, asIssuer.String(), // audience: the AS's issuer, unless clients name this resource server (see below)
 	fapi.ES256, 10*time.Minute, // MaxTokenLifetime: at least the AS's Limits.AccessTokenLifetime (10 minutes in server.RecommendedLimits)

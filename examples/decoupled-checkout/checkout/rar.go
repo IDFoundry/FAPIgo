@@ -78,22 +78,29 @@ var accountInformationType = extension.RARDefinition[accountInformation]{
 	},
 	// The user may approve less than was asked: fewer actions, fewer
 	// accounts, but never anything that wasn't asked for.
-	ValidateGrant: func(requested, granted accountInformation) error {
-		if len(granted.Actions) == 0 || len(granted.Accounts) == 0 {
-			return errors.New("a grant needs at least one action and one account")
+	ValidateGrant: fewerAccountsOrActions,
+	// A token request may ask for less than was approved in the same way.
+	// The check compares every member, so it serves for both.
+	ValidateNarrowing: fewerAccountsOrActions,
+}
+
+// fewerAccountsOrActions refuses an access that is empty, or wider than
+// the one it narrows.
+func fewerAccountsOrActions(from, to accountInformation) error {
+	if len(to.Actions) == 0 || len(to.Accounts) == 0 {
+		return errors.New("a grant needs at least one action and one account")
+	}
+	for _, action := range to.Actions {
+		if !slices.Contains(from.Actions, action) {
+			return fmt.Errorf("action %q wasn't requested", action)
 		}
-		for _, action := range granted.Actions {
-			if !slices.Contains(requested.Actions, action) {
-				return fmt.Errorf("action %q wasn't requested", action)
-			}
+	}
+	for _, acct := range to.Accounts {
+		if !slices.Contains(from.Accounts, acct) {
+			return fmt.Errorf("account %s wasn't requested", acct.IBAN)
 		}
-		for _, acct := range granted.Accounts {
-			if !slices.Contains(requested.Accounts, acct) {
-				return fmt.Errorf("account %s wasn't requested", acct.IBAN)
-			}
-		}
-		return nil
-	},
+	}
+	return nil
 }
 
 func newRARRegistry() (*extension.RARRegistry, error) {

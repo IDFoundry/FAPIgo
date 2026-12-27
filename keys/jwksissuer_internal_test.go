@@ -19,6 +19,18 @@ import (
 	"go.idfoundry.dev/fapigo/fapihttp"
 )
 
+// testJWKSIssuerID is the issuer these tests' JWKS sources serve.
+const testJWKSIssuerID = "https://as.example.com"
+
+func testJWKSIssuer(t *testing.T) fapi.URL {
+	t.Helper()
+	issuer, err := fapi.ParseIssuerURL(testJWKSIssuerID)
+	if err != nil {
+		t.Fatalf("ParseIssuerURL: %v", err)
+	}
+	return issuer
+}
+
 // testP256JWK returns a minimal ES256 JWK Set document JSON containing
 // one key with the given kid.
 func testP256JWK(t *testing.T, kid string) string {
@@ -83,7 +95,7 @@ func TestUnknownKIDBurstCoalescesToSingleFetch(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ParseEndpointURL: %v", err)
 	}
-	src, err := NewJWKSIssuerKeySource(testFetcher(t, ts), jwksURI, time.Hour)
+	src, err := NewJWKSIssuerKeySource(testFetcher(t, ts), testJWKSIssuer(t), jwksURI, time.Hour)
 	if err != nil {
 		t.Fatalf("NewJWKSIssuerKeySource: %v", err)
 	}
@@ -105,7 +117,7 @@ func TestUnknownKIDBurstCoalescesToSingleFetch(t *testing.T) {
 		go func(i int) {
 			defer wg.Done()
 			_, err := src.ResolveIssuerKeys(context.Background(), IssuerKeyRequest{
-				Algorithm: fapi.ES256, KeyID: fmt.Sprintf("unknown-kid-%d", i),
+				Issuer: testJWKSIssuerID, Algorithm: fapi.ES256, KeyID: fmt.Sprintf("unknown-kid-%d", i),
 			})
 			if err != nil {
 				t.Errorf("ResolveIssuerKeys(unknown-kid-%d): %v", i, err)
@@ -133,7 +145,7 @@ func TestUnknownKIDRateLimited(t *testing.T) {
 		t.Fatalf("ParseEndpointURL: %v", err)
 	}
 	clock := newManualClock()
-	src, err := NewJWKSIssuerKeySource(testFetcher(t, ts), jwksURI, time.Hour, WithMinRefreshInterval(time.Minute))
+	src, err := NewJWKSIssuerKeySource(testFetcher(t, ts), testJWKSIssuer(t), jwksURI, time.Hour, WithMinRefreshInterval(time.Minute))
 	if err != nil {
 		t.Fatalf("NewJWKSIssuerKeySource: %v", err)
 	}
@@ -165,7 +177,7 @@ func TestUnknownKIDRateLimited(t *testing.T) {
 func assertFetchesAfterMiss(t *testing.T, src *JWKSIssuerKeySource, kid string, fetches *int32, want int32) {
 	t.Helper()
 	if _, err := src.ResolveIssuerKeys(context.Background(), IssuerKeyRequest{
-		Algorithm: fapi.ES256, KeyID: kid,
+		Issuer: testJWKSIssuerID, Algorithm: fapi.ES256, KeyID: kid,
 	}); err != nil {
 		t.Fatalf("ResolveIssuerKeys(%s): %v", kid, err)
 	}
@@ -187,7 +199,7 @@ func TestNegativeCacheSuppressesRefetch(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ParseEndpointURL: %v", err)
 	}
-	src, err := NewJWKSIssuerKeySource(testFetcher(t, ts), jwksURI, time.Hour, WithMinRefreshInterval(time.Minute))
+	src, err := NewJWKSIssuerKeySource(testFetcher(t, ts), testJWKSIssuer(t), jwksURI, time.Hour, WithMinRefreshInterval(time.Minute))
 	if err != nil {
 		t.Fatalf("NewJWKSIssuerKeySource: %v", err)
 	}
@@ -196,7 +208,7 @@ func TestNegativeCacheSuppressesRefetch(t *testing.T) {
 	// identical-kid calls does the initial population fetch itself.
 	for i := 0; i < 2; i++ {
 		if _, err := src.ResolveIssuerKeys(context.Background(), IssuerKeyRequest{
-			Algorithm: fapi.ES256, KeyID: "same-unknown-kid",
+			Issuer: testJWKSIssuerID, Algorithm: fapi.ES256, KeyID: "same-unknown-kid",
 		}); err != nil {
 			t.Fatalf("ResolveIssuerKeys[%d]: %v", i, err)
 		}
@@ -242,7 +254,7 @@ func assertIssuerRotations(t *testing.T, cacheTTL, interval time.Duration, opts 
 		t.Fatalf("ParseEndpointURL: %v", err)
 	}
 	clock := newManualClock()
-	src, err := NewJWKSIssuerKeySource(testFetcher(t, ts), jwksURI, cacheTTL, opts...)
+	src, err := NewJWKSIssuerKeySource(testFetcher(t, ts), testJWKSIssuer(t), jwksURI, cacheTTL, opts...)
 	if err != nil {
 		t.Fatalf("NewJWKSIssuerKeySource: %v", err)
 	}
@@ -269,7 +281,7 @@ func assertIssuerRotations(t *testing.T, cacheTTL, interval time.Duration, opts 
 // assertIssuerKeyCount asserts that src resolves want ES256 keys for kid.
 func assertIssuerKeyCount(t *testing.T, src *JWKSIssuerKeySource, kid string, want int) {
 	t.Helper()
-	set, err := src.ResolveIssuerKeys(context.Background(), IssuerKeyRequest{Algorithm: fapi.ES256, KeyID: kid})
+	set, err := src.ResolveIssuerKeys(context.Background(), IssuerKeyRequest{Issuer: testJWKSIssuerID, Algorithm: fapi.ES256, KeyID: kid})
 	if err != nil {
 		t.Fatalf("ResolveIssuerKeys(%s): %v", kid, err)
 	}
@@ -302,13 +314,13 @@ func TestTTLRefreshBackoffAfterFailure(t *testing.T) {
 		t.Fatalf("ParseEndpointURL: %v", err)
 	}
 	clock := newManualClock()
-	src, err := NewJWKSIssuerKeySource(testFetcher(t, ts), jwksURI, time.Hour, WithRefreshBackoff(time.Minute))
+	src, err := NewJWKSIssuerKeySource(testFetcher(t, ts), testJWKSIssuer(t), jwksURI, time.Hour, WithRefreshBackoff(time.Minute))
 	if err != nil {
 		t.Fatalf("NewJWKSIssuerKeySource: %v", err)
 	}
 	src.now = clock.Now
 
-	req := IssuerKeyRequest{Algorithm: fapi.ES256}
+	req := IssuerKeyRequest{Issuer: testJWKSIssuerID, Algorithm: fapi.ES256}
 
 	if _, err := src.ResolveIssuerKeys(context.Background(), req); err == nil {
 		t.Fatalf("ResolveIssuerKeys[cold, failing] = nil error, want error")
@@ -368,7 +380,7 @@ func TestLeaderCancellationDoesNotPoisonWaiters(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ParseEndpointURL: %v", err)
 	}
-	src, err := NewJWKSIssuerKeySource(testFetcher(t, ts), jwksURI, time.Hour)
+	src, err := NewJWKSIssuerKeySource(testFetcher(t, ts), testJWKSIssuer(t), jwksURI, time.Hour)
 	if err != nil {
 		t.Fatalf("NewJWKSIssuerKeySource: %v", err)
 	}
@@ -376,7 +388,7 @@ func TestLeaderCancellationDoesNotPoisonWaiters(t *testing.T) {
 	leaderCtx, cancelLeader := context.WithCancel(context.Background())
 	leaderErr := make(chan error, 1)
 	go func() {
-		_, err := src.ResolveIssuerKeys(leaderCtx, IssuerKeyRequest{Algorithm: fapi.ES256})
+		_, err := src.ResolveIssuerKeys(leaderCtx, IssuerKeyRequest{Issuer: testJWKSIssuerID, Algorithm: fapi.ES256})
 		leaderErr <- err
 	}()
 
@@ -389,7 +401,7 @@ func TestLeaderCancellationDoesNotPoisonWaiters(t *testing.T) {
 	waiterResult := make(chan IssuerKeySet, 1)
 	waiterErr := make(chan error, 1)
 	go func() {
-		set, err := src.ResolveIssuerKeys(context.Background(), IssuerKeyRequest{Algorithm: fapi.ES256})
+		set, err := src.ResolveIssuerKeys(context.Background(), IssuerKeyRequest{Issuer: testJWKSIssuerID, Algorithm: fapi.ES256})
 		waiterResult <- set
 		waiterErr <- err
 	}()

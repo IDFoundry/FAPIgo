@@ -1,6 +1,7 @@
 package resource_test
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -49,7 +50,7 @@ func TestVerifyPairwiseClientSubjectsOnly(t *testing.T) {
 			cfg := validConfig(t)
 			cfg.PairwiseResolution = resource.PairwiseClientSubjectsOnly
 			deps := resource.Dependencies{
-				AccessTokens: pairwiseResolver{subject: tc.subject, issuer: tc.issuer, claims: tc.claims, thumbprint: mtls.Thumbprint(cert), now: now},
+				AccessTokens: pairwiseResolver{subject: tc.subject, issuer: cmp.Or(tc.issuer, testIssuer), claims: tc.claims, thumbprint: mtls.Thumbprint(cert), now: now},
 				Replay:       &fakeReplayStore{},
 				Revocation:   &fakeRevocationChecker{},
 				Clock:        fixedClock{now: now},

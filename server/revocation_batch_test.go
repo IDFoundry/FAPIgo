@@ -55,8 +55,7 @@ func (b *batchRevocationSink) IsAnyRevoked(_ context.Context, keys []string) (bo
 
 // TestRefreshChecksTheGrantRevocationInOneBatch: with a
 // storage.RevocationBatchChecker revocation store, a refresh checks its
-// code grant's current and pre-v0.61.0 keys in one IsAnyRevoked call and
-// no IsRevoked call, and keeps the responses of the per-key check:
+// code grant's key in one IsAnyRevoked call and no IsRevoked call, and keeps the responses of the per-key check:
 // invalid_grant once the grant is revoked, server_error (never a pass)
 // when the store fails.
 func TestRefreshChecksTheGrantRevocationInOneBatch(t *testing.T) {
@@ -68,7 +67,6 @@ func TestRefreshChecksTheGrantRevocationInOneBatch(t *testing.T) {
 	}{
 		{name: "NotRevoked"},
 		{name: "Revoked", revoke: func(id string) string { return grantrevocation.CodeKey(testIssuer, id) }, want: server.ErrorInvalidGrant},
-		{name: "RevokedBeforeV0.61.0", revoke: func(id string) string { return "code-grant:" + id }, want: server.ErrorInvalidGrant},
 		{name: "StoreFails", batchErr: errors.New("down"), want: server.ErrorServerError},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -89,7 +87,7 @@ func TestRefreshChecksTheGrantRevocationInOneBatch(t *testing.T) {
 				DPoPProofs: []string{createDPoPProof(t, dpopKey, h.now)},
 			})
 			requireTokenOutcome(t, err, tc.want)
-			wantKeys := grantrevocation.CodeKeys(testIssuer, codeGrantID)
+			wantKeys := []string{grantrevocation.CodeKey(testIssuer, codeGrantID)}
 			if len(sink.batches) != 1 || !slices.Equal(sink.batches[0], wantKeys) || sink.singles != 0 {
 				t.Fatalf("IsAnyRevoked calls = %v, IsRevoked calls = %d; want one IsAnyRevoked(%v) and no IsRevoked", sink.batches, sink.singles, wantKeys)
 			}

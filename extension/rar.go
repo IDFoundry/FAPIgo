@@ -68,9 +68,12 @@ type RARDefinition[T any] struct {
 	// permitted.
 	//
 	// It judges what the authorization server grants: a resource owner's
-	// consent, a server's RARPolicy decision. A client asking at the
-	// token endpoint for less than its grant holds is judged by
-	// ValidateNarrowing instead, falling back to ValidateGrant.
+	// consent, a server's RARPolicy decision. The server built that
+	// object, so the hook need only compare what a resource owner may
+	// change. A client asking at the token endpoint for less than its
+	// grant holds chose every member itself, so it is judged by
+	// ValidateNarrowing instead: a definition that sets ValidateGrant
+	// must set that too, or NarrowsExactly.
 	//
 	// The hook sees requested and granted decoded into T, and so does the
 	// exact match used without one, so neither can tell a member that's
@@ -92,26 +95,31 @@ type RARDefinition[T any] struct {
 	// client asks for in a token request — exchanging an authorization
 	// code or a CIBA auth_req_id, or refreshing, narrowing its grant
 	// (RFC 9396 §6.1; RARRegistry.ValidateNarrowing) — is an acceptable
-	// narrowing of the granted object it's matched against. If nil,
-	// ValidateGrant(granted, narrowed) decides, or, when that is nil
-	// too, the exact match ValidateGrant describes. Under either hook,
-	// the access token carries the narrowed object as the client sent
-	// it; under the exact match, it carries the granted object.
+	// narrowing of the granted object it's matched against. The access
+	// token then carries the narrowed object as the client sent it, so
+	// compare every member of T: one the hook leaves out is the client's
+	// to change. A hook that checked only that an amount hasn't grown
+	// would let a client swap the payee the user approved for its own.
+	// Refuse a member the grant doesn't hold, too, such as an identifier
+	// the authorization server mints at consent for the client to name
+	// later (OpenID4VCI's credential_identifiers, for example). A
+	// ValidateGrant that compares every member may be used here as well.
 	//
-	// Set it when ValidateGrant lets the grant add a member the client
-	// requested without: one the authorization server mints at consent,
-	// such as an identifier the client names later (OpenID4VCI's
-	// credential_identifiers, for example). Consent may add such a
-	// member; a token request may only keep or drop what was granted.
-	// Without ValidateNarrowing, a grant that holds no such member would
-	// let a token request add one of the client's own choosing, since
-	// ValidateGrant can't tell a client's narrowing from the server's
-	// grant: the fallback fails open at the token endpoint. A definition
-	// with a server-minted member must set ValidateNarrowing.
+	// If nil, a token request may leave out a granted object of this type
+	// but not change one: the exact match ValidateGrant describes
+	// decides, and the token carries the granted object. A definition
+	// that sets ValidateGrant must say so, with NarrowsExactly.
 	//
 	// It judges only the objects a token request keeps. ValidateOmission
 	// judges those it leaves out.
 	ValidateNarrowing func(granted, narrowed T) error
+
+	// NarrowsExactly says that a token request may leave out a granted
+	// object of this type but not change one, for a definition that sets
+	// ValidateGrant and no ValidateNarrowing. NewRARRegistry refuses such
+	// a definition without it, rather than guess what a client may ask
+	// for. It is what a definition with neither hook does anyway.
+	NarrowsExactly bool
 
 	// ValidateOmission, if non-nil, decides whether a token request
 	// narrowing a grant (RARRegistry.ValidateNarrowing) may leave out
@@ -157,6 +165,7 @@ type registeredRAR interface {
 	validateNarrowing(grantedRaw, narrowedRaw json.RawMessage) error
 	validateOmission(grantedRaw json.RawMessage, scope []string) error
 	narrowsExactly() bool
+	checkNarrowing() error
 }
 
 func (d RARDefinition[T]) rarType() string        { return d.Type }
@@ -164,10 +173,22 @@ func (d RARDefinition[T]) maxObjects() int        { return d.MaxObjects }
 func (d RARDefinition[T]) maxBytesPerObject() int { return d.MaxBytesPerObject }
 
 // narrowsExactly reports whether only the default exact match judges a
-// token request's narrowing of this type: neither ValidateNarrowing nor
-// ValidateGrant is set.
+// token request's narrowing of this type: ValidateNarrowing isn't set.
 func (d RARDefinition[T]) narrowsExactly() bool {
-	return d.ValidateNarrowing == nil && d.ValidateGrant == nil
+	return d.ValidateNarrowing == nil
+}
+
+// checkNarrowing refuses a definition that doesn't say what a token
+// request may ask for (ValidateGrant without ValidateNarrowing or
+// NarrowsExactly), or that says two things.
+func (d RARDefinition[T]) checkNarrowing() error {
+	switch {
+	case d.ValidateNarrowing != nil && d.NarrowsExactly:
+		return errors.New("sets both ValidateNarrowing and NarrowsExactly")
+	case d.ValidateGrant != nil && d.ValidateNarrowing == nil && !d.NarrowsExactly:
+		return errors.New("sets ValidateGrant without ValidateNarrowing, which decides what a client's token request may ask for: set it to a check that compares every member, or set NarrowsExactly to let a token request leave out an object but not change one")
+	}
+	return nil
 }
 
 // decodeCheck decodes raw into T strictly: a member T doesn't declare
@@ -216,13 +237,10 @@ func (d RARDefinition[T]) validateGrant(requestedRaw, grantedRaw json.RawMessage
 
 // validateNarrowing decides whether narrowedRaw, from a client's token
 // request, is an acceptable narrowing of grantedRaw — see
-// RARDefinition.ValidateNarrowing's own doc comment for its fallbacks.
+// RARDefinition.ValidateNarrowing's own doc comment for the default
+// (exact-match) behavior when it is nil.
 func (d RARDefinition[T]) validateNarrowing(grantedRaw, narrowedRaw json.RawMessage) error {
-	hook := d.ValidateNarrowing
-	if hook == nil {
-		hook = d.ValidateGrant
-	}
-	return d.compare(grantedRaw, narrowedRaw, "granted", "narrowed", hook)
+	return d.compare(grantedRaw, narrowedRaw, "granted", "narrowed", d.ValidateNarrowing)
 }
 
 // validateOmission decides whether a token request may leave out
@@ -374,6 +392,9 @@ func NewRARRegistry(maxTotalBytes, maxDepth int, defs ...registeredRAR) (*RARReg
 		}
 		if d.maxBytesPerObject() <= 0 {
 			return nil, fmt.Errorf("extension: NewRARRegistry: defs[%d].MaxBytesPerObject must be positive, for type %q", i, d.rarType())
+		}
+		if err := d.checkNarrowing(); err != nil {
+			return nil, fmt.Errorf("extension: NewRARRegistry: defs[%d], for type %q, %w", i, d.rarType(), err)
 		}
 		if _, exists := byType[d.rarType()]; exists {
 			return nil, fmt.Errorf("%w: type %q", ErrDuplicateDefinition, d.rarType())
@@ -553,7 +574,7 @@ func (r *RARRegistry) ValidateNarrowing(granted, narrowed RARValues, scope []str
 // authorization_details the access token is issued with: nil when
 // narrowed is empty, and otherwise an array of narrowed's objects, in
 // that order. Each is compacted but otherwise as sent, except an object
-// of a type that sets neither ValidateNarrowing nor ValidateGrant: in
+// of a type that sets no ValidateNarrowing: in
 // its place is the granted object it matched, likewise compacted but
 // otherwise as granted holds it.
 //

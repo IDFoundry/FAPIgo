@@ -156,7 +156,7 @@ func TestVerifyAcceptsValidRequest(t *testing.T) {
 
 func TestVerifyRejectsRevokedToken(t *testing.T) {
 	f := newFixture(t)
-	f.revocation.revoked = map[string]bool{f.jti: true}
+	f.revocation.revoked = map[string]bool{storage.AccessTokenRevocationKey(testIssuer, f.jti): true}
 
 	_, err := f.verifier.Verify(context.Background(), resource.VerifyRequest{
 		Method:        "GET",

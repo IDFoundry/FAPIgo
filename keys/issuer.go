@@ -102,8 +102,7 @@ type IssuerKeySource interface {
 // accepted as before, and is then trusted to serve the right issuer's
 // keys: a source shared between verifiers of different issuers must be
 // bound, or it hands one issuer's keys to a check of another's.
-// LocalIssuerKeys is always bound; JWKSIssuerKeySource is bound when
-// built WithIssuer.
+// LocalIssuerKeys and JWKSIssuerKeySource are always bound.
 //
 // Like KeySourceAssurance, a declaration describes the declaring type's
 // own behaviour, and a type embedding a bound source inherits it. A

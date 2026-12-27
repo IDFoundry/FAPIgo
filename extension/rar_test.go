@@ -335,6 +335,7 @@ func TestRARRegistryValidateGrantHonorsPerTypeNarrowingHook(t *testing.T) {
 			}
 			return nil
 		},
+		NarrowsExactly: true,
 	}
 	reg, err := extension.NewRARRegistry(4096, 4, narrowable)
 	if err != nil {

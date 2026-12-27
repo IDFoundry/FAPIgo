@@ -586,33 +586,32 @@ func assertRevokeServerError(t *testing.T, owner *attestedInstance, refreshToken
 	}
 }
 
-// TestRevokeTokenWithoutARevocationReader covers a refresh token whose
-// code grant was named while the revocation store was readable, sent to
-// an instance whose store no longer is: its grant's revocation can't be
-// checked, so RevokeToken fails closed with server_error and deletes
+// TestRevokeTokenWithoutARevocationStore covers a refresh token whose
+// code grant was named with a revocation store, sent to an instance that
+// has none (NoRevocation): its grant's revocation can't be checked, so RevokeToken fails closed with server_error and deletes
 // nothing, leaving the token for an instance that can check it.
-func TestRevokeTokenWithoutARevocationReader(t *testing.T) {
+func TestRevokeTokenWithoutARevocationStore(t *testing.T) {
 	attesterKey := generateKey(t)
 	h := newRevocationHarness(t, attesterKey)
 	owner := &attestedInstance{t: t, h: h, attesterKey: attesterKey, instanceKey: generateKey(t)}
 	refreshToken := owner.issueRefreshToken()
 
 	deps := h.deps
-	deps.Revocation = writeOnlyRevocationSink{}
-	writeOnly, err := server.New(h.cfg, deps)
+	deps.Revocation = server.NoRevocation{}
+	without, err := server.New(h.cfg, deps)
 	if err != nil {
-		t.Fatalf("server.New(write-only revocation): %v", err)
+		t.Fatalf("server.New(NoRevocation): %v", err)
 	}
 	other := *owner
-	other.h.server = writeOnly
+	other.h.server = without
 	if code := serverErrorCode(t, other.revoke(formParam("token", refreshToken))); code != server.ErrorServerError {
-		t.Fatalf("RevokeToken without a revocation reader = code %q, want server_error", code)
+		t.Fatalf("RevokeToken without a revocation store = code %q, want server_error", code)
 	}
 	if _, err := owner.refresh(refreshToken); err != nil {
 		t.Fatalf("refresh after the refused revocation: %v, want the token still usable", err)
 	}
 	if err := owner.revoke(formParam("token", refreshToken)); err != nil {
-		t.Fatalf("RevokeToken with the readable store: %v", err)
+		t.Fatalf("RevokeToken with the store: %v", err)
 	}
 }
 

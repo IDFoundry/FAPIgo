@@ -93,12 +93,12 @@ func TestVerifyResolvesPairwiseSubjects(t *testing.T) {
 		wantClient      string
 		wantErr         resource.ErrorCode
 	}{
-		"public": {subject: "user-1", wantSubject: "user-1", wantClient: "user-1"},
-		"public, with a lookup": {subject: "user-1", lookup: lookup,
+		"public": {subject: "user-1", issuer: testIssuer, wantSubject: "user-1", wantClient: "user-1"},
+		"public, with a lookup": {subject: "user-1", issuer: testIssuer, lookup: lookup,
 			wantSubject: "user-1", wantClient: "user-1"},
-		"server-side record": {subject: "user-1", claims: map[string]json.RawMessage{"client_sub": stringClaim("pw:abc"), "pairwise_sector": stringClaim("client.example")},
+		"server-side record": {subject: "user-1", issuer: testIssuer, claims: map[string]json.RawMessage{"client_sub": stringClaim("pw:abc"), "pairwise_sector": stringClaim("client.example")},
 			wantSubject: "user-1", wantClient: "pw:abc"},
-		"record, malformed client_sub": {subject: "user-1", claims: map[string]json.RawMessage{"client_sub": json.RawMessage(`""`)},
+		"record, malformed client_sub": {subject: "user-1", issuer: testIssuer, claims: map[string]json.RawMessage{"client_sub": json.RawMessage(`""`)},
 			wantErr: resource.ErrorInvalidToken},
 		"self-contained, looked up": {subject: "pw:abc", issuer: testPairwiseIssuer, claims: sector, lookup: lookup,
 			wantSubject: "user-1", wantClient: "pw:abc"},

@@ -75,29 +75,27 @@ type batchRevocationCase struct {
 // batchRevocationClaims names, in the order Verify asks about them.
 var (
 	batchRevocationClaims = map[string]json.RawMessage{"grant_id": json.RawMessage(`"g-1"`), "code_grant_id": json.RawMessage(`"cg-1"`)}
-	batchRevocationKeys   = []string{"access-token:22:" + testIssuer + "token-1", "token-1", "grant:g-1@" + testIssuer, "grant:g-1", "code-grant:cg-1@" + testIssuer, "code-grant:cg-1"}
+	batchRevocationKeys   = []string{"access-token:22:" + testIssuer + "token-1", "grant:g-1@" + testIssuer, "code-grant:cg-1@" + testIssuer}
 )
 
 // TestVerifyChecksRevocationInOneBatch: with a
 // storage.RevocationBatchChecker, a token carrying grant_id and
-// code_grant_id is checked in one IsAnyRevoked call covering its own
-// keys, namespaced by issuer and raw, and every grant key, current and
-// pre-v0.61.0; anything but "none
-// revoked" falls back to the IsRevoked calls, so each outcome keeps the
+// code_grant_id is checked in one IsAnyRevoked call covering its own key
+// and each grant's; anything but "none revoked" falls back to the IsRevoked calls, so each outcome keeps the
 // response it has without a batch checker, and a batch answer of
 // revoked is never overturned.
 func TestVerifyChecksRevocationInOneBatch(t *testing.T) {
 	down := errors.New("down")
 	for name, tc := range map[string]batchRevocationCase{
 		"none revoked":            {checker: &batchRevocationChecker{}, wantBatches: 1},
-		"token revoked":           {checker: &batchRevocationChecker{revoked: map[string]bool{"token-1": true}}, wantCode: resource.ErrorInvalidToken, wantDesc: "access token has been revoked", wantBatches: 1, wantSingles: true},
+		"token revoked":           {checker: &batchRevocationChecker{revoked: map[string]bool{"access-token:22:" + testIssuer + "token-1": true}}, wantCode: resource.ErrorInvalidToken, wantDesc: "access token has been revoked", wantBatches: 1, wantSingles: true},
 		"grant revoked":           {checker: &batchRevocationChecker{revoked: map[string]bool{"grant:g-1@" + testIssuer: true}}, wantCode: resource.ErrorInvalidToken, wantDesc: "access token's grant has been revoked", wantBatches: 1, wantSingles: true},
-		"legacy code grant":       {checker: &batchRevocationChecker{revoked: map[string]bool{"code-grant:cg-1": true}}, wantCode: resource.ErrorInvalidToken, wantDesc: "access token's grant has been revoked", wantBatches: 1, wantSingles: true},
+		"code grant revoked":      {checker: &batchRevocationChecker{revoked: map[string]bool{"code-grant:cg-1@" + testIssuer: true}}, wantCode: resource.ErrorInvalidToken, wantDesc: "access token's grant has been revoked", wantBatches: 1, wantSingles: true},
 		"batch fails, keys don't": {checker: &batchRevocationChecker{batchErr: down}, wantBatches: 1, wantSingles: true},
 		"batch and keys fail":     {checker: &batchRevocationChecker{batchErr: down, keyErr: down}, wantCode: resource.ErrorServerError, wantDesc: "failed to check token revocation", wantBatches: 1, wantSingles: true},
 		"batch revoked, no key":   {checker: &batchRevocationChecker{batchRevoked: true}, wantCode: resource.ErrorInvalidToken, wantDesc: "access token has been revoked", wantBatches: 1, wantSingles: true},
 		"malformed claim":         {checker: &batchRevocationChecker{}, claims: map[string]json.RawMessage{"grant_id": json.RawMessage(`42`)}, wantCode: resource.ErrorInvalidToken, wantDesc: "access token's grant_id is malformed", wantSingles: true},
-		"no issuer":               {checker: &batchRevocationChecker{}, noIssuer: true, wantCode: resource.ErrorServerError, wantDesc: "failed to check grant revocation", wantSingles: true},
+		"no issuer":               {checker: &batchRevocationChecker{}, noIssuer: true, wantCode: resource.ErrorServerError, wantDesc: "access token resolver returned no issuer"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			err := verifyWithBatchChecker(t, tc)

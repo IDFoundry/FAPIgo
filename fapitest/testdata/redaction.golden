@@ -702,7 +702,7 @@ storage.CompletedInteraction.Request encoding,fallback,log
 storage.ConsumedSession.Record encoding,fallback,log
 storage.DecideBackchannelAuthentication.Grant encoding,fallback,log
 storage.DecideBackchannelAuthentication.Reason encoding,fallback,log
-storage.DecidedBackchannelAuthentication.AuthReqID fallback,log
+storage.DecidedBackchannelAuthentication.AuthReqID fallback
 storage.DecidedBackchannelAuthentication.ClientID fallback,log
 storage.DecidedBackchannelAuthentication.DeliveryMode fallback,log
 storage.GrantEntry.ClientID encoding,fallback,log
@@ -728,7 +728,7 @@ storage.NewAccessToken.Subject encoding,fallback,log
 storage.NewAccessToken.Thumbprint encoding,fallback,log
 storage.NewAuthorizationCode.ClientID encoding,fallback,log
 storage.NewAuthorizationCode.Grant encoding,fallback,log
-storage.NewBackchannelAuthentication.AuthReqID fallback,log
+storage.NewBackchannelAuthentication.AuthReqID fallback
 storage.NewBackchannelAuthentication.ClientID fallback,log
 storage.NewBackchannelAuthentication.DeliveryMode fallback,log
 storage.NewBackchannelAuthentication.Request fallback,log

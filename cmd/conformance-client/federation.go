@@ -357,7 +357,7 @@ func buildFederationModuleClient(ctx context.Context, d federationModuleDriver, 
 		return nil, verdictOrDriverErr(d.HTTP, d.APIBase, module.ID, "issuer advertises no recognized ID token signing algorithm")
 	}
 
-	issuerKeys, err := keys.NewJWKSIssuerKeySource(d.Fetcher, discovered.JWKSURI, jwksCacheTTL)
+	issuerKeys, err := discovered.IssuerKeySource(d.Fetcher, jwksCacheTTL)
 	if err != nil {
 		return nil, moduleResult{Verdict: "ERROR", DriverErr: "build issuer key source: " + err.Error(), ModuleID: module.ID}
 	}

@@ -118,7 +118,7 @@ func main() {
 	httpServer := &http.Server{
 		Addr:              resolved.ListenAddr,
 		Handler:           listenerHandler(mux, server.PrimaryEndpoint, resolved.Issuer),
-		TLSConfig:         &tls.Config{MinVersion: tls.VersionTLS12, CipherSuites: server.FAPIRWTLSCipherSuites},
+		TLSConfig:         &tls.Config{MinVersion: tls.VersionTLS12, CipherSuites: server.FAPIRWTLSCipherSuites()},
 		ReadHeaderTimeout: readHeaderTimeout,
 	}
 
@@ -180,7 +180,7 @@ func newMTLSServer(resolved ResolvedConfig, mux http.Handler) (*http.Server, err
 		Handler: listenerHandler(mux, server.MTLSEndpointAlias, resolved.MTLSEndpoints.Token),
 		TLSConfig: &tls.Config{
 			MinVersion:   tls.VersionTLS12,
-			CipherSuites: server.FAPIRWTLSCipherSuites,
+			CipherSuites: server.FAPIRWTLSCipherSuites(),
 			Certificates: []tls.Certificate{mtlsCert},
 			ClientAuth:   tls.RequestClientCert,
 		},

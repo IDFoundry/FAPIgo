@@ -20,38 +20,29 @@ func (c singleRevocationChecker) IsRevoked(_ context.Context, key string) (bool,
 }
 
 // namespacedTokenKey is the key a server of issuer revokes the access
-// token whose own key is key under, besides key itself.
+// token whose own key is key under.
 func namespacedTokenKey(issuer, key string) string {
 	return "access-token:" + strconv.Itoa(len(issuer)) + ":" + issuer + key
 }
 
-// TestVerifyChecksTheTokenRevocationKeys covers a token's own
-// revocation keys: one its issuer revoked under the namespaced key, as
-// a server since v0.84.0 writes it, or under the raw key alone, as an
-// older server wrote it, refuses the token; another issuer's
-// namespaced revocation of the same key doesn't. A resolver reporting
-// no issuer is checked under the raw key alone. Each holds for a
-// checker with and without IsAnyRevoked.
-func TestVerifyChecksTheTokenRevocationKeys(t *testing.T) {
+// TestVerifyChecksTheTokenRevocationKey covers a token's own revocation
+// key: one its issuer revoked is refused. Another issuer's revocation of
+// the same key doesn't refuse it, nor does the key alone, which servers
+// before v0.85.0 wrote. Each holds for a checker with and without
+// IsAnyRevoked.
+func TestVerifyChecksTheTokenRevocationKey(t *testing.T) {
 	for name, tc := range map[string]struct {
-		revoked  string
-		noIssuer bool
-		refused  bool
+		revoked string
+		refused bool
 	}{
-		"namespaced":                       {revoked: namespacedTokenKey(testIssuer, "token-1"), refused: true},
-		"raw, from an older server":        {revoked: "token-1", refused: true},
-		"another issuer's namespaced":      {revoked: namespacedTokenKey("https://other.example.com", "token-1")},
-		"another token's namespaced":       {revoked: namespacedTokenKey(testIssuer, "token-2")},
-		"no issuer, raw":                   {revoked: "token-1", noIssuer: true, refused: true},
-		"no issuer, the issuer-namespaced": {revoked: namespacedTokenKey(testIssuer, "token-1"), noIssuer: true},
+		"its own":           {revoked: namespacedTokenKey(testIssuer, "token-1"), refused: true},
+		"another issuer's":  {revoked: namespacedTokenKey("https://other.example.com", "token-1")},
+		"another token's":   {revoked: namespacedTokenKey(testIssuer, "token-2")},
+		"without an issuer": {revoked: "token-1"},
 	} {
-		revoked := map[string]bool{tc.revoked: true}
-		for kind, checker := range map[string]resource.RevocationChecker{
-			"single": singleRevocationChecker{revoked: revoked},
-			"batch":  &batchRevocationChecker{revoked: revoked},
-		} {
+		for kind, checker := range revocationCheckers(tc.revoked) {
 			t.Run(name+"/"+kind, func(t *testing.T) {
-				err := verifyWithRevocation(t, checker, tc.noIssuer)
+				err := verifyWithRevocation(t, checker, false)
 				if !tc.refused {
 					requireVerifyOutcome(t, err, "", "")
 					return
@@ -59,6 +50,27 @@ func TestVerifyChecksTheTokenRevocationKeys(t *testing.T) {
 				requireVerifyOutcome(t, err, resource.ErrorInvalidToken, "access token has been revoked")
 			})
 		}
+	}
+}
+
+// revocationCheckers are checkers with and without IsAnyRevoked that
+// report revoked as revoked, and nothing else.
+func revocationCheckers(revoked string) map[string]resource.RevocationChecker {
+	keys := map[string]bool{revoked: true}
+	return map[string]resource.RevocationChecker{
+		"single": singleRevocationChecker{revoked: keys},
+		"batch":  &batchRevocationChecker{revoked: keys},
+	}
+}
+
+// TestVerifyRefusesATokenWithoutAnIssuer: a resolver that reports no
+// issuer leaves nothing to look the token's revocation up by, so the
+// token is a server error, whatever the checker holds, never accepted.
+func TestVerifyRefusesATokenWithoutAnIssuer(t *testing.T) {
+	for kind, checker := range revocationCheckers("nothing of this token's") {
+		t.Run(kind, func(t *testing.T) {
+			requireVerifyOutcome(t, verifyWithRevocation(t, checker, true), resource.ErrorServerError, "access token resolver returned no issuer")
+		})
 	}
 }
 

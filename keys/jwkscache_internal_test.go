@@ -194,13 +194,13 @@ func TestJWKSIssuerKeySourceBoundsLongKeyIDs(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ParseEndpointURL: %v", err)
 	}
-	src, err := NewJWKSIssuerKeySource(testFetcher(t, ts), jwksURI, time.Hour)
+	src, err := NewJWKSIssuerKeySource(testFetcher(t, ts), testJWKSIssuer(t), jwksURI, time.Hour)
 	if err != nil {
 		t.Fatalf("NewJWKSIssuerKeySource: %v", err)
 	}
 	src.now = newManualClock().Now
 	resolve := func(kid string) (int, error) {
-		set, err := src.ResolveIssuerKeys(context.Background(), IssuerKeyRequest{Algorithm: fapi.ES256, KeyID: kid})
+		set, err := src.ResolveIssuerKeys(context.Background(), IssuerKeyRequest{Issuer: testJWKSIssuerID, Algorithm: fapi.ES256, KeyID: kid})
 		return len(set.Keys), err
 	}
 	if n, err := resolve("kid-known"); err != nil || n != 1 {

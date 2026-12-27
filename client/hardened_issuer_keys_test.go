@@ -42,11 +42,11 @@ func TestNewProductionRefusesLoopbackJWKSIssuerKeys(t *testing.T) {
 			if err != nil {
 				t.Fatalf("ParseEndpointURL: %v", err)
 			}
-			source, err := keys.NewJWKSIssuerKeySource(fetcher, jwksURI, time.Minute)
+			cfg := validConfig(t)
+			source, err := keys.NewJWKSIssuerKeySource(fetcher, cfg.Issuer, jwksURI, time.Minute)
 			if err != nil {
 				t.Fatalf("NewJWKSIssuerKeySource: %v", err)
 			}
-			cfg := validConfig(t)
 			asProduction(&cfg)
 			cfg.AuthorizationResponseIssPolicy = client.RequireAuthorizationResponseIss
 			deps := productionDeps(t)

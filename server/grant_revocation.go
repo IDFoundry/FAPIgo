@@ -16,21 +16,9 @@ import (
 // maxGrantIDLength bounds GrantedAuthorization.GrantID.
 const maxGrantIDLength = 128
 
-// revocationReader is what Dependencies.Revocation must also implement
-// for grants to be revocable: the server checks a grant's revocation
-// before redeeming its authorization code or refresh token.
-// storage/memstore.RevocationStore does; so does any store
-// serverresource.NewVerifier can use, which needs the same method
-// (resource.RevocationChecker). One that is also a
-// storage.RevocationBatchChecker is asked about all of a grant's keys in
-// one IsAnyRevoked call (anyRevoked).
-type revocationReader interface {
-	IsRevoked(ctx context.Context, key string) (bool, error)
-}
-
 // validateGrantID checks a GrantedAuthorization.GrantID: empty (no
 // grant revocation), or 1 to 128 URL-safe characters with a revocation
-// store that can be checked.
+// store.
 func (s *Server) validateGrantID(id string) error {
 	if id == "" {
 		return nil
@@ -43,8 +31,8 @@ func (s *Server) validateGrantID(id string) error {
 			return fmt.Errorf("grant ID contains %q; use only A-Z, a-z, 0-9, '.', '_', '~' and '-'", r)
 		}
 	}
-	if _, ok := s.grantRevocationReader(); !ok {
-		return errors.New("grant ID set, but Dependencies.Revocation can't be checked (it doesn't implement IsRevoked), so the grant couldn't be revoked")
+	if !s.revokesGrants() {
+		return errors.New("grant ID set, but Dependencies.Revocation is NoRevocation, so the grant couldn't be revoked")
 	}
 	return nil
 }
@@ -53,17 +41,12 @@ func isGrantIDChar(r rune) bool {
 	return r >= 'A' && r <= 'Z' || r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '.' || r == '_' || r == '~' || r == '-'
 }
 
-// grantRevocationReader is Dependencies.Revocation as a revocationReader,
-// when it is one (NoRevocation isn't).
-func (s *Server) grantRevocationReader() (revocationReader, bool) {
-	if _, none := s.deps.Revocation.(NoRevocation); none {
-		return nil, false
-	}
-	if _, none := s.deps.Revocation.(*NoRevocation); none {
-		return nil, false
-	}
-	reader, ok := s.deps.Revocation.(revocationReader)
-	return reader, ok
+// revokesGrants reports whether a grant can be revoked at this server:
+// whether Dependencies.Revocation records revocations, rather than being
+// NoRevocation. The server checks a grant's revocation before redeeming
+// its authorization code or refresh token.
+func (s *Server) revokesGrants() bool {
+	return !declinedRevocation(s.deps.Revocation)
 }
 
 // RevokeGrant revokes the grant an application named grantID when it
@@ -145,14 +128,14 @@ func (s *Server) grantRevocationReader() (revocationReader, bool) {
 // To revoke one the user picked from a list, use RevokeListedGrant, which
 // reports one that isn't there.
 //
-// It fails when Dependencies.Revocation is NoRevocation or can't be
-// checked, rather than revoking nothing.
+// It fails when Dependencies.Revocation is NoRevocation, rather than
+// revoking nothing.
 func (s *Server) RevokeGrant(ctx context.Context, grantID string) error {
 	if grantID == "" {
 		return errors.New("server: Server.RevokeGrant: grantID is empty")
 	}
-	if _, ok := s.grantRevocationReader(); !ok {
-		return errors.New("server: Server.RevokeGrant: Dependencies.Revocation can't revoke grants (it's NoRevocation, or doesn't implement IsRevoked)")
+	if !s.revokesGrants() {
+		return errors.New("server: Server.RevokeGrant: Dependencies.Revocation is NoRevocation, so grants can't be revoked")
 	}
 	key := grantrevocation.Key(s.cfg.Issuer.String(), grantID)
 	if err := s.deps.Revocation.Revoke(ctx, key, s.deps.Clock.Now().Add(s.grantRevocationRecordLifetime())); err != nil {
@@ -255,30 +238,27 @@ func refreshTokenGrantKey(revocationKey string) string {
 
 // checkGrantNotRevoked refuses a grant that has been revoked with
 // RevokeGrant: invalid_grant, as for any other authorization grant that
-// is no longer valid (RFC 6749 §5.2). It also reads the un-namespaced
-// key a server before v0.61.0 wrote (grantrevocation.Keys), so a grant
-// revoked before an upgrade stays revoked.
+// is no longer valid (RFC 6749 §5.2).
 func (s *Server) checkGrantNotRevoked(ctx context.Context, grant grantRecord) *Error {
 	issuer := s.cfg.Issuer.String()
 	var keys []string
 	if grant.GrantID != "" {
-		keys = append(keys, grantrevocation.Keys(issuer, grant.GrantID)...)
+		keys = append(keys, grantrevocation.Key(issuer, grant.GrantID))
 	}
 	if grant.CodeGrantID != "" {
 		// Revoked when the code it came from was reused.
-		keys = append(keys, grantrevocation.CodeKeys(issuer, grant.CodeGrantID)...)
+		keys = append(keys, grantrevocation.CodeKey(issuer, grant.CodeGrantID))
 	}
 	if len(keys) == 0 {
 		return nil
 	}
-	reader, ok := s.grantRevocationReader()
-	if !ok {
-		// A grant or code grant ID is only set with a checkable store, so
+	if !s.revokesGrants() {
+		// A grant or code grant ID is only set with a revocation store, so
 		// this is a deployment that has since changed its
-		// Dependencies.Revocation: fail closed.
+		// Dependencies.Revocation to NoRevocation: fail closed.
 		return newError(ErrorServerError, 500, "the grant's revocation can't be checked", nil)
 	}
-	revoked, err := anyRevoked(ctx, reader, keys)
+	revoked, err := anyRevoked(ctx, s.deps.Revocation, keys)
 	if err != nil {
 		return newError(ErrorServerError, 500, "failed to check the grant's revocation", err)
 	}
@@ -289,14 +269,14 @@ func (s *Server) checkGrantNotRevoked(ctx context.Context, grant grantRecord) *E
 }
 
 // anyRevoked reports whether any of keys is revoked: in one call when
-// reader is a storage.RevocationBatchChecker, otherwise one IsRevoked
+// store is a storage.RevocationBatchChecker, otherwise one IsRevoked
 // per key, stopping at the first that is revoked or fails.
-func anyRevoked(ctx context.Context, reader revocationReader, keys []string) (bool, error) {
-	if batch, ok := reader.(storage.RevocationBatchChecker); ok {
+func anyRevoked(ctx context.Context, store RevocationSink, keys []string) (bool, error) {
+	if batch, ok := store.(storage.RevocationBatchChecker); ok {
 		return batch.IsAnyRevoked(ctx, keys)
 	}
 	for _, key := range keys {
-		revoked, err := reader.IsRevoked(ctx, key)
+		revoked, err := store.IsRevoked(ctx, key)
 		if err != nil || revoked {
 			return revoked, err
 		}

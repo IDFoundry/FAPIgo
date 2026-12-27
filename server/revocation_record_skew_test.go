@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"go.idfoundry.dev/fapigo/server"
+	"go.idfoundry.dev/fapigo/storage"
 )
 
 // TestRevokedAccessTokensRecordOutlastsAnyResourceServersSkew: the record
@@ -25,9 +26,9 @@ func TestRevokedAccessTokensRecordOutlastsAnyResourceServersSkew(t *testing.T) {
 	if _, err := exchangeCode(t, h, code, dpopKey); err == nil {
 		t.Fatal("the reused code was exchanged")
 	}
-	until, ok := h.revocation.until[accessTokenJTI(t, h, tokens.AccessToken.Reveal())]
+	until, ok := h.revocation.until[storage.AccessTokenRevocationKey(testIssuer, accessTokenJTI(t, h, tokens.AccessToken.Reveal()))]
 	if !ok {
-		t.Fatal("the reuse recorded no revocation under the access token's own key")
+		t.Fatal("the reuse recorded no revocation of the access token")
 	}
 	if last := expiresAt.Add(2 * resourceServerSkew); until.Before(last) {
 		t.Errorf("the record lasts until %v, %v before a resource server may still accept the token", until, last.Sub(until))

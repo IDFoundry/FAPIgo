@@ -128,11 +128,11 @@ func TestRequestedClaimsShowWhatWasAsked(t *testing.T) {
 		"locale": `"en"`, "name": `"Sam Rivera"`,
 	}, "email", "nickname")
 	access := accessTokenParameters(t, h, result.AccessToken.Reveal())
-	if raw := string(access[server.RequestedUserinfoClaimsKey]); raw != `["address","phone_number"]` {
-		t.Errorf("access token %s = %s, want the approved userinfo claims", server.RequestedUserinfoClaimsKey, raw)
+	if raw := string(access[server.RequestedUserInfoClaimsKey]); raw != `["address","phone_number"]` {
+		t.Errorf("access token %s = %s, want the approved userinfo claims", server.RequestedUserInfoClaimsKey, raw)
 	}
-	if raw := string(access[server.RequestedUserinfoClaimValuesKey]); raw != `{"phone_number":["+1 555 0100"]}` {
-		t.Errorf("access token %s = %s, want the value asked of phone_number", server.RequestedUserinfoClaimValuesKey, raw)
+	if raw := string(access[server.RequestedUserInfoClaimValuesKey]); raw != `{"phone_number":["+1 555 0100"]}` {
+		t.Errorf("access token %s = %s, want the value asked of phone_number", server.RequestedUserInfoClaimValuesKey, raw)
 	}
 
 	ciba, _ := newHarnessWithBackchannel(t)

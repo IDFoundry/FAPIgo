@@ -447,7 +447,7 @@ func TestBackchannelAuthenticationIgnoresMTLSClientDPoPProof(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			h := tc.harness(t)
 			key := generateKey(t)
-			action, err := h.server.BeginBackchannelAuthentication(context.Background(), server.BeginBackchannelAuthenticationRequest{
+			action, err := beginBackchannelAuthentication(context.Background(), h.server, server.BeginBackchannelAuthenticationRequest{
 				HTTP:       server.FormRequest{EndpointRoute: tc.route, Parameters: backchannelFormParams(h.clientAssertion(t), h.backchannelRequestObject(t, standardBackchannelParams(t)))},
 				DPoPProofs: []string{dpopProofForURL(t, key, tc.proofURL, h.now)},
 			})
@@ -500,13 +500,13 @@ func TestBackchannelAuthenticationRefusesMTLSClientDPoPJKT(t *testing.T) {
 			if tc.proofURL != "" {
 				req.DPoPProofs = []string{dpopProofForURL(t, key, tc.proofURL, h.now)}
 			}
-			action, err := h.server.BeginBackchannelAuthentication(context.Background(), req)
+			action, err := beginBackchannelAuthentication(context.Background(), h.server, req)
 			if err != nil {
 				t.Fatalf("BeginBackchannelAuthentication: %v", err)
 			}
-			localErr, ok := action.(server.BackchannelAuthenticationLocalError)
+			localErr, ok := action.(backchannelLocalError)
 			if !ok {
-				t.Fatalf("action = %T, want BackchannelAuthenticationLocalError", action)
+				t.Fatalf("action = %T, want a refusal", action)
 			}
 			if localErr.Error.Code() != server.ErrorInvalidRequest || localErr.Error.PublicDescription() != mtlsClientDPoPJKTRefusal {
 				t.Fatalf("error = %v, want invalid_request %q", localErr.Error, mtlsClientDPoPJKTRefusal)
@@ -533,7 +533,7 @@ func TestBackchannelAuthenticationRefusesMTLSClientDPoPJKT(t *testing.T) {
 func TestBackchannelAuthenticationBindsDPoPClientRequest(t *testing.T) {
 	h, _ := newHarnessWithBackchannel(t)
 	key := generateKey(t)
-	action, err := h.server.BeginBackchannelAuthentication(context.Background(), server.BeginBackchannelAuthenticationRequest{
+	action, err := beginBackchannelAuthentication(context.Background(), h.server, server.BeginBackchannelAuthenticationRequest{
 		HTTP:       server.FormRequest{Parameters: backchannelFormParams(h.clientAssertion(t), h.backchannelRequestObject(t, standardBackchannelParams(t)))},
 		DPoPProofs: []string{dpopProofForURL(t, key, testBackchannelAuthenticationEndpoint, h.now)},
 	})

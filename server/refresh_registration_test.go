@@ -142,20 +142,20 @@ func TestCIBAExchangeRechecksClient(t *testing.T) {
 }
 
 // TestEmbedderRefreshRechecksClient covers a refresh token issued with
-// IssueRefreshToken: it goes through RefreshAccessToken, so deregistering
+// IssueAccessToken: it goes through RefreshAccessToken, so deregistering
 // its authorization_details type refuses the refresh with invalid_grant.
 func TestEmbedderRefreshRechecksClient(t *testing.T) {
 	attesterKey := generateKey(t)
 	h := newEmbedderRefreshHarness(t, attesterKey)
 	issuing := &attestedInstance{t: t, h: h, attesterKey: attesterKey, instanceKey: generateKey(t)}
 	attested, binding := embedderTokenRequest(t, issuing)
-	refreshToken, err := h.server.IssueRefreshToken(context.Background(), server.IssueRefreshTokenRequest{
+	refreshToken, err := issueRefreshToken(context.Background(), h.server, server.IssueAccessTokenRequest{
 		GrantType: preAuthorizedCodeGrant, Client: attested, Binding: binding,
 		Subject: mustSubjectID(t, "holder-1"), Scope: []string{"accounts"},
 		AuthorizationDetails: []json.RawMessage{testPaymentDetailJSON},
 	})
 	if err != nil {
-		t.Fatalf("IssueRefreshToken: %v", err)
+		t.Fatalf("IssueAccessToken with a refresh token: %v", err)
 	}
 	if _, err := issuing.refresh(refreshToken.Reveal()); err != nil {
 		t.Fatalf("refresh before deregistration: %v", err)

@@ -994,15 +994,15 @@ func (s *Server) withIdentityClaims(ctx context.Context, clientID fapi.ClientID,
 	return merged, nil
 }
 
-// withRequestedUserinfoClaims embeds names under
-// RequestedUserinfoClaimsKey into base, for the access token only — an
+// withRequestedUserInfoClaims embeds names under
+// RequestedUserInfoClaimsKey into base, for the access token only — an
 // embedder's own UserInfo endpoint has no other way to learn which
 // claims the original authorization request asked for (see
-// RequestedUserinfoClaimsKey's doc comment) — and values, the values
-// requested of them, under RequestedUserinfoClaimValuesKey when there
+// RequestedUserInfoClaimsKey's doc comment) — and values, the values
+// requested of them, under RequestedUserInfoClaimValuesKey when there
 // are any. A nil/empty names leaves base untouched: no claims were
 // requested, so there is nothing to record.
-func withRequestedUserinfoClaims(names []string, values claimvalues.Acceptable, base map[string]json.RawMessage) (map[string]json.RawMessage, error) {
+func withRequestedUserInfoClaims(names []string, values claimvalues.Acceptable, base map[string]json.RawMessage) (map[string]json.RawMessage, error) {
 	if len(names) == 0 {
 		return base, nil
 	}
@@ -1014,13 +1014,13 @@ func withRequestedUserinfoClaims(names []string, values claimvalues.Acceptable, 
 	for k, v := range base {
 		merged[k] = v
 	}
-	merged[RequestedUserinfoClaimsKey] = encoded
+	merged[RequestedUserInfoClaimsKey] = encoded
 	if len(values) > 0 {
 		encodedValues, err := json.Marshal(values)
 		if err != nil {
 			return nil, err
 		}
-		merged[RequestedUserinfoClaimValuesKey] = encodedValues
+		merged[RequestedUserInfoClaimValuesKey] = encodedValues
 	}
 	return merged, nil
 }

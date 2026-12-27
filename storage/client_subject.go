@@ -103,7 +103,7 @@ func isHostByte(c byte) bool {
 //
 // A client permitted CIBA, or one that may authenticate by attestation
 // (whose tokens an embedder's own grant serves, through
-// server.Server.IssueAccessToken and IssueRefreshToken), gets none
+// server.Server.IssueAccessToken), gets none
 // either. The redirect-host sector is only sound because the
 // authorization code goes to that host, proving the client is served
 // there; CIBA and embedder grants deliver tokens without any redirect,

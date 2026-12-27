@@ -12,7 +12,7 @@
 // LookupBackchannelInteraction (which reads a pending request back),
 // CompleteBackchannelAuthentication and ExchangeBackchannelAuthentication,
 // RequestClientCredentialsToken, RevokeToken (RFC 7009 token revocation),
-// RevokeGrant, BuildAuthorizationErrorRedirect,
+// RevokeGrant,
 // SignUserInfoResponse, Metadata, PublicJWKS and (for OpenID Federation)
 // EntityConfiguration and HistoricalKeys — that only ever consume client-generated
 // artefacts and validate them against server-held state and policy.
@@ -22,7 +22,7 @@
 // and the replay records, this package's own grants use
 // (VerifyTokenRequestDPoP, for a grant without client authentication);
 // IssueAccessToken issues its access token, as revocable as this
-// package's own, and IssueRefreshToken a refresh token that
+// package's own, and with it, when asked, a refresh token that
 // RefreshAccessToken redeems like its own. They are
 // scoped to one endpoint's client authentication and sender-constraint
 // checks, not generic JWT primitives. CheckClientRegistration checks a

@@ -424,9 +424,9 @@ func TestExchangeAuthorizationCodeOmitsIdentityClaimsWithoutClaimsParameter(t *t
 // A "claims" parameter requesting a userinfo claim (not an id_token
 // one) must not put that claim in the ID token at all — it belongs to
 // UserInfo, a separate later call — but the access token must carry
-// RequestedUserinfoClaimsKey so an embedder's own UserInfo endpoint
+// RequestedUserInfoClaimsKey so an embedder's own UserInfo endpoint
 // knows what to return when that call arrives.
-func TestExchangeAuthorizationCodeSplitsIDTokenAndUserinfoRequestedClaims(t *testing.T) {
+func TestExchangeAuthorizationCodeSplitsIDTokenAndUserInfoRequestedClaims(t *testing.T) {
 	identityClaims := fakeIdentityClaims{
 		subject: "user-1",
 		claims: map[string]json.RawMessage{
@@ -472,13 +472,13 @@ func TestExchangeAuthorizationCodeSplitsIDTokenAndUserinfoRequestedClaims(t *tes
 	if err != nil {
 		t.Fatalf("Validate access_token: %v", err)
 	}
-	raw, ok := validatedAccessToken.Parameters[server.RequestedUserinfoClaimsKey]
+	raw, ok := validatedAccessToken.Parameters[server.RequestedUserInfoClaimsKey]
 	if !ok {
-		t.Fatalf("access_token missing %q claim", server.RequestedUserinfoClaimsKey)
+		t.Fatalf("access_token missing %q claim", server.RequestedUserInfoClaimsKey)
 	}
 	var names []string
 	if err := json.Unmarshal(raw, &names); err != nil || len(names) != 1 || names[0] != "email" {
-		t.Fatalf("access_token %q = %s, want [\"email\"]", server.RequestedUserinfoClaimsKey, raw)
+		t.Fatalf("access_token %q = %s, want [\"email\"]", server.RequestedUserInfoClaimsKey, raw)
 	}
 }
 
@@ -596,8 +596,8 @@ func TestIdentityClaimsRequireApproval(t *testing.T) {
 	}
 
 	none, noneAccess := idTokenClaimsFor(t, func(server.RequestedClaims) []string { return nil })
-	if raw, ok := noneAccess[server.RequestedUserinfoClaimsKey]; ok {
-		t.Errorf("access token carries %s = %s with nothing approved", server.RequestedUserinfoClaimsKey, raw)
+	if raw, ok := noneAccess[server.RequestedUserInfoClaimsKey]; ok {
+		t.Errorf("access token carries %s = %s with nothing approved", server.RequestedUserInfoClaimsKey, raw)
 	}
 	if _, ok := none["name"]; ok {
 		t.Error("unapproved name was released")
@@ -607,8 +607,8 @@ func TestIdentityClaimsRequireApproval(t *testing.T) {
 	}
 
 	partial, partialAccess := idTokenClaimsFor(t, func(server.RequestedClaims) []string { return []string{"email", "phone_number"} })
-	if raw := string(partialAccess[server.RequestedUserinfoClaimsKey]); raw != `["phone_number"]` {
-		t.Errorf("access token %s = %s, want [\"phone_number\"]", server.RequestedUserinfoClaimsKey, raw)
+	if raw := string(partialAccess[server.RequestedUserInfoClaimsKey]); raw != `["phone_number"]` {
+		t.Errorf("access token %s = %s, want [\"phone_number\"]", server.RequestedUserInfoClaimsKey, raw)
 	}
 	if _, ok := partial["email"]; !ok {
 		t.Error("approved email was not released")

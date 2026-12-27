@@ -186,9 +186,6 @@ func (u *EmbedderUI) authorize(w http.ResponseWriter, r *http.Request) {
 		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		_ = consentPage.Execute(w, map[string]string{"ClientID": string(a.Interaction.ClientID), "Scope": strings.Join(a.Interaction.Scope, " "), "Tag": tag})
-	case server.RedirectResponse:
-		w.Header().Set("Location", a.Destination.String())
-		w.WriteHeader(http.StatusFound)
 	case server.LocalErrorResponse:
 		http.Error(w, string(a.Error.Code())+": "+a.Error.PublicDescription(), a.Error.HTTPStatus())
 	}

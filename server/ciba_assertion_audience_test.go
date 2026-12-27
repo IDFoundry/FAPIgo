@@ -122,13 +122,13 @@ func (b senderBinding) dpopProofs(t *testing.T, h harness) []string {
 // a request authenticated by assertion with: "" when it accepts it.
 func beginOutcome(t *testing.T, h harness, assertion string) server.ErrorCode {
 	t.Helper()
-	action, err := h.server.BeginBackchannelAuthentication(context.Background(), server.BeginBackchannelAuthenticationRequest{
+	action, err := beginBackchannelAuthentication(context.Background(), h.server, server.BeginBackchannelAuthenticationRequest{
 		HTTP: server.FormRequest{Parameters: backchannelFormParams(assertion, h.backchannelRequestObject(t, standardBackchannelParams(t)))},
 	})
 	if err != nil {
 		t.Fatalf("BeginBackchannelAuthentication: %v", err)
 	}
-	if local, ok := action.(server.BackchannelAuthenticationLocalError); ok {
+	if local, ok := action.(backchannelLocalError); ok {
 		return local.Error.Code()
 	}
 	return ""

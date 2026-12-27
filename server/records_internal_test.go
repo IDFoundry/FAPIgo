@@ -18,7 +18,7 @@ func TestGrantRecordRoundTrips(t *testing.T) {
 		AuthorizationDetails:    json.RawMessage(`[{"type":"payment"}]`),
 		TokenClaims:             map[string]json.RawMessage{"x_hint": json.RawMessage(`"v"`)},
 		RequestedIDTokenClaims:  []string{"name"},
-		RequestedUserinfoClaims: []string{"email"},
+		RequestedUserInfoClaims: []string{"email"},
 	}
 	raw, err := encodeGrantRecord(want)
 	if err != nil {

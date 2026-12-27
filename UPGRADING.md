@@ -221,6 +221,320 @@ name: `ClientAuthMethod` (`private_key_jwt`), `SenderConstrain` (`dpop`),
 no names: both have a `String` now, and the first a
 `ParseBackchannelAuthenticationStatus`.
 
+### `SignUserInfoResponse` returns an `error` (server)
+
+**Affects:** code that calls `Server.SignUserInfoResponse` itself, not
+through `serverresource.SignUserInfoResponse`.
+
+**Why:** it returned `*server.Error`, the only method of `Server` whose
+error was the concrete type. Assigned to a variable that is already an
+`error`, a nil `*server.Error` is not nil, so every signed response read
+as a failure:
+
+```go
+body, err := userInfoClaims(r) // err is an error
+// ...
+signed, err := srv.SignUserInfoResponse(ctx, clientID, body)
+if err != nil { // true for every response, signed or not
+```
+
+**What fails:** the build, where the result is assigned to a
+`*server.Error` or one of its methods (`Code`, `HTTPStatus`) is called.
+
+**What to change:** read the error with `errors.As`, as for every other
+method of `Server`.
+
+```go
+// Before
+signed, srvErr := srv.SignUserInfoResponse(ctx, clientID, claims)
+if srvErr != nil && srvErr.Code() == server.ErrorInvalidClient {
+// After
+signed, err := srv.SignUserInfoResponse(ctx, clientID, claims)
+var srvErr *server.Error
+if errors.As(err, &srvErr) && srvErr.Code() == server.ErrorInvalidClient {
+```
+
+### `IssueAccessToken` issues the refresh token too (server)
+
+**Affects:** a token endpoint that serves a grant of its own
+(`Config.AdditionalGrantTypes`) and calls `Server.IssueRefreshToken`, or
+names `server.IssueRefreshTokenRequest`.
+
+**Why:** the refresh token came from a second call, with a second
+request type whose fields were the first's. You copied its result into
+the token response and had to set `HasRefreshToken` as well: without it
+the response was written without the refresh token, and nothing said
+so. When the second call failed, the access token from the first stayed
+live for a response that was never sent.
+
+**What changes:** `IssueRefreshToken` and `IssueRefreshTokenRequest` are
+removed. `IssueAccessTokenRequest` has an `IssueRefreshToken` field:
+with it set, the `TokenResult` carries the refresh token, ready for
+`WriteJSON`.
+
+- A call that issues a refresh token records `issue_access_token` and
+  then `issue_refresh_token`, as the two calls did. A request refused
+  before any token is issued records one `issue_access_token` failure;
+  the second call used to record an `issue_refresh_token` failure of its
+  own for the same refusal.
+- A refresh token that can't be issued, or whose event a
+  `FailClosedAuditSink` can't record, fails the call, and the access
+  token already issued for it is revoked. That failure is an
+  `issue_refresh_token` event described with the error code and what was
+  done: `invalid_grant: issued and revoked`, say.
+
+**What fails:** the build.
+
+**What to change:** set the field, and drop the second call. A token
+endpoint that issued its own access token and took only the refresh
+token from the server takes both from `IssueAccessToken`. One that
+carried on without a refresh token when the second call failed, since
+what it redeemed for the grant was already spent, calls
+`IssueAccessToken` again with the field unset, and the same `Client`
+and `Binding`.
+
+```go
+// Before
+result, err := srv.IssueAccessToken(ctx, req)
+if err != nil {
+	return err
+}
+refresh, err := srv.IssueRefreshToken(ctx, server.IssueRefreshTokenRequest(req))
+if err != nil {
+	return err
+}
+result.RefreshToken, result.HasRefreshToken = refresh, true
+// After
+req.IssueRefreshToken = true
+result, err := srv.IssueAccessToken(ctx, req)
+if err != nil {
+	return err
+}
+```
+
+### `BuildAuthorizationErrorRedirect` moves to `serverconformance` (server)
+
+**Affects:** a conformance test harness that calls
+`Server.BuildAuthorizationErrorRedirect` to redirect an authorization
+error for a request that never got as far as an interaction. It already
+refused under `AssuranceProduction`.
+
+**Why:** it exists for conformance harnesses: the OpenID Foundation
+conformance suite can check such an error only when it is redirected.
+It redirects before any user has authenticated, which RFC 9700 §4.11.2
+forbids, so it was never for a deployment, and as a method of `Server`
+it sat beside the ones every deployment calls. It is now a function of
+the new package `serverconformance`, and takes the error itself where
+it took a code and a description.
+
+**What fails:** the build.
+
+**What to change:** a harness calls the function. Anything else renders
+the `LocalErrorResponse` that `BeginAuthorization` returns as a page.
+
+```go
+// Before
+dest, err := srv.BuildAuthorizationErrorRedirect(ctx, client, redirectURI, state,
+	string(a.Error.Code()), a.Error.PublicDescription())
+// After
+dest, err := serverconformance.BuildAuthorizationErrorRedirect(ctx, srv, serverconformance.AuthorizationErrorRedirect{
+	Client: client, RedirectURI: redirectURI, State: state, Error: a.Error,
+})
+```
+
+### `RedirectResponse` is removed (server)
+
+**Affects:** an authorization endpoint whose switch on
+`BeginAuthorization`'s result has a `case server.RedirectResponse`.
+
+**Why:** it was reserved for an outcome no release has returned, so the
+branch could never run, and its exported `Destination` field printed a
+whole redirect URL where `AuthorizationRedirect` shows none of its
+values. `BeginAuthorization` returns `InteractionRequired` or
+`LocalErrorResponse`.
+
+**What fails:** the build.
+
+**What to change:** delete the case, and give the switch a default. A
+later release may add an outcome for an option you would have to turn
+on; a default that answers an error keeps one your handler doesn't know
+from being served as an empty success.
+
+```go
+// Before
+case server.RedirectResponse:
+	http.Redirect(w, r, a.Destination.String(), http.StatusFound)
+case server.LocalErrorResponse:
+	a.Error.WriteText(w)
+}
+// After
+case server.LocalErrorResponse:
+	a.Error.WriteText(w)
+default:
+	http.Error(w, "server error", http.StatusInternalServerError)
+}
+```
+
+### `UserInfo` and `NextDPoPNonce` are spelled one way (server, resource, federation)
+
+**Affects:** code that names any of these.
+
+| Before | After |
+|---|---|
+| `server.RequestedUserinfoClaimsKey` | `server.RequestedUserInfoClaimsKey` |
+| `server.RequestedUserinfoClaimValuesKey` | `server.RequestedUserInfoClaimValuesKey` |
+| `server.Metadata.UserinfoSigningAlgValuesSupported` | `UserInfoSigningAlgValuesSupported` |
+| `server.Metadata.UserinfoEncryptionAlgValuesSupported` | `UserInfoEncryptionAlgValuesSupported` |
+| `server.Metadata.UserinfoEncryptionEncValuesSupported` | `UserInfoEncryptionEncValuesSupported` |
+| `federation.OpenIDRelyingPartyMetadata.UserinfoSignedResponseAlg` | `UserInfoSignedResponseAlg` |
+| `federation.OpenIDRelyingPartyMetadata.UserinfoSigningAlgValuesSupported` | `UserInfoSigningAlgValuesSupported` |
+| `federation.OpenIDRelyingPartyMetadata.UserinfoEncryptedResponseAlg` | `UserInfoEncryptedResponseAlg` |
+| `federation.OpenIDRelyingPartyMetadata.UserinfoEncryptedResponseEnc` | `UserInfoEncryptedResponseEnc` |
+| `(*server.Error).Nonce()` | `NextDPoPNonce()` |
+| `(*resource.Error).Nonce()` | `NextDPoPNonce()` |
+
+**Why:** every other identifier in the module spells it `UserInfo`
+(`SignUserInfoResponse`, `FetchUserInfo`, `Algorithms.UserInfo`), and
+every result that carries the next DPoP nonce calls it `NextDPoPNonce`
+(`TokenResult`, `PushAuthorizationResult`, `TokenBinding`,
+`resource.AuthorizationContext`). After 1.0 the second spelling could
+only have been added beside the first.
+
+Nothing written changes: the JSON names (`userinfo_signing_alg_values_supported`,
+`requested_userinfo_claims`) and the `DPoP-Nonce` header are as before.
+
+**What fails:** the build.
+
+**What to change:** rename.
+
+```go
+// Before
+w.Header().Set("DPoP-Nonce", srvErr.Nonce())
+// After
+w.Header().Set("DPoP-Nonce", srvErr.NextDPoPNonce())
+```
+
+### `BeginBackchannelAuthentication` returns its refusal as an error (server)
+
+**Affects:** a backchannel authentication endpoint (CIBA).
+
+**Why:** the method returned a two-variant result and an error that
+was always nil. One variant was the request to decide, and the other,
+`BackchannelAuthenticationLocalError`, was the only way it reported a
+refusal. Every endpoint wrote a switch and an error branch that could
+never run, where `PushAuthorizationRequest` and the token methods
+return a result and an error.
+
+**What changes:** it returns `(BackchannelInteractionRequired, error)`.
+A refused request is a `*server.Error`. `BackchannelAuthenticationAction`
+and `BackchannelAuthenticationLocalError` are removed. What is refused,
+and what is audited, is as before.
+
+**What fails:** the build.
+
+**What to change:**
+
+```go
+// Before
+action, err := srv.BeginBackchannelAuthentication(ctx, req)
+if err != nil {
+	server.WriteError(w, err)
+	return
+}
+switch a := action.(type) {
+case server.BackchannelAuthenticationLocalError:
+	a.Error.WriteJSON(w)
+case server.BackchannelInteractionRequired:
+	askTheUser(a.Handle, a.Interaction)
+	a.WriteJSON(w)
+}
+// After
+required, err := srv.BeginBackchannelAuthentication(ctx, req)
+if err != nil {
+	server.WriteError(w, err)
+	return
+}
+askTheUser(required.Handle, required.Interaction)
+required.WriteJSON(w)
+```
+
+### A listed grant's ID has a type of its own (server)
+
+**Affects:** code that calls `Server.RevokeListedGrant`, or reads
+`ListedGrant.ID`: a page where a user sees and withdraws the access
+they have given.
+
+**Why:** `ListedGrant.ID` and `ListedGrant.GrantID` were both strings,
+side by side. `RevokeGrant` takes the second. Passed the first, it
+compiled, recorded a revocation for a grant that doesn't exist, and
+returned nil: the user was told access was withdrawn, and it wasn't.
+
+**What changes:** `ListedGrant.ID` is a `server.ListedGrantID`, and
+`RevokeListedGrant` takes one. `GrantID` and `RevokeGrant` keep their
+strings.
+
+**What fails:** the build, where the ID is read from a form or put in a
+string field.
+
+**What to change:** convert where it leaves and enters your code.
+
+```go
+// Before
+view.ID = grant.ID
+err := srv.RevokeListedGrant(ctx, subject, r.FormValue("grant"))
+// After
+view.ID = string(grant.ID)
+err := srv.RevokeListedGrant(ctx, subject, server.ListedGrantID(r.FormValue("grant")))
+```
+
+### `ClientSubject` takes a `SubjectID` (server)
+
+**Affects:** code that calls `Server.ClientSubject`.
+
+**Why:** it took an `AuthenticatedSubject`, the type that says your
+application verified the user. `ClientSubject` is for a user the
+application only knows: one to compare with a `login_hint`, or to look
+up before anyone has signed in. `ListGrants` and the other calls about
+a known user take a `SubjectID`.
+
+**What fails:** the build.
+
+**What to change:** pass the `SubjectID`.
+
+```go
+// Before
+sub, err := srv.ClientSubject(ctx, clientID, authenticated)
+// After
+sub, err := srv.ClientSubject(ctx, clientID, authenticated.ID())
+```
+
+### `AttestedClient` is `AuthenticatedClient` (server)
+
+**Affects:** a token endpoint that serves a grant of its own and names
+the type `server.AttestedClient`: a variable, a field or a function
+parameter holding what `AuthenticateAttestedClient` returns.
+
+**Why:** it is the only client `IssueAccessTokenRequest.Client`
+accepts, and it was named for the one way there is to authenticate
+one. A way to authenticate a client by another method for such a grant
+would have needed a second type, and a second field on the request.
+Named for what it is, the same type can be returned by both.
+
+**What changes:** the type's name only. `AuthenticateAttestedClient`,
+`AttestedClientAuthenticationRequest` and the type's methods keep
+theirs.
+
+**What fails:** the build, where the type is named.
+
+**What to change:** rename it.
+
+```go
+// Before
+func grant(attested server.AttestedClient, binding server.TokenBinding) server.IssueAccessTokenRequest {
+// After
+func grant(attested server.AuthenticatedClient, binding server.TokenBinding) server.IssueAccessTokenRequest {
+```
+
 ### A key source declares itself through `KeySourceCapabilities` (keys)
 
 **Affects:** a key source of your own that implements

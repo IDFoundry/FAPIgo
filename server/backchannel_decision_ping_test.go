@@ -46,7 +46,7 @@ func beginPings(t *testing.T, h harness, n int) []server.BackchannelInteractionR
 	for i := range n {
 		params := standardBackchannelParams(t)
 		params["client_notification_token"] = jsonRaw(t, fmt.Sprintf("notify-me-0123456789abcdef-%d", i))
-		action, err := h.server.BeginBackchannelAuthentication(context.Background(), server.BeginBackchannelAuthenticationRequest{
+		action, err := beginBackchannelAuthentication(context.Background(), h.server, server.BeginBackchannelAuthenticationRequest{
 			HTTP: server.FormRequest{Parameters: backchannelFormParams(h.clientAssertion(t), h.backchannelRequestObject(t, params))},
 		})
 		if err != nil {

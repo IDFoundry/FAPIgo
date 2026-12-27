@@ -235,12 +235,14 @@ func ExampleServer_BeginAuthorization() {
 			// a.Interaction says which client asks for what; the page's
 			// form carries tag as interactioncookie.FormField.
 			exampleRenderSignIn(w, a.Interaction, tag)
-		case server.RedirectResponse: // reserved: not returned yet
-			http.Redirect(w, r, a.Destination.String(), http.StatusFound)
 		case server.LocalErrorResponse:
 			// The code and public description only: Error() carries
 			// internal causes.
 			a.Error.WriteText(w)
+		default:
+			// An outcome a later release adds, for an option this
+			// server hasn't turned on.
+			http.Error(w, "server error", http.StatusInternalServerError)
 		}
 	}
 	mux := http.NewServeMux()

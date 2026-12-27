@@ -156,9 +156,9 @@ func testIDTokenPairAtCIBA(t *testing.T, sets encSets, pair encPair, field strin
 		}
 		return
 	}
-	local, ok := action.(server.BackchannelAuthenticationLocalError)
+	local, ok := action.(backchannelLocalError)
 	if !ok {
-		t.Fatalf("action = %T, want server.BackchannelAuthenticationLocalError", action)
+		t.Fatalf("action = %T, want backchannelLocalError", action)
 	}
 	wantEncryptionServerError(t, local.Error, field)
 }

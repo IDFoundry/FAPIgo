@@ -202,10 +202,10 @@ func sendRequestObject(t *testing.T, h harness, key *ecdsa.PrivateKey, kid strin
 // kid, the client authenticating with an assertion naming no kid, and
 // returns the local error it is answered with, if any.
 func sendBackchannelRequest(t *testing.T, h harness, key *ecdsa.PrivateKey, kid string) error {
-	action, err := h.server.BeginBackchannelAuthentication(context.Background(), server.BeginBackchannelAuthenticationRequest{
+	action, err := beginBackchannelAuthentication(context.Background(), h.server, server.BeginBackchannelAuthenticationRequest{
 		HTTP: server.FormRequest{Parameters: backchannelFormParams(h.clientAssertion(t), signedRequest(t, h, key, kid, standardBackchannelParams(t)))},
 	})
-	if local, ok := action.(server.BackchannelAuthenticationLocalError); ok {
+	if local, ok := action.(backchannelLocalError); ok {
 		return local.Error
 	}
 	return err

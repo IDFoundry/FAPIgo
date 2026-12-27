@@ -60,13 +60,13 @@ func TestBeginBackchannelAuthenticationRefusesUnregisteredRARType(t *testing.T) 
 			h := newHarnessWithRARTypes(t, server.ProfileFAPISecurity, newTestRARRegistry(t), policy, policy, types)
 			params := standardBackchannelParams(t)
 			params["authorization_details"] = json.RawMessage(paymentDetails)
-			action, err := h.server.BeginBackchannelAuthentication(context.Background(), server.BeginBackchannelAuthenticationRequest{
+			action, err := beginBackchannelAuthentication(context.Background(), h.server, server.BeginBackchannelAuthenticationRequest{
 				HTTP: server.FormRequest{Parameters: backchannelFormParams(h.clientAssertion(t), h.backchannelRequestObject(t, params))},
 			})
 			if err != nil {
 				t.Fatalf("BeginBackchannelAuthentication: %v", err)
 			}
-			refused, ok := action.(server.BackchannelAuthenticationLocalError)
+			refused, ok := action.(backchannelLocalError)
 			if !ok || refused.Error.Code() != server.ErrorInvalidAuthorizationDetails {
 				t.Fatalf("action = %#v, want a local %s error", action, server.ErrorInvalidAuthorizationDetails)
 			}

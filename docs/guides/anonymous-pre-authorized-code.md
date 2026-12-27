@@ -185,8 +185,8 @@ What each `AccessTokenParams` field holds:
     and `pairwise_sector` and `client_sub`, which describe a pairwise
     subject;
   - `requested_userinfo_claims` and `requested_userinfo_claim_values`
-    (`server.RequestedUserinfoClaimsKey`,
-    `RequestedUserinfoClaimValuesKey`), which release identity claims at
+    (`server.RequestedUserInfoClaimsKey`,
+    `RequestedUserInfoClaimValuesKey`), which release identity claims at
     a UserInfo endpoint.
 
   `JWTAccessTokens` refuses a claim it sets itself (`iss`, `sub`,
@@ -207,7 +207,7 @@ What each `AccessTokenParams` field holds:
 | `sub` is derived for the client's subject type and sector | Your subject, as is |
 | Claims over `Limits.MaxAccessTokenClaimsBytes`, or a token over `MaxAccessTokenBytes()`, are `server_error` | Check both, as above: a resource server refuses a JWT over its `MaxTokenBytes` (16 KiB by default) |
 | `AuditEventIssueAccessToken` is recorded, and under a fail-closed `AuditSink` a failed record revokes the token | Record the issuance yourself, before sending the token if your audit must fail closed |
-| `IssueRefreshToken` issues a refresh token, bound to the client's instance key | No refresh token: `IssueRefreshToken` needs an `AttestedClient`, and `RefreshAccessToken` authenticates the client |
+| `IssueAccessTokenRequest.IssueRefreshToken` adds a refresh token, bound to the client's instance key | No refresh token: one needs an `AuthenticatedClient`, and `RefreshAccessToken` authenticates the client |
 
 `client.PublicClient` refreshes with an authorization server that
 issues refresh tokens to public clients; a FAPIgo server issues none

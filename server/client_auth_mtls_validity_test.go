@@ -144,7 +144,7 @@ func TestSelfSignedTLSClientAuthRefusesExpiredCertificateAtTokenEndpoint(t *test
 // covers CIBA's backchannel authentication endpoint, with the same
 // request accepted from a certificate within its validity period.
 func TestSelfSignedTLSClientAuthRefusesExpiredCertificateAtBackchannelEndpoint(t *testing.T) {
-	begin := func(t *testing.T, cert *x509.Certificate) server.BackchannelAuthenticationAction {
+	begin := func(t *testing.T, cert *x509.Certificate) backchannelAction {
 		t.Helper()
 		client, err := storage.NewRegisteredClient(storage.RegisteredClientConfig{
 			ID:                            testClientID,
@@ -161,7 +161,7 @@ func TestSelfSignedTLSClientAuthRefusesExpiredCertificateAtBackchannelEndpoint(t
 		h := newHarnessWithBackchannelOptions(t, memstore.NewBackchannelAuthenticationStore(), nil, func(deps *server.Dependencies) {
 			deps.Clients = &fakeClientRepository{clients: map[fapi.ClientID]storage.RegisteredClient{testClientID: client}}
 		})
-		action, err := h.server.BeginBackchannelAuthentication(context.Background(), server.BeginBackchannelAuthenticationRequest{
+		action, err := beginBackchannelAuthentication(context.Background(), h.server, server.BeginBackchannelAuthenticationRequest{
 			HTTP: server.FormRequest{Parameters: []server.FormParameter{
 				formParam("client_id", testClientID.String()),
 				formParam("request", h.backchannelRequestObject(t, standardBackchannelParams(t))),
@@ -177,9 +177,9 @@ func TestSelfSignedTLSClientAuthRefusesExpiredCertificateAtBackchannelEndpoint(t
 	if action := begin(t, selfSignedTestClientCert(t)); !isBackchannelInteractionRequired(action) {
 		t.Fatalf("within its validity period: action = %#v, want server.BackchannelInteractionRequired", action)
 	}
-	local, ok := begin(t, selfSignedTestClientCertValid(t, now.Add(-2*time.Hour), now.Add(-time.Hour))).(server.BackchannelAuthenticationLocalError)
+	local, ok := begin(t, selfSignedTestClientCertValid(t, now.Add(-2*time.Hour), now.Add(-time.Hour))).(backchannelLocalError)
 	if !ok {
-		t.Fatal("expired: action isn't server.BackchannelAuthenticationLocalError")
+		t.Fatal("expired: action isn't backchannelLocalError")
 	}
 	requireOutsideValidityPeriod(t, local.Error)
 }

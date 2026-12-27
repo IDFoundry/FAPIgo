@@ -1423,7 +1423,7 @@ type relyingPartyMetadata struct {
 	RequestObjectSigningAlgValuesSupported     []string        `json:"request_object_signing_alg_values_supported"`
 	IDTokenSigningAlgValuesSupported           []string        `json:"id_token_signing_alg_values_supported"`
 	AuthorizationSigningAlgValuesSupported     []string        `json:"authorization_signing_alg_values_supported"`
-	UserinfoSigningAlgValuesSupported          []string        `json:"userinfo_signing_alg_values_supported"`
+	UserInfoSigningAlgValuesSupported          []string        `json:"userinfo_signing_alg_values_supported"`
 	RequireSignedRequestObject                 bool            `json:"require_signed_request_object"`
 	RequestObjectSigningAlg                    string          `json:"request_object_signing_alg"`
 	JWKS                                       json.RawMessage `json:"jwks"`
@@ -1431,11 +1431,11 @@ type relyingPartyMetadata struct {
 	TLSClientCertificateBoundAccessTokens      bool            `json:"tls_client_certificate_bound_access_tokens"`
 	IDTokenSignedResponseAlg                   string          `json:"id_token_signed_response_alg"`
 	AuthorizationSignedResponseAlg             string          `json:"authorization_signed_response_alg"`
-	UserinfoSignedResponseAlg                  string          `json:"userinfo_signed_response_alg"`
+	UserInfoSignedResponseAlg                  string          `json:"userinfo_signed_response_alg"`
 	IDTokenEncryptedResponseAlg                *string         `json:"id_token_encrypted_response_alg"`
 	IDTokenEncryptedResponseEnc                *string         `json:"id_token_encrypted_response_enc"`
-	UserinfoEncryptedResponseAlg               *string         `json:"userinfo_encrypted_response_alg"`
-	UserinfoEncryptedResponseEnc               *string         `json:"userinfo_encrypted_response_enc"`
+	UserInfoEncryptedResponseAlg               *string         `json:"userinfo_encrypted_response_alg"`
+	UserInfoEncryptedResponseEnc               *string         `json:"userinfo_encrypted_response_enc"`
 
 	// BackchannelAuthenticationRequestSigningAlg/BackchannelTokenDeliveryMode/
 	// BackchannelClientNotificationEndpoint are read only when
@@ -1691,7 +1691,7 @@ func (a *AutomaticClientRepository) applyEncryptionPairs(cfg *storage.Registered
 	if err != nil {
 		return err
 	}
-	cfg.UserInfoEncryptionKeyManagement, cfg.UserInfoEncryptionContentEncryption, err = userInfo.pair(m.UserinfoEncryptedResponseAlg, m.UserinfoEncryptedResponseEnc, jwks)
+	cfg.UserInfoEncryptionKeyManagement, cfg.UserInfoEncryptionContentEncryption, err = userInfo.pair(m.UserInfoEncryptedResponseAlg, m.UserInfoEncryptedResponseEnc, jwks)
 	return err
 }
 

@@ -147,7 +147,7 @@ func withPairwise(t *testing.T, h harness, client storage.RegisteredClientConfig
 // clientSubjectOf is h's server's sub for user at testClientID.
 func clientSubjectOf(t *testing.T, h harness, user string) string {
 	t.Helper()
-	sub, err := h.server.ClientSubject(context.Background(), testClientID, mustAuthenticated(t, user))
+	sub, err := h.server.ClientSubject(context.Background(), testClientID, mustSubjectID(t, user))
 	if err != nil {
 		t.Fatalf("ClientSubject: %v", err)
 	}
@@ -221,7 +221,7 @@ func TestPairwiseSubjectBySector(t *testing.T) {
 	register(t, h, otherSector)
 
 	subjectAt := func(clientID fapi.ClientID, user string) string {
-		sub, err := h.server.ClientSubject(context.Background(), clientID, mustAuthenticated(t, user))
+		sub, err := h.server.ClientSubject(context.Background(), clientID, mustSubjectID(t, user))
 		if err != nil {
 			t.Fatalf("ClientSubject(%s): %v", clientID, err)
 		}
@@ -433,13 +433,13 @@ func TestPairwiseCIBA(t *testing.T) {
 		params := standardBackchannelParams(t)
 		delete(params, "login_hint")
 		params["id_token_hint"] = jsonRaw(t, serverHint(t, h, func(c map[string]any) { c["sub"] = clientSubjectOf(t, h, "user-1") }))
-		action, err := h.server.BeginBackchannelAuthentication(context.Background(), server.BeginBackchannelAuthenticationRequest{
+		action, err := beginBackchannelAuthentication(context.Background(), h.server, server.BeginBackchannelAuthenticationRequest{
 			HTTP: server.FormRequest{Parameters: backchannelFormParams(h.clientAssertion(t), h.backchannelRequestObject(t, params))},
 		})
 		if err != nil {
 			t.Fatalf("BeginBackchannelAuthentication: %v", err)
 		}
-		if local, ok := action.(server.BackchannelAuthenticationLocalError); !ok || local.Error.Code() != server.ErrorInvalidRequest {
+		if local, ok := action.(backchannelLocalError); !ok || local.Error.Code() != server.ErrorInvalidRequest {
 			t.Fatalf("action = %#v, want an invalid_request local error", action)
 		}
 	})
@@ -595,7 +595,7 @@ func assertCompletionServerError(t *testing.T, h harness) {
 // an authenticated subject.
 func TestClientSubjectRefusals(t *testing.T) {
 	h := withPairwise(t, newHarness(t, server.ProfileFAPISecurity, true), pairwiseClient(false), hmacDeriver(t))
-	if _, err := h.server.ClientSubject(context.Background(), "unknown-client", mustAuthenticated(t, "user-1")); serverErrorCode(t, err) != server.ErrorInvalidClient {
+	if _, err := h.server.ClientSubject(context.Background(), "unknown-client", mustSubjectID(t, "user-1")); serverErrorCode(t, err) != server.ErrorInvalidClient {
 		t.Errorf("ClientSubject(unknown client) = %v, want invalid_client", err)
 	}
 	public := pairwiseClient(false)
@@ -603,14 +603,14 @@ func TestClientSubjectRefusals(t *testing.T) {
 	public.SubjectType = fapi.SubjectTypePublic
 	register(t, h, public)
 	for _, clientID := range []fapi.ClientID{testClientID, public.ID} {
-		if _, err := h.server.ClientSubject(context.Background(), clientID, server.AuthenticatedSubject{}); serverErrorCode(t, err) != server.ErrorServerError {
+		if _, err := h.server.ClientSubject(context.Background(), clientID, server.SubjectID{}); serverErrorCode(t, err) != server.ErrorServerError {
 			t.Errorf("ClientSubject(%s, zero subject) = %v, want server_error", clientID, err)
 		}
 	}
 }
 
 // TestEmbedderGrantStoresPairwiseSubject: a grant the embedder served
-// (IssueRefreshToken) gets the client's sub through the same central
+// (IssueAccessToken) gets the client's sub through the same central
 // resolution as the server's own grants, and a pairwise client of a
 // server without a deriver gets nothing.
 func TestEmbedderGrantStoresPairwiseSubject(t *testing.T) {
@@ -624,13 +624,13 @@ func TestEmbedderGrantStoresPairwiseSubject(t *testing.T) {
 	issue := func(h harness) (fapi.Secret, error) {
 		instance := &attestedInstance{t: t, h: h, attesterKey: attesterKey, instanceKey: generateKey(t)}
 		attested, binding := embedderTokenRequest(t, instance)
-		return h.server.IssueRefreshToken(context.Background(), server.IssueRefreshTokenRequest{
+		return issueRefreshToken(context.Background(), h.server, server.IssueAccessTokenRequest{
 			GrantType: preAuthorizedCodeGrant, Client: attested, Binding: binding,
 			Subject: mustSubjectID(t, "holder-1"), Scope: []string{"accounts"},
 		})
 	}
 	if _, err := issue(h); serverErrorCode(t, err) != server.ErrorServerError {
-		t.Fatalf("IssueRefreshToken without a deriver = %v, want server_error", err)
+		t.Fatalf("IssueAccessToken with a refresh token, without a deriver = %v, want server_error", err)
 	}
 
 	h.cfg.Subjects = server.SubjectConfig{
@@ -646,7 +646,7 @@ func TestEmbedderGrantStoresPairwiseSubject(t *testing.T) {
 	}
 	h.server = srv
 	if _, err := issue(h); err != nil {
-		t.Fatalf("IssueRefreshToken: %v", err)
+		t.Fatalf("IssueAccessToken with a refresh token: %v", err)
 	}
 	instance := &attestedInstance{t: t, h: h, attesterKey: attesterKey, instanceKey: generateKey(t)}
 	attested, binding := embedderTokenRequest(t, instance)
@@ -668,7 +668,7 @@ func TestEmbedderGrantStoresPairwiseSubject(t *testing.T) {
 	if err := json.Unmarshal(refreshTokens[0].Grant, &stored); err != nil {
 		t.Fatal(err)
 	}
-	want, err := h.server.ClientSubject(context.Background(), refreshTokens[0].ClientID, mustAuthenticated(t, "holder-1"))
+	want, err := h.server.ClientSubject(context.Background(), refreshTokens[0].ClientID, mustSubjectID(t, "holder-1"))
 	if err != nil {
 		t.Fatalf("ClientSubject: %v", err)
 	}
@@ -754,7 +754,7 @@ func TestClientSwitchingSubjectTypeKeepsItsGrantsSub(t *testing.T) {
 			t.Errorf("PushAuthorizationRequest with an ID token issued before the switch as id_token_hint = %v, want invalid_request for a sub that isn't a pairwise one", err)
 		}
 		_, serr := h.server.SignUserInfoResponse(context.Background(), testClientID, map[string]json.RawMessage{"sub": json.RawMessage(`"user-1"`)})
-		if serr == nil || serr.Code() != server.ErrorServerError || !strings.Contains(serr.Error(), "pairwise sub") {
+		if serr == nil || errorCodeOf(t, serr) != server.ErrorServerError || !strings.Contains(serr.Error(), "pairwise sub") {
 			t.Errorf("SignUserInfoResponse with the old grants' sub = %v, want server_error for a sub that isn't the client's pairwise one", serr)
 		}
 	})
@@ -986,7 +986,7 @@ func TestPairwiseExplicitSectorMatchesDerived(t *testing.T) {
 	upper.ID = "upper-sector-client"
 	upper.Sector = "RP.example"
 	register(t, h, upper)
-	explicit, err := h.server.ClientSubject(context.Background(), upper.ID, mustAuthenticated(t, "user-1"))
+	explicit, err := h.server.ClientSubject(context.Background(), upper.ID, mustSubjectID(t, "user-1"))
 	if err != nil {
 		t.Fatal(err)
 	}

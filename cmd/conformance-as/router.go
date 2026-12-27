@@ -23,13 +23,13 @@ import (
 // POST, and an OIDF suite plan config's resource.resourceMethod is a
 // free-form per-run choice for the generic-resource role this endpoint
 // also plays — nothing here depends on which method the suite picks.
-func newRouter(srv *server.Server, consent *consentHandler, backchannel *backchannelHandler, advertisedScopes []string, resourceVerifier *fapires.Verifier, userinfoURL *url.URL, mtlsUserinfoURL *fapi.URL, identityClaims staticIdentityClaims, userinfoSigning bool, cibaApprovalUIToken string, federationEnabled bool, dynFederationClients *dynamicFederationClients, federationTrustAnchorAdminToken string, extraJWKS []json.RawMessage) *http.ServeMux {
+func newRouter(srv *server.Server, consent *consentHandler, backchannel *backchannelHandler, advertisedScopes []string, resourceVerifier *fapires.Verifier, userinfoURL *url.URL, mtlsUserInfoURL *fapi.URL, identityClaims staticIdentityClaims, userinfoSigning bool, cibaApprovalUIToken string, federationEnabled bool, dynFederationClients *dynamicFederationClients, federationTrustAnchorAdminToken string, extraJWKS []json.RawMessage) *http.ServeMux {
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /.well-known/openid-configuration", metadataHandler(srv, advertisedScopes, userinfoURL, mtlsUserinfoURL))
+	mux.HandleFunc("GET /.well-known/openid-configuration", metadataHandler(srv, advertisedScopes, userinfoURL, mtlsUserInfoURL))
 	// Off by default (Config.Federation unset) — see federation.go's own
 	// doc comment.
 	if federationEnabled {
-		mux.HandleFunc("GET /.well-known/openid-federation", wellKnownFederationHandler(srv, advertisedScopes, userinfoURL, mtlsUserinfoURL))
+		mux.HandleFunc("GET /.well-known/openid-federation", wellKnownFederationHandler(srv, advertisedScopes, userinfoURL, mtlsUserInfoURL))
 	}
 	mux.HandleFunc("GET /jwks", jwksHandler(srv, extraJWKS))
 	mux.HandleFunc("POST /par", parHandler(srv))

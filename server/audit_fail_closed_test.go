@@ -104,7 +104,7 @@ func failClosedFlows() map[string]failClosedFlow {
 		"client credentials":     {server.AuditEventRequestClientCredentialsToken, runClientCredentials, issuedAndRevoked, accessToken},
 		"CIBA exchange":          {server.AuditEventExchangeBackchannelAuthentication, runBackchannelExchange, issuedAndRevoked, all},
 		"embedder access token":  {server.AuditEventIssueAccessToken, runIssueAccessToken, issuedAndRevoked, accessToken},
-		"embedder refresh token": {server.AuditEventIssueRefreshToken, runIssueRefreshToken, issuedAndRevoked, &revokedIssued{refreshTokens: true}},
+		"embedder refresh token": {server.AuditEventIssueRefreshToken, runIssueRefreshToken, issuedAndRevoked, &revokedIssued{accessToken: true, refreshTokens: true}},
 		"token revocation":       {server.AuditEventRevokeToken, runRevokeToken, "server_error: revoked", nil},
 	}
 }
@@ -183,13 +183,15 @@ func runIssueAccessToken(t *testing.T, rebuild func(harness) harness) (bool, err
 	return result.AccessToken.Reveal() != "", err
 }
 
-// runIssueRefreshToken names the grant, as runIssueAccessToken does.
+// runIssueRefreshToken is runIssueAccessToken asking for a refresh token
+// too: the event that can't be recorded is the refresh token's, once the
+// access token's has been.
 func runIssueRefreshToken(t *testing.T, rebuild func(harness) harness) (bool, error) {
 	attesterKey := generateKey(t)
 	h := rebuild(newEmbedderRefreshHarness(t, attesterKey))
 	instance := &attestedInstance{t: t, h: h, attesterKey: attesterKey, instanceKey: generateKey(t)}
 	attested, binding := embedderTokenRequest(t, instance)
-	refreshToken, err := h.server.IssueRefreshToken(context.Background(), server.IssueRefreshTokenRequest{
+	refreshToken, err := issueRefreshToken(context.Background(), h.server, server.IssueAccessTokenRequest{
 		GrantType: preAuthorizedCodeGrant, Client: attested, Binding: binding,
 		Subject: mustSubjectID(t, "holder-1"), Scope: []string{"accounts"}, GrantID: "grant-1",
 	})
@@ -417,7 +419,7 @@ func TestFailClosedAuditLeavesNoOrphanGrantListed(t *testing.T) {
 		h, owner := registryHarness(t, memstore.NewGrantRegistry())
 		owner.h = withErroringAudit(t, h, sinkFailsClosed, successOf(server.AuditEventIssueRefreshToken))
 		attested, binding := embedderTokenRequest(t, owner)
-		_, err := owner.h.server.IssueRefreshToken(context.Background(), server.IssueRefreshTokenRequest{
+		_, err := issueRefreshToken(context.Background(), owner.h.server, server.IssueAccessTokenRequest{
 			GrantType: preAuthorizedCodeGrant, Client: attested, Binding: binding,
 			Subject: mustSubjectID(t, "holder-1"), Scope: []string{"accounts"}, GrantID: "grant-1",
 		})
@@ -551,13 +553,13 @@ func TestFailClosedAuditRevokesOnceTheRequestHasEnded(t *testing.T) {
 	})
 	before := snapshotStores(h)
 	attested, binding := embedderTokenRequest(t, &attestedInstance{t: t, h: h, attesterKey: attesterKey, instanceKey: generateKey(t)})
-	_, err := h.server.IssueRefreshToken(ctx, server.IssueRefreshTokenRequest{
+	_, err := issueRefreshToken(ctx, h.server, server.IssueAccessTokenRequest{
 		GrantType: preAuthorizedCodeGrant, Client: attested, Binding: binding,
 		Subject: mustSubjectID(t, "holder-1"), Scope: []string{"accounts"},
 	})
 	requireServerErrorCode(t, err, server.ErrorServerError)
 	requireFailureAuditedLast(t, h.audit.all(), server.AuditEventIssueRefreshToken, issuedAndRevoked)
-	requireRevokedSince(t, h, before, revokedIssued{refreshTokens: true})
+	requireRevokedSince(t, h, before, revokedIssued{accessToken: true, refreshTokens: true})
 }
 
 // TestFailClosedAuditKeepsAnUnrecordedRevocation: a revocation a
@@ -634,7 +636,7 @@ func TestFailClosedAuditRecordsTheFailureOnceTheRequestHasEnded(t *testing.T) {
 		attesterKey := generateKey(t)
 		h, ctx := withCtxAudit(t, newEmbedderRefreshHarness(t, attesterKey), server.AuditEventIssueRefreshToken)
 		attested, binding := embedderTokenRequest(t, &attestedInstance{t: t, h: h, attesterKey: attesterKey, instanceKey: generateKey(t)})
-		_, err := h.server.IssueRefreshToken(ctx, server.IssueRefreshTokenRequest{
+		_, err := issueRefreshToken(ctx, h.server, server.IssueAccessTokenRequest{
 			GrantType: preAuthorizedCodeGrant, Client: attested, Binding: binding,
 			Subject: mustSubjectID(t, "holder-1"), Scope: []string{"accounts"},
 		})

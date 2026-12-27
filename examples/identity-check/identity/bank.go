@@ -332,7 +332,7 @@ func (customerClaims) ResolveIdentityClaims(_ context.Context, request server.Id
 // and the identity claims it can release.
 type discoveryDocument struct {
 	server.Metadata
-	UserinfoEndpoint string   `json:"userinfo_endpoint"`
+	UserInfoEndpoint string   `json:"userinfo_endpoint"`
 	ClaimsSupported  []string `json:"claims_supported"`
 	ACRValues        []string `json:"acr_values_supported"`
 }
@@ -341,7 +341,7 @@ func (b *bank) discovery(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(discoveryDocument{
 		Metadata:         b.srv.Metadata(r.Context()),
-		UserinfoEndpoint: b.w.URL(bankHost, userinfoPath),
+		UserInfoEndpoint: b.w.URL(bankHost, userinfoPath),
 		ClaimsSupported:  append([]string{"sub", "iss", "auth_time", "acr"}, identityClaims...),
 		ACRValues:        []string{acrApp, acrPIN},
 	})
@@ -461,8 +461,6 @@ func (b *bank) authorize(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		b.w.render(w, "consent", b.consentPage(a.Interaction, tag, ""))
-	case server.RedirectResponse:
-		http.Redirect(w, r, a.Destination.String(), http.StatusFound)
 	case server.LocalErrorResponse:
 		b.w.renderError(w, bankHost, a.Error.HTTPStatus(), "Alder Bank refused the request", string(a.Error.Code())+": "+a.Error.PublicDescription())
 	}

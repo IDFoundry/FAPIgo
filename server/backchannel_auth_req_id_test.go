@@ -62,7 +62,7 @@ func beginDPoPBoundBackchannel(t *testing.T, h harness, key *ecdsa.PrivateKey, e
 	if err != nil {
 		t.Fatalf("CreateProof: %v", err)
 	}
-	action, err := h.server.BeginBackchannelAuthentication(context.Background(), server.BeginBackchannelAuthenticationRequest{
+	action, err := beginBackchannelAuthentication(context.Background(), h.server, server.BeginBackchannelAuthenticationRequest{
 		HTTP:       server.FormRequest{Parameters: backchannelFormParams(h.clientAssertion(t), h.backchannelRequestObject(t, params))},
 		DPoPProofs: []string{proof},
 	})

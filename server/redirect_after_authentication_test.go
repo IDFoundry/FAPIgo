@@ -124,7 +124,7 @@ func TestCompleteBackchannelAuthenticationDenyLocallyIsDeny(t *testing.T) {
 
 func TestBuildAuthorizationErrorRedirectRefusedUnderProduction(t *testing.T) {
 	h := newHarnessWithRedirectURI(t, server.ProfileFAPISecurity, true, testRedirectURI, server.AssuranceProduction)
-	dest, err := h.server.BuildAuthorizationErrorRedirect(context.Background(), testRegisteredClient(t), testRedirectURI, "s", "invalid_request_uri", "request_uri is invalid, expired, or already used")
+	dest, err := buildAuthorizationErrorRedirect(context.Background(), h.server, testRegisteredClient(t), testRedirectURI, "s", "invalid_request_uri", "request_uri is invalid, expired, or already used")
 	if err == nil {
 		t.Fatalf("BuildAuthorizationErrorRedirect under production = %q, nil error; want refused", dest.String())
 	}

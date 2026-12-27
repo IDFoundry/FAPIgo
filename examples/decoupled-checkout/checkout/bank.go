@@ -232,20 +232,15 @@ func (b *bank) backchannelAuthentication(w http.ResponseWriter, r *http.Request)
 		server.WriteError(w, err)
 		return
 	}
-	action, err := b.srv.BeginBackchannelAuthentication(r.Context(), req)
+	required, err := b.srv.BeginBackchannelAuthentication(r.Context(), req)
 	if err != nil {
 		server.WriteError(w, err)
 		return
 	}
-	switch a := action.(type) {
-	case server.BackchannelAuthenticationLocalError:
-		a.Error.WriteJSON(w)
-	case server.BackchannelInteractionRequired:
-		// The login hint is only a hint: it says whose phone to ask, and
-		// the customer's approval there is what authenticates them. The
-		// server has filed the request in that customer's inbox.
-		a.WriteJSON(w)
-	}
+	// The login hint is only a hint: it says whose phone to ask, and
+	// the customer's approval there is what authenticates them. The
+	// server has filed the request in that customer's inbox.
+	required.WriteJSON(w)
 }
 
 func (b *bank) token(w http.ResponseWriter, r *http.Request) {

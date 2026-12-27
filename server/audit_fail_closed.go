@@ -17,8 +17,8 @@ import (
 // Each is the request's own. A code or CIBA grant is redeemed once, so
 // everything issued from it came from this request, and a token's key
 // and digest are its alone. Nothing another request issued is: not the
-// application's GrantID, which IssueAccessToken and IssueRefreshToken
-// share for one grant, nor the grant of the refresh token a
+// application's GrantID, which another IssueAccessToken call may have
+// issued tokens under, nor the grant of the refresh token a
 // RefreshAccessToken call presents.
 type issuedTokens struct {
 	// accessTokenKey is the access token's own revocation key, as
@@ -43,11 +43,12 @@ type unrevoked struct {
 	err  error
 }
 
-// issuedRevokedDescription is the description of a token request's
-// failure event when the event a FailClosedAuditSink requires couldn't
-// be recorded once it had issued tokens, which failIssued then revoked.
-// A part it couldn't revoke follows "except".
-const issuedRevokedDescription = "server_error: issued and revoked"
+// issuedRevoked follows the error code in the description of a token
+// request's failure event when the response was refused once it had
+// issued tokens, which failIssued then revoked: "server_error: issued
+// and revoked" when the event a FailClosedAuditSink requires couldn't be
+// recorded. A part it couldn't revoke follows "except".
+const issuedRevoked = ": issued and revoked"
 
 // revokeIssuedTimeout bounds what a request does once a
 // FailClosedAuditSink couldn't record its event (detachedContext): a
@@ -65,35 +66,37 @@ func detachedContext(ctx context.Context) (context.Context, context.CancelFunc) 
 	return context.WithTimeout(context.WithoutCancel(ctx), revokeIssuedTimeout)
 }
 
-// failIssued is a token request's answer when auditErr, the failure to
-// record the event a FailClosedAuditSink requires, refuses a response
-// for which issued was issued from grant. It revokes issued
-// (revokeIssued), records the request's failure, described as
-// issuedRevokedDescription with any part it couldn't revoke listed, and
-// returns auditErr with each revocation's failure joined to its cause.
-// Both the revocations and the failure event run on a detachedContext.
-func (s *Server) failIssued(ctx context.Context, eventType AuditEventType, clientID fapi.ClientID, grant auditedGrant, issued issuedTokens, auditErr *Error) *Error {
+// failIssued is a token request's answer when refused refuses a
+// response for which issued was already issued from grant: the failure
+// to record the event a FailClosedAuditSink requires, or, for
+// IssueAccessToken, to issue the refresh token asked for beside the
+// access token. It revokes issued (revokeIssued), records the request's
+// failure, described as unrevokedDescription describes it, and returns
+// refused with each revocation's failure joined to its cause. Both the
+// revocations and the failure event run on a detachedContext.
+func (s *Server) failIssued(ctx context.Context, eventType AuditEventType, clientID fapi.ClientID, grant auditedGrant, issued issuedTokens, refused *Error) *Error {
 	detached, cancel := detachedContext(ctx)
 	defer cancel()
 	failed := s.revokeIssued(detached, issued)
 	for _, f := range failed {
-		auditErr.cause = errors.Join(auditErr.cause, fmt.Errorf("revoke the issued %s: %w", f.part, f.err))
+		refused.cause = errors.Join(refused.cause, fmt.Errorf("revoke the issued %s: %w", f.part, f.err))
 	}
-	s.auditDetailed(detached, eventType, clientID, AuditOutcomeFailure, unrevokedDescription(failed), auditDetails{grant: grant, cause: auditCause(auditErr.Error())})
-	return auditErr
+	s.auditDetailed(detached, eventType, clientID, AuditOutcomeFailure, unrevokedDescription(refused.Code(), failed), auditDetails{grant: grant, cause: auditCause(refused.Error())})
+	return refused
 }
 
-// unrevokedDescription is issuedRevokedDescription, with the parts of
-// failed, if any, listed after "except".
-func unrevokedDescription(failed []unrevoked) string {
+// unrevokedDescription is code followed by issuedRevoked, with the parts
+// of failed, if any, listed after "except".
+func unrevokedDescription(code ErrorCode, failed []unrevoked) string {
+	description := string(code) + issuedRevoked
 	if len(failed) == 0 {
-		return issuedRevokedDescription
+		return description
 	}
 	parts := make([]string, len(failed))
 	for i, f := range failed {
 		parts[i] = f.part
 	}
-	return issuedRevokedDescription + " except " + strings.Join(parts, ", ")
+	return description + " except " + strings.Join(parts, ", ")
 }
 
 // revokeIssued revokes issued and returns what it couldn't. The code or

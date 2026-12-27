@@ -4,12 +4,15 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"go.idfoundry.dev/fapigo/internal/clientassertion"
+	"go.idfoundry.dev/fapigo/internal/grantrevocation"
 	"go.idfoundry.dev/fapigo/server"
 	"go.idfoundry.dev/fapigo/storage"
 	"go.idfoundry.dev/fapigo/storage/memstore"
@@ -74,11 +77,12 @@ func revokedGrantIssuance(t *testing.T, after func(h *harness, ctx context.Conte
 	return hp, owner
 }
 
-// issueGrantRefreshToken is IssueRefreshToken of grant-1 for owner.
+// issueGrantRefreshToken is IssueAccessToken, with a refresh token, of
+// grant-1 for owner.
 func issueGrantRefreshToken(t *testing.T, h *harness, owner *attestedInstance) error {
 	t.Helper()
 	attested, binding := embedderTokenRequest(t, owner)
-	_, err := h.server.IssueRefreshToken(context.Background(), server.IssueRefreshTokenRequest{
+	_, err := issueRefreshToken(context.Background(), h.server, server.IssueAccessTokenRequest{
 		GrantType: preAuthorizedCodeGrant, Client: attested, Binding: binding,
 		Subject: mustSubjectID(t, "holder-1"), Scope: []string{"accounts"}, GrantID: "grant-1",
 	})
@@ -86,9 +90,10 @@ func issueGrantRefreshToken(t *testing.T, h *harness, owner *attestedInstance) e
 }
 
 // TestGrantRevokedWhileIssuedIsInvalidGrant: RevokeGrant landing once
-// IssueRefreshToken has stored the refresh token is found by the check
-// that the grant isn't revoked: the token is withdrawn and the issuance
-// is invalid_grant, audited as such.
+// IssueAccessToken has stored the refresh token is found by the check
+// that the grant isn't revoked: the token is withdrawn, the access token
+// issued before it revoked, and the issuance is invalid_grant, audited
+// as such.
 func TestGrantRevokedWhileIssuedIsInvalidGrant(t *testing.T) {
 	var once sync.Once
 	h, owner := revokedGrantIssuance(t, func(h *harness, ctx context.Context) {
@@ -99,9 +104,13 @@ func TestGrantRevokedWhileIssuedIsInvalidGrant(t *testing.T) {
 		})
 	})
 	before := len(h.grants.refreshTokens)
-	wantTokenError(t, "IssueRefreshToken of a grant revoked meanwhile", issueGrantRefreshToken(t, h, owner), server.ErrorInvalidGrant)
+	wantTokenError(t, "IssueAccessToken of a grant revoked meanwhile", issueGrantRefreshToken(t, h, owner), server.ErrorInvalidGrant)
 	checkNoLiveRefreshTokenSince(t, *h, before)
-	wantLastAudit(t, h, server.AuditEventIssueRefreshToken, string(server.ErrorInvalidGrant))
+	wantLastAudit(t, h, server.AuditEventIssueRefreshToken, "invalid_grant: issued and revoked")
+	accessTokens := grantrevocation.AccessTokenKey(testIssuer, "")
+	if !slices.ContainsFunc(h.revocation.all(), func(k string) bool { return strings.HasPrefix(k, accessTokens) }) {
+		t.Errorf("revoked %q, want the access token issued before the refresh token", h.revocation.all())
+	}
 }
 
 // TestGrantRevocationUncheckableWhileIssuedIsServerError: a revocation
@@ -113,7 +122,7 @@ func TestGrantRevocationUncheckableWhileIssuedIsServerError(t *testing.T) {
 		deps.Revocation = downAfterCreateRevocation{deps.Revocation.(*fakeRevocationSink), &down}
 	})
 	before := len(h.grants.refreshTokens)
-	wantTokenError(t, "IssueRefreshToken whose revocation check fails", issueGrantRefreshToken(t, h, owner), server.ErrorServerError)
+	wantTokenError(t, "IssueAccessToken whose revocation check fails", issueGrantRefreshToken(t, h, owner), server.ErrorServerError)
 	checkNoLiveRefreshTokenSince(t, *h, before)
 }
 
@@ -130,7 +139,7 @@ func TestGrantRevokedWhileIssuedWithdrawalFailsIsServerError(t *testing.T) {
 			_ = h.server.RevokeGrant(ctx, "grant-1")
 		})
 	})
-	wantTokenError(t, "IssueRefreshToken of a revoked grant whose token can't be withdrawn", issueGrantRefreshToken(t, h, owner), server.ErrorServerError)
+	wantTokenError(t, "IssueAccessToken of a revoked grant whose token can't be withdrawn", issueGrantRefreshToken(t, h, owner), server.ErrorServerError)
 }
 
 // tokensRecorderGrants is an afterCreateGrants that is a
@@ -199,8 +208,8 @@ func TestGrantEntryGoneWhileIssuedIsInvalidGrant(t *testing.T) {
 				h.grants.failRevokeRefresh = errStoreDown
 			}
 			err := issueGrantRefreshToken(t, &h, owner)
-			wantTokenError(t, "IssueRefreshToken", err, tc.want)
-			wantLastAudit(t, &h, server.AuditEventIssueRefreshToken, string(tc.want))
+			wantTokenError(t, "IssueAccessToken", err, tc.want)
+			wantLastAudit(t, &h, server.AuditEventIssueRefreshToken, string(tc.want)+": issued and revoked")
 		})
 	}
 }

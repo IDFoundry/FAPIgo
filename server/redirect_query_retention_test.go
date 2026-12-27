@@ -43,7 +43,7 @@ func assertRedirectQueryRetained(t *testing.T, profile server.Profile, registere
 	if err != nil {
 		t.Fatalf("NewRegisteredClient: %v", err)
 	}
-	dest, err := h.server.BuildAuthorizationErrorRedirect(context.Background(), client, registered, "xyz", "access_denied", "")
+	dest, err := buildAuthorizationErrorRedirect(context.Background(), h.server, client, registered, "xyz", "access_denied", "")
 	if err != nil {
 		t.Fatalf("BuildAuthorizationErrorRedirect: %v", err)
 	}

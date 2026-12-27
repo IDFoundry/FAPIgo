@@ -726,18 +726,18 @@ func TestNewWiresAutomaticRegistrationIntoBeginBackchannelAuthentication(t *test
 
 	t.Run("disabled without AllowsCIBA", func(t *testing.T) {
 		srv := newAutomaticRegistrationTestServer(t, f, configureCIBA)
-		// BeginBackchannelAuthentication reports a rejection via its own
-		// BackchannelAuthenticationAction sum type, not a Go error — see
-		// its own doc comment / backchannelBeginFail.
-		action, err := srv.BeginBackchannelAuthentication(context.Background(), server.BeginBackchannelAuthenticationRequest{
+		// A rejection is a *server.Error, which the test adapter
+		// (beginBackchannelAuthentication) hands back as a
+		// backchannelLocalError.
+		action, err := beginBackchannelAuthentication(context.Background(), srv, server.BeginBackchannelAuthenticationRequest{
 			HTTP: server.FormRequest{Parameters: beginParams},
 		})
 		if err != nil {
 			t.Fatalf("BeginBackchannelAuthentication: %v", err)
 		}
-		localErr, ok := action.(server.BackchannelAuthenticationLocalError)
+		localErr, ok := action.(backchannelLocalError)
 		if !ok {
-			t.Fatalf("action = %T, want server.BackchannelAuthenticationLocalError (AllowsCIBA not set)", action)
+			t.Fatalf("action = %T, want backchannelLocalError (AllowsCIBA not set)", action)
 		}
 		if localErr.Error.Code() != server.ErrorUnauthorizedClient {
 			t.Fatalf("Code = %q, want %q", localErr.Error.Code(), server.ErrorUnauthorizedClient)
@@ -748,7 +748,7 @@ func TestNewWiresAutomaticRegistrationIntoBeginBackchannelAuthentication(t *test
 		srv := newAutomaticRegistrationTestServer(t, f, configureCIBA, func(cfg *server.Config, deps *server.Dependencies) {
 			cfg.AutomaticRegistration.AllowsCIBA = true
 		})
-		action, err := srv.BeginBackchannelAuthentication(context.Background(), server.BeginBackchannelAuthenticationRequest{
+		action, err := beginBackchannelAuthentication(context.Background(), srv, server.BeginBackchannelAuthenticationRequest{
 			HTTP: server.FormRequest{Parameters: beginParams},
 		})
 		if err != nil {

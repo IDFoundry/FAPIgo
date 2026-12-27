@@ -73,10 +73,10 @@ var refusedNonces = map[string]string{"missing": "", "unknown": "never-issued", 
 func wantNonceChallenge(t *testing.T, what string, err error) string {
 	t.Helper()
 	var challenge *server.Error
-	if !errors.As(err, &challenge) || challenge.Code() != server.ErrorUseDPoPNonce || challenge.HTTPStatus() != 400 || challenge.Nonce() == "" {
+	if !errors.As(err, &challenge) || challenge.Code() != server.ErrorUseDPoPNonce || challenge.HTTPStatus() != 400 || challenge.NextDPoPNonce() == "" {
 		t.Fatalf("%s = %v, want a 400 use_dpop_nonce carrying a nonce", what, err)
 	}
-	return challenge.Nonce()
+	return challenge.NextDPoPNonce()
 }
 
 // TestTokenRequestDPoPNonceChallengeSpendsNoJTI: a proof refused only
@@ -189,11 +189,11 @@ func TestDPoPNonceIsCheckedBeforeTheJTIIsRecorded(t *testing.T) {
 			return err
 		}},
 		"backchannel authentication": {testBackchannelAuthenticationEndpoint, ciba.deps.Nonces, ciba.now, func(t *testing.T, proof string) error {
-			action, err := ciba.server.BeginBackchannelAuthentication(ctx, server.BeginBackchannelAuthenticationRequest{
+			action, err := beginBackchannelAuthentication(ctx, ciba.server, server.BeginBackchannelAuthenticationRequest{
 				HTTP:       server.FormRequest{Parameters: backchannelFormParams(ciba.clientAssertion(t), ciba.backchannelRequestObject(t, standardBackchannelParams(t)))},
 				DPoPProofs: []string{proof},
 			})
-			if local, ok := action.(server.BackchannelAuthenticationLocalError); ok {
+			if local, ok := action.(backchannelLocalError); ok {
 				return local.Error
 			}
 			return err

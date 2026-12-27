@@ -198,12 +198,12 @@ func TestRevokeTokenRevokesTheGrant(t *testing.T) {
 	h := newRevocationHarness(t, attesterKey)
 	owner := &attestedInstance{t: t, h: h, attesterKey: attesterKey, instanceKey: generateKey(t)}
 	attested, binding := embedderTokenRequest(t, owner)
-	refreshToken, err := h.server.IssueRefreshToken(context.Background(), server.IssueRefreshTokenRequest{
+	refreshToken, err := issueRefreshToken(context.Background(), h.server, server.IssueAccessTokenRequest{
 		GrantType: preAuthorizedCodeGrant, Client: attested, Binding: binding,
 		Subject: mustSubjectID(t, "holder-1"), Scope: []string{"accounts"}, GrantID: "grant-1",
 	})
 	if err != nil {
-		t.Fatalf("IssueRefreshToken: %v", err)
+		t.Fatalf("IssueAccessToken with a refresh token: %v", err)
 	}
 	if err := owner.revoke(formParam("token", refreshToken.Reveal())); err != nil {
 		t.Fatalf("RevokeToken: %v", err)
@@ -405,12 +405,12 @@ func TestRevokeTokenFaults(t *testing.T) {
 			h := newRevocationHarness(t, attesterKey)
 			owner := &attestedInstance{t: t, h: h, attesterKey: attesterKey, instanceKey: generateKey(t)}
 			attested, binding := embedderTokenRequest(t, owner)
-			refreshToken, err := h.server.IssueRefreshToken(context.Background(), server.IssueRefreshTokenRequest{
+			refreshToken, err := issueRefreshToken(context.Background(), h.server, server.IssueAccessTokenRequest{
 				GrantType: preAuthorizedCodeGrant, Client: attested, Binding: binding,
 				Subject: mustSubjectID(t, "holder-1"), Scope: []string{"accounts"}, GrantID: tc.grantID,
 			})
 			if err != nil {
-				t.Fatalf("IssueRefreshToken: %v", err)
+				t.Fatalf("IssueAccessToken with a refresh token: %v", err)
 			}
 			tc.break_(h)
 			if code := serverErrorCode(t, owner.revoke(formParam("token", refreshToken.Reveal()))); code != server.ErrorServerError {
@@ -434,12 +434,12 @@ func TestRevokeTokenRevokesEveryGrantSharingItsGrantID(t *testing.T) {
 	b := &attestedInstance{t: t, h: h, attesterKey: attesterKey, instanceKey: generateKey(t)}
 	issue := func(i *attestedInstance) string {
 		attested, binding := embedderTokenRequest(t, i)
-		rt, err := h.server.IssueRefreshToken(context.Background(), server.IssueRefreshTokenRequest{
+		rt, err := issueRefreshToken(context.Background(), h.server, server.IssueAccessTokenRequest{
 			GrantType: preAuthorizedCodeGrant, Client: attested, Binding: binding,
 			Subject: mustSubjectID(t, "holder-1"), Scope: []string{"accounts"}, GrantID: "shared-id",
 		})
 		if err != nil {
-			t.Fatalf("IssueRefreshToken: %v", err)
+			t.Fatalf("IssueAccessToken with a refresh token: %v", err)
 		}
 		return rt.Reveal()
 	}
@@ -462,12 +462,12 @@ func TestRevokeTokenReportsTheGrantItEnded(t *testing.T) {
 	other := &attestedInstance{t: t, h: h, attesterKey: attesterKey, instanceKey: generateKey(t)}
 	issue := func(grantID string) string {
 		attested, binding := embedderTokenRequest(t, owner)
-		rt, err := h.server.IssueRefreshToken(context.Background(), server.IssueRefreshTokenRequest{
+		rt, err := issueRefreshToken(context.Background(), h.server, server.IssueAccessTokenRequest{
 			GrantType: preAuthorizedCodeGrant, Client: attested, Binding: binding,
 			Subject: mustSubjectID(t, "holder-1"), Scope: []string{"accounts"}, GrantID: grantID,
 		})
 		if err != nil {
-			t.Fatalf("IssueRefreshToken: %v", err)
+			t.Fatalf("IssueAccessToken with a refresh token: %v", err)
 		}
 		return rt.Reveal()
 	}
@@ -560,19 +560,19 @@ func TestRevokeTokenFailsClosed(t *testing.T) {
 }
 
 // issueGrantOneRefreshToken issues an attested instance a refresh token
-// for grant-1 through IssueRefreshToken, on a fresh revocation harness.
+// for grant-1 through IssueAccessToken, on a fresh revocation harness.
 func issueGrantOneRefreshToken(t *testing.T) (harness, *attestedInstance, string) {
 	t.Helper()
 	attesterKey := generateKey(t)
 	h := newRevocationHarness(t, attesterKey)
 	owner := &attestedInstance{t: t, h: h, attesterKey: attesterKey, instanceKey: generateKey(t)}
 	attested, binding := embedderTokenRequest(t, owner)
-	rt, err := h.server.IssueRefreshToken(context.Background(), server.IssueRefreshTokenRequest{
+	rt, err := issueRefreshToken(context.Background(), h.server, server.IssueAccessTokenRequest{
 		GrantType: preAuthorizedCodeGrant, Client: attested, Binding: binding,
 		Subject: mustSubjectID(t, "holder-1"), Scope: []string{"accounts"}, GrantID: "grant-1",
 	})
 	if err != nil {
-		t.Fatalf("IssueRefreshToken: %v", err)
+		t.Fatalf("IssueAccessToken with a refresh token: %v", err)
 	}
 	return h, owner, rt.Reveal()
 }

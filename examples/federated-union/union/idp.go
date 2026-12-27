@@ -437,8 +437,6 @@ func (p *identityProvider) authorize(w http.ResponseWriter, r *http.Request) {
 			// automatically chose it, so the page says so.
 			ReturnTo: a.Interaction.RedirectURI.URL().Host,
 		})
-	case server.RedirectResponse:
-		http.Redirect(w, r, a.Destination.String(), http.StatusFound)
 	case server.LocalErrorResponse:
 		p.w.renderError(w, a.Error.HTTPStatus(), "The sign-in request was rejected", string(a.Error.Code())+": "+a.Error.PublicDescription())
 	}
@@ -572,7 +570,7 @@ func newPairwiseSubjects() (*pairwise.ReversibleDeriver, error) {
 // recordIssued notes, for the console, the sub the service behind
 // interaction was given for citizen. Only the console sees both sides.
 func (p *identityProvider) recordIssued(ctx context.Context, interaction server.InteractionRequest, c citizen, subject server.AuthenticatedSubject) {
-	sub, err := p.srv.ClientSubject(ctx, interaction.ClientID, subject)
+	sub, err := p.srv.ClientSubject(ctx, interaction.ClientID, subject.ID())
 	if err != nil {
 		log.Printf("%s: the sub issued to %q: %q", p.country.idpName, interaction.ClientID, err)
 		return

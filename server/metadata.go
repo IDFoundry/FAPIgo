@@ -84,8 +84,8 @@ type Metadata struct {
 	IDTokenEncryptionAlgValuesSupported []string `json:"id_token_encryption_alg_values_supported,omitempty"`
 	IDTokenEncryptionEncValuesSupported []string `json:"id_token_encryption_enc_values_supported,omitempty"`
 
-	// UserinfoSigningAlgValuesSupported/UserinfoEncryptionAlgValuesSupported/
-	// UserinfoEncryptionEncValuesSupported mirror the ID-token triple
+	// UserInfoSigningAlgValuesSupported/UserInfoEncryptionAlgValuesSupported/
+	// UserInfoEncryptionEncValuesSupported mirror the ID-token triple
 	// above, for the UserInfo response instead (OIDC Discovery 1.0 §3).
 	// Set only when the corresponding Config.Algorithms.UserInfo* field
 	// is configured — most servers never sign or encrypt UserInfo
@@ -96,9 +96,9 @@ type Metadata struct {
 	// under Config.OAuthOnly, where they're omitted whatever is
 	// configured: UserInfo needs an "openid" grant, which such a server
 	// never makes.
-	UserinfoSigningAlgValuesSupported    []string `json:"userinfo_signing_alg_values_supported,omitempty"`
-	UserinfoEncryptionAlgValuesSupported []string `json:"userinfo_encryption_alg_values_supported,omitempty"`
-	UserinfoEncryptionEncValuesSupported []string `json:"userinfo_encryption_enc_values_supported,omitempty"`
+	UserInfoSigningAlgValuesSupported    []string `json:"userinfo_signing_alg_values_supported,omitempty"`
+	UserInfoEncryptionAlgValuesSupported []string `json:"userinfo_encryption_alg_values_supported,omitempty"`
+	UserInfoEncryptionEncValuesSupported []string `json:"userinfo_encryption_enc_values_supported,omitempty"`
 
 	// BackchannelAuthenticationEndpoint, BackchannelTokenDeliveryModesSupported
 	// and BackchannelAuthenticationRequestSigningAlgValuesSupported are
@@ -223,8 +223,9 @@ type MTLSEndpointAliases struct {
 // Serve it there; RFC 8414's "/.well-known/oauth-authorization-server"
 // is optional. Like a JWKS it's meant to be cached, so it sets no
 // Cache-Control. To advertise fields Metadata doesn't carry, embed it in
-// your own struct and encode that instead. If m can't be encoded, the
-// response is a 500.
+// your own struct and encode that struct yourself: the WriteJSON it
+// gets from Metadata writes only Metadata's own fields, so calling it
+// leaves yours out. If m can't be encoded, the response is a 500.
 func (m Metadata) WriteJSON(w http.ResponseWriter) {
 	body, err := json.Marshal(m)
 	if err != nil {
@@ -378,13 +379,13 @@ func (s *Server) addOIDCMetadata(md *Metadata) {
 		md.IDTokenEncryptionEncValuesSupported = s.cfg.Algorithms.IDTokenEncryptionContentEncryption.Strings()
 	}
 	if len(s.cfg.Algorithms.UserInfo) > 0 {
-		md.UserinfoSigningAlgValuesSupported = s.cfg.Algorithms.UserInfo.Strings()
+		md.UserInfoSigningAlgValuesSupported = s.cfg.Algorithms.UserInfo.Strings()
 	}
 	if len(s.cfg.Algorithms.UserInfoEncryptionKeyManagement) > 0 {
-		md.UserinfoEncryptionAlgValuesSupported = s.cfg.Algorithms.UserInfoEncryptionKeyManagement.Strings()
+		md.UserInfoEncryptionAlgValuesSupported = s.cfg.Algorithms.UserInfoEncryptionKeyManagement.Strings()
 	}
 	if len(s.cfg.Algorithms.UserInfoEncryptionContentEncryption) > 0 {
-		md.UserinfoEncryptionEncValuesSupported = s.cfg.Algorithms.UserInfoEncryptionContentEncryption.Strings()
+		md.UserInfoEncryptionEncValuesSupported = s.cfg.Algorithms.UserInfoEncryptionContentEncryption.Strings()
 	}
 }
 

@@ -55,25 +55,25 @@ type Document struct {
 	RequireSignedRequestObject                 bool `json:"require_signed_request_object,omitempty"`
 	AuthorizationResponseIssParameterSupported bool `json:"authorization_response_iss_parameter_supported,omitempty"`
 
-	// UserinfoEndpoint is OPTIONAL per OpenID Connect Discovery 1.0 §3 —
+	// UserInfoEndpoint is OPTIONAL per OpenID Connect Discovery 1.0 §3 —
 	// client.Discover surfaces it as
 	// DiscoveredMetadata.Endpoints.UserInfo, ready to use with
 	// client.FetchUserInfo, rather than hand-fetching discovery a second
 	// time just for this one field.
-	UserinfoEndpoint string `json:"userinfo_endpoint,omitempty"`
+	UserInfoEndpoint string `json:"userinfo_endpoint,omitempty"`
 
-	// UserinfoSigningAlgValuesSupported/UserinfoEncryptionAlgValuesSupported/
-	// UserinfoEncryptionEncValuesSupported mirror the ID-token triple
+	// UserInfoSigningAlgValuesSupported/UserInfoEncryptionAlgValuesSupported/
+	// UserInfoEncryptionEncValuesSupported mirror the ID-token triple
 	// above, for the UserInfo response instead (OIDC Discovery 1.0 §3).
 	// All three are OPTIONAL — a server that only ever returns plain
 	// JSON UserInfo responses advertises none of them.
-	UserinfoSigningAlgValuesSupported    []string `json:"userinfo_signing_alg_values_supported,omitempty"`
-	UserinfoEncryptionAlgValuesSupported []string `json:"userinfo_encryption_alg_values_supported,omitempty"`
-	UserinfoEncryptionEncValuesSupported []string `json:"userinfo_encryption_enc_values_supported,omitempty"`
+	UserInfoSigningAlgValuesSupported    []string `json:"userinfo_signing_alg_values_supported,omitempty"`
+	UserInfoEncryptionAlgValuesSupported []string `json:"userinfo_encryption_alg_values_supported,omitempty"`
+	UserInfoEncryptionEncValuesSupported []string `json:"userinfo_encryption_enc_values_supported,omitempty"`
 
 	// BackchannelAuthenticationEndpoint, BackchannelTokenDeliveryModesSupported
 	// and BackchannelAuthenticationRequestSigningAlgValuesSupported
-	// mirror UserinfoEndpoint's own optionality — OPTIONAL per CIBA §5,
+	// mirror UserInfoEndpoint's own optionality — OPTIONAL per CIBA §5,
 	// absent entirely from a server that doesn't support it (most
 	// servers). client.Discover surfaces the endpoint as
 	// DiscoveredMetadata.Endpoints.BackchannelAuthentication and the
@@ -104,7 +104,7 @@ type MTLSEndpointAliases struct {
 	PushedAuthorizationRequestEndpoint string `json:"pushed_authorization_request_endpoint,omitempty"`
 	BackchannelAuthenticationEndpoint  string `json:"backchannel_authentication_endpoint,omitempty"`
 	RevocationEndpoint                 string `json:"revocation_endpoint,omitempty"`
-	UserinfoEndpoint                   string `json:"userinfo_endpoint,omitempty"`
+	UserInfoEndpoint                   string `json:"userinfo_endpoint,omitempty"`
 }
 
 // ParseAndValidate parses body as a Document and checks it against

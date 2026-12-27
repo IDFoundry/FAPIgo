@@ -97,13 +97,13 @@ func beginBackchannelWithRawParameter(t *testing.T, h harness, name, raw string)
 	params := standardBackchannelParams(t)
 	params[name] = json.RawMessage(lossyPlaceholder)
 	obj := resignWithRawValue(t, h.backchannelRequestObject(t, params), h.key, raw)
-	action, err := h.server.BeginBackchannelAuthentication(context.Background(), server.BeginBackchannelAuthenticationRequest{
+	action, err := beginBackchannelAuthentication(context.Background(), h.server, server.BeginBackchannelAuthenticationRequest{
 		HTTP: server.FormRequest{Parameters: backchannelFormParams(h.clientAssertion(t), obj)},
 	})
 	if err != nil {
 		return err
 	}
-	if localErr, ok := action.(server.BackchannelAuthenticationLocalError); ok {
+	if localErr, ok := action.(backchannelLocalError); ok {
 		return localErr.Error
 	}
 	return nil

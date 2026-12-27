@@ -54,7 +54,7 @@ type TokenRevocationResult struct {
 	Revoked bool
 
 	// GrantID is that token's grant ID (GrantedAuthorization.GrantID,
-	// IssueRefreshTokenRequest.GrantID), when it had one: the grant this
+	// IssueAccessTokenRequest.GrantID), when it had one: the grant this
 	// call ended, so the embedder can delete data it kept for it. Empty
 	// unless Revoked. Two concurrent revocations of the same token can
 	// both report it, so act on it idempotently.
@@ -82,7 +82,7 @@ type TokenRevocationResult struct {
 // (GrantedAuthorization.GrantID) — and, unless Dependencies.Revocation
 // is NoRevocation, the authorization code or CIBA request it was issued
 // from (as code reuse revokes a code's). A grant the embedder served
-// (IssueRefreshToken) is revoked only through its GrantID.
+// (IssueAccessToken) is revoked only through its GrantID.
 //
 // A token that is unknown, expired, already revoked, or another
 // client's or client instance's is answered 200 and left as it is: RFC

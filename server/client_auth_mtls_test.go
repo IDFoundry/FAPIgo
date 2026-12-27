@@ -720,7 +720,7 @@ func TestBeginBackchannelAuthenticationCertClientAuthReachesPeerCertificate(t *t
 	// "request" parameter (see BeginBackchannelAuthentication), so no
 	// signed request object is needed to reach and exercise the new
 	// PeerCertificate-required check.
-	action, err := srv.BeginBackchannelAuthentication(context.Background(), server.BeginBackchannelAuthenticationRequest{
+	action, err := beginBackchannelAuthentication(context.Background(), srv, server.BeginBackchannelAuthenticationRequest{
 		HTTP: server.FormRequest{Parameters: []server.FormParameter{
 			formParam("client_id", testClientID.String()),
 		}},
@@ -732,9 +732,9 @@ func TestBeginBackchannelAuthenticationCertClientAuthReachesPeerCertificate(t *t
 	if err != nil {
 		t.Fatalf("BeginBackchannelAuthentication: %v", err)
 	}
-	localErr, ok := action.(server.BackchannelAuthenticationLocalError)
+	localErr, ok := action.(backchannelLocalError)
 	if !ok {
-		t.Fatalf("action = %T, want server.BackchannelAuthenticationLocalError", action)
+		t.Fatalf("action = %T, want backchannelLocalError", action)
 	}
 	if localErr.Error.Code() != server.ErrorInvalidClient {
 		t.Fatalf("Code = %q, want %q", localErr.Error.Code(), server.ErrorInvalidClient)

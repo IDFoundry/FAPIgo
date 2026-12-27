@@ -37,13 +37,13 @@ func TestMalformedClaimsParameterIsRefused(t *testing.T) {
 		h, _ := newHarnessWithBackchannel(t)
 		params := standardBackchannelParams(t)
 		params["claims"] = jsonRaw(t, []string{"email"})
-		action, err := h.server.BeginBackchannelAuthentication(context.Background(), server.BeginBackchannelAuthenticationRequest{
+		action, err := beginBackchannelAuthentication(context.Background(), h.server, server.BeginBackchannelAuthenticationRequest{
 			HTTP: server.FormRequest{Parameters: backchannelFormParams(h.clientAssertion(t), h.backchannelRequestObject(t, params))},
 		})
 		if err != nil {
 			t.Fatalf("BeginBackchannelAuthentication: %v", err)
 		}
-		localErr, ok := action.(server.BackchannelAuthenticationLocalError)
+		localErr, ok := action.(backchannelLocalError)
 		if !ok || localErr.Error.Code() != server.ErrorInvalidRequest {
 			t.Fatalf("action = %#v, want invalid_request", action)
 		}

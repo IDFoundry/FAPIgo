@@ -17,11 +17,11 @@ func storedClaimsUnderManagedNames() map[string]json.RawMessage {
 		grantrevocation.CodeClaim:       json.RawMessage(`"forged-code-grant"`),
 		token.PairwiseSectorClaim:       json.RawMessage(`"forged.example"`),
 		token.GrantTypeClaim:            json.RawMessage(`"client_credentials"`),
-		RequestedUserinfoClaimsKey:      json.RawMessage(`["email"]`),
+		RequestedUserInfoClaimsKey:      json.RawMessage(`["email"]`),
 		"Authorization_Details":         json.RawMessage(`[{"type":"forged"}]`),
 		"tenant":                        json.RawMessage(`"acme"`),
 		token.ClientSubjectClaim:        json.RawMessage(`"forged-sub"`),
-		RequestedUserinfoClaimValuesKey: json.RawMessage(`{}`),
+		RequestedUserInfoClaimValuesKey: json.RawMessage(`{}`),
 	}
 }
 

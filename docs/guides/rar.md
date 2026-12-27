@@ -147,8 +147,8 @@ hook that accepts more than an exact match, the client may be refused a
 narrowing that it could have had by sending the same objects in another
 order. Matching never accepts more than the grant allows.
 
-**Issuing tokens yourself.** `Server.IssueAccessToken` and
-`IssueRefreshToken` grant the `AuthorizationDetails` you pass them
+**Issuing tokens yourself.** `Server.IssueAccessToken` grants the
+`AuthorizationDetails` you pass it
 after checking them with `Parse`, not `ParseRequest`: you decide what
 to grant, so `ValidateRequest` doesn't run. If you forward details a
 client sent you (an OpenID4VCI pre-authorized code token request, for

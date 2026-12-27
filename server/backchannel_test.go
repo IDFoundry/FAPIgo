@@ -4,7 +4,9 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"net/http/httptest"
 	"net/url"
 	"strings"
 	"sync"
@@ -25,6 +27,31 @@ import (
 
 const testBackchannelAuthenticationEndpoint = "https://as.example/backchannel-authenticate"
 const testNotPermittedClientID = fapi.ClientID("not-ciba-permitted-client")
+
+// backchannelAction is BeginBackchannelAuthentication's outcome as these
+// tests read it: a server.BackchannelInteractionRequired, or a
+// backchannelLocalError for a request it refused.
+type backchannelAction any
+
+// backchannelLocalError is a refused backchannel authentication
+// request: the *server.Error BeginBackchannelAuthentication returned.
+type backchannelLocalError struct{ Error *server.Error }
+
+// beginBackchannelAuthentication is srv.BeginBackchannelAuthentication,
+// with its outcome as a backchannelAction. An error that isn't a
+// *server.Error, which the method doesn't return, is returned as it is.
+func beginBackchannelAuthentication(ctx context.Context, srv *server.Server, req server.BeginBackchannelAuthenticationRequest) (backchannelAction, error) {
+	required, err := srv.BeginBackchannelAuthentication(ctx, req)
+	var refused *server.Error
+	switch {
+	case err == nil:
+		return required, nil
+	case errors.As(err, &refused):
+		return backchannelLocalError{Error: refused}, nil
+	default:
+		return nil, err
+	}
+}
 
 // newHarnessWithBackchannel mirrors newHarnessWithNonces' shape: a
 // valid harness with CIBA fully configured (endpoint, algorithm
@@ -377,7 +404,7 @@ func TestBeginBackchannelAuthenticationAcceptsMTLSAliasAsClientAssertionAudience
 		t.Fatalf("CreateAssertion: %v", err)
 	}
 
-	action, err := h.server.BeginBackchannelAuthentication(context.Background(), server.BeginBackchannelAuthenticationRequest{
+	action, err := beginBackchannelAuthentication(context.Background(), h.server, server.BeginBackchannelAuthenticationRequest{
 		HTTP: server.FormRequest{Parameters: backchannelFormParams(assertion, requestObj)},
 	})
 	if err != nil {
@@ -640,7 +667,7 @@ func TestBeginBackchannelAuthenticationSuccess(t *testing.T) {
 	h, _ := newHarnessWithBackchannel(t)
 	requestObj := h.backchannelRequestObject(t, standardBackchannelParams(t))
 
-	action, err := h.server.BeginBackchannelAuthentication(context.Background(), server.BeginBackchannelAuthenticationRequest{
+	action, err := beginBackchannelAuthentication(context.Background(), h.server, server.BeginBackchannelAuthenticationRequest{
 		HTTP: server.FormRequest{Parameters: backchannelFormParams(h.clientAssertion(t), requestObj)},
 	})
 	if err != nil {
@@ -691,7 +718,7 @@ func TestBeginBackchannelAuthenticationAcceptsBackchannelAuthenticationEndpointU
 		t.Fatalf("CreateAssertion: %v", err)
 	}
 
-	action, err := h.server.BeginBackchannelAuthentication(context.Background(), server.BeginBackchannelAuthenticationRequest{
+	action, err := beginBackchannelAuthentication(context.Background(), h.server, server.BeginBackchannelAuthenticationRequest{
 		HTTP: server.FormRequest{Parameters: backchannelFormParams(assertion, requestObj)},
 	})
 	if err != nil {
@@ -724,7 +751,7 @@ func TestBeginBackchannelAuthenticationAcceptsTokenEndpointURLAsClientAssertionA
 		t.Fatalf("CreateAssertion: %v", err)
 	}
 
-	action, err := h.server.BeginBackchannelAuthentication(context.Background(), server.BeginBackchannelAuthenticationRequest{
+	action, err := beginBackchannelAuthentication(context.Background(), h.server, server.BeginBackchannelAuthenticationRequest{
 		HTTP: server.FormRequest{Parameters: backchannelFormParams(assertion, requestObj)},
 	})
 	if err != nil {
@@ -753,15 +780,15 @@ func TestBeginBackchannelAuthenticationRejectsPAREndpointURLAsClientAssertionAud
 		t.Fatalf("CreateAssertion: %v", err)
 	}
 
-	action, err := h.server.BeginBackchannelAuthentication(context.Background(), server.BeginBackchannelAuthenticationRequest{
+	action, err := beginBackchannelAuthentication(context.Background(), h.server, server.BeginBackchannelAuthenticationRequest{
 		HTTP: server.FormRequest{Parameters: backchannelFormParams(assertion, requestObj)},
 	})
 	if err != nil {
 		t.Fatalf("BeginBackchannelAuthentication: %v", err)
 	}
-	localErr, ok := action.(server.BackchannelAuthenticationLocalError)
+	localErr, ok := action.(backchannelLocalError)
 	if !ok {
-		t.Fatalf("action = %T, want server.BackchannelAuthenticationLocalError", action)
+		t.Fatalf("action = %T, want backchannelLocalError", action)
 	}
 	if localErr.Error.Code() != server.ErrorInvalidClient {
 		t.Fatalf("Code = %q, want %q", localErr.Error.Code(), server.ErrorInvalidClient)
@@ -771,7 +798,7 @@ func TestBeginBackchannelAuthenticationRejectsPAREndpointURLAsClientAssertionAud
 func TestBeginBackchannelAuthenticationRejectsMissingRequest(t *testing.T) {
 	h, _ := newHarnessWithBackchannel(t)
 
-	action, err := h.server.BeginBackchannelAuthentication(context.Background(), server.BeginBackchannelAuthenticationRequest{
+	action, err := beginBackchannelAuthentication(context.Background(), h.server, server.BeginBackchannelAuthenticationRequest{
 		HTTP: server.FormRequest{Parameters: []server.FormParameter{
 			formParam("client_assertion", h.clientAssertion(t)),
 			formParam("client_assertion_type", clientassertion.AssertionType),
@@ -780,9 +807,9 @@ func TestBeginBackchannelAuthenticationRejectsMissingRequest(t *testing.T) {
 	if err != nil {
 		t.Fatalf("BeginBackchannelAuthentication: %v", err)
 	}
-	localErr, ok := action.(server.BackchannelAuthenticationLocalError)
+	localErr, ok := action.(backchannelLocalError)
 	if !ok {
-		t.Fatalf("action = %T, want server.BackchannelAuthenticationLocalError", action)
+		t.Fatalf("action = %T, want backchannelLocalError", action)
 	}
 	if localErr.Error.Code() != server.ErrorInvalidRequest {
 		t.Fatalf("Code = %q, want %q", localErr.Error.Code(), server.ErrorInvalidRequest)
@@ -799,7 +826,7 @@ func TestBeginBackchannelAuthenticationRejectsMultipleDPoPProofs(t *testing.T) {
 	h, _ := newHarnessWithBackchannel(t)
 	dpopKey := generateKey(t)
 
-	action, err := h.server.BeginBackchannelAuthentication(context.Background(), server.BeginBackchannelAuthenticationRequest{
+	action, err := beginBackchannelAuthentication(context.Background(), h.server, server.BeginBackchannelAuthenticationRequest{
 		HTTP: server.FormRequest{Parameters: []server.FormParameter{
 			formParam("client_assertion", h.clientAssertion(t)),
 			formParam("client_assertion_type", clientassertion.AssertionType),
@@ -809,9 +836,9 @@ func TestBeginBackchannelAuthenticationRejectsMultipleDPoPProofs(t *testing.T) {
 	if err != nil {
 		t.Fatalf("BeginBackchannelAuthentication: %v", err)
 	}
-	localErr, ok := action.(server.BackchannelAuthenticationLocalError)
+	localErr, ok := action.(backchannelLocalError)
 	if !ok {
-		t.Fatalf("action = %T, want server.BackchannelAuthenticationLocalError", action)
+		t.Fatalf("action = %T, want backchannelLocalError", action)
 	}
 	if localErr.Error.Code() != server.ErrorInvalidDPoPProof {
 		t.Fatalf("Code = %q, want %q", localErr.Error.Code(), server.ErrorInvalidDPoPProof)
@@ -857,15 +884,15 @@ func TestBeginBackchannelAuthenticationRejectsClientNotPermitted(t *testing.T) {
 				params = backchannelFormParams(assertion, requestObj)
 			}
 
-			action, err := h.server.BeginBackchannelAuthentication(context.Background(), server.BeginBackchannelAuthenticationRequest{
+			action, err := beginBackchannelAuthentication(context.Background(), h.server, server.BeginBackchannelAuthenticationRequest{
 				HTTP: server.FormRequest{Parameters: params},
 			})
 			if err != nil {
 				t.Fatalf("BeginBackchannelAuthentication: %v", err)
 			}
-			localErr, ok := action.(server.BackchannelAuthenticationLocalError)
+			localErr, ok := action.(backchannelLocalError)
 			if !ok {
-				t.Fatalf("action = %T, want server.BackchannelAuthenticationLocalError", action)
+				t.Fatalf("action = %T, want backchannelLocalError", action)
 			}
 			if localErr.Error.Code() != server.ErrorUnauthorizedClient {
 				t.Fatalf("Code = %q, want %q", localErr.Error.Code(), server.ErrorUnauthorizedClient)
@@ -877,15 +904,15 @@ func TestBeginBackchannelAuthenticationRejectsClientNotPermitted(t *testing.T) {
 func TestBeginBackchannelAuthenticationRejectsMalformedRequestObject(t *testing.T) {
 	h, _ := newHarnessWithBackchannel(t)
 
-	action, err := h.server.BeginBackchannelAuthentication(context.Background(), server.BeginBackchannelAuthenticationRequest{
+	action, err := beginBackchannelAuthentication(context.Background(), h.server, server.BeginBackchannelAuthenticationRequest{
 		HTTP: server.FormRequest{Parameters: backchannelFormParams(h.clientAssertion(t), "not-a-valid-jwt")},
 	})
 	if err != nil {
 		t.Fatalf("BeginBackchannelAuthentication: %v", err)
 	}
-	localErr, ok := action.(server.BackchannelAuthenticationLocalError)
+	localErr, ok := action.(backchannelLocalError)
 	if !ok {
-		t.Fatalf("action = %T, want server.BackchannelAuthenticationLocalError", action)
+		t.Fatalf("action = %T, want backchannelLocalError", action)
 	}
 	if localErr.Error.Code() != server.ErrorInvalidRequest {
 		t.Fatalf("Code = %q, want %q", localErr.Error.Code(), server.ErrorInvalidRequest)
@@ -902,15 +929,15 @@ func TestBeginBackchannelAuthenticationRejectsAlgorithmNotEnabledServerWide(t *t
 	})
 	requestObj := h.backchannelRequestObject(t, standardBackchannelParams(t))
 
-	action, err := h.server.BeginBackchannelAuthentication(context.Background(), server.BeginBackchannelAuthenticationRequest{
+	action, err := beginBackchannelAuthentication(context.Background(), h.server, server.BeginBackchannelAuthenticationRequest{
 		HTTP: server.FormRequest{Parameters: backchannelFormParams(h.clientAssertion(t), requestObj)},
 	})
 	if err != nil {
 		t.Fatalf("BeginBackchannelAuthentication: %v", err)
 	}
-	localErr, ok := action.(server.BackchannelAuthenticationLocalError)
+	localErr, ok := action.(backchannelLocalError)
 	if !ok {
-		t.Fatalf("action = %T, want server.BackchannelAuthenticationLocalError", action)
+		t.Fatalf("action = %T, want backchannelLocalError", action)
 	}
 	if localErr.Error.Code() != server.ErrorInvalidRequest {
 		t.Fatalf("Code = %q, want %q", localErr.Error.Code(), server.ErrorInvalidRequest)
@@ -929,15 +956,15 @@ func TestBeginBackchannelAuthenticationRejectsNoMatchingClientKey(t *testing.T) 
 		t.Fatalf("requestobject.Create: %v", err)
 	}
 
-	action, err := h.server.BeginBackchannelAuthentication(context.Background(), server.BeginBackchannelAuthenticationRequest{
+	action, err := beginBackchannelAuthentication(context.Background(), h.server, server.BeginBackchannelAuthenticationRequest{
 		HTTP: server.FormRequest{Parameters: backchannelFormParams(h.clientAssertion(t), requestObj)},
 	})
 	if err != nil {
 		t.Fatalf("BeginBackchannelAuthentication: %v", err)
 	}
-	localErr, ok := action.(server.BackchannelAuthenticationLocalError)
+	localErr, ok := action.(backchannelLocalError)
 	if !ok {
-		t.Fatalf("action = %T, want server.BackchannelAuthenticationLocalError", action)
+		t.Fatalf("action = %T, want backchannelLocalError", action)
 	}
 	if localErr.Error.Code() != server.ErrorInvalidRequest {
 		t.Fatalf("Code = %q, want %q", localErr.Error.Code(), server.ErrorInvalidRequest)
@@ -964,15 +991,15 @@ func TestBeginBackchannelAuthenticationRejectsInvalidScope(t *testing.T) {
 			h, _ := newHarnessWithBackchannel(t)
 			requestObj := h.backchannelRequestObject(t, tc.params)
 
-			action, err := h.server.BeginBackchannelAuthentication(context.Background(), server.BeginBackchannelAuthenticationRequest{
+			action, err := beginBackchannelAuthentication(context.Background(), h.server, server.BeginBackchannelAuthenticationRequest{
 				HTTP: server.FormRequest{Parameters: backchannelFormParams(h.clientAssertion(t), requestObj)},
 			})
 			if err != nil {
 				t.Fatalf("BeginBackchannelAuthentication: %v", err)
 			}
-			localErr, ok := action.(server.BackchannelAuthenticationLocalError)
+			localErr, ok := action.(backchannelLocalError)
 			if !ok {
-				t.Fatalf("action = %T, want server.BackchannelAuthenticationLocalError", action)
+				t.Fatalf("action = %T, want backchannelLocalError", action)
 			}
 			if localErr.Error.Code() != tc.want {
 				t.Fatalf("Code = %q, want %q", localErr.Error.Code(), tc.want)
@@ -998,15 +1025,15 @@ func TestBeginBackchannelAuthenticationRequiresOpenIDScope(t *testing.T) {
 	requestObj := h.backchannelRequestObject(t, map[string]json.RawMessage{
 		"scope": jsonRaw(t, "accounts"), "login_hint": jsonRaw(t, "user-1"),
 	})
-	action, err := h.server.BeginBackchannelAuthentication(context.Background(), server.BeginBackchannelAuthenticationRequest{
+	action, err := beginBackchannelAuthentication(context.Background(), h.server, server.BeginBackchannelAuthenticationRequest{
 		HTTP: server.FormRequest{Parameters: backchannelFormParams(h.clientAssertion(t), requestObj)},
 	})
 	if err != nil {
 		t.Fatalf("BeginBackchannelAuthentication: %v", err)
 	}
-	localErr, ok := action.(server.BackchannelAuthenticationLocalError)
+	localErr, ok := action.(backchannelLocalError)
 	if !ok {
-		t.Fatalf("action = %T, want server.BackchannelAuthenticationLocalError", action)
+		t.Fatalf("action = %T, want backchannelLocalError", action)
 	}
 	if localErr.Error.Code() != server.ErrorInvalidScope {
 		t.Fatalf("Code = %q, want %q", localErr.Error.Code(), server.ErrorInvalidScope)
@@ -1039,7 +1066,7 @@ func TestBeginBackchannelAuthenticationRefusesMalformedNotificationToken(t *test
 			h, _, _ := newHarnessWithBackchannelPing(t)
 			params := standardBackchannelParams(t)
 			params["client_notification_token"] = jsonRaw(t, tc.token)
-			action, err := h.server.BeginBackchannelAuthentication(context.Background(), server.BeginBackchannelAuthenticationRequest{
+			action, err := beginBackchannelAuthentication(context.Background(), h.server, server.BeginBackchannelAuthenticationRequest{
 				HTTP: server.FormRequest{Parameters: backchannelFormParams(h.clientAssertion(t), h.backchannelRequestObject(t, params))},
 			})
 			if err != nil {
@@ -1053,7 +1080,7 @@ func TestBeginBackchannelAuthenticationRefusesMalformedNotificationToken(t *test
 // assertNotificationTokenOutcome checks how a request carrying token as
 // its client_notification_token was answered: an interaction when ok,
 // otherwise invalid_request, saying so for a token that isn't a string.
-func assertNotificationTokenOutcome(t *testing.T, action server.BackchannelAuthenticationAction, token any, ok bool) {
+func assertNotificationTokenOutcome(t *testing.T, action backchannelAction, token any, ok bool) {
 	t.Helper()
 	if ok {
 		if _, isInteraction := action.(server.BackchannelInteractionRequired); !isInteraction {
@@ -1061,7 +1088,7 @@ func assertNotificationTokenOutcome(t *testing.T, action server.BackchannelAuthe
 		}
 		return
 	}
-	localErr, isLocal := action.(server.BackchannelAuthenticationLocalError)
+	localErr, isLocal := action.(backchannelLocalError)
 	if !isLocal || localErr.Error.Code() != server.ErrorInvalidRequest {
 		t.Fatalf("action = %+v, want invalid_request", action)
 	}
@@ -1082,7 +1109,7 @@ func TestBeginBackchannelAuthenticationIgnoresUnregisteredExtensionParameter(t *
 	params["bogus_extension_parameter"] = jsonRaw(t, "value")
 	requestObj := h.backchannelRequestObject(t, params)
 
-	action, err := h.server.BeginBackchannelAuthentication(context.Background(), server.BeginBackchannelAuthenticationRequest{
+	action, err := beginBackchannelAuthentication(context.Background(), h.server, server.BeginBackchannelAuthenticationRequest{
 		HTTP: server.FormRequest{Parameters: backchannelFormParams(h.clientAssertion(t), requestObj)},
 	})
 	if err != nil {
@@ -1099,15 +1126,15 @@ func TestBeginBackchannelAuthenticationRejectsMultipleHints(t *testing.T) {
 	params["id_token_hint"] = jsonRaw(t, "some-id-token")
 	requestObj := h.backchannelRequestObject(t, params)
 
-	action, err := h.server.BeginBackchannelAuthentication(context.Background(), server.BeginBackchannelAuthenticationRequest{
+	action, err := beginBackchannelAuthentication(context.Background(), h.server, server.BeginBackchannelAuthenticationRequest{
 		HTTP: server.FormRequest{Parameters: backchannelFormParams(h.clientAssertion(t), requestObj)},
 	})
 	if err != nil {
 		t.Fatalf("BeginBackchannelAuthentication: %v", err)
 	}
-	localErr, ok := action.(server.BackchannelAuthenticationLocalError)
+	localErr, ok := action.(backchannelLocalError)
 	if !ok {
-		t.Fatalf("action = %T, want server.BackchannelAuthenticationLocalError", action)
+		t.Fatalf("action = %T, want backchannelLocalError", action)
 	}
 	if localErr.Error.Code() != server.ErrorInvalidRequest {
 		t.Fatalf("Code = %q, want %q", localErr.Error.Code(), server.ErrorInvalidRequest)
@@ -1120,15 +1147,15 @@ func TestBeginBackchannelAuthenticationRejectsNoHints(t *testing.T) {
 		"scope": jsonRaw(t, "openid accounts"),
 	})
 
-	action, err := h.server.BeginBackchannelAuthentication(context.Background(), server.BeginBackchannelAuthenticationRequest{
+	action, err := beginBackchannelAuthentication(context.Background(), h.server, server.BeginBackchannelAuthenticationRequest{
 		HTTP: server.FormRequest{Parameters: backchannelFormParams(h.clientAssertion(t), requestObj)},
 	})
 	if err != nil {
 		t.Fatalf("BeginBackchannelAuthentication: %v", err)
 	}
-	localErr, ok := action.(server.BackchannelAuthenticationLocalError)
+	localErr, ok := action.(backchannelLocalError)
 	if !ok {
-		t.Fatalf("action = %T, want server.BackchannelAuthenticationLocalError", action)
+		t.Fatalf("action = %T, want backchannelLocalError", action)
 	}
 	if localErr.Error.Code() != server.ErrorInvalidRequest {
 		t.Fatalf("Code = %q, want %q", localErr.Error.Code(), server.ErrorInvalidRequest)
@@ -1146,7 +1173,7 @@ func TestBeginBackchannelAuthenticationIgnoresNotificationTokenForPollClient(t *
 	params["client_notification_token"] = jsonRaw(t, "notify-me-0123456789abcdef")
 	requestObj := h.backchannelRequestObject(t, params)
 
-	action, err := h.server.BeginBackchannelAuthentication(context.Background(), server.BeginBackchannelAuthenticationRequest{
+	action, err := beginBackchannelAuthentication(context.Background(), h.server, server.BeginBackchannelAuthenticationRequest{
 		HTTP: server.FormRequest{Parameters: backchannelFormParams(h.clientAssertion(t), requestObj)},
 	})
 	if err != nil {
@@ -1165,15 +1192,15 @@ func TestBeginBackchannelAuthenticationRejectsMissingNotificationTokenForPingCli
 	h, _, _ := newHarnessWithBackchannelPing(t)
 	requestObj := h.backchannelRequestObject(t, standardBackchannelParams(t))
 
-	action, err := h.server.BeginBackchannelAuthentication(context.Background(), server.BeginBackchannelAuthenticationRequest{
+	action, err := beginBackchannelAuthentication(context.Background(), h.server, server.BeginBackchannelAuthenticationRequest{
 		HTTP: server.FormRequest{Parameters: backchannelFormParams(h.clientAssertion(t), requestObj)},
 	})
 	if err != nil {
 		t.Fatalf("BeginBackchannelAuthentication: %v", err)
 	}
-	localErr, ok := action.(server.BackchannelAuthenticationLocalError)
+	localErr, ok := action.(backchannelLocalError)
 	if !ok {
-		t.Fatalf("action = %T, want server.BackchannelAuthenticationLocalError", action)
+		t.Fatalf("action = %T, want backchannelLocalError", action)
 	}
 	if localErr.Error.Code() != server.ErrorInvalidRequest {
 		t.Fatalf("Code = %q, want %q", localErr.Error.Code(), server.ErrorInvalidRequest)
@@ -1186,7 +1213,7 @@ func TestBeginBackchannelAuthenticationAcceptsNotificationTokenForPingClient(t *
 	params["client_notification_token"] = jsonRaw(t, "notify-me-0123456789abcdef")
 	requestObj := h.backchannelRequestObject(t, params)
 
-	action, err := h.server.BeginBackchannelAuthentication(context.Background(), server.BeginBackchannelAuthenticationRequest{
+	action, err := beginBackchannelAuthentication(context.Background(), h.server, server.BeginBackchannelAuthenticationRequest{
 		HTTP: server.FormRequest{Parameters: backchannelFormParams(h.clientAssertion(t), requestObj)},
 	})
 	if err != nil {
@@ -1208,7 +1235,7 @@ func TestCompleteBackchannelAuthenticationDispatchesPingNotification(t *testing.
 	params := standardBackchannelParams(t)
 	params["client_notification_token"] = jsonRaw(t, "notify-me-0123456789abcdef-123")
 	requestObj := h.backchannelRequestObject(t, params)
-	action, err := h.server.BeginBackchannelAuthentication(context.Background(), server.BeginBackchannelAuthenticationRequest{
+	action, err := beginBackchannelAuthentication(context.Background(), h.server, server.BeginBackchannelAuthenticationRequest{
 		HTTP: server.FormRequest{Parameters: backchannelFormParams(h.clientAssertion(t), requestObj)},
 	})
 	if err != nil {
@@ -1262,7 +1289,7 @@ func TestCompleteBackchannelAuthenticationDispatchesPingNotificationOnDenied(t *
 	params := standardBackchannelParams(t)
 	params["client_notification_token"] = jsonRaw(t, "notify-me-0123456789abcdef-456")
 	requestObj := h.backchannelRequestObject(t, params)
-	action, err := h.server.BeginBackchannelAuthentication(context.Background(), server.BeginBackchannelAuthenticationRequest{
+	action, err := beginBackchannelAuthentication(context.Background(), h.server, server.BeginBackchannelAuthenticationRequest{
 		HTTP: server.FormRequest{Parameters: backchannelFormParams(h.clientAssertion(t), requestObj)},
 	})
 	if err != nil {
@@ -1298,7 +1325,7 @@ func TestCompleteBackchannelAuthenticationIgnoresNotifierError(t *testing.T) {
 	params := standardBackchannelParams(t)
 	params["client_notification_token"] = jsonRaw(t, "notify-me-0123456789abcdef-789")
 	requestObj := h.backchannelRequestObject(t, params)
-	action, err := h.server.BeginBackchannelAuthentication(context.Background(), server.BeginBackchannelAuthenticationRequest{
+	action, err := beginBackchannelAuthentication(context.Background(), h.server, server.BeginBackchannelAuthenticationRequest{
 		HTTP: server.FormRequest{Parameters: backchannelFormParams(h.clientAssertion(t), requestObj)},
 	})
 	if err != nil {
@@ -1338,7 +1365,7 @@ func TestBeginBackchannelAuthenticationAcceptsOrdinaryBindingMessage(t *testing.
 	params["binding_message"] = jsonRaw(t, "1234")
 	requestObj := h.backchannelRequestObject(t, params)
 
-	action, err := h.server.BeginBackchannelAuthentication(context.Background(), server.BeginBackchannelAuthenticationRequest{
+	action, err := beginBackchannelAuthentication(context.Background(), h.server, server.BeginBackchannelAuthenticationRequest{
 		HTTP: server.FormRequest{Parameters: backchannelFormParams(h.clientAssertion(t), requestObj)},
 	})
 	if err != nil {
@@ -1360,7 +1387,7 @@ func TestBeginBackchannelAuthenticationAcceptsNonLatinAndEmojiBindingMessage(t *
 	params["binding_message"] = jsonRaw(t, "1234 \U0001F44D\U0001F3FF 品川")
 	requestObj := h.backchannelRequestObject(t, params)
 
-	action, err := h.server.BeginBackchannelAuthentication(context.Background(), server.BeginBackchannelAuthenticationRequest{
+	action, err := beginBackchannelAuthentication(context.Background(), h.server, server.BeginBackchannelAuthenticationRequest{
 		HTTP: server.FormRequest{Parameters: backchannelFormParams(h.clientAssertion(t), requestObj)},
 	})
 	if err != nil {
@@ -1382,15 +1409,15 @@ func TestBeginBackchannelAuthenticationRejectsOverlongBindingMessage(t *testing.
 	params["binding_message"] = jsonRaw(t, strings.Repeat("a", 101))
 	requestObj := h.backchannelRequestObject(t, params)
 
-	action, err := h.server.BeginBackchannelAuthentication(context.Background(), server.BeginBackchannelAuthenticationRequest{
+	action, err := beginBackchannelAuthentication(context.Background(), h.server, server.BeginBackchannelAuthenticationRequest{
 		HTTP: server.FormRequest{Parameters: backchannelFormParams(h.clientAssertion(t), requestObj)},
 	})
 	if err != nil {
 		t.Fatalf("BeginBackchannelAuthentication: %v", err)
 	}
-	localErr, ok := action.(server.BackchannelAuthenticationLocalError)
+	localErr, ok := action.(backchannelLocalError)
 	if !ok {
-		t.Fatalf("action = %T, want server.BackchannelAuthenticationLocalError", action)
+		t.Fatalf("action = %T, want backchannelLocalError", action)
 	}
 	if localErr.Error.Code() != server.ErrorInvalidBindingMessage {
 		t.Fatalf("Code = %q, want %q", localErr.Error.Code(), server.ErrorInvalidBindingMessage)
@@ -1403,15 +1430,15 @@ func TestBeginBackchannelAuthenticationRejectsBindingMessageWithControlCharacter
 	params["binding_message"] = jsonRaw(t, "1234\n5678")
 	requestObj := h.backchannelRequestObject(t, params)
 
-	action, err := h.server.BeginBackchannelAuthentication(context.Background(), server.BeginBackchannelAuthenticationRequest{
+	action, err := beginBackchannelAuthentication(context.Background(), h.server, server.BeginBackchannelAuthenticationRequest{
 		HTTP: server.FormRequest{Parameters: backchannelFormParams(h.clientAssertion(t), requestObj)},
 	})
 	if err != nil {
 		t.Fatalf("BeginBackchannelAuthentication: %v", err)
 	}
-	localErr, ok := action.(server.BackchannelAuthenticationLocalError)
+	localErr, ok := action.(backchannelLocalError)
 	if !ok {
-		t.Fatalf("action = %T, want server.BackchannelAuthenticationLocalError", action)
+		t.Fatalf("action = %T, want backchannelLocalError", action)
 	}
 	if localErr.Error.Code() != server.ErrorInvalidBindingMessage {
 		t.Fatalf("Code = %q, want %q", localErr.Error.Code(), server.ErrorInvalidBindingMessage)
@@ -1424,15 +1451,15 @@ func TestBeginBackchannelAuthenticationRejectsNonStringBindingMessage(t *testing
 	params["binding_message"] = jsonRaw(t, 1234)
 	requestObj := h.backchannelRequestObject(t, params)
 
-	action, err := h.server.BeginBackchannelAuthentication(context.Background(), server.BeginBackchannelAuthenticationRequest{
+	action, err := beginBackchannelAuthentication(context.Background(), h.server, server.BeginBackchannelAuthenticationRequest{
 		HTTP: server.FormRequest{Parameters: backchannelFormParams(h.clientAssertion(t), requestObj)},
 	})
 	if err != nil {
 		t.Fatalf("BeginBackchannelAuthentication: %v", err)
 	}
-	localErr, ok := action.(server.BackchannelAuthenticationLocalError)
+	localErr, ok := action.(backchannelLocalError)
 	if !ok {
-		t.Fatalf("action = %T, want server.BackchannelAuthenticationLocalError", action)
+		t.Fatalf("action = %T, want backchannelLocalError", action)
 	}
 	if localErr.Error.Code() != server.ErrorInvalidRequest {
 		t.Fatalf("Code = %q, want %q", localErr.Error.Code(), server.ErrorInvalidRequest)
@@ -1442,15 +1469,15 @@ func TestBeginBackchannelAuthenticationRejectsNonStringBindingMessage(t *testing
 func TestBeginBackchannelAuthenticationRejectsWhenCIBADisabled(t *testing.T) {
 	h := newHarness(t, server.ProfileFAPISecurity, true) // CIBA not configured
 
-	action, err := h.server.BeginBackchannelAuthentication(context.Background(), server.BeginBackchannelAuthenticationRequest{
+	action, err := beginBackchannelAuthentication(context.Background(), h.server, server.BeginBackchannelAuthenticationRequest{
 		HTTP: server.FormRequest{Parameters: backchannelFormParams(h.clientAssertion(t), "irrelevant")},
 	})
 	if err != nil {
 		t.Fatalf("BeginBackchannelAuthentication: %v", err)
 	}
-	localErr, ok := action.(server.BackchannelAuthenticationLocalError)
+	localErr, ok := action.(backchannelLocalError)
 	if !ok {
-		t.Fatalf("action = %T, want server.BackchannelAuthenticationLocalError", action)
+		t.Fatalf("action = %T, want backchannelLocalError", action)
 	}
 	if localErr.Error.Code() != server.ErrorServerError {
 		t.Fatalf("Code = %q, want %q", localErr.Error.Code(), server.ErrorServerError)
@@ -1463,7 +1490,7 @@ func TestBeginBackchannelAuthenticationRejectsWhenCIBADisabled(t *testing.T) {
 func beginBackchannel(t *testing.T, h harness, params map[string]json.RawMessage) server.BackchannelInteractionRequired {
 	t.Helper()
 	requestObj := h.backchannelRequestObject(t, params)
-	action, err := h.server.BeginBackchannelAuthentication(context.Background(), server.BeginBackchannelAuthenticationRequest{
+	action, err := beginBackchannelAuthentication(context.Background(), h.server, server.BeginBackchannelAuthenticationRequest{
 		HTTP: server.FormRequest{Parameters: backchannelFormParams(h.clientAssertion(t), requestObj)},
 	})
 	if err != nil {
@@ -1474,6 +1501,42 @@ func beginBackchannel(t *testing.T, h harness, params map[string]json.RawMessage
 		t.Fatalf("action = %T, want server.BackchannelInteractionRequired", action)
 	}
 	return required
+}
+
+// TestBeginBackchannelAuthenticationRefusalIsItsError: the method
+// returns the request to decide and a nil error, or, for a request it
+// refuses, nothing to decide and the *server.Error to answer with, so
+// an endpoint needs one error branch and no switch.
+func TestBeginBackchannelAuthenticationRefusalIsItsError(t *testing.T) {
+	h, _ := newHarnessWithBackchannel(t)
+	begin := func(params map[string]json.RawMessage) (server.BackchannelInteractionRequired, error) {
+		return h.server.BeginBackchannelAuthentication(context.Background(), server.BeginBackchannelAuthenticationRequest{
+			HTTP: server.FormRequest{Parameters: backchannelFormParams(h.clientAssertion(t), h.backchannelRequestObject(t, params))},
+		})
+	}
+	required, err := begin(standardBackchannelParams(t))
+	if err != nil {
+		t.Fatalf("BeginBackchannelAuthentication = %v (%T), want no error", err, err)
+	}
+	if required.AuthReqID.String() == "" || required.Handle.String() == "" {
+		t.Errorf("result = %+v, want an auth_req_id and a handle", required)
+	}
+
+	refused := standardBackchannelParams(t)
+	delete(refused, "scope")
+	required, err = begin(refused)
+	var srvErr *server.Error
+	if !errors.As(err, &srvErr) || srvErr.HTTPStatus() != 400 {
+		t.Fatalf("BeginBackchannelAuthentication without a scope = %v, want a 400 *server.Error", err)
+	}
+	if required.AuthReqID.String() != "" || required.Handle.String() != "" {
+		t.Errorf("a refused request returned %+v, want nothing to decide", required)
+	}
+	w := httptest.NewRecorder()
+	server.WriteError(w, err)
+	if w.Code != 400 || !strings.Contains(w.Body.String(), string(srvErr.Code())) {
+		t.Errorf("WriteError wrote %d %s, want the refusal's 400 and code", w.Code, w.Body.String())
+	}
 }
 
 func TestCIBAFullFlowApproved(t *testing.T) {
@@ -2028,15 +2091,15 @@ func TestBeginBackchannelAuthenticationRequiresStringHint(t *testing.T) {
 			for k, v := range hint {
 				params[k] = v
 			}
-			action, err := h.server.BeginBackchannelAuthentication(context.Background(), server.BeginBackchannelAuthenticationRequest{
+			action, err := beginBackchannelAuthentication(context.Background(), h.server, server.BeginBackchannelAuthenticationRequest{
 				HTTP: server.FormRequest{Parameters: backchannelFormParams(h.clientAssertion(t), h.backchannelRequestObject(t, params))},
 			})
 			if err != nil {
 				t.Fatalf("BeginBackchannelAuthentication: %v", err)
 			}
-			localErr, ok := action.(server.BackchannelAuthenticationLocalError)
+			localErr, ok := action.(backchannelLocalError)
 			if !ok {
-				t.Fatalf("action = %T, want server.BackchannelAuthenticationLocalError", action)
+				t.Fatalf("action = %T, want backchannelLocalError", action)
 			}
 			if localErr.Error.Code() != server.ErrorInvalidRequest {
 				t.Fatalf("Code = %q, want invalid_request", localErr.Error.Code())
@@ -2075,7 +2138,7 @@ func TestBeginBackchannelAuthenticationAcceptsDPoPProofForTheMTLSAlias(t *testin
 		if err != nil {
 			t.Fatal(err)
 		}
-		action, err := h.server.BeginBackchannelAuthentication(context.Background(), server.BeginBackchannelAuthenticationRequest{
+		action, err := beginBackchannelAuthentication(context.Background(), h.server, server.BeginBackchannelAuthenticationRequest{
 			HTTP:       server.FormRequest{EndpointRoute: server.MTLSEndpointAlias, Parameters: backchannelFormParams(h.clientAssertion(t), h.backchannelRequestObject(t, standardBackchannelParams(t)))},
 			DPoPProofs: []string{proof},
 		})
@@ -2096,13 +2159,13 @@ func TestBeginBackchannelAuthenticationRefusesMalformedAuthorizationDetails(t *t
 	h, _ := newHarnessWithBackchannel(t)
 	params := standardBackchannelParams(t)
 	params["authorization_details"] = json.RawMessage(`{"type":"payment"}`)
-	action, err := h.server.BeginBackchannelAuthentication(context.Background(), server.BeginBackchannelAuthenticationRequest{
+	action, err := beginBackchannelAuthentication(context.Background(), h.server, server.BeginBackchannelAuthenticationRequest{
 		HTTP: server.FormRequest{Parameters: backchannelFormParams(h.clientAssertion(t), h.backchannelRequestObject(t, params))},
 	})
 	if err != nil {
 		t.Fatalf("BeginBackchannelAuthentication: %v", err)
 	}
-	localErr, ok := action.(server.BackchannelAuthenticationLocalError)
+	localErr, ok := action.(backchannelLocalError)
 	if !ok || localErr.Error.Code() != server.ErrorInvalidAuthorizationDetails {
 		t.Fatalf("action = %#v, want invalid_authorization_details", action)
 	}

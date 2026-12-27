@@ -98,7 +98,7 @@ func TestTokenRequestDPoPVerifierWritesForVerifiedProofsOnly(t *testing.T) {
 	} {
 		_, err := v.Verify(ctx, req())
 		var serr *server.Error
-		if !errors.As(err, &serr) || serr.Code() == server.ErrorUseDPoPNonce || serr.Nonce() != "" {
+		if !errors.As(err, &serr) || serr.Code() == server.ErrorUseDPoPNonce || serr.NextDPoPNonce() != "" {
 			t.Errorf("%s: Verify = %v, want it refused, with no nonce", name, err)
 		}
 	}
@@ -139,13 +139,13 @@ func threeChallengesNonce(t *testing.T, v *server.TokenRequestDPoPVerifier, dpop
 	for i := range 3 {
 		_, err := v.Verify(context.Background(), clientlessTokenRequest(t, dpopProofAt(t, dpopKey, testTokenEndpoint, "", now)))
 		var challenge *server.Error
-		if !errors.As(err, &challenge) || challenge.Code() != server.ErrorUseDPoPNonce || challenge.HTTPStatus() != 400 || challenge.Nonce() == "" {
+		if !errors.As(err, &challenge) || challenge.Code() != server.ErrorUseDPoPNonce || challenge.HTTPStatus() != 400 || challenge.NextDPoPNonce() == "" {
 			t.Fatalf("Verify(no nonce) #%d = %v, want a 400 use_dpop_nonce carrying a nonce", i+1, err)
 		}
-		if current != "" && challenge.Nonce() != current {
-			t.Errorf("challenge #%d nonce = %q, want the one challenge #1 carried, %q", i+1, challenge.Nonce(), current)
+		if current != "" && challenge.NextDPoPNonce() != current {
+			t.Errorf("challenge #%d nonce = %q, want the one challenge #1 carried, %q", i+1, challenge.NextDPoPNonce(), current)
 		}
-		current = challenge.Nonce()
+		current = challenge.NextDPoPNonce()
 	}
 	return current
 }
@@ -169,7 +169,7 @@ func TestTokenRequestDPoPVerifierChallengesANonceItNeverIssued(t *testing.T) {
 	} {
 		_, err := v.Verify(context.Background(), clientlessTokenRequest(t, dpopProofAt(t, generateKey(t), testTokenEndpoint, nonce, now)))
 		var challenge *server.Error
-		if !errors.As(err, &challenge) || challenge.Code() != server.ErrorUseDPoPNonce || challenge.HTTPStatus() != 400 || challenge.Nonce() == "" || challenge.Nonce() == nonce {
+		if !errors.As(err, &challenge) || challenge.Code() != server.ErrorUseDPoPNonce || challenge.HTTPStatus() != 400 || challenge.NextDPoPNonce() == "" || challenge.NextDPoPNonce() == nonce {
 			t.Errorf("%s: Verify = %v, want a 400 use_dpop_nonce carrying the current nonce", name, err)
 		}
 	}

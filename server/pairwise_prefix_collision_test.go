@@ -48,7 +48,7 @@ func testPrefixedInternalSubjectGetsNoPairwiseSub(t *testing.T, deriver pairwise
 	if n := len(h.grants.codes); n != 0 {
 		t.Errorf("%d authorization codes stored, want none", n)
 	}
-	if _, err := h.server.ClientSubject(context.Background(), testClientID, mustAuthenticated(t, prefixedInternalSubject)); serverErrorCode(t, err) != server.ErrorServerError {
+	if _, err := h.server.ClientSubject(context.Background(), testClientID, mustSubjectID(t, prefixedInternalSubject)); serverErrorCode(t, err) != server.ErrorServerError {
 		t.Errorf("ClientSubject = %v, want server_error", err)
 	}
 
@@ -107,7 +107,7 @@ func TestPrefixedInternalSubjectAtCIBACompletion(t *testing.T) {
 }
 
 // TestPrefixedInternalSubjectEmbedderGrant: a grant the embedder serves
-// itself (IssueRefreshToken, IssueAccessToken) gets its sub as the
+// itself (IssueAccessToken) gets its sub as the
 // server's own grants do, so one for an internal subject beginning with
 // the Prefix at a pairwise client is refused with server_error too.
 func TestPrefixedInternalSubjectEmbedderGrant(t *testing.T) {
@@ -133,17 +133,17 @@ func TestPrefixedInternalSubjectEmbedderGrant(t *testing.T) {
 	issue := func(subject string) error {
 		instance := &attestedInstance{t: t, h: h, attesterKey: attesterKey, instanceKey: generateKey(t)}
 		attested, binding := embedderTokenRequest(t, instance)
-		_, err := h.server.IssueRefreshToken(context.Background(), server.IssueRefreshTokenRequest{
+		_, err := issueRefreshToken(context.Background(), h.server, server.IssueAccessTokenRequest{
 			GrantType: preAuthorizedCodeGrant, Client: attested, Binding: binding,
 			Subject: mustSubjectID(t, subject), Scope: []string{"accounts"},
 		})
 		return err
 	}
 	if err := issue(prefixedInternalSubject); serverErrorCode(t, err) != server.ErrorServerError {
-		t.Errorf("IssueRefreshToken for %q = %v, want server_error", prefixedInternalSubject, err)
+		t.Errorf("IssueAccessToken with a refresh token for %q = %v, want server_error", prefixedInternalSubject, err)
 	}
 	if err := issue("holder-1"); err != nil {
-		t.Errorf("IssueRefreshToken for holder-1: %v", err)
+		t.Errorf("IssueAccessToken with a refresh token for holder-1: %v", err)
 	}
 }
 
@@ -267,7 +267,7 @@ func assertUserInfoSub(t *testing.T, h harness, sub string, wantRefused bool) {
 	}
 	_, serr := h.server.SignUserInfoResponse(context.Background(), testClientID, map[string]json.RawMessage{"sub": raw})
 	switch {
-	case wantRefused && (serr == nil || serr.Code() != server.ErrorServerError):
+	case wantRefused && (serr == nil || errorCodeOf(t, serr) != server.ErrorServerError):
 		t.Errorf("sub %q: %v, want server_error", sub, serr)
 	case !wantRefused && serr != nil:
 		t.Errorf("sub %q: refused (%v), want it signed", sub, serr)

@@ -30,14 +30,14 @@ func TestInvalidDPoPProofAtPARAndCIBA(t *testing.T) {
 	})
 	t.Run("CIBA", func(t *testing.T) {
 		h, _ := newHarnessWithBackchannel(t)
-		action, err := h.server.BeginBackchannelAuthentication(context.Background(), server.BeginBackchannelAuthenticationRequest{
+		action, err := beginBackchannelAuthentication(context.Background(), h.server, server.BeginBackchannelAuthenticationRequest{
 			HTTP:       server.FormRequest{Parameters: backchannelFormParams(h.clientAssertion(t), h.backchannelRequestObject(t, standardBackchannelParams(t)))},
 			DPoPProofs: []string{"not-a-dpop-proof"},
 		})
 		if err != nil {
 			t.Fatalf("BeginBackchannelAuthentication: %v", err)
 		}
-		localErr, ok := action.(server.BackchannelAuthenticationLocalError)
+		localErr, ok := action.(backchannelLocalError)
 		if !ok || localErr.Error.Code() != server.ErrorInvalidDPoPProof {
 			t.Errorf("action = %+v, want invalid_dpop_proof", action)
 		}

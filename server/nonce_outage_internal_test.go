@@ -48,10 +48,10 @@ func TestDPoPNonceCheckAnswersALookupOutageWithServerError(t *testing.T) {
 			if err == nil || err.Code() != tc.want || err.HTTPStatus() != tc.status {
 				t.Fatalf("check = %v, want %s (%d)", err, tc.want, tc.status)
 			}
-			if tc.want == ErrorUseDPoPNonce && err.Nonce() == "" {
+			if tc.want == ErrorUseDPoPNonce && err.NextDPoPNonce() == "" {
 				t.Error("the challenge carries no nonce")
 			}
-			if tc.want == ErrorServerError && err.Nonce() != "" {
+			if tc.want == ErrorServerError && err.NextDPoPNonce() != "" {
 				t.Error("the server_error carries a nonce challenge")
 			}
 		})

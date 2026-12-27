@@ -98,7 +98,7 @@ func serveOverHTTPWith(t *testing.T, srv *server.Server, started func(server.Bac
 			server.WriteError(w, err)
 			return
 		}
-		action, err := srv.BeginBackchannelAuthentication(r.Context(), req)
+		action, err := beginBackchannelAuthentication(r.Context(), srv, req)
 		if err != nil {
 			server.WriteError(w, err)
 			return
@@ -109,7 +109,7 @@ func serveOverHTTPWith(t *testing.T, srv *server.Server, started func(server.Bac
 				started(a)
 			}
 			a.WriteJSON(w)
-		case server.BackchannelAuthenticationLocalError:
+		case backchannelLocalError:
 			a.Error.WriteJSON(w)
 		default:
 			t.Errorf("BeginBackchannelAuthentication returned %T", action)

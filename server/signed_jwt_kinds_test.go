@@ -211,13 +211,13 @@ func TestBackchannelRequestReplayedAsClientAssertion(t *testing.T) {
 	h := newHarnessWithBackchannelOptions(t, memstore.NewBackchannelAuthenticationStore(), nil, func(d *server.Dependencies) { d.Replay = memstore.NewReplayStore() })
 	ctx := context.Background()
 	obj := signClientJWT(t, h, "", capturedBackchannelRequest(h, "ciba-req-1"))
-	action, err := h.server.BeginBackchannelAuthentication(ctx, server.BeginBackchannelAuthenticationRequest{
+	action, err := beginBackchannelAuthentication(ctx, h.server, server.BeginBackchannelAuthenticationRequest{
 		HTTP: server.FormRequest{Parameters: backchannelFormParams(h.clientAssertion(t), obj)},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if local, ok := action.(server.BackchannelAuthenticationLocalError); !ok || local.Error.Code() != server.ErrorInvalidRequest {
+	if local, ok := action.(backchannelLocalError); !ok || local.Error.Code() != server.ErrorInvalidRequest {
 		t.Fatalf("Begin = %T, want invalid_request", action)
 	}
 	_, err = h.server.ExchangeBackchannelAuthentication(ctx, server.BackchannelTokenExchangeRequest{
@@ -350,7 +350,7 @@ func pushRequestObject(t *testing.T, h harness, obj string) error {
 
 func requireBackchannelAccepted(t *testing.T, h harness, assertion, obj string) {
 	t.Helper()
-	action, err := h.server.BeginBackchannelAuthentication(context.Background(), server.BeginBackchannelAuthenticationRequest{
+	action, err := beginBackchannelAuthentication(context.Background(), h.server, server.BeginBackchannelAuthenticationRequest{
 		HTTP: server.FormRequest{Parameters: backchannelFormParams(assertion, obj)},
 	})
 	if err != nil {
@@ -363,14 +363,14 @@ func requireBackchannelAccepted(t *testing.T, h harness, assertion, obj string) 
 
 func requireBackchannelErrorCode(t *testing.T, h harness, obj string, want server.ErrorCode) {
 	t.Helper()
-	action, err := h.server.BeginBackchannelAuthentication(context.Background(), server.BeginBackchannelAuthenticationRequest{
+	action, err := beginBackchannelAuthentication(context.Background(), h.server, server.BeginBackchannelAuthenticationRequest{
 		HTTP: server.FormRequest{Parameters: backchannelFormParams(h.clientAssertion(t), obj)},
 	})
 	if err != nil {
 		requireServerErrorCode(t, err, want)
 		return
 	}
-	local, ok := action.(server.BackchannelAuthenticationLocalError)
+	local, ok := action.(backchannelLocalError)
 	if !ok {
 		t.Fatalf("BeginBackchannelAuthentication = %T, want %s", action, want)
 	}

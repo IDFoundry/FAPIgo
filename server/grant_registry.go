@@ -21,23 +21,32 @@ import (
 // expired, or already revoked.
 var ErrGrantNotListed = errors.New("server: the grant isn't one of the subject's listed grants")
 
+// ListedGrantID names one of a subject's listed grants (ListedGrant.ID)
+// for RevokeListedGrant. It is a type of its own so that it can't be
+// passed where the application's own grant ID goes: RevokeGrant takes
+// that one, a string, and would record a revocation for a grant that
+// doesn't exist and report success. A value read back from a page is
+// converted: ListedGrantID(r.FormValue("grant")).
+type ListedGrantID string
+
 // ListedGrant is one grant ListGrants returns: one the end user
 // authorized that a client still holds a refresh token for.
 type ListedGrant struct {
 	// ID names the grant for RevokeListedGrant. It's opaque, stable for
 	// the grant's life, and safe to put in a page (it's a digest, not
 	// the refresh token or anything that redeems it).
-	ID string
+	ID ListedGrantID
 
 	// GrantID is the application's GrantedAuthorization.GrantID (or
-	// IssueRefreshTokenRequest.GrantID), if it set one.
+	// IssueAccessTokenRequest.GrantID), if it set one: what RevokeGrant
+	// takes. It is not ID.
 	GrantID string
 
 	ClientID fapi.ClientID
 
 	// GrantType is the grant the authorization was made under:
 	// "authorization_code", CIBAGrantType, or the embedder's own grant
-	// type for one it served (IssueRefreshToken).
+	// type for one it served (IssueAccessToken).
 	GrantType string
 
 	// Scope, AuthorizationDetails and Resources are what was granted,
@@ -373,7 +382,7 @@ func (s *Server) listedGrantFrom(ctx context.Context, subject SubjectID, entry s
 		}
 	}
 	g.listed = ListedGrant{
-		ID: entry.Key, GrantID: record.GrantID, ClientID: entry.ClientID, GrantType: record.GrantType,
+		ID: ListedGrantID(entry.Key), GrantID: record.GrantID, ClientID: entry.ClientID, GrantType: record.GrantType,
 		Scope: slices.Clone(record.Scope), AuthorizationDetails: details, Resources: slices.Clone(record.Resources),
 		IssuedAt: record.IssuedAt, ExpiresAt: s.refreshTokenExpiry(record.IssuedAt, entry.ExpiresAt),
 	}
@@ -397,7 +406,7 @@ func (s *Server) refreshTokenExpiry(issuedAt, storedExpiry time.Time) time.Time 
 // refresh token, and every access token issued from it, through its
 // GrantID (as RevokeGrant does) and its authorization code or CIBA
 // request (as the code's reuse does), whichever it has. A grant served
-// with neither (IssueRefreshToken without a GrantID) has its refresh
+// with neither (IssueAccessToken without a GrantID) has its refresh
 // token revoked, and its access tokens expire within
 // Limits.AccessTokenLifetime. A grant ListGrants no longer lists only
 // because its refresh token was issued longer ago than the current
@@ -419,7 +428,7 @@ func (s *Server) refreshTokenExpiry(issuedAt, storedExpiry time.Time) time.Time 
 // Taking subject as well as id means an ID from a form can only revoke a
 // grant of the subject the application has authenticated: the
 // application must still make sure the user is subject.
-func (s *Server) RevokeListedGrant(ctx context.Context, subject SubjectID, id string) error {
+func (s *Server) RevokeListedGrant(ctx context.Context, subject SubjectID, id ListedGrantID) error {
 	if err := s.checkGrantListing("RevokeListedGrant", subject); err != nil {
 		return err
 	}
@@ -471,7 +480,7 @@ func (s *Server) revokeListed(ctx context.Context, g listedGrant) error {
 	if err := s.deps.Grants.RevokeRefreshToken(ctx, g.refreshTokenHash); err != nil {
 		return fmt.Errorf("server: revoke listed grant: %w", err)
 	}
-	if err := s.deps.GrantRegistry.DeleteGrant(ctx, g.listed.ID); err != nil {
+	if err := s.deps.GrantRegistry.DeleteGrant(ctx, string(g.listed.ID)); err != nil {
 		return fmt.Errorf("server: revoke listed grant: %w", err)
 	}
 	if err := s.deps.Grants.RevokeRefreshToken(ctx, g.refreshTokenHash); err != nil {

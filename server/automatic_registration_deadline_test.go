@@ -149,17 +149,17 @@ func anyKeyAssertion(t *testing.T, clientID string, now time.Time) string {
 
 // beginBackchannelAuthenticationError is the error
 // BeginBackchannelAuthentication answers a request authenticated with
-// assertion with: its BackchannelAuthenticationLocalError's.
+// assertion with.
 func beginBackchannelAuthenticationError(srv *server.Server, assertion string) error {
-	action, err := srv.BeginBackchannelAuthentication(context.Background(), server.BeginBackchannelAuthenticationRequest{
+	action, err := beginBackchannelAuthentication(context.Background(), srv, server.BeginBackchannelAuthenticationRequest{
 		HTTP: server.FormRequest{Parameters: backchannelFormParams(assertion, "unused")},
 	})
 	if err != nil {
 		return err
 	}
-	local, ok := action.(server.BackchannelAuthenticationLocalError)
+	local, ok := action.(backchannelLocalError)
 	if !ok {
-		return fmt.Errorf("action = %T, want server.BackchannelAuthenticationLocalError", action)
+		return fmt.Errorf("action = %T, want backchannelLocalError", action)
 	}
 	return local.Error
 }

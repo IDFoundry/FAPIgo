@@ -43,7 +43,7 @@ func TestVerifyChallengesAMalformedNonceWithoutALookup(t *testing.T) {
 		f := newNonceFixture(t, nonce, nonces)
 		_, err := f.verify(t)
 		var rerr *resource.Error
-		if !errors.As(err, &rerr) || rerr.Code() != resource.ErrorUseDPoPNonce || rerr.HTTPStatus() != 401 || rerr.Nonce() == "" || rerr.Nonce() == nonce {
+		if !errors.As(err, &rerr) || rerr.Code() != resource.ErrorUseDPoPNonce || rerr.HTTPStatus() != 401 || rerr.NextDPoPNonce() == "" || rerr.NextDPoPNonce() == nonce {
 			t.Errorf("%s: Verify = %v, want a 401 use_dpop_nonce carrying the current nonce", name, err)
 		}
 		if len(f.replay.seen) != 0 {

@@ -37,6 +37,7 @@ on:
       - pairwise/**
       - resource/**
       - server/**
+      - serverconformance/**
       - serverresource/**
       - storage/**
 

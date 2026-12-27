@@ -341,15 +341,12 @@ func (a *authServer) writeResourceError(w http.ResponseWriter, err error) {
 		return
 	}
 	w.Header().Set("WWW-Authenticate", fmt.Sprintf(`DPoP error=%q`, rerr.Code()))
-	setDPoPNonce(w, rerr.Nonce())
+	setDPoPNonce(w, rerr.NextDPoPNonce())
 	a.writeOAuthError(w, rerr.HTTPStatus(), string(rerr.Code()), rerr.PublicDescription())
 }
 
 func (a *authServer) writeAuthorizationAction(w http.ResponseWriter, action server.AuthorizationAction) {
 	switch v := action.(type) {
-	case server.RedirectResponse:
-		w.Header().Set("Location", v.Destination.String())
-		w.WriteHeader(http.StatusFound)
 	case server.LocalErrorResponse:
 		a.writeServerError(w, v.Error)
 	default:
@@ -375,7 +372,7 @@ func (a *authServer) writeServerError(w http.ResponseWriter, err error) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	setDPoPNonce(w, srvErr.Nonce())
+	setDPoPNonce(w, srvErr.NextDPoPNonce())
 	a.writeOAuthError(w, srvErr.HTTPStatus(), string(srvErr.Code()), srvErr.PublicDescription())
 }
 

@@ -178,7 +178,7 @@ func newHarnessWithBackchannelAtMTLSAlias(t *testing.T) (harness, *x509.Certific
 // auth_req_id.
 func approvedCertAuthBackchannel(t *testing.T, h harness, cert *x509.Certificate) string {
 	t.Helper()
-	action, err := h.server.BeginBackchannelAuthentication(context.Background(), server.BeginBackchannelAuthenticationRequest{
+	action, err := beginBackchannelAuthentication(context.Background(), h.server, server.BeginBackchannelAuthenticationRequest{
 		HTTP: server.FormRequest{Parameters: []server.FormParameter{
 			formParam("client_id", testClientID.String()),
 			formParam("request", h.backchannelRequestObject(t, standardBackchannelParams(t))),

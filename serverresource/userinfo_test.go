@@ -41,7 +41,7 @@ func (s *claimsSource) ResolveIdentityClaims(_ context.Context, request server.I
 func authzFor(scopes []string, requested string) resource.AuthorizationContext {
 	a := resource.AuthorizationContext{InternalSubject: "user-1", ClientID: "rp-1", Scopes: scopes, Claims: map[string]json.RawMessage{}}
 	if requested != "" {
-		a.Claims[server.RequestedUserinfoClaimsKey] = json.RawMessage(requested)
+		a.Claims[server.RequestedUserInfoClaimsKey] = json.RawMessage(requested)
 	}
 	return a
 }
@@ -174,10 +174,10 @@ func TestUserInfoClaimsRefusesClientCredentialsToken(t *testing.T) {
 // TestUserInfoClaimsHonoursRequestedValues: OIDC Core §5.5.1, "When the
 // Claim value does not match the requested value, the Claim is not
 // included in the response" — the values the token records under
-// server.RequestedUserinfoClaimValuesKey.
+// server.RequestedUserInfoClaimValuesKey.
 func TestUserInfoClaimsHonoursRequestedValues(t *testing.T) {
 	authz := authzFor([]string{"openid"}, `["email","name","phone"]`)
-	authz.Claims[server.RequestedUserinfoClaimValuesKey] = json.RawMessage(`{"email":["other@example.com"],"name":["Sam Rivera","S. Rivera"]}`)
+	authz.Claims[server.RequestedUserInfoClaimValuesKey] = json.RawMessage(`{"email":["other@example.com"],"name":["Sam Rivera","S. Rivera"]}`)
 	claims, err := serverresource.UserInfoClaims(context.Background(), authz, &claimsSource{})
 	if err != nil {
 		t.Fatalf("UserInfoClaims: %v", err)
@@ -189,7 +189,7 @@ func TestUserInfoClaimsHonoursRequestedValues(t *testing.T) {
 		t.Errorf("claims = %s, want name (an acceptable value) and phone (unconstrained)", claims)
 	}
 
-	authz.Claims[server.RequestedUserinfoClaimValuesKey] = json.RawMessage(`["email"]`)
+	authz.Claims[server.RequestedUserInfoClaimValuesKey] = json.RawMessage(`["email"]`)
 	if _, err := serverresource.UserInfoClaims(context.Background(), authz, &claimsSource{}); err == nil {
 		t.Error("UserInfoClaims(malformed requested claim values) = nil error")
 	}

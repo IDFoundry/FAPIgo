@@ -593,7 +593,7 @@ func TestExtensionGrantClientIDReadOnce(t *testing.T) {
 
 // requireNoClientIDRead checks a request with a single empty client_id
 // was accepted by both readers, as no client_id at all.
-func requireNoClientIDRead(t *testing.T, params map[string]string, paramsErr error, attested server.AttestedClient, err error) {
+func requireNoClientIDRead(t *testing.T, params map[string]string, paramsErr error, attested server.AuthenticatedClient, err error) {
 	t.Helper()
 	if paramsErr != nil || err != nil {
 		t.Fatalf("Parameters: %v, AuthenticateAttestedClient: %v", paramsErr, err)

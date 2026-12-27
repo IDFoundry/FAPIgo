@@ -261,9 +261,9 @@ func TestFAPICIBAAlgorithmSetHoldsCIBARequestsToIt(t *testing.T) {
 	useSet := func(cfg *server.Config) {
 		cfg.Algorithms.BackchannelAuthenticationRequest = server.FAPICIBAAlgorithmSet()
 	}
-	begin := func(t *testing.T, h harness) server.BackchannelAuthenticationAction {
+	begin := func(t *testing.T, h harness) backchannelAction {
 		t.Helper()
-		action, err := h.server.BeginBackchannelAuthentication(context.Background(), server.BeginBackchannelAuthenticationRequest{
+		action, err := beginBackchannelAuthentication(context.Background(), h.server, server.BeginBackchannelAuthenticationRequest{
 			HTTP: server.FormRequest{Parameters: backchannelFormParams(h.clientAssertion(t), h.backchannelRequestObject(t, standardBackchannelParams(t)))},
 		})
 		if err != nil {
@@ -293,9 +293,9 @@ func TestFAPICIBAAlgorithmSetHoldsCIBARequestsToIt(t *testing.T) {
 		}
 		deps.Clients = &fakeClientRepository{clients: map[fapi.ClientID]storage.RegisteredClient{testClientID: client}}
 	})
-	local, ok := begin(t, eddsa).(server.BackchannelAuthenticationLocalError)
+	local, ok := begin(t, eddsa).(backchannelLocalError)
 	if !ok {
-		t.Fatal("client registered for EdDSA: action isn't server.BackchannelAuthenticationLocalError")
+		t.Fatal("client registered for EdDSA: action isn't backchannelLocalError")
 	}
 	const want = "backchannel authentication request algorithm is not permitted"
 	if local.Error.Code() != server.ErrorInvalidRequest || local.Error.PublicDescription() != want {

@@ -260,22 +260,22 @@ func cibaIssuance(t *testing.T, grants storage.GrantStore, registry storage.Gran
 	}
 }
 
-// embedderIssuance is IssueRefreshToken without a GrantID: though the
-// harness's revocation store is readable, only deleting its refresh
-// token ends the grant.
+// embedderIssuance is IssueAccessToken, with a refresh token and
+// without a GrantID: though the harness's revocation store is readable,
+// only deleting its refresh token ends the grant.
 func embedderIssuance(t *testing.T, grants storage.GrantStore, registry storage.GrantRegistry) racedIssuance {
 	t.Helper()
 	h, owner := registryHarness(t, registry, func(deps *server.Dependencies) { deps.Grants = grants })
 	attested, binding := embedderTokenRequest(t, owner)
 	subject := mustSubjectID(t, "holder-1")
-	req := server.IssueRefreshTokenRequest{
+	req := server.IssueAccessTokenRequest{
 		GrantType: preAuthorizedCodeGrant, Client: attested, Binding: binding,
 		Subject: subject, Scope: []string{"accounts"},
 	}
 	return racedIssuance{
 		h: h, subject: subject,
 		issue: func() (string, error) {
-			refreshToken, err := h.server.IssueRefreshToken(context.Background(), req)
+			refreshToken, err := issueRefreshToken(context.Background(), h.server, req)
 			return refreshToken.Reveal(), err
 		},
 		refresh: func(refreshToken string) error {
@@ -299,7 +299,7 @@ func TestRevocationRacingIssuanceEndsItsRefreshToken(t *testing.T) {
 	issuances := map[string]func(*testing.T, storage.GrantStore, storage.GrantRegistry) racedIssuance{
 		"authorization code": codeExchangeIssuance,
 		"CIBA":               cibaIssuance,
-		"IssueRefreshToken":  embedderIssuance,
+		"embedder grant":     embedderIssuance,
 	}
 	revocations := map[string]func(harness, server.SubjectID) error{
 		"RevokeSubjectGrants": func(h harness, subject server.SubjectID) error {

@@ -359,7 +359,7 @@ func TestReversiblePairwiseRefusesALongInternalSubject(t *testing.T) {
 	if n := len(h.grants.codes); n != 0 {
 		t.Errorf("%d authorization codes stored, want none", n)
 	}
-	if _, err := h.server.ClientSubject(context.Background(), testClientID, mustAuthenticated(t, strings.Repeat("u", pairwise.MaxReversibleSubjectLength))); err != nil {
+	if _, err := h.server.ClientSubject(context.Background(), testClientID, mustSubjectID(t, strings.Repeat("u", pairwise.MaxReversibleSubjectLength))); err != nil {
 		t.Errorf("ClientSubject(151-byte subject) = %v, want it derived", err)
 	}
 }

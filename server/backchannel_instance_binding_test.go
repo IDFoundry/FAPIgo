@@ -57,7 +57,7 @@ func (i *attestedInstance) beginBackchannel() server.BackchannelInteractionRequi
 	params := standardBackchannelParams(t)
 	params["scope"] = jsonRaw(t, "openid accounts offline_access")
 	attestations, pops := i.headers()
-	action, err := i.h.server.BeginBackchannelAuthentication(context.Background(), server.BeginBackchannelAuthenticationRequest{
+	action, err := beginBackchannelAuthentication(context.Background(), i.h.server, server.BeginBackchannelAuthenticationRequest{
 		HTTP:               server.FormRequest{Parameters: []server.FormParameter{formParam("client_id", testClientID.String()), formParam("request", i.h.backchannelRequestObject(t, params))}},
 		ClientAttestations: attestations, ClientAttestationPoPs: pops,
 	})

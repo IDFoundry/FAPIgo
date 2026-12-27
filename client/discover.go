@@ -362,7 +362,7 @@ func buildDiscoveredMetadata(doc metadata.Document, opts ...fapi.URLOption) (Dis
 	if err != nil {
 		return DiscoveredMetadata{}, fmt.Errorf("client: discover: jwks_uri: %w", err)
 	}
-	userinfo, err := parseOptionalEndpoint(doc.UserinfoEndpoint, "userinfo_endpoint", opts...)
+	userinfo, err := parseOptionalEndpoint(doc.UserInfoEndpoint, "userinfo_endpoint", opts...)
 	if err != nil {
 		return DiscoveredMetadata{}, err
 	}
@@ -396,9 +396,9 @@ func buildDiscoveredMetadata(doc metadata.Document, opts ...fapi.URLOption) (Dis
 		JARMAlgorithms:                             supportedAlgorithms(doc.AuthorizationSigningAlgValuesSupported),
 		IDTokenEncryptionAlgorithms:                supportedKeyManagementAlgorithms(doc.IDTokenEncryptionAlgValuesSupported),
 		IDTokenEncryptionEncValues:                 supportedContentEncryptionAlgorithms(doc.IDTokenEncryptionEncValuesSupported),
-		UserInfoAlgorithms:                         supportedAlgorithms(doc.UserinfoSigningAlgValuesSupported),
-		UserInfoEncryptionAlgorithms:               supportedKeyManagementAlgorithms(doc.UserinfoEncryptionAlgValuesSupported),
-		UserInfoEncryptionEncValues:                supportedContentEncryptionAlgorithms(doc.UserinfoEncryptionEncValuesSupported),
+		UserInfoAlgorithms:                         supportedAlgorithms(doc.UserInfoSigningAlgValuesSupported),
+		UserInfoEncryptionAlgorithms:               supportedKeyManagementAlgorithms(doc.UserInfoEncryptionAlgValuesSupported),
+		UserInfoEncryptionEncValues:                supportedContentEncryptionAlgorithms(doc.UserInfoEncryptionEncValuesSupported),
 		BackchannelAuthenticationRequestAlgorithms: supportedAlgorithms(doc.BackchannelAuthenticationRequestSigningAlgValuesSupported),
 		RequireSignedRequestObject:                 doc.RequireSignedRequestObject,
 		AuthorizationResponseIssSupported:          doc.AuthorizationResponseIssParameterSupported,
@@ -454,8 +454,8 @@ func parseMTLSEndpointAliases(raw *metadata.MTLSEndpointAliases, opts ...fapi.UR
 			return nil, fmt.Errorf("client: discover: mtls_endpoint_aliases.revocation_endpoint: %w", err)
 		}
 	}
-	if raw.UserinfoEndpoint != "" {
-		out.UserInfo, err = fapi.ParseEndpointURL(raw.UserinfoEndpoint, opts...)
+	if raw.UserInfoEndpoint != "" {
+		out.UserInfo, err = fapi.ParseEndpointURL(raw.UserInfoEndpoint, opts...)
 		if err != nil {
 			return nil, fmt.Errorf("client: discover: mtls_endpoint_aliases.userinfo_endpoint: %w", err)
 		}

@@ -289,8 +289,6 @@ func (b *bank) authorize(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		b.w.render(w, "consent", b.consentPage(a.Interaction, tag, ""))
-	case server.RedirectResponse:
-		http.Redirect(w, r, a.Destination.String(), http.StatusFound)
 	case server.LocalErrorResponse:
 		b.w.renderError(w, bankHost, a.Error.HTTPStatus(), "Alder Bank refused the request", string(a.Error.Code())+": "+a.Error.PublicDescription())
 	}
@@ -441,7 +439,7 @@ func (b *bank) connectedApps(w http.ResponseWriter, r *http.Request) {
 	}
 	page := connectedAppsPage{Page: b.w.page("Alder Bank: Connected apps", bankHost)}
 	for _, g := range grants {
-		view := connectionView{ID: g.ID, GrantID: g.GrantID, App: string(g.ClientID),
+		view := connectionView{ID: string(g.ID), GrantID: g.GrantID, App: string(g.ClientID),
 			ApprovedAt: g.IssuedAt.Format("2 Jan 2006 15:04"), Until: g.ExpiresAt.Format("2 Jan 2006")}
 		if client, err := b.deps.Clients.ResolveClient(r.Context(), g.ClientID); err == nil && client.Display().Name != "" {
 			view.App = client.Display().Name
@@ -469,7 +467,7 @@ func (b *bank) connectedApps(w http.ResponseWriter, r *http.Request) {
 func (b *bank) revoke(w http.ResponseWriter, r *http.Request) {
 	_, subject, err := signedInCustomer()
 	if err == nil {
-		err = b.srv.RevokeListedGrant(r.Context(), subject, r.FormValue("grant"))
+		err = b.srv.RevokeListedGrant(r.Context(), subject, server.ListedGrantID(r.FormValue("grant")))
 	}
 	switch {
 	case errors.Is(err, server.ErrGrantNotListed):

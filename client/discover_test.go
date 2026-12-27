@@ -39,7 +39,7 @@ type discoveryDoc struct {
 	TokenEndpoint                       string   `json:"token_endpoint"`
 	PushedAuthorizationRequestEndpoint  string   `json:"pushed_authorization_request_endpoint"`
 	JWKSURI                             string   `json:"jwks_uri"`
-	UserinfoEndpoint                    string   `json:"userinfo_endpoint,omitempty"`
+	UserInfoEndpoint                    string   `json:"userinfo_endpoint,omitempty"`
 	IDTokenSigningAlgValuesSupported    []string `json:"id_token_signing_alg_values_supported,omitempty"`
 	RequestObjectSigningAlgValues       []string `json:"request_object_signing_alg_values_supported,omitempty"`
 	AuthorizationSigningAlgValues       []string `json:"authorization_signing_alg_values_supported,omitempty"`
@@ -47,9 +47,9 @@ type discoveryDoc struct {
 	IDTokenEncryptionEncValuesSupported []string `json:"id_token_encryption_enc_values_supported,omitempty"`
 	RequireSignedRequestObject          bool     `json:"require_signed_request_object,omitempty"`
 
-	UserinfoSigningAlgValuesSupported    []string `json:"userinfo_signing_alg_values_supported,omitempty"`
-	UserinfoEncryptionAlgValuesSupported []string `json:"userinfo_encryption_alg_values_supported,omitempty"`
-	UserinfoEncryptionEncValuesSupported []string `json:"userinfo_encryption_enc_values_supported,omitempty"`
+	UserInfoSigningAlgValuesSupported    []string `json:"userinfo_signing_alg_values_supported,omitempty"`
+	UserInfoEncryptionAlgValuesSupported []string `json:"userinfo_encryption_alg_values_supported,omitempty"`
+	UserInfoEncryptionEncValuesSupported []string `json:"userinfo_encryption_enc_values_supported,omitempty"`
 
 	BackchannelAuthenticationEndpoint                         string   `json:"backchannel_authentication_endpoint,omitempty"`
 	BackchannelTokenDeliveryModesSupported                    []string `json:"backchannel_token_delivery_modes_supported,omitempty"`
@@ -67,7 +67,7 @@ type discoveryMTLSEndpointAliases struct {
 	PushedAuthorizationRequestEndpoint string `json:"pushed_authorization_request_endpoint,omitempty"`
 	BackchannelAuthenticationEndpoint  string `json:"backchannel_authentication_endpoint,omitempty"`
 	RevocationEndpoint                 string `json:"revocation_endpoint,omitempty"`
-	UserinfoEndpoint                   string `json:"userinfo_endpoint,omitempty"`
+	UserInfoEndpoint                   string `json:"userinfo_endpoint,omitempty"`
 }
 
 func TestDiscoverAcceptsValidDocumentAtRoot(t *testing.T) {
@@ -81,7 +81,7 @@ func TestDiscoverAcceptsValidDocumentAtRoot(t *testing.T) {
 			TokenEndpoint:                       ts.URL + "/token",
 			PushedAuthorizationRequestEndpoint:  ts.URL + "/par",
 			JWKSURI:                             ts.URL + "/jwks",
-			UserinfoEndpoint:                    ts.URL + "/userinfo",
+			UserInfoEndpoint:                    ts.URL + "/userinfo",
 			IDTokenSigningAlgValuesSupported:    []string{"ES256", "RS256"},
 			RequestObjectSigningAlgValues:       []string{"ES256"},
 			AuthorizationSigningAlgValues:       []string{"ES256"},
@@ -89,9 +89,9 @@ func TestDiscoverAcceptsValidDocumentAtRoot(t *testing.T) {
 			IDTokenEncryptionEncValuesSupported: []string{"A256GCM", "A128GCM"},
 			RequireSignedRequestObject:          true,
 
-			UserinfoSigningAlgValuesSupported:    []string{"ES256", "RS256"},
-			UserinfoEncryptionAlgValuesSupported: []string{"RSA-OAEP-256", "RSA-OAEP"},
-			UserinfoEncryptionEncValuesSupported: []string{"A256GCM", "A128GCM"},
+			UserInfoSigningAlgValuesSupported:    []string{"ES256", "RS256"},
+			UserInfoEncryptionAlgValuesSupported: []string{"RSA-OAEP-256", "RSA-OAEP"},
+			UserInfoEncryptionEncValuesSupported: []string{"A256GCM", "A128GCM"},
 		}
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(doc)
@@ -204,12 +204,12 @@ func TestDiscoverKeepsAnEscapedIssuerPath(t *testing.T) {
 	}
 }
 
-// TestDiscoverOmitsUserinfoEndpointWhenAbsent covers the common case —
+// TestDiscoverOmitsUserInfoEndpointWhenAbsent covers the common case —
 // a server with no UserInfo Endpoint, or one that just doesn't
 // advertise it — Discover must succeed with a zero
 // Endpoints.UserInfo, not fail; it's OPTIONAL per OpenID Connect
 // Discovery 1.0 §3.
-func TestDiscoverOmitsUserinfoEndpointWhenAbsent(t *testing.T) {
+func TestDiscoverOmitsUserInfoEndpointWhenAbsent(t *testing.T) {
 	var ts *httptest.Server
 	ts = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -219,7 +219,7 @@ func TestDiscoverOmitsUserinfoEndpointWhenAbsent(t *testing.T) {
 			TokenEndpoint:                      ts.URL + "/token",
 			PushedAuthorizationRequestEndpoint: ts.URL + "/par",
 			JWKSURI:                            ts.URL + "/jwks",
-			// UserinfoEndpoint intentionally omitted.
+			// UserInfoEndpoint intentionally omitted.
 		})
 	}))
 	defer ts.Close()
@@ -237,12 +237,12 @@ func TestDiscoverOmitsUserinfoEndpointWhenAbsent(t *testing.T) {
 	}
 }
 
-// TestDiscoverRejectsMalformedUserinfoEndpoint covers the other side:
+// TestDiscoverRejectsMalformedUserInfoEndpoint covers the other side:
 // present but unparsable must still fail Discover, the same as any
 // other advertised endpoint — silently dropping a malformed URL would
 // leave a caller who does read Endpoints.UserInfo none the wiser that
 // the server's own metadata was broken.
-func TestDiscoverRejectsMalformedUserinfoEndpoint(t *testing.T) {
+func TestDiscoverRejectsMalformedUserInfoEndpoint(t *testing.T) {
 	var ts *httptest.Server
 	ts = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -252,7 +252,7 @@ func TestDiscoverRejectsMalformedUserinfoEndpoint(t *testing.T) {
 			TokenEndpoint:                      ts.URL + "/token",
 			PushedAuthorizationRequestEndpoint: ts.URL + "/par",
 			JWKSURI:                            ts.URL + "/jwks",
-			UserinfoEndpoint:                   "not-a-url://%zz",
+			UserInfoEndpoint:                   "not-a-url://%zz",
 		})
 	}))
 	defer ts.Close()
@@ -366,7 +366,7 @@ func TestDiscoverPopulatesBackchannelAuthenticationFields(t *testing.T) {
 
 // TestDiscoverOmitsBackchannelAuthenticationEndpointWhenAbsent covers
 // the common case — a server with no CIBA support at all — mirroring
-// TestDiscoverOmitsUserinfoEndpointWhenAbsent.
+// TestDiscoverOmitsUserInfoEndpointWhenAbsent.
 func TestDiscoverOmitsBackchannelAuthenticationEndpointWhenAbsent(t *testing.T) {
 	var ts *httptest.Server
 	ts = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -416,7 +416,7 @@ func TestDiscoverPopulatesMTLSEndpointAliases(t *testing.T) {
 				PushedAuthorizationRequestEndpoint: ts.URL + "/mtls/par",
 				BackchannelAuthenticationEndpoint:  ts.URL + "/mtls/backchannel-authenticate",
 				RevocationEndpoint:                 ts.URL + "/mtls/revoke",
-				UserinfoEndpoint:                   ts.URL + "/mtls/userinfo",
+				UserInfoEndpoint:                   ts.URL + "/mtls/userinfo",
 			},
 		})
 	}))
@@ -491,7 +491,7 @@ func TestDiscoverRejectsNilFetcher(t *testing.T) {
 }
 
 // TestDiscoverRejectsMalformedOptionalEndpoint covers each optional
-// endpoint the way TestDiscoverRejectsMalformedUserinfoEndpoint covers
+// endpoint the way TestDiscoverRejectsMalformedUserInfoEndpoint covers
 // userinfo_endpoint: absent is fine, malformed is an error naming it.
 func TestDiscoverRejectsMalformedOptionalEndpoint(t *testing.T) {
 	const malformed = "not-a-url://%zz"

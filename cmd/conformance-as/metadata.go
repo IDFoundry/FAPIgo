@@ -20,20 +20,20 @@ type wireMetadata struct {
 	// embedded field of the same JSON name — encoding/json resolves a
 	// same-named field at shallower struct-nesting depth in favor of a
 	// promoted one at greater depth, so this only ever needs setting
-	// when there's a userinfo alias to add (see buildMTLSUserinfoURL's
+	// when there's a userinfo alias to add (see buildMTLSUserInfoURL's
 	// own doc comment for why userinfo_endpoint can't just live on
 	// server.MTLSEndpoints itself).
 	MTLSEndpointAliases *wireMTLSEndpointAliases `json:"mtls_endpoint_aliases,omitempty"`
 	ScopesSupported     []string                 `json:"scopes_supported,omitempty"`
 	ClaimsSupported     []string                 `json:"claims_supported,omitempty"`
-	UserinfoEndpoint    string                   `json:"userinfo_endpoint,omitempty"`
+	UserInfoEndpoint    string                   `json:"userinfo_endpoint,omitempty"`
 }
 
 // wireMTLSEndpointAliases is server.MTLSEndpoints's own advertised
 // shape plus the one endpoint alias that package doesn't know about.
 type wireMTLSEndpointAliases struct {
 	server.MTLSEndpointAliases
-	UserinfoEndpoint fapi.URL `json:"userinfo_endpoint,omitempty"`
+	UserInfoEndpoint fapi.URL `json:"userinfo_endpoint,omitempty"`
 }
 
 // claimsSupported is the protocol claims every ID token carries
@@ -48,9 +48,9 @@ var claimsSupported = append(
 	identityClaimNames...,
 )
 
-func metadataHandler(srv *server.Server, advertisedScopes []string, userinfoURL *url.URL, mtlsUserinfoURL *fapi.URL) http.HandlerFunc {
+func metadataHandler(srv *server.Server, advertisedScopes []string, userinfoURL *url.URL, mtlsUserInfoURL *fapi.URL) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		doc := buildWireMetadata(srv, r.Context(), advertisedScopes, userinfoURL, mtlsUserinfoURL)
+		doc := buildWireMetadata(srv, r.Context(), advertisedScopes, userinfoURL, mtlsUserInfoURL)
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(doc)
 	}
@@ -61,18 +61,18 @@ func metadataHandler(srv *server.Server, advertisedScopes []string, userinfoURL 
 // wellKnownFederationHandler (federation.go), which embeds the same
 // document as its own "openid_provider" Entity Type metadata rather
 // than building it twice.
-func buildWireMetadata(srv *server.Server, ctx context.Context, advertisedScopes []string, userinfoURL *url.URL, mtlsUserinfoURL *fapi.URL) wireMetadata {
+func buildWireMetadata(srv *server.Server, ctx context.Context, advertisedScopes []string, userinfoURL *url.URL, mtlsUserInfoURL *fapi.URL) wireMetadata {
 	md := srv.Metadata(ctx)
 	doc := wireMetadata{
 		Metadata:         md,
 		ScopesSupported:  advertisedScopes,
 		ClaimsSupported:  claimsSupported,
-		UserinfoEndpoint: userinfoURL.String(),
+		UserInfoEndpoint: userinfoURL.String(),
 	}
-	if md.MTLSEndpointAliases != nil && mtlsUserinfoURL != nil {
+	if md.MTLSEndpointAliases != nil && mtlsUserInfoURL != nil {
 		doc.MTLSEndpointAliases = &wireMTLSEndpointAliases{
 			MTLSEndpointAliases: *md.MTLSEndpointAliases,
-			UserinfoEndpoint:    *mtlsUserinfoURL,
+			UserInfoEndpoint:    *mtlsUserInfoURL,
 		}
 	}
 	return doc

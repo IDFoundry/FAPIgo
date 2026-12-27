@@ -112,7 +112,7 @@ func TestBeginBackchannelAuthenticationTriesEveryMatchingClientKey(t *testing.T)
 		source := d.ClientKeys.(*fakeClientKeySource)
 		source.keysByClient[testClientID] = append([]keys.VerificationKey{{Algorithm: fapi.ES256, PublicKey: &retired.PublicKey}}, source.keysByClient[testClientID]...)
 	})
-	action, err := h.server.BeginBackchannelAuthentication(context.Background(), server.BeginBackchannelAuthenticationRequest{
+	action, err := beginBackchannelAuthentication(context.Background(), h.server, server.BeginBackchannelAuthenticationRequest{
 		HTTP: server.FormRequest{Parameters: backchannelFormParams(h.clientAssertion(t), h.backchannelRequestObject(t, standardBackchannelParams(t)))},
 	})
 	if err != nil {

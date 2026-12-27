@@ -182,7 +182,7 @@ func federatedClientCredentials(t *testing.T, srv *server.Server, f *automaticRe
 // federatedBackchannelAuthentication is f's RP sending srv a signed
 // backchannel authentication request for user-1, with
 // authorizationDetails unless it is "".
-func federatedBackchannelAuthentication(t *testing.T, srv *server.Server, f *automaticRegistrationFixture, authorizationDetails string) server.BackchannelAuthenticationAction {
+func federatedBackchannelAuthentication(t *testing.T, srv *server.Server, f *automaticRegistrationFixture, authorizationDetails string) backchannelAction {
 	t.Helper()
 	params := standardBackchannelParams(t)
 	if authorizationDetails != "" {
@@ -195,7 +195,7 @@ func federatedBackchannelAuthentication(t *testing.T, srv *server.Server, f *aut
 	if err != nil {
 		t.Fatalf("requestobject.Create: %v", err)
 	}
-	action, err := srv.BeginBackchannelAuthentication(context.Background(), server.BeginBackchannelAuthenticationRequest{
+	action, err := beginBackchannelAuthentication(context.Background(), srv, server.BeginBackchannelAuthenticationRequest{
 		HTTP: server.FormRequest{Parameters: backchannelFormParams(federatedAssertion(t, f), requestObj)},
 	})
 	if err != nil {
@@ -206,9 +206,9 @@ func federatedBackchannelAuthentication(t *testing.T, srv *server.Server, f *aut
 
 // checkBackchannelRefused fails t unless action refuses the request with
 // code.
-func checkBackchannelRefused(t *testing.T, action server.BackchannelAuthenticationAction, code server.ErrorCode) {
+func checkBackchannelRefused(t *testing.T, action backchannelAction, code server.ErrorCode) {
 	t.Helper()
-	if refused, ok := action.(server.BackchannelAuthenticationLocalError); !ok || refused.Error.Code() != code {
+	if refused, ok := action.(backchannelLocalError); !ok || refused.Error.Code() != code {
 		t.Errorf("backchannel authentication action = %#v, want a local %s error", action, code)
 	}
 }
@@ -342,7 +342,7 @@ func TestAutomaticRegistrationBranchPolicyNarrowsRARTypes(t *testing.T) {
 // request (tokenErr), the pushed authorization request (parErr) and the
 // backchannel authentication request (action) all accepted the payment
 // details.
-func checkPaymentDetailsAllowed(t *testing.T, tokenErr, parErr error, action server.BackchannelAuthenticationAction) {
+func checkPaymentDetailsAllowed(t *testing.T, tokenErr, parErr error, action backchannelAction) {
 	t.Helper()
 	if tokenErr != nil || parErr != nil {
 		t.Errorf("client_credentials = %v, PAR = %v; want the payment details accepted", tokenErr, parErr)
@@ -356,7 +356,7 @@ func checkPaymentDetailsAllowed(t *testing.T, tokenErr, parErr error, action ser
 // request (tokenErr), the pushed authorization request (parErr) and the
 // backchannel authentication request (action) all refused the payment
 // details with invalid_authorization_details.
-func checkPaymentDetailsRefused(t *testing.T, tokenErr, parErr error, action server.BackchannelAuthenticationAction) {
+func checkPaymentDetailsRefused(t *testing.T, tokenErr, parErr error, action backchannelAction) {
 	t.Helper()
 	for endpoint, err := range map[string]error{"client_credentials": tokenErr, "PAR": parErr} {
 		if code := serverErrorCode(t, err); code != server.ErrorInvalidAuthorizationDetails {

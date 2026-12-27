@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"go.idfoundry.dev/fapigo/server"
+	"go.idfoundry.dev/fapigo/serverconformance"
 	"go.idfoundry.dev/fapigo/storage"
 )
 
@@ -96,8 +97,6 @@ func (h *consentHandler) handleBegin(w http.ResponseWriter, r *http.Request) {
 			LoginHint: string(action.Interaction.Hints.LoginHint),
 			Subject:   h.defaultSubject,
 		})
-	case server.RedirectResponse:
-		http.Redirect(w, r, action.Destination.String(), http.StatusFound)
 	case server.LocalErrorResponse:
 		// This AS is only ever driven by the OIDF conformance suite's own
 		// scripted browser, which has no mechanism to verify a locally
@@ -134,15 +133,16 @@ func (h *consentHandler) handleBegin(w http.ResponseWriter, r *http.Request) {
 		// It works only because this binary runs AssuranceDevelopment
 		// (wiring.go): the redirect happens before anyone authenticated,
 		// which RFC 9700 §4.11.2 forbids, so under AssuranceProduction
-		// BuildAuthorizationErrorRedirect refuses and this falls through
-		// to the local page below.
+		// serverconformance refuses and this falls through to the local
+		// page below. Package server itself offers no such redirect.
 		q := r.URL.Query()
 		clientID := req.ClientID
 		redirectURI := q.Get("redirect_uri")
 		if redirectURI != "" {
 			if client, resolveErr := h.clients.ResolveClient(r.Context(), clientID); resolveErr == nil && client.HasRedirectURI(redirectURI) {
-				dest, buildErr := h.srv.BuildAuthorizationErrorRedirect(r.Context(), client, redirectURI, q.Get("state"),
-					string(action.Error.Code()), action.Error.PublicDescription())
+				dest, buildErr := serverconformance.BuildAuthorizationErrorRedirect(r.Context(), h.srv, serverconformance.AuthorizationErrorRedirect{
+					Client: client, RedirectURI: redirectURI, State: q.Get("state"), Error: action.Error,
+				})
 				if buildErr == nil {
 					http.Redirect(w, r, dest.String(), http.StatusFound) // #nosec G710 -- dest is built from redirectURI only after client.HasRedirectURI matched it against the registry above, not raw user input
 					return

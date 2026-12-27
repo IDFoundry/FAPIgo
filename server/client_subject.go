@@ -16,22 +16,23 @@ import (
 // its pairwise subject for that client's sector (OpenID Connect Core
 // §8), exactly as the client's ID tokens carry it.
 //
-// Use it to compare a user the application knows with a sub a client
+// subject is a user the application knows, who needn't have
+// authenticated: use it to compare one with a sub a client
 // sent: a pairwise client's login_hint, the RequiredSubject of an
 // interaction when the server can't map a pairwise sub back to a user
 // (a one-way deriver, no resolver), or the sub of an ID token VerifyIDTokenHint
 // returned. Errors are *Error: an unknown client, a zero subject, or a
 // pairwise subject that couldn't be derived, as for a subject beginning
 // with Config.Subjects' non-empty Prefix at a pairwise client.
-func (s *Server) ClientSubject(ctx context.Context, clientID fapi.ClientID, subject AuthenticatedSubject) (string, error) {
-	if subject.id.value == "" {
-		return "", newError(ErrorServerError, 500, "subject is zero (use NewAuthenticatedSubject)", nil)
+func (s *Server) ClientSubject(ctx context.Context, clientID fapi.ClientID, subject SubjectID) (string, error) {
+	if subject.value == "" {
+		return "", newError(ErrorServerError, 500, "subject is zero (use NewSubjectID)", nil)
 	}
 	client, err := s.deps.Clients.ResolveClient(ctx, clientID)
 	if err != nil {
 		return "", newError(ErrorInvalidClient, 401, "client is not registered", err)
 	}
-	sub, _, subErr := s.clientSubjectFor(ctx, client, subject.id.value)
+	sub, _, subErr := s.clientSubjectFor(ctx, client, subject.value)
 	if subErr != nil {
 		return "", subErr
 	}

@@ -151,7 +151,7 @@ func TestBuildAuthorizationErrorRedirectLoopbackHTTPUnderDevelopment(t *testing.
 		t.Fatalf("NewRegisteredClient: %v", err)
 	}
 
-	dest, err := h.server.BuildAuthorizationErrorRedirect(context.Background(), client, testLoopbackRedirectURI, "s", "invalid_request", "bad request")
+	dest, err := buildAuthorizationErrorRedirect(context.Background(), h.server, client, testLoopbackRedirectURI, "s", "invalid_request", "bad request")
 	if err != nil {
 		t.Fatalf("BuildAuthorizationErrorRedirect: %v", err)
 	}

@@ -183,7 +183,7 @@ func TestSmokeMTLSFlow(t *testing.T) {
 	if err != nil {
 		t.Fatalf("build endpoints: %v", err)
 	}
-	userinfoURL, err := buildUserinfoURL(issuer, false)
+	userinfoURL, err := buildUserInfoURL(issuer, false)
 	if err != nil {
 		t.Fatalf("build userinfo url: %v", err)
 	}
@@ -196,7 +196,7 @@ func TestSmokeMTLSFlow(t *testing.T) {
 	// binary's separate protected-resource endpoint needs its own
 	// mtls-listener URL built the same way buildMTLSEndpoints derives
 	// its three.
-	mtlsUserinfoURL, err := fapi.ParseEndpointURL(fmt.Sprintf("https://%s/userinfo", mtlsListener.Addr().String()))
+	mtlsUserInfoURL, err := fapi.ParseEndpointURL(fmt.Sprintf("https://%s/userinfo", mtlsListener.Addr().String()))
 	if err != nil {
 		t.Fatalf("build mtls userinfo url: %v", err)
 	}
@@ -276,14 +276,14 @@ func TestSmokeMTLSFlow(t *testing.T) {
 	// suite plan's own resource.resourceUrl override, so this alias is
 	// what makes that lookup land on the mTLS listener instead of the
 	// plain one (confirmed live against the OIDF suite; see
-	// buildMTLSUserinfoURL's own doc comment).
+	// buildMTLSUserInfoURL's own doc comment).
 	metadataRes, err := httpClient.Get(issuer.String() + "/.well-known/openid-configuration")
 	if err != nil {
 		t.Fatalf("GET metadata: %v", err)
 	}
 	var metadataDoc struct {
 		MTLSEndpointAliases struct {
-			UserinfoEndpoint string `json:"userinfo_endpoint"`
+			UserInfoEndpoint string `json:"userinfo_endpoint"`
 		} `json:"mtls_endpoint_aliases"`
 	}
 	decodeErr := json.NewDecoder(metadataRes.Body).Decode(&metadataDoc)
@@ -291,8 +291,8 @@ func TestSmokeMTLSFlow(t *testing.T) {
 	if decodeErr != nil {
 		t.Fatalf("decode metadata: %v", decodeErr)
 	}
-	if metadataDoc.MTLSEndpointAliases.UserinfoEndpoint != mtlsUserinfoURL.String() {
-		t.Errorf("mtls_endpoint_aliases.userinfo_endpoint = %q, want %q", metadataDoc.MTLSEndpointAliases.UserinfoEndpoint, mtlsUserinfoURL.String())
+	if metadataDoc.MTLSEndpointAliases.UserInfoEndpoint != mtlsUserInfoURL.String() {
+		t.Errorf("mtls_endpoint_aliases.userinfo_endpoint = %q, want %q", metadataDoc.MTLSEndpointAliases.UserInfoEndpoint, mtlsUserInfoURL.String())
 	}
 
 	fetcher, err := fapihttp.New(httpClient, fapihttp.Config{
@@ -315,7 +315,7 @@ func TestSmokeMTLSFlow(t *testing.T) {
 			Authorization:              endpoints.Authorization,
 			Token:                      mtlsEndpoints.Token,
 			PushedAuthorizationRequest: endpoints.PushedAuthorizationRequest,
-			UserInfo:                   mtlsUserinfoURL,
+			UserInfo:                   mtlsUserInfoURL,
 		},
 		Profile:                        client.ProfileFAPISecurity,
 		Assurance:                      client.AssuranceDevelopment,

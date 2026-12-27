@@ -62,8 +62,11 @@ const (
 	// VerifyTokenRequestBinding call.
 	AuditEventVerifyTokenRequestBinding
 
-	// AuditEventIssueRefreshToken records the outcome of an
-	// IssueRefreshToken call.
+	// AuditEventIssueRefreshToken records the outcome of issuing the
+	// refresh token an IssueAccessToken call asked for
+	// (IssueAccessTokenRequest.IssueRefreshToken), after that call's
+	// AuditEventIssueAccessToken. A call refused before it issued a
+	// token records only the latter.
 	AuditEventIssueRefreshToken
 
 	// AuditEventRevokeToken records the outcome of a RevokeToken call.
@@ -134,8 +137,8 @@ type AuditEvent struct {
 	// AuditEventExchangeBackchannelAuthentication issued, or, under
 	// ProfileFAPISecurityWithMessageSigning, the JARM authorization
 	// response an AuditEventCompleteAuthorization (or the
-	// AuditEventBeginAuthorization of BuildAuthorizationErrorRedirect)
-	// redirects with. Zero when the event's response carries neither.
+	// AuditEventBeginAuthorization of an error the conformance binary
+	// redirects) redirects with. Zero when the event's response carries neither.
 	Algorithm fapi.SignatureAlgorithm
 	KeyID     string
 
@@ -175,8 +178,8 @@ type AuditEvent struct {
 	Subject string
 
 	// GrantID is the ID your application gave the grant
-	// (GrantedAuthorization.GrantID, IssueAccessTokenRequest.GrantID or
-	// IssueRefreshTokenRequest.GrantID), if it gave one: what RevokeGrant
+	// (GrantedAuthorization.GrantID or IssueAccessTokenRequest.GrantID),
+	// if it gave one: what RevokeGrant
 	// takes. Set wherever Subject is, when it is valid.
 	GrantID string
 
@@ -191,7 +194,7 @@ type AuditEvent struct {
 	// code_grant_id.
 	//
 	// It is empty when Dependencies.Revocation is NoRevocation, for a grant
-	// from IssueRefreshToken or IssueAccessToken, and on an
+	// from IssueAccessToken, and on an
 	// AuditEventCompleteBackchannelAuthentication, whose request hasn't
 	// been redeemed yet.
 	CodeGrantID string
@@ -264,13 +267,13 @@ type AuditSink interface {
 //     nobody holds them; under NoRevocation, the access token can't be
 //     revoked, and lasts until it expires.
 //   - Nothing else is: not a GrantID the application named, which
-//     IssueAccessToken and IssueRefreshToken share for one grant, nor
+//     another IssueAccessToken call may have issued tokens under, nor
 //     the refresh token presented to RefreshAccessToken, which stays
 //     usable, since it isn't rotated.
 //   - The state change itself stands. An authorization code or CIBA
 //     approval is spent, so the client must start over (presenting the
 //     code again is a reuse, and revokes what it issued); for
-//     IssueAccessToken and IssueRefreshToken, whatever the embedder
+//     IssueAccessToken, whatever the embedder
 //     itself spent before calling stays spent. A revocation RevokeToken
 //     wrote stays written: the client retries, and finds nothing left
 //     to revoke.

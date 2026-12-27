@@ -288,7 +288,7 @@ func rsExchange(t *testing.T, h harness, id fapi.ClientID, code string) (server.
 }
 
 // rsBeginCIBA begins a CIBA request from id for "openid accounts".
-func rsBeginCIBA(t *testing.T, h harness, id fapi.ClientID) server.BackchannelAuthenticationAction {
+func rsBeginCIBA(t *testing.T, h harness, id fapi.ClientID) backchannelAction {
 	t.Helper()
 	obj, err := requestobject.Create(requestobject.CreateParams{
 		Signer: h.key, Algorithm: fapi.ES256, ClientID: id.String(), Audience: testIssuer,
@@ -297,7 +297,7 @@ func rsBeginCIBA(t *testing.T, h harness, id fapi.ClientID) server.BackchannelAu
 	if err != nil {
 		t.Fatalf("requestobject.Create: %v", err)
 	}
-	action, err := h.server.BeginBackchannelAuthentication(context.Background(), server.BeginBackchannelAuthenticationRequest{
+	action, err := beginBackchannelAuthentication(context.Background(), h.server, server.BeginBackchannelAuthenticationRequest{
 		HTTP: server.FormRequest{Parameters: backchannelFormParams(rsAssertion(t, h, id), obj)},
 	})
 	if err != nil {
@@ -445,9 +445,9 @@ func TestResponseSigningAlgorithmChoiceAtCIBA(t *testing.T) {
 				}
 				return
 			}
-			local, ok := action.(server.BackchannelAuthenticationLocalError)
+			local, ok := action.(backchannelLocalError)
 			if !ok {
-				t.Fatalf("action = %T, want server.BackchannelAuthenticationLocalError", action)
+				t.Fatalf("action = %T, want backchannelLocalError", action)
 			}
 			wantSigningServerError(t, local.Error, "ID token")
 		})
@@ -739,7 +739,7 @@ func TestSigningAlgorithmSetsPublished(t *testing.T) {
 	}{
 		{"id_token_signing_alg_values_supported", md.IDTokenSigningAlgValuesSupported, []string{"PS256", "ES256"}},
 		{"authorization_signing_alg_values_supported", md.AuthorizationSigningAlgValuesSupported, []string{"ES256", "PS256"}},
-		{"userinfo_signing_alg_values_supported", md.UserinfoSigningAlgValuesSupported, []string{"PS256"}},
+		{"userinfo_signing_alg_values_supported", md.UserInfoSigningAlgValuesSupported, []string{"PS256"}},
 	} {
 		if !slices.Equal(field.got, field.want) {
 			t.Errorf("%s = %v, want %v", field.name, field.got, field.want)
@@ -770,8 +770,8 @@ func TestSigningAlgorithmSetsPublished(t *testing.T) {
 
 	baseline := newRSHarness(t, server.ProfileFAPISecurity, rsAlgorithms{idToken: server.AlgorithmSet{fapi.ES256}, jarm: server.AlgorithmSet{fapi.ES256, fapi.PS256}}, km)
 	md = baseline.server.Metadata(context.Background())
-	if md.AuthorizationSigningAlgValuesSupported != nil || md.UserinfoSigningAlgValuesSupported != nil {
-		t.Fatalf("baseline metadata lists authorization %v and userinfo %v signing algorithms, want neither", md.AuthorizationSigningAlgValuesSupported, md.UserinfoSigningAlgValuesSupported)
+	if md.AuthorizationSigningAlgValuesSupported != nil || md.UserInfoSigningAlgValuesSupported != nil {
+		t.Fatalf("baseline metadata lists authorization %v and userinfo %v signing algorithms, want neither", md.AuthorizationSigningAlgValuesSupported, md.UserInfoSigningAlgValuesSupported)
 	}
 }
 

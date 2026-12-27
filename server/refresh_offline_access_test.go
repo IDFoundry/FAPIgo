@@ -89,7 +89,7 @@ func TestCIBARefreshRefusedOnceOfflineAccessIsWithdrawn(t *testing.T) {
 }
 
 // TestEmbedderRefreshNeedsNoOfflineAccess covers a refresh token from
-// IssueRefreshToken for a grant without offline_access, at a client not
+// IssueAccessToken for a grant without offline_access, at a client not
 // registered for it: offline_access is checked only for a grant that
 // included it, so RefreshAccessToken redeems this one.
 func TestEmbedderRefreshNeedsNoOfflineAccess(t *testing.T) {
@@ -100,12 +100,12 @@ func TestEmbedderRefreshNeedsNoOfflineAccess(t *testing.T) {
 	}
 	issuing := &attestedInstance{t: t, h: h, attesterKey: attesterKey, instanceKey: generateKey(t)}
 	attested, binding := embedderTokenRequest(t, issuing)
-	refreshToken, err := h.server.IssueRefreshToken(context.Background(), server.IssueRefreshTokenRequest{
+	refreshToken, err := issueRefreshToken(context.Background(), h.server, server.IssueAccessTokenRequest{
 		GrantType: preAuthorizedCodeGrant, Client: attested, Binding: binding,
 		Subject: mustSubjectID(t, "holder-1"), Scope: []string{"accounts"},
 	})
 	if err != nil {
-		t.Fatalf("IssueRefreshToken: %v", err)
+		t.Fatalf("IssueAccessToken with a refresh token: %v", err)
 	}
 	if _, err := issuing.refresh(refreshToken.Reveal()); err != nil {
 		t.Fatalf("refresh of a grant without offline_access: %v", err)

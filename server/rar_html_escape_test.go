@@ -178,7 +178,7 @@ func TestAuthorizationDetailsKeepTheirBytesThroughRARSet(t *testing.T) {
 
 // TestEmbedderAuthorizationDetailsKeepTheirBytes is
 // TestAuthorizationDetailsKeepTheirBytesThroughGrantAndRefresh for
-// details an embedder grants itself (IssueRefreshTokenRequest.AuthorizationDetails).
+// details an embedder grants itself (IssueAccessTokenRequest.AuthorizationDetails).
 func TestEmbedderAuthorizationDetailsKeepTheirBytes(t *testing.T) {
 	registry, err := extension.NewRARRegistry(len(rarHTMLObject)+16, 4, rarHTMLDef)
 	if err != nil {
@@ -194,13 +194,13 @@ func TestEmbedderAuthorizationDetailsKeepTheirBytes(t *testing.T) {
 	instance := &attestedInstance{t: t, h: h, attesterKey: attesterKey, instanceKey: generateKey(t)}
 	attested, binding := embedderTokenRequest(t, instance)
 
-	refreshToken, err := h.server.IssueRefreshToken(context.Background(), server.IssueRefreshTokenRequest{
+	refreshToken, err := issueRefreshToken(context.Background(), h.server, server.IssueAccessTokenRequest{
 		GrantType: preAuthorizedCodeGrant, Client: attested, Binding: binding,
 		Subject: mustSubjectID(t, "holder-1"), Scope: []string{"accounts"},
 		AuthorizationDetails: []json.RawMessage{json.RawMessage(rarHTMLObject)},
 	})
 	if err != nil {
-		t.Fatalf("IssueRefreshToken: %v", err)
+		t.Fatalf("IssueAccessToken with a refresh token: %v", err)
 	}
 	result, err := instance.refresh(refreshToken.Reveal())
 	if err != nil {

@@ -217,8 +217,8 @@ A non-empty prefix is what tells a pairwise `sub` from an internal
 subject, so choose one none of your internal subjects begins with. At a
 pairwise client, a grant for a user whose internal subject begins with
 the prefix is refused with `server_error` (`CompleteAuthorization`,
-`CompleteBackchannelAuthentication`, and the `IssueAccessToken` and
-`IssueRefreshToken` grants you serve yourself), and so is that user in
+`CompleteBackchannelAuthentication`, and the `IssueAccessToken`
+grants you serve yourself), and so is that user in
 `Server.ClientSubject`. A grant made for such a user before v0.97.0
 keeps its `sub`. `Server.SignUserInfoResponse` refuses its internal
 subject passed as the `sub` only with `NewHMAC` or `NewReversible`, by
@@ -623,7 +623,7 @@ error from `Record` is ignored. If your deployment must not hand out a
 token without a record of it, have the sink also implement
 `server.FailClosedAuditSink`, with `AuditFailsClosed` returning true:
 a token response (code, refresh, CIBA and client credentials grants,
-`IssueAccessToken`, `IssueRefreshToken`), a revocation endpoint answer
+`IssueAccessToken`), a revocation endpoint answer
 and a revoking authorization code reuse then fail with `server_error`
 when their event can't be recorded. The event is recorded after the
 state change, which a failure doesn't undo: the code or `auth_req_id`
@@ -986,12 +986,12 @@ case server.InteractionRequired:
 	// app: an authority there is any text the client registered).
 	// a.Handle must come back to CompleteAuthorization once the user
 	// is done.
-case server.RedirectResponse:
-	// Reserved: BeginAuthorization doesn't return this yet. When it
-	// does, no interaction is needed — redirect the browser to
-	// a.Destination (a field, unlike AuthorizationRedirect's method).
 case server.LocalErrorResponse:
 	a.Error.WriteText(w) // render locally: code and public description only
+default:
+	// A later release may add an outcome, for an option you'd have to
+	// turn on: answer an error for one this handler doesn't know.
+	http.Error(w, "server error", http.StatusInternalServerError)
 }
 ```
 
@@ -1081,7 +1081,10 @@ came from, every access token issued from it. A grant
 with no refresh token isn't listed; its access token expires within
 `Limits.AccessTokenLifetime`. Neither call checks who is asking, so
 pass the subject your login session authenticated, never one from the
-request.
+request. `grant.ID` is a `server.ListedGrantID`, which only
+`RevokeListedGrant` takes: it isn't the `GrantID` your application gave
+the grant, which is what `RevokeGrant` takes. Read one back from a form
+with `server.ListedGrantID(r.FormValue("grant"))`.
 
 **How long a revoked grant stays revoked.** `srv.RevokeGrant` records
 the grant as revoked for at least 400 days, longer when the current
@@ -1167,10 +1170,12 @@ member of an OpenID Federation registered automatically. So:
 
 `CompleteAuthorization` also checks that the redirect URI is still
 registered for the client, and answers `AuthorizationLocalError` if it
-was removed since the request was pushed.
-`server.BuildAuthorizationErrorRedirect`, which builds an error redirect
-for a request that never got as far as an interaction, is for test
-harnesses and refuses under `AssuranceProduction`.
+was removed since the request was pushed. An error for a request that
+never got as far as an interaction is never redirected:
+`BeginAuthorization` answers `LocalErrorResponse`, a page you render.
+(A conformance test harness, which can only check a redirected error,
+builds one with package `serverconformance`. It refuses under
+`AssuranceProduction`.)
 
 Redirect with **303 See Other** after the login or consent form's POST,
 so the browser follows with a GET (FAPI 2.0 Security Profile §5.3.2.2).
@@ -1419,10 +1424,10 @@ func routes(srv *server.Server, login func(http.ResponseWriter, *http.Request, s
 		switch a := action.(type) {
 		case server.InteractionRequired:
 			login(w, r, a) // step 5: authenticate, then CompleteAuthorization(a.Handle, ...)
-		case server.RedirectResponse: // reserved: not returned yet (see step 5)
-			http.Redirect(w, r, a.Destination.String(), http.StatusFound)
 		case server.LocalErrorResponse:
 			a.Error.WriteText(w) // render locally; nothing here is safe to redirect to. Never a.Error.Error(): it carries internal causes
+		default: // an outcome a later release adds (see step 5)
+			http.Error(w, "server error", http.StatusInternalServerError)
 		}
 	})
 
@@ -1519,10 +1524,9 @@ yours. Issue the access token by passing the authenticated client, the
 binding, the subject and what you granted to `IssueAccessToken`, which
 returns the token response to write with `WriteJSON`; don't call
 `Dependencies.AccessTokens` directly. To let the client refresh what it
-was granted, pass the same to `IssueRefreshToken`, and set the result
-as the response's `RefreshToken` (with `HasRefreshToken`) before
-writing it: `RefreshAccessToken` then redeems it
-like its own, bound to the client's instance key. Give both the same
+was granted, set `IssueRefreshToken` on that request: the response then
+carries a refresh token, which `RefreshAccessToken` redeems
+like its own, bound to the client's instance key. Give the grant a
 `GrantID`, so `RevokeGrant`, or the client revoking its refresh token,
 ends the first access token too, not only the refreshed ones. Such a
 grant may not include `openid`, since no user authenticated.
@@ -1888,15 +1892,15 @@ A client confined by `AllowedResources` never gets an issuer-audience
 token, though: every resource server accepting the issuer as an
 audience would take it, whatever the list says. If it lists exactly one
 resource, a request naming none — at PAR, in a CIBA request, for
-client credentials, or to `IssueAccessToken`/`IssueRefreshToken` — is
+client credentials, or to `IssueAccessToken` — is
 for that one, recorded with the grant as if the client had named it and
 checked against `Config.Resources` and `ResourcePolicy` the same way;
 if it lists several, the request must name one, or it's
 `invalid_target`. A grant made without resources before the client was
 confined gets the same treatment at its next token request. For a grant you serve
 yourself (`Config.AdditionalGrantTypes`), pass
-`TokenEndpointRequest.Resources()` as `IssueAccessTokenRequest.Resources`
-and `IssueRefreshTokenRequest.Resources`, and check the resources your
+`TokenEndpointRequest.Resources()` as `IssueAccessTokenRequest.Resources`,
+and check the resources your
 grant may be used for against `Resources()` too: `Parameters()` leaves
 `resource` out, since the client may have sent several.
 

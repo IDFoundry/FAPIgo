@@ -39,7 +39,7 @@ const preAuthAttester = "https://attester.example.com"
 // doesn't" describes: a request carrying a Wallet Attestation is
 // authenticated with AuthenticateAttestedClient, its DPoP proof checked
 // with VerifyTokenRequestBinding, and its tokens issued with
-// IssueAccessToken and IssueRefreshToken; one carrying none is redeemed
+// IssueAccessToken, with a refresh token; one carrying none is redeemed
 // anonymously, its proof checked with VerifyTokenRequestDPoP and its
 // access token minted by the embedder. Refresh and revocation are the
 // server's own; a resource endpoint verifies its access tokens with
@@ -234,23 +234,11 @@ func (iss *preAuthIssuer) redeemAttested(ctx context.Context, req server.TokenEn
 	if err != nil {
 		return server.TokenResult{}, err
 	}
-	grantID := "grant-" + rand.Text()
-	result, err := iss.srv.IssueAccessToken(ctx, server.IssueAccessTokenRequest{
+	return iss.srv.IssueAccessToken(ctx, server.IssueAccessTokenRequest{
 		GrantType: client.PreAuthorizedCodeGrantType, Client: attested, Binding: binding,
-		Subject: subject, Scope: []string{"pid"}, GrantID: grantID,
+		Subject: subject, Scope: []string{"pid"}, GrantID: "grant-" + rand.Text(),
+		IssueRefreshToken: true,
 	})
-	if err != nil {
-		return server.TokenResult{}, err
-	}
-	result.RefreshToken, err = iss.srv.IssueRefreshToken(ctx, server.IssueRefreshTokenRequest{
-		GrantType: client.PreAuthorizedCodeGrantType, Client: attested, Binding: binding,
-		Subject: subject, Scope: []string{"pid"}, GrantID: grantID,
-	})
-	if err != nil {
-		return server.TokenResult{}, err
-	}
-	result.HasRefreshToken = true
-	return result, nil
 }
 
 // redeemAnonymously serves a redemption without client authentication:
@@ -263,7 +251,7 @@ func (iss *preAuthIssuer) redeemAnonymously(w http.ResponseWriter, r *http.Reque
 	}
 	if err != nil {
 		var srvErr *server.Error
-		if errors.As(err, &srvErr) && srvErr.Nonce() == "" && binding.NextDPoPNonce != "" {
+		if errors.As(err, &srvErr) && srvErr.NextDPoPNonce() == "" && binding.NextDPoPNonce != "" {
 			w.Header().Set("DPoP-Nonce", binding.NextDPoPNonce)
 		}
 		server.WriteError(w, err)
@@ -373,7 +361,7 @@ func requireServerError(t *testing.T, what string, err error, status int, code s
 // TestExchangePreAuthorizedCodeAgainstAFAPIgoIssuer runs an attested
 // wallet's client.Client against a token endpoint served by
 // server.Server for the pre-authorized code grant (AuthenticateAttestedClient,
-// VerifyTokenRequestBinding, IssueAccessToken, IssueRefreshToken), with
+// VerifyTokenRequestBinding, IssueAccessToken with a refresh token), with
 // DPoP nonces required: a wrong transaction code is refused with
 // invalid_grant (OpenID4VCI 1.0 §6.3), the right one redeemed after the
 // nonce challenge, and the DPoP-bound access token accepted at the

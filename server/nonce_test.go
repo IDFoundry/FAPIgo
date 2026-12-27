@@ -221,7 +221,7 @@ func TestExchangeAuthorizationCodeChallengesMissingNonce(t *testing.T) {
 	if serr.Code() != server.ErrorUseDPoPNonce {
 		t.Errorf("Code() = %v, want %v", serr.Code(), server.ErrorUseDPoPNonce)
 	}
-	if serr.Nonce() == "" {
+	if serr.NextDPoPNonce() == "" {
 		t.Errorf("Nonce() is empty, want a freshly issued nonce")
 	}
 }
@@ -272,7 +272,7 @@ func TestExchangeAuthorizationCodeAcceptsValidNonceRepeatedly(t *testing.T) {
 	if !ok {
 		t.Fatalf("error type = %T, want *server.Error", err)
 	}
-	issued := serr.Nonce()
+	issued := serr.NextDPoPNonce()
 
 	result, err := exchangeWithDPoPNonce(t, h, dpopKey, issued)
 	if err != nil {
@@ -329,7 +329,7 @@ func TestExchangeAuthorizationCodeNonceCheckedBeforeCodeRedemption(t *testing.T)
 	// form for the same reason: a client assertion is exactly as
 	// single-use as a DPoP proof).
 	proofWithNonce, err := dpop.CreateProof(dpop.ProofRequest{
-		Signer: dpopKey, Algorithm: fapi.ES256, Method: "POST", URL: tokenURL, Now: h.now, Nonce: serr.Nonce(),
+		Signer: dpopKey, Algorithm: fapi.ES256, Method: "POST", URL: tokenURL, Now: h.now, Nonce: serr.NextDPoPNonce(),
 	})
 	if err != nil {
 		t.Fatalf("dpop.CreateProof: %v", err)
@@ -368,7 +368,7 @@ func TestRefreshAccessTokenReissuesNonceOnSuccess(t *testing.T) {
 
 	code = completeSuccessfulAuthorization(t, h, []string{"openid", "accounts", "offline_access"})
 	proof, err := dpop.CreateProof(dpop.ProofRequest{
-		Signer: dpopKey, Algorithm: fapi.ES256, Method: "POST", URL: tokenURL, Now: h.now, Nonce: serr.Nonce(),
+		Signer: dpopKey, Algorithm: fapi.ES256, Method: "POST", URL: tokenURL, Now: h.now, Nonce: serr.NextDPoPNonce(),
 	})
 	if err != nil {
 		t.Fatalf("dpop.CreateProof: %v", err)
@@ -480,7 +480,7 @@ func TestPushAuthorizationRequestChallengesMissingNonceWhenDPoPPresented(t *test
 	if serr.Code() != server.ErrorUseDPoPNonce {
 		t.Errorf("Code() = %v, want %v", serr.Code(), server.ErrorUseDPoPNonce)
 	}
-	if serr.Nonce() == "" {
+	if serr.NextDPoPNonce() == "" {
 		t.Errorf("Nonce() is empty, want a freshly issued nonce")
 	}
 }
@@ -505,7 +505,7 @@ func TestPushAuthorizationRequestAcceptsValidNonceAndHandsOutNext(t *testing.T) 
 	if !ok {
 		t.Fatalf("error type = %T, want *server.Error", err)
 	}
-	issued := serr.Nonce()
+	issued := serr.NextDPoPNonce()
 
 	retryProof, err := dpop.CreateProof(dpop.ProofRequest{
 		Signer: dpopKey, Algorithm: fapi.ES256, Method: "POST", URL: parURL, Now: h.now, Nonce: issued,
@@ -560,7 +560,7 @@ func TestPushAuthorizationRequestNonceChallengeKeepsRequestObjectUsable(t *testi
 	if code := serverErrorCode(t, err); code != server.ErrorUseDPoPNonce {
 		t.Fatalf("proof without a nonce: error code = %q, want %q", code, server.ErrorUseDPoPNonce)
 	}
-	issued := err.(*server.Error).Nonce()
+	issued := err.(*server.Error).NextDPoPNonce()
 
 	if err := push(issued); err != nil {
 		t.Fatalf("retry of the same request object with the issued nonce: %v, want success", err)
@@ -596,7 +596,7 @@ func TestNonceIssuedAtPARIsValidAtTokenEndpoint(t *testing.T) {
 		t.Fatalf("expected the first, nonce-less PAR call to be challenged; error type = %T", err)
 	}
 
-	if _, err := exchangeWithDPoPNonce(t, h, dpopKey, serr.Nonce()); err != nil {
+	if _, err := exchangeWithDPoPNonce(t, h, dpopKey, serr.NextDPoPNonce()); err != nil {
 		t.Fatalf("ExchangeAuthorizationCode(nonce issued by PAR): %v", err)
 	}
 }
@@ -616,7 +616,7 @@ func TestTokenErrorAfterAValidNonceCarriesTheNext(t *testing.T) {
 
 	code := completeSuccessfulAuthorization(t, h, []string{"openid", "accounts"})
 	tokenURL, _ := url.Parse(testTokenEndpoint)
-	proof, err := dpop.CreateProof(dpop.ProofRequest{Signer: dpopKey, Algorithm: fapi.ES256, Method: "POST", URL: tokenURL, Now: h.now, Nonce: serr.Nonce()})
+	proof, err := dpop.CreateProof(dpop.ProofRequest{Signer: dpopKey, Algorithm: fapi.ES256, Method: "POST", URL: tokenURL, Now: h.now, Nonce: serr.NextDPoPNonce()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -628,7 +628,7 @@ func TestTokenErrorAfterAValidNonceCarriesTheNext(t *testing.T) {
 	if !ok || failed.Code() != server.ErrorInvalidGrant {
 		t.Fatalf("ExchangeAuthorizationCode(wrong verifier) = %v, want invalid_grant", err)
 	}
-	next := failed.Nonce()
+	next := failed.NextDPoPNonce()
 	if next == "" {
 		t.Fatal("Nonce() is empty, want the nonce to use next")
 	}

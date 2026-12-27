@@ -27,6 +27,7 @@ import (
 	"go.idfoundry.dev/fapigo/pairwise"
 	"go.idfoundry.dev/fapigo/resource"
 	"go.idfoundry.dev/fapigo/server"
+	"go.idfoundry.dev/fapigo/serverconformance"
 	"go.idfoundry.dev/fapigo/storage"
 )
 
@@ -66,7 +67,7 @@ const guardGolden = "testdata/redaction.golden"
 
 // guardedPackages are the directories, from this one, whose exported
 // types the guard covers.
-var guardedPackages = []string{"..", "../backchannelhttp", "../client", "../client/sessioncookie", "../extension", "../fapihttp", "../federation", "../keys", "../keys/ephemeral", "../pairwise", "../resource", "../server", "../server/interactioncookie", "../serverresource", "../storage", "../storage/memstore", "."}
+var guardedPackages = []string{"..", "../backchannelhttp", "../client", "../client/sessioncookie", "../extension", "../fapihttp", "../federation", "../keys", "../keys/ephemeral", "../pairwise", "../resource", "../server", "../server/interactioncookie", "../serverconformance", "../serverresource", "../storage", "../storage/memstore", "."}
 
 // guardedTypes are the exported struct types whose renderings the guard
 // checks.
@@ -160,7 +161,7 @@ var guardedTypes = map[string]reflect.Type{
 	"resource.VerifyRequest":                                reflect.TypeFor[resource.VerifyRequest](),
 	"server.AccessTokenAssurance":                           reflect.TypeFor[server.AccessTokenAssurance](),
 	"server.AccessTokenParams":                              reflect.TypeFor[server.AccessTokenParams](),
-	"server.AttestedClient":                                 reflect.TypeFor[server.AttestedClient](),
+	"server.AuthenticatedClient":                            reflect.TypeFor[server.AuthenticatedClient](),
 	"server.AttestedClientAuthenticationRequest":            reflect.TypeFor[server.AttestedClientAuthenticationRequest](),
 	"server.AuditEvent":                                     reflect.TypeFor[server.AuditEvent](),
 	"server.AuthReqID":                                      reflect.TypeFor[server.AuthReqID](),
@@ -172,7 +173,6 @@ var guardedTypes = map[string]reflect.Type{
 	"server.AuthorizationRedirect":                          reflect.TypeFor[server.AuthorizationRedirect](),
 	"server.BackchannelAuthenticationHandle":                reflect.TypeFor[server.BackchannelAuthenticationHandle](),
 	"server.BackchannelAuthenticationHints":                 reflect.TypeFor[server.BackchannelAuthenticationHints](),
-	"server.BackchannelAuthenticationLocalError":            reflect.TypeFor[server.BackchannelAuthenticationLocalError](),
 	"server.BackchannelInteractionRequest":                  reflect.TypeFor[server.BackchannelInteractionRequest](),
 	"server.BackchannelInteractionRequired":                 reflect.TypeFor[server.BackchannelInteractionRequired](),
 	"server.BackchannelNotification":                        reflect.TypeFor[server.BackchannelNotification](),
@@ -192,14 +192,12 @@ var guardedTypes = map[string]reflect.Type{
 	"server.InteractionRequest":                             reflect.TypeFor[server.InteractionRequest](),
 	"server.InteractionRequired":                            reflect.TypeFor[server.InteractionRequired](),
 	"server.IssueAccessTokenRequest":                        reflect.TypeFor[server.IssueAccessTokenRequest](),
-	"server.IssueRefreshTokenRequest":                       reflect.TypeFor[server.IssueRefreshTokenRequest](),
 	"server.ListedGrant":                                    reflect.TypeFor[server.ListedGrant](),
 	"server.LocalErrorResponse":                             reflect.TypeFor[server.LocalErrorResponse](),
 	"server.PendingBackchannelInteraction":                  reflect.TypeFor[server.PendingBackchannelInteraction](),
 	"server.PushAuthorizationRequest":                       reflect.TypeFor[server.PushAuthorizationRequest](),
 	"server.PushAuthorizationResult":                        reflect.TypeFor[server.PushAuthorizationResult](),
 	"server.RARPolicyRequest":                               reflect.TypeFor[server.RARPolicyRequest](),
-	"server.RedirectResponse":                               reflect.TypeFor[server.RedirectResponse](),
 	"server.RefreshTokenRequest":                            reflect.TypeFor[server.RefreshTokenRequest](),
 	"server.RequestURI":                                     reflect.TypeFor[server.RequestURI](),
 	"server.RequestedClaims":                                reflect.TypeFor[server.RequestedClaims](),
@@ -210,6 +208,7 @@ var guardedTypes = map[string]reflect.Type{
 	"server.TokenRevocationRequest":                         reflect.TypeFor[server.TokenRevocationRequest](),
 	"server.TokenRevocationResult":                          reflect.TypeFor[server.TokenRevocationResult](),
 	"server.VerifiedClientAttestation":                      reflect.TypeFor[server.VerifiedClientAttestation](),
+	"serverconformance.AuthorizationErrorRedirect":          reflect.TypeFor[serverconformance.AuthorizationErrorRedirect](),
 	"storage.AccessTokenLookup":                             reflect.TypeFor[storage.AccessTokenLookup](),
 	"storage.AuthorizationCodeAlreadyRedeemedError":         reflect.TypeFor[storage.AuthorizationCodeAlreadyRedeemedError](),
 	"storage.AuthorizationCodeRedemption":                   reflect.TypeFor[storage.AuthorizationCodeRedemption](),

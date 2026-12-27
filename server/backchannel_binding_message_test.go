@@ -42,7 +42,7 @@ func TestRequireBindingMessage(t *testing.T) {
 			} else {
 				params["binding_message"] = jsonRaw(t, tc.message)
 			}
-			action, err := h.server.BeginBackchannelAuthentication(context.Background(), server.BeginBackchannelAuthenticationRequest{
+			action, err := beginBackchannelAuthentication(context.Background(), h.server, server.BeginBackchannelAuthenticationRequest{
 				HTTP: server.FormRequest{Parameters: backchannelFormParams(h.clientAssertion(t), h.backchannelRequestObject(t, params))},
 			})
 			if err != nil {
@@ -85,7 +85,7 @@ func TestBindingMessageRefusesFormatCharacters(t *testing.T) {
 				h := newHarnessWithBackchannelConfig(t, memstore.NewBackchannelAuthenticationStore(), func(c *server.Config) { c.RequireBindingMessage = require })
 				params := standardBackchannelParams(t)
 				params["binding_message"] = jsonRaw(t, msg)
-				action, err := h.server.BeginBackchannelAuthentication(context.Background(), server.BeginBackchannelAuthenticationRequest{
+				action, err := beginBackchannelAuthentication(context.Background(), h.server, server.BeginBackchannelAuthenticationRequest{
 					HTTP: server.FormRequest{Parameters: backchannelFormParams(h.clientAssertion(t), h.backchannelRequestObject(t, params))},
 				})
 				if err != nil {
@@ -99,9 +99,9 @@ func TestBindingMessageRefusesFormatCharacters(t *testing.T) {
 
 // assertBindingMessageOutcome checks action is refused with wantCode,
 // or accepted when wantCode is empty.
-func assertBindingMessageOutcome(t *testing.T, action server.BackchannelAuthenticationAction, wantCode server.ErrorCode) {
+func assertBindingMessageOutcome(t *testing.T, action backchannelAction, wantCode server.ErrorCode) {
 	t.Helper()
-	le, refused := action.(server.BackchannelAuthenticationLocalError)
+	le, refused := action.(backchannelLocalError)
 	if refused != (wantCode != "") {
 		t.Fatalf("action = %T, want refused with %q", action, wantCode)
 	}

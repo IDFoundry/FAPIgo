@@ -52,9 +52,9 @@ func reregistered(t *testing.T, registered storage.RegisteredClientConfig, chang
 	return client
 }
 
-// TestEmbedderGrantChecksTheClientsRegistration: IssueAccessToken and
-// IssueRefreshToken check a grant against the client's registration, as
-// this server's own grants are: its scopes, authorization details types,
+// TestEmbedderGrantChecksTheClientsRegistration: IssueAccessToken, with
+// a refresh token or without, checks a grant against the client's
+// registration, as this server's own grants are: its scopes, authorization details types,
 // resources and sender constraint.
 func TestEmbedderGrantChecksTheClientsRegistration(t *testing.T) {
 	cases := map[string]struct {
@@ -85,13 +85,13 @@ func TestEmbedderGrantChecksTheClientsRegistration(t *testing.T) {
 	})
 }
 
-// wantBothRefused fails t unless IssueAccessToken and IssueRefreshToken
-// both refuse req with want.
+// wantBothRefused fails t unless IssueAccessToken refuses req with want,
+// with a refresh token asked for and without.
 func wantBothRefused(t *testing.T, h harness, req server.IssueAccessTokenRequest, want server.ErrorCode) {
 	t.Helper()
 	_, err := h.server.IssueAccessToken(context.Background(), req)
 	wantErrorCode(t, err, want)
-	_, err = h.server.IssueRefreshToken(context.Background(), server.IssueRefreshTokenRequest(req))
+	_, err = issueRefreshToken(context.Background(), h.server, req)
 	wantErrorCode(t, err, want)
 }
 
@@ -123,7 +123,7 @@ func TestEmbedderGrantRefusesABindingForAnotherRegistration(t *testing.T) {
 }
 
 // TestEmbedderGrantDerivesAPairwiseSub: the sub IssueAccessToken issues,
-// and the one a refresh of IssueRefreshToken's token issues, are the same
+// and the one a refresh of its refresh token issues, are the same
 // pairwise sub for a client registered for one.
 func TestEmbedderGrantDerivesAPairwiseSub(t *testing.T) {
 	attesterKey := generateKey(t)
@@ -154,9 +154,9 @@ func TestEmbedderGrantDerivesAPairwiseSub(t *testing.T) {
 	if sub == "alice" || !strings.HasPrefix(sub, testPairwisePrefix) {
 		t.Fatalf("IssueAccessToken sub = %q, want a pairwise sub", sub)
 	}
-	refreshToken, err := h.server.IssueRefreshToken(context.Background(), server.IssueRefreshTokenRequest(req))
+	refreshToken, err := issueRefreshToken(context.Background(), h.server, req)
 	if err != nil {
-		t.Fatalf("IssueRefreshToken: %v", err)
+		t.Fatalf("IssueAccessToken with a refresh token: %v", err)
 	}
 	refreshed, err := instance.refresh(refreshToken.Reveal())
 	if err != nil {
@@ -167,9 +167,10 @@ func TestEmbedderGrantDerivesAPairwiseSub(t *testing.T) {
 	}
 }
 
-// TestEmbedderGrantFailureNamesTheClient: a refused IssueAccessToken or
-// IssueRefreshToken records the client that authenticated, and no client
-// for the zero AttestedClient.
+// TestEmbedderGrantFailureNamesTheClient: a refused IssueAccessToken,
+// with a refresh token asked for or without, records the client that
+// authenticated, and no client for the zero AuthenticatedClient. The refusal
+// is the call's, so it is an IssueAccessToken failure either way.
 func TestEmbedderGrantFailureNamesTheClient(t *testing.T) {
 	attesterKey := generateKey(t)
 	h := newEmbedderRefreshHarness(t, attesterKey)
@@ -179,22 +180,21 @@ func TestEmbedderGrantFailureNamesTheClient(t *testing.T) {
 		want   fapi.ClientID
 	}{
 		"authenticated":     {func(r *server.IssueAccessTokenRequest) { r.Subject = server.SubjectID{} }, testClientID},
-		"not authenticated": {func(r *server.IssueAccessTokenRequest) { r.Client = server.AttestedClient{} }, ""},
+		"not authenticated": {func(r *server.IssueAccessTokenRequest) { r.Client = server.AuthenticatedClient{} }, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			req := embedderAccessTokenRequest(t, instance, generateKey(t))
 			tc.mutate(&req)
-			if _, err := h.server.IssueAccessToken(context.Background(), req); serverErrorCode(t, err) != server.ErrorServerError {
-				t.Fatalf("IssueAccessToken = %v, want server_error", err)
-			}
-			if last := lastAudit(t, h); last.Type != server.AuditEventIssueAccessToken || last.Outcome != server.AuditOutcomeFailure || last.ClientID != tc.want {
-				t.Errorf("last audit event = %+v, want an IssueAccessToken failure for %q", last, tc.want)
-			}
-			if _, err := h.server.IssueRefreshToken(context.Background(), server.IssueRefreshTokenRequest(req)); serverErrorCode(t, err) != server.ErrorServerError {
-				t.Fatalf("IssueRefreshToken = %v, want server_error", err)
-			}
-			if last := lastAudit(t, h); last.Type != server.AuditEventIssueRefreshToken || last.Outcome != server.AuditOutcomeFailure || last.ClientID != tc.want {
-				t.Errorf("last audit event = %+v, want an IssueRefreshToken failure for %q", last, tc.want)
+			for _, withRefreshToken := range []bool{false, true} {
+				req.IssueRefreshToken = withRefreshToken
+				recorded := len(h.audit.all())
+				if _, err := h.server.IssueAccessToken(context.Background(), req); serverErrorCode(t, err) != server.ErrorServerError {
+					t.Fatalf("IssueAccessToken (refresh token: %v) = %v, want server_error", withRefreshToken, err)
+				}
+				events := h.audit.all()[recorded:]
+				if len(events) != 1 || events[0].Type != server.AuditEventIssueAccessToken || events[0].Outcome != server.AuditOutcomeFailure || events[0].ClientID != tc.want {
+					t.Errorf("audit events (refresh token: %v) = %+v, want one IssueAccessToken failure for %q", withRefreshToken, events, tc.want)
+				}
 			}
 		})
 	}

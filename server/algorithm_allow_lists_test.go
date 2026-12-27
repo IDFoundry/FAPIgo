@@ -109,19 +109,19 @@ func TestDPoPProofAlgorithmsAtBackchannelAuthentication(t *testing.T) {
 	for _, tc := range dpopAlgorithmCases {
 		t.Run(tc.name, func(t *testing.T) {
 			h := newHarnessWithDPoPProofAlgorithms(t, tc.policy, tc.extensions)
-			action, err := h.server.BeginBackchannelAuthentication(context.Background(), server.BeginBackchannelAuthenticationRequest{
+			action, err := beginBackchannelAuthentication(context.Background(), h.server, server.BeginBackchannelAuthenticationRequest{
 				HTTP:       server.FormRequest{Parameters: backchannelFormParams(h.clientAssertion(t), h.backchannelRequestObject(t, standardBackchannelParams(t)))},
 				DPoPProofs: []string{dpopProofSignedWith(t, tc.alg, testBackchannelAuthenticationEndpoint, h.now)},
 			})
 			if err != nil {
 				t.Fatalf("BeginBackchannelAuthentication: %v", err)
 			}
-			localErr, refused := action.(server.BackchannelAuthenticationLocalError)
+			localErr, refused := action.(backchannelLocalError)
 			switch {
 			case tc.accepted && refused:
 				t.Fatalf("refused with %v, want the proof accepted", localErr.Error)
 			case !tc.accepted && !refused:
-				t.Fatalf("action = %T, want BackchannelAuthenticationLocalError", action)
+				t.Fatalf("action = %T, want a refusal", action)
 			case !tc.accepted && localErr.Error.Code() != server.ErrorInvalidDPoPProof:
 				t.Fatalf("error code = %q, want %q", localErr.Error.Code(), server.ErrorInvalidDPoPProof)
 			}

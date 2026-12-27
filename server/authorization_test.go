@@ -10,6 +10,7 @@ import (
 
 	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/internal/clientassertion"
+	"go.idfoundry.dev/fapigo/internal/conformancehook"
 	"go.idfoundry.dev/fapigo/internal/par"
 	"go.idfoundry.dev/fapigo/keys"
 	"go.idfoundry.dev/fapigo/server"
@@ -460,6 +461,34 @@ func TestBeginAuthorizationRejectsExpiredRequestURI(t *testing.T) {
 	wantNoInteractionRecords(t, transactions, replay)
 }
 
+// buildAuthorizationErrorRedirect is the error redirect package
+// serverconformance builds for srv, called as that package calls it:
+// through internal/conformancehook.
+func buildAuthorizationErrorRedirect(ctx context.Context, srv *server.Server, client storage.RegisteredClient, redirectURI, state, errorCode, description string) (fapi.URL, error) {
+	return conformancehook.BuildAuthorizationErrorRedirect(ctx, srv, conformancehook.AuthorizationErrorRedirect{
+		Client: client, RedirectURI: redirectURI, State: state, ErrorCode: errorCode, Description: description,
+	})
+}
+
+// TestAuthorizationErrorRedirectHookRefusesWhatIsNotAServer: the hook
+// takes its server as any, since its package can't name the type, and
+// refuses anything else, and a redirect for the zero client, with an
+// error rather than a panic.
+func TestAuthorizationErrorRedirectHookRefusesWhatIsNotAServer(t *testing.T) {
+	h := newHarness(t, server.ProfileFAPISecurity, false)
+	redirect := conformancehook.AuthorizationErrorRedirect{Client: testRegisteredClient(t), RedirectURI: testRedirectURI, ErrorCode: "invalid_request"}
+	var none *server.Server
+	for name, srv := range map[string]any{"nil": nil, "nil server": none, "another type": "server"} {
+		if dest, err := conformancehook.BuildAuthorizationErrorRedirect(context.Background(), srv, redirect); serverErrorCode(t, err) != server.ErrorServerError {
+			t.Errorf("%s: redirect %q, error %v; want server_error", name, dest.String(), err)
+		}
+	}
+	redirect.Client = storage.RegisteredClient{}
+	if dest, err := conformancehook.BuildAuthorizationErrorRedirect(context.Background(), h.server, redirect); serverErrorCode(t, err) != server.ErrorInvalidRequest {
+		t.Errorf("no client: redirect %q, error %v; want invalid_request", dest.String(), err)
+	}
+}
+
 // TestBuildAuthorizationErrorRedirect covers the escape hatch a caller
 // (e.g. a conformance test harness) uses to present a validation
 // failure BeginAuthorization could only otherwise express as
@@ -471,7 +500,7 @@ func TestBeginAuthorizationRejectsExpiredRequestURI(t *testing.T) {
 func TestBuildAuthorizationErrorRedirect(t *testing.T) {
 	h := newHarness(t, server.ProfileFAPISecurity, true)
 
-	dest, err := h.server.BuildAuthorizationErrorRedirect(context.Background(), testRegisteredClient(t), testRedirectURI, "xyz-state", "invalid_request_uri", "request_uri is invalid, expired, or already used")
+	dest, err := buildAuthorizationErrorRedirect(context.Background(), h.server, testRegisteredClient(t), testRedirectURI, "xyz-state", "invalid_request_uri", "request_uri is invalid, expired, or already used")
 	if err != nil {
 		t.Fatalf("BuildAuthorizationErrorRedirect: %v", err)
 	}
@@ -500,7 +529,7 @@ func TestBuildAuthorizationErrorRedirect(t *testing.T) {
 func TestBuildAuthorizationErrorRedirectOmitsEmptyState(t *testing.T) {
 	h := newHarness(t, server.ProfileFAPISecurity, true)
 
-	dest, err := h.server.BuildAuthorizationErrorRedirect(context.Background(), testRegisteredClient(t), testRedirectURI, "", "invalid_request", "missing request_object")
+	dest, err := buildAuthorizationErrorRedirect(context.Background(), h.server, testRegisteredClient(t), testRedirectURI, "", "invalid_request", "missing request_object")
 	if err != nil {
 		t.Fatalf("BuildAuthorizationErrorRedirect: %v", err)
 	}
@@ -520,7 +549,7 @@ func TestBuildAuthorizationErrorRedirectOmitsEmptyState(t *testing.T) {
 func TestBuildAuthorizationErrorRedirectRejectsUnregisteredRedirectURI(t *testing.T) {
 	h := newHarness(t, server.ProfileFAPISecurity, true)
 
-	_, err := h.server.BuildAuthorizationErrorRedirect(context.Background(), testRegisteredClient(t), "https://attacker.example/collect", "xyz-state", "invalid_request_uri", "request_uri is invalid, expired, or already used")
+	_, err := buildAuthorizationErrorRedirect(context.Background(), h.server, testRegisteredClient(t), "https://attacker.example/collect", "xyz-state", "invalid_request_uri", "request_uri is invalid, expired, or already used")
 	if err == nil {
 		t.Fatalf("BuildAuthorizationErrorRedirect(unregistered redirect_uri) = nil error, want error")
 	}
@@ -546,7 +575,7 @@ func TestBuildAuthorizationErrorRedirectAcceptsAnyOfMultipleRegisteredURIs(t *te
 		t.Fatalf("NewRegisteredClient: %v", err)
 	}
 
-	dest, err := h.server.BuildAuthorizationErrorRedirect(context.Background(), client, secondRedirectURI, "xyz-state", "invalid_request_uri", "request_uri is invalid, expired, or already used")
+	dest, err := buildAuthorizationErrorRedirect(context.Background(), h.server, client, secondRedirectURI, "xyz-state", "invalid_request_uri", "request_uri is invalid, expired, or already used")
 	if err != nil {
 		t.Fatalf("BuildAuthorizationErrorRedirect(second registered redirect_uri): %v", err)
 	}

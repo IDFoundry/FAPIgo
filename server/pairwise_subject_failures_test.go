@@ -27,7 +27,7 @@ func (u unavailableLookup) LookupInternalSubject(ctx context.Context, issuer, se
 // can't complete as server_error, never the internal subject.
 func TestClientSubjectFailsClosed(t *testing.T) {
 	h := withPairwise(t, newHarness(t, server.ProfileFAPISecurity, true), pairwiseClient(false), failingDeriver{hmacDeriver(t)})
-	sub, err := h.server.ClientSubject(context.Background(), testClientID, mustAuthenticated(t, "user-1"))
+	sub, err := h.server.ClientSubject(context.Background(), testClientID, mustSubjectID(t, "user-1"))
 	if code := serverErrorCode(t, err); code != server.ErrorServerError || sub != "" {
 		t.Fatalf("ClientSubject = %q, %v; want no sub and server_error", sub, err)
 	}
@@ -118,13 +118,13 @@ func TestBackchannelCompletionFailsClosedWithoutClientSubject(t *testing.T) {
 // params and checks it fails locally with code.
 func assertBackchannelLocalError(t *testing.T, h harness, params map[string]json.RawMessage, code server.ErrorCode) {
 	t.Helper()
-	action, err := h.server.BeginBackchannelAuthentication(context.Background(), server.BeginBackchannelAuthenticationRequest{
+	action, err := beginBackchannelAuthentication(context.Background(), h.server, server.BeginBackchannelAuthenticationRequest{
 		HTTP: server.FormRequest{Parameters: backchannelFormParams(h.clientAssertion(t), h.backchannelRequestObject(t, params))},
 	})
 	if err != nil {
 		t.Fatalf("BeginBackchannelAuthentication: %v", err)
 	}
-	if local, ok := action.(server.BackchannelAuthenticationLocalError); !ok || local.Error.Code() != code {
+	if local, ok := action.(backchannelLocalError); !ok || local.Error.Code() != code {
 		t.Fatalf("action = %#v, want a %s local error", action, code)
 	}
 }

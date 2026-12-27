@@ -17,7 +17,7 @@ func TestBackchannelInteractionRequiredWriteJSON(t *testing.T) {
 	h, _ := newHarnessWithBackchannel(t)
 	requestObj := h.backchannelRequestObject(t, standardBackchannelParams(t))
 
-	action, err := h.server.BeginBackchannelAuthentication(context.Background(), server.BeginBackchannelAuthenticationRequest{
+	action, err := beginBackchannelAuthentication(context.Background(), h.server, server.BeginBackchannelAuthenticationRequest{
 		HTTP: server.FormRequest{Parameters: backchannelFormParams(h.clientAssertion(t), requestObj)},
 	})
 	if err != nil {

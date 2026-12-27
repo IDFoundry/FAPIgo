@@ -49,13 +49,13 @@ func (s *countingBackchannelStore) PollBackchannelAuthentication(ctx context.Con
 	return s.BackchannelAuthenticationStore.PollBackchannelAuthentication(ctx, poll)
 }
 
-func beginWithHint(t *testing.T, checker server.BackchannelHintChecker, loginHint string) (server.BackchannelAuthenticationAction, *countingBackchannelStore) {
+func beginWithHint(t *testing.T, checker server.BackchannelHintChecker, loginHint string) (backchannelAction, *countingBackchannelStore) {
 	t.Helper()
 	store := &countingBackchannelStore{BackchannelAuthenticationStore: memstore.NewBackchannelAuthenticationStore()}
 	h := newHarnessWithBackchannelOptions(t, store, nil, func(d *server.Dependencies) { d.BackchannelHints = checker })
 	params := standardBackchannelParams(t)
 	params["login_hint"] = jsonRaw(t, loginHint)
-	action, err := h.server.BeginBackchannelAuthentication(context.Background(), server.BeginBackchannelAuthenticationRequest{
+	action, err := beginBackchannelAuthentication(context.Background(), h.server, server.BeginBackchannelAuthenticationRequest{
 		HTTP: server.FormRequest{Parameters: backchannelFormParams(h.clientAssertion(t), h.backchannelRequestObject(t, params))},
 	})
 	if err != nil {
@@ -80,9 +80,9 @@ func TestBackchannelHintsRefuseBeforeStoring(t *testing.T) {
 		t.Run(string(tc.code), func(t *testing.T) {
 			checker := &hintChecker{known: "user-1", err: tc.err}
 			action, store := beginWithHint(t, checker, "nobody")
-			localErr, ok := action.(server.BackchannelAuthenticationLocalError)
+			localErr, ok := action.(backchannelLocalError)
 			if !ok {
-				t.Fatalf("action = %T, want BackchannelAuthenticationLocalError", action)
+				t.Fatalf("action = %T, want a refusal", action)
 			}
 			if localErr.Error.Code() != tc.code || localErr.Error.HTTPStatus() != tc.status {
 				t.Errorf("error = %s %d, want %s %d", localErr.Error.Code(), localErr.Error.HTTPStatus(), tc.code, tc.status)
@@ -117,13 +117,13 @@ func TestBackchannelHintsNotAskedForUnauthenticatedClient(t *testing.T) {
 	store := memstore.NewBackchannelAuthenticationStore()
 	h := newHarnessWithBackchannelOptions(t, store, nil, func(d *server.Dependencies) { d.BackchannelHints = checker })
 	params := standardBackchannelParams(t)
-	action, err := h.server.BeginBackchannelAuthentication(context.Background(), server.BeginBackchannelAuthenticationRequest{
+	action, err := beginBackchannelAuthentication(context.Background(), h.server, server.BeginBackchannelAuthenticationRequest{
 		HTTP: server.FormRequest{Parameters: backchannelFormParams("not-a-client-assertion", h.backchannelRequestObject(t, params))},
 	})
 	if err != nil {
 		t.Fatalf("BeginBackchannelAuthentication: %v", err)
 	}
-	if localErr, ok := action.(server.BackchannelAuthenticationLocalError); !ok || localErr.Error.Code() != server.ErrorInvalidClient {
+	if localErr, ok := action.(backchannelLocalError); !ok || localErr.Error.Code() != server.ErrorInvalidClient {
 		t.Fatalf("action = %+v, want invalid_client", action)
 	}
 	if checker.calls != 0 {

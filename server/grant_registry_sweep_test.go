@@ -148,13 +148,13 @@ func testRevokeListedGrantSweeps(t *testing.T, kind grantStoreKind) {
 	listed, listedID := c.issueGrant("grant-3", longRefreshLifetime)
 
 	h := c.revokeGrantAt("grant-1")
-	if err := h.server.RevokeListedGrant(ctx, subject, firstID); !errors.Is(err, server.ErrGrantNotListed) {
+	if err := h.server.RevokeListedGrant(ctx, subject, server.ListedGrantID(firstID)); !errors.Is(err, server.ErrGrantNotListed) {
 		t.Fatalf("RevokeListedGrant(a grant RevokeGrant revoked) = %v, want ErrGrantNotListed", err)
 	}
 	c.checkSwept(first, firstID, *deleted)
 
 	h = c.revokeGrantAt("grant-2")
-	if err := h.server.RevokeListedGrant(ctx, subject, listedID); err != nil {
+	if err := h.server.RevokeListedGrant(ctx, subject, server.ListedGrantID(listedID)); err != nil {
 		t.Fatalf("RevokeListedGrant(a listed grant) = %v, want nil", err)
 	}
 	c.checkSwept(second, secondID, *deleted)
@@ -191,7 +191,7 @@ func testSweepWithTheGrantStoreFailing(t *testing.T) {
 		t.Fatalf("RevokeSubjectGrants, the refresh token's revocation failing = %d, %v; want 0 and the failure", n, err)
 	}
 	for _, named := range []string{id, "another-id"} {
-		if err := h.server.RevokeListedGrant(ctx, subject, named); !errors.Is(err, errStoreDown) || errors.Is(err, server.ErrGrantNotListed) {
+		if err := h.server.RevokeListedGrant(ctx, subject, server.ListedGrantID(named)); !errors.Is(err, errStoreDown) || errors.Is(err, server.ErrGrantNotListed) {
 			t.Fatalf("RevokeListedGrant(%s), the refresh token's revocation failing = %v, want the failure", named, err)
 		}
 	}
@@ -200,7 +200,7 @@ func testSweepWithTheGrantStoreFailing(t *testing.T) {
 	}
 
 	grants.down = false
-	if err := h.server.RevokeListedGrant(ctx, subject, id); !errors.Is(err, server.ErrGrantNotListed) {
+	if err := h.server.RevokeListedGrant(ctx, subject, server.ListedGrantID(id)); !errors.Is(err, server.ErrGrantNotListed) {
 		t.Fatalf("RevokeListedGrant once the GrantStore recovered = %v, want ErrGrantNotListed", err)
 	}
 	c.checkSwept(refreshToken, id, *deleted)
@@ -244,7 +244,7 @@ func testSweepBesideAListedGrant(t *testing.T) {
 	listed, listedID := c.issueGrant("grant-2", longRefreshLifetime)
 	h := c.revokeGrantAt("grant-1")
 	grants.downTokens = map[[32]byte]bool{server.RefreshTokenHash(testIssuer, revoked): true}
-	if err := h.server.RevokeListedGrant(context.Background(), mustSubjectID(t, "user-1"), listedID); err != nil {
+	if err := h.server.RevokeListedGrant(context.Background(), mustSubjectID(t, "user-1"), server.ListedGrantID(listedID)); err != nil {
 		t.Fatalf("RevokeListedGrant(a listed grant), a revoked grant's refresh token failing to revoke = %v, want nil", err)
 	}
 	if c.stored(listed) {
@@ -275,7 +275,7 @@ func TestRevokedGrantsSweepRefusesAnEntryWithoutItsToken(t *testing.T) {
 	if n, err := h.server.RevokeSubjectGrants(ctx, subject); n != 0 || err != nil {
 		t.Errorf("RevokeSubjectGrants = %d, %v; want 0, nil", n, err)
 	}
-	if err := h.server.RevokeListedGrant(ctx, subject, registryKey("k")); !errors.Is(err, server.ErrGrantNotListed) {
+	if err := h.server.RevokeListedGrant(ctx, subject, server.ListedGrantID(registryKey("k"))); !errors.Is(err, server.ErrGrantNotListed) {
 		t.Errorf("RevokeListedGrant(the mismatched entry) = %v, want ErrGrantNotListed", err)
 	}
 	h.grants.mu.Lock()
@@ -341,7 +341,7 @@ func TestRevokingGrantsAgainFinishesAFailedRevokeGrant(t *testing.T) {
 		},
 		"RevokeListedGrant": func(h harness, subject server.SubjectID, id string) error {
 			// Once the job's finished, the grant isn't listed.
-			if err := h.server.RevokeListedGrant(context.Background(), subject, id); !errors.Is(err, server.ErrGrantNotListed) {
+			if err := h.server.RevokeListedGrant(context.Background(), subject, server.ListedGrantID(id)); !errors.Is(err, server.ErrGrantNotListed) {
 				return err
 			}
 			return nil
@@ -394,7 +394,7 @@ func testFailedRevokeGrantFinished(t *testing.T, outage failedRevokeGrant, revok
 func checkListedUntil(t *testing.T, h harness, id string, expiresAt time.Time) {
 	t.Helper()
 	grants := listGrants(t, h, "user-1")
-	if len(grants) != 1 || grants[0].ID != id || !grants[0].ExpiresAt.Equal(expiresAt) {
+	if len(grants) != 1 || string(grants[0].ID) != id || !grants[0].ExpiresAt.Equal(expiresAt) {
 		t.Fatalf("ListGrants = %+v, want %s alone, expiring at %v", grants, id, expiresAt)
 	}
 }
@@ -435,7 +435,7 @@ func TestGrantsPastTheCurrentRefreshLifetimeAreStillRevoked(t *testing.T) {
 			return nil
 		},
 		"RevokeListedGrant": func(h harness, subject server.SubjectID, id string) error {
-			return h.server.RevokeListedGrant(ctx, subject, id)
+			return h.server.RevokeListedGrant(ctx, subject, server.ListedGrantID(id))
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

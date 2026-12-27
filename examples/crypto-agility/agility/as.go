@@ -208,9 +208,6 @@ func (a *authServer) authorize(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch act := action.(type) {
-	case server.RedirectResponse:
-		http.Redirect(w, r, act.Destination.String(), http.StatusFound)
-		return
 	case server.LocalErrorResponse:
 		server.WriteError(w, act.Error)
 		return

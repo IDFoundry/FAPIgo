@@ -58,7 +58,7 @@ func TestBuildAuthorizationErrorRedirectChecksErrorText(t *testing.T) {
 	h := newHarness(t, server.ProfileFAPISecurity, true)
 	ctx := context.Background()
 
-	dest, err := h.server.BuildAuthorizationErrorRedirect(ctx, testRegisteredClient(t), testRedirectURI, "s", "invalid_request", "bad\r\nINJECTED")
+	dest, err := buildAuthorizationErrorRedirect(ctx, h.server, testRegisteredClient(t), testRedirectURI, "s", "invalid_request", "bad\r\nINJECTED")
 	if err != nil {
 		t.Fatalf("BuildAuthorizationErrorRedirect: %v", err)
 	}
@@ -67,7 +67,7 @@ func TestBuildAuthorizationErrorRedirectChecksErrorText(t *testing.T) {
 		t.Fatalf("destination = %q, want invalid_request with no error_description", dest.String())
 	}
 
-	if _, err := h.server.BuildAuthorizationErrorRedirect(ctx, testRegisteredClient(t), testRedirectURI, "s", "invalid\"request", "x"); err == nil {
+	if _, err := buildAuthorizationErrorRedirect(ctx, h.server, testRegisteredClient(t), testRedirectURI, "s", "invalid\"request", "x"); err == nil {
 		t.Fatal("BuildAuthorizationErrorRedirect with a quote in the error code = nil error, want error")
 	}
 }
@@ -153,15 +153,15 @@ func TestBackchannelErrorDescriptionsAreErrorText(t *testing.T) {
 			params := standardBackchannelParams(t)
 			params["claims"] = json.RawMessage(claims)
 			requestObj := h.backchannelRequestObject(t, params)
-			action, err := h.server.BeginBackchannelAuthentication(context.Background(), server.BeginBackchannelAuthenticationRequest{
+			action, err := beginBackchannelAuthentication(context.Background(), h.server, server.BeginBackchannelAuthenticationRequest{
 				HTTP: server.FormRequest{Parameters: backchannelFormParams(h.clientAssertion(t), requestObj)},
 			})
 			if err != nil {
 				t.Fatal(err)
 			}
-			localErr, ok := action.(server.BackchannelAuthenticationLocalError)
+			localErr, ok := action.(backchannelLocalError)
 			if !ok {
-				t.Fatalf("action = %T, want BackchannelAuthenticationLocalError", action)
+				t.Fatalf("action = %T, want a refusal", action)
 			}
 			assertPublicDescription(t, localErr.Error)
 		})

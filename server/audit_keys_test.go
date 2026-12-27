@@ -153,7 +153,7 @@ func TestAuditEventsRecordEachClientsSigningAlgorithm(t *testing.T) {
 		if _, err := h.server.CompleteAuthorization(context.Background(), server.CompleteAuthorizationRequest{Handle: interaction.Handle, Result: server.Deny("")}); err != nil {
 			t.Fatalf("CompleteAuthorization: %v", err)
 		}
-		if _, err := h.server.BuildAuthorizationErrorRedirect(context.Background(), client, testRedirectURI, "state-1", "invalid_request", ""); err != nil {
+		if _, err := buildAuthorizationErrorRedirect(context.Background(), h.server, client, testRedirectURI, "state-1", "invalid_request", ""); err != nil {
 			t.Fatalf("BuildAuthorizationErrorRedirect: %v", err)
 		}
 		events := sink.all()

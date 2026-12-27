@@ -103,15 +103,15 @@ func TestSensitiveExtensionRefusalAtCIBAQuotesNoValue(t *testing.T) {
 
 	params := standardBackchannelParams(t)
 	params["x_ip"] = jsonRaw(t, sensitiveIPLiteral)
-	action, err := h.server.BeginBackchannelAuthentication(context.Background(), server.BeginBackchannelAuthenticationRequest{
+	action, err := beginBackchannelAuthentication(context.Background(), h.server, server.BeginBackchannelAuthenticationRequest{
 		HTTP: server.FormRequest{Parameters: backchannelFormParams(h.clientAssertion(t), h.backchannelRequestObject(t, params))},
 	})
 	if err != nil {
 		t.Fatalf("BeginBackchannelAuthentication: %v", err)
 	}
-	refused, ok := action.(server.BackchannelAuthenticationLocalError)
+	refused, ok := action.(backchannelLocalError)
 	if !ok {
-		t.Fatalf("action = %T, want a BackchannelAuthenticationLocalError", action)
+		t.Fatalf("action = %T, want a refusal", action)
 	}
 	checkSensitiveRefusal(t, refused.Error, server.ErrorInvalidRequest, "x_ip", sensitiveIPLiteral)
 }

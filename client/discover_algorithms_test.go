@@ -32,9 +32,9 @@ func discoverForAlgorithmTests(t *testing.T) client.DiscoveredMetadata {
 			IDTokenEncryptionAlgValuesSupported: []string{"RSA-OAEP-256"},
 			IDTokenEncryptionEncValuesSupported: []string{"A256GCM"},
 
-			UserinfoSigningAlgValuesSupported:    []string{"ES256"},
-			UserinfoEncryptionAlgValuesSupported: []string{"RSA-OAEP-256"},
-			UserinfoEncryptionEncValuesSupported: []string{"A256GCM"},
+			UserInfoSigningAlgValuesSupported:    []string{"ES256"},
+			UserInfoEncryptionAlgValuesSupported: []string{"RSA-OAEP-256"},
+			UserInfoEncryptionEncValuesSupported: []string{"A256GCM"},
 
 			BackchannelAuthenticationRequestSigningAlgValuesSupported: []string{"ES256"},
 		}

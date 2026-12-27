@@ -232,9 +232,9 @@ func (s *Server) completeAuthorize(ctx context.Context, client storage.Registere
 		Resources:                    approved.resources,
 		TokenClaims:                  request.TokenClaims,
 		RequestedIDTokenClaims:       approved.idTokenClaims,
-		RequestedUserinfoClaims:      approved.userinfoClaims,
+		RequestedUserInfoClaims:      approved.userinfoClaims,
 		RequestedIDTokenClaimValues:  approved.idTokenClaimValues,
-		RequestedUserinfoClaimValues: approved.userinfoClaimValues,
+		RequestedUserInfoClaimValues: approved.userinfoClaimValues,
 		IDTokenClaims:                result.grant.IDTokenClaims,
 		GrantID:                      result.grant.GrantID,
 		ClientInstanceKey:            request.ClientInstanceKey,
@@ -425,7 +425,7 @@ func (s *Server) buildAuthorizationResponse(ctx context.Context, client storage.
 
 	// The caller already held redirect_uri to the client's registered type
 	// (parseRedirectURI): the pushed authorization request, or
-	// BuildAuthorizationErrorRedirect. This parse only turns the value,
+	// buildAuthorizationErrorRedirect. This parse only turns the value,
 	// with the response parameters added, into a URL.
 	destination, err := fapi.ParseRedirectURL(base.String(), fapi.AllowLoopbackHTTP(), fapi.AllowPrivateUseScheme())
 	if err != nil {

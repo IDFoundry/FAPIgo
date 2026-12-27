@@ -211,9 +211,9 @@ production server renders that as a page in the browser.
 `cmd/conformance-as` (`authorize.go`) redirects the error to the
 request's `redirect_uri` instead, once it has checked that the URI is
 registered for the `client_id`, using
-`server.BuildAuthorizationErrorRedirect`: the suite checks a redirected
+`serverconformance.BuildAuthorizationErrorRedirect`: the suite checks a redirected
 error automatically, but for an error page it can only ask for a
-screenshot. Under `AssuranceProduction` that method refuses (RFC 9700
+screenshot. Under `AssuranceProduction` that function refuses (RFC 9700
 §4.11.2: authenticate the user before redirecting), and the binary
 renders its local page. So under production, the modules that send
 such requests — `par-attempt-reuse-request_uri`,

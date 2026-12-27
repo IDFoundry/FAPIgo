@@ -178,7 +178,7 @@ func TestResourceIndicatorsAllowedResourcesDefaultCIBA(t *testing.T) {
 			registerClientResources(t, h, true, tc.allowed...)
 			action := beginResourceCIBA(t, h, nil)
 			if tc.wantBegin != "" {
-				local, ok := action.(server.BackchannelAuthenticationLocalError)
+				local, ok := action.(backchannelLocalError)
 				if !ok || local.Error.Code() != tc.wantBegin {
 					t.Fatalf("action = %#v, want a local %q error", action, tc.wantBegin)
 				}
@@ -264,7 +264,7 @@ func TestResourceIndicatorsAllowedResourcesDefaultEmbedder(t *testing.T) {
 			instance := &attestedInstance{t: t, h: h, attesterKey: attesterKey, instanceKey: generateKey(t)}
 			req := embedderAccessTokenRequest(t, instance, generateKey(t))
 			result, err := h.server.IssueAccessToken(context.Background(), req)
-			refreshToken, refreshErr := h.server.IssueRefreshToken(context.Background(), server.IssueRefreshTokenRequest(req))
+			refreshToken, refreshErr := issueRefreshToken(context.Background(), h.server, req)
 			if tc.wantErr != "" {
 				wantErrorCode(t, err, tc.wantErr)
 				wantErrorCode(t, refreshErr, tc.wantErr)

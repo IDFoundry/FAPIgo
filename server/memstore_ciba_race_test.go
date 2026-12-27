@@ -34,7 +34,7 @@ func (r *memRace) cibaBeginRequest() server.BeginBackchannelAuthenticationReques
 // beginCIBA sends a CIBA request, which must be accepted.
 func (r *memRace) beginCIBA() server.BackchannelInteractionRequired {
 	r.t.Helper()
-	action, err := r.h.server.BeginBackchannelAuthentication(context.Background(), r.cibaBeginRequest())
+	action, err := beginBackchannelAuthentication(context.Background(), r.h.server, r.cibaBeginRequest())
 	if err != nil {
 		r.t.Fatalf("BeginBackchannelAuthentication: %v", err)
 	}
@@ -282,10 +282,10 @@ func TestBackchannelInboxCapUnderConcurrentRequests(t *testing.T) {
 		for i := range requests {
 			requests[i] = r.cibaBeginRequest()
 		}
-		actions := make([]server.BackchannelAuthenticationAction, len(requests))
+		actions := make([]backchannelAction, len(requests))
 		errs := concurrently(len(requests), func(i int) error {
 			var err error
-			actions[i], err = r.h.server.BeginBackchannelAuthentication(context.Background(), requests[i])
+			actions[i], err = beginBackchannelAuthentication(context.Background(), r.h.server, requests[i])
 			return err
 		})
 		admitted := r.countAdmitted(actions, errs)
@@ -298,7 +298,7 @@ func TestBackchannelInboxCapUnderConcurrentRequests(t *testing.T) {
 		for range pendingCap - admitted {
 			r.beginCIBA()
 		}
-		action, err := r.h.server.BeginBackchannelAuthentication(context.Background(), r.cibaBeginRequest())
+		action, err := beginBackchannelAuthentication(context.Background(), r.h.server, r.cibaBeginRequest())
 		if err != nil {
 			t.Fatalf("BeginBackchannelAuthentication: %v", err)
 		}
@@ -314,14 +314,14 @@ func TestBackchannelInboxCapUnderConcurrentRequests(t *testing.T) {
 
 // countAdmitted counts the requests actions accepted, failing r's test
 // for any outcome other than an acceptance or access_denied (403).
-func (r *memRace) countAdmitted(actions []server.BackchannelAuthenticationAction, errs []error) int {
+func (r *memRace) countAdmitted(actions []backchannelAction, errs []error) int {
 	r.t.Helper()
 	admitted := 0
 	for i, action := range actions {
 		switch a := action.(type) {
 		case server.BackchannelInteractionRequired:
 			admitted++
-		case server.BackchannelAuthenticationLocalError:
+		case backchannelLocalError:
 			if a.Error.Code() != server.ErrorAccessDenied || a.Error.HTTPStatus() != 403 {
 				r.t.Errorf("a concurrent request refused with %s %d, want access_denied 403", a.Error.Code(), a.Error.HTTPStatus())
 			}

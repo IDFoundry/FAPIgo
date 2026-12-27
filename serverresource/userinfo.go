@@ -24,14 +24,14 @@ import (
 //   - a token without the openid scope is refused, as a 403
 //     insufficient_scope *resource.Error;
 //   - the claims are the ones the client requested and the user approved
-//     (server.RequestedUserinfoClaimsKey, carried in the token, since a
+//     (server.RequestedUserInfoClaimsKey, carried in the token, since a
 //     UserInfo call has no other link to its authorization), resolved by
 //     source, which isn't asked at all when none were — never every
 //     claim source knows;
 //   - a claim source returns that wasn't requested is dropped, whatever
 //     source does, and so is one whose value isn't one the request asked
 //     for with "value" or "values" (OIDC Core §5.5.1, carried in the
-//     token as server.RequestedUserinfoClaimValuesKey), and one a signed
+//     token as server.RequestedUserInfoClaimValuesKey), and one a signed
 //     UserInfo response may never
 //     carry, which server.Server.SignUserInfoResponse would refuse
 //     ("iss", "aud", "events", "code" and the like);
@@ -97,17 +97,17 @@ func UserInfoClaims(ctx context.Context, authz resource.AuthorizationContext, so
 
 // requestedUserInfoClaims reads the claim names authz's access token
 // says were requested and approved for UserInfo
-// (server.RequestedUserinfoClaimsKey), and the values requested of them
-// (server.RequestedUserinfoClaimValuesKey).
+// (server.RequestedUserInfoClaimsKey), and the values requested of them
+// (server.RequestedUserInfoClaimValuesKey).
 func requestedUserInfoClaims(authz resource.AuthorizationContext) ([]string, claimvalues.Acceptable, error) {
 	var names []string
-	if raw, ok := authz.Claims[server.RequestedUserinfoClaimsKey]; ok {
+	if raw, ok := authz.Claims[server.RequestedUserInfoClaimsKey]; ok {
 		if err := json.Unmarshal(raw, &names); err != nil {
 			return nil, nil, fmt.Errorf("serverresource: the access token's requested UserInfo claims are malformed: %w", err)
 		}
 	}
 	var values claimvalues.Acceptable
-	if raw, ok := authz.Claims[server.RequestedUserinfoClaimValuesKey]; ok {
+	if raw, ok := authz.Claims[server.RequestedUserInfoClaimValuesKey]; ok {
 		if err := json.Unmarshal(raw, &values); err != nil {
 			return nil, nil, fmt.Errorf("serverresource: the access token's requested UserInfo claim values are malformed: %w", err)
 		}
@@ -147,13 +147,17 @@ func SignUserInfoResponse(ctx context.Context, srv *server.Server, authz resourc
 		return "", errors.New("serverresource: the UserInfo claims' sub isn't the access token's subject")
 	}
 	signed, err := srv.SignUserInfoResponse(ctx, fapi.ClientID(authz.ClientID), claims)
-	switch {
-	case err == nil:
+	if err == nil {
 		return signed, nil
-	case err.Code() == server.ErrorInvalidClient:
+	}
+	var refused *server.Error
+	switch {
+	case !errors.As(err, &refused):
+		return "", err
+	case refused.Code() == server.ErrorInvalidClient:
 		return "", resourceerr.NewWithCause(string(resource.ErrorInvalidToken), http.StatusUnauthorized, "the access token's client is unknown", err)
 	case resourceerr.StoreUnavailable(err):
-		return "", resourceerr.NewWithCause(string(resource.ErrorServerError), http.StatusInternalServerError, err.PublicDescription(), err)
+		return "", resourceerr.NewWithCause(string(resource.ErrorServerError), http.StatusInternalServerError, refused.PublicDescription(), err)
 	default:
 		return "", err
 	}

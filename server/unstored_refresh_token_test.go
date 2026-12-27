@@ -79,7 +79,7 @@ func TestGrantIsNotListedWithoutItsRefreshToken(t *testing.T) {
 			h.grants.failRevokeRefresh = tc.revokeErr
 			attested, binding := embedderTokenRequest(t, owner)
 			before := len(h.grants.refreshTokens)
-			_, err := h.server.IssueRefreshToken(ctx, server.IssueRefreshTokenRequest{
+			_, err := issueRefreshToken(ctx, h.server, server.IssueAccessTokenRequest{
 				GrantType: preAuthorizedCodeGrant, Client: attested, Binding: binding,
 				Subject: mustSubjectID(t, "holder-1"), Scope: []string{"accounts"},
 			})

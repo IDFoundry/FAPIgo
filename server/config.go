@@ -299,12 +299,17 @@ func (e MTLSEndpoints) IsZero() bool {
 }
 
 // Limits bounds the lifetimes, clock tolerances, sizes and counts this
-// server enforces. None of these have an implicit default — New rejects
-// a zero (or, for MaxClockSkew, negative) value — except the two caps on
-// pending CIBA requests, MaxPendingBackchannelAuthenticationRequests and
-// MaxPendingBackchannelAuthenticationRequestsPerClient, where zero means
-// the default each names. RecommendedLimits returns a documented
-// starting point for every field.
+// server enforces. The lifetimes and tolerances a deployment has to
+// choose have no implicit default: New rejects a zero (or, for
+// MaxClockSkew, negative) value. A field whose own comment says what
+// zero means has that default instead, as MinRSAModulusBits and the
+// two caps on pending CIBA requests do. RecommendedLimits returns a
+// documented starting point for every field.
+//
+// A field added in a later release is of the second kind: its zero
+// value means the default its comment gives, so that a Limits written
+// for an earlier release keeps working. The defaults documented here
+// don't change within a major version.
 type Limits struct {
 	// PushedRequestLifetime is how long a pushed authorization request's
 	// request_uri remains valid, and is reported to the client as

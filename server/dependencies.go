@@ -10,10 +10,14 @@ import (
 )
 
 // Dependencies are this server's injected collaborators. New rejects a
-// nil value for any field except Audit, whose requirement depends on
-// Config.Assurance — there is no implicit fallback for any of them (no
-// silently-installed in-memory store, no default clock, no default
-// randomness source). It also rejects, in every field, a typed nil: an
+// nil value for every field whose comment calls it required; Audit's
+// requirement depends on Config.Assurance. A field its comment calls
+// optional may be nil, and the comment says what the server then does
+// without it, which is never to install something in its place — there
+// is no implicit fallback for any of them (no silently-installed
+// in-memory store, no default clock, no default randomness source). A
+// field added in a later release is optional. New also rejects, in
+// every field, a typed nil: an
 // interface holding a nil pointer (or nil map, slice or func), which
 // isn't == nil but would fail on the first call.
 type Dependencies struct {

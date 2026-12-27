@@ -1,5 +1,41 @@
 # Changelog
 
+## [0.101.0](https://gitlab.com/idfoundry/fapigo/-/compare/v0.100.0...v0.101.0) (2026-12-27)
+
+
+### ⚠ BREAKING CHANGES
+
+* **server:** a client registered with Go's Certificate.Subject.String(), where that differs from the subject as encoded, is refused with invalid_client, and NewRegisteredClient refuses an ExpectedSubjectDN that isn't in RFC 4514's form
+* **server:** the fields of server.TokenBinding and server.AttestedClient are methods of the same names, and IssueRefreshToken refuses a TokenBinding that VerifyTokenRequestBinding didn't return for the same client
+* **server:** a backchannel authentication request with a requested_expiry that isn't a positive whole number is answered with invalid_request
+* **keys:** NewJWKSIssuerKeySource takes the issuer before the JWKS URI, WithIssuer is removed, and DiscoveredMetadata.IssuerKeySource fails on metadata that names no issuer
+* RevocationSink requires IsRevoked, resource servers before v0.85.0 and checkers that look for a raw jti no longer see what this server revokes, and ResolvedAccessToken.Issuer is required
+* **server:** server.FAPIRWTLSCipherSuites is a function
+* **extension:** NewRARRegistry refuses a RARDefinition that sets ValidateGrant without ValidateNarrowing or NarrowsExactly
+* **server:** under AssuranceProduction with NoRevocation, New refuses a Limits.AccessTokenLifetime over 15 minutes
+
+
+### Features
+
+* **server:** make TokenBinding and AttestedClient opaque ([2098a45](https://gitlab.com/idfoundry/fapigo/-/commit/2098a45fb0f387ca744928f6b94d29f0fa29191b))
+* **keys:** require the issuer whose keys a JWKS source serves ([4897595](https://gitlab.com/idfoundry/fapigo/-/commit/489759508f47933ffb1ef0b08b9ec07f6d7696dd))
+* require a readable revocation store, and revoke a token under one key ([4adabe5](https://gitlab.com/idfoundry/fapigo/-/commit/4adabe59b7d366299404ddc045b17efdd3662edc))
+* **server:** return the FAPI-RW cipher suites from a function ([21c5d63](https://gitlab.com/idfoundry/fapigo/-/commit/21c5d63656a5ff991bdfded30cfee0fe4ae487d7))
+
+
+### Bug Fixes
+
+* **server:** hold a client certificate's RSA key to the RSA floor ([d389f81](https://gitlab.com/idfoundry/fapigo/-/commit/d389f8173a7ac6cd1075dc085e09104753afd671))
+* **server:** keep a revoked access token's record past any resource server's skew ([c1ec2f3](https://gitlab.com/idfoundry/fapigo/-/commit/c1ec2f35a2b0383fca0e74d6e3e58f74757902c0))
+* **server:** act on a user's other grants when one entry can't be read ([d166780](https://gitlab.com/idfoundry/fapigo/-/commit/d16678017e5957b8a6be37a7bd24836f83fc1d53))
+* **server:** report unusable redirect URIs from CheckClientRegistration ([73694bc](https://gitlab.com/idfoundry/fapigo/-/commit/73694bcb76b4f2c75db2127c53e14a2cd7c86bb4))
+* name the contract test when production assurance refuses a store ([3b97efa](https://gitlab.com/idfoundry/fapigo/-/commit/3b97efa37600859394806bbb0f1e830923ee6c54))
+* **server:** compare a certificate subject by attribute, as RFC 4514 writes it ([d4eba9b](https://gitlab.com/idfoundry/fapigo/-/commit/d4eba9b54d84a60d46a7675b4a53d36ff6244880))
+* **server:** refuse a requested_expiry that isn't a positive whole number ([44d34f3](https://gitlab.com/idfoundry/fapigo/-/commit/44d34f3e44c526e86f0c76d8275693d003fbedcc))
+* **storage:** keep a CIBA request's auth_req_id out of logs ([91f58c6](https://gitlab.com/idfoundry/fapigo/-/commit/91f58c67c037744a00cec8ad21fdbdf5d0169454))
+* **extension:** judge a client's narrowed authorization details by ValidateNarrowing alone ([4a0d5eb](https://gitlab.com/idfoundry/fapigo/-/commit/4a0d5ebfd4327061190655b3f6867f533ba134c5))
+* **server:** hold access tokens that can't be revoked to 15 minutes in production ([bfc9857](https://gitlab.com/idfoundry/fapigo/-/commit/bfc9857e3ef2cb9004c9fe65cc722d813569c655))
+
 ## [0.100.0](https://gitlab.com/idfoundry/fapigo/-/compare/v0.99.1...v0.100.0) (2026-12-26)
 
 

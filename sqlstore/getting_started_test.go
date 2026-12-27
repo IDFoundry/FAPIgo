@@ -49,7 +49,7 @@ func TestGettingStartedProductionSnippet(t *testing.T) {
 			Clients:                db.Clients(),
 			Transactions:           db.Transactions(),
 			PushedRequestLookup:    db.PushedRequestLookup(), // as in step 4
-			Grants:                 db.BatchingGrants(),      // batching: one statement where a few would do
+			Grants:                 db.Grants(),
 			Replay:                 db.Replay(),
 			Nonces:                 db.Nonces(),
 			Revocation:             db.BatchingRevocation(),

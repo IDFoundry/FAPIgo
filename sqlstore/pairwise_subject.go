@@ -84,9 +84,10 @@ func (s *PairwiseSubjectStore) body(ctx context.Context, key storage.PairwiseSub
 	return body, err
 }
 
-// Lookup implements storage.PairwiseSubjectStore. Every argument is
-// compared exactly.
-func (s *PairwiseSubjectStore) Lookup(ctx context.Context, issuer, sector, body string) (string, error) {
+// Lookup implements storage.PairwiseSubjectStore. Every field of lookup
+// is compared exactly.
+func (s *PairwiseSubjectStore) Lookup(ctx context.Context, lookup storage.PairwiseSubjectLookup) (string, error) {
+	issuer, sector, body := lookup.Issuer, lookup.Sector, lookup.Body
 	if !validTextKey(issuer) || !validTextKey(sector) || !validTextKey(body) {
 		return "", errPairwiseSubjectNotFound
 	}
@@ -116,7 +117,8 @@ const forgottenSubjectPrefix = "\x01forgotten\x01"
 // never stored again for anyone, while the subject, its primary key
 // freed, gets a new body at its next GetOrCreate. Lookup finds no one
 // for a forgotten body.
-func (s *PairwiseSubjectStore) ForgetSubject(ctx context.Context, issuer, subject string) (int, error) {
+func (s *PairwiseSubjectStore) ForgetSubject(ctx context.Context, erasure storage.PairwiseSubjectErasure) (int, error) {
+	issuer, subject := erasure.Issuer, erasure.Subject
 	if !validTextKey(issuer) || !validTextKey(subject) || strings.HasPrefix(subject, forgottenSubjectPrefix) {
 		return 0, nil
 	}

@@ -114,15 +114,15 @@ func (g raceGrants) CreateRefreshToken(ctx context.Context, token storage.NewRef
 	return err
 }
 
-func (g raceGrants) RevokeRefreshToken(ctx context.Context, tokenHash [32]byte) error {
+func (g raceGrants) RevokeRefreshToken(ctx context.Context, revocation storage.RefreshTokenRevocation) error {
 	if roleOf(ctx) != revokerRole {
-		return g.GrantStore.RevokeRefreshToken(ctx, tokenHash)
+		return g.GrantStore.RevokeRefreshToken(ctx, revocation)
 	}
 	if closed(g.race.revoked) && !g.race.forced {
 		await(ctx, g.race.checked) // the second revocation
 	}
 	g.race.signal(&g.race.revokingOnce, g.race.revoking)
-	err := g.GrantStore.RevokeRefreshToken(ctx, tokenHash)
+	err := g.GrantStore.RevokeRefreshToken(ctx, revocation)
 	g.race.signal(&g.race.revokeOnce, g.race.revoked)
 	return err
 }

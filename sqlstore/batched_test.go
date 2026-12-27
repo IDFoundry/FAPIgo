@@ -33,33 +33,14 @@ func batchingRevocation(t *testing.T, d *sqlstore.DB) interface {
 	return r
 }
 
-// batchingGrants is d's BatchingGrants() as the
-// storage.IssuedTokensRecorder it is.
-func batchingGrants(t *testing.T, d *sqlstore.DB) interface {
-	storage.GrantStore
-	storage.IssuedTokensRecorder
-} {
-	t.Helper()
-	g, ok := d.BatchingGrants().(interface {
-		storage.GrantStore
-		storage.IssuedTokensRecorder
-	})
-	if !ok {
-		t.Fatal("BatchingGrants() isn't a storage.IssuedTokensRecorder")
-	}
-	return g
-}
-
-// The stores themselves aren't the optional interfaces — only what
-// DB.BatchingRevocation and DB.BatchingGrants return are — and neither
-// is a wrapper that embeds one, or that embeds what those return: such
-// a wrapper, overriding IsRevoked or RecordIssued*, would otherwise have
-// the server call the inner store's batch method, past its overrides.
+// The revocation store itself isn't the optional interface — only what
+// DB.BatchingRevocation returns is — and neither is a wrapper that
+// embeds it, or that embeds what that returns: such a wrapper,
+// overriding IsRevoked, would otherwise have the server call the inner
+// store's batch method, past its override.
 func TestBatchMethodsAreNotPromoted(t *testing.T) {
 	type embedsRevocation struct{ *sqlstore.RevocationStore }
-	type embedsGrants struct{ *sqlstore.GrantStore }
 	type embedsBatchingRevocation struct{ storage.RevocationStore }
-	type embedsBatchingGrants struct{ storage.GrantStore }
 	d := freshDB(t, sqlstore.SQLite)
 	for name, v := range map[string]any{
 		"*RevocationStore":                        d.Revocation(),
@@ -68,15 +49,6 @@ func TestBatchMethodsAreNotPromoted(t *testing.T) {
 	} {
 		if _, ok := v.(storage.RevocationBatchChecker); ok {
 			t.Errorf("%s is a storage.RevocationBatchChecker", name)
-		}
-	}
-	for name, v := range map[string]any{
-		"*GrantStore":                         d.Grants(),
-		"a struct embedding *GrantStore":      embedsGrants{d.Grants()},
-		"a struct embedding BatchingGrants()": embedsBatchingGrants{d.BatchingGrants()},
-	} {
-		if _, ok := v.(storage.IssuedTokensRecorder); ok {
-			t.Errorf("%s is a storage.IssuedTokensRecorder", name)
 		}
 	}
 }
@@ -146,9 +118,10 @@ func TestWrapperCantHandOutInnerBatching(t *testing.T) {
 	}
 }
 
-// What DB.BatchingRevocation and DB.BatchingGrants return keep every
-// other interface the server finds on the store by type assertion:
-// StoreAssurance, with the store's own Capabilities.
+// What DB.BatchingRevocation returns, and the deprecated
+// DB.BatchingGrants, keep every other interface the server finds on the
+// store by type assertion: StoreAssurance, with the store's own
+// Capabilities.
 func TestBatchingKeepsStoreAssurance(t *testing.T) {
 	for name, d := range map[string]*sqlstore.DB{"plain": freshDB(t, sqlstore.SQLite), "sealed": newPlace(t, sqlstore.SQLite).migratedWith(sqlstore.Options{Sealer: testSealer(t)})} {
 		for store, pair := range map[string][2]any{
@@ -237,81 +210,107 @@ func readIssued(t *testing.T, p *place, code [32]byte) issuedRow {
 	return row
 }
 
-// RecordIssuedTokens leaves a code's row exactly as
-// RecordIssuedAccessToken and RecordIssuedRefreshToken in turn would —
-// both tokens recorded, swept no sooner than the later of their
-// expiries nor than it already was — and a reuse of the code reports
-// both.
-func TestRecordIssuedTokensMatchesTwoCalls(t *testing.T) {
+// columnNanos is t as sqlstore stores an expiry: Unix nanoseconds, the
+// zero time the least value and anything past 2262 the greatest.
+func columnNanos(t time.Time) int64 {
+	switch {
+	case t.Before(time.Unix(0, math.MinInt64+1)):
+		return math.MinInt64
+	case t.After(time.Unix(0, math.MaxInt64)):
+		return math.MaxInt64
+	}
+	return t.UnixNano()
+}
+
+// RecordIssuedTokens records both tokens in a code's row, swept no
+// sooner than the later of their expiries nor than it already was, and
+// a reuse of the code reports both. Without a refresh token it records
+// the access token alone, kept until that token expires, and a reuse
+// reports no refresh token.
+func TestRecordIssuedTokensKeepsTheRowUntilTheLaterToken(t *testing.T) {
 	codeExpiry := time.Now().Add(time.Minute)
 	far := time.Unix(0, math.MaxInt64).Add(time.Hour)
 	for _, c := range []struct {
 		name            string
 		access, refresh time.Time
+		noRefresh       bool
 	}{
-		{"refresh later", codeExpiry.Add(time.Hour), codeExpiry.Add(24 * time.Hour)},
-		{"access later", codeExpiry.Add(24 * time.Hour), codeExpiry.Add(time.Hour)},
-		{"both before the retention", codeExpiry.Add(time.Second), codeExpiry.Add(2 * time.Second)},
-		{"beyond the last instant", far, codeExpiry.Add(time.Hour)},
-		{"zero", time.Time{}, time.Time{}},
+		{name: "refresh later", access: codeExpiry.Add(time.Hour), refresh: codeExpiry.Add(24 * time.Hour)},
+		{name: "access later", access: codeExpiry.Add(24 * time.Hour), refresh: codeExpiry.Add(time.Hour)},
+		{name: "both before the retention", access: codeExpiry.Add(time.Second), refresh: codeExpiry.Add(2 * time.Second)},
+		{name: "beyond the last instant", access: far, refresh: codeExpiry.Add(time.Hour)},
+		{name: "zero"},
+		{name: "no refresh token", access: codeExpiry.Add(time.Hour), noRefresh: true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			forEachDialect(t, func(t *testing.T, dialect sqlstore.Dialect) {
-				checkRecordIssuedTokens(t, dialect, codeExpiry, c.access, c.refresh)
+				tokens := storage.IssuedTokens{AccessTokenKey: "access-key", AccessTokenExpiresAt: c.access}
+				if !c.noRefresh {
+					refreshHash := sha256.Sum256([]byte("refresh token"))
+					tokens.RefreshTokenHash, tokens.RefreshTokenExpiresAt = &refreshHash, c.refresh
+				}
+				checkRecordIssuedTokens(t, dialect, codeExpiry, tokens)
 			})
 		})
 	}
 }
 
-// checkRecordIssuedTokens records tokens expiring at access and refresh
-// for one redeemed code with the two calls and another with
-// RecordIssuedTokens, and compares their rows and reuse errors.
-func checkRecordIssuedTokens(t *testing.T, dialect sqlstore.Dialect, codeExpiry, access, refresh time.Time) {
+// checkRecordIssuedTokens records tokens for a redeemed code, and checks
+// its row and what a reuse of it reports.
+func checkRecordIssuedTokens(t *testing.T, dialect sqlstore.Dialect, codeExpiry time.Time, tokens storage.IssuedTokens) {
 	t.Helper()
 	ctx := context.Background()
 	p := newPlace(t, dialect)
-	g := batchingGrants(t, p.migrated())
-	twoCalls, oneCall := sha256.Sum256([]byte("two calls")), sha256.Sum256([]byte("one call"))
-	refreshHash := sha256.Sum256([]byte("refresh token"))
-	for _, code := range [][32]byte{twoCalls, oneCall} {
-		must(t, g.CreateAuthorizationCode(ctx, storage.NewAuthorizationCode{CodeHash: code, ClientID: "c", Grant: secretGrant, ExpiresAt: codeExpiry}))
-		_, err := g.RedeemAuthorizationCode(ctx, storage.AuthorizationCodeRedemption{CodeHash: code, ClientID: "c"})
-		must(t, err)
-	}
-	must(t, g.RecordIssuedAccessToken(ctx, twoCalls, "access-key", access))
-	must(t, g.RecordIssuedRefreshToken(ctx, twoCalls, refreshHash, refresh))
-	must(t, g.RecordIssuedTokens(ctx, oneCall, "access-key", access, refreshHash, refresh))
+	g := p.migrated().Grants()
+	tokens.CodeHash = sha256.Sum256([]byte("code"))
+	must(t, g.CreateAuthorizationCode(ctx, storage.NewAuthorizationCode{CodeHash: tokens.CodeHash, ClientID: "c", Grant: secretGrant, ExpiresAt: codeExpiry}))
+	_, err := g.RedeemAuthorizationCode(ctx, storage.AuthorizationCodeRedemption{CodeHash: tokens.CodeHash, ClientID: "c"})
+	must(t, err)
+	before := readIssued(t, p, tokens.CodeHash)
+	must(t, g.RecordIssuedTokens(ctx, tokens))
 
-	want, got := readIssued(t, p, twoCalls), readIssued(t, p, oneCall)
-	if got.accessKey != want.accessKey || string(got.refreshHash) != string(want.refreshHash) || got.sweepAfter != want.sweepAfter {
-		t.Fatalf("RecordIssuedTokens left %+v, the two calls %+v", got, want)
+	wantSweep, wantRefresh := max(before.sweepAfter, columnNanos(tokens.AccessTokenExpiresAt)), ""
+	if tokens.RefreshTokenHash != nil {
+		wantSweep, wantRefresh = max(wantSweep, columnNanos(tokens.RefreshTokenExpiresAt)), string(tokens.RefreshTokenHash[:])
 	}
-	for _, code := range [][32]byte{twoCalls, oneCall} {
-		_, err := g.RedeemAuthorizationCode(ctx, storage.AuthorizationCodeRedemption{CodeHash: code, ClientID: "c"})
-		var reused *storage.AuthorizationCodeAlreadyRedeemedError
-		if !errors.As(err, &reused) || reused.IssuedAccessTokenKey != "access-key" || reused.IssuedRefreshTokenHash == nil || *reused.IssuedRefreshTokenHash != refreshHash {
-			t.Fatalf("reuse after recording = %v (%+v), want both tokens reported", err, reused)
-		}
+	if got := readIssued(t, p, tokens.CodeHash); got.accessKey.String != "access-key" || string(got.refreshHash) != wantRefresh || got.sweepAfter != wantSweep {
+		t.Fatalf("RecordIssuedTokens left %+v, want the access key, refresh hash %x and sweep_after %d", got, wantRefresh, wantSweep)
+	}
+	_, err = g.RedeemAuthorizationCode(ctx, storage.AuthorizationCodeRedemption{CodeHash: tokens.CodeHash, ClientID: "c"})
+	var reused *storage.AuthorizationCodeAlreadyRedeemedError
+	if !errors.As(err, &reused) || reused.IssuedAccessTokenKey != "access-key" {
+		t.Fatalf("reuse after recording = %v (%+v), want the access token reported", err, reused)
+	}
+	switch {
+	case tokens.RefreshTokenHash == nil && reused.IssuedRefreshTokenHash != nil:
+		t.Fatalf("reuse reported the refresh token %x, want none: none was recorded", *reused.IssuedRefreshTokenHash)
+	case tokens.RefreshTokenHash != nil && (reused.IssuedRefreshTokenHash == nil || *reused.IssuedRefreshTokenHash != *tokens.RefreshTokenHash):
+		t.Fatalf("reuse reported the refresh token %v, want the recorded one", reused.IssuedRefreshTokenHash)
 	}
 }
 
-// RecordIssuedTokens refuses what RecordIssuedAccessToken refuses — an
-// unknown code, an access-token key no row can hold — recording
-// nothing, refusing the key without wrapping ErrStoreUnavailable.
+// RecordIssuedTokens refuses an unknown code and an access-token key no
+// row can hold, recording nothing, refusing the key without wrapping
+// ErrStoreUnavailable.
 func TestRecordIssuedTokensRefusals(t *testing.T) {
 	forEachDialect(t, func(t *testing.T, dialect sqlstore.Dialect) {
 		ctx := context.Background()
 		p := newPlace(t, dialect)
-		g := batchingGrants(t, p.migrated())
+		g := p.migrated().Grants()
 		later := time.Now().Add(time.Hour)
 		code := sha256.Sum256([]byte("code"))
-		if err := g.RecordIssuedTokens(ctx, code, "at", later, code, later); !errors.Is(err, sqlstore.ErrNotFound) {
+		record := func(key string) error {
+			return g.RecordIssuedTokens(ctx, storage.IssuedTokens{
+				CodeHash: code, AccessTokenKey: key, AccessTokenExpiresAt: later, RefreshTokenHash: &code, RefreshTokenExpiresAt: later,
+			})
+		}
+		if err := record("at"); !errors.Is(err, sqlstore.ErrNotFound) {
 			t.Errorf("RecordIssuedTokens(unknown code) = %v, want ErrNotFound", err)
 		}
 		must(t, g.CreateAuthorizationCode(ctx, storage.NewAuthorizationCode{CodeHash: code, ClientID: "c", Grant: secretGrant, ExpiresAt: later}))
 		before := readIssued(t, p, code)
 		for _, key := range []string{"a\x00b", "\xff"} {
-			if err := g.RecordIssuedTokens(ctx, code, key, later, code, later); err == nil || errors.Is(err, storage.ErrStoreUnavailable) {
+			if err := record(key); err == nil || errors.Is(err, storage.ErrStoreUnavailable) {
 				t.Errorf("RecordIssuedTokens(key %q) = %v, want a refusal", key, err)
 			}
 		}
@@ -333,7 +332,7 @@ func TestBatchedCallsReportOutages(t *testing.T) {
 		if _, err := batchingRevocation(t, d).IsAnyRevoked(ctx, []string{"a", "b"}); !errors.Is(err, storage.ErrStoreUnavailable) {
 			t.Errorf("IsAnyRevoked on missing tables = %v, want ErrStoreUnavailable", err)
 		}
-		if err := batchingGrants(t, d).RecordIssuedTokens(ctx, code, "at", time.Now(), code, time.Now()); !errors.Is(err, storage.ErrStoreUnavailable) || errors.Is(err, sqlstore.ErrNotFound) {
+		if err := d.Grants().RecordIssuedTokens(ctx, storage.IssuedTokens{CodeHash: code, AccessTokenKey: "at", AccessTokenExpiresAt: time.Now()}); !errors.Is(err, storage.ErrStoreUnavailable) || errors.Is(err, sqlstore.ErrNotFound) {
 			t.Errorf("RecordIssuedTokens on missing tables = %v, want ErrStoreUnavailable only", err)
 		}
 	})

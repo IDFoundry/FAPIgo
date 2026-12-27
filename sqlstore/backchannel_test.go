@@ -88,7 +88,7 @@ func TestBackchannelDecisionsAndExpiry(t *testing.T) {
 		if _, err := b.DecideBackchannelAuthentication(ctx, storage.DecideBackchannelAuthentication{HandleHash: sha256.Sum256([]byte("unknown")), Status: storage.BackchannelAuthenticationDenied}); !errors.Is(err, sqlstore.ErrNotFound) || !errors.Is(err, storage.ErrBackchannelAuthenticationNotFound) {
 			t.Fatalf("DecideBackchannelAuthentication(unknown) = %v, want ErrNotFound and ErrBackchannelAuthenticationNotFound", err)
 		}
-		if _, err := b.LookupBackchannelAuthentication(ctx, sha256.Sum256([]byte("unknown"))); !errors.Is(err, sqlstore.ErrNotFound) || !errors.Is(err, storage.ErrBackchannelAuthenticationNotFound) {
+		if _, err := b.LookupBackchannelAuthentication(ctx, storage.LookupBackchannelAuthentication{HandleHash: sha256.Sum256([]byte("unknown"))}); !errors.Is(err, sqlstore.ErrNotFound) || !errors.Is(err, storage.ErrBackchannelAuthenticationNotFound) {
 			t.Fatalf("LookupBackchannelAuthentication(unknown) = %v, want ErrNotFound and ErrBackchannelAuthenticationNotFound", err)
 		}
 		approve := storage.DecideBackchannelAuthentication{HandleHash: r.HandleHash, Status: storage.BackchannelAuthenticationApproved, Grant: secretGrant}
@@ -97,7 +97,7 @@ func TestBackchannelDecisionsAndExpiry(t *testing.T) {
 		if _, err := b.DecideBackchannelAuthentication(ctx, approve); !errors.Is(err, storage.ErrBackchannelAuthenticationAlreadyDecided) || errors.Is(err, sqlstore.ErrNotFound) || errors.Is(err, storage.ErrBackchannelAuthenticationNotFound) || errors.Is(err, storage.ErrStoreUnavailable) {
 			t.Fatalf("second DecideBackchannelAuthentication = %v, want ErrBackchannelAuthenticationAlreadyDecided, not ErrNotFound", err)
 		}
-		if got, err := b.LookupBackchannelAuthentication(ctx, r.HandleHash); err != nil || got.ClientID != "c" || string(got.Request) != string(secretGrant) {
+		if got, err := b.LookupBackchannelAuthentication(ctx, storage.LookupBackchannelAuthentication{HandleHash: r.HandleHash}); err != nil || got.ClientID != "c" || string(got.Request) != string(secretGrant) {
 			t.Fatalf("LookupBackchannelAuthentication after the decision = %+v, %v", got, err)
 		}
 		must(t, pollAt(b, r, time.Now()))

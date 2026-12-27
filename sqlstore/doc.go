@@ -22,18 +22,17 @@
 //		Clients:             db.Clients(),
 //		Transactions:        db.Transactions(),
 //		PushedRequestLookup: db.PushedRequestLookup(),
-//		Grants:              db.BatchingGrants(),
+//		Grants:              db.Grants(),
 //		Replay:              db.Replay(),
 //		Nonces:              db.Nonces(),
 //		Revocation:          db.BatchingRevocation(),
 //		// ...
 //	}
 //
-// (BatchingGrants and BatchingRevocation add the batch methods the
-// server looks for — see Performance and scaling; db.Grants() and
-// db.Revocation() alone work too, a few statements a request slower.
-// Either Grants store revokes a revoked grant's refresh tokens — see
-// Grant revocation.)
+// (BatchingRevocation adds the batch method the server looks for — see
+// Performance and scaling; db.Revocation() alone works too, a few
+// statements a request slower. Grants revokes a revoked grant's refresh
+// tokens — see Grant revocation.)
 //
 // and, for the features that need one, its store:
 //
@@ -240,8 +239,8 @@
 //
 // # Grant revocation
 //
-// GrantStore, and what BatchingGrants returns, are
-// storage.GrantRefreshTokenRevokers. CreateRefreshToken writes a row to
+// GrantStore is a storage.GrantRefreshTokenRevoker. CreateRefreshToken
+// writes a row to
 // the refresh_token_grants table for each of a refresh token's grant
 // keys (storage.NewRefreshToken.GrantKeys: digests the server derives
 // from its issuer and a grant's ID), in the transaction that stores the
@@ -721,10 +720,9 @@
 //   - a pushed authorization request: 6 statements (12 on v0.4), 3 of
 //     them writes;
 //   - a whole login (pushed request, authorization and code exchange):
-//     31 statements (55 on v0.4) and 14 write transactions, 7 of the
+//     30 statements (55 on v0.4) and 13 write transactions, 7 of the
 //     statements reads of the client's row and 5 writes of replay
-//     digests; 29 statements and 13 write transactions with the
-//     Batching stores below;
+//     digests; 29 statements with BatchingRevocation, below;
 //   - a refresh: 9 statements (15 on v0.4; 8 with Batching), 3 of them
 //     writes (refresh tokens aren't rotated, as FAPI 2.0 requires);
 //   - a resource server's check of an opaque access token: 5
@@ -753,24 +751,24 @@
 // second naming its issuer, so a resource server's check without
 // Batching reads one more: 6 statements, and still 3 with it.
 //
-// Two methods beyond the storage interfaces take a little more off,
-// with a fapigo that looks for them (storage.RevocationBatchChecker and
-// storage.IssuedTokensRecorder) and makes the separate calls otherwise.
-// They're on what DB.BatchingRevocation and DB.BatchingGrants return,
-// not on the stores, so a deployment's own wrapper that embeds a store
-// and overrides its single-key methods can't inherit them, or a way to
-// them, by accident and have the server bypass its overrides; wire
-// those for them (as Setup does). IsAnyRevoked checks all of a token's or
-// grant's revocation keys, current and legacy forms, in one statement
-// rather than one each, on every token request and resource-server
-// check; and RecordIssuedTokens records a code exchange's access and
-// refresh tokens in one UPDATE of the code's row rather than two. A
-// wrapper of your own over a store gets neither unless it implements
-// them itself. Measured, they matter most to resource servers: a check
-// went from 5 statements to 3, with about 30% less of the database's
-// CPU per check and about 40% more checks a second at saturation. A
-// login (31 statements to 29) and a refresh (9 to 8) got a few percent
-// faster.
+// One method beyond the storage interfaces takes a little more off,
+// with a fapigo that looks for it (storage.RevocationBatchChecker) and
+// makes the separate calls otherwise. It's on what
+// DB.BatchingRevocation returns, not on the store, so a deployment's
+// own wrapper that embeds the store and overrides its single-key
+// methods can't inherit it, or a way to it, by accident and have the
+// server bypass its overrides; wire that for it (as Setup does).
+// IsAnyRevoked checks all of a token's or grant's revocation keys,
+// current and legacy forms, in one statement rather than one each, on
+// every token request and resource-server check. A wrapper of your own
+// over the store doesn't get it unless it implements it itself.
+// GrantStore's RecordIssuedTokens, which the server calls on every
+// grant store since fapigo v0.103.0, records a code exchange's access
+// and refresh tokens in one UPDATE of the code's row. Measured, the two
+// matter most to resource servers: a check went from 5 statements to 3,
+// with about 30% less of the database's CPU per check and about 40%
+// more checks a second at saturation. A login (31 statements to 29) and
+// a refresh (9 to 8) got a few percent faster.
 //
 // Options.ClientCacheTTL takes the client's row out of most of those:
 // with 5 seconds, a login was 24 statements, a pushed request 4 and a
@@ -876,7 +874,7 @@
 // SQLite has one writer, and with the DSN in Setup each write
 // transaction waits for an fsync: synchronous is FULL, SQLite's default
 // (and modernc.org/sqlite's), and SQLite has no group commit. A login
-// is 14 write transactions (13 with Batching), a refresh 3, a resource
+// is 13 write transactions, a refresh 3, a resource
 // server's check of a DPoP-bound token 1, so the ceiling is roughly one
 // write transaction per fsync latency (plus about 0.1 ms), from every
 // process and DB on the file together: on a Linux VM's disk, about 850

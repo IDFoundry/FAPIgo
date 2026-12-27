@@ -197,7 +197,7 @@ func TestSweepRemovesGrantIndexRowsWithTheirToken(t *testing.T) {
 		newIndexedToken(t, g, "expiring", t0.Add(time.Minute), grantKey("a"), grantKey("b"))
 		revoked := newIndexedToken(t, g, "revoked", t0.Add(time.Minute), grantKey("c"))
 		newIndexedToken(t, g, "live", t0.Add(time.Hour), grantKey("d"))
-		must(t, g.RevokeRefreshToken(ctx, revoked))
+		must(t, g.RevokeRefreshToken(ctx, storage.RefreshTokenRevocation{TokenHash: revoked}))
 		if n, err := d.Sweep(ctx, t0); err != nil || n != 0 {
 			t.Fatalf("Sweep before anything expired = %d, %v, want 0, nil", n, err)
 		}
@@ -287,7 +287,7 @@ func TestRefreshTokensStoredBeforeTheGrantIndex(t *testing.T) {
 		if !redeemable(t, g, kept) || !redeemable(t, g, revoked) {
 			t.Fatal("a refresh token stored before migration 0005 isn't redeemable after it")
 		}
-		must(t, g.RevokeRefreshToken(ctx, revoked))
+		must(t, g.RevokeRefreshToken(ctx, storage.RefreshTokenRevocation{TokenHash: revoked}))
 		if !redeemable(t, g, kept) || redeemable(t, g, revoked) {
 			t.Fatal("RevokeRefreshToken of a token stored before migration 0005 didn't revoke it alone")
 		}

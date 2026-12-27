@@ -166,17 +166,20 @@ func singleStatementRaces() []singleStatementRace {
 			}
 		},
 	}, {
-		name: "record issued token", setup: createCode,
+		name: "record issued access token", setup: createCode,
 		change: "UPDATE {p}authorization_codes SET redeemed = 1 WHERE code_hash = $1", arg: code[:],
 		call: func(d *sqlstore.DB) error {
-			return d.Grants().RecordIssuedAccessToken(ctx, code, "at", time.Now().Add(time.Hour))
+			return d.Grants().RecordIssuedTokens(ctx, storage.IssuedTokens{CodeHash: code, AccessTokenKey: "at", AccessTokenExpiresAt: time.Now().Add(time.Hour)})
 		},
 		check: wantNil,
 	}, {
 		name: "record issued tokens", setup: createCode,
 		change: "UPDATE {p}authorization_codes SET redeemed = 1 WHERE code_hash = $1", arg: code[:],
 		call: func(d *sqlstore.DB) error {
-			return d.BatchingGrants().(storage.IssuedTokensRecorder).RecordIssuedTokens(ctx, code, "at", time.Now().Add(time.Hour), token, time.Now().Add(time.Hour))
+			return d.Grants().RecordIssuedTokens(ctx, storage.IssuedTokens{
+				CodeHash: code, AccessTokenKey: "at", AccessTokenExpiresAt: time.Now().Add(time.Hour),
+				RefreshTokenHash: &token, RefreshTokenExpiresAt: time.Now().Add(time.Hour),
+			})
 		},
 		check: wantNil,
 	}, {
@@ -186,7 +189,9 @@ func singleStatementRaces() []singleStatementRace {
 			must(t, d.Grants().CreateRefreshToken(ctx, storage.NewRefreshToken{TokenHash: token, ClientID: "c", Grant: secretGrant, ExpiresAt: time.Now().Add(time.Minute)}))
 		},
 		change: "DELETE FROM {p}refresh_tokens WHERE token_hash = $1", arg: token[:],
-		call:  func(d *sqlstore.DB) error { return d.Grants().RevokeRefreshToken(ctx, token) },
+		call: func(d *sqlstore.DB) error {
+			return d.Grants().RevokeRefreshToken(ctx, storage.RefreshTokenRevocation{TokenHash: token})
+		},
 		check: wantNil,
 	}, {
 		name:   "use once",

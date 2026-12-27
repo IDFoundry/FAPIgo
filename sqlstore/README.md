@@ -34,7 +34,7 @@ deps := server.Dependencies{
 	Clients:             db.Clients(),
 	Transactions:        db.Transactions(),
 	PushedRequestLookup: db.PushedRequestLookup(), // see below
-	Grants:              db.BatchingGrants(),      // batching: see "Performance and scaling"
+	Grants:              db.Grants(),
 	Replay:              db.Replay(),
 	Nonces:              db.Nonces(),
 	Revocation:          db.BatchingRevocation(),
@@ -156,6 +156,19 @@ upgrading every instance to re-seal them in the current format (byte 3)
 and bind them too. Upgrade every instance sharing a database at once: a
 v0.2 instance can't open what an upgraded one seals, and rolling back
 to v0.2 leaves the records sealed since unreadable.
+
+## Upgrading from v0.17
+
+v0.18 follows the `storage` interfaces of FAPIgo v0.103.0, and requires
+that release. `GrantStore.RecordIssuedTokens` replaces
+`RecordIssuedAccessToken` and `RecordIssuedRefreshToken`, and
+`RevokeRefreshToken`, `LookupBackchannelAuthentication`,
+`PairwiseSubjectStore.Lookup` and `ForgetSubject` each take a struct.
+Nothing changes for stores wired into `server.Dependencies`. Code that
+calls these methods itself, or wraps a store and overrides one, changes
+as [UPGRADING.md](../UPGRADING.md#sqlstore-v0180) shows.
+`db.BatchingGrants()` is deprecated: `db.Grants()` now records a code
+exchange's tokens in one statement. There is no migration.
 
 ## Upgrading from v0.9
 
@@ -399,19 +412,19 @@ and measure your own deployment.
   or 4 server instances didn't add to that; against v0.4, logins a
   second rose by a fifth to a third and refreshes by about 40%. Size
   the database's CPU for your request rates.
-- **Wire `db.BatchingGrants()` and `db.BatchingRevocation()`.** They add
-  the batch methods the server and resource servers look for
-  (`storage.IssuedTokensRecorder`, `storage.RevocationBatchChecker`): a
-  code exchange records its tokens in one `UPDATE` rather than two, and
-  a token's or grant's revocation keys are checked in one statement
-  rather than one each. A resource server's check dropped from 5
-  statements to 3 (about 40% more checks a second, and 30% less
+- **Wire `db.BatchingRevocation()`.** It adds the batch method the
+  server and resource servers look for
+  (`storage.RevocationBatchChecker`): a token's or grant's revocation
+  keys are checked in one statement rather than one each. With it, and
+  with a code exchange's tokens recorded in one `UPDATE` (which
+  `db.Grants()` does since v0.18), a resource server's check dropped
+  from 5 statements to 3 (about 40% more checks a second, and 30% less
   database CPU each; since FAPIgo v0.85.0 an unbatched check is 6), a
   login from 31 to 29 and a refresh from 9 to 8.
-  They're methods of `DB`, kept off the stores themselves, so that a
-  wrapper of your own embedding `*GrantStore` or `*RevocationStore`
-  and overriding its single-key methods can't inherit them, or a way to
-  them, and have the server bypass its overrides.
+  It's a method of `DB`, kept off the store itself, so that a wrapper
+  of your own embedding `*RevocationStore` and overriding its
+  single-key methods can't inherit it, or a way to it, and have the
+  server bypass its overrides.
 - **`Options.ClientCacheTTL`** skips re-reading a client's row within
   the TTL (a login drops to 24 statements with 5 s), at the cost of a
   change made through another instance taking up to the TTL to apply.
@@ -444,7 +457,7 @@ and measure your own deployment.
   repeating the work.
 - **SQLite** has one writer, and with the documented DSN
   (`synchronous=FULL`) every write transaction waits for an fsync. A
-  login is 14 of them (13 with `db.BatchingGrants()`), so on a Linux VM
+  login is 13 of them, so on a Linux VM
   disk it managed about 55 logins a second. Don't size it on macOS,
   whose `fsync` doesn't flush the drive.
   `_pragma=synchronous(NORMAL)` reached 241 a second, but an OS crash or

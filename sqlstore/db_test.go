@@ -300,7 +300,7 @@ func TestDatabaseFailureIsStoreUnavailable(t *testing.T) {
 				return err
 			},
 			"LookupBackchannelAuthentication": func() error {
-				_, err := d.Backchannel().LookupBackchannelAuthentication(ctx, digest)
+				_, err := d.Backchannel().LookupBackchannelAuthentication(ctx, storage.LookupBackchannelAuthentication{HandleHash: digest})
 				return err
 			},
 			"PollBackchannelAuthentication": func() error {
@@ -312,11 +312,11 @@ func TestDatabaseFailureIsStoreUnavailable(t *testing.T) {
 				return err
 			},
 			"LookupPairwiseSubject": func() error {
-				_, err := d.PairwiseSubjects().Lookup(ctx, "i", "s", "b")
+				_, err := d.PairwiseSubjects().Lookup(ctx, storage.PairwiseSubjectLookup{Issuer: "i", Sector: "s", Body: "b"})
 				return err
 			},
 			"ForgetPairwiseSubject": func() error {
-				_, err := d.PairwiseSubjects().ForgetSubject(ctx, "i", "u")
+				_, err := d.PairwiseSubjects().ForgetSubject(ctx, storage.PairwiseSubjectErasure{Issuer: "i", Subject: "u"})
 				return err
 			},
 			"LookupAuthorization": func() error {
@@ -412,7 +412,7 @@ func checkUnstorableReadsUnknown(t *testing.T, d *sqlstore.DB, key string) {
 		t.Errorf("Consume(%q) = %v, want ErrNotFound", key, err)
 	}
 	for _, args := range [][3]string{{key, "s", "b"}, {"i", key, "b"}, {"i", "s", key}} {
-		if _, err := d.PairwiseSubjects().Lookup(ctx, args[0], args[1], args[2]); !errors.Is(err, storage.ErrPairwiseSubjectNotFound) || !errors.Is(err, sqlstore.ErrNotFound) {
+		if _, err := d.PairwiseSubjects().Lookup(ctx, storage.PairwiseSubjectLookup{Issuer: args[0], Sector: args[1], Body: args[2]}); !errors.Is(err, storage.ErrPairwiseSubjectNotFound) || !errors.Is(err, sqlstore.ErrNotFound) {
 			t.Errorf("PairwiseSubjects().Lookup(%q) = %v, want ErrPairwiseSubjectNotFound", args, err)
 		}
 	}
@@ -431,7 +431,7 @@ func checkUnstorableWritesRefused(t *testing.T, d *sqlstore.DB, key string) {
 		"CreateAuthorizationCode": d.Grants().CreateAuthorizationCode(ctx, storage.NewAuthorizationCode{ClientID: fapi.ClientID(key), ExpiresAt: later}),
 		"CreateRefreshToken":      d.Grants().CreateRefreshToken(ctx, storage.NewRefreshToken{ClientID: fapi.ClientID(key), ExpiresAt: later}),
 		"UseOnce":                 d.Replay().UseOnce(ctx, storage.ReplayUse{Namespace: storage.ReplayNamespace(key), ExpiresAt: later}),
-		"RecordIssuedAccessToken": d.Grants().RecordIssuedAccessToken(ctx, [32]byte{}, key, later),
+		"RecordIssuedTokens":      d.Grants().RecordIssuedTokens(ctx, storage.IssuedTokens{AccessTokenKey: key, AccessTokenExpiresAt: later}),
 		"CreateAccessToken":       d.AccessTokens().CreateAccessToken(ctx, storage.NewAccessToken{ClientID: fapi.ClientID(key), ExpiresAt: later}),
 		"CreateBackchannelAuthentication": d.Backchannel().CreateBackchannelAuthentication(ctx, storage.NewBackchannelAuthentication{
 			ClientID: fapi.ClientID(key), DeliveryMode: "poll", ExpiresAt: later,
@@ -479,11 +479,13 @@ func TestRecordIssuedForUnknownCode(t *testing.T) {
 		g := d.Grants()
 		unknown := sha256.Sum256([]byte("unknown"))
 		later := time.Now().Add(time.Minute)
-		if err := g.RecordIssuedAccessToken(ctx, unknown, "at", later); !errors.Is(err, sqlstore.ErrNotFound) {
-			t.Errorf("RecordIssuedAccessToken(unknown code) = %v, want ErrNotFound", err)
+		if err := g.RecordIssuedTokens(ctx, storage.IssuedTokens{CodeHash: unknown, AccessTokenKey: "at", AccessTokenExpiresAt: later}); !errors.Is(err, sqlstore.ErrNotFound) {
+			t.Errorf("RecordIssuedTokens(unknown code, an access token) = %v, want ErrNotFound", err)
 		}
-		if err := g.RecordIssuedRefreshToken(ctx, unknown, unknown, later); !errors.Is(err, sqlstore.ErrNotFound) {
-			t.Errorf("RecordIssuedRefreshToken(unknown code) = %v, want ErrNotFound", err)
+		if err := g.RecordIssuedTokens(ctx, storage.IssuedTokens{
+			CodeHash: unknown, AccessTokenKey: "at", AccessTokenExpiresAt: later, RefreshTokenHash: &unknown, RefreshTokenExpiresAt: later,
+		}); !errors.Is(err, sqlstore.ErrNotFound) {
+			t.Errorf("RecordIssuedTokens(unknown code, both tokens) = %v, want ErrNotFound", err)
 		}
 	})
 }
@@ -501,8 +503,11 @@ func writesOn(d *sqlstore.DB) map[string]func() error {
 		"CreateAuthorizationCode": func() error {
 			return d.Grants().CreateAuthorizationCode(ctx, storage.NewAuthorizationCode{CodeHash: digest, ClientID: "c", ExpiresAt: later})
 		},
-		"RecordIssuedAccessToken":  func() error { return d.Grants().RecordIssuedAccessToken(ctx, digest, "k", later) },
-		"RecordIssuedRefreshToken": func() error { return d.Grants().RecordIssuedRefreshToken(ctx, digest, digest, later) },
+		"RecordIssuedTokens": func() error {
+			return d.Grants().RecordIssuedTokens(ctx, storage.IssuedTokens{
+				CodeHash: digest, AccessTokenKey: "k", AccessTokenExpiresAt: later, RefreshTokenHash: &digest, RefreshTokenExpiresAt: later,
+			})
+		},
 		"CreateRefreshToken": func() error {
 			return d.Grants().CreateRefreshToken(ctx, storage.NewRefreshToken{TokenHash: digest, ClientID: "c", ExpiresAt: later})
 		},
@@ -510,9 +515,11 @@ func writesOn(d *sqlstore.DB) map[string]func() error {
 			_, err := d.Grants().RedeemRefreshToken(ctx, storage.RefreshTokenRedemption{TokenHash: digest})
 			return err
 		},
-		"RevokeRefreshToken": func() error { return d.Grants().RevokeRefreshToken(ctx, digest) },
-		"Issue":              func() error { return d.Nonces().Issue(ctx, storage.NonceIssuance{Nonce: "n", ExpiresAt: later}) },
-		"Revoke":             func() error { return d.Revocation().Revoke(ctx, "k", later) },
+		"RevokeRefreshToken": func() error {
+			return d.Grants().RevokeRefreshToken(ctx, storage.RefreshTokenRevocation{TokenHash: digest})
+		},
+		"Issue":  func() error { return d.Nonces().Issue(ctx, storage.NonceIssuance{Nonce: "n", ExpiresAt: later}) },
+		"Revoke": func() error { return d.Revocation().Revoke(ctx, "k", later) },
 		"Put": func() error {
 			return d.Clients().Put(ctx, storage.RegisteredClientConfig{ID: "c", RedirectURIs: []fapi.RegisteredRedirectURI{"https://rp.example/cb"}, ClientAssertionAlgorithm: fapi.ES256})
 		},
@@ -555,7 +562,7 @@ func TestClosedDatabase(t *testing.T) {
 		t.Errorf("Sweep on a closed database = %v, want ErrStoreUnavailable", err)
 	}
 	handle := sha256.Sum256([]byte("handle-on-a-closed-database"))
-	if _, err := d.Backchannel().LookupBackchannelAuthentication(ctx, handle); !errors.Is(err, storage.ErrStoreUnavailable) || errors.Is(err, storage.ErrBackchannelAuthenticationNotFound) {
+	if _, err := d.Backchannel().LookupBackchannelAuthentication(ctx, storage.LookupBackchannelAuthentication{HandleHash: handle}); !errors.Is(err, storage.ErrStoreUnavailable) || errors.Is(err, storage.ErrBackchannelAuthenticationNotFound) {
 		t.Errorf("LookupBackchannelAuthentication on a closed database = %v, want ErrStoreUnavailable, not not-found", err)
 	}
 	decision := storage.DecideBackchannelAuthentication{HandleHash: handle, Status: storage.BackchannelAuthenticationDenied}
@@ -678,7 +685,7 @@ func checkUnstorableKeyReads(t *testing.T, d *sqlstore.DB, key string) {
 		t.Errorf("DeleteGrant(%q) = %v, want nil", key, err)
 	}
 	for _, subject := range []string{key, "\x01forgotten\x01body"} {
-		if n, err := d.PairwiseSubjects().ForgetSubject(ctx, "i", subject); err != nil || n != 0 {
+		if n, err := d.PairwiseSubjects().ForgetSubject(ctx, storage.PairwiseSubjectErasure{Issuer: "i", Subject: subject}); err != nil || n != 0 {
 			t.Errorf("ForgetSubject(%q) = %d, %v, want 0, nil", subject, n, err)
 		}
 	}

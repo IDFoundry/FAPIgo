@@ -66,7 +66,7 @@ type LookedUpAccessToken struct {
 // dependency at all.
 //
 // Revocation is deliberately not this interface's concern — see
-// server.RevocationSink/resource.RevocationChecker, called separately
+// RevocationStore/resource.RevocationChecker, called separately
 // and uniformly by this library regardless of access-token format, the
 // same way for both JWT and opaque tokens. LookupAccessToken only
 // needs to answer "does this exist and what does it mean" — existence

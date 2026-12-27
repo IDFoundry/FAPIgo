@@ -602,7 +602,7 @@ func TestNewReportsEveryProductionRefusal(t *testing.T) {
 func TestProductionLimitsUnrevocableAccessTokens(t *testing.T) {
 	store := capRevocationSink{caps: storage.Capabilities{Durable: true}}
 	for name, tc := range map[string]struct {
-		revocation  server.RevocationSink
+		revocation  storage.RevocationStore
 		lifetime    time.Duration
 		development bool
 		refused     bool

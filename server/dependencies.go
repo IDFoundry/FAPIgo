@@ -152,13 +152,18 @@ type Dependencies struct {
 	Audit AuditSink
 
 	// Revocation lets this server revoke an access token it already
-	// issued, on detected authorization-code reuse (RFC 6749 §4.1.2),
-	// and records the grants RevokeGrant revokes, which RevokeGrant needs
-	// to be able to read back. Required, like every field above except
-	// ClientEncryptionKeys and Audit — pass a real RevocationSink, or
+	// issued, on detected authorization-code reuse (RFC 6749 §4.1.2:
+	// "the authorization server SHOULD revoke (when possible) all
+	// tokens previously issued based on that authorization code"), and
+	// records the grants RevokeGrant revokes. It is read as well as
+	// written: the server checks a grant before redeeming its code or
+	// refresh token. Required, like every field above except
+	// ClientEncryptionKeys and Audit — pass a real
+	// storage.RevocationStore, the one the resource servers read, or
 	// NoRevocation{} to explicitly decline (see NoRevocation's own doc
-	// comment for why; RevokeGrant then fails).
-	Revocation RevocationSink
+	// comment for why declining must be a visible choice; RevokeGrant
+	// then fails).
+	Revocation storage.RevocationStore
 
 	// Clock supplies the current time. Under AssuranceProduction it
 	// must declare ClockAssurance, as SystemClock does.

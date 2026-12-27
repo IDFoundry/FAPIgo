@@ -1271,7 +1271,7 @@ func checkProductionTokenStores(deps Dependencies, issuer AccessTokenAssurance, 
 // checkProductionUnrevocableLifetime holds Limits.AccessTokenLifetime to
 // maxUnrevocableAccessTokenLifetime when revocation is NoRevocation:
 // nothing else ends an access token.
-func checkProductionUnrevocableLifetime(l Limits, revocation RevocationSink) error {
+func checkProductionUnrevocableLifetime(l Limits, revocation storage.RevocationStore) error {
 	if declinedRevocation(revocation) && l.AccessTokenLifetime > maxUnrevocableAccessTokenLifetime {
 		return fmt.Errorf("server: Config.Limits.AccessTokenLifetime must be at most %v under AssuranceProduction when Dependencies.Revocation is NoRevocation: an access token can't be ended before it expires", maxUnrevocableAccessTokenLifetime)
 	}
@@ -1280,7 +1280,7 @@ func checkProductionUnrevocableLifetime(l Limits, revocation RevocationSink) err
 
 // declinedRevocation reports whether revocation is NoRevocation, by
 // value or pointer.
-func declinedRevocation(revocation RevocationSink) bool {
+func declinedRevocation(revocation storage.RevocationStore) bool {
 	switch revocation.(type) {
 	case NoRevocation, *NoRevocation:
 		return true

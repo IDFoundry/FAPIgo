@@ -358,6 +358,32 @@ func (s source) ResolveIdentityClaims(ctx context.Context, request server.Identi
 }
 ```
 
+### `server.RevocationSink` is `storage.RevocationStore` (server)
+
+**Affects:** code that names the type `server.RevocationSink`: a
+variable, a field or a function parameter. A store that implements it
+needs no change.
+
+**Why:** it had the same two methods as `storage.RevocationStore`, so
+one store had two names, and "sink" stopped describing it when the
+server began reading it back. Every other store in `Dependencies` is a
+`storage` type.
+
+**What changes:** `Dependencies.Revocation` is a
+`storage.RevocationStore`, and `server.RevocationSink` is removed.
+`server.NoRevocation` is unchanged.
+
+**What fails:** the build, where the type is named.
+
+**What to change:** name the `storage` type.
+
+```go
+// Before
+var revocation server.RevocationSink = db.Revocation()
+// After
+var revocation storage.RevocationStore = db.Revocation()
+```
+
 ## v0.102.0
 
 ### `SignUserInfoResponse` looks the client up (server, serverresource)

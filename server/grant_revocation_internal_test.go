@@ -5,6 +5,8 @@ import (
 	"errors"
 	"testing"
 	"time"
+
+	"go.idfoundry.dev/fapigo/storage"
 )
 
 // failingRevocationStore fails every Revoke and IsRevoked.
@@ -39,7 +41,7 @@ func TestGrantRevocationFailsClosed(t *testing.T) {
 
 	// A grant ID issued earlier, after which the deployment declined
 	// revocation.
-	for name, sink := range map[string]RevocationSink{"NoRevocation": NoRevocation{}, "*NoRevocation": &NoRevocation{}} {
+	for name, sink := range map[string]storage.RevocationStore{"NoRevocation": NoRevocation{}, "*NoRevocation": &NoRevocation{}} {
 		unchecked := &Server{deps: Dependencies{Revocation: sink}}
 		if err := unchecked.checkGrantNotRevoked(ctx, grant); err == nil || err.Code() != ErrorServerError {
 			t.Errorf("checkGrantNotRevoked with %s = %v, want server_error", name, err)

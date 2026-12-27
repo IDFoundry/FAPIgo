@@ -40,7 +40,7 @@ type BackchannelNotification struct {
 // has no default: pass a real implementation, or NoBackchannelNotifications{}
 // to explicitly decline (e.g. a poll-only deployment) — see that type's
 // own doc comment for why declining must be a visible choice, not a
-// silent one, mirroring RevocationSink/NoRevocation's identical
+// silent one, mirroring Dependencies.Revocation and NoRevocation's identical
 // precedent.
 type BackchannelNotifier interface {
 	// Notify POSTs to notification.Endpoint with

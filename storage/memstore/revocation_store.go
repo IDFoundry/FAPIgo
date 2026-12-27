@@ -7,15 +7,15 @@ import (
 )
 
 // RevocationStore is an in-memory access-token revocation store. It
-// satisfies both server.RevocationSink (Revoke) and
-// resource.RevocationChecker (IsRevoked) — a deployment typically
+// is a storage.RevocationStore, so both server.Dependencies.Revocation
+// and a resource.RevocationChecker — a deployment typically
 // shares one instance between the two, the same way it shares one
 // ReplayStore. See the package doc comment for why this is
 // development/testing only: a key is remembered forever, with no
 // active expiry sweeping (consistent with the rest of this package).
 //
 // Revoke's expiresAt is recorded per key but never consulted here —
-// it exists so a real RevocationSink backend (Redis, DynamoDB, a SQL
+// it exists so a real RevocationStore backend (Redis, DynamoDB, a SQL
 // row) can use it as a native TTL and self-expire the record once the
 // access token's own expiry would have made it invalid regardless of
 // revocation (resource.Verify checks the token's own validity before
@@ -35,7 +35,7 @@ func NewRevocationStore() *RevocationStore {
 	return &RevocationStore{revoked: make(map[string]time.Time)}
 }
 
-// Revoke implements server.RevocationSink.
+// Revoke implements storage.RevocationStore.
 func (s *RevocationStore) Revoke(_ context.Context, key string, expiresAt time.Time) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()

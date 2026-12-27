@@ -676,7 +676,7 @@ func newHarnessWithOpaqueAccessTokens(t *testing.T, profile server.Profile, allo
 }
 
 // revocationCheckerFromSink adapts a *fakeRevocationSink
-// (server.RevocationSink, an append-only log of Revoke calls) into a
+// (a storage.RevocationStore, an append-only log of Revoke calls) into a
 // resource.RevocationChecker, so a test can confirm resource.Verify()
 // actually rejects a token this same sink recorded as revoked, without
 // needing a second, separately-wired revocation store.

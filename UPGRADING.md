@@ -810,6 +810,33 @@ func (s *MyKeys) Capabilities() keys.KeySourceCapabilities {
 func (s *MyKeys) KeySourceCapabilities() keys.KeySourceCapabilities {
 ```
 
+### `NewRARRegistry` takes its limits as a struct (extension)
+
+**Affects:** code that calls `extension.NewRARRegistry`: every server
+or client that registers an `authorization_details` type.
+
+**Why:** it took the two limits as adjacent ints, which can be swapped
+without the build noticing, and its list of definitions had a type
+with no exported name, so definitions from several packages couldn't
+be collected in a slice and passed together. Neither a constructor's
+parameters nor a type's name can change after 1.0.
+
+**What changes:** the limits are an `extension.RARLimits`, and the
+definitions' common type is exported as `extension.RegisteredRAR`. The
+errors for a zero limit name `RARLimits.MaxTotalBytes` and
+`RARLimits.MaxDepth`.
+
+**What fails:** the build.
+
+**What to change:** name the two limits.
+
+```go
+// Before
+registry, err := extension.NewRARRegistry(4096, 4, paymentType)
+// After
+registry, err := extension.NewRARRegistry(extension.RARLimits{MaxTotalBytes: 4096, MaxDepth: 4}, paymentType)
+```
+
 ### A custom access token resolver declares itself through `ResolverAssurance` (resource)
 
 **Affects:** an `AccessTokenResolver` of your own that implements

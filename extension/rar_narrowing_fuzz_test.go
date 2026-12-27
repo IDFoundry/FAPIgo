@@ -65,18 +65,18 @@ func refuseOmission[T any](T, []string) error {
 //     as sent, and otherwise a granted object, likewise compacted, each
 //     issued at most once.
 func FuzzRARValidateNarrowing(f *testing.F) {
-	plain, err := extension.NewRARRegistry(1024, 4, plainCredentialDef, fuzzAccountDef)
+	plain, err := extension.NewRARRegistry(extension.RARLimits{MaxTotalBytes: 1024, MaxDepth: 4}, plainCredentialDef, fuzzAccountDef)
 	if err != nil {
 		f.Fatalf("NewRARRegistry: %v", err)
 	}
-	subset, err := extension.NewRARRegistry(1024, 4, subsetCredentialDef, fuzzAccountDef)
+	subset, err := extension.NewRARRegistry(extension.RARLimits{MaxTotalBytes: 1024, MaxDepth: 4}, subsetCredentialDef, fuzzAccountDef)
 	if err != nil {
 		f.Fatalf("NewRARRegistry: %v", err)
 	}
 	keepCredentials, keepAccounts := plainCredentialDef, fuzzAccountDef
 	keepCredentials.ValidateOmission = refuseOmission[fuzzCredentialDetail]
 	keepAccounts.ValidateOmission = refuseOmission[fuzzAccountDetail]
-	keepAll, err := extension.NewRARRegistry(1024, 4, keepCredentials, keepAccounts)
+	keepAll, err := extension.NewRARRegistry(extension.RARLimits{MaxTotalBytes: 1024, MaxDepth: 4}, keepCredentials, keepAccounts)
 	if err != nil {
 		f.Fatalf("NewRARRegistry: %v", err)
 	}

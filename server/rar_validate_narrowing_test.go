@@ -63,7 +63,7 @@ const (
 // its type under both grants, with policy as both grants' RARPolicy.
 func mintedIDsHarness(t *testing.T, def extension.RARDefinition[mintedIDsDetail], policy server.RARPolicy) harness {
 	t.Helper()
-	registry, err := extension.NewRARRegistry(4096, 4, def)
+	registry, err := extension.NewRARRegistry(extension.RARLimits{MaxTotalBytes: 4096, MaxDepth: 4}, def)
 	if err != nil {
 		t.Fatalf("NewRARRegistry: %v", err)
 	}

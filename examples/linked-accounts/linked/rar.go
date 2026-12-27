@@ -62,7 +62,7 @@ var accountAccessType = extension.RARDefinition[accountAccess]{
 }
 
 func newRARRegistry() (*extension.RARRegistry, error) {
-	return extension.NewRARRegistry(4096, 4, accountAccessType)
+	return extension.NewRARRegistry(extension.RARLimits{MaxTotalBytes: 4096, MaxDepth: 4}, accountAccessType)
 }
 
 // accessOf is the account_access detail among values, if any.

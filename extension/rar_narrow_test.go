@@ -40,7 +40,7 @@ type (
 // the default exact match judges it.
 func exactRARRegistry[T any](t *testing.T) *extension.RARRegistry {
 	t.Helper()
-	reg, err := extension.NewRARRegistry(4096, 4, extension.RARDefinition[T]{Type: "p", MaxObjects: 3, MaxBytesPerObject: 512})
+	reg, err := extension.NewRARRegistry(extension.RARLimits{MaxTotalBytes: 4096, MaxDepth: 4}, extension.RARDefinition[T]{Type: "p", MaxObjects: 3, MaxBytesPerObject: 512})
 	if err != nil {
 		t.Fatalf("NewRARRegistry: %v", err)
 	}
@@ -166,7 +166,7 @@ func lowerNarrowLimit(granted, narrowed narrowLimit) error {
 // NarrowsExactly, it issues the granted object. In an array mixing types,
 // each object is issued by its own type's rule, in narrowed's order.
 func TestRARRegistryNarrowIssuesWhatAHookJudged(t *testing.T) {
-	reg, err := extension.NewRARRegistry(4096, 4,
+	reg, err := extension.NewRARRegistry(extension.RARLimits{MaxTotalBytes: 4096, MaxDepth: 4},
 		extension.RARDefinition[narrowLimit]{Type: "narrowing", MaxObjects: 1, MaxBytesPerObject: 512, ValidateNarrowing: lowerNarrowLimit},
 		extension.RARDefinition[narrowLimit]{Type: "grant", MaxObjects: 1, MaxBytesPerObject: 512, ValidateGrant: lowerNarrowLimit, NarrowsExactly: true},
 		extension.RARDefinition[narrowLimit]{Type: "exact", MaxObjects: 1, MaxBytesPerObject: 512},
@@ -188,7 +188,7 @@ func TestRARRegistryNarrowIssuesWhatAHookJudged(t *testing.T) {
 // refusing every omission, and returns it with a grant of two of them.
 func keepAllRARRegistry(t *testing.T) (*extension.RARRegistry, extension.RARValues) {
 	t.Helper()
-	reg, err := extension.NewRARRegistry(4096, 4, extension.RARDefinition[narrowLimit]{
+	reg, err := extension.NewRARRegistry(extension.RARLimits{MaxTotalBytes: 4096, MaxDepth: 4}, extension.RARDefinition[narrowLimit]{
 		Type: "p", MaxObjects: 2, MaxBytesPerObject: 512, ValidateOmission: refuseOmission[narrowLimit],
 	})
 	if err != nil {

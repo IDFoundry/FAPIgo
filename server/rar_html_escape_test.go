@@ -32,7 +32,7 @@ var rarHTMLDef = extension.RARDefinition[testPaymentDetail]{
 // one-object array's.
 func rarHTMLHarness(t *testing.T) harness {
 	t.Helper()
-	registry, err := extension.NewRARRegistry(len(rarHTMLObject)+16, 4, rarHTMLDef)
+	registry, err := extension.NewRARRegistry(extension.RARLimits{MaxTotalBytes: len(rarHTMLObject) + 16, MaxDepth: 4}, rarHTMLDef)
 	if err != nil {
 		t.Fatalf("NewRARRegistry: %v", err)
 	}
@@ -180,7 +180,7 @@ func TestAuthorizationDetailsKeepTheirBytesThroughRAREncode(t *testing.T) {
 // TestAuthorizationDetailsKeepTheirBytesThroughGrantAndRefresh for
 // details an embedder grants itself (IssueAccessTokenRequest.AuthorizationDetails).
 func TestEmbedderAuthorizationDetailsKeepTheirBytes(t *testing.T) {
-	registry, err := extension.NewRARRegistry(len(rarHTMLObject)+16, 4, rarHTMLDef)
+	registry, err := extension.NewRARRegistry(extension.RARLimits{MaxTotalBytes: len(rarHTMLObject) + 16, MaxDepth: 4}, rarHTMLDef)
 	if err != nil {
 		t.Fatalf("NewRARRegistry: %v", err)
 	}

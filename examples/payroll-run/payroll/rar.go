@@ -56,7 +56,7 @@ var payrollBatchType = extension.RARDefinition[payrollBatch]{
 }
 
 func newRARRegistry() (*extension.RARRegistry, error) {
-	return extension.NewRARRegistry(4096, 4, payrollBatchType)
+	return extension.NewRARRegistry(extension.RARLimits{MaxTotalBytes: 4096, MaxDepth: 4}, payrollBatchType)
 }
 
 // cents parses a decimal amount like "1980.00".

@@ -300,7 +300,7 @@ var exemptTypes = map[string]string{
 	"federation.AutomaticRegistrationDependencies": configuration,
 	"federation.HistoricalKeysIssueConfig":         configuration, "federation.ResolveIssueConfig": configuration, "federation.SelfIssueConfig": configuration,
 	"federation.SubordinateIssueConfig": configuration, "federation.TrustMarkIssueConfig": configuration, "keys.ClientKeyMaterial": configuration,
-	"ephemeral.ClientKeySpec": configuration, "serverresource.Options": configuration,
+	"ephemeral.ClientKeySpec": configuration, "serverresource.Options": configuration, "extension.RARLimits": configuration,
 	"federation.HistoricalKeysIssueDependencies": keyMaterial, "federation.ResolveIssueDependencies": keyMaterial, "federation.SelfIssueDependencies": keyMaterial,
 	"federation.SubordinateIssueDependencies": keyMaterial, "federation.TrustMarkIssueDependencies": keyMaterial, "keys.SignerSpec": keyMaterial, "keys.SignerHandle": keyMaterial,
 	"pairwise.HMACDeriver": keyMaterial, "pairwise.ReversibleDeriver": keyMaterial, "ephemeral.KeyManager": keyMaterial,

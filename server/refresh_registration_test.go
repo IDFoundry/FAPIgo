@@ -181,7 +181,7 @@ func TestEmbedderRefreshRechecksClient(t *testing.T) {
 // user's approval and the token request: the stored details no longer
 // parse, and the exchange is refused with invalid_grant.
 func TestCIBAExchangeRechecksServerRARRegistry(t *testing.T) {
-	otherOnly, err := extension.NewRARRegistry(4096, 4, extension.RARDefinition[testPaymentDetail]{Type: "other", MaxObjects: 5, MaxBytesPerObject: 1024})
+	otherOnly, err := extension.NewRARRegistry(extension.RARLimits{MaxTotalBytes: 4096, MaxDepth: 4}, extension.RARDefinition[testPaymentDetail]{Type: "other", MaxObjects: 5, MaxBytesPerObject: 1024})
 	if err != nil {
 		t.Fatal(err)
 	}

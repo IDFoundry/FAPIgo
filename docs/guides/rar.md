@@ -28,7 +28,7 @@ var paymentType = extension.RARDefinition[paymentInitiation]{
 	// ValidateGrant nil: approved exactly as asked, or not at all.
 }
 
-registry, err := extension.NewRARRegistry(4096, 4, paymentType) // total bytes, nesting depth
+registry, err := extension.NewRARRegistry(extension.RARLimits{MaxTotalBytes: 4096, MaxDepth: 4}, paymentType)
 ```
 
 `Validate` adds your own checks to the type's shape, on requested and

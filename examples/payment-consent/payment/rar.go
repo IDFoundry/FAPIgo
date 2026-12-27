@@ -45,7 +45,7 @@ var paymentInitiationType = extension.RARDefinition[paymentInitiation]{
 }
 
 func newRARRegistry() (*extension.RARRegistry, error) {
-	return extension.NewRARRegistry(4096, 4, paymentInitiationType)
+	return extension.NewRARRegistry(extension.RARLimits{MaxTotalBytes: 4096, MaxDepth: 4}, paymentInitiationType)
 }
 
 // paymentsOf is the payment_initiation details among values.

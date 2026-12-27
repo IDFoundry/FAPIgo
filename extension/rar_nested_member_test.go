@@ -34,7 +34,7 @@ var nestedPaymentType = extension.RARDefinition[nestedPayment]{Type: "payment", 
 // consent page show 1.00 where that reader sees 1000.00, and a lone
 // "ACTIONS" is actions to one and no actions at all to the other.
 func TestRARParseRejectsNestedCaseVariants(t *testing.T) {
-	reg, err := extension.NewRARRegistry(4096, 5, nestedPaymentType)
+	reg, err := extension.NewRARRegistry(extension.RARLimits{MaxTotalBytes: 4096, MaxDepth: 5}, nestedPaymentType)
 	if err != nil {
 		t.Fatal(err)
 	}

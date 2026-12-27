@@ -83,7 +83,7 @@ func TestRARRegistryValidateNarrowing(t *testing.T) {
 		{"neither, ids added", neither, mintedNoIDs, mintedIDChose, false, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			reg, err := extension.NewRARRegistry(4096, 4, tc.def)
+			reg, err := extension.NewRARRegistry(extension.RARLimits{MaxTotalBytes: 4096, MaxDepth: 4}, tc.def)
 			if err != nil {
 				t.Fatalf("NewRARRegistry: %v", err)
 			}
@@ -125,18 +125,18 @@ func lowerAmount(from, to approvedPayment) error {
 // request can change all of it.
 func TestValidateGrantAloneIsRefused(t *testing.T) {
 	def := extension.RARDefinition[approvedPayment]{Type: "payment", MaxObjects: 1, MaxBytesPerObject: 256, ValidateGrant: lowerAmount}
-	_, err := extension.NewRARRegistry(4096, 4, def)
+	_, err := extension.NewRARRegistry(extension.RARLimits{MaxTotalBytes: 4096, MaxDepth: 4}, def)
 	if want := `extension: NewRARRegistry: defs[0], for type "payment", sets ValidateGrant without ValidateNarrowing`; err == nil || !strings.HasPrefix(err.Error(), want) {
 		t.Errorf("NewRARRegistry(ValidateGrant alone) = %v, want %q", err, want)
 	}
 	both := def
 	both.ValidateNarrowing, both.NarrowsExactly = lowerAmount, true
-	if _, err := extension.NewRARRegistry(4096, 4, both); err == nil || !strings.Contains(err.Error(), "sets both ValidateNarrowing and NarrowsExactly") {
+	if _, err := extension.NewRARRegistry(extension.RARLimits{MaxTotalBytes: 4096, MaxDepth: 4}, both); err == nil || !strings.Contains(err.Error(), "sets both ValidateNarrowing and NarrowsExactly") {
 		t.Errorf("NewRARRegistry(ValidateNarrowing and NarrowsExactly) = %v, want it refused", err)
 	}
 
 	def.NarrowsExactly = true
-	reg, err := extension.NewRARRegistry(4096, 4, def)
+	reg, err := extension.NewRARRegistry(extension.RARLimits{MaxTotalBytes: 4096, MaxDepth: 4}, def)
 	if err != nil {
 		t.Fatalf("NewRARRegistry(NarrowsExactly): %v", err)
 	}
@@ -154,7 +154,7 @@ func TestRARRegistryValidateNarrowingRejectsMoreObjectsThanGranted(t *testing.T)
 		Type: "minted", MaxObjects: 2, MaxBytesPerObject: 512,
 		ValidateNarrowing: narrowingKeepsSubsetOfIDs,
 	}
-	reg, err := extension.NewRARRegistry(4096, 4, def)
+	reg, err := extension.NewRARRegistry(extension.RARLimits{MaxTotalBytes: 4096, MaxDepth: 4}, def)
 	if err != nil {
 		t.Fatalf("NewRARRegistry: %v", err)
 	}

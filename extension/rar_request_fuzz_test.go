@@ -61,7 +61,7 @@ var fuzzCredentialDef = extension.RARDefinition[fuzzCredentialDetail]{
 //     accepted values survive MarshalJSON and UnmarshalJSON (how a
 //     server stores them with an interaction) unchanged for RARGet.
 func FuzzRARRegistryParseRequest(f *testing.F) {
-	reg, err := extension.NewRARRegistry(1024, 4, fuzzCredentialDef, fuzzAccountDef)
+	reg, err := extension.NewRARRegistry(extension.RARLimits{MaxTotalBytes: 1024, MaxDepth: 4}, fuzzCredentialDef, fuzzAccountDef)
 	if err != nil {
 		f.Fatalf("NewRARRegistry: %v", err)
 	}

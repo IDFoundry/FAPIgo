@@ -32,7 +32,7 @@ type untaggedTypeDetail struct {
 
 func parseOne[T any](t *testing.T, def extension.RARDefinition[T], detail json.RawMessage) error {
 	t.Helper()
-	reg, err := extension.NewRARRegistry(4096, 4, def)
+	reg, err := extension.NewRARRegistry(extension.RARLimits{MaxTotalBytes: 4096, MaxDepth: 4}, def)
 	if err != nil {
 		t.Fatalf("NewRARRegistry: %v", err)
 	}

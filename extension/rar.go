@@ -154,9 +154,11 @@ type RARDetail[T any] struct {
 	Fields T
 }
 
-// registeredRAR is RARDefinition's type-erased handle, the RAR
-// equivalent of Registered.
-type registeredRAR interface {
+// RegisteredRAR is RARDefinition's type-erased handle, the RAR
+// equivalent of Registered: what NewRARRegistry takes, so definitions
+// with different field types, from different packages, go in one list
+// (a []RegisteredRAR, spread). Only a RARDefinition is one.
+type RegisteredRAR interface {
 	rarType() string
 	maxObjects() int
 	maxBytesPerObject() int
@@ -365,24 +367,35 @@ func RAREncode[T any](def RARDefinition[T], v T) (json.RawMessage, error) {
 // RARRegistry is an immutable set of registered RARDefinitions, plus the
 // bounds that apply to the authorization_details array as a whole.
 type RARRegistry struct {
-	byType        map[string]registeredRAR
+	byType        map[string]RegisteredRAR
 	maxTotalBytes int
 	maxDepth      int
 }
 
-// NewRARRegistry validates and indexes defs. maxTotalBytes bounds the
-// entire authorization_details array's raw size; maxDepth bounds its
-// JSON nesting depth (an object or array literal one level deep counts
-// as depth 1). Both are required — a zero value rejects every request
-// rather than silently permitting unbounded nesting or size.
-func NewRARRegistry(maxTotalBytes, maxDepth int, defs ...registeredRAR) (*RARRegistry, error) {
+// RARLimits bounds the authorization_details array as a whole, beside
+// each RARDefinition's own bounds on its type. Both fields are required:
+// NewRARRegistry refuses a zero value rather than permit unbounded size
+// or nesting.
+type RARLimits struct {
+	// MaxTotalBytes bounds the entire authorization_details array's raw
+	// size.
+	MaxTotalBytes int
+
+	// MaxDepth bounds its JSON nesting depth: an object or array literal
+	// one level deep counts as depth 1.
+	MaxDepth int
+}
+
+// NewRARRegistry validates and indexes defs, under limits.
+func NewRARRegistry(limits RARLimits, defs ...RegisteredRAR) (*RARRegistry, error) {
+	maxTotalBytes, maxDepth := limits.MaxTotalBytes, limits.MaxDepth
 	if maxTotalBytes <= 0 {
-		return nil, fmt.Errorf("extension: NewRARRegistry: maxTotalBytes must be positive")
+		return nil, fmt.Errorf("extension: NewRARRegistry: RARLimits.MaxTotalBytes must be positive")
 	}
 	if maxDepth <= 0 {
-		return nil, fmt.Errorf("extension: NewRARRegistry: maxDepth must be positive")
+		return nil, fmt.Errorf("extension: NewRARRegistry: RARLimits.MaxDepth must be positive")
 	}
-	byType := make(map[string]registeredRAR, len(defs))
+	byType := make(map[string]RegisteredRAR, len(defs))
 	for i, d := range defs {
 		if d.rarType() == "" {
 			return nil, fmt.Errorf("extension: NewRARRegistry: defs[%d].Type is empty", i)
@@ -409,7 +422,7 @@ func NewRARRegistry(maxTotalBytes, maxDepth int, defs ...registeredRAR) (*RARReg
 // "authorization_details_types_supported" metadata field. Unlike plain
 // Registry (see Definitions), this returns names rather than full
 // registered values: RFC 9396 §10 only asks for the type strings, and
-// registeredRAR is this package's own unexported interface, not
+// RegisteredRAR is this package's own unexported interface, not
 // something a caller outside extension could use anyway.
 func (r *RARRegistry) Types() []string {
 	out := make([]string, 0, len(r.byType))
@@ -534,8 +547,10 @@ func (r *RARRegistry) ValidateGrant(requested, granted RARValues) error {
 // §6.1) — is no more than granted holds. It matches objects the way
 // ValidateGrant does, but per type a registered RARDefinition's own
 // ValidateNarrowing hook decides whether a narrowed object may narrow the
-// granted object it's matched against, falling back to its ValidateGrant
-// hook, then to exact match. Use it rather than ValidateGrant wherever the
+// granted object it's matched against. A type without that hook accepts
+// only an exact match: its ValidateGrant hook, which judges what the
+// authorization server chose, is never asked about what a client
+// chose. Use it rather than ValidateGrant wherever the
 // client, not the authorization server, chooses the narrower objects.
 //
 // Each granted object that no narrowed object matched is then left out
@@ -700,7 +715,7 @@ func (r *RARRegistry) checkOmissions(granted RARValues, matched map[string][]int
 // def.validateGrant), marking it used (usedIdx) and returning its index,
 // or -1 when there is none — split out of matchAll purely to keep that
 // method's own cognitive complexity manageable.
-func matchObject(def registeredRAR, candidateRaw json.RawMessage, baseRaws []json.RawMessage, usedIdx []bool, narrowing bool) int {
+func matchObject(def RegisteredRAR, candidateRaw json.RawMessage, baseRaws []json.RawMessage, usedIdx []bool, narrowing bool) int {
 	check := def.validateGrant
 	if narrowing {
 		check = def.validateNarrowing

@@ -27,7 +27,7 @@ var fuzzAccountDef = extension.RARDefinition[fuzzAccountDetail]{
 // so the fuzzer can exercise cross-type dispatch, not just a single
 // type's own decodeCheck. Only checks for panics/hangs.
 func FuzzRARRegistryParse(f *testing.F) {
-	reg, err := extension.NewRARRegistry(4096, 4, paymentDef, fuzzAccountDef)
+	reg, err := extension.NewRARRegistry(extension.RARLimits{MaxTotalBytes: 4096, MaxDepth: 4}, paymentDef, fuzzAccountDef)
 	if err != nil {
 		f.Fatalf("NewRARRegistry: %v", err)
 	}

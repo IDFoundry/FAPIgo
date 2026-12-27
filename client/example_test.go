@@ -248,12 +248,12 @@ func ExamplePublicClient() {
 		log.Fatal(err)
 	}
 	wallet, err := client.NewPublicClient(client.PublicClientConfig{
-		Issuer:        issuer,
-		TokenEndpoint: tokenEndpoint,
-		DPoPAlgorithm: fapi.ES256,
-		BearerTokens:  client.BearerTokensRefused,
-		Limits:        client.RecommendedLimits(),
-		Assurance:     client.AssuranceDevelopment,
+		Issuer:       issuer,
+		Endpoints:    client.Endpoints{Token: tokenEndpoint},
+		Algorithms:   client.Algorithms{DPoP: fapi.ES256},
+		BearerTokens: client.BearerTokensRefused,
+		Limits:       client.RecommendedLimits(),
+		Assurance:    client.AssuranceDevelopment,
 	}, client.PublicClientDependencies{
 		Keys:   dpopKeys,
 		HTTP:   transport,
@@ -320,10 +320,10 @@ func ExampleNewResourceClient() {
 		log.Fatal(err)
 	}
 	rc, err := client.NewResourceClient(client.ResourceClientConfig{
-		DPoPAlgorithm: fapi.ES256,
-		BearerTokens:  client.BearerTokensRefused,
-		Limits:        client.RecommendedLimits(),
-		Assurance:     client.AssuranceProduction,
+		Algorithms:   client.Algorithms{DPoP: fapi.ES256},
+		BearerTokens: client.BearerTokensRefused,
+		Limits:       client.RecommendedLimits(),
+		Assurance:    client.AssuranceProduction,
 	}, client.ResourceClientDependencies{
 		Keys:   walletKeys,
 		HTTP:   transport,

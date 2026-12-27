@@ -408,7 +408,7 @@ func (c *Client) sendTokenRequest(ctx context.Context, dpopSigner crypto.Signer,
 	if c.cfg.SenderConstrain == storage.SenderConstrainMTLS {
 		body, status, header, err := c.postFormWithAttestationChallenge(ctx, tokenURL.String(), form, headers, buildTokenForm)
 		if err != nil {
-			return nil, newError(ErrorInternal, errTokenRequestFailed, err)
+			return nil, requestFailure(errTokenRequestFailed, err)
 		}
 		if status != http.StatusOK {
 			return nil, parErrorFromResponse(status, header, body)

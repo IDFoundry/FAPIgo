@@ -100,11 +100,10 @@ func (c *Client) FetchUserInfo(ctx context.Context, tokens TokenSet) (UserInfo, 
 
 	body, err := io.ReadAll(res.Body)
 	if err != nil {
-		return UserInfo{}, newError(ErrorInvalidResponse, "failed to read UserInfo response", err)
+		return UserInfo{}, newError(ErrorTransport, "failed to read UserInfo response", err)
 	}
 	if res.StatusCode != http.StatusOK {
-		return UserInfo{}, newError(ErrorInvalidResponse, fmt.Sprintf("UserInfo endpoint returned status %d", res.StatusCode), nil).
-			withServerResponse(c.resourceErrorResponse(res, body))
+		return UserInfo{}, serverResponseError(fmt.Sprintf("UserInfo endpoint returned status %d", res.StatusCode), nil, c.resourceErrorResponse(res, body))
 	}
 
 	claims, idErr := c.decodeUserInfoResponse(ctx, res.Header.Get("Content-Type"), body)

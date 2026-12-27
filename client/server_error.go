@@ -46,9 +46,10 @@ type ServerErrorResponse struct {
 }
 
 // ServerResponse returns the server's error response, when this Error
-// was caused by one. It returns false for errors raised before a
-// response arrived (transport failures) or by this client's own
-// validation of a successful response.
+// was caused by one: exactly when Code is ErrorServerResponse. It
+// returns false for errors raised before a response arrived
+// (ErrorTransport) or by this client's own validation of a successful
+// response (ErrorInvalidResponse).
 func (e *Error) ServerResponse() (ServerErrorResponse, bool) {
 	if e.server == nil {
 		return ServerErrorResponse{}, false
@@ -56,9 +57,11 @@ func (e *Error) ServerResponse() (ServerErrorResponse, bool) {
 	return *e.server, true
 }
 
-func (e *Error) withServerResponse(r ServerErrorResponse) *Error {
-	e.server = &r
-	return e
+// serverResponseError is the Error for the error response r, the only
+// place one is given a server response: so it carries r exactly when
+// its code is ErrorServerResponse.
+func serverResponseError(description string, cause error, r ServerErrorResponse) *Error {
+	return &Error{code: ErrorServerResponse, description: description, cause: cause, server: &r}
 }
 
 // newServerErrorResponse keeps each field only if it is within RFC 6749
@@ -90,9 +93,9 @@ func parErrorFromResponse(status int, header http.Header, body []byte) *Error {
 		// the client's assertions — would otherwise reach every log the
 		// error does. Its media type is enough to tell a proxy's HTML
 		// page from a gateway's plain text.
-		return newError(ErrorInvalidResponse, "authorization server returned an error",
-			fmt.Errorf("HTTP %d, with a %d-byte %s body that isn't an OAuth error response", status, len(body), describeContentType(header))).
-			withServerResponse(ServerErrorResponse{HTTPStatus: status})
+		return serverResponseError("authorization server returned an error",
+			fmt.Errorf("HTTP %d, with a %d-byte %s body that isn't an OAuth error response", status, len(body), describeContentType(header)),
+			ServerErrorResponse{HTTPStatus: status})
 	}
 	resp := newServerErrorResponse(status, errResp.Code, errResp.Description, errResp.URI)
 	code := errResp.Code
@@ -105,8 +108,7 @@ func parErrorFromResponse(status int, header http.Header, body []byte) *Error {
 		}
 		code = strconv.Quote(code)
 	}
-	return newError(ErrorInvalidResponse, resp.Description, fmt.Errorf("authorization server error: %s", code)).
-		withServerResponse(resp)
+	return serverResponseError(resp.Description, fmt.Errorf("authorization server error: %s", code), resp)
 }
 
 // describeContentType names a response's media type for Error(),

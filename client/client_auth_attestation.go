@@ -227,7 +227,7 @@ func (c *Client) postWithASChallenges(ctx context.Context, form []byte, headers 
 	for {
 		body, status, header, err := post(form, nonce, headers)
 		if err != nil {
-			return nil, 0, nil, newError(ErrorInternal, sendFailed, err)
+			return nil, 0, nil, requestFailure(sendFailed, err)
 		}
 		c.recordASDPoPNonce(ctx, status, header, body)
 		if status >= 200 && status < 300 {
@@ -324,11 +324,14 @@ func (c *Client) currentAttestationChallenge(ctx context.Context) (string, error
 	return challenge, nil
 }
 
-// ClientAttestationHeaders returns the OAuth-Client-Attestation and a
-// fresh OAuth-Client-Attestation-PoP header values for a request this
-// client sends to the authorization server outside the flows it
-// implements (an OpenID4VCI pre-authorized code is one of them:
-// ExchangePreAuthorizedCode) — built exactly as its own PAR and token
+// ClientAttestationHeaders returns the headers that authenticate this
+// client by attestation, to add to a request it sends to the
+// authorization server outside the flows it implements (an OpenID4VCI
+// pre-authorized code is one of them: ExchangePreAuthorizedCode):
+// OAuth-Client-Attestation, and a fresh OAuth-Client-Attestation-PoP.
+// They are returned as headers, not as two values, so that the caller
+// copies whatever the draft this client follows calls for, under the
+// names it gives them. They are built exactly as its own PAR and token
 // requests build them: the
 // attestation from Dependencies.Attestation, and a single-use PoP signed
 // with the Client Instance Key (keys.ClientAttestationPoPSigning) for
@@ -340,18 +343,22 @@ func (c *Client) currentAttestationChallenge(ctx context.Context) (string, error
 //
 // It requires Config.ClientAuthMethod to be
 // storage.ClientAuthMethodAttestation.
-func (c *Client) ClientAttestationHeaders(ctx context.Context) (attestation, pop string, err error) {
+func (c *Client) ClientAttestationHeaders(ctx context.Context) (http.Header, error) {
 	if err := c.checkTrustChain(); err != nil {
-		return "", "", err
+		return nil, err
 	}
 	if c.cfg.ClientAuthMethod != storage.ClientAuthMethodAttestation {
-		return "", "", newError(ErrorInvalidRequest, "this client doesn't use attestation-based client authentication", nil)
+		return nil, newError(ErrorInvalidRequest, "this client doesn't use attestation-based client authentication", nil)
 	}
 	headers, herr := c.attestationHeaders(ctx)
 	if herr != nil {
-		return "", "", newError(ErrorInternal, "failed to build the client attestation headers", herr)
+		return nil, newError(ErrorInternal, "failed to build the client attestation headers", herr)
 	}
-	return headers[attestationHeader], headers[attestationPoPHeader], nil
+	out := make(http.Header, len(headers))
+	for name, value := range headers {
+		out.Set(name, value)
+	}
+	return out, nil
 }
 
 // ObserveAttestationChallenge keeps the Challenge an authorization

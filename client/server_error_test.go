@@ -77,13 +77,14 @@ func TestPARErrorExposesServerResponse(t *testing.T) {
 	if !ok || got != want {
 		t.Fatalf("ServerResponse() = %+v, %v, want %+v", got, ok, want)
 	}
-	// Error text, Code and PublicDescription are unchanged by the addition.
-	if msg := err.Error(); msg != "client: invalid_response: client authentication failed: authorization server error: invalid_client" {
+	// A server's error response has a code of its own, and says what
+	// the server said.
+	if msg := err.Error(); msg != "client: server_response: client authentication failed: authorization server error: invalid_client" {
 		t.Errorf("Error() = %q", msg)
 	}
 	var cerr *client.Error
 	errors.As(err, &cerr)
-	if cerr.Code() != client.ErrorInvalidResponse || cerr.PublicDescription() != "client authentication failed" {
+	if cerr.Code() != client.ErrorServerResponse || cerr.PublicDescription() != "client authentication failed" {
 		t.Errorf("Code/PublicDescription = %q/%q", cerr.Code(), cerr.PublicDescription())
 	}
 }
@@ -188,7 +189,7 @@ func TestPARErrorDropsFieldsOutsideRFC6749CharacterSet(t *testing.T) {
 	if cerr.PublicDescription() != "" {
 		t.Errorf("PublicDescription() = %q, want the malformed description dropped", cerr.PublicDescription())
 	}
-	if msg := err.Error(); msg != `client: invalid_response: : authorization server error: "invalid\nclient"` {
+	if msg := err.Error(); msg != `client: server_response: : authorization server error: "invalid\nclient"` {
 		t.Errorf("Error() = %q, want the malformed code quoted", msg)
 	}
 }

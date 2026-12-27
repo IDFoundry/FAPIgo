@@ -2,10 +2,13 @@ package client_test
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
 	"go.idfoundry.dev/fapigo/client"
+	"go.idfoundry.dev/fapigo/storage"
 )
 
 // TestCallbackWithoutSessionForADeviceLocalStore covers an app the
@@ -32,6 +35,48 @@ func TestCallbackWithoutSessionForADeviceLocalStore(t *testing.T) {
 				t.Fatalf("result = %T, want client.CompletionSuccess", result)
 			}
 		})
+	}
+}
+
+// downSessionStore is a SessionStore that can't be reached.
+type downSessionStore struct{ *fakeSessionStore }
+
+func (downSessionStore) Consume(context.Context, storage.SessionConsumption) (storage.ConsumedSession, error) {
+	return storage.ConsumedSession{}, fmt.Errorf("sessions: %w", storage.ErrStoreUnavailable)
+}
+
+// TestCallbackTellsAStoreOutageFromAnUnusableSession: a callback whose
+// session the store doesn't have is ErrorInvalidSession, for the user
+// to start again. A store that couldn't answer says nothing about the
+// session, so that is ErrorInternal, and keeps the store's error: the
+// same callback may succeed once the store is back.
+func TestCallbackTellsAStoreOutageFromAnUnusableSession(t *testing.T) {
+	ctx := context.Background()
+	begin := func(t *testing.T, sessions storage.SessionStore) error {
+		c, as, _ := newTestClientWith(t, false, func(_ *client.Config, deps *client.Dependencies) { deps.Sessions = sessions })
+		session, err := c.BeginAuthorization(ctx, client.BeginAuthorizationRequest{Scope: []string{"openid"}})
+		if err != nil {
+			t.Fatalf("BeginAuthorization: %v", err)
+		}
+		_, err = c.HandleAuthorizationResponse(ctx, client.AuthorizationCallback{RawQuery: as.callbackFor(t, as.lastState, "c", ""), Session: session.Handle()})
+		return err
+	}
+	err := begin(t, downSessionStore{newFakeSessionStore()})
+	if code := clientErrorCode(t, err); code != client.ErrorInternal || !errors.Is(err, storage.ErrStoreUnavailable) {
+		t.Errorf("with the store down: %v, want %s keeping the store's error", err, client.ErrorInternal)
+	}
+	forgetful := newFakeSessionStore()
+	c, as, _ := newTestClientWith(t, false, func(_ *client.Config, deps *client.Dependencies) { deps.Sessions = forgetful })
+	session, err := c.BeginAuthorization(ctx, client.BeginAuthorizationRequest{Scope: []string{"openid"}})
+	if err != nil {
+		t.Fatalf("BeginAuthorization: %v", err)
+	}
+	callback := client.AuthorizationCallback{RawQuery: as.callbackFor(t, as.lastState, "c", ""), Session: session.Handle()}
+	forgetful.mu.Lock()
+	clear(forgetful.sessions) // expired and swept, or used already
+	forgetful.mu.Unlock()
+	if _, err := c.HandleAuthorizationResponse(ctx, callback); clientErrorCode(t, err) != client.ErrorInvalidSession {
+		t.Errorf("with the session gone: %v, want %s", err, client.ErrorInvalidSession)
 	}
 }
 
@@ -62,8 +107,8 @@ func TestCallbackWithoutSessionStillRefused(t *testing.T) {
 		// An attacker's callback, from a flow begun elsewhere: its state
 		// is in no session this app's store holds.
 		_, err := c.CompleteAuthorization(ctx, client.AuthorizationCallback{RawQuery: as.callbackFor(t, "attackers-own-state-0123456789abcdef", "c", "")})
-		if code := clientErrorCode(t, err); code != client.ErrorInvalidRequest {
-			t.Errorf("error code = %q, want %q", code, client.ErrorInvalidRequest)
+		if code := clientErrorCode(t, err); code != client.ErrorInvalidSession {
+			t.Errorf("error code = %q, want %q", code, client.ErrorInvalidSession)
 		}
 	})
 	t.Run("a handle that doesn't match", func(t *testing.T) {

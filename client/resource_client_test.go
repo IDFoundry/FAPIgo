@@ -31,7 +31,7 @@ type (
 func resourceClientSetup(t *testing.T) (resourceConfig, resourceDeps) {
 	t.Helper()
 	return resourceConfig{
-		DPoPAlgorithm: fapi.ES256, BearerTokens: client.BearerTokensRefused,
+		Algorithms: client.Algorithms{DPoP: fapi.ES256}, BearerTokens: client.BearerTokensRefused,
 		Limits: client.RecommendedLimits(), Assurance: client.AssuranceDevelopment,
 	}, resourceDeps{
 		Keys: newFakeKeyManager(t, keys.DPoPProofSigning), HTTP: &http.Client{}, Clock: client.SystemClock{}, Random: rand.Reader,
@@ -156,7 +156,7 @@ func TestNewResourceClientPresentsABearerTokenWithoutAKey(t *testing.T) {
 	rs := newChallengingResource(t)
 	nonces := client.NewInMemoryDPoPNonceCache()
 	cfg, deps := resourceClientSetup(t)
-	cfg.DPoPAlgorithm, cfg.BearerTokens = 0, client.BearerTokensAccepted
+	cfg.Algorithms.DPoP, cfg.BearerTokens = 0, client.BearerTokensAccepted
 	deps.Keys, deps.DPoPNonceCache = nil, nonces
 	origin, err := http.NewRequestWithContext(context.Background(), http.MethodGet, rs.ts.URL, nil)
 	if err != nil {
@@ -307,10 +307,12 @@ func TestNewResourceClientRefusesBadSettings(t *testing.T) {
 		{func(c *resourceConfig, _ *resourceDeps) { c.Limits.MaxHTTPResponseBytes = 0 }, "ResourceClientConfig.Limits.MaxHTTPResponseBytes must be positive"},
 		{func(c *resourceConfig, _ *resourceDeps) { c.Limits.MaxClockSkew = -1 }, "ResourceClientConfig.Limits.MaxClockSkew must not be negative"},
 		{func(c *resourceConfig, _ *resourceDeps) { c.Limits.MinRSAModulusBits = 1024 }, "ResourceClientConfig.Limits.MinRSAModulusBits must be zero (2048 bits) or from 2048 to 4096 bits, got 1024"},
-		{func(c *resourceConfig, _ *resourceDeps) { c.DPoPAlgorithm = 0 }, "ResourceClientConfig.DPoPAlgorithm" + proof},
-		{func(c *resourceConfig, _ *resourceDeps) { c.DPoPAlgorithm = 99 }, "ResourceClientConfig.DPoPAlgorithm is 99, not a fapi.SignatureAlgorithm"},
-		{func(c *resourceConfig, _ *resourceDeps) { c.DPoPAlgorithm = fapi.ES384 }, "ResourceClientConfig.DPoPAlgorithm is ES384, which FAPI 2.0 Security Profile §5.4.1 doesn't list: set ResourceClientConfig.ExtensionAlgorithms to allow it"},
-		{func(c *resourceConfig, _ *resourceDeps) { c.DPoPAlgorithm, c.ExtensionAlgorithms = fapi.MLDSA65, true }, "ResourceClientConfig.DPoPAlgorithm is ML-DSA-65, which this module accepts for client assertions, request objects and ID tokens only"},
+		{func(c *resourceConfig, _ *resourceDeps) { c.Algorithms.DPoP = 0 }, "ResourceClientConfig.Algorithms.DPoP" + proof},
+		{func(c *resourceConfig, _ *resourceDeps) { c.Algorithms.DPoP = 99 }, "ResourceClientConfig.Algorithms.DPoP is 99, not a fapi.SignatureAlgorithm"},
+		{func(c *resourceConfig, _ *resourceDeps) { c.Algorithms.DPoP = fapi.ES384 }, "ResourceClientConfig.Algorithms.DPoP is ES384, which FAPI 2.0 Security Profile §5.4.1 doesn't list: set ResourceClientConfig.ExtensionAlgorithms to allow it"},
+		{func(c *resourceConfig, _ *resourceDeps) {
+			c.Algorithms.DPoP, c.ExtensionAlgorithms = fapi.MLDSA65, true
+		}, "ResourceClientConfig.Algorithms.DPoP is ML-DSA-65, which this module accepts for client assertions, request objects and ID tokens only"},
 		{func(_ *resourceConfig, d *resourceDeps) { d.Keys = nil }, "ResourceClientDependencies.Keys" + proof},
 		{func(_ *resourceConfig, d *resourceDeps) { d.Keys = (*fakeKeyManager)(nil) }, "ResourceClientDependencies.Keys is a nil *client_test.fakeKeyManager"},
 		{func(_ *resourceConfig, d *resourceDeps) { d.Keys = newFakeKeyManager(t) }, "ResourceClientDependencies.Keys has no usable dpop_proof_signing key for ES256: "},
@@ -433,7 +435,7 @@ func TestNewResourceClientHoldsAnRSAKeyToTheFloor(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg, deps := resourceClientSetup(t)
-	cfg.DPoPAlgorithm, deps.Keys = fapi.PS256, signerKeys(t, fapi.PS256, keys.HoldSigner(key))
+	cfg.Algorithms.DPoP, deps.Keys = fapi.PS256, signerKeys(t, fapi.PS256, keys.HoldSigner(key))
 	for _, floor := range []int{0, 2048} {
 		cfg.Limits.MinRSAModulusBits = floor
 		_, err := client.NewResourceClient(cfg, deps, storedToken("DPoP"))
@@ -452,7 +454,7 @@ func TestNewResourceClientSignsWithAnExtensionAlgorithm(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg, deps := resourceClientSetup(t)
-	cfg.DPoPAlgorithm, cfg.ExtensionAlgorithms = fapi.ES384, true
+	cfg.Algorithms.DPoP, cfg.ExtensionAlgorithms = fapi.ES384, true
 	deps.Keys = signerKeys(t, fapi.ES384, keys.HoldSigner(key))
 	rc, err := client.NewResourceClient(cfg, deps, storedToken("DPoP"))
 	if err != nil {

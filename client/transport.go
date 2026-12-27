@@ -2,6 +2,7 @@ package client
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -70,7 +71,7 @@ func (c *Client) postForm(ctx context.Context, url string, body []byte, extraHea
 
 	res, err := c.deps.HTTP.Do(req)
 	if err != nil {
-		return nil, 0, nil, fmt.Errorf("client: %w", err)
+		return nil, 0, nil, transportFailure{fmt.Errorf("client: %w", err)}
 	}
 	defer func() { _ = res.Body.Close() }()
 
@@ -98,10 +99,31 @@ func (c *Client) postForm(ctx context.Context, url string, body []byte, extraHea
 
 	data, err := io.ReadAll(io.LimitReader(res.Body, c.cfg.Limits.MaxHTTPResponseBytes+1))
 	if err != nil {
-		return nil, 0, nil, fmt.Errorf("client: read response body: %w", err)
+		return nil, 0, nil, transportFailure{fmt.Errorf("client: read response body: %w", err)}
 	}
 	if int64(len(data)) > c.cfg.Limits.MaxHTTPResponseBytes {
 		return nil, 0, nil, fmt.Errorf("client: response body exceeds the configured size limit")
 	}
 	return data, res.StatusCode, res.Header, nil
+}
+
+// transportFailure marks an error as a request that got no answer: it
+// couldn't be sent, or its response couldn't be read. requestFailure
+// reports it as ErrorTransport, and any other failure of a request
+// (a proof that couldn't be signed, a retry that couldn't be built) as
+// ErrorInternal.
+type transportFailure struct{ err error }
+
+func (f transportFailure) Error() string { return f.err.Error() }
+func (f transportFailure) Unwrap() error { return f.err }
+
+// requestFailure is the Error for a request that failed with err
+// before any response was read: ErrorTransport when err is a
+// transportFailure, ErrorInternal otherwise.
+func requestFailure(description string, err error) *Error {
+	var transport transportFailure
+	if errors.As(err, &transport) {
+		return newError(ErrorTransport, description, err)
+	}
+	return newError(ErrorInternal, description, err)
 }

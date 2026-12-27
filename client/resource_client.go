@@ -6,7 +6,6 @@ import (
 	"io"
 	"strings"
 
-	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/fapihttp"
 	"go.idfoundry.dev/fapigo/internal/depcheck"
 	"go.idfoundry.dev/fapigo/internal/jose"
@@ -17,11 +16,13 @@ import (
 // ResourceClientConfig configures the ResourceClient NewResourceClient
 // returns.
 type ResourceClientConfig struct {
-	// DPoPAlgorithm signs DPoP proofs, with Dependencies.Keys' key for
-	// keys.DPoPProofSigning. Required to present a DPoP-bound access
-	// token; a Bearer one goes with no proof. An extension algorithm
-	// needs ExtensionAlgorithms; ML-DSA doesn't sign DPoP proofs.
-	DPoPAlgorithm fapi.SignatureAlgorithm
+	// Algorithms are this client's, as Config.Algorithms are. A
+	// ResourceClient reads one: DPoP signs DPoP proofs, with
+	// Dependencies.Keys' key for keys.DPoPProofSigning. Required to
+	// present a DPoP-bound access token; a Bearer one goes with no
+	// proof. An extension algorithm needs ExtensionAlgorithms; ML-DSA
+	// doesn't sign DPoP proofs. The others are ignored.
+	Algorithms Algorithms
 
 	// BearerTokens is whether a Bearer access token is presented.
 	// Required: see BearerTokensAccepted for what taking one risks.
@@ -35,7 +36,7 @@ type ResourceClientConfig struct {
 	// RecommendedLimits() suits all four; no other field is used.
 	Limits Limits
 
-	// ExtensionAlgorithms allows an extension algorithm as DPoPAlgorithm,
+	// ExtensionAlgorithms allows an extension algorithm as Algorithms.DPoP,
 	// as Config.ExtensionAlgorithms does.
 	ExtensionAlgorithms bool
 
@@ -91,14 +92,14 @@ var resourceClientNames = coreNames{config: "ResourceClientConfig", deps: "Resou
 //
 // NewResourceClient fails when it couldn't present the token: there is
 // none, its type is refused, or it's DPoP-bound and Keys has no key for
-// DPoPAlgorithm. It can't tell whether that key is the one the token is
+// Algorithms.DPoP. It can't tell whether that key is the one the token is
 // bound to, which the resource server checks, or whether the token is
 // meant for the resource server Do sends it to: tokens.Issuer isn't
 // checked, there being no issuer to compare it with. Store which resource
 // server a token is for along with it, and present it only there.
 func NewResourceClient(cfg ResourceClientConfig, deps ResourceClientDependencies, tokens TokenSet) (*ResourceClient, error) {
 	core := Config{
-		Algorithms:          Algorithms{DPoP: cfg.DPoPAlgorithm},
+		Algorithms:          Algorithms{DPoP: cfg.Algorithms.DPoP},
 		SenderConstrain:     storage.SenderConstrainDPoP,
 		Limits:              cfg.Limits,
 		ExtensionAlgorithms: cfg.ExtensionAlgorithms,
@@ -142,8 +143,8 @@ func validateResourceClientConfig(cfg ResourceClientConfig, core Config) error {
 	if err := resourceClientNames.checkClockSkew(core); err != nil {
 		return err
 	}
-	if alg := cfg.DPoPAlgorithm; alg != 0 && !alg.IsValid() {
-		return fmt.Errorf("client: ResourceClientConfig.DPoPAlgorithm is %d, not a fapi.SignatureAlgorithm", alg)
+	if alg := cfg.Algorithms.DPoP; alg != 0 && !alg.IsValid() {
+		return fmt.Errorf("client: ResourceClientConfig.Algorithms.DPoP is %d, not a fapi.SignatureAlgorithm", alg)
 	}
 	return resourceClientNames.checkDPoPAlgorithm(core)
 }
@@ -172,8 +173,8 @@ func presentedAsBearer(tokens TokenSet, choice BearerTokens) (bool, error) {
 func checkProofSettings(cfg ResourceClientConfig, deps ResourceClientDependencies) error {
 	const why = "is required: TokenSet.TokenType isn't Bearer, so each request carries a DPoP proof"
 	switch {
-	case cfg.DPoPAlgorithm == 0:
-		return errors.New("client: ResourceClientConfig.DPoPAlgorithm " + why)
+	case cfg.Algorithms.DPoP == 0:
+		return errors.New("client: ResourceClientConfig.Algorithms.DPoP " + why)
 	case deps.Keys == nil:
 		return errors.New("client: ResourceClientDependencies.Keys " + why)
 	}

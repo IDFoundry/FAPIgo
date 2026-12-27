@@ -9855,8 +9855,8 @@
   {
     "id": "client-public-client-production-token-endpoint-scheme",
     "file": "client/public_client.go",
-    "old": "\t\t{\"PublicClientConfig.TokenEndpoint\", core.Endpoints.Token},",
-    "new": "\t\t{\"PublicClientConfig.TokenEndpoint\", fapi.URL{}},",
+    "old": "\t\t{\"PublicClientConfig.Endpoints.Token\", core.Endpoints.Token},",
+    "new": "\t\t{\"PublicClientConfig.Endpoints.Token\", fapi.URL{}},",
     "module": "root",
     "packages": [
       "./client"
@@ -9867,8 +9867,8 @@
   {
     "id": "client-public-client-production-revocation-endpoint-scheme",
     "file": "client/public_client.go",
-    "old": "\t\t{\"PublicClientConfig.RevocationEndpoint\", core.Endpoints.Revocation},",
-    "new": "\t\t{\"PublicClientConfig.RevocationEndpoint\", fapi.URL{}},",
+    "old": "\t\t{\"PublicClientConfig.Endpoints.Revocation\", core.Endpoints.Revocation},",
+    "new": "\t\t{\"PublicClientConfig.Endpoints.Revocation\", fapi.URL{}},",
     "module": "root",
     "packages": [
       "./client"
@@ -13849,6 +13849,138 @@
     ],
     "run": "^TestNewSaysWhatToRenameOnAnOldKeySource$",
     "why": "a key source that still declares itself through Capabilities is told to rename the method, since nothing fails to build"
+  },
+  {
+    "id": "client-server-response-has-its-own-code",
+    "file": "client/server_error.go",
+    "old": "return &Error{code: ErrorServerResponse, description: description, cause: cause, server: &r}",
+    "new": "return &Error{code: ErrorInvalidResponse, description: description, cause: cause, server: &r}",
+    "module": "root",
+    "packages": [
+      "./client"
+    ],
+    "run": "^(TestPARErrorExposesServerResponse|TestRevokeTokenServerError)$",
+    "why": "a server's error response is ErrorServerResponse, apart from a response that failed validation"
+  },
+  {
+    "id": "client-transport-failure-has-its-own-code",
+    "file": "client/transport.go",
+    "old": "return newError(ErrorTransport, description, err)",
+    "new": "return newError(ErrorInternal, description, err)",
+    "module": "root",
+    "packages": [
+      "./client"
+    ],
+    "run": "^TestRevokeTokenTransportFailure$",
+    "why": "a request that got no answer is ErrorTransport, apart from a local failure"
+  },
+  {
+    "id": "client-post-marks-a-send-failure",
+    "file": "client/transport.go",
+    "old": "return nil, 0, nil, transportFailure{fmt.Errorf(\"client: %w\", err)}",
+    "new": "return nil, 0, nil, fmt.Errorf(\"client: %w\", err)",
+    "module": "root",
+    "packages": [
+      "./client"
+    ],
+    "run": "^TestRevokeTokenTransportFailure$",
+    "why": "a form post the HTTP client couldn't send is a transport failure"
+  },
+  {
+    "id": "client-resource-marks-a-send-failure",
+    "file": "client/resource.go",
+    "old": "return nil, transportFailure{err}",
+    "new": "return nil, err",
+    "module": "root",
+    "packages": [
+      "./client"
+    ],
+    "run": "^TestProtectedResourceDoPassesPrivateHostsUnderProduction$",
+    "why": "a resource request the HTTP client couldn't send is a transport failure"
+  },
+  {
+    "id": "client-session-store-outage-is-internal",
+    "file": "client/authorization_response.go",
+    "old": "if storeUnavailable(consumeErr) {",
+    "new": "if false {",
+    "module": "root",
+    "packages": [
+      "./client"
+    ],
+    "run": "^TestCallbackTellsAStoreOutageFromAnUnusableSession$",
+    "why": "a SessionStore that couldn't answer is this client's failure, not a callback to refuse"
+  },
+  {
+    "id": "client-unusable-session-has-its-own-code",
+    "file": "client/authorization_response.go",
+    "old": "newError(ErrorInvalidSession, \"session is invalid, expired, or already used\", consumeErr)",
+    "new": "newError(ErrorInvalidRequest, \"session is invalid, expired, or already used\", consumeErr)",
+    "module": "root",
+    "packages": [
+      "./client"
+    ],
+    "run": "^TestCallbackTellsAStoreOutageFromAnUnusableSession$",
+    "why": "a callback whose session the store doesn't have is ErrorInvalidSession"
+  },
+  {
+    "id": "client-another-clients-session-has-its-own-code",
+    "file": "client/authorization_response.go",
+    "old": "newError(ErrorInvalidSession, \"session was begun by a different client\", nil)",
+    "new": "newError(ErrorInvalidRequest, \"session was begun by a different client\", nil)",
+    "module": "root",
+    "packages": [
+      "./client"
+    ],
+    "run": "^TestCallbackRefusedByAnotherClientAtTheSameIssuer$",
+    "why": "a callback for another client's session is ErrorInvalidSession"
+  },
+  {
+    "id": "client-resource-body-too-large-has-its-own-code",
+    "file": "client/resource.go",
+    "old": "return newError(ErrorResponseTooLarge, \"protected resource response too large\", err)",
+    "new": "return newError(ErrorInvalidResponse, \"protected resource response too large\", err)",
+    "module": "root",
+    "packages": [
+      "./client"
+    ],
+    "run": "^TestProtectedResourceDoBoundsResponseBodySize$",
+    "why": "a protected resource's response over the size limit is ErrorResponseTooLarge"
+  },
+  {
+    "id": "client-zero-nonce-cache-is-usable",
+    "file": "client/noncecache.go",
+    "old": "if c.nonces == nil {",
+    "new": "if false {",
+    "module": "root",
+    "packages": [
+      "./client"
+    ],
+    "run": "^TestInMemoryDPoPNonceCacheZeroValueIsUsable$",
+    "why": "a zero InMemoryDPoPNonceCache takes a nonce without panicking"
+  },
+  {
+    "id": "client-public-client-reads-only-its-dpop-algorithm",
+    "file": "client/public_client.go",
+    "old": "Algorithms:          Algorithms{DPoP: cfg.Algorithms.DPoP},",
+    "new": "Algorithms:          cfg.Algorithms,",
+    "module": "root",
+    "packages": [
+      "./client"
+    ],
+    "run": "^TestNewPublicClientReadsOnlyItsOwnEndpointsAndAlgorithms$",
+    "why": "a PublicClient ignores the algorithms of Config it doesn't use"
+  },
+  {
+    "id": "client-attestation-headers-carry-both",
+    "file": "client/client_auth_attestation.go",
+    "old": "\t\tout.Set(name, value)\n",
+    "new": "\t\t_, _ = name, value\n",
+    "module": "root",
+    "packages": [
+      "./client"
+    ],
+    "run": "^TestClientAttestationHeaders$",
+    "why": "ClientAttestationHeaders returns the attestation and its PoP as headers"
   },
   {
     "id": "resource-key-source-earlier-method-named",

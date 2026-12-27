@@ -89,8 +89,8 @@ func publicClientSetup(t *testing.T, ts *httptest.Server) (client.PublicClientCo
 		return u
 	}
 	return client.PublicClientConfig{
-		Issuer: issuer, TokenEndpoint: endpoint("/token"), RevocationEndpoint: endpoint("/revoke"),
-		DPoPAlgorithm: fapi.ES256, BearerTokens: client.BearerTokensRefused,
+		Issuer: issuer, Endpoints: client.Endpoints{Token: endpoint("/token"), Revocation: endpoint("/revoke")},
+		Algorithms: client.Algorithms{DPoP: fapi.ES256}, BearerTokens: client.BearerTokensRefused,
 		Limits: client.RecommendedLimits(), Assurance: client.AssuranceDevelopment,
 	}, client.PublicClientDependencies{
 		Keys: newFakeKeyManager(t, keys.DPoPProofSigning), HTTP: ts.Client(), Clock: client.SystemClock{}, Random: rand.Reader,
@@ -207,7 +207,7 @@ func TestPublicClientBearerTokens(t *testing.T) {
 func TestPublicClientRefusesAnotherIssuersTokens(t *testing.T) {
 	as := &publicAS{respond: writePublicTokens("DPoP")}
 	c := newPublicClient(t, as, func(cfg *client.PublicClientConfig, _ *client.PublicClientDependencies) {
-		cfg.RevocationEndpoint = fapi.URL{}
+		cfg.Endpoints.Revocation = fapi.URL{}
 	})
 	other := client.TokenSet{RefreshToken: fapi.NewSecret("r"), HasRefreshToken: true, Issuer: "https://other.example"}
 	none := client.TokenSet{Issuer: testIssuer}
@@ -277,15 +277,15 @@ func TestNewPublicClientRefusesIncompleteConfigs(t *testing.T) {
 		want  string
 	}{
 		"no issuer":         {func(c *client.PublicClientConfig, _ *client.PublicClientDependencies) { c.Issuer = fapi.URL{} }, "PublicClientConfig.Issuer"},
-		"no token endpoint": {func(c *client.PublicClientConfig, _ *client.PublicClientDependencies) { c.TokenEndpoint = fapi.URL{} }, "PublicClientConfig.TokenEndpoint"},
-		"no DPoP algorithm": {func(c *client.PublicClientConfig, _ *client.PublicClientDependencies) { c.DPoPAlgorithm = 0 }, "PublicClientConfig.DPoPAlgorithm"},
+		"no token endpoint": {func(c *client.PublicClientConfig, _ *client.PublicClientDependencies) { c.Endpoints.Token = fapi.URL{} }, "PublicClientConfig.Endpoints.Token"},
+		"no DPoP algorithm": {func(c *client.PublicClientConfig, _ *client.PublicClientDependencies) { c.Algorithms.DPoP = 0 }, "PublicClientConfig.Algorithms.DPoP"},
 		"no Bearer choice":  {func(c *client.PublicClientConfig, _ *client.PublicClientDependencies) { c.BearerTokens = 0 }, "PublicClientConfig.BearerTokens"},
 		"no HTTP timeout":   {func(c *client.PublicClientConfig, _ *client.PublicClientDependencies) { c.Limits.HTTPTimeout = 0 }, "PublicClientConfig.Limits.HTTPTimeout"},
 		"no assurance":      {func(c *client.PublicClientConfig, _ *client.PublicClientDependencies) { c.Assurance = 0 }, "PublicClientConfig.Assurance"},
-		"an extension alg":  {func(c *client.PublicClientConfig, _ *client.PublicClientDependencies) { c.DPoPAlgorithm = fapi.ES384 }, "PublicClientConfig.DPoPAlgorithm is ES384, which FAPI 2.0 Security Profile §5.4.1 doesn't list"},
+		"an extension alg":  {func(c *client.PublicClientConfig, _ *client.PublicClientDependencies) { c.Algorithms.DPoP = fapi.ES384 }, "PublicClientConfig.Algorithms.DPoP is ES384, which FAPI 2.0 Security Profile §5.4.1 doesn't list"},
 		"ML-DSA": {func(c *client.PublicClientConfig, _ *client.PublicClientDependencies) {
-			c.DPoPAlgorithm, c.ExtensionAlgorithms = fapi.MLDSA65, true
-		}, "PublicClientConfig.DPoPAlgorithm is ML-DSA-65, which this module accepts for client assertions, request objects and ID tokens only"},
+			c.Algorithms.DPoP, c.ExtensionAlgorithms = fapi.MLDSA65, true
+		}, "PublicClientConfig.Algorithms.DPoP is ML-DSA-65, which this module accepts for client assertions, request objects and ID tokens only"},
 		"no keys":     {func(_ *client.PublicClientConfig, d *client.PublicClientDependencies) { d.Keys = nil }, "PublicClientDependencies.Keys"},
 		"no DPoP key": {func(_ *client.PublicClientConfig, d *client.PublicClientDependencies) { d.Keys = newFakeKeyManager(t) }, "PublicClientDependencies.Keys"},
 		"no clock":    {func(_ *client.PublicClientConfig, d *client.PublicClientDependencies) { d.Clock = nil }, "PublicClientDependencies.Clock"},
@@ -294,7 +294,7 @@ func TestNewPublicClientRefusesIncompleteConfigs(t *testing.T) {
 		}, "PublicClientDependencies.DPoPNonceCache"},
 		"production, no hardening": {func(c *client.PublicClientConfig, _ *client.PublicClientDependencies) {
 			c.Assurance = client.AssuranceProduction
-			c.TokenEndpoint, c.RevocationEndpoint = mustParseEndpointURL(t, testIssuer+"/token"), fapi.URL{}
+			c.Endpoints.Token, c.Endpoints.Revocation = mustParseEndpointURL(t, testIssuer+"/token"), fapi.URL{}
 		}, "PublicClientDependencies.HTTP"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -318,13 +318,15 @@ func productionPublicClientSetup(t *testing.T) (client.PublicClientConfig, clien
 		t.Fatal(err)
 	}
 	cfg := client.PublicClientConfig{
-		Issuer:             issuer,
-		TokenEndpoint:      mustParseEndpointURL(t, testIssuer+"/token"),
-		RevocationEndpoint: mustParseEndpointURL(t, testIssuer+"/revoke"),
-		DPoPAlgorithm:      fapi.ES256,
-		BearerTokens:       client.BearerTokensRefused,
-		Limits:             client.RecommendedLimits(),
-		Assurance:          client.AssuranceProduction,
+		Issuer: issuer,
+		Endpoints: client.Endpoints{
+			Token:      mustParseEndpointURL(t, testIssuer+"/token"),
+			Revocation: mustParseEndpointURL(t, testIssuer+"/revoke"),
+		},
+		Algorithms:   client.Algorithms{DPoP: fapi.ES256},
+		BearerTokens: client.BearerTokensRefused,
+		Limits:       client.RecommendedLimits(),
+		Assurance:    client.AssuranceProduction,
 	}
 	deps := client.PublicClientDependencies{
 		Keys:   newFakeKeyManager(t, keys.DPoPProofSigning),
@@ -333,6 +335,31 @@ func productionPublicClientSetup(t *testing.T) (client.PublicClientConfig, clien
 		Random: rand.Reader,
 	}
 	return cfg, deps
+}
+
+// TestNewPublicClientReadsOnlyItsOwnEndpointsAndAlgorithms: the config
+// takes the same Endpoints and Algorithms a Client does, and reads the
+// token and revocation endpoints and the DPoP algorithm. Whatever else
+// they hold is ignored, even under production, so a discovered server's
+// Endpoints can be passed whole: an authorization endpoint production
+// would refuse, and a client authentication algorithm that would need
+// ExtensionAlgorithms, change nothing.
+func TestNewPublicClientReadsOnlyItsOwnEndpointsAndAlgorithms(t *testing.T) {
+	cfg, deps := productionPublicClientSetup(t)
+	loopback, err := fapi.ParseEndpointURL("http://localhost:8080/authorize", fapi.AllowLoopbackHTTP())
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.Endpoints.Authorization, cfg.Endpoints.PushedAuthorizationRequest, cfg.Endpoints.UserInfo = loopback, loopback, loopback
+	cfg.Algorithms.ClientAuthentication, cfg.Algorithms.RequestObject = fapi.ES384, fapi.MLDSA65
+	if _, err := client.NewPublicClient(cfg, deps); err != nil {
+		t.Fatalf("NewPublicClient with endpoints and algorithms it doesn't use: %v", err)
+	}
+	// Its own are still checked.
+	cfg.Endpoints.Token = loopback
+	if _, err := client.NewPublicClient(cfg, deps); err == nil || !strings.Contains(err.Error(), "PublicClientConfig.Endpoints.Token") {
+		t.Errorf("NewPublicClient with a loopback token endpoint under production = %v, want it refused by name", err)
+	}
 }
 
 // TestNewPublicClientRefusesLoopbackHTTPUnderProduction: under
@@ -347,9 +374,9 @@ func TestNewPublicClientRefusesLoopbackHTTPUnderProduction(t *testing.T) {
 	}
 	endpoint := mustLoopbackEndpoint(t, "http://127.0.0.1:9999/ep")
 	for name, mutate := range map[string]func(*client.PublicClientConfig){
-		"PublicClientConfig.Issuer":             func(c *client.PublicClientConfig) { c.Issuer = issuer },
-		"PublicClientConfig.TokenEndpoint":      func(c *client.PublicClientConfig) { c.TokenEndpoint = endpoint },
-		"PublicClientConfig.RevocationEndpoint": func(c *client.PublicClientConfig) { c.RevocationEndpoint = endpoint },
+		"PublicClientConfig.Issuer":               func(c *client.PublicClientConfig) { c.Issuer = issuer },
+		"PublicClientConfig.Endpoints.Token":      func(c *client.PublicClientConfig) { c.Endpoints.Token = endpoint },
+		"PublicClientConfig.Endpoints.Revocation": func(c *client.PublicClientConfig) { c.Endpoints.Revocation = endpoint },
 	} {
 		t.Run(name, func(t *testing.T) {
 			cfg, deps := productionPublicClientSetup(t)
@@ -363,7 +390,7 @@ func TestNewPublicClientRefusesLoopbackHTTPUnderProduction(t *testing.T) {
 	t.Run("development accepts loopback", func(t *testing.T) {
 		cfg, deps := productionPublicClientSetup(t)
 		cfg.Assurance = client.AssuranceDevelopment
-		cfg.Issuer, cfg.TokenEndpoint, cfg.RevocationEndpoint = issuer, endpoint, endpoint
+		cfg.Issuer, cfg.Endpoints.Token, cfg.Endpoints.Revocation = issuer, endpoint, endpoint
 		if _, err := client.NewPublicClient(cfg, deps); err != nil {
 			t.Fatalf("NewPublicClient(development, loopback): %v", err)
 		}
@@ -446,10 +473,10 @@ func TestNewPublicClientAcceptsAWalletConfiguration(t *testing.T) {
 			}
 			_, deps := productionPublicClientSetup(t)
 			cfg := client.PublicClientConfig{
-				Issuer:        issuer,
-				TokenEndpoint: mustParseEndpointURL(t, testIssuer+"/token"),
-				DPoPAlgorithm: fapi.ES256,
-				BearerTokens:  client.BearerTokensRefused,
+				Issuer:       issuer,
+				Endpoints:    client.Endpoints{Token: mustParseEndpointURL(t, testIssuer+"/token")},
+				Algorithms:   client.Algorithms{DPoP: fapi.ES256},
+				BearerTokens: client.BearerTokensRefused,
 				Limits: client.Limits{
 					MaxClockSkew: 10 * time.Second, HTTPTimeout: 30 * time.Second, MaxHTTPResponseBytes: 1 << 20,
 				},
@@ -490,7 +517,7 @@ func newPreAuthorizedCodeAS(t *testing.T) (*preAuthorizedCodeAS, client.PublicCl
 	var err error
 	as.verifier, err = server.NewTokenRequestDPoPVerifier(server.TokenRequestDPoPConfig{
 		Limits:        server.TokenRequestDPoPLimits{MaxDPoPProofAge: time.Minute, MaxClockSkew: 5 * time.Second, DPoPNonceLifetime: 5 * time.Minute},
-		TokenEndpoint: cfg.TokenEndpoint, Assurance: server.AssuranceDevelopment,
+		TokenEndpoint: cfg.Endpoints.Token, Assurance: server.AssuranceDevelopment,
 	}, server.TokenRequestDPoPDependencies{
 		Replay: memstore.NewReplayStore(), Nonces: memstore.NewNonceStore(), Clock: server.SystemClock{}, Random: rand.Reader,
 	})

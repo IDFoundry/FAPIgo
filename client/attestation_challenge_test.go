@@ -577,10 +577,11 @@ func TestObserveAttestationChallenge(t *testing.T) {
 	c, _ := newTestClientWithAttestationAuth(t)
 	popChallengeOf := func() string {
 		t.Helper()
-		_, popCompact, err := c.ClientAttestationHeaders(context.Background())
+		headers, err := c.ClientAttestationHeaders(context.Background())
 		if err != nil {
 			t.Fatalf("ClientAttestationHeaders: %v", err)
 		}
+		popCompact := headers.Get("OAuth-Client-Attestation-PoP")
 		if _, err := clientattestation.ParsePoP(popCompact); err != nil {
 			t.Fatalf("ParsePoP: %v", err)
 		}
@@ -623,7 +624,7 @@ func TestObserveAttestationChallengeIgnoredWithoutAttestation(t *testing.T) {
 	h := http.Header{}
 	h.Set("OAuth-Client-Attestation-Challenge", "observed")
 	c.ObserveAttestationChallenge(h) // no effect, no panic
-	if _, _, err := c.ClientAttestationHeaders(context.Background()); err == nil {
+	if _, err := c.ClientAttestationHeaders(context.Background()); err == nil {
 		t.Fatal("ClientAttestationHeaders for a non-attestation client succeeded")
 	}
 }

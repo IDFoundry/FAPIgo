@@ -9,24 +9,49 @@ type ErrorCode string
 const (
 	// ErrorInvalidRequest indicates input was refused before anything
 	// was sent: a malformed argument, a request this Config doesn't
-	// allow, or (ParseBackchannelNotification) a malformed CIBA ping.
+	// allow, a callback that isn't bound to this user agent's session,
+	// or (ParseBackchannelNotification) a malformed CIBA ping.
 	ErrorInvalidRequest ErrorCode = "invalid_request"
 
-	// ErrorInvalidResponse indicates the authorization server's (or a
-	// resource's) response was refused: an error response from it (see
-	// Error.ServerResponse), or one that failed validation.
+	// ErrorInvalidSession indicates an authorization callback whose
+	// session can't be used: one the SessionStore doesn't know, an
+	// expired one, one already used, or one another client began.
+	// Nothing is wrong with this client: the user starts the flow
+	// again.
+	ErrorInvalidSession ErrorCode = "invalid_session"
+
+	// ErrorServerResponse indicates the authorization server, or a
+	// resource, answered the request with an error: a token endpoint's
+	// invalid_grant, a UserInfo endpoint's 401. Error.ServerResponse
+	// carries what it said, and is set exactly when this is the code.
+	// The response itself was read and understood; it is the server
+	// refusing the request.
+	ErrorServerResponse ErrorCode = "server_response"
+
+	// ErrorInvalidResponse indicates a response that failed this
+	// client's validation: a signature that doesn't verify, a wrong
+	// issuer, audience or nonce, a token of the wrong type, a body that
+	// isn't what the endpoint must return. Unlike ErrorServerResponse,
+	// it means the response can't be trusted, which is worth an alert.
 	ErrorInvalidResponse ErrorCode = "invalid_response"
 
-	// ErrorInternal indicates a failure on this client's own side: a key,
-	// store or transport error, or a request that couldn't be sent.
+	// ErrorTransport indicates the request got no answer: it couldn't
+	// be sent, or its response couldn't be read (a refused connection,
+	// a timeout, a TLS failure, a context that ended). Whether the
+	// server acted on it is unknown.
+	ErrorTransport ErrorCode = "transport"
+
+	// ErrorInternal indicates a failure on this client's own side: a
+	// key that couldn't be resolved or used, a store that couldn't
+	// answer, a request that couldn't be built.
 	ErrorInternal ErrorCode = "internal"
 
 	// ErrorResponseTooLarge indicates an ID token or UserInfo response
-	// exceeded Config.Limits.MaxJOSECompactBytes — distinct from
+	// exceeded Config.Limits.MaxJOSECompactBytes, or a protected
+	// resource's response Limits.MaxHTTPResponseBytes — distinct from
 	// ErrorInvalidResponse because the artifact wasn't malformed, it was
 	// simply larger than configured; PublicDescription names which
-	// artifact, and the wrapped cause (Unwrap) carries the observed and
-	// allowed byte counts for logs.
+	// artifact, and the wrapped cause (Unwrap) says more for logs.
 	ErrorResponseTooLarge ErrorCode = "response_too_large"
 
 	// ErrorRevocationNotSupported indicates RevokeToken was called with

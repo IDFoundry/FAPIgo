@@ -126,7 +126,7 @@ func TestJARMDenialEndToEnd(t *testing.T) {
 		}
 		wantServerDenial(t, h, session, denial)
 		result, err := handleCallback(h, session, denial)
-		wantRefusedCallback(t, result, err, client.ErrorInvalidRequest, "session is invalid, expired, or already used")
+		wantRefusedCallback(t, result, err, client.ErrorInvalidSession, "session is invalid, expired, or already used")
 	})
 
 	t.Run("signature altered", func(t *testing.T) {

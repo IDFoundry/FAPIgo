@@ -407,7 +407,7 @@ func (c *Client) sendBackchannelAuthenticationRequest(ctx context.Context, dpopS
 	if c.cfg.SenderConstrain == storage.SenderConstrainMTLS {
 		body, status, header, err := c.postFormWithAttestationChallenge(ctx, endpointURL.String(), form, headers, buildForm)
 		if err != nil {
-			return nil, newError(ErrorInternal, errBackchannelAuthenticationRequestFailed, err)
+			return nil, requestFailure(errBackchannelAuthenticationRequestFailed, err)
 		}
 		if status != http.StatusOK {
 			return nil, parErrorFromResponse(status, header, body)
@@ -668,7 +668,7 @@ func (c *Client) pollBackchannelAuthenticationOnce(ctx context.Context, dpopSign
 	if c.cfg.SenderConstrain == storage.SenderConstrainMTLS {
 		body, status, header, err := c.postFormWithAttestationChallenge(ctx, tokenURL.String(), form, headers, buildForm)
 		if err != nil {
-			return nil, 0, nil, newError(ErrorInternal, errTokenRequestFailed, err)
+			return nil, 0, nil, requestFailure(errTokenRequestFailed, err)
 		}
 		return body, status, header, nil
 	}

@@ -30,6 +30,11 @@ func clientErrorCode(t *testing.T, err error) client.ErrorCode {
 	if !errors.As(err, &cerr) {
 		t.Fatalf("error %v is not a *client.Error", err)
 	}
+	// Wherever a test reads a code: a server's error response and
+	// ErrorServerResponse go together.
+	if _, has := cerr.ServerResponse(); has != (cerr.Code() == client.ErrorServerResponse) {
+		t.Errorf("error %v has code %q and a server response: %v; want the response exactly with %q", err, cerr.Code(), has, client.ErrorServerResponse)
+	}
 	return cerr.Code()
 }
 

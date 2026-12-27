@@ -26,12 +26,9 @@ type coreNames struct {
 func (n coreNames) limits() string { return n.config + ".Limits" }
 
 // configPath names the configuration's field behind path, a field of the
-// core Config built from it (as extalg reports one): Algorithms.DPoP is
-// its DPoPAlgorithm, and every other field the core takes keeps its name.
+// core Config built from it (as extalg reports one): every field the
+// core takes has the same name in both.
 func (n coreNames) configPath(path string) string {
-	if path == "Algorithms.DPoP" {
-		return n.config + ".DPoPAlgorithm"
-	}
 	return n.config + "." + path
 }
 
@@ -76,7 +73,7 @@ func (n coreNames) checkDPoPAlgorithm(core Config) error {
 		return extalg.RestrictedRefused("client", n.configPath(path), alg)
 	}
 	if err := jose.CheckAlgorithmAvailable(core.Algorithms.DPoP); err != nil {
-		return fmt.Errorf("client: %s.DPoPAlgorithm: %w", n.config, err)
+		return fmt.Errorf("client: %s.Algorithms.DPoP: %w", n.config, err)
 	}
 	return nil
 }

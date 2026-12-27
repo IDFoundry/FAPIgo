@@ -20,6 +20,150 @@ and `keys/ephemeral` needs only the steps not marked *production only*.
 
 ## v0.103.0
 
+### The client's error codes tell more outcomes apart (client)
+
+**Affects:** code that branches on `(*client.Error).Code()`, or records
+it in a metric or an alert.
+
+**Why:** three codes each covered outcomes an application handles
+differently, and after 1.0 splitting them would have changed what
+`Code()` returns for errors that already had one.
+
+- `ErrorInvalidResponse` was both a server's ordinary error response
+  (`invalid_grant`) and a response that failed validation (a bad
+  signature, a wrong issuer), which is a security signal.
+- `ErrorInternal` was both a network failure and a local key or store
+  failure.
+- `ErrorInvalidRequest` was both bad input from your code and a
+  callback whose session had expired or been used.
+
+**What changes:**
+
+| Outcome | Before | After |
+|---|---|---|
+| The server answered with an error response (`ServerResponse()` is set) | `ErrorInvalidResponse` | `ErrorServerResponse` |
+| A response failed validation | `ErrorInvalidResponse` | `ErrorInvalidResponse` |
+| The request got no answer: not sent, or its response not read | `ErrorInternal` | `ErrorTransport` |
+| A key or store of this client's failed, or a request couldn't be built | `ErrorInternal` | `ErrorInternal` |
+| A callback's session is unknown, expired, already used, or another client's | `ErrorInvalidRequest` | `ErrorInvalidSession` |
+| The `SessionStore` couldn't be read (`storage.ErrStoreUnavailable`, or a context that ended) | `ErrorInvalidRequest` | `ErrorInternal` |
+| A protected resource's response was over `Limits.MaxHTTPResponseBytes` | `ErrorInvalidResponse` | `ErrorResponseTooLarge` |
+| A UserInfo response's body couldn't be read | `ErrorInvalidResponse` | `ErrorTransport` |
+
+`ServerResponse()` is set exactly when the code is
+`ErrorServerResponse`. The code is the first word of `Error()`'s text
+after `client:`, so that text changes with it.
+
+**What fails:** nothing at build. A branch on one of the three old
+codes no longer runs for the outcomes that moved.
+
+**What to change:** add the new codes where you handle the old ones.
+
+```go
+// Before
+case client.ErrorInvalidResponse:
+	if resp, ok := cerr.ServerResponse(); ok && resp.Code == "invalid_grant" {
+		return signInAgain()
+	}
+	return alert(cerr)
+case client.ErrorInternal:
+	return retryLater() // or was it a key failure?
+// After
+case client.ErrorServerResponse:
+	if resp, _ := cerr.ServerResponse(); resp.Code == "invalid_grant" {
+		return signInAgain()
+	}
+	return refused(resp)
+case client.ErrorInvalidResponse:
+	return alert(cerr)
+case client.ErrorTransport:
+	return retryLater()
+case client.ErrorInvalidSession:
+	return signInAgain()
+```
+
+### `PublicClientConfig` and `ResourceClientConfig` name their fields as `Config` does (client)
+
+**Affects:** code that builds a `client.PublicClient` or a
+`client.NewResourceClient`: a wallet, typically.
+
+**Why:** both configs spelled the same settings differently from
+`client.Config`: `TokenEndpoint` where `Config` has `Endpoints.Token`,
+`DPoPAlgorithm` where it has `Algorithms.DPoP`. Both were added this
+month, and after 1.0 the two spellings would have stayed.
+
+**What changes:**
+
+| Before | After |
+|---|---|
+| `PublicClientConfig.TokenEndpoint` | `PublicClientConfig.Endpoints.Token` |
+| `PublicClientConfig.RevocationEndpoint` | `PublicClientConfig.Endpoints.Revocation` |
+| `PublicClientConfig.DPoPAlgorithm` | `PublicClientConfig.Algorithms.DPoP` |
+| `ResourceClientConfig.DPoPAlgorithm` | `ResourceClientConfig.Algorithms.DPoP` |
+
+`Endpoints` and `Algorithms` are `client.Config`'s types. Each
+constructor reads only the fields above and ignores the rest, so the
+`Endpoints` of a discovered server can be passed as they are. The
+errors that name a field name it the new way.
+
+**What fails:** the build.
+
+**What to change:** nest the fields.
+
+```go
+// Before
+client.PublicClientConfig{
+	Issuer:        issuer,
+	TokenEndpoint: tokenEndpoint,
+	DPoPAlgorithm: fapi.ES256,
+	// ...
+}
+// After
+client.PublicClientConfig{
+	Issuer:     issuer,
+	Endpoints:  client.Endpoints{Token: tokenEndpoint},
+	Algorithms: client.Algorithms{DPoP: fapi.ES256},
+	// ...
+}
+```
+
+### `ClientAttestationHeaders` returns an `http.Header` (client)
+
+**Affects:** code that calls `Client.ClientAttestationHeaders`, to
+authenticate by attestation on a request the client doesn't send
+itself, or that declares an interface with its signature.
+
+**Why:** it returned two bare strings, the attestation and its proof of
+possession, and left the header names to the caller. The names come
+from an IETF draft that has already changed between the two versions
+this client is used with, and a later one may add a header. The Go API
+is part of what 1.0 promises, so it now returns the headers themselves:
+a renamed or added header changes what is in the result, not the
+method.
+
+**What fails:** the build.
+
+**What to change:** copy the headers onto the request. Read one by its
+name if you need its value.
+
+```go
+// Before
+attestation, pop, err := c.ClientAttestationHeaders(ctx)
+if err != nil {
+	return err
+}
+req.Header.Set("OAuth-Client-Attestation", attestation)
+req.Header.Set("OAuth-Client-Attestation-PoP", pop)
+// After
+headers, err := c.ClientAttestationHeaders(ctx)
+if err != nil {
+	return err
+}
+for name, values := range headers {
+	req.Header[name] = values
+}
+```
+
 ### The federation issuers take a context (federation, server, client)
 
 **Affects:** code that calls `SelfIssuer.EntityConfiguration`,

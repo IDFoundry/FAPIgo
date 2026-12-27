@@ -193,9 +193,9 @@ func TestNewFromDiscoveryRefusesLoopbackHostsUnderProduction(t *testing.T) {
 // PublicClientConfig's field names, and development accepts them.
 func TestNewPublicClientRefusesLoopbackHostsUnderProduction(t *testing.T) {
 	fields := map[string]func(c *client.PublicClientConfig, issuer, endpoint fapi.URL){
-		"PublicClientConfig.Issuer":             func(c *client.PublicClientConfig, issuer, _ fapi.URL) { c.Issuer = issuer },
-		"PublicClientConfig.TokenEndpoint":      func(c *client.PublicClientConfig, _, e fapi.URL) { c.TokenEndpoint = e },
-		"PublicClientConfig.RevocationEndpoint": func(c *client.PublicClientConfig, _, e fapi.URL) { c.RevocationEndpoint = e },
+		"PublicClientConfig.Issuer":               func(c *client.PublicClientConfig, issuer, _ fapi.URL) { c.Issuer = issuer },
+		"PublicClientConfig.Endpoints.Token":      func(c *client.PublicClientConfig, _, e fapi.URL) { c.Endpoints.Token = e },
+		"PublicClientConfig.Endpoints.Revocation": func(c *client.PublicClientConfig, _, e fapi.URL) { c.Endpoints.Revocation = e },
 	}
 	for _, lo := range loopbackHTTPSOrigins {
 		issuer, endpoint := parseOrigin(t, lo.origin)
@@ -213,7 +213,7 @@ func TestNewPublicClientRefusesLoopbackHostsUnderProduction(t *testing.T) {
 		t.Run(origin+"/development", func(t *testing.T) {
 			cfg, deps := productionPublicClientSetup(t)
 			cfg.Assurance = client.AssuranceDevelopment
-			cfg.Issuer, cfg.TokenEndpoint, cfg.RevocationEndpoint = issuer, endpoint, endpoint
+			cfg.Issuer, cfg.Endpoints.Token, cfg.Endpoints.Revocation = issuer, endpoint, endpoint
 			if _, err := client.NewPublicClient(cfg, deps); err != nil {
 				t.Fatalf("NewPublicClient(development, every URL at %s): %v", lo.origin, err)
 			}
@@ -223,7 +223,7 @@ func TestNewPublicClientRefusesLoopbackHostsUnderProduction(t *testing.T) {
 		t.Run(strings.TrimPrefix(origin, "https://")+"/production", func(t *testing.T) {
 			issuer, endpoint := parseOrigin(t, origin)
 			cfg, deps := productionPublicClientSetup(t)
-			cfg.Issuer, cfg.TokenEndpoint, cfg.RevocationEndpoint = issuer, endpoint, endpoint
+			cfg.Issuer, cfg.Endpoints.Token, cfg.Endpoints.Revocation = issuer, endpoint, endpoint
 			if _, err := client.NewPublicClient(cfg, deps); err != nil {
 				t.Fatalf("NewPublicClient(production, every URL at %s): %v", origin, err)
 			}
@@ -322,7 +322,7 @@ func TestProtectedResourceDoSendsToLoopbackHostsUnderDevelopment(t *testing.T) {
 	for _, lo := range loopbackHTTPSOrigins {
 		before := calls
 		err := doResourceRequest(t, rc, lo.origin+"/accounts")
-		if calls != before+1 || clientErrorCode(t, err) != client.ErrorInternal {
+		if calls != before+1 || clientErrorCode(t, err) != client.ErrorTransport {
 			t.Fatalf("Do(development, %s) = %v after %d request(s), want it sent once and failing in the HTTP client", lo.origin, err, calls-before)
 		}
 	}
@@ -336,7 +336,7 @@ func TestProtectedResourceDoPassesPrivateHostsUnderProduction(t *testing.T) {
 	rc := productionResourceClient(t, storage.SenderConstrainDPoP)
 	for _, origin := range []string{"https://10.30.1.126:9443", "https://192.168.1.20", "https://[fd00::20]:9443"} {
 		err := doResourceRequest(t, rc, origin+"/accounts")
-		if clientErrorCode(t, err) != client.ErrorInternal || !errors.Is(err, fapihttp.ErrSSRFBlocked) {
+		if clientErrorCode(t, err) != client.ErrorTransport || !errors.Is(err, fapihttp.ErrSSRFBlocked) {
 			t.Fatalf("Do(production, %s) = %v, want the transport's fapihttp.ErrSSRFBlocked", origin, err)
 		}
 	}

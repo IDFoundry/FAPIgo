@@ -60,7 +60,7 @@ func (c *Client) RevokeToken(ctx context.Context, tokens TokenSet) error {
 	}
 	body, status, header, err := c.postFormWithAttestationChallenge(ctx, c.cfg.Endpoints.Revocation.String(), form, headers, build)
 	if err != nil {
-		return newError(ErrorInternal, "token revocation request failed", err)
+		return requestFailure("token revocation request failed", err)
 	}
 	if status != http.StatusOK {
 		return parErrorFromResponse(status, header, body)

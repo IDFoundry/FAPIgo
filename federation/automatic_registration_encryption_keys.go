@@ -21,9 +21,10 @@ import (
 //
 // Keys come from the same source as the registration they serve, as
 // they do for AutomaticClientKeySource. A client that repo's own
-// underlying client repository (the one passed to
-// NewAutomaticClientRepository) resolves is statically registered, and
-// its keys come from Underlying (this type's key source) alone: whatever
+// underlying client repository (its
+// AutomaticRegistrationDependencies.Clients) resolves is statically
+// registered, and its keys come from Underlying (this type's key source)
+// alone: whatever
 // Underlying returns, an error or an empty set included, is the answer,
 // exactly as it would be without automatic registration. A statically
 // registered client whose client_id is also an Entity Identifier

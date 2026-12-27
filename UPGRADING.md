@@ -110,6 +110,33 @@ claims, err := resolver.FetchHistoricalKeys(ctx, federation.HistoricalKeysReques
 sends. `FetchHistoricalKeys`' errors about its arguments now name
 `HistoricalKeysRequest.Endpoint` and `HistoricalKeysRequest.EntityID`.
 
+### `NewAutomaticClientRepository` takes its collaborators in a struct (federation)
+
+**Affects:** code that builds a `federation.AutomaticClientRepository`
+itself. A server that sets `Config.AutomaticRegistration` doesn't:
+`server.New` builds its own.
+
+**Why:** it was the package's only constructor that didn't take a config
+and its dependencies, and its five arguments left no room for another
+collaborator: a registration cache shared between instances, say.
+
+**What fails:** the build.
+
+**What to change:** the config comes first, and the rest go in
+`federation.AutomaticRegistrationDependencies`.
+
+```go
+// Before
+federation.NewAutomaticClientRepository(clients, resolver, fetcher, cfg, clock)
+// After
+federation.NewAutomaticClientRepository(cfg, federation.AutomaticRegistrationDependencies{
+	Clients: clients, Resolver: resolver, HTTP: fetcher, Clock: clock,
+})
+```
+
+An error for a missing one names its field,
+`AutomaticRegistrationDependencies.Resolver` for instance.
+
 ## v0.102.0
 
 ### `SignUserInfoResponse` looks the client up (server, serverresource)

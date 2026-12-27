@@ -178,7 +178,7 @@ func TestAutomaticClientKeySourceServesEd25519KeyUnderEitherName(t *testing.T) {
 		}
 		return raw
 	})
-	repo, err := federation.NewAutomaticClientRepository(alwaysFailsRepository{}, f.newResolver(t), f.fetcher, validAutomaticRegistrationConfig(), fixedClock{now: f.now})
+	repo, err := federation.NewAutomaticClientRepository(validAutomaticRegistrationConfig(), federation.AutomaticRegistrationDependencies{Clients: alwaysFailsRepository{}, Resolver: f.newResolver(t), HTTP: f.fetcher, Clock: fixedClock{now: f.now}})
 	if err != nil {
 		t.Fatalf("NewAutomaticClientRepository: %v", err)
 	}

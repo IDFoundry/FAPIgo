@@ -1020,7 +1020,7 @@ func FuzzAutomaticRegistrationFederationGraph(f *testing.F) {
 	}
 	f.Fuzz(func(t *testing.T, data []byte) {
 		g, s, r, fetcher := gfResolve(t, keys, data)
-		repo, err := federation.NewAutomaticClientRepository(alwaysFailsRepository{}, r, fetcher, cfg, fixedClock{now: keys.now})
+		repo, err := federation.NewAutomaticClientRepository(cfg, federation.AutomaticRegistrationDependencies{Clients: alwaysFailsRepository{}, Resolver: r, HTTP: fetcher, Clock: fixedClock{now: keys.now}})
 		if err != nil {
 			t.Fatalf("NewAutomaticClientRepository: %v", err)
 		}

@@ -85,7 +85,7 @@ func checkAutomaticRegistrationMLDSAPurposes(t *testing.T, f *automaticRegistrat
 		t.Run(name, func(t *testing.T) {
 			cfg := validAutomaticRegistrationConfig()
 			tc.mutate(&cfg)
-			_, err := federation.NewAutomaticClientRepository(alwaysFailsRepository{}, resolver, f.fetcher, cfg, fixedClock{now: f.now})
+			_, err := federation.NewAutomaticClientRepository(cfg, federation.AutomaticRegistrationDependencies{Clients: alwaysFailsRepository{}, Resolver: resolver, HTTP: f.fetcher, Clock: fixedClock{now: f.now}})
 			if tc.field == "" {
 				if err != nil {
 					t.Fatalf("NewAutomaticClientRepository = %v, want %v accepted", err, ml)
@@ -156,7 +156,7 @@ func TestAutomaticRegistrationMLDSAClientAssertions(t *testing.T) {
 			}))
 			cfg := validAutomaticRegistrationConfig()
 			cfg.ClientAssertionAlgorithms = []fapi.SignatureAlgorithm{fapi.ES256, ml}
-			repo, err := federation.NewAutomaticClientRepository(alwaysFailsRepository{}, extensionResolver(t, f), f.fetcher, cfg, fixedClock{now: f.now})
+			repo, err := federation.NewAutomaticClientRepository(cfg, federation.AutomaticRegistrationDependencies{Clients: alwaysFailsRepository{}, Resolver: extensionResolver(t, f), HTTP: f.fetcher, Clock: fixedClock{now: f.now}})
 			if err != nil {
 				t.Fatalf("NewAutomaticClientRepository: %v", err)
 			}

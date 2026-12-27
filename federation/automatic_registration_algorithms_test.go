@@ -40,7 +40,7 @@ func newAlgorithmChoiceRepository(t *testing.T, policy string, members map[strin
 	if configure != nil {
 		configure(&cfg)
 	}
-	repo, err := federation.NewAutomaticClientRepository(alwaysFailsRepository{}, f.newResolver(t), f.fetcher, cfg, fixedClock{now: f.now})
+	repo, err := federation.NewAutomaticClientRepository(cfg, federation.AutomaticRegistrationDependencies{Clients: alwaysFailsRepository{}, Resolver: f.newResolver(t), HTTP: f.fetcher, Clock: fixedClock{now: f.now}})
 	if err != nil {
 		t.Fatalf("NewAutomaticClientRepository: %v", err)
 	}
@@ -170,7 +170,7 @@ func TestNewAutomaticClientRepositoryGuardsExtensionAlgorithms(t *testing.T) {
 	f := setupAutomaticRegistrationFixture(t, nil)
 	cfg := validAutomaticRegistrationConfig()
 	cfg.IDTokenSigningAlgorithms = []fapi.SignatureAlgorithm{fapi.ES256, fapi.ES384}
-	_, err := federation.NewAutomaticClientRepository(alwaysFailsRepository{}, f.newResolver(t), f.fetcher, cfg, fixedClock{now: f.now})
+	_, err := federation.NewAutomaticClientRepository(cfg, federation.AutomaticRegistrationDependencies{Clients: alwaysFailsRepository{}, Resolver: f.newResolver(t), HTTP: f.fetcher, Clock: fixedClock{now: f.now}})
 	if err == nil || !strings.Contains(err.Error(), "IDTokenSigningAlgorithms[1]") || !strings.Contains(err.Error(), "ExtensionAlgorithms") {
 		t.Fatalf("NewAutomaticClientRepository = %v, want IDTokenSigningAlgorithms[1] refused without ExtensionAlgorithms", err)
 	}
@@ -183,7 +183,7 @@ func TestNewAutomaticClientRepositoryGuardsExtensionAlgorithms(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewResolver: %v", err)
 	}
-	if _, err := federation.NewAutomaticClientRepository(alwaysFailsRepository{}, resolver, f.fetcher, cfg, fixedClock{now: f.now}); err != nil {
+	if _, err := federation.NewAutomaticClientRepository(cfg, federation.AutomaticRegistrationDependencies{Clients: alwaysFailsRepository{}, Resolver: resolver, HTTP: f.fetcher, Clock: fixedClock{now: f.now}}); err != nil {
 		t.Fatalf("NewAutomaticClientRepository with ExtensionAlgorithms on = %v, want nil", err)
 	}
 }

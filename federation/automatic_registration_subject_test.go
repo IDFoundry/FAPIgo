@@ -30,7 +30,7 @@ func resolveWith(t *testing.T, f *automaticRegistrationFixture, cfg federation.A
 	t.Helper()
 	var failure error
 	cfg.OnResolutionFailure = func(_ context.Context, _ fapi.ClientID, err error) { failure = err }
-	repo, err := federation.NewAutomaticClientRepository(alwaysFailsRepository{}, f.newResolver(t), f.fetcher, cfg, fixedClock{now: f.now})
+	repo, err := federation.NewAutomaticClientRepository(cfg, federation.AutomaticRegistrationDependencies{Clients: alwaysFailsRepository{}, Resolver: f.newResolver(t), HTTP: f.fetcher, Clock: fixedClock{now: f.now}})
 	if err != nil {
 		t.Fatalf("NewAutomaticClientRepository: %v", err)
 	}
@@ -208,7 +208,7 @@ func TestNewAutomaticClientRepositoryRejectsInvalidSubjectTypes(t *testing.T) {
 		"pairwise default, no types": subjectTypesConfig(fapi.SubjectTypePairwise),
 	} {
 		t.Run(name, func(t *testing.T) {
-			if _, err := federation.NewAutomaticClientRepository(alwaysFailsRepository{}, f.newResolver(t), f.fetcher, cfg, fixedClock{now: f.now}); err == nil {
+			if _, err := federation.NewAutomaticClientRepository(cfg, federation.AutomaticRegistrationDependencies{Clients: alwaysFailsRepository{}, Resolver: f.newResolver(t), HTTP: f.fetcher, Clock: fixedClock{now: f.now}}); err == nil {
 				t.Fatal("NewAutomaticClientRepository accepted it")
 			}
 		})

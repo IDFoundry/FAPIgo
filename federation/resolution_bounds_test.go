@@ -65,7 +65,7 @@ func stallingRepositoryWithClock(t *testing.T, ts *httptest.Server, cfg federati
 	if err != nil {
 		t.Fatalf("NewResolver: %v", err)
 	}
-	repo, err := federation.NewAutomaticClientRepository(alwaysFailsRepository{}, resolver, fetcherFor(t, ts), cfg, clock)
+	repo, err := federation.NewAutomaticClientRepository(cfg, federation.AutomaticRegistrationDependencies{Clients: alwaysFailsRepository{}, Resolver: resolver, HTTP: fetcherFor(t, ts), Clock: clock})
 	if err != nil {
 		t.Fatalf("NewAutomaticClientRepository: %v", err)
 	}
@@ -340,7 +340,7 @@ func TestAutomaticRegistrationEndsAtMaxResolutionDuration(t *testing.T) {
 	cfg := validAutomaticRegistrationConfig()
 	cfg.MaxConcurrentResolutions = 1
 	cfg.OnResolutionFailure = failures.record
-	repo, err := federation.NewAutomaticClientRepository(alwaysFailsRepository{}, resolver, fetcher, cfg, fixedClock{now: f.now})
+	repo, err := federation.NewAutomaticClientRepository(cfg, federation.AutomaticRegistrationDependencies{Clients: alwaysFailsRepository{}, Resolver: resolver, HTTP: fetcher, Clock: fixedClock{now: f.now}})
 	if err != nil {
 		t.Fatalf("NewAutomaticClientRepository: %v", err)
 	}
@@ -400,7 +400,7 @@ func TestNewAutomaticClientRepositoryRejectsNegativeMaxConcurrentResolutions(t *
 	f := setupAutomaticRegistrationFixture(t, nil)
 	cfg := validAutomaticRegistrationConfig()
 	cfg.MaxConcurrentResolutions = -1
-	if _, err := federation.NewAutomaticClientRepository(alwaysFailsRepository{}, f.newResolver(t), f.fetcher, cfg, fixedClock{now: f.now}); err == nil {
+	if _, err := federation.NewAutomaticClientRepository(cfg, federation.AutomaticRegistrationDependencies{Clients: alwaysFailsRepository{}, Resolver: f.newResolver(t), HTTP: f.fetcher, Clock: fixedClock{now: f.now}}); err == nil {
 		t.Fatal("NewAutomaticClientRepository with negative MaxConcurrentResolutions = nil error, want error")
 	}
 }

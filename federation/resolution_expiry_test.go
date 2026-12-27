@@ -177,7 +177,7 @@ func checkSlowRegistration(t *testing.T, slow *slowResolution, refused bool) {
 	id := fapi.ClientID(slow.f.rpID)
 	newRepo := func() *federation.AutomaticClientRepository {
 		slow.clock.set(slow.f.now)
-		repo, err := federation.NewAutomaticClientRepository(alwaysFailsRepository{}, slow.resolver, slow.fetcher, validAutomaticRegistrationConfig(), slow.clock)
+		repo, err := federation.NewAutomaticClientRepository(validAutomaticRegistrationConfig(), federation.AutomaticRegistrationDependencies{Clients: alwaysFailsRepository{}, Resolver: slow.resolver, HTTP: slow.fetcher, Clock: slow.clock})
 		if err != nil {
 			t.Fatalf("NewAutomaticClientRepository: %v", err)
 		}

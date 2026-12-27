@@ -66,7 +66,7 @@ func checkReentrantHook(t *testing.T, hookTakes time.Duration, hookCtx bool) {
 		inner <- err
 	}
 	var err error
-	repo, err = federation.NewAutomaticClientRepository(alwaysFailsRepository{}, f.newResolver(t), f.fetcher, cfg, clock)
+	repo, err = federation.NewAutomaticClientRepository(cfg, federation.AutomaticRegistrationDependencies{Clients: alwaysFailsRepository{}, Resolver: f.newResolver(t), HTTP: f.fetcher, Clock: clock})
 	if err != nil {
 		t.Fatalf("NewAutomaticClientRepository: %v", err)
 	}

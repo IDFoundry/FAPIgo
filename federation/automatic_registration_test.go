@@ -343,7 +343,7 @@ func TestNewAutomaticClientRepositoryRejectsInvalidConfig(t *testing.T) {
 	for name, build := range cases {
 		t.Run(name, func(t *testing.T) {
 			underlying, resolver, fetcher, cfg, clock := build()
-			if _, err := federation.NewAutomaticClientRepository(underlying, resolver, fetcher, cfg, clock); err == nil {
+			if _, err := federation.NewAutomaticClientRepository(cfg, federation.AutomaticRegistrationDependencies{Clients: underlying, Resolver: resolver, HTTP: fetcher, Clock: clock}); err == nil {
 				t.Fatalf("NewAutomaticClientRepository(%s) = nil error, want error", name)
 			}
 		})
@@ -363,9 +363,7 @@ func TestAutomaticClientRepositoryResolveClientPrefersUnderlying(t *testing.T) {
 		t.Fatalf("storage.NewRegisteredClient: %v", err)
 	}
 
-	repo, err := federation.NewAutomaticClientRepository(
-		staticRepository{id: fapi.ClientID(f.rpID), client: staticClient}, resolver, f.fetcher,
-		validAutomaticRegistrationConfig(), fixedClock{now: f.now})
+	repo, err := federation.NewAutomaticClientRepository(validAutomaticRegistrationConfig(), federation.AutomaticRegistrationDependencies{Clients: staticRepository{id: fapi.ClientID(f.rpID), client: staticClient}, Resolver: resolver, HTTP: f.fetcher, Clock: fixedClock{now: f.now}})
 	if err != nil {
 		t.Fatalf("NewAutomaticClientRepository: %v", err)
 	}
@@ -386,7 +384,7 @@ func TestAutomaticClientRepositoryResolveClientFallsBackToFederation(t *testing.
 	f := setupAutomaticRegistrationFixture(t, rpMetadataBuilder(t))
 	resolver := f.newResolver(t)
 
-	repo, err := federation.NewAutomaticClientRepository(alwaysFailsRepository{}, resolver, f.fetcher, validAutomaticRegistrationConfig(), fixedClock{now: f.now})
+	repo, err := federation.NewAutomaticClientRepository(validAutomaticRegistrationConfig(), federation.AutomaticRegistrationDependencies{Clients: alwaysFailsRepository{}, Resolver: resolver, HTTP: f.fetcher, Clock: fixedClock{now: f.now}})
 	if err != nil {
 		t.Fatalf("NewAutomaticClientRepository: %v", err)
 	}
@@ -437,7 +435,7 @@ func (unavailableRepository) ResolveClient(context.Context, fapi.ClientID) (stor
 // automatically.
 func TestAutomaticClientRepositoryDoesNotMaskAnUnavailableStore(t *testing.T) {
 	f := setupAutomaticRegistrationFixture(t, rpMetadataBuilder(t))
-	repo, err := federation.NewAutomaticClientRepository(unavailableRepository{}, f.newResolver(t), f.fetcher, validAutomaticRegistrationConfig(), fixedClock{now: f.now})
+	repo, err := federation.NewAutomaticClientRepository(validAutomaticRegistrationConfig(), federation.AutomaticRegistrationDependencies{Clients: unavailableRepository{}, Resolver: f.newResolver(t), HTTP: f.fetcher, Clock: fixedClock{now: f.now}})
 	if err != nil {
 		t.Fatalf("NewAutomaticClientRepository: %v", err)
 	}
@@ -457,7 +455,7 @@ func TestAutomaticClientRepositoryAuthorizationDetailsTypesComeFromConfig(t *tes
 	f := setupAutomaticRegistrationFixture(t, rpMetadataBuilder(t))
 	cfg := validAutomaticRegistrationConfig()
 	cfg.AuthorizationDetailsTypes = []string{"payment"}
-	repo, err := federation.NewAutomaticClientRepository(alwaysFailsRepository{}, f.newResolver(t), f.fetcher, cfg, fixedClock{now: f.now})
+	repo, err := federation.NewAutomaticClientRepository(cfg, federation.AutomaticRegistrationDependencies{Clients: alwaysFailsRepository{}, Resolver: f.newResolver(t), HTTP: f.fetcher, Clock: fixedClock{now: f.now}})
 	if err != nil {
 		t.Fatalf("NewAutomaticClientRepository: %v", err)
 	}
@@ -478,7 +476,7 @@ func TestAutomaticClientRepositoryAllowedResourcesComeFromConfig(t *testing.T) {
 	f := setupAutomaticRegistrationFixture(t, rpMetadataBuilder(t))
 	cfg := validAutomaticRegistrationConfig()
 	cfg.AllowedResources = []string{"https://rs.example", "https://other.example"}
-	repo, err := federation.NewAutomaticClientRepository(alwaysFailsRepository{}, f.newResolver(t), f.fetcher, cfg, fixedClock{now: f.now})
+	repo, err := federation.NewAutomaticClientRepository(cfg, federation.AutomaticRegistrationDependencies{Clients: alwaysFailsRepository{}, Resolver: f.newResolver(t), HTTP: f.fetcher, Clock: fixedClock{now: f.now}})
 	if err != nil {
 		t.Fatalf("NewAutomaticClientRepository: %v", err)
 	}
@@ -505,7 +503,7 @@ func rpListingClientCredentials(t *testing.T) func(rpID string, rpOIDCKey *ecdsa
 func TestAutomaticClientRepositoryResolveClientDoesNotAllowClientCredentialsByDefault(t *testing.T) {
 	f := setupAutomaticRegistrationFixture(t, rpListingClientCredentials(t))
 	resolver := f.newResolver(t)
-	repo, err := federation.NewAutomaticClientRepository(alwaysFailsRepository{}, resolver, f.fetcher, validAutomaticRegistrationConfig(), fixedClock{now: f.now})
+	repo, err := federation.NewAutomaticClientRepository(validAutomaticRegistrationConfig(), federation.AutomaticRegistrationDependencies{Clients: alwaysFailsRepository{}, Resolver: resolver, HTTP: f.fetcher, Clock: fixedClock{now: f.now}})
 	if err != nil {
 		t.Fatalf("NewAutomaticClientRepository: %v", err)
 	}
@@ -524,7 +522,7 @@ func TestAutomaticClientRepositoryResolveClientAllowsClientCredentialsWhenConfig
 	resolver := f.newResolver(t)
 	cfg := validAutomaticRegistrationConfig()
 	cfg.AllowsClientCredentialsGrant = true
-	repo, err := federation.NewAutomaticClientRepository(alwaysFailsRepository{}, resolver, f.fetcher, cfg, fixedClock{now: f.now})
+	repo, err := federation.NewAutomaticClientRepository(cfg, federation.AutomaticRegistrationDependencies{Clients: alwaysFailsRepository{}, Resolver: resolver, HTTP: f.fetcher, Clock: fixedClock{now: f.now}})
 	if err != nil {
 		t.Fatalf("NewAutomaticClientRepository: %v", err)
 	}
@@ -541,7 +539,7 @@ func TestAutomaticClientRepositoryResolveClientAllowsClientCredentialsWhenConfig
 func TestAutomaticClientRepositoryResolveClientIgnoresCIBAMetadataByDefault(t *testing.T) {
 	f := setupAutomaticRegistrationFixture(t, rpMetadataBuilderWithCIBA(t))
 	resolver := f.newResolver(t)
-	repo, err := federation.NewAutomaticClientRepository(alwaysFailsRepository{}, resolver, f.fetcher, validAutomaticRegistrationConfig(), fixedClock{now: f.now})
+	repo, err := federation.NewAutomaticClientRepository(validAutomaticRegistrationConfig(), federation.AutomaticRegistrationDependencies{Clients: alwaysFailsRepository{}, Resolver: resolver, HTTP: f.fetcher, Clock: fixedClock{now: f.now}})
 	if err != nil {
 		t.Fatalf("NewAutomaticClientRepository: %v", err)
 	}
@@ -560,7 +558,7 @@ func TestAutomaticClientRepositoryResolveClientAllowsCIBAWhenConfigured(t *testi
 	resolver := f.newResolver(t)
 	cfg := validAutomaticRegistrationConfig()
 	cfg.AllowsCIBA = true
-	repo, err := federation.NewAutomaticClientRepository(alwaysFailsRepository{}, resolver, f.fetcher, cfg, fixedClock{now: f.now})
+	repo, err := federation.NewAutomaticClientRepository(cfg, federation.AutomaticRegistrationDependencies{Clients: alwaysFailsRepository{}, Resolver: resolver, HTTP: f.fetcher, Clock: fixedClock{now: f.now}})
 	if err != nil {
 		t.Fatalf("NewAutomaticClientRepository: %v", err)
 	}
@@ -598,7 +596,7 @@ func TestAutomaticClientRepositoryResolveClientAllowedClientAuthMethods(t *testi
 			f := setupAutomaticRegistrationFixture(t, rpMetadataBuilder(t))
 			cfg := validAutomaticRegistrationConfig()
 			cfg.AllowedClientAuthMethods = tc.allowed
-			repo, err := federation.NewAutomaticClientRepository(alwaysFailsRepository{}, f.newResolver(t), f.fetcher, cfg, fixedClock{now: f.now})
+			repo, err := federation.NewAutomaticClientRepository(cfg, federation.AutomaticRegistrationDependencies{Clients: alwaysFailsRepository{}, Resolver: f.newResolver(t), HTTP: f.fetcher, Clock: fixedClock{now: f.now}})
 			if err != nil {
 				t.Fatalf("NewAutomaticClientRepository: %v", err)
 			}
@@ -623,7 +621,7 @@ func TestAutomaticClientRepositoryResolveClientAllowedClientAuthMethods(t *testi
 func TestAutomaticClientRepositoryResolveClientRejectsNonEntityID(t *testing.T) {
 	f := setupAutomaticRegistrationFixture(t, nil)
 	resolver := f.newResolver(t)
-	repo, err := federation.NewAutomaticClientRepository(alwaysFailsRepository{}, resolver, f.fetcher, validAutomaticRegistrationConfig(), fixedClock{now: f.now})
+	repo, err := federation.NewAutomaticClientRepository(validAutomaticRegistrationConfig(), federation.AutomaticRegistrationDependencies{Clients: alwaysFailsRepository{}, Resolver: resolver, HTTP: f.fetcher, Clock: fixedClock{now: f.now}})
 	if err != nil {
 		t.Fatalf("NewAutomaticClientRepository: %v", err)
 	}
@@ -635,7 +633,7 @@ func TestAutomaticClientRepositoryResolveClientRejectsNonEntityID(t *testing.T) 
 func TestAutomaticClientRepositoryResolveClientRejectsMissingRelyingPartyMetadata(t *testing.T) {
 	f := setupAutomaticRegistrationFixture(t, nil) // RP publishes no openid_relying_party metadata at all
 	resolver := f.newResolver(t)
-	repo, err := federation.NewAutomaticClientRepository(alwaysFailsRepository{}, resolver, f.fetcher, validAutomaticRegistrationConfig(), fixedClock{now: f.now})
+	repo, err := federation.NewAutomaticClientRepository(validAutomaticRegistrationConfig(), federation.AutomaticRegistrationDependencies{Clients: alwaysFailsRepository{}, Resolver: resolver, HTTP: f.fetcher, Clock: fixedClock{now: f.now}})
 	if err != nil {
 		t.Fatalf("NewAutomaticClientRepository: %v", err)
 	}
@@ -647,7 +645,7 @@ func TestAutomaticClientRepositoryResolveClientRejectsMissingRelyingPartyMetadat
 func TestAutomaticClientRepositoryCachesAcrossCalls(t *testing.T) {
 	f := setupAutomaticRegistrationFixture(t, rpMetadataBuilder(t))
 	resolver := f.newResolver(t)
-	repo, err := federation.NewAutomaticClientRepository(alwaysFailsRepository{}, resolver, f.fetcher, validAutomaticRegistrationConfig(), fixedClock{now: f.now})
+	repo, err := federation.NewAutomaticClientRepository(validAutomaticRegistrationConfig(), federation.AutomaticRegistrationDependencies{Clients: alwaysFailsRepository{}, Resolver: resolver, HTTP: f.fetcher, Clock: fixedClock{now: f.now}})
 	if err != nil {
 		t.Fatalf("NewAutomaticClientRepository: %v", err)
 	}
@@ -666,7 +664,7 @@ func TestAutomaticClientRepositoryCachesAcrossCalls(t *testing.T) {
 func TestAutomaticClientKeySourceResolvesFromRelyingPartyMetadataJWKS(t *testing.T) {
 	f := setupAutomaticRegistrationFixture(t, rpMetadataBuilder(t))
 	resolver := f.newResolver(t)
-	repo, err := federation.NewAutomaticClientRepository(alwaysFailsRepository{}, resolver, f.fetcher, validAutomaticRegistrationConfig(), fixedClock{now: f.now})
+	repo, err := federation.NewAutomaticClientRepository(validAutomaticRegistrationConfig(), federation.AutomaticRegistrationDependencies{Clients: alwaysFailsRepository{}, Resolver: resolver, HTTP: f.fetcher, Clock: fixedClock{now: f.now}})
 	if err != nil {
 		t.Fatalf("NewAutomaticClientRepository: %v", err)
 	}
@@ -698,7 +696,7 @@ func TestAutomaticClientKeySourceResolvesFromRelyingPartyJWKSURI(t *testing.T) {
 		w.Write(jwksFor(t, "rp-oidc", f.rpOIDCKey))
 	})
 	resolver := f.newResolver(t)
-	repo, err := federation.NewAutomaticClientRepository(alwaysFailsRepository{}, resolver, f.fetcher, validAutomaticRegistrationConfig(), fixedClock{now: f.now})
+	repo, err := federation.NewAutomaticClientRepository(validAutomaticRegistrationConfig(), federation.AutomaticRegistrationDependencies{Clients: alwaysFailsRepository{}, Resolver: resolver, HTTP: f.fetcher, Clock: fixedClock{now: f.now}})
 	if err != nil {
 		t.Fatalf("NewAutomaticClientRepository: %v", err)
 	}
@@ -729,7 +727,7 @@ func TestAutomaticClientRepositoryResolveClientFailsOnJWKSURIFetchError(t *testi
 		http.Error(w, "not found", http.StatusNotFound)
 	})
 	resolver := f.newResolver(t)
-	repo, err := federation.NewAutomaticClientRepository(alwaysFailsRepository{}, resolver, f.fetcher, validAutomaticRegistrationConfig(), fixedClock{now: f.now})
+	repo, err := federation.NewAutomaticClientRepository(validAutomaticRegistrationConfig(), federation.AutomaticRegistrationDependencies{Clients: alwaysFailsRepository{}, Resolver: resolver, HTTP: f.fetcher, Clock: fixedClock{now: f.now}})
 	if err != nil {
 		t.Fatalf("NewAutomaticClientRepository: %v", err)
 	}
@@ -797,9 +795,7 @@ func newStaticClientKeySource(t *testing.T, f *automaticRegistrationFixture, und
 	if err != nil {
 		t.Fatalf("storage.NewRegisteredClient: %v", err)
 	}
-	repo, err := federation.NewAutomaticClientRepository(
-		staticRepository{id: fapi.ClientID(f.rpID), client: staticClient}, f.newResolver(t), f.fetcher,
-		validAutomaticRegistrationConfig(), fixedClock{now: f.now})
+	repo, err := federation.NewAutomaticClientRepository(validAutomaticRegistrationConfig(), federation.AutomaticRegistrationDependencies{Clients: staticRepository{id: fapi.ClientID(f.rpID), client: staticClient}, Resolver: f.newResolver(t), HTTP: f.fetcher, Clock: fixedClock{now: f.now}})
 	if err != nil {
 		t.Fatalf("NewAutomaticClientRepository: %v", err)
 	}
@@ -833,7 +829,7 @@ func checkOnlyStaticKeys(t *testing.T, set keys.VerificationKeySet, wantKID stri
 // client_id.
 func TestAutomaticClientKeySourceFederationClientUsesFederationKeysOnly(t *testing.T) {
 	f := setupAutomaticRegistrationFixture(t, rpMetadataBuilder(t))
-	repo, err := federation.NewAutomaticClientRepository(alwaysFailsRepository{}, f.newResolver(t), f.fetcher, validAutomaticRegistrationConfig(), fixedClock{now: f.now})
+	repo, err := federation.NewAutomaticClientRepository(validAutomaticRegistrationConfig(), federation.AutomaticRegistrationDependencies{Clients: alwaysFailsRepository{}, Resolver: f.newResolver(t), HTTP: f.fetcher, Clock: fixedClock{now: f.now}})
 	if err != nil {
 		t.Fatalf("NewAutomaticClientRepository: %v", err)
 	}
@@ -865,7 +861,7 @@ func TestAutomaticClientKeySourceFederationClientUsesFederationKeysOnly(t *testi
 // source's keys.
 func TestAutomaticClientKeySourceDoesNotMaskAnUnavailableStore(t *testing.T) {
 	f := setupAutomaticRegistrationFixture(t, rpMetadataBuilder(t))
-	repo, err := federation.NewAutomaticClientRepository(unavailableRepository{}, f.newResolver(t), f.fetcher, validAutomaticRegistrationConfig(), fixedClock{now: f.now})
+	repo, err := federation.NewAutomaticClientRepository(validAutomaticRegistrationConfig(), federation.AutomaticRegistrationDependencies{Clients: unavailableRepository{}, Resolver: f.newResolver(t), HTTP: f.fetcher, Clock: fixedClock{now: f.now}})
 	if err != nil {
 		t.Fatalf("NewAutomaticClientRepository: %v", err)
 	}
@@ -903,7 +899,7 @@ func (s capStaticKeySource) Capabilities() keys.KeySourceCapabilities { return s
 func TestAutomaticClientKeySourceCapabilitiesForwardsUnderlying(t *testing.T) {
 	f := setupAutomaticRegistrationFixture(t, rpMetadataBuilder(t))
 	resolver := f.newResolver(t)
-	repo, err := federation.NewAutomaticClientRepository(alwaysFailsRepository{}, resolver, f.fetcher, validAutomaticRegistrationConfig(), fixedClock{now: f.now})
+	repo, err := federation.NewAutomaticClientRepository(validAutomaticRegistrationConfig(), federation.AutomaticRegistrationDependencies{Clients: alwaysFailsRepository{}, Resolver: resolver, HTTP: f.fetcher, Clock: fixedClock{now: f.now}})
 	if err != nil {
 		t.Fatalf("NewAutomaticClientRepository: %v", err)
 	}
@@ -930,7 +926,7 @@ func TestAutomaticClientKeySourceCapabilitiesForwardsUnderlying(t *testing.T) {
 func TestAutomaticClientRepositoryResolveClientRejectsUnreachableFederationEntity(t *testing.T) {
 	f := setupAutomaticRegistrationFixture(t, nil)
 	resolver := f.newResolver(t)
-	repo, err := federation.NewAutomaticClientRepository(alwaysFailsRepository{}, resolver, f.fetcher, validAutomaticRegistrationConfig(), fixedClock{now: f.now})
+	repo, err := federation.NewAutomaticClientRepository(validAutomaticRegistrationConfig(), federation.AutomaticRegistrationDependencies{Clients: alwaysFailsRepository{}, Resolver: resolver, HTTP: f.fetcher, Clock: fixedClock{now: f.now}})
 	if err != nil {
 		t.Fatalf("NewAutomaticClientRepository: %v", err)
 	}
@@ -958,7 +954,7 @@ func TestAutomaticClientRepositoryResolveClientRejectsInvalidRelyingPartyMetadat
 		return raw
 	})
 	resolver := f.newResolver(t)
-	repo, err := federation.NewAutomaticClientRepository(alwaysFailsRepository{}, resolver, f.fetcher, validAutomaticRegistrationConfig(), fixedClock{now: f.now})
+	repo, err := federation.NewAutomaticClientRepository(validAutomaticRegistrationConfig(), federation.AutomaticRegistrationDependencies{Clients: alwaysFailsRepository{}, Resolver: resolver, HTTP: f.fetcher, Clock: fixedClock{now: f.now}})
 	if err != nil {
 		t.Fatalf("NewAutomaticClientRepository: %v", err)
 	}
@@ -972,7 +968,7 @@ func TestAutomaticClientRepositoryResolveClientRejectsInvalidAllowedScope(t *tes
 	resolver := f.newResolver(t)
 	cfg := validAutomaticRegistrationConfig()
 	cfg.AllowedScopes = []string{""} // passes NewAutomaticClientRepository's own len()>0 check, but storage.NewRegisteredClient rejects an empty scope entry
-	repo, err := federation.NewAutomaticClientRepository(alwaysFailsRepository{}, resolver, f.fetcher, cfg, fixedClock{now: f.now})
+	repo, err := federation.NewAutomaticClientRepository(cfg, federation.AutomaticRegistrationDependencies{Clients: alwaysFailsRepository{}, Resolver: resolver, HTTP: f.fetcher, Clock: fixedClock{now: f.now}})
 	if err != nil {
 		t.Fatalf("NewAutomaticClientRepository: %v", err)
 	}
@@ -984,7 +980,7 @@ func TestAutomaticClientRepositoryResolveClientRejectsInvalidAllowedScope(t *tes
 func TestAutomaticClientKeySourceRejectsUnresolvableClient(t *testing.T) {
 	f := setupAutomaticRegistrationFixture(t, nil)
 	resolver := f.newResolver(t)
-	repo, err := federation.NewAutomaticClientRepository(alwaysFailsRepository{}, resolver, f.fetcher, validAutomaticRegistrationConfig(), fixedClock{now: f.now})
+	repo, err := federation.NewAutomaticClientRepository(validAutomaticRegistrationConfig(), federation.AutomaticRegistrationDependencies{Clients: alwaysFailsRepository{}, Resolver: resolver, HTTP: f.fetcher, Clock: fixedClock{now: f.now}})
 	if err != nil {
 		t.Fatalf("NewAutomaticClientRepository: %v", err)
 	}
@@ -1011,7 +1007,7 @@ func TestAutomaticClientKeySourceRejectsMalformedResolvedJWKS(t *testing.T) {
 		return raw
 	})
 	resolver := f.newResolver(t)
-	repo, err := federation.NewAutomaticClientRepository(alwaysFailsRepository{}, resolver, f.fetcher, validAutomaticRegistrationConfig(), fixedClock{now: f.now})
+	repo, err := federation.NewAutomaticClientRepository(validAutomaticRegistrationConfig(), federation.AutomaticRegistrationDependencies{Clients: alwaysFailsRepository{}, Resolver: resolver, HTTP: f.fetcher, Clock: fixedClock{now: f.now}})
 	if err != nil {
 		t.Fatalf("NewAutomaticClientRepository: %v", err)
 	}
@@ -1027,7 +1023,7 @@ func TestAutomaticClientKeySourceRejectsMalformedResolvedJWKS(t *testing.T) {
 func TestAutomaticClientKeySourceSkipsCandidatesWithWrongAlgorithmOrKeyID(t *testing.T) {
 	f := setupAutomaticRegistrationFixture(t, rpMetadataBuilder(t))
 	resolver := f.newResolver(t)
-	repo, err := federation.NewAutomaticClientRepository(alwaysFailsRepository{}, resolver, f.fetcher, validAutomaticRegistrationConfig(), fixedClock{now: f.now})
+	repo, err := federation.NewAutomaticClientRepository(validAutomaticRegistrationConfig(), federation.AutomaticRegistrationDependencies{Clients: alwaysFailsRepository{}, Resolver: resolver, HTTP: f.fetcher, Clock: fixedClock{now: f.now}})
 	if err != nil {
 		t.Fatalf("NewAutomaticClientRepository: %v", err)
 	}
@@ -1063,7 +1059,7 @@ func TestAutomaticClientKeySourceSkipsCandidatesWithWrongAlgorithmOrKeyID(t *tes
 func TestNewAutomaticClientKeySourceRejectsInvalidArguments(t *testing.T) {
 	f := setupAutomaticRegistrationFixture(t, nil)
 	resolver := f.newResolver(t)
-	repo, err := federation.NewAutomaticClientRepository(alwaysFailsRepository{}, resolver, f.fetcher, validAutomaticRegistrationConfig(), fixedClock{now: f.now})
+	repo, err := federation.NewAutomaticClientRepository(validAutomaticRegistrationConfig(), federation.AutomaticRegistrationDependencies{Clients: alwaysFailsRepository{}, Resolver: resolver, HTTP: f.fetcher, Clock: fixedClock{now: f.now}})
 	if err != nil {
 		t.Fatalf("NewAutomaticClientRepository: %v", err)
 	}
@@ -1075,33 +1071,27 @@ func TestNewAutomaticClientKeySourceRejectsInvalidArguments(t *testing.T) {
 	}
 }
 
-// TestNewAutomaticClientRepositoryNamesItsArguments: a missing argument
-// is named by its parameter, after the constructor.
-func TestNewAutomaticClientRepositoryNamesItsArguments(t *testing.T) {
+// TestNewAutomaticClientRepositoryNamesItsDependencies: a missing
+// collaborator is refused, and named by its field.
+func TestNewAutomaticClientRepositoryNamesItsDependencies(t *testing.T) {
 	f := setupAutomaticRegistrationFixture(t, nil)
-	resolver := f.newResolver(t)
-	cfg := validAutomaticRegistrationConfig()
-	clock := fixedClock{now: f.now}
-	for want, call := range map[string]func() error{
-		"underlying is required": func() error {
-			_, err := federation.NewAutomaticClientRepository(nil, resolver, f.fetcher, cfg, clock)
-			return err
-		},
-		"resolver is required": func() error {
-			_, err := federation.NewAutomaticClientRepository(alwaysFailsRepository{}, nil, f.fetcher, cfg, clock)
-			return err
-		},
-		"fetcher is required": func() error {
-			_, err := federation.NewAutomaticClientRepository(alwaysFailsRepository{}, resolver, nil, cfg, clock)
-			return err
-		},
-		"clock is required": func() error {
-			_, err := federation.NewAutomaticClientRepository(alwaysFailsRepository{}, resolver, f.fetcher, cfg, nil)
-			return err
-		},
+	valid := federation.AutomaticRegistrationDependencies{
+		Clients: alwaysFailsRepository{}, Resolver: f.newResolver(t), HTTP: f.fetcher, Clock: fixedClock{now: f.now},
+	}
+	if _, err := federation.NewAutomaticClientRepository(validAutomaticRegistrationConfig(), valid); err != nil {
+		t.Fatalf("NewAutomaticClientRepository(every dependency) = %v, want it built", err)
+	}
+	for field, without := range map[string]func(*federation.AutomaticRegistrationDependencies){
+		"Clients":  func(d *federation.AutomaticRegistrationDependencies) { d.Clients = nil },
+		"Resolver": func(d *federation.AutomaticRegistrationDependencies) { d.Resolver = nil },
+		"HTTP":     func(d *federation.AutomaticRegistrationDependencies) { d.HTTP = nil },
+		"Clock":    func(d *federation.AutomaticRegistrationDependencies) { d.Clock = nil },
 	} {
-		if err := call(); err == nil || err.Error() != "federation: NewAutomaticClientRepository: "+want {
-			t.Errorf("NewAutomaticClientRepository error = %v, want %q", err, want)
+		deps := valid
+		without(&deps)
+		want := "federation: AutomaticRegistrationDependencies." + field + " is required"
+		if _, err := federation.NewAutomaticClientRepository(validAutomaticRegistrationConfig(), deps); err == nil || err.Error() != want {
+			t.Errorf("NewAutomaticClientRepository without %s = %v, want %q", field, err, want)
 		}
 	}
 }
@@ -1138,7 +1128,7 @@ func TestAutomaticClientRepositoryReportsResolutionFailure(t *testing.T) {
 	cfg := validAutomaticRegistrationConfig()
 	cfg.OnResolutionFailure = failures.record
 	clock := &steppingClock{now: f.now}
-	repo, err := federation.NewAutomaticClientRepository(alwaysFailsRepository{}, f.newResolver(t), f.fetcher, cfg, clock)
+	repo, err := federation.NewAutomaticClientRepository(cfg, federation.AutomaticRegistrationDependencies{Clients: alwaysFailsRepository{}, Resolver: f.newResolver(t), HTTP: f.fetcher, Clock: clock})
 	if err != nil {
 		t.Fatalf("NewAutomaticClientRepository: %v", err)
 	}
@@ -1184,7 +1174,7 @@ func TestAutomaticClientRepositoryReportsUnresolvableTrustChain(t *testing.T) {
 	var failures resolutionFailures
 	cfg := validAutomaticRegistrationConfig()
 	cfg.OnResolutionFailure = failures.record
-	repo, err := federation.NewAutomaticClientRepository(alwaysFailsRepository{}, f.newResolver(t), f.fetcher, cfg, fixedClock{now: f.now})
+	repo, err := federation.NewAutomaticClientRepository(cfg, federation.AutomaticRegistrationDependencies{Clients: alwaysFailsRepository{}, Resolver: f.newResolver(t), HTTP: f.fetcher, Clock: fixedClock{now: f.now}})
 	if err != nil {
 		t.Fatalf("NewAutomaticClientRepository: %v", err)
 	}
@@ -1202,7 +1192,7 @@ func TestAutomaticClientRepositoryDoesNotReportNonFederationFailures(t *testing.
 	var failures resolutionFailures
 	cfg := validAutomaticRegistrationConfig()
 	cfg.OnResolutionFailure = failures.record
-	repo, err := federation.NewAutomaticClientRepository(alwaysFailsRepository{}, f.newResolver(t), f.fetcher, cfg, fixedClock{now: f.now})
+	repo, err := federation.NewAutomaticClientRepository(cfg, federation.AutomaticRegistrationDependencies{Clients: alwaysFailsRepository{}, Resolver: f.newResolver(t), HTTP: f.fetcher, Clock: fixedClock{now: f.now}})
 	if err != nil {
 		t.Fatalf("NewAutomaticClientRepository: %v", err)
 	}
@@ -1251,7 +1241,7 @@ func TestAutomaticClientRepositoryReadsClientDisplay(t *testing.T) {
 		"policy_uri":  "https://rp.example/privacy",
 		"tos_uri":     "https://rp.example/terms",
 	}))
-	repo, err := federation.NewAutomaticClientRepository(alwaysFailsRepository{}, f.newResolver(t), f.fetcher, validAutomaticRegistrationConfig(), fixedClock{now: f.now})
+	repo, err := federation.NewAutomaticClientRepository(validAutomaticRegistrationConfig(), federation.AutomaticRegistrationDependencies{Clients: alwaysFailsRepository{}, Resolver: f.newResolver(t), HTTP: f.fetcher, Clock: fixedClock{now: f.now}})
 	if err != nil {
 		t.Fatalf("NewAutomaticClientRepository: %v", err)
 	}
@@ -1276,7 +1266,7 @@ func TestAutomaticClientRepositoryRejectsUnsafeClientDisplay(t *testing.T) {
 	} {
 		t.Run(label, func(t *testing.T) {
 			f := setupAutomaticRegistrationFixture(t, rpMetadataWith(t, extra))
-			repo, err := federation.NewAutomaticClientRepository(alwaysFailsRepository{}, f.newResolver(t), f.fetcher, validAutomaticRegistrationConfig(), fixedClock{now: f.now})
+			repo, err := federation.NewAutomaticClientRepository(validAutomaticRegistrationConfig(), federation.AutomaticRegistrationDependencies{Clients: alwaysFailsRepository{}, Resolver: f.newResolver(t), HTTP: f.fetcher, Clock: fixedClock{now: f.now}})
 			if err != nil {
 				t.Fatalf("NewAutomaticClientRepository: %v", err)
 			}
@@ -1292,7 +1282,7 @@ func TestAutomaticClientRepositoryRejectsUnsafeClientDisplay(t *testing.T) {
 func resolveWithMetadata(t *testing.T, cfg federation.AutomaticRegistrationConfig, extra map[string]any) (storage.RegisteredClient, error) {
 	t.Helper()
 	f := setupAutomaticRegistrationFixture(t, rpMetadataWith(t, extra))
-	repo, err := federation.NewAutomaticClientRepository(alwaysFailsRepository{}, f.newResolver(t), f.fetcher, cfg, fixedClock{now: f.now})
+	repo, err := federation.NewAutomaticClientRepository(cfg, federation.AutomaticRegistrationDependencies{Clients: alwaysFailsRepository{}, Resolver: f.newResolver(t), HTTP: f.fetcher, Clock: fixedClock{now: f.now}})
 	if err != nil {
 		t.Fatalf("NewAutomaticClientRepository: %v", err)
 	}
@@ -1375,7 +1365,7 @@ func TestNewAutomaticClientRepositoryRejectsInvalidDefaultAlgorithm(t *testing.T
 	f := setupAutomaticRegistrationFixture(t, nil)
 	cfg := validAutomaticRegistrationConfig()
 	cfg.ClientAssertionAlgorithms = []fapi.SignatureAlgorithm{fapi.ES256, 0}
-	if _, err := federation.NewAutomaticClientRepository(alwaysFailsRepository{}, f.newResolver(t), f.fetcher, cfg, fixedClock{now: f.now}); err == nil {
+	if _, err := federation.NewAutomaticClientRepository(cfg, federation.AutomaticRegistrationDependencies{Clients: alwaysFailsRepository{}, Resolver: f.newResolver(t), HTTP: f.fetcher, Clock: fixedClock{now: f.now}}); err == nil {
 		t.Fatal("NewAutomaticClientRepository(invalid client_assertion_algorithms) = nil error, want error")
 	}
 }
@@ -1435,7 +1425,7 @@ func TestAutomaticRegistrationRejectsCaseVariantMemberNames(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := setupAutomaticRegistrationFixtureWithPolicy(t, rpMetadataMembers(t, members), policy)
-			repo, err := federation.NewAutomaticClientRepository(alwaysFailsRepository{}, f.newResolver(t), f.fetcher, validAutomaticRegistrationConfig(), fixedClock{now: f.now})
+			repo, err := federation.NewAutomaticClientRepository(validAutomaticRegistrationConfig(), federation.AutomaticRegistrationDependencies{Clients: alwaysFailsRepository{}, Resolver: f.newResolver(t), HTTP: f.fetcher, Clock: fixedClock{now: f.now}})
 			if err != nil {
 				t.Fatalf("NewAutomaticClientRepository: %v", err)
 			}
@@ -1461,7 +1451,7 @@ func TestAutomaticClientRepositoryHonoursFailureCacheAge(t *testing.T) {
 	clock := &steppingClock{now: f.now}
 	var failures resolutionFailures
 	cfg.OnResolutionFailure = failures.record
-	repo, err := federation.NewAutomaticClientRepository(alwaysFailsRepository{}, f.newResolver(t), f.fetcher, cfg, clock)
+	repo, err := federation.NewAutomaticClientRepository(cfg, federation.AutomaticRegistrationDependencies{Clients: alwaysFailsRepository{}, Resolver: f.newResolver(t), HTTP: f.fetcher, Clock: clock})
 	if err != nil {
 		t.Fatalf("NewAutomaticClientRepository: %v", err)
 	}
@@ -1489,7 +1479,7 @@ func TestAutomaticClientRepositoryHonoursFailureCacheAge(t *testing.T) {
 // the next request resolves it afresh.
 func TestAutomaticClientRepositoryDoesNotRememberCancelledResolution(t *testing.T) {
 	f := setupAutomaticRegistrationFixture(t, rpMetadataBuilder(t))
-	repo, err := federation.NewAutomaticClientRepository(alwaysFailsRepository{}, f.newResolver(t), f.fetcher, validAutomaticRegistrationConfig(), fixedClock{now: f.now})
+	repo, err := federation.NewAutomaticClientRepository(validAutomaticRegistrationConfig(), federation.AutomaticRegistrationDependencies{Clients: alwaysFailsRepository{}, Resolver: f.newResolver(t), HTTP: f.fetcher, Clock: fixedClock{now: f.now}})
 	if err != nil {
 		t.Fatalf("NewAutomaticClientRepository: %v", err)
 	}
@@ -1540,7 +1530,7 @@ func TestAutomaticClientRepositoryRemembersASlowFailure(t *testing.T) {
 		return raw
 	})
 	clock := &jumpClock{start: f.now, jump: federation.DefaultFailureCacheAge + 5*time.Second}
-	repo, err := federation.NewAutomaticClientRepository(alwaysFailsRepository{}, f.newResolver(t), f.fetcher, validAutomaticRegistrationConfig(), clock)
+	repo, err := federation.NewAutomaticClientRepository(validAutomaticRegistrationConfig(), federation.AutomaticRegistrationDependencies{Clients: alwaysFailsRepository{}, Resolver: f.newResolver(t), HTTP: f.fetcher, Clock: clock})
 	if err != nil {
 		t.Fatalf("NewAutomaticClientRepository: %v", err)
 	}
@@ -1562,7 +1552,7 @@ func TestAutomaticClientRepositoryCachesASlowRegistration(t *testing.T) {
 	cfg := validAutomaticRegistrationConfig()
 	cfg.MaxCacheAge = time.Minute
 	clock := &jumpClock{start: f.now, jump: 2 * time.Minute}
-	repo, err := federation.NewAutomaticClientRepository(alwaysFailsRepository{}, f.newResolver(t), f.fetcher, cfg, clock)
+	repo, err := federation.NewAutomaticClientRepository(cfg, federation.AutomaticRegistrationDependencies{Clients: alwaysFailsRepository{}, Resolver: f.newResolver(t), HTTP: f.fetcher, Clock: clock})
 	if err != nil {
 		t.Fatalf("NewAutomaticClientRepository: %v", err)
 	}

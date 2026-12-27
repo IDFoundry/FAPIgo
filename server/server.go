@@ -163,7 +163,7 @@ func withAutomaticRegistration(cfg Config, deps Dependencies) (Dependencies, err
 	if err != nil {
 		return Dependencies{}, err
 	}
-	automaticClients, err := federation.NewAutomaticClientRepository(deps.Clients, resolver, deps.FederationHTTP, federation.AutomaticRegistrationConfig{
+	automaticClients, err := federation.NewAutomaticClientRepository(federation.AutomaticRegistrationConfig{
 		AllowedScopes:                          cfg.AutomaticRegistration.AllowedScopes,
 		AuthorizationDetailsTypes:              cfg.AutomaticRegistration.AuthorizationDetailsTypes,
 		AllowedResources:                       cfg.AutomaticRegistration.AllowedResources,
@@ -189,7 +189,7 @@ func withAutomaticRegistration(cfg Config, deps Dependencies) (Dependencies, err
 		UserInfoEncryptionKeyManagementAlgorithms:     cfg.Algorithms.UserInfoEncryptionKeyManagement,
 		UserInfoEncryptionContentEncryptionAlgorithms: cfg.Algorithms.UserInfoEncryptionContentEncryption,
 		MinRSAModulusBits: cfg.Limits.MinRSAModulusBits,
-	}, deps.Clock)
+	}, federation.AutomaticRegistrationDependencies{Clients: deps.Clients, Resolver: resolver, HTTP: deps.FederationHTTP, Clock: deps.Clock})
 	if err != nil {
 		return Dependencies{}, fieldpath.Rename(err, "server", federationRenames)
 	}

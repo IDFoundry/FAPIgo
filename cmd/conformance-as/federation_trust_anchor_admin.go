@@ -129,7 +129,7 @@ func (d *dynamicFederationClients) rebuild(trustAnchors []federation.TrustAnchor
 	if err != nil {
 		return fmt.Errorf("build resolver: %w", err)
 	}
-	repo, err := federation.NewAutomaticClientRepository(d.underlyingClients, resolver, fetcher, d.cfg.AutoCfg, d.cfg.Clock)
+	repo, err := federation.NewAutomaticClientRepository(d.cfg.AutoCfg, federation.AutomaticRegistrationDependencies{Clients: d.underlyingClients, Resolver: resolver, HTTP: fetcher, Clock: d.cfg.Clock})
 	if err != nil {
 		return fmt.Errorf("build automatic client repository: %w", err)
 	}

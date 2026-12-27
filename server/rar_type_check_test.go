@@ -48,7 +48,7 @@ func TestCheckClientRegistration(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			err = h.server.CheckClientRegistration(client)
+			err = h.server.CheckClientRegistration(context.Background(), client)
 			switch {
 			case tc.unknown == "" && err != nil:
 				t.Errorf("CheckClientRegistration = %v, want nil", err)

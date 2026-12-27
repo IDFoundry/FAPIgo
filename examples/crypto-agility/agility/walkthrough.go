@@ -204,7 +204,7 @@ func (w *walk) pin(ctx context.Context) (Step, error) {
 	if err != nil {
 		return step, err
 	}
-	if err := next.CheckClientRegistration(record); err != nil {
+	if err := next.CheckClientRegistration(context.Background(), record); err != nil {
 		step.Notes = append(step.Notes, "Before pinning, CheckClientRegistration under the Prepare step's configuration reports: "+err.Error())
 	}
 
@@ -357,7 +357,7 @@ func (w *walk) retire(ctx context.Context) (Step, error) {
 		return step, err
 	}
 	for _, p := range w.rps {
-		if err := next.CheckClientRegistration(w.as.records.get(p.id)); err != nil {
+		if err := next.CheckClientRegistration(context.Background(), w.as.records.get(p.id)); err != nil {
 			step.Notes = append(step.Notes, "CheckClientRegistration under the Retire configuration reports: "+err.Error())
 		}
 	}

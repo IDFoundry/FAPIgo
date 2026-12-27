@@ -1,6 +1,7 @@
 package payment
 
 import (
+	"context"
 	"crypto/hmac"
 	"crypto/rand"
 	"encoding/json"
@@ -161,7 +162,7 @@ func (w *World) newBank(shop clientKeys) (*bank, error) {
 	}
 	// A registration naming a detail type the bank doesn't register (a
 	// typo, say) fails here, not at the first request for it.
-	if err := b.srv.CheckClientRegistration(shopClient); err != nil {
+	if err := b.srv.CheckClientRegistration(context.Background(), shopClient); err != nil {
 		return nil, err
 	}
 

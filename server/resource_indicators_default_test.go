@@ -115,7 +115,7 @@ func TestResourceIndicatorsAllowedResourcesRefusedWhenDisabled(t *testing.T) {
 	wantErrorCode(t, err, server.ErrorInvalidTarget)
 
 	restrictClientResources(t, h)
-	if err := h.server.CheckClientRegistration(h.clients.clients[testClientID]); err != nil {
+	if err := h.server.CheckClientRegistration(context.Background(), h.clients.clients[testClientID]); err != nil {
 		t.Fatalf("CheckClientRegistration for an unconfined client: %v", err)
 	}
 }
@@ -125,7 +125,7 @@ func TestResourceIndicatorsAllowedResourcesRefusedWhenDisabled(t *testing.T) {
 // indicators are disabled.
 func wantConfinedWithoutResourceIndicators(t *testing.T, h harness) {
 	t.Helper()
-	err := h.server.CheckClientRegistration(h.clients.clients[testClientID])
+	err := h.server.CheckClientRegistration(context.Background(), h.clients.clients[testClientID])
 	if err == nil || !strings.Contains(err.Error(), "resource indicators are disabled") {
 		t.Fatalf("CheckClientRegistration = %v, want it to report AllowedResources without resource indicators", err)
 	}

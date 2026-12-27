@@ -409,7 +409,11 @@ func unknownRARTypes(registry *extension.RARRegistry, types []string) []string {
 // before offering a second signing algorithm, say, call it on a Server
 // built with the Config you're moving to, which needn't serve anything:
 // one offering a single algorithm has no choice to report missing.
-func (s *Server) CheckClientRegistration(client storage.RegisteredClient) error {
+//
+// It takes a context for the checks that will need one, such as
+// resolving the client's encryption key. Today's read only the
+// registration and Config.
+func (s *Server) CheckClientRegistration(_ context.Context, client storage.RegisteredClient) error {
 	if unknown := unknownRARTypes(s.cfg.RAR, client.AuthorizationDetailsTypes()); len(unknown) > 0 {
 		return fmt.Errorf("server: client %q: authorization_details_types %q aren't registered in Config.RAR", client.ID(), unknown)
 	}

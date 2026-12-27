@@ -384,6 +384,27 @@ var revocation server.RevocationSink = db.Revocation()
 var revocation storage.RevocationStore = db.Revocation()
 ```
 
+### `CheckClientRegistration` takes a context (server)
+
+**Affects:** code that calls `Server.CheckClientRegistration`, when
+registering a client or over every client at startup.
+
+**Why:** it took none, so it could never make a check that reads
+anything outside the registration and `Config`. Its documentation
+already names one it can't make: resolving the client's encryption
+key. After 1.0 that check would have needed a second method.
+
+**What fails:** the build.
+
+**What to change:** pass the context.
+
+```go
+// Before
+err := srv.CheckClientRegistration(client)
+// After
+err := srv.CheckClientRegistration(ctx, client)
+```
+
 ## v0.102.0
 
 ### `SignUserInfoResponse` looks the client up (server, serverresource)

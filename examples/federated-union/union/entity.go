@@ -151,7 +151,7 @@ func (e *entity) EntityConfiguration(ctx context.Context) (string, error) {
 			return "", err
 		}
 	}
-	return e.self.EntityConfiguration(md, marks...)
+	return e.self.EntityConfiguration(ctx, federation.EntityConfigurationParams{Metadata: md, TrustMarks: marks})
 }
 
 func (e *entity) serveEntityConfiguration(w http.ResponseWriter, r *http.Request) {
@@ -165,12 +165,12 @@ func (e *entity) serveEntityConfiguration(w http.ResponseWriter, r *http.Request
 
 // SubordinateStatement signs what the entity says about sub, or reports
 // that it vouches for no such entity.
-func (e *entity) SubordinateStatement(sub string) (string, bool, error) {
+func (e *entity) SubordinateStatement(ctx context.Context, sub string) (string, bool, error) {
 	s, ok := e.subordinates()[sub]
 	if !ok {
 		return "", false, nil
 	}
-	token, err := e.subIssuer.SubordinateStatement(federation.SubordinateStatementParams{
+	token, err := e.subIssuer.SubordinateStatement(ctx, federation.SubordinateStatementParams{
 		Subject: sub, JWKS: s.jwks, MetadataPolicy: s.policy, Constraints: s.constraints,
 		SourceEndpoint: e.id + "/fetch",
 	})
@@ -178,12 +178,13 @@ func (e *entity) SubordinateStatement(sub string) (string, bool, error) {
 }
 
 func (e *entity) serveFetch(w http.ResponseWriter, r *http.Request) {
-	sub, err := e.subIssuer.SubjectFromFetchRequest(r)
+	req, err := e.subIssuer.SubordinateStatementRequestFromHTTP(r)
 	if err != nil {
 		federation.WriteError(w, err)
 		return
 	}
-	token, ok, err := e.SubordinateStatement(sub)
+	sub := req.Subject
+	token, ok, err := e.SubordinateStatement(r.Context(), sub)
 	if err != nil {
 		internalError(w, err)
 		return

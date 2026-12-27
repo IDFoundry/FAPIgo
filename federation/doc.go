@@ -38,7 +38,7 @@
 // Intermediate or Trust Anchor — it signs Subordinate Statements about
 // its own Immediate Subordinates, the same way SelfIssuer signs an
 // Entity Configuration. Like every other type in this package, it is
-// transport-agnostic: SubjectFromFetchRequest and
+// transport-agnostic: SubordinateStatementRequestFromHTTP and
 // RejectUnsupportedListingFilters are small net/http adapter helpers
 // for the request-shape checks OpenID Federation 1.0 §8.1/§8.2 require of
 // a federation_fetch_endpoint/federation_list_endpoint, but this
@@ -56,9 +56,9 @@
 // whether a given filtered listing is actually correct — §8.2's four
 // Subordinate Listing filter parameters (entity_type, trust_marked,
 // trust_mark_type, intermediate) are parsed and validated by
-// SubordinateListingFiltersFromRequest, the same "this package only
+// SubordinateListingFiltersFromHTTP, the same "this package only
 // validates the request shape, the embedder's own storage answers the
-// query" division TrustMarkListingFilters already establishes for its
+// query" division TrustMarkListingRequestFromHTTP already establishes for its
 // own endpoint; an embedder that can't honor any of the four instead
 // calls RejectUnsupportedListingFilters, per §8.2's own requirement
 // that an unsupported filter be rejected outright rather than silently
@@ -99,13 +99,13 @@
 // endpoint (§8.4, POST-only, hence fapihttp.Client.Post) and verifies the
 // signed response the same "resolve the issuer's Trust Chain first"
 // way VerifyTrustMark does. TrustMarkIssuer.StatusResponse and
-// TrustMarkFromStatusRequest are the producer-side counterpart — sign
+// TrustMarkStatusRequestFromHTTP are the producer-side counterpart — sign
 // the answer, validate the incoming query's shape — for an embedder
 // serving that endpoint itself; see cmd/conformance-federation-trust-anchor's
 // own doc comment style of reference wiring for the analogous
 // Fetch/List pattern (this package doesn't yet ship one for Status,
 // but the shape is identical). Trust Marked Entities Listing (§8.5) is
-// request-parsing only — TrustMarkListingFilters — since, like
+// request-parsing only — TrustMarkListingRequestFromHTTP — since, like
 // Subordinate Listing, an embedder's own storage of issued Trust Marks
 // answers the actual query. The adjacent Trust Mark endpoint (§8.6, a
 // subject — or, when the embedder chooses to allow it, another
@@ -144,9 +144,9 @@
 // performing a resolution of its own — the resolution work is identical
 // to what Resolve already does for any other caller. Response itself
 // checks the resolved Trust Anchor is one of the request's own (possibly
-// repeated) "trust_anchor" values (§8.3.1); ResolveRequestFromHTTP
-// parses an incoming request's shape the same way SubjectFromFetchRequest/
-// TrustMarkFromStatusRequest already do for their own endpoints. Trust
+// repeated) "trust_anchor" values (§8.3.1); ResolveEndpointRequestFromHTTP
+// parses an incoming request's shape the same way SubordinateStatementRequestFromHTTP/
+// TrustMarkStatusRequestFromHTTP already do for their own endpoints. Trust
 // Mark inclusion in a Resolve Response (§8.3's own "and Trust Marks for
 // an Entity") is covered too: Response's own trustMarks parameter takes
 // a caller-verified []VerifiedTrustMark (typically produced by looping

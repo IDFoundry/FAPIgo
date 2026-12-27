@@ -162,8 +162,8 @@ func runFederationRP(apiBase, evidenceDir, expectedFailuresFile string) error {
 	if err != nil {
 		return fmt.Errorf("build self issuer: %w", err)
 	}
-	entityConfigurationJWT, err := issuer.EntityConfiguration(map[string]json.RawMessage{
-		"openid_relying_party": rpMetadataJSON,
+	entityConfigurationJWT, err := issuer.EntityConfiguration(ctx, federation.EntityConfigurationParams{
+		Metadata: map[string]json.RawMessage{"openid_relying_party": rpMetadataJSON},
 	})
 	if err != nil {
 		return fmt.Errorf("sign entity configuration: %w", err)

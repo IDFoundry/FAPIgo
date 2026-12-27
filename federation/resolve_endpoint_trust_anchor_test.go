@@ -213,7 +213,7 @@ func TestResolveViaEndpointAcceptsAResolveIssuerResponse(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewResolveIssuer: %v", err)
 	}
-	token, err := issuer.Response(resolved, []string{secondTrustAnchorID, f.anchorID}, nil, nil)
+	token, err := issuer.Response(context.Background(), federation.ResolveResponseParams{Resolved: resolved, TrustAnchors: []string{secondTrustAnchorID, f.anchorID}})
 	if err != nil {
 		t.Fatalf("Response: %v", err)
 	}
@@ -223,11 +223,11 @@ func TestResolveViaEndpointAcceptsAResolveIssuerResponse(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ResolveViaEndpoint: %v", err)
 	}
-	if claims.TrustAnchor != resolved.TrustAnchor {
-		t.Errorf("TrustAnchor = %q, want the resolved %q", claims.TrustAnchor, resolved.TrustAnchor)
+	if claims.TrustAnchor != resolved.TrustAnchor() {
+		t.Errorf("TrustAnchor = %q, want the resolved %q", claims.TrustAnchor, resolved.TrustAnchor())
 	}
-	if !slices.Equal(claims.TrustChain, resolved.Tokens) {
-		t.Errorf("TrustChain has %d entries, want the %d resolved", len(claims.TrustChain), len(resolved.Tokens))
+	if !slices.Equal(claims.TrustChain, resolved.Tokens()) {
+		t.Errorf("TrustChain has %d entries, want the %d resolved", len(claims.TrustChain), len(resolved.Tokens()))
 	}
 }
 

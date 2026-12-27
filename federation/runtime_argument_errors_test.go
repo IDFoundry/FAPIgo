@@ -43,7 +43,10 @@ func TestResolverErrorsNameTheArgument(t *testing.T) {
 		return func() error { _, err := r.ResolveViaEndpoint(ctx, req); return err }
 	}
 	historicalKeys := func(endpoint, entityID string) func() error {
-		return func() error { _, err := r.FetchHistoricalKeys(ctx, endpoint, entityID); return err }
+		return func() error {
+			_, err := r.FetchHistoricalKeys(ctx, federation.HistoricalKeysRequest{Endpoint: endpoint, EntityID: entityID})
+			return err
+		}
 	}
 	verifyTrustMark := func(subject federation.ResolvedEntity, accreditation federation.TrustMarkAccreditation) func() error {
 		return func() error {
@@ -61,13 +64,13 @@ func TestResolverErrorsNameTheArgument(t *testing.T) {
 		"expected issuer":       {viaEndpoint(federation.ResolveRequest{Endpoint: id, Subject: id, TrustAnchor: id}), `ResolveRequest.ExpectedIssuer: federation: entity identifier "" must be an https URL with a host`},
 		"endpoint not a URL":    {viaEndpoint(federation.ResolveRequest{Endpoint: ":", Subject: id, TrustAnchor: id, ExpectedIssuer: id}), `ResolveRequest.Endpoint ":" is not a URL: parse ":": missing protocol scheme`},
 		"endpoint without TLS":  {viaEndpoint(federation.ResolveRequest{Endpoint: "http://ta.example/resolve", Subject: id, TrustAnchor: id, ExpectedIssuer: id}), `ResolveRequest.Endpoint "http://ta.example/resolve" must use https`},
-		"keys endpoint":         {historicalKeys("", id), "Resolver.FetchHistoricalKeys: endpoint is empty"},
-		"keys entity ID":        {historicalKeys(id, ""), "Resolver.FetchHistoricalKeys: entityID is empty"},
-		"keys endpoint no URL":  {historicalKeys(":", id), `Resolver.FetchHistoricalKeys: endpoint ":" is not a URL: parse ":": missing protocol scheme`},
-		"keys endpoint no TLS":  {historicalKeys("http://ta.example/keys", id), `Resolver.FetchHistoricalKeys: endpoint "http://ta.example/keys" must use https`},
-		"trust mark subject":    {verifyTrustMark(federation.ResolvedEntity{}, federation.RequireFederationAccreditation), "ResolvedEntity.EntityID is empty: pass the ResolvedEntity Resolve returned for the subject"},
-		"trust mark anchor":     {verifyTrustMark(federation.ResolvedEntity{EntityID: id, TrustAnchor: "https://other.example"}, federation.RequireFederationAccreditation), `ResolvedEntity.TrustAnchor "https://other.example" is not one of this Resolver's Config.TrustAnchors`},
-		"trust mark policy":     {verifyTrustMark(federation.ResolvedEntity{EntityID: id, TrustAnchor: id}, 0), "Resolver.VerifyTrustMark: accreditation must be RequireFederationAccreditation or AcceptAnyFederationIssuer"},
+		"keys endpoint":         {historicalKeys("", id), "HistoricalKeysRequest.Endpoint is empty"},
+		"keys entity ID":        {historicalKeys(id, ""), "HistoricalKeysRequest.EntityID is empty"},
+		"keys endpoint no URL":  {historicalKeys(":", id), `HistoricalKeysRequest.Endpoint ":" is not a URL: parse ":": missing protocol scheme`},
+		"keys endpoint no TLS":  {historicalKeys("http://ta.example/keys", id), `HistoricalKeysRequest.Endpoint "http://ta.example/keys" must use https`},
+		"trust mark subject":    {verifyTrustMark(federation.ResolvedEntity{}, federation.RequireFederationAccreditation), "Resolver.VerifyTrustMark: subject is empty: pass the ResolvedEntity Resolve returned for the subject"},
+		"trust mark anchor":     {verifyTrustMark(federation.NewResolvedEntityForTest(federation.ResolvedEntityFields{EntityID: id, TrustAnchor: "https://other.example"}), federation.RequireFederationAccreditation), `Resolver.VerifyTrustMark: subject's Trust Anchor "https://other.example" is not one of this Resolver's Config.TrustAnchors`},
+		"trust mark policy":     {verifyTrustMark(federation.NewResolvedEntityForTest(federation.ResolvedEntityFields{EntityID: id, TrustAnchor: id}), 0), "Resolver.VerifyTrustMark: accreditation must be RequireFederationAccreditation or AcceptAnyFederationIssuer"},
 		"trust mark for status": {func() error { _, err := r.CheckTrustMarkStatus(ctx, ""); return err }, "Resolver.CheckTrustMarkStatus: trustMarkToken is empty"},
 	})
 }
@@ -88,16 +91,19 @@ func TestIssuerErrorsNameTheArgument(t *testing.T) {
 		t.Fatalf("NewResolveIssuer: %v", err)
 	}
 	trustMark := func(p federation.TrustMarkParams) func() error {
-		return func() error { _, err := marks.TrustMark(p); return err }
+		return func() error { _, err := marks.TrustMark(context.Background(), p); return err }
 	}
 	delegation := func(p federation.DelegationParams) func() error {
-		return func() error { _, err := marks.Delegation(p); return err }
+		return func() error { _, err := marks.Delegation(context.Background(), p); return err }
 	}
 	status := func(p federation.StatusResponseParams) func() error {
-		return func() error { _, err := marks.StatusResponse(p); return err }
+		return func() error { _, err := marks.StatusResponse(context.Background(), p); return err }
 	}
 	resolve := func(resolved federation.ResolvedEntity, trustAnchors ...string) func() error {
-		return func() error { _, err := resolves.Response(resolved, trustAnchors, nil, nil); return err }
+		return func() error {
+			_, err := resolves.Response(context.Background(), federation.ResolveResponseParams{Resolved: resolved, TrustAnchors: trustAnchors})
+			return err
+		}
 	}
 	const invalid = `federation: entity identifier "not-a-url" must be an https URL with a host`
 	checkRuntimeArgumentErrors(t, map[string]runtimeArgumentError{
@@ -111,12 +117,12 @@ func TestIssuerErrorsNameTheArgument(t *testing.T) {
 		"status trust mark":          {status(federation.StatusResponseParams{Status: intfed.TrustMarkStatusActive}), "StatusResponseParams.TrustMark is required"},
 		"status":                     {status(federation.StatusResponseParams{TrustMark: "a.b.c"}), "StatusResponseParams.Status is required"},
 		"subordinate JWKS": {func() error {
-			_, err := subordinates.SubordinateStatement(federation.SubordinateStatementParams{Subject: "https://le.example.org"})
+			_, err := subordinates.SubordinateStatement(context.Background(), federation.SubordinateStatementParams{Subject: "https://le.example.org"})
 			return err
 		}, "SubordinateStatementParams.JWKS is required"},
-		"resolved entity tokens": {resolve(federation.ResolvedEntity{}, subject), "ResolvedEntity.Tokens is empty: pass the ResolvedEntity a Resolver returned"},
-		"resolved entity anchor": {resolve(federation.ResolvedEntity{Tokens: []string{"a.b.c"}, TrustAnchor: subject, Metadata: map[string]json.RawMessage{}}, "https://ta.example.org"),
-			`ResolvedEntity.TrustAnchor "https://rp.example.org" is not among trustAnchors, the requested trust anchors ["https://ta.example.org"]`},
+		"resolved entity tokens": {resolve(federation.ResolvedEntity{}, subject), "ResolveResponseParams.Resolved is empty: pass the ResolvedEntity a Resolver returned"},
+		"resolved entity anchor": {resolve(federation.NewResolvedEntityForTest(federation.ResolvedEntityFields{EntityID: "https://le.example.org", Tokens: []string{"a.b.c"}, TrustAnchor: subject, Metadata: map[string]json.RawMessage{}}), "https://ta.example.org"),
+			`ResolveResponseParams.Resolved's Trust Anchor "https://rp.example.org" is not among TrustAnchors, the requested trust anchors ["https://ta.example.org"]`},
 	})
 }
 
@@ -152,7 +158,7 @@ func TestHistoricalKeysIssuerErrorsNameTheKeysField(t *testing.T) {
 		k := key("old", &retired.PublicKey)
 		change(&k)
 		cases[want] = runtimeArgumentError{func() error {
-			_, err := issuer.Response([]federation.HistoricalKeyParams{key("first", &first.PublicKey), k})
+			_, err := issuer.Response(context.Background(), []federation.HistoricalKeyParams{key("first", &first.PublicKey), k})
 			return err
 		}, fmt.Sprintf("HistoricalKeysIssuer.Response: keys[1]%s", want)}
 	}

@@ -34,7 +34,7 @@ func TestNewAcceptsZeroValueFederationConfig(t *testing.T) {
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
-	if _, err := srv.EntityConfiguration(context.Background(), nil); err == nil {
+	if _, err := srv.EntityConfiguration(context.Background(), federation.EntityConfigurationParams{}); err == nil {
 		t.Fatalf("EntityConfiguration(federation not configured) = nil error, want error")
 	}
 }
@@ -72,7 +72,7 @@ func TestServerEntityConfiguration(t *testing.T) {
 	metadata := map[string]json.RawMessage{
 		"openid_provider": json.RawMessage(`{"issuer":"` + testIssuer + `"}`),
 	}
-	token, err := srv.EntityConfiguration(context.Background(), metadata)
+	token, err := srv.EntityConfiguration(context.Background(), federation.EntityConfigurationParams{Metadata: metadata})
 	if err != nil {
 		t.Fatalf("EntityConfiguration: %v", err)
 	}
@@ -181,9 +181,10 @@ func TestServerEntityConfigurationPublishesTrustMarks(t *testing.T) {
 		t.Fatalf("CreateTrustMark: %v", err)
 	}
 	mark := federation.RawTrustMark{TrustMarkType: "https://federation.example.org/marks/loa-high", TrustMark: markJWT}
-	token, err := srv.EntityConfiguration(context.Background(), map[string]json.RawMessage{
-		"openid_provider": json.RawMessage(`{"issuer":"` + testIssuer + `"}`),
-	}, mark)
+	token, err := srv.EntityConfiguration(context.Background(), federation.EntityConfigurationParams{
+		Metadata:   map[string]json.RawMessage{"openid_provider": json.RawMessage(`{"issuer":"` + testIssuer + `"}`)},
+		TrustMarks: []federation.RawTrustMark{mark},
+	})
 	if err != nil {
 		t.Fatalf("EntityConfiguration: %v", err)
 	}

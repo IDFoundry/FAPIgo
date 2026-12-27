@@ -18,6 +18,163 @@ Most production-assurance changes only affect `Config.Assurance =
 AssuranceProduction`. A development-assurance setup built on `memstore`
 and `keys/ephemeral` needs only the steps not marked *production only*.
 
+## v0.103.0
+
+### The federation issuers take a context (federation, server, client)
+
+**Affects:** code that calls `SelfIssuer.EntityConfiguration`,
+`SubordinateIssuer.SubordinateStatement`, `TrustMarkIssuer.TrustMark`,
+`Delegation` or `StatusResponse`, `ResolveIssuer.Response`,
+`HistoricalKeysIssuer.Response`, `Server.EntityConfiguration` or
+`Client.EntityConfiguration`.
+
+**Why:** the issuers took no context, so a federation signing key held
+in an HSM or a KMS couldn't be cancelled or given a deadline.
+`EntityConfiguration` took Trust Marks as trailing arguments on the
+issuer and the server and not at all on the client, so a Relying Party
+couldn't publish the Trust Marks issued about it. `ResolveIssuer.Response`
+took two lists of strings side by side, which could be swapped.
+
+**What fails:** the build.
+
+**What to change:** pass the request's context first. Give
+`EntityConfiguration` its metadata and Trust Marks in
+`federation.EntityConfigurationParams`, and `ResolveIssuer.Response` its
+arguments in `federation.ResolveResponseParams`.
+
+```go
+// Before
+self.EntityConfiguration(metadata, marks...)
+srv.EntityConfiguration(ctx, metadata, marks...)
+rp.EntityConfiguration(ctx, metadata)
+subordinates.SubordinateStatement(p)
+issuer.TrustMark(p) // and Delegation, StatusResponse
+resolves.Response(resolved, trustAnchors, entityTypes, verified)
+historical.Response(retired)
+// After
+params := federation.EntityConfigurationParams{Metadata: metadata, TrustMarks: marks}
+self.EntityConfiguration(ctx, params)
+srv.EntityConfiguration(ctx, params)
+rp.EntityConfiguration(ctx, params)
+subordinates.SubordinateStatement(ctx, p)
+issuer.TrustMark(ctx, p) // and Delegation, StatusResponse
+resolves.Response(ctx, federation.ResolveResponseParams{
+	Resolved: resolved, TrustAnchors: trustAnchors, EntityTypes: entityTypes, TrustMarks: verified,
+})
+historical.Response(ctx, retired)
+```
+
+The context reaches a signer that can use it. `crypto.Signer` has no
+context, so give the signer you pass to `keys.HoldSigner` a `SignContext`
+method as well (`keys.ContextSigner`): the issuers call it with the
+context you gave them. A signer without one signs as before, and can't be
+interrupted.
+
+### Each federation endpoint's request has a type (federation)
+
+**Affects:** a federation endpoint that reads its request with
+`SubjectFromFetchRequest`, `SubordinateListingFiltersFromRequest`,
+`TrustMarkRequestFromHTTP`, `TrustMarkFromStatusRequest`,
+`TrustMarkListingFilters` or `ResolveRequestFromHTTP`, and a caller of
+`Resolver.FetchHistoricalKeys`.
+
+**Why:** the readers had five naming patterns between them, and three
+returned their values loose, two or three strings and lists in a row,
+which nothing could be added to. `FetchHistoricalKeys` took an endpoint
+and an Entity Identifier, two strings, side by side. Each reader is now
+`<Request>FromHTTP` and returns that request, as `server`'s are.
+
+**What fails:** the build.
+
+**What to change:** rename the call and read the fields.
+
+| Before | After | Fields |
+|---|---|---|
+| `SubjectFromFetchRequest(r)`, on the package and on `SubordinateIssuer` | `SubordinateStatementRequestFromHTTP(r)` | `Subject` |
+| `SubordinateListingFiltersFromRequest(r)` | `SubordinateListingFiltersFromHTTP(r)` | unchanged |
+| `TrustMarkRequestFromHTTP(r)` | the same name | `TrustMarkType`, `Subject` |
+| `TrustMarkFromStatusRequest(r)` | `TrustMarkStatusRequestFromHTTP(r)` | `TrustMark` |
+| `TrustMarkListingFilters(r)` | `TrustMarkListingRequestFromHTTP(r)` | `TrustMarkType`, `Subject` |
+| `ResolveRequestFromHTTP(r)` | `ResolveEndpointRequestFromHTTP(r)` | `Subject`, `TrustAnchors`, `EntityTypes` |
+
+```go
+// Before
+subject, trustAnchors, entityTypes, err := federation.ResolveRequestFromHTTP(r)
+claims, err := resolver.FetchHistoricalKeys(ctx, endpoint, entityID)
+// After
+req, err := federation.ResolveEndpointRequestFromHTTP(r) // req.Subject, req.TrustAnchors, req.EntityTypes
+claims, err := resolver.FetchHistoricalKeys(ctx, federation.HistoricalKeysRequest{Endpoint: endpoint, EntityID: entityID})
+```
+
+`ResolveRequest` is still the request `Resolver.ResolveViaEndpoint`
+sends. `FetchHistoricalKeys`' errors about its arguments now name
+`HistoricalKeysRequest.Endpoint` and `HistoricalKeysRequest.EntityID`.
+
+### `NewAutomaticClientRepository` takes its collaborators in a struct (federation)
+
+**Affects:** code that builds a `federation.AutomaticClientRepository`
+itself. A server that sets `Config.AutomaticRegistration` doesn't:
+`server.New` builds its own.
+
+**Why:** it was the package's only constructor that didn't take a config
+and its dependencies, and its five arguments left no room for another
+collaborator: a registration cache shared between instances, say.
+
+**What fails:** the build.
+
+**What to change:** the config comes first, and the rest go in
+`federation.AutomaticRegistrationDependencies`.
+
+```go
+// Before
+federation.NewAutomaticClientRepository(clients, resolver, fetcher, cfg, clock)
+// After
+federation.NewAutomaticClientRepository(cfg, federation.AutomaticRegistrationDependencies{
+	Clients: clients, Resolver: resolver, HTTP: fetcher, Clock: clock,
+})
+```
+
+An error for a missing one names its field,
+`AutomaticRegistrationDependencies.Resolver` for instance.
+
+### `ResolvedEntity` is opaque (federation)
+
+**Affects:** code that reads the fields of a `federation.ResolvedEntity`,
+or builds one.
+
+**Why:** its documentation said never to pass one built by hand, but
+every field was exported. `Resolver.VerifyTrustMark` took the subject's
+Entity Identifier and Trust Anchor from it, so a hand-built one chose the
+federation that judged the Trust Mark, and `ResolveIssuer.Response`
+signed its metadata beside whatever Trust Chain it carried. Only
+`Resolver.Resolve` and `client.DiscoveredMetadata.ResolvedEntity` return
+one now, and nothing it returns reaches back into it.
+
+**What fails:** the build.
+
+**What to change:** call the method of the same name.
+
+```go
+// Before
+resolved.EntityID
+resolved.Metadata["openid_provider"]
+// After
+resolved.EntityID()
+resolved.Metadata()["openid_provider"]
+```
+
+The methods are `EntityID`, `TrustAnchor`, `Chain`, `Metadata`,
+`ExpiresAt`, `JWKS`, `TrustMarks`, `TrustMarkOwners`, `TrustMarkIssuers`
+and `Tokens`. One that returns a slice, a map or a JSON value returns a
+copy, so keep the result if you read it more than once. `IsZero` reports
+the zero value, which `VerifyTrustMark` and `ResolveIssuer.Response`
+refuse.
+
+A test that built a `ResolvedEntity` has to resolve one, with a
+`Resolver` over an `httptest` server that serves the Entity
+Configurations. `encoding/json` now writes one as an empty object. A copy made that way was never complete: it had
+already lost the metadata policy it was resolved with.
+
 ## v0.102.0
 
 ### `SignUserInfoResponse` looks the client up (server, serverresource)

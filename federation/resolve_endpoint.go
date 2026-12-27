@@ -159,7 +159,7 @@ func (r *Resolver) ResolveViaEndpoint(ctx context.Context, req ResolveRequest) (
 	}
 
 	now := r.deps.Clock.Now()
-	claims, err := verifyAgainstCandidateKeys(r.algorithms, issuer.JWKS, resp.KeyID(), resp.Algorithm(), func(pub crypto.PublicKey) (ResolveResponseClaims, error) {
+	claims, err := verifyAgainstCandidateKeys(r.algorithms, issuer.jwks, resp.KeyID(), resp.Algorithm(), func(pub crypto.PublicKey) (ResolveResponseClaims, error) {
 		return resp.Verify(pub, intfed.ResolveResponseVerifyPolicy{
 			ExpectedIssuer: req.ExpectedIssuer, ExpectedSubject: req.Subject,
 			Algorithm: resp.Algorithm(), Now: now, MaxClockSkew: r.cfg.Limits.MaxClockSkew,

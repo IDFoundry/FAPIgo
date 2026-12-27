@@ -1,6 +1,7 @@
 package federation
 
 import (
+	"context"
 	"crypto"
 	"encoding/json"
 	"fmt"
@@ -189,7 +190,8 @@ func NewHistoricalKeysIssuer(cfg HistoricalKeysIssueConfig, deps HistoricalKeysI
 // key's lifecycle can't be misreported by a caller passing the wrong
 // slice. An expired key can later be reissued here with Revoked set
 // (§8.7: "an expired key can be later additionally marked as revoked").
-func (i *HistoricalKeysIssuer) Response(keys []HistoricalKeyParams) (string, error) {
+// It signs under ctx, as SelfIssuer.EntityConfiguration describes.
+func (i *HistoricalKeysIssuer) Response(ctx context.Context, keys []HistoricalKeyParams) (string, error) {
 	seen := make(map[string]bool, len(keys))
 	for n, k := range keys {
 		if err := i.checkRetiredKey(fmt.Sprintf("keys[%d]", n), k); err != nil {
@@ -202,7 +204,7 @@ func (i *HistoricalKeysIssuer) Response(keys []HistoricalKeyParams) (string, err
 	}
 
 	token, err := intfed.CreateHistoricalKeysResponse(intfed.CreateHistoricalKeysResponseParams{
-		Signer: i.deps.Signer, Algorithm: i.deps.Algorithm, KeyID: i.deps.KeyID,
+		Signer: underContext(ctx, i.deps.Signer), Algorithm: i.deps.Algorithm, KeyID: i.deps.KeyID,
 		Issuer: i.cfg.EntityID, Now: i.deps.Clock.Now(), Keys: keys,
 	})
 	if err != nil {

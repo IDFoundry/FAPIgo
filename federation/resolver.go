@@ -409,83 +409,31 @@ func (c Config) clone() Config {
 }
 
 // ResolvedEntity is a successfully resolved Trust Chain and its
-// subject's Resolved Metadata. Its fields are exported so it can be
-// read, but only one Resolve returned has been verified: the library
-// trusts a ResolvedEntity passed back to it (as VerifyTrustMark's
-// subject, say) as given, so never pass one built by hand.
+// subject's Resolved Metadata, as Resolver.Resolve returns it and
+// verified it. Read it through its methods. It can't be built or
+// changed outside this package, so one handed back to the library (as
+// VerifyTrustMark's subject, or in ResolveResponseParams) is one a
+// Resolver resolved. The zero value is no entity, and is refused there.
+//
+// Methods that return a slice, a map or a JSON value return a copy:
+// changing it changes nothing in the ResolvedEntity.
+//
+// It has no JSON form of its own: encoding/json writes it as an empty
+// object. To keep a resolution for later, keep the ResolvedEntity.
 type ResolvedEntity struct {
-	EntityID    string
-	TrustAnchor string
+	entityID    string
+	trustAnchor string
+	chain       []string
+	metadata    map[string]json.RawMessage
+	expiresAt   time.Time
+	jwks        json.RawMessage
 
-	// Chain is every entity identifier in the Trust Chain, from
-	// EntityID itself up to and including TrustAnchor.
-	Chain []string
+	trustMarks       []RawTrustMark
+	trustMarkOwners  map[string]TrustMarkOwner
+	trustMarkIssuers map[string][]string
+	tokens           []string
 
-	// Metadata is the subject's Resolved Metadata (OpenID Federation
-	// 1.0 §6.1.4.2) — entity-type identifier to that type's resolved
-	// metadata object.
-	Metadata map[string]json.RawMessage
-
-	// ExpiresAt is the Trust Chain's own expiration (OpenID Federation
-	// 1.0 §10.4): the minimum exp across every Entity Statement in the
-	// chain. A caller resolving the same subject again after this time
-	// gets a fresh chain, not a stale one — this package performs no
-	// caching of its own.
-	ExpiresAt time.Time
-
-	// JWKS is EntityID's own trusted Federation Entity Keys (a JWK Set)
-	// — whatever its immediate superior's own Subordinate Statement
-	// vouches for (or, when EntityID is itself a configured Trust
-	// Anchor, the pre-configured TrustAnchor.JWKS), not necessarily
-	// identical to EntityID's own self-claimed jwks. This is the key
-	// set trusted to verify anything else EntityID itself signs — most
-	// notably a Trust Mark it issued — via VerifyTrustMark.
-	JWKS json.RawMessage
-
-	// TrustMarks is EntityID's own unverified "trust_marks" claim
-	// (OpenID Federation 1.0 §7), exactly as intfed.Claims.TrustMarks
-	// describes — nil if EntityID declared none. Establish trust in a
-	// specific entry with VerifyTrustMark before relying on it for
-	// anything.
-	TrustMarks []RawTrustMark
-
-	// TrustMarkOwners is EntityID's own "trust_mark_owners" claim
-	// (OpenID Federation 1.0 §7.2), exactly as
-	// intfed.Claims.TrustMarkOwners describes — nil if EntityID declared
-	// none. Only meaningful when EntityID is a Trust Anchor;
-	// VerifyTrustMark reads this (from the Trust Anchor the mark's
-	// subject was resolved through, which its issuer must be trusted
-	// through too) to decide whether that Trust Mark's type requires a
-	// "delegation" claim at all.
-	TrustMarkOwners map[string]TrustMarkOwner
-
-	// TrustMarkIssuers is EntityID's own "trust_mark_issuers" claim
-	// (OpenID Federation 1.0 §3.1.2), exactly as
-	// intfed.Claims.TrustMarkIssuers describes — nil if EntityID declared
-	// none. Only meaningful when EntityID is a Trust Anchor:
-	// VerifyTrustMark reads it (from the Trust Anchor the mark's subject
-	// was resolved through) under RequireFederationAccreditation.
-	TrustMarkIssuers map[string][]string
-
-	// Tokens is the raw compact-serialized Entity Statement JWTs
-	// composing this Trust Chain, in the exact order OpenID Federation
-	// 1.0 §4 defines: ES[0] (EntityID's own Entity Configuration), each
-	// Subordinate Statement from EntityID's immediate superior up
-	// through the Trust Anchor's own Subordinate Statement about the
-	// top-most Intermediate (or EntityID itself, if there are none), and
-	// finally ES[i] (TrustAnchor's own Entity Configuration) — every
-	// entry Resolve actually verified, never a re-serialization of
-	// parsed claims (not guaranteed byte-identical to what was signed).
-	// Every Intermediate's own self-signed Entity Configuration, fetched
-	// along the way purely to discover its authority_hints and
-	// federation_fetch_endpoint, is deliberately excluded — §4's own
-	// worked example names exactly these entries and no others. Chiefly
-	// useful for ResolveIssuer.Response's own "trust_chain" claim
-	// (OpenID Federation 1.0 §8.3.2); most callers have no reason to
-	// read this directly.
-	Tokens []string
-
-	// policy is the metadata policy Metadata was resolved with: every
+	// policy is the metadata policy metadata was resolved with: every
 	// superior's, merged (§6.1.4.1). Automatic registration reads it to
 	// hold the values it takes from a parameter's RP Metadata Choices
 	// sibling to the policy on the parameter itself (see
@@ -496,13 +444,118 @@ type ResolvedEntity struct {
 	// resolved as itself, whose metadata no policy applies to.
 	policy MetadataPolicy
 
-	// configurationMetadata is the "metadata" claim of EntityID's own
+	// configurationMetadata is the "metadata" claim of entityID's own
 	// Entity Configuration, verified with the rest of the chain but
 	// before any superior's metadata or policy: where a parameter OpenID
 	// Federation 1.0 says to publish "directly in Entity Configuration
 	// metadata and not in Subordinate Statements" is read from
 	// (federation_trust_mark_status_endpoint, §8.4).
 	configurationMetadata map[string]json.RawMessage
+}
+
+// IsZero reports whether e is the zero ResolvedEntity, which no
+// Resolver returned.
+func (e ResolvedEntity) IsZero() bool { return e.entityID == "" }
+
+// EntityID is the resolved entity's own Entity Identifier.
+func (e ResolvedEntity) EntityID() string { return e.entityID }
+
+// TrustAnchor is the Entity Identifier of the Trust Anchor the Trust
+// Chain ends at: one of the Resolver's Config.TrustAnchors.
+func (e ResolvedEntity) TrustAnchor() string { return e.trustAnchor }
+
+// Chain is every Entity Identifier in the Trust Chain, from EntityID
+// itself up to and including TrustAnchor.
+func (e ResolvedEntity) Chain() []string { return slices.Clone(e.chain) }
+
+// Metadata is the subject's Resolved Metadata (OpenID Federation 1.0
+// §6.1.4.2): Entity Type Identifier to that type's resolved metadata
+// object.
+func (e ResolvedEntity) Metadata() map[string]json.RawMessage { return cloneRawObjects(e.metadata) }
+
+// ExpiresAt is the Trust Chain's own expiration (OpenID Federation 1.0
+// §10.4): the minimum exp across every Entity Statement in the chain. A
+// caller resolving the same subject again after this time gets a fresh
+// chain, not a stale one — this package performs no caching of its own.
+func (e ResolvedEntity) ExpiresAt() time.Time { return e.expiresAt }
+
+// JWKS is EntityID's own trusted Federation Entity Keys (a JWK Set) —
+// whatever its immediate superior's own Subordinate Statement vouches
+// for (or, when EntityID is itself a configured Trust Anchor, the
+// pre-configured TrustAnchor.JWKS), not necessarily identical to
+// EntityID's own self-claimed jwks. This is the key set trusted to
+// verify anything else EntityID itself signs — most notably a Trust
+// Mark it issued — via VerifyTrustMark.
+func (e ResolvedEntity) JWKS() json.RawMessage { return slices.Clone(e.jwks) }
+
+// TrustMarks is EntityID's own unverified "trust_marks" claim (OpenID
+// Federation 1.0 §7) — nil if EntityID declared none. Establish trust
+// in a specific entry with VerifyTrustMark before relying on it for
+// anything.
+func (e ResolvedEntity) TrustMarks() []RawTrustMark { return slices.Clone(e.trustMarks) }
+
+// TrustMarkOwners is EntityID's own "trust_mark_owners" claim (OpenID
+// Federation 1.0 §7.2) — nil if EntityID declared none. Only meaningful
+// when EntityID is a Trust Anchor; VerifyTrustMark reads this (from the
+// Trust Anchor the mark's subject was resolved through, which its
+// issuer must be trusted through too) to decide whether that Trust
+// Mark's type requires a "delegation" claim at all.
+func (e ResolvedEntity) TrustMarkOwners() map[string]TrustMarkOwner {
+	if e.trustMarkOwners == nil {
+		return nil
+	}
+	owners := make(map[string]TrustMarkOwner, len(e.trustMarkOwners))
+	for trustMarkType, owner := range e.trustMarkOwners {
+		owner.JWKS = slices.Clone(owner.JWKS)
+		owners[trustMarkType] = owner
+	}
+	return owners
+}
+
+// TrustMarkIssuers is EntityID's own "trust_mark_issuers" claim (OpenID
+// Federation 1.0 §3.1.2) — nil if EntityID declared none. Only
+// meaningful when EntityID is a Trust Anchor: VerifyTrustMark reads it
+// (from the Trust Anchor the mark's subject was resolved through) under
+// RequireFederationAccreditation.
+func (e ResolvedEntity) TrustMarkIssuers() map[string][]string {
+	if e.trustMarkIssuers == nil {
+		return nil
+	}
+	issuers := make(map[string][]string, len(e.trustMarkIssuers))
+	for trustMarkType, entityIDs := range e.trustMarkIssuers {
+		issuers[trustMarkType] = slices.Clone(entityIDs)
+	}
+	return issuers
+}
+
+// Tokens is the raw compact-serialized Entity Statement JWTs composing
+// this Trust Chain, in the exact order OpenID Federation 1.0 §4
+// defines: ES[0] (EntityID's own Entity Configuration), each
+// Subordinate Statement from EntityID's immediate superior up through
+// the Trust Anchor's own Subordinate Statement about the top-most
+// Intermediate (or EntityID itself, if there are none), and finally
+// ES[i] (TrustAnchor's own Entity Configuration) — every entry Resolve
+// actually verified, never a re-serialization of parsed claims (not
+// guaranteed byte-identical to what was signed). Every Intermediate's
+// own self-signed Entity Configuration, fetched along the way purely to
+// discover its authority_hints and federation_fetch_endpoint, is
+// deliberately excluded — §4's own worked example names exactly these
+// entries and no others. ResolveIssuer.Response publishes them as the
+// response's "trust_chain" claim (OpenID Federation 1.0 §8.3.2); most
+// callers have no reason to read them.
+func (e ResolvedEntity) Tokens() []string { return slices.Clone(e.tokens) }
+
+// cloneRawObjects returns a copy of m and of each value in it, nil
+// staying nil.
+func cloneRawObjects(m map[string]json.RawMessage) map[string]json.RawMessage {
+	if m == nil {
+		return nil
+	}
+	out := make(map[string]json.RawMessage, len(m))
+	for k, v := range m {
+		out[k] = slices.Clone(v)
+	}
+	return out
 }
 
 // chainWalkState is Resolve's own mutable state as it walks upward from
@@ -627,7 +680,7 @@ func (r *Resolver) Resolve(ctx context.Context, subjectID string) (ResolvedEntit
 	if err != nil {
 		return ResolvedEntity{}, r.resolutionError(ctx, subjectID, err)
 	}
-	if err := r.checkChainUnexpired(subjectID, resolved.ExpiresAt, r.deps.Clock.Now()); err != nil {
+	if err := r.checkChainUnexpired(subjectID, resolved.expiresAt, r.deps.Clock.Now()); err != nil {
 		return ResolvedEntity{}, err
 	}
 	return resolved, nil
@@ -955,12 +1008,12 @@ func (r *Resolver) resolveSelfAsTrustAnchor(subjectID string, leafStmt intfed.St
 		return ResolvedEntity{}, fmt.Errorf("federation: %q is configured as a trust anchor but does not validate against its configured keys: %w", subjectID, err)
 	}
 	return ResolvedEntity{
-		EntityID: subjectID, TrustAnchor: subjectID, Chain: []string{subjectID},
-		Metadata: leafClaims.Metadata, ExpiresAt: leafClaims.ExpiresAt,
-		// A copy: the configured keys are this Resolver's own.
-		JWKS: slices.Clone(anchor.JWKS), TrustMarks: leafClaims.TrustMarks, TrustMarkOwners: leafClaims.TrustMarkOwners,
-		TrustMarkIssuers:      leafClaims.TrustMarkIssuers,
-		Tokens:                []string{leafToken},
+		entityID: subjectID, trustAnchor: subjectID, chain: []string{subjectID},
+		metadata: leafClaims.Metadata, expiresAt: leafClaims.ExpiresAt,
+		// The configured keys, this Resolver's own: JWKS hands out a copy.
+		jwks: anchor.JWKS, trustMarks: leafClaims.TrustMarks, trustMarkOwners: leafClaims.TrustMarkOwners,
+		trustMarkIssuers:      leafClaims.TrustMarkIssuers,
+		tokens:                []string{leafToken},
 		configurationMetadata: leafClaims.Metadata,
 	}, nil
 }
@@ -1057,11 +1110,11 @@ func (r *Resolver) finalizeTrustChain(st *chainWalkState, hop int, sup hopSuperi
 	// sup.token (ES[i], the Trust Anchor's own Entity Configuration)
 	// closes the sequence — see ResolvedEntity.Tokens's own doc comment.
 	return ResolvedEntity{
-		EntityID: st.subjectID, TrustAnchor: sup.id, Chain: st.chain,
-		Metadata: resolvedMetadata, ExpiresAt: st.minExpiry,
-		JWKS: st.subjectJWKS, TrustMarks: st.leafClaims.TrustMarks, TrustMarkOwners: st.leafClaims.TrustMarkOwners,
-		TrustMarkIssuers:      st.leafClaims.TrustMarkIssuers,
-		Tokens:                append(st.tokens, sup.token),
+		entityID: st.subjectID, trustAnchor: sup.id, chain: st.chain,
+		metadata: resolvedMetadata, expiresAt: st.minExpiry,
+		jwks: st.subjectJWKS, trustMarks: st.leafClaims.TrustMarks, trustMarkOwners: st.leafClaims.TrustMarkOwners,
+		trustMarkIssuers:      st.leafClaims.TrustMarkIssuers,
+		tokens:                append(st.tokens, sup.token),
 		policy:                policy,
 		configurationMetadata: st.leafClaims.Metadata,
 	}, nil

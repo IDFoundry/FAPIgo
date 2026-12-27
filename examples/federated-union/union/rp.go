@@ -188,9 +188,9 @@ func (rp *relyingParty) newStatus(idp *identityProvider) providerStatus {
 func (rp *relyingParty) checkAssurance(ctx context.Context, idp *identityProvider, resolved federation.ResolvedEntity) providerStatus {
 	st := rp.newStatus(idp)
 	st.Reachable = true
-	st.Chain = resolved.Chain
+	st.Chain = resolved.Chain()
 	st.LoAProblem = "publishes no level-of-assurance mark"
-	for _, mark := range resolved.TrustMarks {
+	for _, mark := range resolved.TrustMarks() {
 		if mark.TrustMarkType != rp.w.loaHighType {
 			continue
 		}

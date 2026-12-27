@@ -89,7 +89,7 @@ func repositoryOver(t *testing.T, fetcher *fapihttp.Client, cfg federation.Autom
 	if err != nil {
 		t.Fatalf("NewResolver: %v", err)
 	}
-	repo, err := federation.NewAutomaticClientRepository(alwaysFailsRepository{}, resolver, fetcher, cfg, clock)
+	repo, err := federation.NewAutomaticClientRepository(cfg, federation.AutomaticRegistrationDependencies{Clients: alwaysFailsRepository{}, Resolver: resolver, HTTP: fetcher, Clock: clock})
 	if err != nil {
 		t.Fatalf("NewAutomaticClientRepository: %v", err)
 	}
@@ -227,7 +227,7 @@ func panicInClockAfterRegistration(t *testing.T) {
 	f := setupAutomaticRegistrationFixture(t, rpMetadataBuilder(t))
 	// The request's own read, then the registration's expiry.
 	clock := &panickingClock{answers: 2}
-	repo, err := federation.NewAutomaticClientRepository(alwaysFailsRepository{}, f.newResolver(t), f.fetcher, validAutomaticRegistrationConfig(), clock)
+	repo, err := federation.NewAutomaticClientRepository(validAutomaticRegistrationConfig(), federation.AutomaticRegistrationDependencies{Clients: alwaysFailsRepository{}, Resolver: f.newResolver(t), HTTP: f.fetcher, Clock: clock})
 	if err != nil {
 		t.Fatalf("NewAutomaticClientRepository: %v", err)
 	}

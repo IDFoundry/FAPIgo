@@ -1,6 +1,7 @@
 package federation_test
 
 import (
+	"context"
 	"encoding/json"
 	"testing"
 	"time"
@@ -74,7 +75,7 @@ func TestSelfIssuerEntityConfigurationRoundTrips(t *testing.T) {
 		"federation_entity":    federationEntityMetadata(t, "https://rp.example.org/fetch")["federation_entity"],
 		"openid_relying_party": json.RawMessage(`{"redirect_uris":["https://rp.example.org/cb"]}`),
 	}
-	token, err := s.EntityConfiguration(metadata)
+	token, err := s.EntityConfiguration(context.Background(), federation.EntityConfigurationParams{Metadata: metadata})
 	if err != nil {
 		t.Fatalf("EntityConfiguration: %v", err)
 	}
@@ -126,7 +127,7 @@ func TestSelfIssuerEntityConfigurationIsAcceptedBySelfVerification(t *testing.T)
 	if err != nil {
 		t.Fatalf("NewSelfIssuer: %v", err)
 	}
-	token, err := s.EntityConfiguration(nil)
+	token, err := s.EntityConfiguration(context.Background(), federation.EntityConfigurationParams{})
 	if err != nil {
 		t.Fatalf("EntityConfiguration: %v", err)
 	}
@@ -165,9 +166,9 @@ func TestSelfIssuerPublishesTrustMarkIssuers(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewSelfIssuer: %v", err)
 	}
-	token, err := s.EntityConfiguration(map[string]json.RawMessage{
+	token, err := s.EntityConfiguration(context.Background(), federation.EntityConfigurationParams{Metadata: map[string]json.RawMessage{
 		"federation_entity": federationEntityMetadata(t, "https://ta.example.org/fetch")["federation_entity"],
-	})
+	}})
 	if err != nil {
 		t.Fatalf("EntityConfiguration: %v", err)
 	}

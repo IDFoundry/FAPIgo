@@ -113,8 +113,8 @@ func (f *okpFederation) resolve(t *testing.T, algorithms []fapi.SignatureAlgorit
 		t.Fatalf("NewResolver: %v", err)
 	}
 	resolved, err := r.Resolve(context.Background(), f.leID)
-	if err == nil && (resolved.EntityID != f.leID || resolved.TrustAnchor != f.taID) {
-		t.Fatalf("Resolve = %s under %s, want %s under %s", resolved.EntityID, resolved.TrustAnchor, f.leID, f.taID)
+	if err == nil && (resolved.EntityID() != f.leID || resolved.TrustAnchor() != f.taID) {
+		t.Fatalf("Resolve = %s under %s, want %s under %s", resolved.EntityID(), resolved.TrustAnchor(), f.leID, f.taID)
 	}
 	return err
 }
@@ -178,7 +178,7 @@ func TestAutomaticClientKeySourceServesEd25519KeyUnderEitherName(t *testing.T) {
 		}
 		return raw
 	})
-	repo, err := federation.NewAutomaticClientRepository(alwaysFailsRepository{}, f.newResolver(t), f.fetcher, validAutomaticRegistrationConfig(), fixedClock{now: f.now})
+	repo, err := federation.NewAutomaticClientRepository(validAutomaticRegistrationConfig(), federation.AutomaticRegistrationDependencies{Clients: alwaysFailsRepository{}, Resolver: f.newResolver(t), HTTP: f.fetcher, Clock: fixedClock{now: f.now}})
 	if err != nil {
 		t.Fatalf("NewAutomaticClientRepository: %v", err)
 	}

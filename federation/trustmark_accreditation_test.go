@@ -164,7 +164,7 @@ func TestResolvedEntityExposesTrustMarkIssuers(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Resolve(trust anchor): %v", err)
 	}
-	if got := ta.TrustMarkIssuers[testTrustMarkType]; len(got) != 1 || got[0] != f.taID {
+	if got := ta.TrustMarkIssuers()[testTrustMarkType]; len(got) != 1 || got[0] != f.taID {
 		t.Fatalf("TrustMarkIssuers[%q] = %v, want [%s]", testTrustMarkType, got, f.taID)
 	}
 }

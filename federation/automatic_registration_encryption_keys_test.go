@@ -203,7 +203,7 @@ func (alwaysFailsEncryptionKeySource) ResolveEncryptionKeys(context.Context, key
 // over underlying and a repository over clients and f's federation.
 func newAutomaticEncryptionKeySource(t *testing.T, f *automaticRegistrationFixture, clients storage.ClientRepository, underlying keys.ClientEncryptionKeySource) *federation.AutomaticClientEncryptionKeySource {
 	t.Helper()
-	repo, err := federation.NewAutomaticClientRepository(clients, f.newResolver(t), f.fetcher, validAutomaticRegistrationConfig(), fixedClock{now: f.now})
+	repo, err := federation.NewAutomaticClientRepository(validAutomaticRegistrationConfig(), federation.AutomaticRegistrationDependencies{Clients: clients, Resolver: f.newResolver(t), HTTP: f.fetcher, Clock: fixedClock{now: f.now}})
 	if err != nil {
 		t.Fatalf("NewAutomaticClientRepository: %v", err)
 	}
@@ -413,7 +413,7 @@ func TestAutomaticClientEncryptionKeySourceCapabilitiesForwardsUnderlying(t *tes
 
 func TestNewAutomaticClientEncryptionKeySourceRejectsMissingArguments(t *testing.T) {
 	f := setupEncryptingRP(t, newRPEncryptionKeys(t), false)
-	repo, err := federation.NewAutomaticClientRepository(alwaysFailsRepository{}, f.newResolver(t), f.fetcher, validAutomaticRegistrationConfig(), fixedClock{now: f.now})
+	repo, err := federation.NewAutomaticClientRepository(validAutomaticRegistrationConfig(), federation.AutomaticRegistrationDependencies{Clients: alwaysFailsRepository{}, Resolver: f.newResolver(t), HTTP: f.fetcher, Clock: fixedClock{now: f.now}})
 	if err != nil {
 		t.Fatalf("NewAutomaticClientRepository: %v", err)
 	}

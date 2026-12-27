@@ -46,14 +46,14 @@ func trustChainClientCounting(t *testing.T, sinceExpiry time.Duration) (*client.
 	cfg.Endpoints = client.Endpoints{} // taken from the discovered metadata
 	cfg.Algorithms.IDToken = fapi.ES256
 	deps := validDependencies(t)
-	deps.Clock = stoppedClock(resolved.ExpiresAt.Add(sinceExpiry))
+	deps.Clock = stoppedClock(resolved.ExpiresAt().Add(sinceExpiry))
 	sent := new(int)
 	deps.HTTP = countingHTTP{calls: sent}
 	c, err := client.NewFromDiscovery(discovered, cfg, deps)
 	if err != nil {
 		t.Fatalf("NewFromDiscovery: %v", err)
 	}
-	return c, resolved.ExpiresAt, sent
+	return c, resolved.ExpiresAt(), sent
 }
 
 // TestClientRefusesUseAfterTrustChainExpiry covers OpenID Federation

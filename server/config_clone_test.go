@@ -229,7 +229,7 @@ type serverView struct {
 func viewOfServer(t *testing.T, srv *server.Server, f *automaticRegistrationFixture) serverView {
 	t.Helper()
 	ctx := context.Background()
-	statement, err := srv.EntityConfiguration(ctx, nil)
+	statement, err := srv.EntityConfiguration(ctx, federation.EntityConfigurationParams{})
 	if err != nil {
 		t.Fatalf("EntityConfiguration: %v", err)
 	}

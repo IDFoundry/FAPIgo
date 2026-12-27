@@ -10,6 +10,7 @@ import (
 	"time"
 
 	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/federation"
 	"go.idfoundry.dev/fapigo/server"
 	"go.idfoundry.dev/fapigo/storage"
 	"go.idfoundry.dev/fapigo/storage/memstore"
@@ -210,7 +211,7 @@ func TestEntityConfigurationAdvertisesAutomaticRegistrationSubjectTypes(t *testi
 		t.Fatal(err)
 	}
 	metadata := map[string]json.RawMessage{"openid_provider": op}
-	statement, err := srv.EntityConfiguration(context.Background(), metadata)
+	statement, err := srv.EntityConfiguration(context.Background(), federation.EntityConfigurationParams{Metadata: metadata})
 	if err != nil {
 		t.Fatalf("EntityConfiguration: %v", err)
 	}
@@ -277,7 +278,7 @@ func TestEntityConfigurationRefusesMalformedOpenIDProviderMetadata(t *testing.T)
 		"client_registration_types_supported number": `{"issuer":"` + testIssuer + `","client_registration_types_supported":[1]}`,
 	} {
 		t.Run(name, func(t *testing.T) {
-			if _, err := srv.EntityConfiguration(context.Background(), map[string]json.RawMessage{"openid_provider": json.RawMessage(op)}); err == nil || !strings.HasPrefix(err.Error(), `server: Server.EntityConfiguration: metadata["openid_provider"]`) {
+			if _, err := srv.EntityConfiguration(context.Background(), federation.EntityConfigurationParams{Metadata: map[string]json.RawMessage{"openid_provider": json.RawMessage(op)}}); err == nil || !strings.HasPrefix(err.Error(), `server: Server.EntityConfiguration: metadata["openid_provider"]`) {
 				t.Errorf("EntityConfiguration(openid_provider %s) = %v, want metadata[\"openid_provider\"] refused", op, err)
 			}
 		})

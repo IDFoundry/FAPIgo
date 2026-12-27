@@ -9,6 +9,7 @@ import (
 	"time"
 
 	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/federation"
 	intfed "go.idfoundry.dev/fapigo/internal/federation"
 	"go.idfoundry.dev/fapigo/server"
 )
@@ -39,7 +40,7 @@ func TestEntityConfigurationAdvertisesAutomaticRegistration(t *testing.T) {
 		"already included": {`{"client_registration_types_supported":["automatic"]}`, []string{"automatic"}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			statement, err := srv.EntityConfiguration(context.Background(), map[string]json.RawMessage{"openid_provider": json.RawMessage(tc.op)})
+			statement, err := srv.EntityConfiguration(context.Background(), federation.EntityConfigurationParams{Metadata: map[string]json.RawMessage{"openid_provider": json.RawMessage(tc.op)}})
 			if err != nil {
 				t.Fatalf("EntityConfiguration: %v", err)
 			}
@@ -69,9 +70,9 @@ func TestEntityConfigurationRefusesForeignIssuer(t *testing.T) {
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
-	if _, err := srv.EntityConfiguration(context.Background(), map[string]json.RawMessage{
+	if _, err := srv.EntityConfiguration(context.Background(), federation.EntityConfigurationParams{Metadata: map[string]json.RawMessage{
 		"openid_provider": json.RawMessage(`{"issuer":"https://someone-else.example.org"}`),
-	}); err == nil {
+	}}); err == nil {
 		t.Fatal("EntityConfiguration(foreign issuer) = nil error, want it refused")
 	}
 }

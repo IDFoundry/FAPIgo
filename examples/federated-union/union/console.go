@@ -137,7 +137,7 @@ func (c *console) entityPage(w http.ResponseWriter, r *http.Request) {
 	if e.subordinates != nil {
 		for sub := range e.subordinates() {
 			views = append(views, decodeStatement("Subordinate Statement about "+c.w.displayName(sub), func() (string, error) {
-				token, _, err := e.SubordinateStatement(sub)
+				token, _, err := e.SubordinateStatement(r.Context(), sub)
 				return token, err
 			}))
 		}
@@ -221,8 +221,8 @@ func (c *console) resolve(w http.ResponseWriter, r *http.Request) {
 // metadata and Trust Marks, each mark verified against the Union's
 // accreditation.
 func (c *console) describeResolved(ctx context.Context, resolver *federation.Resolver, subject string, resolved federation.ResolvedEntity, view *resolveView) {
-	view.ExpiresAt = resolved.ExpiresAt
-	for _, id := range resolved.Chain {
+	view.ExpiresAt = resolved.ExpiresAt()
+	for _, id := range resolved.Chain() {
 		row := entityRow{ID: id, Name: c.w.displayName(id)}
 		if e := c.w.entityByID(id); e != nil {
 			country := countryByKey(e.country)
@@ -230,10 +230,10 @@ func (c *console) describeResolved(ctx context.Context, resolver *federation.Res
 		}
 		view.Chain = append(view.Chain, row)
 	}
-	for _, t := range sortedKeys(resolved.Metadata) {
-		view.Resolved = append(view.Resolved, metadataView{Type: t, JSON: prettyJSON(resolved.Metadata[t])})
+	for _, t := range sortedKeys(resolved.Metadata()) {
+		view.Resolved = append(view.Resolved, metadataView{Type: t, JSON: prettyJSON(resolved.Metadata()[t])})
 	}
-	for _, mark := range resolved.TrustMarks {
+	for _, mark := range resolved.TrustMarks() {
 		mv := markView{Type: mark.TrustMarkType}
 		if claims, err := resolver.VerifyTrustMark(ctx, resolved, mark, federation.RequireFederationAccreditation); err != nil {
 			mv.Status = err.Error()

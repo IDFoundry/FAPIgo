@@ -11,29 +11,30 @@ import (
 	"go.idfoundry.dev/fapigo/federation"
 )
 
-func TestSubjectFromFetchRequest(t *testing.T) {
+func TestSubordinateStatementRequestFromHTTP(t *testing.T) {
 	r := httptest.NewRequest(http.MethodGet, "https://ta.example.org/fetch?sub=https%3A%2F%2Fle.example.org", nil)
-	sub, err := federation.SubjectFromFetchRequest(r)
+	parsed, err := federation.SubordinateStatementRequestFromHTTP(r)
+	sub := parsed.Subject
 	if err != nil {
-		t.Fatalf("SubjectFromFetchRequest: %v", err)
+		t.Fatalf("SubordinateStatementRequestFromHTTP: %v", err)
 	}
 	if sub != "https://le.example.org" {
 		t.Errorf("sub = %q, want https://le.example.org", sub)
 	}
 }
 
-func TestSubjectFromFetchRequestRejectsMissingSub(t *testing.T) {
+func TestSubordinateStatementRequestFromHTTPRejectsMissingSub(t *testing.T) {
 	r := httptest.NewRequest(http.MethodGet, "https://ta.example.org/fetch", nil)
-	_, err := federation.SubjectFromFetchRequest(r)
+	_, err := federation.SubordinateStatementRequestFromHTTP(r)
 	var fedErr *federation.Error
 	if !errors.As(err, &fedErr) || fedErr.Code() != federation.ErrorInvalidRequest || fedErr.HTTPStatus() != http.StatusBadRequest {
 		t.Errorf("error = %v, want a *federation.Error with code invalid_request/400", err)
 	}
 }
 
-func TestSubjectFromFetchRequestRejectsInvalidSub(t *testing.T) {
+func TestSubordinateStatementRequestFromHTTPRejectsInvalidSub(t *testing.T) {
 	r := httptest.NewRequest(http.MethodGet, "https://ta.example.org/fetch?sub=not-a-url", nil)
-	_, err := federation.SubjectFromFetchRequest(r)
+	_, err := federation.SubordinateStatementRequestFromHTTP(r)
 	var fedErr *federation.Error
 	if !errors.As(err, &fedErr) || fedErr.Code() != federation.ErrorInvalidRequest {
 		t.Errorf("error = %v, want a *federation.Error with code invalid_request", err)
@@ -60,22 +61,22 @@ func TestRejectUnsupportedListingFiltersRejectsEachFilter(t *testing.T) {
 	}
 }
 
-func TestSubordinateListingFiltersFromRequestAllowsPlainRequest(t *testing.T) {
+func TestSubordinateListingFiltersFromHTTPAllowsPlainRequest(t *testing.T) {
 	r := httptest.NewRequest(http.MethodGet, "https://ta.example.org/list", nil)
-	filters, err := federation.SubordinateListingFiltersFromRequest(r)
+	filters, err := federation.SubordinateListingFiltersFromHTTP(r)
 	if err != nil {
-		t.Fatalf("SubordinateListingFiltersFromRequest: %v", err)
+		t.Fatalf("SubordinateListingFiltersFromHTTP: %v", err)
 	}
 	if len(filters.EntityTypes) != 0 || filters.TrustMarkedSet || filters.TrustMarkType != "" || filters.IntermediateSet {
 		t.Errorf("filters = %+v, want every field at its zero value", filters)
 	}
 }
 
-func TestSubordinateListingFiltersFromRequestParsesEveryFilter(t *testing.T) {
+func TestSubordinateListingFiltersFromHTTPParsesEveryFilter(t *testing.T) {
 	r := httptest.NewRequest(http.MethodGet, "https://ta.example.org/list?entity_type=openid_provider&entity_type=openid_relying_party&trust_marked=true&trust_mark_type=https%3A%2F%2Ffederation.example.org%2Fmarks%2Fcertified&intermediate=false", nil)
-	filters, err := federation.SubordinateListingFiltersFromRequest(r)
+	filters, err := federation.SubordinateListingFiltersFromHTTP(r)
 	if err != nil {
-		t.Fatalf("SubordinateListingFiltersFromRequest: %v", err)
+		t.Fatalf("SubordinateListingFiltersFromHTTP: %v", err)
 	}
 	if len(filters.EntityTypes) != 2 || filters.EntityTypes[0] != "openid_provider" || filters.EntityTypes[1] != "openid_relying_party" {
 		t.Errorf("EntityTypes = %v, want [openid_provider openid_relying_party]", filters.EntityTypes)
@@ -91,11 +92,11 @@ func TestSubordinateListingFiltersFromRequestParsesEveryFilter(t *testing.T) {
 	}
 }
 
-func TestSubordinateListingFiltersFromRequestRejectsInvalidBoolean(t *testing.T) {
+func TestSubordinateListingFiltersFromHTTPRejectsInvalidBoolean(t *testing.T) {
 	for _, param := range []string{"trust_marked", "intermediate"} {
 		t.Run(param, func(t *testing.T) {
 			r := httptest.NewRequest(http.MethodGet, "https://ta.example.org/list?"+param+"=yes", nil)
-			_, err := federation.SubordinateListingFiltersFromRequest(r)
+			_, err := federation.SubordinateListingFiltersFromHTTP(r)
 			var fedErr *federation.Error
 			if !errors.As(err, &fedErr) || fedErr.Code() != federation.ErrorInvalidRequest || fedErr.HTTPStatus() != http.StatusBadRequest {
 				t.Errorf("error = %v, want a *federation.Error with code invalid_request/400", err)
@@ -111,32 +112,33 @@ func postFormRequest(t *testing.T, url, body string) *http.Request {
 	return r
 }
 
-func TestTrustMarkFromStatusRequest(t *testing.T) {
+func TestTrustMarkStatusRequestFromHTTP(t *testing.T) {
 	r := postFormRequest(t, "https://issuer.example.org/status", "trust_mark=a.b.c")
-	trustMark, err := federation.TrustMarkFromStatusRequest(r)
+	parsed, err := federation.TrustMarkStatusRequestFromHTTP(r)
+	trustMark := parsed.TrustMark
 	if err != nil {
-		t.Fatalf("TrustMarkFromStatusRequest: %v", err)
+		t.Fatalf("TrustMarkStatusRequestFromHTTP: %v", err)
 	}
 	if trustMark != "a.b.c" {
 		t.Errorf("trustMark = %q, want \"a.b.c\"", trustMark)
 	}
 }
 
-func TestTrustMarkFromStatusRequestRejectsMissing(t *testing.T) {
+func TestTrustMarkStatusRequestFromHTTPRejectsMissing(t *testing.T) {
 	r := postFormRequest(t, "https://issuer.example.org/status", "")
-	_, err := federation.TrustMarkFromStatusRequest(r)
+	_, err := federation.TrustMarkStatusRequestFromHTTP(r)
 	var fedErr *federation.Error
 	if !errors.As(err, &fedErr) || fedErr.Code() != federation.ErrorInvalidRequest || fedErr.HTTPStatus() != http.StatusBadRequest {
 		t.Errorf("error = %v, want a *federation.Error with code invalid_request/400", err)
 	}
 }
 
-// TestTrustMarkFromStatusRequestBoundsTheBody: anyone may send this
+// TestTrustMarkStatusRequestFromHTTPBoundsTheBody: anyone may send this
 // request, so its body is read up to 1 MiB and its parameters counted
 // before any is decoded.
-func TestTrustMarkFromStatusRequestBoundsTheBody(t *testing.T) {
+func TestTrustMarkStatusRequestFromHTTPBoundsTheBody(t *testing.T) {
 	const endpoint = "https://issuer.example.org/status"
-	if _, err := federation.TrustMarkFromStatusRequest(postFormRequest(t, endpoint, strings.Repeat("a=1&", 99)+"trust_mark=a.b.c")); err != nil {
+	if _, err := federation.TrustMarkStatusRequestFromHTTP(postFormRequest(t, endpoint, strings.Repeat("a=1&", 99)+"trust_mark=a.b.c")); err != nil {
 		t.Errorf("100 parameters = %v, want them accepted", err)
 	}
 	for name, body := range map[string]string{
@@ -144,7 +146,7 @@ func TestTrustMarkFromStatusRequestBoundsTheBody(t *testing.T) {
 		"over 1 MiB":     "trust_mark=" + strings.Repeat("a", 1<<20),
 		"malformed":      "trust_mark=a.b.c&x=%zz",
 	} {
-		_, err := federation.TrustMarkFromStatusRequest(postFormRequest(t, endpoint, body))
+		_, err := federation.TrustMarkStatusRequestFromHTTP(postFormRequest(t, endpoint, body))
 		var fedErr *federation.Error
 		if !errors.As(err, &fedErr) || fedErr.Code() != federation.ErrorInvalidRequest || fedErr.HTTPStatus() != http.StatusBadRequest {
 			t.Errorf("%s: error = %v, want invalid_request/400", name, err)
@@ -153,7 +155,7 @@ func TestTrustMarkFromStatusRequestBoundsTheBody(t *testing.T) {
 	unbounded := postFormRequest(t, endpoint, "")
 	read := &countingReader{}
 	unbounded.Body = io.NopCloser(read)
-	if _, err := federation.TrustMarkFromStatusRequest(unbounded); err == nil || read.n > 2<<20 {
+	if _, err := federation.TrustMarkStatusRequestFromHTTP(unbounded); err == nil || read.n > 2<<20 {
 		t.Errorf("an endless body: error = %v after reading %d bytes, want it refused after about 1 MiB", err, read.n)
 	}
 }
@@ -169,23 +171,24 @@ func (r *countingReader) Read(p []byte) (int, error) {
 	return len(p), nil
 }
 
-// TestTrustMarkFromStatusRequestAfterParseForm: a handler that has
+// TestTrustMarkStatusRequestFromHTTPAfterParseForm: a handler that has
 // already parsed the form, which spends the body, is still answered.
-func TestTrustMarkFromStatusRequestAfterParseForm(t *testing.T) {
+func TestTrustMarkStatusRequestFromHTTPAfterParseForm(t *testing.T) {
 	r := postFormRequest(t, "https://issuer.example.org/status", "trust_mark=a.b.c")
 	if err := r.ParseForm(); err != nil {
 		t.Fatal(err)
 	}
-	if trustMark, err := federation.TrustMarkFromStatusRequest(r); err != nil || trustMark != "a.b.c" {
-		t.Errorf("TrustMarkFromStatusRequest = %q, %v, want a.b.c", trustMark, err)
+	if req, err := federation.TrustMarkStatusRequestFromHTTP(r); err != nil || req.TrustMark != "a.b.c" {
+		t.Errorf("TrustMarkStatusRequestFromHTTP = %q, %v, want a.b.c", req.TrustMark, err)
 	}
 }
 
-func TestTrustMarkListingFilters(t *testing.T) {
+func TestTrustMarkListingRequestFromHTTP(t *testing.T) {
 	r := httptest.NewRequest(http.MethodGet, "https://issuer.example.org/list?trust_mark_type=https%3A%2F%2Ffederation.example.org%2Fmarks%2Fcertified&sub=https%3A%2F%2Frp.example.org", nil)
-	trustMarkType, subject, err := federation.TrustMarkListingFilters(r)
+	parsed, err := federation.TrustMarkListingRequestFromHTTP(r)
+	trustMarkType, subject := parsed.TrustMarkType, parsed.Subject
 	if err != nil {
-		t.Fatalf("TrustMarkListingFilters: %v", err)
+		t.Fatalf("TrustMarkListingRequestFromHTTP: %v", err)
 	}
 	if trustMarkType != "https://federation.example.org/marks/certified" {
 		t.Errorf("trustMarkType = %q", trustMarkType)
@@ -195,11 +198,12 @@ func TestTrustMarkListingFilters(t *testing.T) {
 	}
 }
 
-func TestTrustMarkListingFiltersAllowsMissingSub(t *testing.T) {
+func TestTrustMarkListingRequestFromHTTPAllowsMissingSub(t *testing.T) {
 	r := httptest.NewRequest(http.MethodGet, "https://issuer.example.org/list?trust_mark_type=https%3A%2F%2Ffederation.example.org%2Fmarks%2Fcertified", nil)
-	trustMarkType, subject, err := federation.TrustMarkListingFilters(r)
+	parsed, err := federation.TrustMarkListingRequestFromHTTP(r)
+	trustMarkType, subject := parsed.TrustMarkType, parsed.Subject
 	if err != nil {
-		t.Fatalf("TrustMarkListingFilters: %v", err)
+		t.Fatalf("TrustMarkListingRequestFromHTTP: %v", err)
 	}
 	if trustMarkType == "" {
 		t.Error("trustMarkType is empty, want the query value")
@@ -209,18 +213,18 @@ func TestTrustMarkListingFiltersAllowsMissingSub(t *testing.T) {
 	}
 }
 
-func TestTrustMarkListingFiltersRejectsMissingType(t *testing.T) {
+func TestTrustMarkListingRequestFromHTTPRejectsMissingType(t *testing.T) {
 	r := httptest.NewRequest(http.MethodGet, "https://issuer.example.org/list", nil)
-	_, _, err := federation.TrustMarkListingFilters(r)
+	_, err := federation.TrustMarkListingRequestFromHTTP(r)
 	var fedErr *federation.Error
 	if !errors.As(err, &fedErr) || fedErr.Code() != federation.ErrorInvalidRequest || fedErr.HTTPStatus() != http.StatusBadRequest {
 		t.Errorf("error = %v, want a *federation.Error with code invalid_request/400", err)
 	}
 }
 
-func TestTrustMarkListingFiltersRejectsInvalidSub(t *testing.T) {
+func TestTrustMarkListingRequestFromHTTPRejectsInvalidSub(t *testing.T) {
 	r := httptest.NewRequest(http.MethodGet, "https://issuer.example.org/list?trust_mark_type=x&sub=not-a-url", nil)
-	_, _, err := federation.TrustMarkListingFilters(r)
+	_, err := federation.TrustMarkListingRequestFromHTTP(r)
 	var fedErr *federation.Error
 	if !errors.As(err, &fedErr) || fedErr.Code() != federation.ErrorInvalidRequest {
 		t.Errorf("error = %v, want a *federation.Error with code invalid_request", err)
@@ -229,7 +233,8 @@ func TestTrustMarkListingFiltersRejectsInvalidSub(t *testing.T) {
 
 func TestTrustMarkRequestFromHTTP(t *testing.T) {
 	r := httptest.NewRequest(http.MethodGet, "https://issuer.example.org/trust_mark?trust_mark_type=https%3A%2F%2Ffederation.example.org%2Fmarks%2Fcertified&sub=https%3A%2F%2Frp.example.org", nil)
-	trustMarkType, subject, err := federation.TrustMarkRequestFromHTTP(r)
+	parsed, err := federation.TrustMarkRequestFromHTTP(r)
+	trustMarkType, subject := parsed.TrustMarkType, parsed.Subject
 	if err != nil {
 		t.Fatalf("TrustMarkRequestFromHTTP: %v", err)
 	}
@@ -243,7 +248,7 @@ func TestTrustMarkRequestFromHTTP(t *testing.T) {
 
 func TestTrustMarkRequestFromHTTPRejectsMissingType(t *testing.T) {
 	r := httptest.NewRequest(http.MethodGet, "https://issuer.example.org/trust_mark?sub=https%3A%2F%2Frp.example.org", nil)
-	_, _, err := federation.TrustMarkRequestFromHTTP(r)
+	_, err := federation.TrustMarkRequestFromHTTP(r)
 	var fedErr *federation.Error
 	if !errors.As(err, &fedErr) || fedErr.Code() != federation.ErrorInvalidRequest || fedErr.HTTPStatus() != http.StatusBadRequest {
 		t.Errorf("error = %v, want a *federation.Error with code invalid_request/400", err)
@@ -252,7 +257,7 @@ func TestTrustMarkRequestFromHTTPRejectsMissingType(t *testing.T) {
 
 func TestTrustMarkRequestFromHTTPRejectsMissingSub(t *testing.T) {
 	r := httptest.NewRequest(http.MethodGet, "https://issuer.example.org/trust_mark?trust_mark_type=x", nil)
-	_, _, err := federation.TrustMarkRequestFromHTTP(r)
+	_, err := federation.TrustMarkRequestFromHTTP(r)
 	var fedErr *federation.Error
 	if !errors.As(err, &fedErr) || fedErr.Code() != federation.ErrorInvalidRequest || fedErr.HTTPStatus() != http.StatusBadRequest {
 		t.Errorf("error = %v, want a *federation.Error with code invalid_request/400", err)
@@ -261,7 +266,7 @@ func TestTrustMarkRequestFromHTTPRejectsMissingSub(t *testing.T) {
 
 func TestTrustMarkRequestFromHTTPRejectsInvalidSub(t *testing.T) {
 	r := httptest.NewRequest(http.MethodGet, "https://issuer.example.org/trust_mark?trust_mark_type=x&sub=not-a-url", nil)
-	_, _, err := federation.TrustMarkRequestFromHTTP(r)
+	_, err := federation.TrustMarkRequestFromHTTP(r)
 	var fedErr *federation.Error
 	if !errors.As(err, &fedErr) || fedErr.Code() != federation.ErrorInvalidRequest {
 		t.Errorf("error = %v, want a *federation.Error with code invalid_request", err)

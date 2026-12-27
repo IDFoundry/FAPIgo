@@ -121,7 +121,7 @@ func resolveWithGrantsPolicy(t *testing.T, tc grantsPolicyCase) (storage.Registe
 	cfg.AllowedScopes = []string{"openid", "payments"}
 	cfg.AllowsClientCredentialsGrant = true
 	cfg.AllowsCIBA = true
-	repo, err := federation.NewAutomaticClientRepository(alwaysFailsRepository{}, f.newResolver(t), f.fetcher, cfg, fixedClock{now: f.now})
+	repo, err := federation.NewAutomaticClientRepository(cfg, federation.AutomaticRegistrationDependencies{Clients: alwaysFailsRepository{}, Resolver: f.newResolver(t), HTTP: f.fetcher, Clock: fixedClock{now: f.now}})
 	if err != nil {
 		t.Fatalf("NewAutomaticClientRepository: %v", err)
 	}
@@ -303,7 +303,7 @@ func resolveWithGrantTypes(t *testing.T, taPolicy, imPolicy string, grantTypes [
 	cfg := validAutomaticRegistrationConfig()
 	cfg.AllowsClientCredentialsGrant = true
 	cfg.AllowsCIBA = true
-	repo, err := federation.NewAutomaticClientRepository(alwaysFailsRepository{}, f.newResolver(t), f.fetcher, cfg, fixedClock{now: f.now})
+	repo, err := federation.NewAutomaticClientRepository(cfg, federation.AutomaticRegistrationDependencies{Clients: alwaysFailsRepository{}, Resolver: f.newResolver(t), HTTP: f.fetcher, Clock: fixedClock{now: f.now}})
 	if err != nil {
 		t.Fatalf("NewAutomaticClientRepository: %v", err)
 	}
@@ -389,7 +389,7 @@ func resolveWithRARTypes(t *testing.T, taPolicy, imPolicy string, members map[st
 	f := setupAutomaticRegistrationFixtureUnderIntermediate(t, rpMetadataMembers(t, members), policyOrNil(t, taPolicy), policyOrNil(t, imPolicy))
 	cfg := validAutomaticRegistrationConfig()
 	cfg.AuthorizationDetailsTypes = []string{"payment", "account_information"}
-	repo, err := federation.NewAutomaticClientRepository(alwaysFailsRepository{}, f.newResolver(t), f.fetcher, cfg, fixedClock{now: f.now})
+	repo, err := federation.NewAutomaticClientRepository(cfg, federation.AutomaticRegistrationDependencies{Clients: alwaysFailsRepository{}, Resolver: f.newResolver(t), HTTP: f.fetcher, Clock: fixedClock{now: f.now}})
 	if err != nil {
 		t.Fatalf("NewAutomaticClientRepository: %v", err)
 	}
@@ -415,7 +415,7 @@ func TestAutomaticRegistrationWithdrawalTakesEffectWhenTheCacheExpires(t *testin
 	cfg.AllowsClientCredentialsGrant = true
 	cfg.MaxCacheAge = time.Minute
 	clock := &steppingClock{now: f.now}
-	repo, err := federation.NewAutomaticClientRepository(alwaysFailsRepository{}, f.newResolver(t), f.fetcher, cfg, clock)
+	repo, err := federation.NewAutomaticClientRepository(cfg, federation.AutomaticRegistrationDependencies{Clients: alwaysFailsRepository{}, Resolver: f.newResolver(t), HTTP: f.fetcher, Clock: clock})
 	if err != nil {
 		t.Fatalf("NewAutomaticClientRepository: %v", err)
 	}

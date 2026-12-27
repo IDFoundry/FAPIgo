@@ -226,10 +226,10 @@ func TestResolveFiltersDisallowedEntityTypes(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Resolve: %v", err)
 	}
-	if _, ok := result.Metadata["openid_relying_party"]; !ok {
+	if _, ok := result.Metadata()["openid_relying_party"]; !ok {
 		t.Errorf("Metadata missing openid_relying_party, want it to survive (in allowed_entity_types)")
 	}
-	if _, ok := result.Metadata["openid_provider"]; ok {
+	if _, ok := result.Metadata()["openid_provider"]; ok {
 		t.Errorf("Metadata contains openid_provider, want it filtered out (not in allowed_entity_types)")
 	}
 }
@@ -245,7 +245,7 @@ func TestResolveKeepsFederationEntityMetadataDespiteAllowedEntityTypes(t *testin
 	if err != nil {
 		t.Fatalf("Resolve: %v", err)
 	}
-	if _, ok := result.Metadata["federation_entity"]; !ok {
+	if _, ok := result.Metadata()["federation_entity"]; !ok {
 		t.Errorf("Metadata missing federation_entity, want it always kept regardless of allowed_entity_types")
 	}
 }
@@ -261,7 +261,7 @@ func TestResolveAllowsAnyEntityTypeWithoutAllowedEntityTypesConstraint(t *testin
 	if err != nil {
 		t.Fatalf("Resolve: %v", err)
 	}
-	if _, ok := result.Metadata["openid_provider"]; !ok {
+	if _, ok := result.Metadata()["openid_provider"]; !ok {
 		t.Errorf("Metadata missing openid_provider, want it kept (no allowed_entity_types constraint)")
 	}
 }

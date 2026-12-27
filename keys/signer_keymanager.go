@@ -60,13 +60,32 @@ type SignerSpec struct {
 // makes one. Its zero value holds no key.
 //
 // It is itself a crypto.Signer that signs with the key it holds, so it
-// goes wherever one is wanted. Nothing returns the key: keep your own
-// reference to it if you need more than Public and Sign.
+// goes wherever one is wanted, and a ContextSigner: see SignContext.
+// Nothing returns the key: keep your own reference to it if you need
+// more than Public and Sign.
 type SignerHandle struct {
 	key **heldSigner
 }
 
+// ContextSigner is a crypto.Signer that can also sign under a context:
+// an HSM or KMS signer whose call can then be cancelled, or given a
+// deadline. crypto.Signer's own Sign takes no context.
+//
+// A KeyManager made by NewKeyManagerFromSigners, and each federation
+// issuer, signs under its caller's context with a held signer that
+// implements this, and with Sign for one that doesn't.
+type ContextSigner interface {
+	crypto.Signer
+
+	// SignContext is Sign under ctx: it takes the same arguments and
+	// returns the same signature. It returns ctx's error when ctx ends
+	// before it has signed.
+	SignContext(ctx context.Context, random io.Reader, digest []byte, opts crypto.SignerOpts) ([]byte, error)
+}
+
 type heldSigner struct{ signer crypto.Signer }
+
+var _ ContextSigner = SignerHandle{}
 
 // HoldSigner wraps a software or hardware signer for use in SignerSpec
 // and the federation issuers' Dependencies. A nil signer, or one
@@ -102,6 +121,26 @@ func (h SignerHandle) Sign(random io.Reader, digest []byte, opts crypto.SignerOp
 		return nil, errors.New("keys: SignerHandle holds no key; make one with HoldSigner")
 	}
 	return (*h.key).signer.Sign(random, digest, opts)
+}
+
+// SignContext implements ContextSigner. It signs with the held signer's
+// SignContext, under ctx, when that signer is a ContextSigner. Any other
+// signer can't be interrupted, so it signs with Sign whatever ctx's
+// state. The zero SignerHandle returns an error.
+func (h SignerHandle) SignContext(ctx context.Context, random io.Reader, digest []byte, opts crypto.SignerOpts) ([]byte, error) {
+	if h.key == nil {
+		return nil, errors.New("keys: SignerHandle holds no key; make one with HoldSigner")
+	}
+	return signUnder(ctx, (*h.key).signer, random, digest, opts)
+}
+
+// signUnder signs with signer under ctx when it is a ContextSigner, and
+// with its Sign otherwise.
+func signUnder(ctx context.Context, signer crypto.Signer, random io.Reader, digest []byte, opts crypto.SignerOpts) ([]byte, error) {
+	if under, ok := signer.(ContextSigner); ok {
+		return under.SignContext(ctx, random, digest, opts)
+	}
+	return signer.Sign(random, digest, opts)
 }
 
 // signerBackend pairs one purpose's crypto.Signer with the algorithm it
@@ -174,6 +213,11 @@ func (m *signerKeyManager) backend(purpose SigningPurpose, algorithm fapi.Signat
 // to honor that same Go convention; one that doesn't (e.g. a backend
 // that returns raw R||S instead of ASN.1 DER for ECDSA) needs to be
 // fixed in that wrapper, not worked around here.
+//
+// crypto.Signer.Sign takes no context. A signer that is a ContextSigner
+// signs through its SignContext, under the context each Sign call on
+// the returned KeyManager was given, so a call to an HSM or KMS can be
+// cancelled or given a deadline.
 //
 // Each signer's reported public key, and every previous key, is checked
 // against its algorithm at construction time — including ES256's P-256
@@ -359,7 +403,7 @@ func validateMLDSAKey(public crypto.PublicKey, algorithm fapi.SignatureAlgorithm
 }
 
 // Sign implements KeyManager.
-func (m *signerKeyManager) Sign(_ context.Context, req SigningRequest) (Signature, error) {
+func (m *signerKeyManager) Sign(ctx context.Context, req SigningRequest) (Signature, error) {
 	backend, err := m.backend(req.Purpose, req.Algorithm)
 	if err != nil {
 		return Signature{}, err
@@ -369,14 +413,14 @@ func (m *signerKeyManager) Sign(_ context.Context, req SigningRequest) (Signatur
 	case fapi.ES256, fapi.ES384, fapi.ES512:
 		// The hash as the options: an *ecdsa.PrivateKey refuses a
 		// digest whose length doesn't match it.
-		sig, err := backend.signer.Sign(rand.Reader, req.Digest, ecdsaAlgorithms[req.Algorithm].hash)
+		sig, err := signUnder(ctx, backend.signer, rand.Reader, req.Digest, ecdsaAlgorithms[req.Algorithm].hash)
 		if err != nil {
 			return Signature{}, fmt.Errorf("keys: %v sign: %w", req.Algorithm, err)
 		}
 		return Signature{KeyID: backend.kid, Value: sig}, nil
 
 	case fapi.PS256:
-		sig, err := backend.signer.Sign(rand.Reader, req.Digest, &rsa.PSSOptions{Hash: crypto.SHA256, SaltLength: rsa.PSSSaltLengthEqualsHash})
+		sig, err := signUnder(ctx, backend.signer, rand.Reader, req.Digest, &rsa.PSSOptions{Hash: crypto.SHA256, SaltLength: rsa.PSSSaltLengthEqualsHash})
 		if err != nil {
 			return Signature{}, fmt.Errorf("keys: ps256 sign: %w", err)
 		}
@@ -389,7 +433,7 @@ func (m *signerKeyManager) Sign(_ context.Context, req SigningRequest) (Signatur
 		// Ed25519ph; Ed25519 (RFC 9864) is EdDSA under its
 		// fully-specified name. For an *mldsa.PrivateKey, it means pure
 		// ML-DSA with an empty context (RFC 9964 §5).
-		sig, err := backend.signer.Sign(rand.Reader, req.SigningInput, crypto.Hash(0))
+		sig, err := signUnder(ctx, backend.signer, rand.Reader, req.SigningInput, crypto.Hash(0))
 		if err != nil {
 			return Signature{}, fmt.Errorf("keys: %v sign: %w", req.Algorithm, err)
 		}

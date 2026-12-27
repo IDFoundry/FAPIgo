@@ -105,8 +105,7 @@ func TestAutomaticRegistrationSharesConcurrentResolution(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewResolver: %v", err)
 	}
-	repo, err := federation.NewAutomaticClientRepository(memstore.NewClientRepository(nil), resolver, fetcherFor(t, ts),
-		federation.AutomaticRegistrationConfig{AllowedScopes: []string{"openid"}, MaxCacheAge: time.Minute}, federation.SystemClock{})
+	repo, err := federation.NewAutomaticClientRepository(federation.AutomaticRegistrationConfig{AllowedScopes: []string{"openid"}, MaxCacheAge: time.Minute}, federation.AutomaticRegistrationDependencies{Clients: memstore.NewClientRepository(nil), Resolver: resolver, HTTP: fetcherFor(t, ts), Clock: federation.SystemClock{}})
 	if err != nil {
 		t.Fatalf("NewAutomaticClientRepository: %v", err)
 	}
@@ -163,8 +162,7 @@ func TestAutomaticRegistrationSharedResolutionOutlivesTheFirstCaller(t *testing.
 	if err != nil {
 		t.Fatalf("NewResolver: %v", err)
 	}
-	repo, err := federation.NewAutomaticClientRepository(memstore.NewClientRepository(nil), resolver, fetcherFor(t, ts),
-		federation.AutomaticRegistrationConfig{AllowedScopes: []string{"openid"}, MaxCacheAge: time.Minute}, federation.SystemClock{})
+	repo, err := federation.NewAutomaticClientRepository(federation.AutomaticRegistrationConfig{AllowedScopes: []string{"openid"}, MaxCacheAge: time.Minute}, federation.AutomaticRegistrationDependencies{Clients: memstore.NewClientRepository(nil), Resolver: resolver, HTTP: fetcherFor(t, ts), Clock: federation.SystemClock{}})
 	if err != nil {
 		t.Fatalf("NewAutomaticClientRepository: %v", err)
 	}

@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -54,7 +55,7 @@ func TestNewAcceptsZeroValueFederationConfig(t *testing.T) {
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
-	if _, err := c.EntityConfiguration(context.Background(), nil); err == nil {
+	if _, err := c.EntityConfiguration(context.Background(), federation.EntityConfigurationParams{}); err == nil {
 		t.Fatalf("EntityConfiguration(federation not configured) = nil error, want error")
 	}
 }
@@ -126,7 +127,7 @@ func TestClientEntityConfiguration(t *testing.T) {
 	metadata := map[string]json.RawMessage{
 		"openid_relying_party": json.RawMessage(`{"redirect_uris":["https://rp.example.org/cb"]}`),
 	}
-	token, err := c.EntityConfiguration(context.Background(), metadata)
+	token, err := c.EntityConfiguration(context.Background(), federation.EntityConfigurationParams{Metadata: metadata})
 	if err != nil {
 		t.Fatalf("EntityConfiguration: %v", err)
 	}
@@ -169,6 +170,67 @@ func TestClientEntityConfiguration(t *testing.T) {
 	if err := json.Unmarshal(rp, &rpMeta); err != nil || len(rpMeta.RedirectURIs) != 1 {
 		t.Errorf("openid_relying_party = %s, want the redirect_uris passed through", rp)
 	}
+}
+
+// TestClientEntityConfigurationPublishesTrustMarks: the Trust Marks
+// given with the metadata are published as the statement's
+// "trust_marks" claim, unchanged, and the claim is left out without any.
+func TestClientEntityConfigurationPublishesTrustMarks(t *testing.T) {
+	c, err := client.New(federationConfiguredConfig(t), federationConfiguredDependencies(t))
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	markKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const markType = "https://federation.example.org/marks/member"
+	markJWT, err := intfed.CreateTrustMark(intfed.CreateTrustMarkParams{
+		Signer: markKey, Algorithm: fapi.ES256, KeyID: "tmi",
+		Issuer: "https://tmi.example.org", Subject: "https://rp.example.org",
+		TrustMarkType: markType, Now: time.Now(),
+	})
+	if err != nil {
+		t.Fatalf("CreateTrustMark: %v", err)
+	}
+	mark := federation.RawTrustMark{TrustMarkType: markType, TrustMark: markJWT}
+
+	for name, marks := range map[string][]federation.RawTrustMark{"one": {mark}, "none": nil} {
+		t.Run(name, func(t *testing.T) {
+			token, err := c.EntityConfiguration(context.Background(), federation.EntityConfigurationParams{
+				Metadata:   map[string]json.RawMessage{"openid_relying_party": json.RawMessage(`{}`)},
+				TrustMarks: marks,
+			})
+			if err != nil {
+				t.Fatalf("EntityConfiguration: %v", err)
+			}
+			if got := selfIssuedClaims(t, token).TrustMarks; !slices.Equal(got, marks) {
+				t.Fatalf("TrustMarks = %v, want %v", got, marks)
+			}
+		})
+	}
+}
+
+// selfIssuedClaims verifies the client's Entity Configuration with the
+// one key its own "jwks" claim publishes, and returns its claims.
+func selfIssuedClaims(t *testing.T, token string) intfed.Claims {
+	t.Helper()
+	stmt, err := intfed.Parse(token)
+	if err != nil {
+		t.Fatalf("intfed.Parse: %v", err)
+	}
+	candidates, err := jose.ParseJWKSet(stmt.ClaimedJWKS())
+	if err != nil || len(candidates) != 1 {
+		t.Fatalf("ParseJWKSet(ClaimedJWKS) = %d keys, %v, want 1", len(candidates), err)
+	}
+	claims, err := stmt.Verify(candidates[0].PublicKey, intfed.VerifyPolicy{
+		ExpectedIssuer: "https://rp.example.org", ExpectedSubject: "https://rp.example.org",
+		Algorithm: fapi.ES256, Now: time.Now(), MaxLifetime: 2 * time.Hour,
+	})
+	if err != nil {
+		t.Fatalf("Verify: %v", err)
+	}
+	return claims
 }
 
 // selfAnchoredOpenIDProvider starts an httptest.TLSServer that is its
@@ -334,10 +396,10 @@ func TestDiscoverViaFederation(t *testing.T) {
 	if !ok {
 		t.Fatal("ResolvedEntity() ok = false for DiscoverViaFederation metadata")
 	}
-	if resolved.EntityID != entityID || len(resolved.Chain) == 0 {
+	if resolved.EntityID() != entityID || len(resolved.Chain()) == 0 {
 		t.Errorf("ResolvedEntity() = %+v, want %s's resolved chain", resolved, entityID)
 	}
-	if _, ok := resolved.Metadata["openid_provider"]; !ok {
+	if _, ok := resolved.Metadata()["openid_provider"]; !ok {
 		t.Error("ResolvedEntity().Metadata has no openid_provider")
 	}
 }

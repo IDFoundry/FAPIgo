@@ -69,7 +69,7 @@ func everySliceRegistrationConfig() federation.AutomaticRegistrationConfig {
 
 func newCopiesItsConfigRepository(t *testing.T, f *automaticRegistrationFixture, cfg federation.AutomaticRegistrationConfig) *federation.AutomaticClientRepository {
 	t.Helper()
-	repo, err := federation.NewAutomaticClientRepository(alwaysFailsRepository{}, f.newResolver(t), f.fetcher, cfg, fixedClock{now: f.now})
+	repo, err := federation.NewAutomaticClientRepository(cfg, federation.AutomaticRegistrationDependencies{Clients: alwaysFailsRepository{}, Resolver: f.newResolver(t), HTTP: f.fetcher, Clock: fixedClock{now: f.now}})
 	if err != nil {
 		t.Fatalf("NewAutomaticClientRepository: %v", err)
 	}
@@ -150,7 +150,7 @@ func TestResolveReturnsACopyOfTrustAnchorJWKS(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Resolve: %v", err)
 	}
-	copy(resolved.JWKS, jwksFor(t, "ta", generateKey(t)))
+	copy(resolved.JWKS(), jwksFor(t, "ta", generateKey(t)))
 	if _, err := r.Resolve(context.Background(), anchor.entityID); err != nil {
 		t.Fatalf("Resolve after the returned JWKS was overwritten: %v", err)
 	}
@@ -246,7 +246,7 @@ func TestNewSelfIssuerCopiesItsConfig(t *testing.T) {
 	cfg.TrustMarkIssuers["https://ta.example.org/marks/open"] = nil
 	copy(deps.JWKS, jwksFor(t, "ta", generateKey(t)))
 
-	token, err := s.EntityConfiguration(nil)
+	token, err := s.EntityConfiguration(context.Background(), federation.EntityConfigurationParams{})
 	if err != nil {
 		t.Fatalf("EntityConfiguration: %v", err)
 	}

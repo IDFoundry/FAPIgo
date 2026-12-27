@@ -1,6 +1,7 @@
 package federation_test
 
 import (
+	"context"
 	"encoding/json"
 	"testing"
 	"time"
@@ -55,17 +56,17 @@ func requireParsesAndValidates(t *testing.T, token string) {
 // the library's own Parse and ValidatePolicy accept.
 func TestStatementBuildersRoundTripThroughParse(t *testing.T) {
 	self, _ := newTestSelfIssuer(t, []string{"https://ta.example.org"})
-	ec, err := self.EntityConfiguration(map[string]json.RawMessage{
+	ec, err := self.EntityConfiguration(context.Background(), federation.EntityConfigurationParams{Metadata: map[string]json.RawMessage{
 		"federation_entity": json.RawMessage(`{"organization_name":"Example"}`),
 		"openid_provider":   json.RawMessage(`{"issuer":"https://le.example.org"}`),
-	})
+	}})
 	if err != nil {
 		t.Fatalf("EntityConfiguration: %v", err)
 	}
 	requireParsesAndValidates(t, ec)
 
 	sub, jwks := newTestSubordinateIssuer(t)
-	st, err := sub.SubordinateStatement(federation.SubordinateStatementParams{
+	st, err := sub.SubordinateStatement(context.Background(), federation.SubordinateStatementParams{
 		Subject: "https://le.example.org", JWKS: jwks,
 		Metadata:       map[string]json.RawMessage{"openid_relying_party": json.RawMessage(`{"contacts":["ops@example.org"]}`)},
 		MetadataPolicy: federation.MetadataPolicy{"openid_relying_party": {"scope": {"subset_of": json.RawMessage(`["openid","email"]`)}}},
@@ -99,7 +100,7 @@ func TestSelfIssuerRefusesNonConformantClaims(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			self, _ := newTestSelfIssuer(t, tc.authorityHints)
-			if token, err := self.EntityConfiguration(tc.metadata, tc.trustMarks...); err == nil {
+			if token, err := self.EntityConfiguration(context.Background(), federation.EntityConfigurationParams{Metadata: tc.metadata, TrustMarks: tc.trustMarks}); err == nil {
 				t.Fatalf("EntityConfiguration = %s, want it refused", token)
 			}
 		})
@@ -122,7 +123,7 @@ func TestSubordinateIssuerRefusesNonConformantClaims(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			sub, jwks := newTestSubordinateIssuer(t)
 			p.Subject, p.JWKS = "https://le.example.org", jwks
-			if token, err := sub.SubordinateStatement(p); err == nil {
+			if token, err := sub.SubordinateStatement(context.Background(), p); err == nil {
 				t.Fatalf("SubordinateStatement = %s, want it refused", token)
 			}
 		})

@@ -41,9 +41,12 @@ the metadata, typically your server's own `Metadata` as
 `openid_provider`, plus `federation_entity`, and the server signs it:
 
 ```go
-token, err := srv.EntityConfiguration(ctx, map[string]json.RawMessage{
-	"openid_provider":   providerMetadata,
-	"federation_entity": entityMetadata,
+token, err := srv.EntityConfiguration(ctx, federation.EntityConfigurationParams{
+	Metadata: map[string]json.RawMessage{
+		"openid_provider":   providerMetadata,
+		"federation_entity": entityMetadata,
+	},
+	TrustMarks: trustMarks, // the Trust Marks issued about you, if any
 })
 // ...
 federation.WriteEntityStatement(w, token)
@@ -292,7 +295,9 @@ Publish your own Entity Configuration with `Client.EntityConfiguration`
 describing your redirect URIs, keys, authentication method and the
 algorithm you sign request objects with
 (`federation.OpenIDRelyingPartyMetadata` is a typed form of it, with a
-field for every parameter a FAPIgo provider reads from it). A FAPIgo
+field for every parameter a FAPIgo provider reads from it), and the
+Trust Marks issued about you in `EntityConfigurationParams.TrustMarks`,
+for a provider that requires one. A FAPIgo
 provider registers a Relying Party that names neither
 `request_object_signing_alg` nor
 `request_object_signing_alg_values_supported` for no request objects,
@@ -323,15 +328,15 @@ policy and constraints. Serve the statements from your
 
 ```go
 func fetch(w http.ResponseWriter, r *http.Request) {
-	sub, err := issuer.SubjectFromFetchRequest(r)
+	req, err := issuer.SubordinateStatementRequestFromHTTP(r)
 	if err != nil {
 		federation.WriteError(w, err)
 		return
 	}
-	token, err := issuer.SubordinateStatement(federation.SubordinateStatementParams{
-		Subject:        sub,
-		JWKS:           jwksOf(sub),
-		MetadataPolicy: policyFor(sub),
+	token, err := issuer.SubordinateStatement(r.Context(), federation.SubordinateStatementParams{
+		Subject:        req.Subject,
+		JWKS:           jwksOf(req.Subject),
+		MetadataPolicy: policyFor(req.Subject),
 		SourceEndpoint: fetchEndpoint,
 	})
 	// ...
@@ -344,7 +349,7 @@ doesn't store who your subordinates are.
 
 A Trust Anchor can also serve a resolve endpoint (§8.3), answering with
 the resolved metadata of an entity on its callers' behalf:
-`federation.ResolveRequestFromHTTP` reads the request, a `Resolver`
+`federation.ResolveEndpointRequestFromHTTP` reads the request, a `Resolver`
 resolves the subject, and `ResolveIssuer.Response` signs the answer. To
 use someone's resolve endpoint, call `Resolver.ResolveViaEndpoint` with
 `ExpectedIssuer` naming the resolver you trust, typically the Trust

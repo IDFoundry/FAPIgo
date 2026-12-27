@@ -697,35 +697,51 @@ type inflightResolution struct {
 	failure error
 }
 
-// NewAutomaticClientRepository validates cfg and returns an
-// AutomaticClientRepository. underlying, resolver, fetcher and clock
-// must all be non-nil — there is no implicit fallback. Pass an
-// underlying that always fails (e.g. one backed by an empty in-memory
-// store) to get automatic-registration-only behavior, with no
-// statically registered clients at all. fetcher resolves a client's own
-// "jwks_uri", when its openid_relying_party metadata declares one
-// instead of publishing its keys inline — typically the same
-// *fapihttp.Client already passed as resolver's own
-// Dependencies.HTTP. In production both must be fapihttp.New over
-// fapihttp.NewClient's client (HardenedForProduction): built by hand,
-// this repository can't check, while server.New checks the ones it
-// builds from server.Dependencies.FederationHTTP.
+// AutomaticRegistrationDependencies are an AutomaticClientRepository's
+// injected collaborators. NewAutomaticClientRepository refuses a nil
+// one: there is no implicit fallback.
+type AutomaticRegistrationDependencies struct {
+	// Clients holds the statically registered clients, which are looked
+	// up first. One that always fails (backed by an empty in-memory
+	// store, say) gives automatic registration alone.
+	Clients storage.ClientRepository
+
+	// Resolver resolves the Trust Chain of a client Clients doesn't
+	// know.
+	Resolver *Resolver
+
+	// HTTP fetches a client's own "jwks_uri", when its
+	// openid_relying_party metadata declares one instead of publishing
+	// its keys inline — typically the *fapihttp.Client that is
+	// Resolver's own Dependencies.HTTP. In production both must be
+	// fapihttp.New over fapihttp.NewClient's client
+	// (HardenedForProduction): a repository built by hand can't check
+	// that, while server.New checks the ones it builds from
+	// server.Dependencies.FederationHTTP.
+	HTTP *fapihttp.Client
+
+	Clock Clock
+}
+
+// NewAutomaticClientRepository validates cfg and deps and returns an
+// AutomaticClientRepository.
 //
 // NewAutomaticClientRepository copies cfg before validating it, every
 // slice it holds included, and the repository keeps only that copy, so
 // changing cfg or the contents of its slices afterwards changes no
 // client it registers.
-func NewAutomaticClientRepository(underlying storage.ClientRepository, resolver *Resolver, fetcher *fapihttp.Client, cfg AutomaticRegistrationConfig, clock Clock) (*AutomaticClientRepository, error) {
+func NewAutomaticClientRepository(cfg AutomaticRegistrationConfig, deps AutomaticRegistrationDependencies) (*AutomaticClientRepository, error) {
 	// Copied before anything reads it, so what's validated is what's kept.
 	cfg = cfg.clone()
+	underlying, resolver, fetcher, clock := deps.Clients, deps.Resolver, deps.HTTP, deps.Clock
 	if underlying == nil {
-		return nil, fmt.Errorf("federation: NewAutomaticClientRepository: underlying is required")
+		return nil, fmt.Errorf("federation: AutomaticRegistrationDependencies.Clients is required")
 	}
 	if resolver == nil {
-		return nil, fmt.Errorf("federation: NewAutomaticClientRepository: resolver is required")
+		return nil, fmt.Errorf("federation: AutomaticRegistrationDependencies.Resolver is required")
 	}
 	if fetcher == nil {
-		return nil, fmt.Errorf("federation: NewAutomaticClientRepository: fetcher is required")
+		return nil, fmt.Errorf("federation: AutomaticRegistrationDependencies.HTTP is required")
 	}
 	if err := cfg.validate(); err != nil {
 		return nil, err
@@ -748,7 +764,7 @@ func NewAutomaticClientRepository(underlying storage.ClientRepository, resolver 
 		cfg.MaxConcurrentResolutions = DefaultMaxConcurrentResolutions
 	}
 	if clock == nil {
-		return nil, fmt.Errorf("federation: NewAutomaticClientRepository: clock is required")
+		return nil, fmt.Errorf("federation: AutomaticRegistrationDependencies.Clock is required")
 	}
 	return &AutomaticClientRepository{
 		underlying: underlying, resolver: resolver, fetcher: fetcher, cfg: cfg, clock: clock,
@@ -1226,7 +1242,7 @@ func (a *AutomaticClientRepository) register(ctx context.Context, id fapi.Client
 	if err != nil {
 		return cachedClient{}, RegisteredAlgorithms{}, fmt.Errorf("federation: resolve client %s: %w", quoteEntityID(string(id)), err)
 	}
-	raw, ok := resolved.Metadata[relyingPartyEntityType]
+	raw, ok := resolved.metadata[relyingPartyEntityType]
 	if !ok {
 		return cachedClient{}, RegisteredAlgorithms{}, fmt.Errorf("federation: %q has no %s metadata", id, relyingPartyEntityType)
 	}
@@ -1248,14 +1264,14 @@ func (a *AutomaticClientRepository) register(ctx context.Context, id fapi.Client
 	// chain has expired by now is never handed out, not even to the
 	// requests waiting on this resolution.
 	now := a.clock.Now()
-	if err := a.resolver.checkChainUnexpired(string(id), resolved.ExpiresAt, now); err != nil {
+	if err := a.resolver.checkChainUnexpired(string(id), resolved.expiresAt, now); err != nil {
 		return cachedClient{}, RegisteredAlgorithms{}, err
 	}
-	expiresAt := resolved.ExpiresAt
+	expiresAt := resolved.expiresAt
 	if maxAge := now.Add(a.cfg.MaxCacheAge); maxAge.Before(expiresAt) {
 		expiresAt = maxAge
 	}
-	superior, branch := chainPosition(resolved.Chain)
+	superior, branch := chainPosition(resolved.chain)
 	return cachedClient{client: client, jwks: reg.jwks, expiresAt: expiresAt, superior: superior, branch: branch}, reg.algorithms, nil
 }
 
@@ -1321,9 +1337,10 @@ func (a *AutomaticClientRepository) fetchJWKS(ctx context.Context, uri string) (
 // different key, for a different purpose (federation/doc.go).
 //
 // Keys come from the same source as the registration they authenticate.
-// A client that repo's own underlying client repository (the one passed
-// to NewAutomaticClientRepository) resolves is statically registered,
-// and its keys come from Underlying (this type's key source) alone:
+// A client that repo's own underlying client repository (its
+// AutomaticRegistrationDependencies.Clients) resolves is statically
+// registered, and its keys come from Underlying (this type's key source)
+// alone:
 // whatever Underlying returns, an error or an empty set included, is
 // the answer, exactly as it would be without automatic registration.
 // Only a client that repository doesn't have is resolved through its

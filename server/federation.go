@@ -14,7 +14,7 @@ import (
 
 // EntityConfiguration signs and returns this server's own OpenID
 // Federation 1.0 Entity Configuration (federation.SelfIssuer's own
-// EntityConfiguration), carrying metadata as its own "metadata" claim —
+// EntityConfiguration), carrying p.Metadata as its own "metadata" claim —
 // build it yourself, typically a federation_entity object plus an
 // openid_provider object mirroring this server's own Metadata, and pass
 // it here; this method resolves this server's own federation signing
@@ -34,9 +34,9 @@ import (
 // still doesn't own HTTP transport itself.
 //
 // Fails if Config.Federation.EntityID is unset — see FederationConfig's
-// own doc comment. trustMarks are published as the "trust_marks"
-// claim, as federation.SelfIssuer.EntityConfiguration describes.
-func (s *Server) EntityConfiguration(ctx context.Context, metadata map[string]json.RawMessage, trustMarks ...federation.RawTrustMark) (string, error) {
+// own doc comment. p.TrustMarks are published as the "trust_marks"
+// claim, as federation.EntityConfigurationParams describes.
+func (s *Server) EntityConfiguration(ctx context.Context, p federation.EntityConfigurationParams) (string, error) {
 	signer, kid, jwks, err := s.federationKeys(ctx)
 	if err != nil {
 		return "", err
@@ -53,11 +53,11 @@ func (s *Server) EntityConfiguration(ctx context.Context, metadata map[string]js
 	if err != nil {
 		return "", fmt.Errorf("server: %w", err)
 	}
-	metadata, err = s.withAutomaticRegistrationMetadata(metadata)
+	p.Metadata, err = s.withAutomaticRegistrationMetadata(p.Metadata)
 	if err != nil {
 		return "", err
 	}
-	return issuer.EntityConfiguration(metadata, trustMarks...)
+	return issuer.EntityConfiguration(ctx, p)
 }
 
 // HistoricalKeys signs and returns this server's own Federation
@@ -96,7 +96,7 @@ func (s *Server) HistoricalKeys(ctx context.Context, retiredKeys []federation.Hi
 	if err != nil {
 		return "", fmt.Errorf("server: %w", err)
 	}
-	return issuer.Response(retiredKeys)
+	return issuer.Response(ctx, retiredKeys)
 }
 
 // federationKeys resolves this server's federation signing key and kid,

@@ -42,8 +42,8 @@ func wellKnownFederationHandler(srv *server.Server, advertisedScopes []string, u
 			http.Error(w, "server_error", http.StatusInternalServerError)
 			return
 		}
-		token, err := srv.EntityConfiguration(ctx, map[string]json.RawMessage{
-			"openid_provider": opMetadata,
+		token, err := srv.EntityConfiguration(ctx, federation.EntityConfigurationParams{
+			Metadata: map[string]json.RawMessage{"openid_provider": opMetadata},
 		})
 		if err != nil {
 			http.Error(w, "server_error", http.StatusInternalServerError)

@@ -88,16 +88,19 @@ func TestIssuerErrorsNameTheArgument(t *testing.T) {
 		t.Fatalf("NewResolveIssuer: %v", err)
 	}
 	trustMark := func(p federation.TrustMarkParams) func() error {
-		return func() error { _, err := marks.TrustMark(p); return err }
+		return func() error { _, err := marks.TrustMark(context.Background(), p); return err }
 	}
 	delegation := func(p federation.DelegationParams) func() error {
-		return func() error { _, err := marks.Delegation(p); return err }
+		return func() error { _, err := marks.Delegation(context.Background(), p); return err }
 	}
 	status := func(p federation.StatusResponseParams) func() error {
-		return func() error { _, err := marks.StatusResponse(p); return err }
+		return func() error { _, err := marks.StatusResponse(context.Background(), p); return err }
 	}
 	resolve := func(resolved federation.ResolvedEntity, trustAnchors ...string) func() error {
-		return func() error { _, err := resolves.Response(resolved, trustAnchors, nil, nil); return err }
+		return func() error {
+			_, err := resolves.Response(context.Background(), federation.ResolveResponseParams{Resolved: resolved, TrustAnchors: trustAnchors})
+			return err
+		}
 	}
 	const invalid = `federation: entity identifier "not-a-url" must be an https URL with a host`
 	checkRuntimeArgumentErrors(t, map[string]runtimeArgumentError{
@@ -111,12 +114,12 @@ func TestIssuerErrorsNameTheArgument(t *testing.T) {
 		"status trust mark":          {status(federation.StatusResponseParams{Status: intfed.TrustMarkStatusActive}), "StatusResponseParams.TrustMark is required"},
 		"status":                     {status(federation.StatusResponseParams{TrustMark: "a.b.c"}), "StatusResponseParams.Status is required"},
 		"subordinate JWKS": {func() error {
-			_, err := subordinates.SubordinateStatement(federation.SubordinateStatementParams{Subject: "https://le.example.org"})
+			_, err := subordinates.SubordinateStatement(context.Background(), federation.SubordinateStatementParams{Subject: "https://le.example.org"})
 			return err
 		}, "SubordinateStatementParams.JWKS is required"},
-		"resolved entity tokens": {resolve(federation.ResolvedEntity{}, subject), "ResolvedEntity.Tokens is empty: pass the ResolvedEntity a Resolver returned"},
+		"resolved entity tokens": {resolve(federation.ResolvedEntity{}, subject), "ResolveResponseParams.Resolved.Tokens is empty: pass the ResolvedEntity a Resolver returned"},
 		"resolved entity anchor": {resolve(federation.ResolvedEntity{Tokens: []string{"a.b.c"}, TrustAnchor: subject, Metadata: map[string]json.RawMessage{}}, "https://ta.example.org"),
-			`ResolvedEntity.TrustAnchor "https://rp.example.org" is not among trustAnchors, the requested trust anchors ["https://ta.example.org"]`},
+			`ResolveResponseParams.Resolved.TrustAnchor "https://rp.example.org" is not among TrustAnchors, the requested trust anchors ["https://ta.example.org"]`},
 	})
 }
 
@@ -152,7 +155,7 @@ func TestHistoricalKeysIssuerErrorsNameTheKeysField(t *testing.T) {
 		k := key("old", &retired.PublicKey)
 		change(&k)
 		cases[want] = runtimeArgumentError{func() error {
-			_, err := issuer.Response([]federation.HistoricalKeyParams{key("first", &first.PublicKey), k})
+			_, err := issuer.Response(context.Background(), []federation.HistoricalKeyParams{key("first", &first.PublicKey), k})
 			return err
 		}, fmt.Sprintf("HistoricalKeysIssuer.Response: keys[1]%s", want)}
 	}

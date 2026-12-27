@@ -1,6 +1,7 @@
 package federation
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -107,55 +108,69 @@ type VerifiedTrustMark struct {
 	ExpiresAt time.Time
 }
 
+// ResolveResponseParams describes one Resolve Response to issue.
+type ResolveResponseParams struct {
+	// Resolved is the result of the caller's own Resolver.Resolve of the
+	// request's subject. Required: Response only signs, and resolves
+	// nothing itself.
+	Resolved ResolvedEntity
+
+	// TrustAnchors is the request's "trust_anchor" parameter, which MAY
+	// repeat (see ResolveRequestFromHTTP). Required: Resolved.TrustAnchor
+	// must be one of them.
+	TrustAnchors []string
+
+	// EntityTypes is the request's "entity_type" parameter. Empty
+	// returns every Entity Type Resolved.Metadata carries.
+	EntityTypes []string
+
+	// TrustMarks is the response's OPTIONAL "trust_marks" claim (§8.3's
+	// own "and Trust Marks for an Entity"). Nil or empty leaves it out.
+	// Response never verifies a Trust Mark itself: §8.3's own "The
+	// response set MUST include only verified Trust Marks" is the
+	// caller's to uphold, typically by looping over
+	// Resolved.TrustMarks, calling Resolver.VerifyTrustMark with
+	// Resolved on each, and passing on only the ones that verify.
+	TrustMarks []VerifiedTrustMark
+}
+
 // Response signs a Resolve Response (OpenID Federation 1.0 §8.3.2) for
-// resolved — the result of a caller's own resolver.Resolve(ctx,
-// subject) — answering a Resolve Request that named trustAnchors (its
-// own "trust_anchor" parameter, which MAY repeat — see
-// ResolveRequestFromHTTP) and, optionally, entityTypes (its own
-// "entity_type" parameter; empty returns every Entity Type
-// resolved.Metadata carries).
+// p.Resolved, answering a Resolve Request that named p.TrustAnchors
+// and, optionally, p.EntityTypes. It signs under ctx, as
+// SelfIssuer.EntityConfiguration describes.
 //
-// trustMarks is the response's OPTIONAL "trust_marks" claim (§8.3's own
-// "and Trust Marks for an Entity") — nil/empty omits it entirely.
-// Response never verifies a Trust Mark itself: §8.3's own "The response
-// set MUST include only verified Trust Marks" is the caller's own
-// responsibility to uphold before calling Response, typically by
-// looping over resolved.TrustMarks, calling Resolver.VerifyTrustMark
-// with resolved on each, and passing through only the ones that verify — the identical
-// "caller resolves, Response only signs" division Response already
-// applies to resolved itself.
+// Response itself checks p.Resolved.TrustAnchor is one of
+// p.TrustAnchors — §8.3.1's own "trust_anchor request parameter MAY
+// occur multiple times, in which case[] the resolver MAY return a
+// successful resolve response using any of the Trust Anchor values
+// provided" — rather than leaving that to the caller; Response has no
+// second resolution attempt to try a different one if it isn't.
 //
-// Response itself checks resolved.TrustAnchor is one of trustAnchors —
-// §8.3.1's own "trust_anchor request parameter MAY occur multiple
-// times, in which case[] the resolver MAY return a successful resolve
-// response using any of the Trust Anchor values provided" — rather than
-// leaving that to the caller; Response has no second resolution attempt
-// to try a different one if it isn't.
-//
-// Response refuses resolved.Metadata (as filtered to entityTypes) that
-// repeats a member name with differing copies, or as a case variant, at
-// any depth, or holds two Entity Types whose names differ only in case,
-// which no Resolver's resolution produces: a reader of the response,
-// this module's Resolver included, would refuse it.
+// Response refuses p.Resolved.Metadata (as filtered to p.EntityTypes)
+// that repeats a member name with differing copies, or as a case
+// variant, at any depth, or holds two Entity Types whose names differ
+// only in case, which no Resolver's resolution produces: a reader of
+// the response, this module's Resolver included, would refuse it.
 //
 // The response's own "exp" claim is set to the minimum of
-// resolved.ExpiresAt and every trustMarks entry's own ExpiresAt exactly
-// (§8.3.2: "MUST be the minimum of the exp value of the Trust Chain
-// from which the resolve response was derived, as well as any Trust
-// Mark included in the response") — Response fails with a clear error
-// if that minimum has already passed, rather than silently issuing an
-// already-expired response.
-func (i *ResolveIssuer) Response(resolved ResolvedEntity, trustAnchors, entityTypes []string, trustMarks []VerifiedTrustMark) (string, error) {
+// p.Resolved.ExpiresAt and every p.TrustMarks entry's own ExpiresAt
+// exactly (§8.3.2: "MUST be the minimum of the exp value of the Trust
+// Chain from which the resolve response was derived, as well as any
+// Trust Mark included in the response") — Response fails with a clear
+// error if that minimum has already passed, rather than silently
+// issuing an already-expired response.
+func (i *ResolveIssuer) Response(ctx context.Context, p ResolveResponseParams) (string, error) {
+	resolved := p.Resolved
 	if len(resolved.Tokens) == 0 {
-		return "", fmt.Errorf("federation: ResolvedEntity.Tokens is empty: pass the ResolvedEntity a Resolver returned")
+		return "", fmt.Errorf("federation: ResolveResponseParams.Resolved.Tokens is empty: pass the ResolvedEntity a Resolver returned")
 	}
-	if !slices.Contains(trustAnchors, resolved.TrustAnchor) {
-		return "", fmt.Errorf("federation: ResolvedEntity.TrustAnchor %q is not among trustAnchors, the requested trust anchors %q", resolved.TrustAnchor, trustAnchors)
+	if !slices.Contains(p.TrustAnchors, resolved.TrustAnchor) {
+		return "", fmt.Errorf("federation: ResolveResponseParams.Resolved.TrustAnchor %q is not among TrustAnchors, the requested trust anchors %q", resolved.TrustAnchor, p.TrustAnchors)
 	}
 
 	metadata := resolved.Metadata
-	if len(entityTypes) > 0 {
-		metadata = filterResolvedEntityTypes(metadata, entityTypes)
+	if len(p.EntityTypes) > 0 {
+		metadata = filterResolvedEntityTypes(metadata, p.EntityTypes)
 	}
 	// A Resolve Response repeating a member with differing copies, or
 	// as a case variant, at any depth is refused by its readers, this
@@ -166,7 +181,7 @@ func (i *ResolveIssuer) Response(resolved ResolvedEntity, trustAnchors, entityTy
 
 	now := i.deps.Clock.Now()
 	expiresAt := resolved.ExpiresAt
-	for _, tm := range trustMarks {
+	for _, tm := range p.TrustMarks {
 		if !tm.ExpiresAt.IsZero() && tm.ExpiresAt.Before(expiresAt) {
 			expiresAt = tm.ExpiresAt
 		}
@@ -177,15 +192,15 @@ func (i *ResolveIssuer) Response(resolved ResolvedEntity, trustAnchors, entityTy
 	}
 
 	var rawTrustMarks []RawTrustMark
-	if len(trustMarks) > 0 {
-		rawTrustMarks = make([]RawTrustMark, len(trustMarks))
-		for j, tm := range trustMarks {
+	if len(p.TrustMarks) > 0 {
+		rawTrustMarks = make([]RawTrustMark, len(p.TrustMarks))
+		for j, tm := range p.TrustMarks {
 			rawTrustMarks[j] = tm.RawTrustMark
 		}
 	}
 
 	return intfed.CreateResolveResponse(intfed.CreateResolveResponseParams{
-		Signer: i.deps.Signer, Algorithm: i.deps.Algorithm, KeyID: i.deps.KeyID,
+		Signer: underContext(ctx, i.deps.Signer), Algorithm: i.deps.Algorithm, KeyID: i.deps.KeyID,
 		Issuer: i.cfg.EntityID, Subject: resolved.EntityID,
 		Now: now, Lifetime: lifetime,
 		Metadata: metadata, TrustChain: resolved.Tokens, TrustMarks: rawTrustMarks,

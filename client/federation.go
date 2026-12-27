@@ -26,19 +26,21 @@ const openIDProviderEntityType = "openid_provider"
 
 // EntityConfiguration signs and returns this client's own OpenID
 // Federation 1.0 Entity Configuration (federation.SelfIssuer's own
-// EntityConfiguration), carrying metadata as its own "metadata" claim —
-// build it yourself, typically a federation_entity object plus an
+// EntityConfiguration), carrying p.Metadata as its own "metadata" claim
+// — build it yourself, typically a federation_entity object plus an
 // openid_relying_party object mirroring this client's own registered
 // capabilities, and pass it here; this method only resolves this
 // client's own federation signing key and signs — it never derives
-// metadata from Config on its own. Serve the result verbatim, with
+// metadata from Config on its own. p.TrustMarks, the Trust Marks other
+// entities have issued about this client, are published as its
+// "trust_marks" claim. Serve the result verbatim, with
 // Content-Type federation.EntityStatementContentType, at
 // Config.Federation.EntityID+federation.WellKnownPath — this package
 // still doesn't own HTTP transport itself.
 //
 // Fails if Config.Federation.EntityID is unset — see FederationConfig's
 // own doc comment.
-func (c *Client) EntityConfiguration(ctx context.Context, metadata map[string]json.RawMessage) (string, error) {
+func (c *Client) EntityConfiguration(ctx context.Context, p federation.EntityConfigurationParams) (string, error) {
 	if c.cfg.Federation.EntityID == "" {
 		return "", fmt.Errorf("client: federation self-issuance is not configured (Config.Federation.EntityID is empty)")
 	}
@@ -68,7 +70,7 @@ func (c *Client) EntityConfiguration(ctx context.Context, metadata map[string]js
 	if err != nil {
 		return "", fmt.Errorf("client: %w", err)
 	}
-	return issuer.EntityConfiguration(metadata)
+	return issuer.EntityConfiguration(ctx, p)
 }
 
 // DiscoverViaFederation resolves issuer's OpenID Federation 1.0 Trust

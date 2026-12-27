@@ -78,7 +78,7 @@ func TestResolveIssuerResponse(t *testing.T) {
 		t.Fatalf("NewResolveIssuer: %v", err)
 	}
 
-	token, err := issuer.Response(resolved, []string{f.taID, "https://some-other-anchor.example.org"}, nil, nil)
+	token, err := issuer.Response(context.Background(), federation.ResolveResponseParams{Resolved: resolved, TrustAnchors: []string{f.taID, "https://some-other-anchor.example.org"}})
 	if err != nil {
 		t.Fatalf("Response: %v", err)
 	}
@@ -136,7 +136,7 @@ func TestResolveIssuerResponseFiltersEntityTypes(t *testing.T) {
 		t.Fatalf("NewResolveIssuer: %v", err)
 	}
 
-	token, err := issuer.Response(resolved, []string{"https://ta.example.org"}, []string{"federation_entity"}, nil)
+	token, err := issuer.Response(context.Background(), federation.ResolveResponseParams{Resolved: resolved, TrustAnchors: []string{"https://ta.example.org"}, EntityTypes: []string{"federation_entity"}})
 	if err != nil {
 		t.Fatalf("Response: %v", err)
 	}
@@ -194,7 +194,7 @@ func TestResolveIssuerResponseIncludesVerifiedTrustMark(t *testing.T) {
 	resolved.Metadata = map[string]json.RawMessage{"openid_relying_party": json.RawMessage(`{}`)}
 
 	trustMarks := []federation.VerifiedTrustMark{{RawTrustMark: resolved.TrustMarks[0], ExpiresAt: claims.ExpiresAt}}
-	token, err := issuer.Response(resolved, []string{f.taID}, nil, trustMarks)
+	token, err := issuer.Response(context.Background(), federation.ResolveResponseParams{Resolved: resolved, TrustAnchors: []string{f.taID}, TrustMarks: trustMarks})
 	if err != nil {
 		t.Fatalf("Response: %v", err)
 	}
@@ -244,7 +244,7 @@ func TestResolveIssuerResponseCapsExpiryToTrustMark(t *testing.T) {
 		RawTrustMark: intfed.RawTrustMark{TrustMarkType: testTrustMarkType, TrustMark: "placeholder"},
 		ExpiresAt:    earlyExpiry,
 	}}
-	token, err := issuer.Response(resolved, []string{f.taID}, nil, trustMarks)
+	token, err := issuer.Response(context.Background(), federation.ResolveResponseParams{Resolved: resolved, TrustAnchors: []string{f.taID}, TrustMarks: trustMarks})
 	if err != nil {
 		t.Fatalf("Response: %v", err)
 	}
@@ -278,12 +278,12 @@ func TestResolveIssuerResponseRejectsWrongTrustAnchor(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewResolveIssuer: %v", err)
 	}
-	if _, err := issuer.Response(resolved, []string{"https://not-the-actual-anchor.example.org"}, nil, nil); err == nil {
+	if _, err := issuer.Response(context.Background(), federation.ResolveResponseParams{Resolved: resolved, TrustAnchors: []string{"https://not-the-actual-anchor.example.org"}}); err == nil {
 		t.Fatalf("Response(wrong trust anchor) = nil error, want error")
 	}
 	// The requested trust anchors come from the resolve request, so the
 	// error quotes them rather than letting one forge a log line.
-	_, err = issuer.Response(resolved, []string{"https://forged.example.org\nlevel=INFO msg=ok"}, nil, nil)
+	_, err = issuer.Response(context.Background(), federation.ResolveResponseParams{Resolved: resolved, TrustAnchors: []string{"https://forged.example.org\nlevel=INFO msg=ok"}})
 	if err == nil || strings.Contains(err.Error(), "\n") {
 		t.Fatalf("Response(trust anchor with a newline) = %q, want an error quoting it", err)
 	}
@@ -303,7 +303,7 @@ func TestResolveIssuerResponseRejectsExpiredChain(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewResolveIssuer: %v", err)
 	}
-	if _, err := issuer.Response(resolved, []string{f.taID}, nil, nil); err == nil {
+	if _, err := issuer.Response(context.Background(), federation.ResolveResponseParams{Resolved: resolved, TrustAnchors: []string{f.taID}}); err == nil {
 		t.Fatalf("Response(expired chain) = nil error, want error")
 	}
 }
@@ -318,7 +318,7 @@ func TestResolveIssuerResponseRejectsNoTokens(t *testing.T) {
 		Metadata:  map[string]json.RawMessage{"openid_provider": json.RawMessage(`{}`)},
 		ExpiresAt: time.Now().Add(time.Hour),
 	}
-	if _, err := issuer.Response(resolved, []string{"https://ta.example.org"}, nil, nil); err == nil {
+	if _, err := issuer.Response(context.Background(), federation.ResolveResponseParams{Resolved: resolved, TrustAnchors: []string{"https://ta.example.org"}}); err == nil {
 		t.Fatalf("Response(no tokens) = nil error, want error")
 	}
 }
@@ -367,10 +367,10 @@ func TestResolveIssuerResponseRefusesConflictingMetadata(t *testing.T) {
 		t.Fatalf("NewResolveIssuer: %v", err)
 	}
 	respond := func(metadata map[string]json.RawMessage) error {
-		_, err := issuer.Response(federation.ResolvedEntity{
+		_, err := issuer.Response(context.Background(), federation.ResolveResponseParams{Resolved: federation.ResolvedEntity{
 			EntityID: "https://op.example.org", TrustAnchor: "https://ta.example.org",
 			Metadata: metadata, ExpiresAt: time.Now().Add(time.Hour), Tokens: []string{"placeholder-chain-entry"},
-		}, []string{"https://ta.example.org"}, nil, nil)
+		}, TrustAnchors: []string{"https://ta.example.org"}})
 		return err
 	}
 	if err := respond(map[string]json.RawMessage{"openid_provider": json.RawMessage(`{"issuer":"https://op.example.org","issuer":"https://op.example.org"}`)}); err != nil {

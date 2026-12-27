@@ -1,6 +1,7 @@
 package federation
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -173,8 +174,9 @@ func (s *SubordinateIssuer) SubjectFromFetchRequest(r *http.Request) (string, er
 // entity-statement+jwt compact serialization meant to be served
 // verbatim, with Content-Type EntityStatementContentType, from this
 // entity's own federation_fetch_endpoint in response to a request
-// SubjectFromFetchRequest already validated.
-func (s *SubordinateIssuer) SubordinateStatement(p SubordinateStatementParams) (string, error) {
+// SubjectFromFetchRequest already validated. It signs under ctx, as
+// SelfIssuer.EntityConfiguration describes.
+func (s *SubordinateIssuer) SubordinateStatement(ctx context.Context, p SubordinateStatementParams) (string, error) {
 	if p.Subject == "" {
 		return "", newError(ErrorInvalidRequest, http.StatusBadRequest, `"sub" is required`, nil)
 	}
@@ -189,7 +191,7 @@ func (s *SubordinateIssuer) SubordinateStatement(p SubordinateStatementParams) (
 	}
 
 	token, err := intfed.Create(intfed.CreateParams{
-		Signer: s.deps.Signer, Algorithm: s.deps.Algorithm, KeyID: s.deps.KeyID,
+		Signer: underContext(ctx, s.deps.Signer), Algorithm: s.deps.Algorithm, KeyID: s.deps.KeyID,
 		Issuer: s.cfg.EntityID, Subject: p.Subject,
 		Now: s.deps.Clock.Now(), Lifetime: s.cfg.Lifetime,
 		JWKS: p.JWKS, Metadata: p.Metadata, MetadataPolicy: p.MetadataPolicy, MetadataPolicyCritical: p.MetadataPolicyCritical,

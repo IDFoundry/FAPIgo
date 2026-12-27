@@ -1,6 +1,7 @@
 package federation_test
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -75,7 +76,7 @@ func TestSubordinateStatementRoundTrips(t *testing.T) {
 		t.Fatalf("NewSubordinateIssuer: %v", err)
 	}
 
-	token, err := s.SubordinateStatement(federation.SubordinateStatementParams{
+	token, err := s.SubordinateStatement(context.Background(), federation.SubordinateStatementParams{
 		Subject: "https://le.example.org", JWKS: subJWKS,
 		SourceEndpoint: "https://ta.example.org/fetch",
 	})
@@ -128,7 +129,7 @@ func TestSubordinateStatementPassesThroughMetadataPolicyAndConstraints(t *testin
 		t.Fatalf("NewSubordinateIssuer: %v", err)
 	}
 
-	token, err := s.SubordinateStatement(federation.SubordinateStatementParams{
+	token, err := s.SubordinateStatement(context.Background(), federation.SubordinateStatementParams{
 		Subject: "https://le.example.org", JWKS: jwksFor(t, "sub-key", subKey),
 		Constraints: &intfed.Constraints{MaxPathLength: 0, HasMaxPathLength: true},
 		Metadata:    map[string]json.RawMessage{"openid_relying_party": json.RawMessage(`{"client_name":"Set by the TA"}`)},
@@ -155,7 +156,7 @@ func TestSubordinateStatementRejectsSubjectEqualToIssuer(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewSubordinateIssuer: %v", err)
 	}
-	_, err = s.SubordinateStatement(federation.SubordinateStatementParams{
+	_, err = s.SubordinateStatement(context.Background(), federation.SubordinateStatementParams{
 		Subject: "https://ta.example.org", JWKS: jwksFor(t, "k", generateKey(t)),
 	})
 	if err == nil {
@@ -175,7 +176,7 @@ func TestSubordinateStatementRejectsEmptySubject(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewSubordinateIssuer: %v", err)
 	}
-	_, err = s.SubordinateStatement(federation.SubordinateStatementParams{JWKS: jwksFor(t, "k", generateKey(t))})
+	_, err = s.SubordinateStatement(context.Background(), federation.SubordinateStatementParams{JWKS: jwksFor(t, "k", generateKey(t))})
 	var fedErr *federation.Error
 	if !errors.As(err, &fedErr) || fedErr.Code() != federation.ErrorInvalidRequest {
 		t.Errorf("error = %v, want a *federation.Error with code invalid_request", err)
@@ -187,7 +188,7 @@ func TestSubordinateStatementRejectsInvalidSubject(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewSubordinateIssuer: %v", err)
 	}
-	_, err = s.SubordinateStatement(federation.SubordinateStatementParams{
+	_, err = s.SubordinateStatement(context.Background(), federation.SubordinateStatementParams{
 		Subject: "not-a-url", JWKS: jwksFor(t, "k", generateKey(t)),
 	})
 	var fedErr *federation.Error
@@ -210,7 +211,7 @@ func TestSubordinateStatementWrapsCreateFailure(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewSubordinateIssuer: %v", err)
 	}
-	if _, err := s.SubordinateStatement(federation.SubordinateStatementParams{
+	if _, err := s.SubordinateStatement(context.Background(), federation.SubordinateStatementParams{
 		Subject: "https://le.example.org", JWKS: jwksFor(t, "sub-key", generateKey(t)),
 	}); err == nil {
 		t.Fatal("SubordinateStatement(invalid algorithm) = nil error, want error")
@@ -222,7 +223,7 @@ func TestSubordinateStatementRejectsEmptyJWKS(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewSubordinateIssuer: %v", err)
 	}
-	if _, err := s.SubordinateStatement(federation.SubordinateStatementParams{Subject: "https://le.example.org"}); err == nil {
+	if _, err := s.SubordinateStatement(context.Background(), federation.SubordinateStatementParams{Subject: "https://le.example.org"}); err == nil {
 		t.Fatal("SubordinateStatement(empty jwks) = nil error, want error")
 	}
 }

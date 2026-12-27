@@ -277,7 +277,9 @@ func main() {
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /.well-known/openid-federation", func(w http.ResponseWriter, r *http.Request) {
-		token, err := selfIssuer.EntityConfiguration(map[string]json.RawMessage{"federation_entity": federationEntityMetadata})
+		token, err := selfIssuer.EntityConfiguration(r.Context(), federation.EntityConfigurationParams{
+			Metadata: map[string]json.RawMessage{"federation_entity": federationEntityMetadata},
+		})
 		if err != nil {
 			log.Printf("conformance-federation-trust-anchor: self-issue entity configuration: %v", err)
 			http.Error(w, "server_error", http.StatusInternalServerError)
@@ -296,7 +298,7 @@ func main() {
 			federation.NewError(federation.ErrorNotFound, http.StatusNotFound, "no such subordinate").WriteJSON(w)
 			return
 		}
-		token, err := subordinateIssuer.SubordinateStatement(federation.SubordinateStatementParams{
+		token, err := subordinateIssuer.SubordinateStatement(r.Context(), federation.SubordinateStatementParams{
 			Subject: sub, JWKS: jwks, SourceEndpoint: fetchEndpoint,
 		})
 		if err != nil {
@@ -333,7 +335,9 @@ func main() {
 			federation.NewError(federation.ErrorNotFound, http.StatusNotFound, "could not resolve subject").WriteJSON(w)
 			return
 		}
-		token, err := resolveIssuer.Response(resolved, trustAnchors, entityTypes, nil)
+		token, err := resolveIssuer.Response(r.Context(), federation.ResolveResponseParams{
+			Resolved: resolved, TrustAnchors: trustAnchors, EntityTypes: entityTypes,
+		})
 		if err != nil {
 			log.Printf("conformance-federation-trust-anchor: build resolve response for %q: %v", subject, err) // #nosec G706 -- see above
 			federation.NewError(federation.ErrorInvalidRequest, http.StatusBadRequest, "could not build resolve response").WriteJSON(w)

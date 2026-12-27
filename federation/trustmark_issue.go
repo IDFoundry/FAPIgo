@@ -1,6 +1,7 @@
 package federation
 
 import (
+	"context"
 	"fmt"
 	"time"
 
@@ -135,8 +136,9 @@ type TrustMarkParams struct {
 // TrustMarkContentType) from this entity's own
 // federation_trust_mark_endpoint (§8.6) in response to a request
 // TrustMarkRequestFromHTTP already validated — the same token whichever
-// way it reaches a caller.
-func (i *TrustMarkIssuer) TrustMark(p TrustMarkParams) (string, error) {
+// way it reaches a caller. It signs under ctx, as
+// SelfIssuer.EntityConfiguration describes.
+func (i *TrustMarkIssuer) TrustMark(ctx context.Context, p TrustMarkParams) (string, error) {
 	if p.Subject == "" {
 		return "", fmt.Errorf("federation: TrustMarkParams.Subject is required")
 	}
@@ -148,7 +150,7 @@ func (i *TrustMarkIssuer) TrustMark(p TrustMarkParams) (string, error) {
 	}
 
 	token, err := intfed.CreateTrustMark(intfed.CreateTrustMarkParams{
-		Signer: i.deps.Signer, Algorithm: i.deps.Algorithm, KeyID: i.deps.KeyID,
+		Signer: underContext(ctx, i.deps.Signer), Algorithm: i.deps.Algorithm, KeyID: i.deps.KeyID,
 		Issuer: i.cfg.EntityID, Subject: p.Subject, TrustMarkType: p.TrustMarkType,
 		Now: i.deps.Clock.Now(), Lifetime: p.Lifetime, Delegation: p.Delegation,
 	})
@@ -181,8 +183,9 @@ type DelegationParams struct {
 // p.TrustMarkType on the owner's behalf. The returned token is a
 // trust-mark-delegation+jwt compact serialization — hand it to
 // p.Subject out of band so it can pass it as TrustMarkParams.Delegation
-// on every Trust Mark it subsequently issues under this type.
-func (i *TrustMarkIssuer) Delegation(p DelegationParams) (string, error) {
+// on every Trust Mark it subsequently issues under this type. It signs
+// under ctx, as SelfIssuer.EntityConfiguration describes.
+func (i *TrustMarkIssuer) Delegation(ctx context.Context, p DelegationParams) (string, error) {
 	if p.Subject == "" {
 		return "", fmt.Errorf("federation: DelegationParams.Subject is required")
 	}
@@ -197,7 +200,7 @@ func (i *TrustMarkIssuer) Delegation(p DelegationParams) (string, error) {
 	}
 
 	token, err := intfed.CreateTrustMarkDelegation(intfed.CreateTrustMarkDelegationParams{
-		Signer: i.deps.Signer, Algorithm: i.deps.Algorithm, KeyID: i.deps.KeyID,
+		Signer: underContext(ctx, i.deps.Signer), Algorithm: i.deps.Algorithm, KeyID: i.deps.KeyID,
 		Issuer: i.cfg.EntityID, Subject: p.Subject, TrustMarkType: p.TrustMarkType,
 		Now: i.deps.Clock.Now(), Lifetime: p.Lifetime,
 	})
@@ -230,8 +233,9 @@ type StatusResponseParams struct {
 // serialization, meant to be served verbatim, with Content-Type
 // "application/trust-mark-status-response+jwt", from this entity's own
 // federation_trust_mark_status_endpoint in response to a request
-// TrustMarkFromStatusRequest already validated.
-func (i *TrustMarkIssuer) StatusResponse(p StatusResponseParams) (string, error) {
+// TrustMarkFromStatusRequest already validated. It signs under ctx, as
+// SelfIssuer.EntityConfiguration describes.
+func (i *TrustMarkIssuer) StatusResponse(ctx context.Context, p StatusResponseParams) (string, error) {
 	if p.TrustMark == "" {
 		return "", fmt.Errorf("federation: StatusResponseParams.TrustMark is required")
 	}
@@ -240,7 +244,7 @@ func (i *TrustMarkIssuer) StatusResponse(p StatusResponseParams) (string, error)
 	}
 
 	token, err := intfed.CreateTrustMarkStatusResponse(intfed.CreateTrustMarkStatusResponseParams{
-		Signer: i.deps.Signer, Algorithm: i.deps.Algorithm, KeyID: i.deps.KeyID,
+		Signer: underContext(ctx, i.deps.Signer), Algorithm: i.deps.Algorithm, KeyID: i.deps.KeyID,
 		Issuer: i.cfg.EntityID, TrustMark: p.TrustMark, Status: p.Status,
 		Now: i.deps.Clock.Now(),
 	})

@@ -1,6 +1,7 @@
 package federation
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -143,32 +144,44 @@ func (d SelfIssueDependencies) clone() SelfIssueDependencies {
 	return d
 }
 
+// EntityConfigurationParams is what one Entity Configuration carries
+// beyond what its issuer was configured with: SelfIssuer's,
+// server.Server's and client.Client's EntityConfiguration all take it.
+type EntityConfigurationParams struct {
+	// Metadata is the "metadata" claim: an object for each Entity Type,
+	// e.g. federation_entity plus openid_relying_party or
+	// openid_provider, whichever role-specific metadata the caller
+	// already builds for its own OAuth/OIDC discovery document.
+	Metadata map[string]json.RawMessage
+
+	// TrustMarks become the "trust_marks" claim (OpenID Federation 1.0
+	// §3.1.2): Trust Marks other entities have issued about this one,
+	// each as its type and signed JWT, published unchanged and
+	// unverified. They are given per call, not configured once, because
+	// Trust Marks expire and get reissued. Nil leaves the claim out.
+	TrustMarks []RawTrustMark
+}
+
 // EntityConfiguration signs and returns this entity's own Entity
 // Configuration (OpenID Federation 1.0 §3.1: an Entity Statement with
-// iss == sub == Config.EntityID), carrying metadata as its own
-// "metadata" claim — e.g. a federation_entity object plus
-// openid_relying_party or openid_provider, whichever role-specific
-// metadata the caller already builds for its own OAuth/OIDC discovery
-// document. The returned token is an entity-statement+jwt compact
-// serialization meant to be served verbatim, with Content-Type
-// EntityStatementContentType, at Config.EntityID+WellKnownPath — this
-// package does not itself serve HTTP, matching every other role
-// package's own transport-agnostic design (ARCHITECTURE.md design rule
-// 6).
+// iss == sub == Config.EntityID) carrying p. The returned token is an
+// entity-statement+jwt compact serialization meant to be served
+// verbatim, with Content-Type EntityStatementContentType, at
+// Config.EntityID+WellKnownPath — this package does not itself serve
+// HTTP, matching every other role package's own transport-agnostic
+// design (ARCHITECTURE.md design rule 6).
 //
-// trustMarks become the "trust_marks" claim (OpenID Federation 1.0
-// §3.1.2): Trust Marks other entities have issued about this one, each
-// as its type and signed JWT, published unchanged. They are passed per
-// call, not configured once, because Trust Marks expire and get
-// reissued; this method doesn't verify them.
-func (s *SelfIssuer) EntityConfiguration(metadata map[string]json.RawMessage, trustMarks ...RawTrustMark) (string, error) {
+// It signs under ctx with a Dependencies.Signer that is a
+// keys.ContextSigner, as every issuer in this package does: a signer
+// without SignContext can't be interrupted.
+func (s *SelfIssuer) EntityConfiguration(ctx context.Context, p EntityConfigurationParams) (string, error) {
 	token, err := intfed.Create(intfed.CreateParams{
-		Signer: s.deps.Signer, Algorithm: s.deps.Algorithm, KeyID: s.deps.KeyID,
+		Signer: underContext(ctx, s.deps.Signer), Algorithm: s.deps.Algorithm, KeyID: s.deps.KeyID,
 		Issuer: s.cfg.EntityID, Subject: s.cfg.EntityID,
 		Now: s.deps.Clock.Now(), Lifetime: s.cfg.Lifetime,
-		JWKS: s.deps.JWKS, Metadata: metadata, AuthorityHints: s.cfg.AuthorityHints,
+		JWKS: s.deps.JWKS, Metadata: p.Metadata, AuthorityHints: s.cfg.AuthorityHints,
 		TrustMarkIssuers: s.cfg.TrustMarkIssuers,
-		TrustMarks:       trustMarks,
+		TrustMarks:       p.TrustMarks,
 	})
 	if err != nil {
 		return "", fmt.Errorf("federation: self-issue entity configuration: %w", err)

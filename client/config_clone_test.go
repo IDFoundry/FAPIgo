@@ -9,6 +9,7 @@ import (
 
 	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/client"
+	"go.idfoundry.dev/fapigo/federation"
 	intfed "go.idfoundry.dev/fapigo/internal/federation"
 )
 
@@ -129,7 +130,7 @@ func viewOfClient(t *testing.T, c *client.Client, as *fakeAS) clientView {
 		as.idTokenAudience = []string{testFederatedClientID, audience}
 		view.Accepts[audience] = completeAuthorization(t, c, as) == nil
 	}
-	statement, err := c.EntityConfiguration(context.Background(), nil)
+	statement, err := c.EntityConfiguration(context.Background(), federation.EntityConfigurationParams{})
 	if err != nil {
 		t.Fatalf("EntityConfiguration: %v", err)
 	}

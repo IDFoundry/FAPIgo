@@ -1,6 +1,7 @@
 package federation_test
 
 import (
+	"context"
 	"testing"
 	"time"
 
@@ -64,7 +65,7 @@ func TestTrustMarkRoundTrips(t *testing.T) {
 		t.Fatalf("NewTrustMarkIssuer: %v", err)
 	}
 
-	token, err := i.TrustMark(federation.TrustMarkParams{
+	token, err := i.TrustMark(context.Background(), federation.TrustMarkParams{
 		Subject: "https://rp.example.org", TrustMarkType: "https://federation.example.org/marks/certified",
 		Lifetime: time.Hour,
 	})
@@ -106,7 +107,7 @@ func TestTrustMarkRejectsInvalidParams(t *testing.T) {
 	}
 	for name, p := range cases {
 		t.Run(name, func(t *testing.T) {
-			if _, err := i.TrustMark(p); err == nil {
+			if _, err := i.TrustMark(context.Background(), p); err == nil {
 				t.Fatalf("TrustMark(%s) = nil error, want error", name)
 			}
 		})
@@ -118,7 +119,7 @@ func TestTrustMarkIncludesDelegation(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewTrustMarkIssuer: %v", err)
 	}
-	token, err := i.TrustMark(federation.TrustMarkParams{
+	token, err := i.TrustMark(context.Background(), federation.TrustMarkParams{
 		Subject: "https://rp.example.org", TrustMarkType: "https://federation.example.org/marks/certified",
 		Delegation: "a.b.c",
 	})
@@ -147,7 +148,7 @@ func TestDelegationRoundTrips(t *testing.T) {
 		t.Fatalf("NewTrustMarkIssuer: %v", err)
 	}
 
-	token, err := i.Delegation(federation.DelegationParams{
+	token, err := i.Delegation(context.Background(), federation.DelegationParams{
 		Subject: "https://issuer.example.org", TrustMarkType: "https://federation.example.org/marks/certified",
 		Lifetime: time.Hour,
 	})
@@ -191,7 +192,7 @@ func TestDelegationRejectsInvalidParams(t *testing.T) {
 	}
 	for name, p := range cases {
 		t.Run(name, func(t *testing.T) {
-			if _, err := i.Delegation(p); err == nil {
+			if _, err := i.Delegation(context.Background(), p); err == nil {
 				t.Fatalf("Delegation(%s) = nil error, want error", name)
 			}
 		})
@@ -210,17 +211,17 @@ func TestTrustMarkAndDelegationWrapCreateFailure(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewTrustMarkIssuer: %v", err)
 	}
-	if _, err := i.TrustMark(federation.TrustMarkParams{
+	if _, err := i.TrustMark(context.Background(), federation.TrustMarkParams{
 		Subject: "https://rp.example.org", TrustMarkType: "https://federation.example.org/marks/certified",
 	}); err == nil {
 		t.Fatal("TrustMark(invalid algorithm) = nil error, want error")
 	}
-	if _, err := i.Delegation(federation.DelegationParams{
+	if _, err := i.Delegation(context.Background(), federation.DelegationParams{
 		Subject: "https://delegate.example.org", TrustMarkType: "https://federation.example.org/marks/certified",
 	}); err == nil {
 		t.Fatal("Delegation(invalid algorithm) = nil error, want error")
 	}
-	if _, err := i.StatusResponse(federation.StatusResponseParams{
+	if _, err := i.StatusResponse(context.Background(), federation.StatusResponseParams{
 		TrustMark: "a.b.c", Status: intfed.TrustMarkStatusActive,
 	}); err == nil {
 		t.Fatal("StatusResponse(invalid algorithm) = nil error, want error")
@@ -238,7 +239,7 @@ func TestStatusResponseRoundTrips(t *testing.T) {
 		t.Fatalf("NewTrustMarkIssuer: %v", err)
 	}
 
-	token, err := i.StatusResponse(federation.StatusResponseParams{
+	token, err := i.StatusResponse(context.Background(), federation.StatusResponseParams{
 		TrustMark: "a.b.c", Status: intfed.TrustMarkStatusRevoked,
 	})
 	if err != nil {
@@ -278,7 +279,7 @@ func TestStatusResponseRejectsInvalidParams(t *testing.T) {
 	}
 	for name, p := range cases {
 		t.Run(name, func(t *testing.T) {
-			if _, err := i.StatusResponse(p); err == nil {
+			if _, err := i.StatusResponse(context.Background(), p); err == nil {
 				t.Fatalf("StatusResponse(%s) = nil error, want error", name)
 			}
 		})

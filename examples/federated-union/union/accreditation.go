@@ -1,6 +1,7 @@
 package union
 
 import (
+	"context"
 	"time"
 
 	fapi "go.idfoundry.dev/fapigo"
@@ -40,8 +41,8 @@ func (w *World) newAccreditation(c country, ta *entity) (*accreditation, error) 
 
 // certify issues a fresh level-of-assurance-high Trust Mark about
 // subject.
-func (a *accreditation) certify(subject string) (federation.RawTrustMark, error) {
-	jwt, err := a.issuer.TrustMark(federation.TrustMarkParams{Subject: subject, TrustMarkType: a.markTy, Lifetime: time.Hour})
+func (a *accreditation) certify(ctx context.Context, subject string) (federation.RawTrustMark, error) {
+	jwt, err := a.issuer.TrustMark(ctx, federation.TrustMarkParams{Subject: subject, TrustMarkType: a.markTy, Lifetime: time.Hour})
 	if err != nil {
 		return federation.RawTrustMark{}, err
 	}

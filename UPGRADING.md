@@ -18,6 +18,58 @@ Most production-assurance changes only affect `Config.Assurance =
 AssuranceProduction`. A development-assurance setup built on `memstore`
 and `keys/ephemeral` needs only the steps not marked *production only*.
 
+## v0.103.0
+
+### The federation issuers take a context (federation, server, client)
+
+**Affects:** code that calls `SelfIssuer.EntityConfiguration`,
+`SubordinateIssuer.SubordinateStatement`, `TrustMarkIssuer.TrustMark`,
+`Delegation` or `StatusResponse`, `ResolveIssuer.Response`,
+`HistoricalKeysIssuer.Response`, `Server.EntityConfiguration` or
+`Client.EntityConfiguration`.
+
+**Why:** the issuers took no context, so a federation signing key held
+in an HSM or a KMS couldn't be cancelled or given a deadline.
+`EntityConfiguration` took Trust Marks as trailing arguments on the
+issuer and the server and not at all on the client, so a Relying Party
+couldn't publish the Trust Marks issued about it. `ResolveIssuer.Response`
+took two lists of strings side by side, which could be swapped.
+
+**What fails:** the build.
+
+**What to change:** pass the request's context first. Give
+`EntityConfiguration` its metadata and Trust Marks in
+`federation.EntityConfigurationParams`, and `ResolveIssuer.Response` its
+arguments in `federation.ResolveResponseParams`.
+
+```go
+// Before
+self.EntityConfiguration(metadata, marks...)
+srv.EntityConfiguration(ctx, metadata, marks...)
+rp.EntityConfiguration(ctx, metadata)
+subordinates.SubordinateStatement(p)
+issuer.TrustMark(p) // and Delegation, StatusResponse
+resolves.Response(resolved, trustAnchors, entityTypes, verified)
+historical.Response(retired)
+// After
+params := federation.EntityConfigurationParams{Metadata: metadata, TrustMarks: marks}
+self.EntityConfiguration(ctx, params)
+srv.EntityConfiguration(ctx, params)
+rp.EntityConfiguration(ctx, params)
+subordinates.SubordinateStatement(ctx, p)
+issuer.TrustMark(ctx, p) // and Delegation, StatusResponse
+resolves.Response(ctx, federation.ResolveResponseParams{
+	Resolved: resolved, TrustAnchors: trustAnchors, EntityTypes: entityTypes, TrustMarks: verified,
+})
+historical.Response(ctx, retired)
+```
+
+The context reaches a signer that can use it. `crypto.Signer` has no
+context, so give the signer you pass to `keys.HoldSigner` a `SignContext`
+method as well (`keys.ContextSigner`): the issuers call it with the
+context you gave them. A signer without one signs as before, and can't be
+interrupted.
+
 ## v0.102.0
 
 ### `SignUserInfoResponse` looks the client up (server, serverresource)

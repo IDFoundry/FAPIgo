@@ -246,7 +246,7 @@ func TestNewSelfIssuerCopiesItsConfig(t *testing.T) {
 	cfg.TrustMarkIssuers["https://ta.example.org/marks/open"] = nil
 	copy(deps.JWKS, jwksFor(t, "ta", generateKey(t)))
 
-	token, err := s.EntityConfiguration(nil)
+	token, err := s.EntityConfiguration(context.Background(), federation.EntityConfigurationParams{})
 	if err != nil {
 		t.Fatalf("EntityConfiguration: %v", err)
 	}

@@ -213,7 +213,7 @@ func TestResolveViaEndpointAcceptsAResolveIssuerResponse(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewResolveIssuer: %v", err)
 	}
-	token, err := issuer.Response(resolved, []string{secondTrustAnchorID, f.anchorID}, nil, nil)
+	token, err := issuer.Response(context.Background(), federation.ResolveResponseParams{Resolved: resolved, TrustAnchors: []string{secondTrustAnchorID, f.anchorID}})
 	if err != nil {
 		t.Fatalf("Response: %v", err)
 	}

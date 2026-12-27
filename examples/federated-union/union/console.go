@@ -137,7 +137,7 @@ func (c *console) entityPage(w http.ResponseWriter, r *http.Request) {
 	if e.subordinates != nil {
 		for sub := range e.subordinates() {
 			views = append(views, decodeStatement("Subordinate Statement about "+c.w.displayName(sub), func() (string, error) {
-				token, _, err := e.SubordinateStatement(sub)
+				token, _, err := e.SubordinateStatement(r.Context(), sub)
 				return token, err
 			}))
 		}

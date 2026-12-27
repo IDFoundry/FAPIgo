@@ -295,15 +295,15 @@ func identityProviderEndpoints(id string) (server.Endpoints, error) {
 
 // trustMark is the level-of-assurance mark this provider publishes: its
 // accreditation body's, or — in the forge scene — one it signed itself.
-func (p *identityProvider) trustMark() (federation.RawTrustMark, error) {
+func (p *identityProvider) trustMark(ctx context.Context) (federation.RawTrustMark, error) {
 	if p.country.key == "eastmark" && p.w.scenes.ForgeEastmarkMark.Load() {
-		jwt, err := p.forgedBy.TrustMark(federation.TrustMarkParams{Subject: p.entity.id, TrustMarkType: p.w.loaHighType, Lifetime: time.Hour})
+		jwt, err := p.forgedBy.TrustMark(ctx, federation.TrustMarkParams{Subject: p.entity.id, TrustMarkType: p.w.loaHighType, Lifetime: time.Hour})
 		if err != nil {
 			return federation.RawTrustMark{}, err
 		}
 		return federation.RawTrustMark{TrustMarkType: p.w.loaHighType, TrustMark: jwt}, nil
 	}
-	return p.w.accreditors[p.country.key].certify(p.entity.id)
+	return p.w.accreditors[p.country.key].certify(ctx, p.entity.id)
 }
 
 // providerMetadata is the server's own metadata plus what only this
@@ -325,14 +325,17 @@ func (p *identityProvider) entityConfiguration(ctx context.Context) (string, err
 	if err != nil {
 		return "", err
 	}
-	mark, err := p.trustMark()
+	mark, err := p.trustMark(ctx)
 	if err != nil {
 		return "", err
 	}
-	return p.srv.EntityConfiguration(ctx, map[string]json.RawMessage{
-		"openid_provider":   op,
-		"federation_entity": p.entity.federationEntityMetadata(),
-	}, mark)
+	return p.srv.EntityConfiguration(ctx, federation.EntityConfigurationParams{
+		Metadata: map[string]json.RawMessage{
+			"openid_provider":   op,
+			"federation_entity": p.entity.federationEntityMetadata(),
+		},
+		TrustMarks: []federation.RawTrustMark{mark},
+	})
 }
 
 // ResolveIdentityClaims implements server.IdentityClaimsSource: the

@@ -86,12 +86,12 @@ func TestHistoricalKeysIssuerResponseRejectsInvalidKeys(t *testing.T) {
 			IssuedAt: now.Add(-48 * time.Hour), ExpiresAt: now.Add(-time.Hour),
 		}
 	}
-	if _, err := issuer.Response([]federation.HistoricalKeyParams{valid()}); err != nil {
+	if _, err := issuer.Response(context.Background(), []federation.HistoricalKeyParams{valid()}); err != nil {
 		t.Fatalf("Response(valid) = %v", err)
 	}
 	federationReason := valid()
 	federationReason.Revoked = &federation.KeyRevocation{RevokedAt: now, Reason: "ceremony-aborted"}
-	if _, err := issuer.Response([]federation.HistoricalKeyParams{federationReason}); err != nil {
+	if _, err := issuer.Response(context.Background(), []federation.HistoricalKeyParams{federationReason}); err != nil {
 		t.Fatalf("Response(additional revocation reason) = %v", err)
 	}
 
@@ -160,7 +160,7 @@ func TestHistoricalKeysIssuerResponseRejectsInvalidKeys(t *testing.T) {
 			if keys == nil {
 				keys = []federation.HistoricalKeyParams{k}
 			}
-			if _, err := issuer.Response(keys); err == nil {
+			if _, err := issuer.Response(context.Background(), keys); err == nil {
 				t.Fatalf("Response(%s) = nil error, want error", name)
 			}
 		})
@@ -176,7 +176,7 @@ func TestHistoricalKeysIssuerRefusesSignerKeyWithoutJWKS(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewHistoricalKeysIssuer: %v", err)
 	}
-	_, err = issuer.Response([]federation.HistoricalKeyParams{{
+	_, err = issuer.Response(context.Background(), []federation.HistoricalKeyParams{{
 		KeyID: "renamed", Algorithm: fapi.ES256, PublicKey: deps.Signer.Public(), ExpiresAt: time.Now(),
 	}})
 	if err == nil || !strings.Contains(err.Error(), "active signing key") {
@@ -217,7 +217,7 @@ func TestHistoricalKeysIssuerRoundTripsThroughFetchHistoricalKeys(t *testing.T) 
 	metadata := map[string]json.RawMessage{
 		"federation_entity": json.RawMessage(`{"federation_historical_keys_endpoint":"` + entityID + `/historical-keys"}`),
 	}
-	ecToken, err := self.EntityConfiguration(metadata)
+	ecToken, err := self.EntityConfiguration(context.Background(), federation.EntityConfigurationParams{Metadata: metadata})
 	if err != nil {
 		t.Fatalf("EntityConfiguration: %v", err)
 	}
@@ -231,7 +231,7 @@ func TestHistoricalKeysIssuerRoundTripsThroughFetchHistoricalKeys(t *testing.T) 
 	if err != nil {
 		t.Fatalf("NewHistoricalKeysIssuer: %v", err)
 	}
-	token, err := issuer.Response([]federation.HistoricalKeyParams{
+	token, err := issuer.Response(context.Background(), []federation.HistoricalKeyParams{
 		{KeyID: "expired-key", Algorithm: fapi.ES256, PublicKey: &expiredKey.PublicKey, IssuedAt: now.Add(-48 * time.Hour), ExpiresAt: now.Add(-time.Hour)},
 		{
 			KeyID: "compromised-key", Algorithm: fapi.EdDSA, PublicKey: compromisedKey.Public(),

@@ -55,7 +55,7 @@ func newEmbedderRefreshHarness(t *testing.T, attesterKey *ecdsa.PrivateKey) harn
 // embedderTokenRequest authenticates a pre-authorized code token request
 // from instance and verifies its DPoP binding, as an embedder serving
 // the grant does before issuing tokens.
-func embedderTokenRequest(t *testing.T, instance *attestedInstance) (server.AttestedClient, server.TokenBinding) {
+func embedderTokenRequest(t *testing.T, instance *attestedInstance) (server.AuthenticatedClient, server.TokenBinding) {
 	t.Helper()
 	return embedderTokenRequestBoundTo(t, instance, generateKey(t))
 }
@@ -63,7 +63,7 @@ func embedderTokenRequest(t *testing.T, instance *attestedInstance) (server.Atte
 // embedderTokenRequestBoundTo is embedderTokenRequest with its DPoP
 // proof signed by dpopKey, so tokens issued for it can be presented with
 // proofs from the same key.
-func embedderTokenRequestBoundTo(t *testing.T, instance *attestedInstance, dpopKey *ecdsa.PrivateKey) (server.AttestedClient, server.TokenBinding) {
+func embedderTokenRequestBoundTo(t *testing.T, instance *attestedInstance, dpopKey *ecdsa.PrivateKey) (server.AuthenticatedClient, server.TokenBinding) {
 	t.Helper()
 	attestations, pops := instance.headers()
 	header := dpopHeader(dpopProofAt(t, dpopKey, testTokenEndpoint, "", instance.h.now))
@@ -230,7 +230,7 @@ func TestIssueRefreshTokenRefusals(t *testing.T) {
 		want   server.ErrorCode
 	}{
 		"grant type not configured":  {func(r *server.IssueAccessTokenRequest) { r.GrantType = "authorization_code" }, server.ErrorServerError},
-		"client not authenticated":   {func(r *server.IssueAccessTokenRequest) { r.Client = server.AttestedClient{} }, server.ErrorServerError},
+		"client not authenticated":   {func(r *server.IssueAccessTokenRequest) { r.Client = server.AuthenticatedClient{} }, server.ErrorServerError},
 		"no binding":                 {func(r *server.IssueAccessTokenRequest) { r.Binding = server.TokenBinding{} }, server.ErrorServerError},
 		"binding for another client": {func(r *server.IssueAccessTokenRequest) { r.Binding = otherClientBinding }, server.ErrorServerError},
 		"no subject":                 {func(r *server.IssueAccessTokenRequest) { r.Subject = server.SubjectID{} }, server.ErrorServerError},

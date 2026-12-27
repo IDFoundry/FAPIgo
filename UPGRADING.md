@@ -508,6 +508,33 @@ sub, err := srv.ClientSubject(ctx, clientID, authenticated)
 sub, err := srv.ClientSubject(ctx, clientID, authenticated.ID())
 ```
 
+### `AttestedClient` is `AuthenticatedClient` (server)
+
+**Affects:** a token endpoint that serves a grant of its own and names
+the type `server.AttestedClient`: a variable, a field or a function
+parameter holding what `AuthenticateAttestedClient` returns.
+
+**Why:** it is the only client `IssueAccessTokenRequest.Client`
+accepts, and it was named for the one way there is to authenticate
+one. A way to authenticate a client by another method for such a grant
+would have needed a second type, and a second field on the request.
+Named for what it is, the same type can be returned by both.
+
+**What changes:** the type's name only. `AuthenticateAttestedClient`,
+`AttestedClientAuthenticationRequest` and the type's methods keep
+theirs.
+
+**What fails:** the build, where the type is named.
+
+**What to change:** rename it.
+
+```go
+// Before
+func grant(attested server.AttestedClient, binding server.TokenBinding) server.IssueAccessTokenRequest {
+// After
+func grant(attested server.AuthenticatedClient, binding server.TokenBinding) server.IssueAccessTokenRequest {
+```
+
 ### A key source declares itself through `KeySourceCapabilities` (keys)
 
 **Affects:** a key source of your own that implements

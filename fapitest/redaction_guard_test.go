@@ -161,7 +161,7 @@ var guardedTypes = map[string]reflect.Type{
 	"resource.VerifyRequest":                                reflect.TypeFor[resource.VerifyRequest](),
 	"server.AccessTokenAssurance":                           reflect.TypeFor[server.AccessTokenAssurance](),
 	"server.AccessTokenParams":                              reflect.TypeFor[server.AccessTokenParams](),
-	"server.AttestedClient":                                 reflect.TypeFor[server.AttestedClient](),
+	"server.AuthenticatedClient":                            reflect.TypeFor[server.AuthenticatedClient](),
 	"server.AttestedClientAuthenticationRequest":            reflect.TypeFor[server.AttestedClientAuthenticationRequest](),
 	"server.AuditEvent":                                     reflect.TypeFor[server.AuditEvent](),
 	"server.AuthReqID":                                      reflect.TypeFor[server.AuthReqID](),

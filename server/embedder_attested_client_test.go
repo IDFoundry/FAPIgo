@@ -169,7 +169,7 @@ func TestEmbedderGrantDerivesAPairwiseSub(t *testing.T) {
 
 // TestEmbedderGrantFailureNamesTheClient: a refused IssueAccessToken,
 // with a refresh token asked for or without, records the client that
-// authenticated, and no client for the zero AttestedClient. The refusal
+// authenticated, and no client for the zero AuthenticatedClient. The refusal
 // is the call's, so it is an IssueAccessToken failure either way.
 func TestEmbedderGrantFailureNamesTheClient(t *testing.T) {
 	attesterKey := generateKey(t)
@@ -180,7 +180,7 @@ func TestEmbedderGrantFailureNamesTheClient(t *testing.T) {
 		want   fapi.ClientID
 	}{
 		"authenticated":     {func(r *server.IssueAccessTokenRequest) { r.Subject = server.SubjectID{} }, testClientID},
-		"not authenticated": {func(r *server.IssueAccessTokenRequest) { r.Client = server.AttestedClient{} }, ""},
+		"not authenticated": {func(r *server.IssueAccessTokenRequest) { r.Client = server.AuthenticatedClient{} }, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			req := embedderAccessTokenRequest(t, instance, generateKey(t))

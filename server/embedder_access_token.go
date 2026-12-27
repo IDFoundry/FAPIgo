@@ -27,7 +27,7 @@ type IssueAccessTokenRequest struct {
 	// Instance Key (draft-ietf-oauth-attestation-based-client-auth-12
 	// §10.3): RefreshAccessToken redeems it only with an attestation for
 	// that same key.
-	Client AttestedClient
+	Client AuthenticatedClient
 
 	// Binding is the token request's sender-constraining credential,
 	// from VerifyTokenRequestBinding for Client: the access token is

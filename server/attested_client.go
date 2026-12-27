@@ -41,11 +41,17 @@ type AttestedClientAuthenticationRequest struct {
 	otherClientAuth bool
 }
 
-// AttestedClient is the client AuthenticateAttestedClient authenticated.
-// Only that makes one, and its fields can't be changed, so
-// IssueAccessToken issues for the client as it authenticated. It
-// refuses the zero AttestedClient.
-type AttestedClient struct {
+// AuthenticatedClient is a client a token request authenticated as, for
+// a grant the embedder serves itself. AuthenticateAttestedClient makes
+// one, for a client that authenticated with a Client Attestation, and
+// nothing outside this package can: its fields can't be set or changed,
+// so IssueAccessToken issues for the client as it authenticated. It
+// refuses the zero AuthenticatedClient.
+//
+// The type isn't named for the attestation, so that a way to
+// authenticate a client by another method for such a grant can return
+// the same type.
+type AuthenticatedClient struct {
 	client    storage.RegisteredClient
 	expiresAt time.Time
 
@@ -58,12 +64,12 @@ type AttestedClient struct {
 // Client returns the registered client the Client Attestation's sub
 // names, as it was registered when it authenticated: read it to decide
 // the grant, and pass it to VerifyTokenRequestBinding.
-func (c AttestedClient) Client() storage.RegisteredClient { return c.client }
+func (c AuthenticatedClient) Client() storage.RegisteredClient { return c.client }
 
-// AttestationExpiresAt returns when the verified Client Attestation
-// expires. IssueAccessToken refuses the client Limits.MaxClockSkew
-// after that.
-func (c AttestedClient) AttestationExpiresAt() time.Time { return c.expiresAt }
+// AttestationExpiresAt returns when the Client Attestation the client
+// authenticated with expires. IssueAccessToken refuses the client
+// Limits.MaxClockSkew after that.
+func (c AuthenticatedClient) AttestationExpiresAt() time.Time { return c.expiresAt }
 
 // AuthenticateAttestedClient authenticates a client with a Client
 // Attestation and its Client Attestation PoP (OAuth 2.0
@@ -90,7 +96,7 @@ func (c AttestedClient) AttestationExpiresAt() time.Time { return c.expiresAt }
 //
 // It only authenticates the client. Whether that client may use the
 // grant, the grant itself, and any DPoP proof are the caller's to check.
-// The client is the one the attestation names: use AttestedClient.Client
+// The client is the one the attestation names: use AuthenticatedClient.Client
 // for the grant, and pass the request's own client_id parameter, if it
 // has one, as ClientID: a request naming a different client is refused.
 // A request with no attestation headers at all is refused, like one with
@@ -107,7 +113,7 @@ func (c AttestedClient) AttestationExpiresAt() time.Time { return c.expiresAt }
 // which is ErrorServerError (500); an attestation that checker reports
 // revoked, or an attester certificate that Revocation reports revoked
 // (wrapping ErrCertificateRevoked), is ErrorInvalidClient. Every call records an AuditEventAuthenticateAttestedClient.
-func (s *Server) AuthenticateAttestedClient(ctx context.Context, req AttestedClientAuthenticationRequest) (AttestedClient, error) {
+func (s *Server) AuthenticateAttestedClient(ctx context.Context, req AttestedClientAuthenticationRequest) (AuthenticatedClient, error) {
 	attestation, pop, err := resolveAttestationHeaders(req.ClientAttestations, req.ClientAttestationPoPs)
 	if req.malformed {
 		err = newError(ErrorInvalidRequest, 400, "the request's parameters are duplicated, too many, or too large", nil)
@@ -118,13 +124,13 @@ func (s *Server) AuthenticateAttestedClient(ctx context.Context, req AttestedCli
 	}
 	if err != nil {
 		s.auditFailure(ctx, AuditEventAuthenticateAttestedClient, "", auditedGrant{}, err)
-		return AttestedClient{}, err
+		return AuthenticatedClient{}, err
 	}
 	client, verified, err := s.authenticateClientViaAttestation(ctx, req.ClientID, attestation, pop)
 	if err != nil {
 		s.auditFailure(ctx, AuditEventAuthenticateAttestedClient, "", auditedGrant{}, err)
-		return AttestedClient{}, err
+		return AuthenticatedClient{}, err
 	}
 	s.auditDetailed(ctx, AuditEventAuthenticateAttestedClient, client.ID(), AuditOutcomeSuccess, "", auditDetails{keys: auditKeys{client: clientKey(verified)}})
-	return AttestedClient{client: client, expiresAt: verified.ExpiresAt, instanceKey: verified.InstanceKey}, nil
+	return AuthenticatedClient{client: client, expiresAt: verified.ExpiresAt, instanceKey: verified.InstanceKey}, nil
 }

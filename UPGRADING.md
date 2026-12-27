@@ -287,7 +287,11 @@ with it set, the `TokenResult` carries the refresh token, ready for
 
 **What to change:** set the field, and drop the second call. A token
 endpoint that issued its own access token and took only the refresh
-token from the server takes both from `IssueAccessToken`.
+token from the server takes both from `IssueAccessToken`. One that
+carried on without a refresh token when the second call failed, since
+what it redeemed for the grant was already spent, calls
+`IssueAccessToken` again with the field unset, and the same `Client`
+and `Binding`.
 
 ```go
 // Before

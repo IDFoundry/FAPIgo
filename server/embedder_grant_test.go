@@ -380,9 +380,11 @@ func TestIssueAccessTokenRevokesTheAccessTokenWhenTheRefreshTokenFails(t *testin
 	}
 	requireFailureAuditedLast(t, events, server.AuditEventIssueRefreshToken, issuedAndRevoked)
 
-	// The same request without a refresh token is unaffected.
+	// An embedder that would rather answer without a refresh token
+	// calls again without one, with the same client and binding.
 	req.IssueRefreshToken = false
-	if _, err := h.server.IssueAccessToken(context.Background(), req); err != nil {
-		t.Errorf("IssueAccessToken without a refresh token: %v", err)
+	retried, err := h.server.IssueAccessToken(context.Background(), req)
+	if err != nil || retried.AccessToken.Reveal() == "" || retried.HasRefreshToken {
+		t.Errorf("IssueAccessToken again, without a refresh token = %+v, %v; want an access token alone", retried, err)
 	}
 }

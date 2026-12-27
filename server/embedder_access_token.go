@@ -120,6 +120,11 @@ type IssueAccessTokenRequest struct {
 // refresh token that couldn't be issued, or whose event a
 // FailClosedAuditSink couldn't record, fails the call: the access token
 // already issued for it is revoked.
+//
+// An embedder that would rather answer without a refresh token than
+// fail the request, because what it redeemed to serve the grant (a
+// single-use code, say) is already spent, calls IssueAccessToken again
+// with IssueRefreshToken unset and the same Client and Binding.
 func (s *Server) IssueAccessToken(ctx context.Context, req IssueAccessTokenRequest) (TokenResult, error) {
 	client := req.Client.client
 	about := s.auditedDecision(req.Subject.String(), req.GrantID)

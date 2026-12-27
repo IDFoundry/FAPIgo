@@ -173,7 +173,7 @@ func TestBuildAuthorizationErrorRedirectHoldsTheRedirectPolicy(t *testing.T) {
 			if err != nil {
 				t.Fatalf("NewRegisteredClient: %v", err)
 			}
-			_, err = h.server.BuildAuthorizationErrorRedirect(context.Background(), client, tc.uri, "s", "access_denied", "")
+			_, err = buildAuthorizationErrorRedirect(context.Background(), h.server, client, tc.uri, "s", "access_denied", "")
 			if (err == nil) != tc.ok {
 				t.Errorf("BuildAuthorizationErrorRedirect(%q) = %v, want accepted %v", tc.uri, err, tc.ok)
 			}

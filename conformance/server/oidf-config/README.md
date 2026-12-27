@@ -255,9 +255,10 @@ non-optional task's own `match` doesn't equal the *final* landed URL
 after following any redirect. This AS's `cmd/conformance-as` redirects
 several PAR/request_uri validation failures straight to the client's
 callback with a structured OAuth error (see
-`server.BuildAuthorizationErrorRedirect`'s doc comment for why —
-briefly, the suite has no mechanism to verify a locally rendered error
-page, only a redirect-delivered one; the method refuses under
+`buildAuthorizationErrorRedirect`'s doc comment in `server/authorization.go`
+for why — briefly, the suite has no mechanism to verify a locally rendered error
+page, only a redirect-delivered one; it is reached through
+`internal/conformancehook`, not `server`'s API, and refuses under
 `AssuranceProduction`, and this binary runs development assurance), so
 those specific `/authorize` visits never land on `/authorize` at all. Without this flag those
 negative-test modules fail outright instead of grading PASSED.

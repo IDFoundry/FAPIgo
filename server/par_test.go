@@ -492,8 +492,8 @@ const testJWKSEndpoint = "https://as.example/jwks"
 // testRegisteredClient returns a storage.RegisteredClient matching the
 // client every newHarness variant registers (ID testClientID, redirect
 // URI testRedirectURI) — for tests that need to pass a
-// storage.RegisteredClient directly (e.g.
-// Server.BuildAuthorizationErrorRedirect) rather than going through a
+// storage.RegisteredClient directly (e.g. buildAuthorizationErrorRedirect)
+// rather than going through a
 // ClientRepository lookup.
 func testRegisteredClient(t *testing.T) storage.RegisteredClient {
 	t.Helper()

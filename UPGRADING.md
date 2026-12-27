@@ -308,6 +308,25 @@ if err != nil {
 }
 ```
 
+### `BuildAuthorizationErrorRedirect` is removed (server)
+
+**Affects:** a test harness that calls
+`Server.BuildAuthorizationErrorRedirect` to redirect an authorization
+error for a request that never got as far as an interaction. It already
+refused under `AssuranceProduction`.
+
+**Why:** it existed for FAPIgo's own conformance binary: the OpenID
+Foundation conformance suite can check such an error only when it is
+redirected. It redirects before any user has authenticated, which RFC
+9700 §4.11.2 forbids, so it was never for a production server, and as a
+method of `Server` it would have stayed in the API for good. The
+conformance binary now reaches it through an internal package.
+
+**What fails:** the build.
+
+**What to change:** render the `LocalErrorResponse` that
+`BeginAuthorization` returns as a page. Nothing replaces the method.
+
 ### A key source declares itself through `KeySourceCapabilities` (keys)
 
 **Affects:** a key source of your own that implements

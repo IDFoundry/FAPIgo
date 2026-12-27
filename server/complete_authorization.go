@@ -425,7 +425,7 @@ func (s *Server) buildAuthorizationResponse(ctx context.Context, client storage.
 
 	// The caller already held redirect_uri to the client's registered type
 	// (parseRedirectURI): the pushed authorization request, or
-	// BuildAuthorizationErrorRedirect. This parse only turns the value,
+	// buildAuthorizationErrorRedirect. This parse only turns the value,
 	// with the response parameters added, into a URL.
 	destination, err := fapi.ParseRedirectURL(base.String(), fapi.AllowLoopbackHTTP(), fapi.AllowPrivateUseScheme())
 	if err != nil {

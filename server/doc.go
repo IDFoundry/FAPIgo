@@ -12,7 +12,7 @@
 // LookupBackchannelInteraction (which reads a pending request back),
 // CompleteBackchannelAuthentication and ExchangeBackchannelAuthentication,
 // RequestClientCredentialsToken, RevokeToken (RFC 7009 token revocation),
-// RevokeGrant, BuildAuthorizationErrorRedirect,
+// RevokeGrant,
 // SignUserInfoResponse, Metadata, PublicJWKS and (for OpenID Federation)
 // EntityConfiguration and HistoricalKeys — that only ever consume client-generated
 // artefacts and validate them against server-held state and policy.

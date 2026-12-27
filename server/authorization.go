@@ -9,6 +9,7 @@ import (
 	"time"
 
 	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/internal/conformancehook"
 	"go.idfoundry.dev/fapigo/internal/httperror"
 	"go.idfoundry.dev/fapigo/internal/par"
 	"go.idfoundry.dev/fapigo/internal/redact"
@@ -293,40 +294,36 @@ func (s *Server) beginFail(ctx context.Context, clientID fapi.ClientID, err *Err
 	return LocalErrorResponse{Error: err}
 }
 
-// BuildAuthorizationErrorRedirect builds the standard OAuth/FAPI
+// buildAuthorizationErrorRedirect builds the standard OAuth/FAPI
 // authorization-error response — query parameters for plain profiles,
 // a signed JARM response under ProfileFAPISecurityWithMessageSigning —
-// for client at redirectURI, carrying errorCode, description and state
-// (state may be empty, and is simply omitted from the response when it
-// is).
+// for redirect.Client at redirect.RedirectURI, carrying its ErrorCode,
+// Description and State (State may be empty, and is simply omitted from
+// the response when it is).
+//
+// It is not part of this package's API: this module's conformance
+// binary reaches it through internal/conformancehook. The OpenID
+// Foundation conformance suite can only verify a validation failure
+// that is delivered by redirect, never the content of a locally
+// rendered page, which is what BeginAuthorization's LocalErrorResponse
+// asks for. Ordinary FAPI clients have no such need — a rendered local
+// error page is a perfectly good, safe outcome for a human in a browser
+// — so BeginAuthorization itself is deliberately unaware of it.
 //
 // Unlike BeginAuthorization, which never itself returns a redirect
 // destination it hasn't established as trustworthy from the request
-// under validation, this method's whole purpose is to build one from a
-// redirectURI the caller obtained some other way — so it checks
-// redirectURI against client.HasRedirectURI itself (a client may have
+// under validation, its whole purpose is to build one from a
+// RedirectURI the caller obtained some other way — so it checks
+// RedirectURI against Client.HasRedirectURI itself (a client may have
 // more than one registered redirect URI; any exact match is accepted)
-// and, if it isn't one of client's own (or isn't an acceptable redirect
+// and, if it isn't one of Client's own (or isn't an acceptable redirect
 // destination for this client, as a pushed authorization request would
 // have required), returns an *Error with ErrorInvalidRequest rather
-// than building a destination — the same code an OAuth redirect_uri
-// validation failure earlier in the flow would carry, even though this
-// error never
-// itself reaches the client (the caller renders a local error page
-// instead; see below). That check is what makes this method safe to
+// than building a destination. That check is what makes it safe to
 // call at all: without it, it would hand back a signed or
 // query-parameter redirect to anywhere the caller named, reintroducing
 // the open-redirect risk BeginAuthorization's LocalErrorResponse exists
 // to avoid.
-//
-// It exists for callers — such as a conformance test harness — that
-// need to present a validation failure this package can only otherwise
-// express as LocalErrorResponse as a genuine redirect instead, because
-// whatever is consuming the response can only verify a
-// redirect-delivered error, never local page content. Ordinary FAPI
-// clients have no such need — a rendered local error page is a
-// perfectly good, safe outcome for a human in a browser — so
-// BeginAuthorization itself is deliberately unaware this method exists.
 //
 // Under AssuranceProduction it refuses, with ErrorServerError, to build
 // anything. The redirect it builds happens before any user has
@@ -335,34 +332,45 @@ func (s *Server) beginFail(ctx context.Context, clientID fapi.ClientID, err *Err
 // first ... before redirecting the user", since any client — one
 // registered automatically through OpenID Federation, say — can
 // register its own phishing page as a redirect URI and use the server
-// to bounce users there. Render a LocalErrorResponse locally instead.
-func (s *Server) BuildAuthorizationErrorRedirect(ctx context.Context, client storage.RegisteredClient, redirectURI, state, errorCode, description string) (fapi.URL, error) {
+// to bounce users there.
+func (s *Server) buildAuthorizationErrorRedirect(ctx context.Context, redirect conformancehook.AuthorizationErrorRedirect) (fapi.URL, error) {
+	client := redirect.Client
 	if s.cfg.Assurance == AssuranceProduction {
 		return fapi.URL{}, newError(ErrorServerError, 500, "an authorization error redirect before the user has authenticated is refused under AssuranceProduction (RFC 9700 section 4.11.2)", nil)
 	}
-	if !client.HasRedirectURI(redirectURI) {
+	if !client.HasRedirectURI(redirect.RedirectURI) {
 		return fapi.URL{}, newError(ErrorInvalidRequest, 400, "redirect_uri is not registered for this client", nil)
 	}
 	// What the pushed authorization request would have held it to: this
 	// redirect never went through one.
-	if _, err := s.parseRedirectURI(client, redirectURI); err != nil {
+	if _, err := s.parseRedirectURI(client, redirect.RedirectURI); err != nil {
 		return fapi.URL{}, newError(ErrorInvalidRequest, 400, "redirect_uri is not an acceptable redirect destination", err)
 	}
-	if !httperror.IsErrorText(errorCode) {
+	if !httperror.IsErrorText(redirect.ErrorCode) {
 		return fapi.URL{}, newError(ErrorServerError, 500, "errorCode is not RFC 6749 error text", nil)
 	}
-	params := map[string]string{"error": errorCode, "state": state}
+	params := map[string]string{"error": redirect.ErrorCode, "state": redirect.State}
 	// Dropped, as NewError drops one, when outside RFC 6749 §4.1.2.1's
 	// error_description characters.
-	if httperror.IsErrorText(description) {
-		params["error_description"] = description
+	if httperror.IsErrorText(redirect.Description) {
+		params["error_description"] = redirect.Description
 	}
-	dest, jarmKey, buildErr := s.buildAuthorizationResponse(ctx, client, redirectURI, params)
+	dest, jarmKey, buildErr := s.buildAuthorizationResponse(ctx, client, redirect.RedirectURI, params)
 	if buildErr != nil {
 		return fapi.URL{}, buildErr
 	}
-	s.auditDetailed(ctx, AuditEventBeginAuthorization, client.ID(), AuditOutcomeFailure, errorCode, auditDetails{keys: auditKeys{issued: jarmKey}, cause: auditCause(description)})
+	s.auditDetailed(ctx, AuditEventBeginAuthorization, client.ID(), AuditOutcomeFailure, redirect.ErrorCode, auditDetails{keys: auditKeys{issued: jarmKey}, cause: auditCause(redirect.Description)})
 	return dest, nil
+}
+
+func init() {
+	conformancehook.BuildAuthorizationErrorRedirect = func(ctx context.Context, srv any, redirect conformancehook.AuthorizationErrorRedirect) (fapi.URL, error) {
+		s, ok := srv.(*Server)
+		if !ok || s == nil {
+			return fapi.URL{}, newError(ErrorServerError, 500, "srv is not a *server.Server", nil)
+		}
+		return s.buildAuthorizationErrorRedirect(ctx, redirect)
+	}
 }
 
 // checkRedirectURIStillRegistered checks, as an interaction completes,

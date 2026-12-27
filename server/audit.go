@@ -137,8 +137,8 @@ type AuditEvent struct {
 	// AuditEventExchangeBackchannelAuthentication issued, or, under
 	// ProfileFAPISecurityWithMessageSigning, the JARM authorization
 	// response an AuditEventCompleteAuthorization (or the
-	// AuditEventBeginAuthorization of BuildAuthorizationErrorRedirect)
-	// redirects with. Zero when the event's response carries neither.
+	// AuditEventBeginAuthorization of an error the conformance binary
+	// redirects) redirects with. Zero when the event's response carries neither.
 	Algorithm fapi.SignatureAlgorithm
 	KeyID     string
 

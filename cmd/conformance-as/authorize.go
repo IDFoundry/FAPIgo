@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"time"
 
+	"go.idfoundry.dev/fapigo/internal/conformancehook"
 	"go.idfoundry.dev/fapigo/server"
 	"go.idfoundry.dev/fapigo/storage"
 )
@@ -134,15 +135,19 @@ func (h *consentHandler) handleBegin(w http.ResponseWriter, r *http.Request) {
 		// It works only because this binary runs AssuranceDevelopment
 		// (wiring.go): the redirect happens before anyone authenticated,
 		// which RFC 9700 §4.11.2 forbids, so under AssuranceProduction
-		// BuildAuthorizationErrorRedirect refuses and this falls through
-		// to the local page below.
+		// the hook refuses and this falls through to the local page
+		// below. The hook is internal to this module
+		// (internal/conformancehook): package server offers no such
+		// redirect.
 		q := r.URL.Query()
 		clientID := req.ClientID
 		redirectURI := q.Get("redirect_uri")
 		if redirectURI != "" {
 			if client, resolveErr := h.clients.ResolveClient(r.Context(), clientID); resolveErr == nil && client.HasRedirectURI(redirectURI) {
-				dest, buildErr := h.srv.BuildAuthorizationErrorRedirect(r.Context(), client, redirectURI, q.Get("state"),
-					string(action.Error.Code()), action.Error.PublicDescription())
+				dest, buildErr := conformancehook.BuildAuthorizationErrorRedirect(r.Context(), h.srv, conformancehook.AuthorizationErrorRedirect{
+					Client: client, RedirectURI: redirectURI, State: q.Get("state"),
+					ErrorCode: string(action.Error.Code()), Description: action.Error.PublicDescription(),
+				})
 				if buildErr == nil {
 					http.Redirect(w, r, dest.String(), http.StatusFound) // #nosec G710 -- dest is built from redirectURI only after client.HasRedirectURI matched it against the registry above, not raw user input
 					return

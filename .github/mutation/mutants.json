@@ -13875,6 +13875,18 @@
     "why": "a PublicClient ignores the algorithms of Config it doesn't use"
   },
   {
+    "id": "client-attestation-headers-carry-both",
+    "file": "client/client_auth_attestation.go",
+    "old": "\t\tout.Set(name, value)\n",
+    "new": "\t\t_, _ = name, value\n",
+    "module": "root",
+    "packages": [
+      "./client"
+    ],
+    "run": "^TestClientAttestationHeaders$",
+    "why": "ClientAttestationHeaders returns the attestation and its PoP as headers"
+  },
+  {
     "id": "resource-key-source-earlier-method-named",
     "file": "resource/assurance.go",
     "old": "if !ok && depcheck.RenamedMethod(source, \"Capabilities\", reflect.TypeFor[keys.KeySourceCapabilities]()) {",

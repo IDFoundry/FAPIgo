@@ -13261,5 +13261,53 @@
     ],
     "run": "^TestFetchUserInfoForAPairwiseClient$",
     "why": "the harness's UserInfo endpoint answers with the client's sub, not the user's internal subject"
+  },
+  {
+    "id": "srv-audit-name-no-constant",
+    "file": "server/audit_names.go",
+    "old": "if int(value) >= len(names) {",
+    "new": "if int(value) >= len(names) && false {",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestAuditNamesAreTheConstants$",
+    "why": "a value that is no constant has no name, rather than panicking in an audit sink"
+  },
+  {
+    "id": "srv-audit-name-refuses-unknown",
+    "file": "server/audit_names.go",
+    "old": "if i < 0 {",
+    "new": "if i < 0 && false {",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestAuditNamesRefuseOthers$",
+    "why": "a name that is no event's doesn't decode as another value"
+  },
+  {
+    "id": "srv-audit-number-refuses-unknown",
+    "file": "server/audit_names.go",
+    "old": "err != nil || int(number) >= len(names) {",
+    "new": "err != nil {",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestAuditNamesRefuseOthers$",
+    "why": "a number that is no event's doesn't decode"
+  },
+  {
+    "id": "srv-audit-number-decodes",
+    "file": "server/audit_names.go",
+    "old": "*value = number",
+    "new": "_ = number",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestAuditEventDecodes$",
+    "why": "an event stored with numbers by an earlier release still decodes"
   }
 ]

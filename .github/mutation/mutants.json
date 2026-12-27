@@ -404,13 +404,13 @@
   {
     "id": "fed-resolved-trust-anchor-jwks-copied",
     "file": "federation/resolver.go",
-    "old": "JWKS: slices.Clone(anchor.JWKS),",
-    "new": "JWKS: anchor.JWKS,",
+    "old": "func (e ResolvedEntity) JWKS() json.RawMessage { return slices.Clone(e.jwks) }",
+    "new": "func (e ResolvedEntity) JWKS() json.RawMessage { return e.jwks }",
     "module": "root",
     "packages": [
       "./federation"
     ],
-    "run": "^TestResolveReturnsACopyOfTrustAnchorJWKS$",
+    "run": "^(TestResolveReturnsACopyOfTrustAnchorJWKS|TestResolvedEntityReturnsCopies)$",
     "why": "the JWKS Resolve returns for a configured Trust Anchor is a copy, not the Resolver's own keys"
   },
   {
@@ -5011,8 +5011,8 @@
   {
     "id": "client-entity-keys-include-entity-configuration-jwks",
     "file": "client/federation.go",
-    "old": "for _, set := range []json.RawMessage{resolved.JWKS, entityConfigurationJWKS(resolved)} {",
-    "new": "for _, set := range []json.RawMessage{resolved.JWKS} {",
+    "old": "for _, set := range []json.RawMessage{trusted, entityConfigurationJWKS(tokens)} {",
+    "new": "for _, set := range []json.RawMessage{trusted} {",
     "module": "root",
     "packages": [
       "./client"
@@ -5699,8 +5699,8 @@
   {
     "id": "fed-resolve-end-expiry-check",
     "file": "federation/resolver.go",
-    "old": "if err := r.checkChainUnexpired(subjectID, resolved.ExpiresAt, r.deps.Clock.Now()); err != nil {",
-    "new": "if err := r.checkChainUnexpired(subjectID, resolved.ExpiresAt, r.deps.Clock.Now()); err != nil && false {",
+    "old": "if err := r.checkChainUnexpired(subjectID, resolved.expiresAt, r.deps.Clock.Now()); err != nil {",
+    "new": "if err := r.checkChainUnexpired(subjectID, resolved.expiresAt, r.deps.Clock.Now()); err != nil && false {",
     "module": "root",
     "packages": [
       "./federation"
@@ -5711,8 +5711,8 @@
   {
     "id": "fed-register-expiry-check",
     "file": "federation/automatic_registration.go",
-    "old": "if err := a.resolver.checkChainUnexpired(string(id), resolved.ExpiresAt, now); err != nil {",
-    "new": "if err := a.resolver.checkChainUnexpired(string(id), resolved.ExpiresAt, now); err != nil && false {",
+    "old": "if err := a.resolver.checkChainUnexpired(string(id), resolved.expiresAt, now); err != nil {",
+    "new": "if err := a.resolver.checkChainUnexpired(string(id), resolved.expiresAt, now); err != nil && false {",
     "module": "root",
     "packages": [
       "./federation"
@@ -9543,8 +9543,8 @@
   {
     "id": "keys-mldsa-signs-the-input",
     "file": "keys/signer_keymanager.go",
-    "old": "// ML-DSA with an empty context (RFC 9964 §5).\n\t\tsig, err := backend.signer.Sign(rand.Reader, req.SigningInput, crypto.Hash(0))",
-    "new": "// ML-DSA with an empty context (RFC 9964 §5).\n\t\tsig, err := backend.signer.Sign(rand.Reader, req.Digest, crypto.Hash(0))",
+    "old": "// ML-DSA with an empty context (RFC 9964 §5).\n\t\tsig, err := signUnder(ctx, backend.signer, rand.Reader, req.SigningInput, crypto.Hash(0))",
+    "new": "// ML-DSA with an empty context (RFC 9964 §5).\n\t\tsig, err := signUnder(ctx, backend.signer, rand.Reader, req.Digest, crypto.Hash(0))",
     "module": "root",
     "packages": [
       "./keys"
@@ -12959,7 +12959,7 @@
     "packages": [
       "./federation"
     ],
-    "run": "^TestTrustMarkFromStatusRequestBoundsTheBody$",
+    "run": "^TestTrustMarkStatusRequestFromHTTPBoundsTheBody$",
     "why": "an unauthenticated Trust Mark Status Request's body is read far past its limit"
   },
   {
@@ -12971,7 +12971,7 @@
     "packages": [
       "./federation"
     ],
-    "run": "^TestTrustMarkFromStatusRequestBoundsTheBody$",
+    "run": "^TestTrustMarkStatusRequestFromHTTPBoundsTheBody$",
     "why": "an unauthenticated Trust Mark Status Request may carry any number of parameters"
   },
   {
@@ -13145,8 +13145,8 @@
   {
     "id": "keys-signer-handle-zero-sign",
     "file": "keys/signer_keymanager.go",
-    "old": "if h.key == nil {\n\t\treturn nil, errors.New(",
-    "new": "if h.key == nil && false {\n\t\treturn nil, errors.New(",
+    "old": "func (h SignerHandle) Sign(random io.Reader, digest []byte, opts crypto.SignerOpts) ([]byte, error) {\n\tif h.key == nil {",
+    "new": "func (h SignerHandle) Sign(random io.Reader, digest []byte, opts crypto.SignerOpts) ([]byte, error) {\n\tif h.key == nil && false {",
     "module": "root",
     "packages": [
       "./keys"
@@ -13309,5 +13309,329 @@
     ],
     "run": "^TestAuditEventDecodes$",
     "why": "an event stored with numbers by an earlier release still decodes"
+  },
+  {
+    "id": "keys-signer-handle-zero-sign-context",
+    "file": "keys/signer_keymanager.go",
+    "old": "func (h SignerHandle) SignContext(ctx context.Context, random io.Reader, digest []byte, opts crypto.SignerOpts) ([]byte, error) {\n\tif h.key == nil {",
+    "new": "func (h SignerHandle) SignContext(ctx context.Context, random io.Reader, digest []byte, opts crypto.SignerOpts) ([]byte, error) {\n\tif h.key == nil && false {",
+    "module": "root",
+    "packages": [
+      "./keys"
+    ],
+    "run": "^TestSignerHandleSignsUnderTheContext$",
+    "why": "the zero SignerHandle refuses to sign under a context, without panicking"
+  },
+  {
+    "id": "keys-sign-under-context",
+    "file": "keys/signer_keymanager.go",
+    "old": "if under, ok := signer.(ContextSigner); ok {",
+    "new": "if under, ok := signer.(ContextSigner); ok && false {",
+    "module": "root",
+    "packages": [
+      "./keys"
+    ],
+    "run": "^(TestSignerHandleSignsUnderTheContext|TestSignerKeyManagerSignsUnderTheContext)$",
+    "why": "a signer that takes a context is signed with through SignContext, so its call can be cancelled"
+  },
+  {
+    "id": "keys-key-manager-context-ecdsa",
+    "file": "keys/signer_keymanager.go",
+    "old": "signUnder(ctx, backend.signer, rand.Reader, req.Digest, ecdsaAlgorithms[req.Algorithm].hash)",
+    "new": "signUnder(context.Background(), backend.signer, rand.Reader, req.Digest, ecdsaAlgorithms[req.Algorithm].hash)",
+    "module": "root",
+    "packages": [
+      "./keys"
+    ],
+    "run": "^TestSignerKeyManagerSignsUnderTheContext$",
+    "why": "the KeyManager over signers signs under the context its Sign was given, not one of its own"
+  },
+  {
+    "id": "keys-key-manager-context-pss",
+    "file": "keys/signer_keymanager.go",
+    "old": "signUnder(ctx, backend.signer, rand.Reader, req.Digest, &rsa.PSSOptions{Hash: crypto.SHA256, SaltLength: rsa.PSSSaltLengthEqualsHash})",
+    "new": "signUnder(context.Background(), backend.signer, rand.Reader, req.Digest, &rsa.PSSOptions{Hash: crypto.SHA256, SaltLength: rsa.PSSSaltLengthEqualsHash})",
+    "module": "root",
+    "packages": [
+      "./keys"
+    ],
+    "run": "^TestSignerKeyManagerSignsUnderTheContext$",
+    "why": "the KeyManager over signers signs under the context its Sign was given, not one of its own"
+  },
+  {
+    "id": "keys-key-manager-context-message",
+    "file": "keys/signer_keymanager.go",
+    "old": "signUnder(ctx, backend.signer, rand.Reader, req.SigningInput, crypto.Hash(0))",
+    "new": "signUnder(context.Background(), backend.signer, rand.Reader, req.SigningInput, crypto.Hash(0))",
+    "module": "root",
+    "packages": [
+      "./keys"
+    ],
+    "run": "^TestSignerKeyManagerSignsUnderTheContext$",
+    "why": "the KeyManager over signers signs under the context its Sign was given, not one of its own"
+  },
+  {
+    "id": "fed-issuers-sign-under-context",
+    "file": "federation/sign_context.go",
+    "old": "return handle.SignContext(ctx, random, digest, opts)",
+    "new": "return handle.SignContext(context.Background(), random, digest, opts)",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^TestIssuersSignUnderTheContext$",
+    "why": "an issuer signs under the context its method was given"
+  },
+  {
+    "id": "fed-self-issuer-context",
+    "file": "federation/self_issue.go",
+    "old": "Signer: underContext(ctx, s.deps.Signer)",
+    "new": "Signer: underContext(context.Background(), s.deps.Signer)",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^TestIssuersSignUnderTheContext$",
+    "why": "SelfIssuer.EntityConfiguration passes the caller's context to its signer, so a KMS call behind it can be cancelled"
+  },
+  {
+    "id": "fed-subordinate-issuer-context",
+    "file": "federation/subordinate_issue.go",
+    "old": "Signer: underContext(ctx, s.deps.Signer)",
+    "new": "Signer: underContext(context.Background(), s.deps.Signer)",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^TestIssuersSignUnderTheContext$",
+    "why": "SubordinateIssuer.SubordinateStatement passes the caller's context to its signer, so a KMS call behind it can be cancelled"
+  },
+  {
+    "id": "fed-trust-mark-issuer-context",
+    "file": "federation/trustmark_issue.go",
+    "old": "Signer: underContext(ctx, i.deps.Signer), Algorithm: i.deps.Algorithm, KeyID: i.deps.KeyID,\n\t\tIssuer: i.cfg.EntityID, Subject: p.Subject, TrustMarkType: p.TrustMarkType,\n\t\tNow: i.deps.Clock.Now(), Lifetime: p.Lifetime, Delegation: p.Delegation,",
+    "new": "Signer: underContext(context.Background(), i.deps.Signer), Algorithm: i.deps.Algorithm, KeyID: i.deps.KeyID,\n\t\tIssuer: i.cfg.EntityID, Subject: p.Subject, TrustMarkType: p.TrustMarkType,\n\t\tNow: i.deps.Clock.Now(), Lifetime: p.Lifetime, Delegation: p.Delegation,",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^TestIssuersSignUnderTheContext$",
+    "why": "TrustMarkIssuer.TrustMark passes the caller's context to its signer, so a KMS call behind it can be cancelled"
+  },
+  {
+    "id": "fed-delegation-issuer-context",
+    "file": "federation/trustmark_issue.go",
+    "old": "Signer: underContext(ctx, i.deps.Signer), Algorithm: i.deps.Algorithm, KeyID: i.deps.KeyID,\n\t\tIssuer: i.cfg.EntityID, Subject: p.Subject, TrustMarkType: p.TrustMarkType,\n\t\tNow: i.deps.Clock.Now(), Lifetime: p.Lifetime,\n\t})",
+    "new": "Signer: underContext(context.Background(), i.deps.Signer), Algorithm: i.deps.Algorithm, KeyID: i.deps.KeyID,\n\t\tIssuer: i.cfg.EntityID, Subject: p.Subject, TrustMarkType: p.TrustMarkType,\n\t\tNow: i.deps.Clock.Now(), Lifetime: p.Lifetime,\n\t})",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^TestIssuersSignUnderTheContext$",
+    "why": "TrustMarkIssuer.Delegation passes the caller's context to its signer, so a KMS call behind it can be cancelled"
+  },
+  {
+    "id": "fed-status-response-issuer-context",
+    "file": "federation/trustmark_issue.go",
+    "old": "Signer: underContext(ctx, i.deps.Signer), Algorithm: i.deps.Algorithm, KeyID: i.deps.KeyID,\n\t\tIssuer: i.cfg.EntityID, TrustMark: p.TrustMark, Status: p.Status,",
+    "new": "Signer: underContext(context.Background(), i.deps.Signer), Algorithm: i.deps.Algorithm, KeyID: i.deps.KeyID,\n\t\tIssuer: i.cfg.EntityID, TrustMark: p.TrustMark, Status: p.Status,",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^TestIssuersSignUnderTheContext$",
+    "why": "TrustMarkIssuer.StatusResponse passes the caller's context to its signer, so a KMS call behind it can be cancelled"
+  },
+  {
+    "id": "fed-resolve-issuer-context",
+    "file": "federation/resolve_issue.go",
+    "old": "Signer: underContext(ctx, i.deps.Signer)",
+    "new": "Signer: underContext(context.Background(), i.deps.Signer)",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^TestIssuersSignUnderTheContext$",
+    "why": "ResolveIssuer.Response passes the caller's context to its signer, so a KMS call behind it can be cancelled"
+  },
+  {
+    "id": "fed-historical-keys-issuer-context",
+    "file": "federation/historical_keys_issue.go",
+    "old": "Signer: underContext(ctx, i.deps.Signer)",
+    "new": "Signer: underContext(context.Background(), i.deps.Signer)",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^TestIssuersSignUnderTheContext$",
+    "why": "HistoricalKeysIssuer.Response passes the caller's context to its signer, so a KMS call behind it can be cancelled"
+  },
+  {
+    "id": "client-entity-configuration-trust-marks",
+    "file": "client/federation.go",
+    "old": "return issuer.EntityConfiguration(ctx, p)",
+    "new": "return issuer.EntityConfiguration(ctx, federation.EntityConfigurationParams{Metadata: p.Metadata})",
+    "module": "root",
+    "packages": [
+      "./client"
+    ],
+    "run": "^TestClientEntityConfigurationPublishesTrustMarks$",
+    "why": "a Relying Party's Entity Configuration publishes the Trust Marks issued about it"
+  },
+  {
+    "id": "fed-automatic-registration-requires-clients",
+    "file": "federation/automatic_registration.go",
+    "old": "if underlying == nil {\n\t\treturn nil, fmt.Errorf(\"federation: AutomaticRegistrationDependencies.Clients is required\")",
+    "new": "if underlying == nil && false {\n\t\treturn nil, fmt.Errorf(\"federation: AutomaticRegistrationDependencies.Clients is required\")",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^TestNewAutomaticClientRepositoryNamesItsDependencies$",
+    "why": "automatic registration refuses to be built without its Clients, and names the field"
+  },
+  {
+    "id": "fed-automatic-registration-requires-resolver",
+    "file": "federation/automatic_registration.go",
+    "old": "if resolver == nil {\n\t\treturn nil, fmt.Errorf(\"federation: AutomaticRegistrationDependencies.Resolver is required\")",
+    "new": "if resolver == nil && false {\n\t\treturn nil, fmt.Errorf(\"federation: AutomaticRegistrationDependencies.Resolver is required\")",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^TestNewAutomaticClientRepositoryNamesItsDependencies$",
+    "why": "automatic registration refuses to be built without its Resolver, and names the field"
+  },
+  {
+    "id": "fed-automatic-registration-requires-http",
+    "file": "federation/automatic_registration.go",
+    "old": "if fetcher == nil {\n\t\treturn nil, fmt.Errorf(\"federation: AutomaticRegistrationDependencies.HTTP is required\")",
+    "new": "if fetcher == nil && false {\n\t\treturn nil, fmt.Errorf(\"federation: AutomaticRegistrationDependencies.HTTP is required\")",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^TestNewAutomaticClientRepositoryNamesItsDependencies$",
+    "why": "automatic registration refuses to be built without its HTTP, and names the field"
+  },
+  {
+    "id": "fed-automatic-registration-requires-clock",
+    "file": "federation/automatic_registration.go",
+    "old": "if clock == nil {\n\t\treturn nil, fmt.Errorf(\"federation: AutomaticRegistrationDependencies.Clock is required\")",
+    "new": "if clock == nil && false {\n\t\treturn nil, fmt.Errorf(\"federation: AutomaticRegistrationDependencies.Clock is required\")",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^TestNewAutomaticClientRepositoryNamesItsDependencies$",
+    "why": "automatic registration refuses to be built without its Clock, and names the field"
+  },
+  {
+    "id": "fed-resolved-chain-copied",
+    "file": "federation/resolver.go",
+    "old": "func (e ResolvedEntity) Chain() []string { return slices.Clone(e.chain) }",
+    "new": "func (e ResolvedEntity) Chain() []string { return e.chain }",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^TestResolvedEntityReturnsCopies$",
+    "why": "a ResolvedEntity returns a copy of its Trust Chain's identifiers, so a caller can't change what was resolved"
+  },
+  {
+    "id": "fed-resolved-metadata-copied",
+    "file": "federation/resolver.go",
+    "old": "func (e ResolvedEntity) Metadata() map[string]json.RawMessage { return cloneRawObjects(e.metadata) }",
+    "new": "func (e ResolvedEntity) Metadata() map[string]json.RawMessage { return e.metadata }",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^TestResolvedEntityReturnsCopies$",
+    "why": "a ResolvedEntity returns a copy of its Resolved Metadata, so a caller can't change what was resolved"
+  },
+  {
+    "id": "fed-resolved-metadata-values-copied",
+    "file": "federation/resolver.go",
+    "old": "out[k] = slices.Clone(v)",
+    "new": "out[k] = v",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^TestResolvedEntityReturnsCopies$",
+    "why": "a ResolvedEntity returns a copy of its Resolved Metadata's objects, so a caller can't change what was resolved"
+  },
+  {
+    "id": "fed-resolved-trust-marks-copied",
+    "file": "federation/resolver.go",
+    "old": "func (e ResolvedEntity) TrustMarks() []RawTrustMark { return slices.Clone(e.trustMarks) }",
+    "new": "func (e ResolvedEntity) TrustMarks() []RawTrustMark { return e.trustMarks }",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^TestResolvedEntityReturnsCopies$",
+    "why": "a ResolvedEntity returns a copy of its Trust Marks, so a caller can't change what was resolved"
+  },
+  {
+    "id": "fed-resolved-trust-mark-owner-keys-copied",
+    "file": "federation/resolver.go",
+    "old": "owner.JWKS = slices.Clone(owner.JWKS)",
+    "new": "_ = slices.Clone(owner.JWKS)",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^TestResolvedEntityReturnsCopies$",
+    "why": "a ResolvedEntity returns a copy of its Trust Mark owners' keys, so a caller can't change what was resolved"
+  },
+  {
+    "id": "fed-resolved-trust-mark-issuers-copied",
+    "file": "federation/resolver.go",
+    "old": "issuers[trustMarkType] = slices.Clone(entityIDs)",
+    "new": "issuers[trustMarkType] = entityIDs",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^TestResolvedEntityReturnsCopies$",
+    "why": "a ResolvedEntity returns a copy of its Trust Mark issuers, so a caller can't change what was resolved"
+  },
+  {
+    "id": "fed-resolved-tokens-copied",
+    "file": "federation/resolver.go",
+    "old": "func (e ResolvedEntity) Tokens() []string { return slices.Clone(e.tokens) }",
+    "new": "func (e ResolvedEntity) Tokens() []string { return e.tokens }",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^TestResolvedEntityReturnsCopies$",
+    "why": "a ResolvedEntity returns a copy of its Trust Chain's tokens, so a caller can't change what was resolved"
+  },
+  {
+    "id": "fed-verify-trust-mark-refuses-no-entity",
+    "file": "federation/trustmark.go",
+    "old": "if subject.IsZero() {",
+    "new": "if subject.IsZero() && false {",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^TestResolverErrorsNameTheArgument$",
+    "why": "VerifyTrustMark refuses a ResolvedEntity no Resolver returned"
+  },
+  {
+    "id": "fed-resolve-response-refuses-no-entity",
+    "file": "federation/resolve_issue.go",
+    "old": "if resolved.IsZero() || len(resolved.tokens) == 0 {",
+    "new": "if false {",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^TestIssuerErrorsNameTheArgument$",
+    "why": "ResolveIssuer.Response refuses a ResolvedEntity no Resolver returned"
   }
 ]

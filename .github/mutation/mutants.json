@@ -3565,18 +3565,6 @@
     "why": "log/slog logs a CIBA interaction through LogValue, with its hint tokens as the placeholder"
   },
   {
-    "id": "server-redirect-response-summary",
-    "file": "server/render.go",
-    "old": "return redirectResponseShadow{Destination: destinationSummary(r.Destination)}",
-    "new": "return redirectResponseShadow{Destination: r.Destination.String()}",
-    "module": "root",
-    "packages": [
-      "./server"
-    ],
-    "run": "^TestRedirectResponsePrintsNoQueryValue$",
-    "why": "a RedirectResponse prints its destination's parameter names, never their values"
-  },
-  {
     "id": "server-redirect-summary-absolute",
     "file": "server/render.go",
     "old": "\tif err != nil || !u.IsAbs() {",
@@ -5230,9 +5218,9 @@
   },
   {
     "id": "race-invalid-grant-embedder",
-    "file": "server/embedder_refresh.go",
-    "old": "err := refreshTokenIssueFailure(issueErr)",
-    "new": "err := newError(ErrorServerError, 500, \"failed to issue refresh token\", issueErr)",
+    "file": "server/embedder_access_token.go",
+    "old": "issuedTokens{accessTokenKey: accessKey}, refreshTokenIssueFailure(issueErr))",
+    "new": "issuedTokens{accessTokenKey: accessKey}, newError(ErrorServerError, 500, \"failed to issue refresh token\", issueErr))",
     "module": "root",
     "packages": [
       "./server"
@@ -8230,14 +8218,14 @@
   {
     "id": "srv-error-redirect-audit-key",
     "file": "server/authorization.go",
-    "old": "errorCode, auditDetails{keys: auditKeys{issued: jarmKey}, cause: auditCause(description)})",
-    "new": "errorCode, auditDetails{keys: auditKeys{issued: signedKey{keyID: jarmKey.keyID}}, cause: auditCause(description)})",
+    "old": "redirect.ErrorCode, auditDetails{keys: auditKeys{issued: jarmKey}, cause: auditCause(redirect.Description)})",
+    "new": "redirect.ErrorCode, auditDetails{keys: auditKeys{issued: signedKey{keyID: jarmKey.keyID}}, cause: auditCause(redirect.Description)})",
     "module": "root",
     "packages": [
       "./server"
     ],
     "run": "^TestAuditEventsRecordEachClientsSigningAlgorithm$",
-    "why": "BuildAuthorizationErrorRedirect's event records its JARM response's key"
+    "why": "the conformance binary's error redirect's event records its JARM response's key"
   },
   {
     "id": "srv-par-audit-client-key",
@@ -8506,7 +8494,7 @@
   {
     "id": "srv-fail-closed-failure-event-cause",
     "file": "server/audit_fail_closed.go",
-    "old": "auditDetails{grant: grant, cause: auditCause(auditErr.Error())}",
+    "old": "auditDetails{grant: grant, cause: auditCause(refused.Error())}",
     "new": "auditDetails{grant: grant}",
     "module": "root",
     "packages": [
@@ -8714,7 +8702,7 @@
   },
   {
     "id": "srv-embedder-binding-for-the-client",
-    "file": "server/embedder_refresh.go",
+    "file": "server/embedder_grant.go",
     "old": "case req.Binding.client != client.ID():",
     "new": "case false:",
     "module": "root",
@@ -9183,7 +9171,7 @@
   {
     "id": "fed-choice-userinfo-unsigned-op",
     "file": "federation/automatic_registration_algorithms.go",
-    "old": "if m.UserinfoSignedResponseAlg != \"\" && len(a.cfg.UserInfoSigningAlgorithms) == 0 {",
+    "old": "if m.UserInfoSignedResponseAlg != \"\" && len(a.cfg.UserInfoSigningAlgorithms) == 0 {",
     "new": "if false {",
     "module": "root",
     "packages": [
@@ -10431,9 +10419,9 @@
   },
   {
     "id": "srv-fail-closed-embedder-refresh-token-revoked",
-    "file": "server/embedder_refresh.go",
-    "old": "issuedTokens{refreshToken: raw}",
-    "new": "issuedTokens{}",
+    "file": "server/embedder_access_token.go",
+    "old": "issuedTokens{accessTokenKey: accessKey, refreshToken: raw}, auditErr)",
+    "new": "issuedTokens{accessTokenKey: accessKey}, auditErr)",
     "module": "root",
     "packages": [
       "./server"
@@ -10468,8 +10456,8 @@
   {
     "id": "srv-fail-closed-failure-event-outlives-the-request",
     "file": "server/audit_fail_closed.go",
-    "old": "s.auditDetailed(detached, eventType, clientID, AuditOutcomeFailure, unrevokedDescription(failed), ",
-    "new": "s.auditDetailed(ctx, eventType, clientID, AuditOutcomeFailure, unrevokedDescription(failed), ",
+    "old": "s.auditDetailed(detached, eventType, clientID, AuditOutcomeFailure, unrevokedDescription(refused.Code(), failed), ",
+    "new": "s.auditDetailed(ctx, eventType, clientID, AuditOutcomeFailure, unrevokedDescription(refused.Code(), failed), ",
     "module": "root",
     "packages": [
       "./server"
@@ -10516,8 +10504,8 @@
   {
     "id": "srv-fail-closed-names-what-wasnt-revoked",
     "file": "server/audit_fail_closed.go",
-    "old": "return issuedRevokedDescription + \" except \" + strings.Join(parts, \", \")",
-    "new": "return issuedRevokedDescription + strings.Repeat(\" except\", len(parts[:0]))",
+    "old": "return description + \" except \" + strings.Join(parts, \", \")",
+    "new": "return description + strings.Repeat(\" except\", len(parts[:0]))",
     "module": "root",
     "packages": [
       "./server"
@@ -10528,8 +10516,8 @@
   {
     "id": "srv-fail-closed-joins-revocation-failures",
     "file": "server/audit_fail_closed.go",
-    "old": "auditErr.cause = errors.Join(auditErr.cause, fmt.Errorf(\"revoke the issued %s: %w\", f.part, f.err))",
-    "new": "_ = errors.Join(auditErr.cause, fmt.Errorf(\"revoke the issued %s: %w\", f.part, f.err))",
+    "old": "refused.cause = errors.Join(refused.cause, fmt.Errorf(\"revoke the issued %s: %w\", f.part, f.err))",
+    "new": "_ = errors.Join(refused.cause, fmt.Errorf(\"revoke the issued %s: %w\", f.part, f.err))",
     "module": "root",
     "packages": [
       "./server"
@@ -10947,7 +10935,7 @@
   },
   {
     "id": "srv-embedder-grant-scope",
-    "file": "server/embedder_refresh.go",
+    "file": "server/embedder_grant.go",
     "old": "s.clientAllowsScope(client, scope)",
     "new": "true",
     "module": "root",
@@ -10959,7 +10947,7 @@
   },
   {
     "id": "srv-embedder-grant-rar-types",
-    "file": "server/embedder_refresh.go",
+    "file": "server/embedder_grant.go",
     "old": "checkAuthorizationDetailsTypes(req.Client.client, req.AuthorizationDetails)",
     "new": "checkAuthorizationDetailsTypes(req.Client.client, nil)",
     "module": "root",
@@ -10971,7 +10959,7 @@
   },
   {
     "id": "srv-embedder-grant-resources",
-    "file": "server/embedder_refresh.go",
+    "file": "server/embedder_grant.go",
     "old": "s.checkRequestedResources(ctx, client, req.Resources)",
     "new": "s.checkRequestedResources(ctx, AttestedClient{}.client, req.Resources)",
     "module": "root",
@@ -10983,7 +10971,7 @@
   },
   {
     "id": "srv-embedder-binding-sender-constraint",
-    "file": "server/embedder_refresh.go",
+    "file": "server/embedder_grant.go",
     "old": "req.Binding.senderConstrain != client.SenderConstrain()",
     "new": "false",
     "module": "root",
@@ -10995,7 +10983,7 @@
   },
   {
     "id": "srv-embedder-grant-subject",
-    "file": "server/embedder_refresh.go",
+    "file": "server/embedder_grant.go",
     "old": "s.clientSubjectFor(ctx, client, req.Subject.String())",
     "new": "s.clientSubjectFor(ctx, AttestedClient{}.client, req.Subject.String())",
     "module": "root",
@@ -11910,7 +11898,7 @@
   {
     "id": "fapitest-userinfo-relays-nonce-challenge",
     "file": "fapitest/authserver.go",
-    "old": "\tsetDPoPNonce(w, rerr.Nonce())\n",
+    "old": "\tsetDPoPNonce(w, rerr.NextDPoPNonce())\n",
     "new": "",
     "module": "root",
     "packages": [
@@ -12246,6 +12234,102 @@
     ],
     "run": "^TestDPoPReplayRecordOutlivesTheProofOnEveryInstance$",
     "why": "a DPoP proof's replay record outlives it by twice MaxClockSkew, so an instance whose clock runs behind can't accept it again"
+  },
+  {
+    "id": "srv-sign-userinfo-success-is-nil",
+    "file": "server/userinfo.go",
+    "old": "\tsigned, signErr := s.signUserInfoResponse(ctx, client, claims)\n\tif signErr != nil {\n\t\treturn \"\", signErr\n\t}\n\treturn signed, nil\n",
+    "new": "\treturn s.signUserInfoResponse(ctx, client, claims)\n",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestSignUserInfoResponseSuccessIsNoError$",
+    "why": "a signed UserInfo response returns a nil error, not a nil *Error in one"
+  },
+  {
+    "id": "srv-embedder-refresh-token-only-when-asked",
+    "file": "server/embedder_access_token.go",
+    "old": "\tif !req.IssueRefreshToken {\n\t\treturn result, nil\n\t}\n",
+    "new": "",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestIssueAccessTokenIssuesARefreshTokenOnlyWhenAsked$",
+    "why": "IssueAccessToken issues no refresh token unless the request asks for one"
+  },
+  {
+    "id": "srv-embedder-refresh-token-in-the-response",
+    "file": "server/embedder_access_token.go",
+    "old": "\tresult.HasRefreshToken = true\n",
+    "new": "",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestIssueAccessTokenIssuesARefreshTokenOnlyWhenAsked$",
+    "why": "the token response IssueAccessToken returns carries the refresh token it issued"
+  },
+  {
+    "id": "srv-embedder-refresh-failure-revokes-the-access-token",
+    "file": "server/embedder_access_token.go",
+    "old": "issuedTokens{accessTokenKey: accessKey}, refreshTokenIssueFailure(issueErr))",
+    "new": "issuedTokens{}, refreshTokenIssueFailure(issueErr))",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestIssueAccessTokenRevokesTheAccessTokenWhenTheRefreshTokenFails$",
+    "why": "a refresh token that can't be issued revokes the access token already issued for the response"
+  },
+  {
+    "id": "srv-fail-closed-embedder-refresh-revokes-the-access-token",
+    "file": "server/embedder_access_token.go",
+    "old": "issuedTokens{accessTokenKey: accessKey, refreshToken: raw}, auditErr)",
+    "new": "issuedTokens{refreshToken: raw}, auditErr)",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestFailClosedAuditRevokesWhatWasIssued$",
+    "why": "a refresh token's event that can't be recorded revokes the access token issued before it too"
+  },
+  {
+    "id": "srv-fail-issued-describes-the-refusals-code",
+    "file": "server/audit_fail_closed.go",
+    "old": "description := string(code) + issuedRevoked",
+    "new": "description := string(ErrorServerError) + issuedRevoked",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestGrantRevokedWhileIssuedIsInvalidGrant$",
+    "why": "the failure event of a refused response names the refusal's own error code"
+  },
+  {
+    "id": "srv-begin-backchannel-refusal-is-the-error",
+    "file": "server/backchannel_authentication.go",
+    "old": "return BackchannelInteractionRequired{}, err",
+    "new": "return BackchannelInteractionRequired{}, nil",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestBeginBackchannelAuthenticationRefusalIsItsError$",
+    "why": "a refused backchannel authentication request is BeginBackchannelAuthentication's error"
+  },
+  {
+    "id": "srv-conformance-redirect-hook-refuses-a-nil-server",
+    "file": "server/authorization.go",
+    "old": "if !ok || s == nil {",
+    "new": "if !ok {",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestAuthorizationErrorRedirectHookRefusesWhatIsNotAServer$",
+    "why": "the conformance hook refuses a nil *Server with an error"
   },
   {
     "id": "dpopnonce-bound-length",
@@ -13229,8 +13313,8 @@
   {
     "id": "serverresource-userinfo-unknown-client",
     "file": "serverresource/userinfo.go",
-    "old": "case err.Code() == server.ErrorInvalidClient:",
-    "new": "case err.Code() == server.ErrorInvalidClient && false:",
+    "old": "case refused.Code() == server.ErrorInvalidClient:",
+    "new": "case refused.Code() == server.ErrorInvalidClient && false:",
     "module": "root",
     "packages": [
       "./serverresource"

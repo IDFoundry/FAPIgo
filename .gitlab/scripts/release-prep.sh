@@ -177,13 +177,13 @@ for entry in "${components[@]}"; do
 	computed=$(git_cliff "${args[@]}" --bumped-version 2>/dev/null)
 	computed=${computed#"$prefix"}
 	named=$(version_for "$name")
+	if [[ -n "$named" ]] && ! later "$named" "$current"; then
+		die "$name: --version $named isn't later than the released $current"
+	fi
 	next=${named:-$computed}
 	if [[ "$next" == "$current" ]]; then
 		echo "$name: nothing to release since $prefix$current"
 		continue
-	fi
-	if [[ -n "$named" ]] && ! later "$named" "$current"; then
-		die "$name: --version $named isn't later than the released $current"
 	fi
 	if [[ "$(major "$next")" != "$(major "$current")" ]]; then
 		if [[ -z "$named" ]]; then

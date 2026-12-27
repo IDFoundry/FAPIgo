@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.17.1](https://gitlab.com/idfoundry/fapigo/-/compare/sqlstore/v0.17.0...sqlstore/v0.17.1) (2026-12-27)
+
+
+### Bug Fixes
+
+* **sqlstore:** list a user's other grants and requests past an unreadable one ([9d8bd7c](https://gitlab.com/idfoundry/fapigo/-/commit/9d8bd7c5b25daf8994e6bc1cd645debd78c39d5b))
+
 ## [0.17.0](https://gitlab.com/idfoundry/fapigo/-/compare/sqlstore/v0.16.1...sqlstore/v0.17.0) (2026-12-24)
 
 

@@ -76,6 +76,17 @@ func (s forgetfulGrantStore) RedeemAuthorizationCode(ctx context.Context, r stor
 	return redeemed, err
 }
 
+// zeroHashGrantStore records a redemption that issued no refresh token
+// as one that issued the token with the zero hash.
+type zeroHashGrantStore struct{ *refGrantStore }
+
+func (s zeroHashGrantStore) RecordIssuedTokens(ctx context.Context, tokens storage.IssuedTokens) error {
+	if tokens.RefreshTokenHash == nil {
+		tokens.RefreshTokenHash = new([32]byte)
+	}
+	return s.refGrantStore.RecordIssuedTokens(ctx, tokens)
+}
+
 // racyTransactionStore reads an interaction and marks it completed in two
 // steps.
 type racyTransactionStore struct{ *refTransactionStore }
@@ -149,6 +160,9 @@ func faultyStores() map[string]faultyStore {
 		"code_reuse_unreported": {func(t *testing.T) {
 			storage.TestGrantStoreContract(t, func() storage.GrantStore { return forgetfulGrantStore{newRefGrantStore()} })
 		}, "RedeemAuthorizationCodeReuseReportsIssuedTokens"},
+		"code_reports_a_refresh_token_never_issued": {func(t *testing.T) {
+			storage.TestGrantStoreContract(t, func() storage.GrantStore { return zeroHashGrantStore{newRefGrantStore()} })
+		}, "RecordIssuedTokensWithoutARefreshTokenReportsNone"},
 		"interaction_read_then_complete": {func(t *testing.T) {
 			storage.TestTransactionStoreContract(t, func() storage.TransactionStore { return racyTransactionStore{newRefTransactionStore()} })
 		}, "ConcurrentCompleteAuthorizationHasExactlyOneWinner"},

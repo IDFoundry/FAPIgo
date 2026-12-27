@@ -42,11 +42,11 @@ func (s *grantStoreOutage) RevokeGrantRefreshTokens(ctx context.Context, grantKe
 	return s.GrantStore.RevokeGrantRefreshTokens(ctx, grantKey)
 }
 
-func (s *grantStoreOutage) RevokeRefreshToken(ctx context.Context, tokenHash [32]byte) error {
-	if s.down || s.downTokens[tokenHash] {
+func (s *grantStoreOutage) RevokeRefreshToken(ctx context.Context, revocation storage.RefreshTokenRevocation) error {
+	if s.down || s.downTokens[revocation.TokenHash] {
 		return errStoreDown
 	}
-	return s.GrantStore.RevokeRefreshToken(ctx, tokenHash)
+	return s.GrantStore.RevokeRefreshToken(ctx, revocation)
 }
 
 // newRecordedLifetimeChanges is newLifetimeChanges over grants, with a

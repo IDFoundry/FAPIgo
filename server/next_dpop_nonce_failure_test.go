@@ -137,36 +137,23 @@ func (f *nonceRotationFailure) checkNothingIssued(t *testing.T, grants *fakeGran
 // TestExchangeIssuesNothingWhenTheNextNonceFails: a code exchange whose
 // next DPoP-Nonce can't be issued answers server_error and issues
 // nothing, rather than issuing and storing its tokens first and leaving
-// the refresh token live in the store and the grant registry, with
-// tokens recorded in one write (a storage.IssuedTokensRecorder) or in
-// two calls.
+// the refresh token live in the store and the grant registry.
 func TestExchangeIssuesNothingWhenTheNextNonceFails(t *testing.T) {
-	for name, newRecorder := range map[string]func(*testing.T) (harness, *recordingGrantStore){
-		"one write": newRecordingHarness,
-		"two calls": func(t *testing.T) (harness, *recordingGrantStore) {
-			return newHarness(t, server.ProfileFAPISecurity, true), nil
-		},
-	} {
-		t.Run(name, func(t *testing.T) {
-			h, store := newRecorder(t)
-			f := newNonceRotationFailure(t, h)
-			code := completeSuccessfulAuthorization(t, f.h, []string{"openid", "accounts", "offline_access"})
-			dpopKey := generateKey(t)
-			_, err := exchangeCode(t, f.h, code, dpopKey)
-			nonce := challengeNonce(t, err)
+	h, store := newRecordingHarness(t)
+	f := newNonceRotationFailure(t, h)
+	code := completeSuccessfulAuthorization(t, f.h, []string{"openid", "accounts", "offline_access"})
+	dpopKey := generateKey(t)
+	_, err := exchangeCode(t, f.h, code, dpopKey)
+	nonce := challengeNonce(t, err)
 
-			f.rotate()
-			result, err := f.h.server.ExchangeAuthorizationCode(context.Background(), server.AuthorizationCodeExchangeRequest{
-				HTTP:       server.FormRequest{Parameters: exchangeFormParams(f.h.clientAssertion(t), code, testRedirectURI, testCodeVerifier)},
-				DPoPProofs: []string{tokenEndpointProof(t, dpopKey, f.h.now, nonce)},
-			})
-			f.checkNothingIssued(t, f.h.grants, result, err)
-			if store != nil {
-				if got := store.loggedCalls(); len(got) != 0 {
-					t.Errorf("grant store calls = %v, want nothing issued or recorded", got)
-				}
-			}
-		})
+	f.rotate()
+	result, err := f.h.server.ExchangeAuthorizationCode(context.Background(), server.AuthorizationCodeExchangeRequest{
+		HTTP:       server.FormRequest{Parameters: exchangeFormParams(f.h.clientAssertion(t), code, testRedirectURI, testCodeVerifier)},
+		DPoPProofs: []string{tokenEndpointProof(t, dpopKey, f.h.now, nonce)},
+	})
+	f.checkNothingIssued(t, f.h.grants, result, err)
+	if got := store.loggedCalls(); len(got) != 0 {
+		t.Errorf("grant store calls = %v, want nothing issued or recorded", got)
 	}
 }
 

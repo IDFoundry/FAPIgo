@@ -847,7 +847,7 @@ func (s *Server) LookupBackchannelInteraction(ctx context.Context, handle Backch
 // returning the subject Dependencies.BackchannelSubjects bound the
 // request to ("" without one).
 func (s *Server) lookupBackchannelInteraction(ctx context.Context, handle BackchannelAuthenticationHandle) (BackchannelInteractionRequest, string, error) {
-	pending, err := s.deps.Backchannel.LookupBackchannelAuthentication(ctx, backchannelHandleHash(handle))
+	pending, err := s.deps.Backchannel.LookupBackchannelAuthentication(ctx, storage.LookupBackchannelAuthentication{HandleHash: backchannelHandleHash(handle)})
 	if err != nil {
 		if storeOutage(ctx, err) {
 			return BackchannelInteractionRequest{}, "", newError(ErrorServerError, 500, "failed to look up the backchannel authentication request", err)

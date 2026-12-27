@@ -115,11 +115,11 @@ func (s *revokingGrantStore) CreateRefreshToken(ctx context.Context, token stora
 	return s.GrantStore.CreateRefreshToken(ctx, token)
 }
 
-func (s *revokingGrantStore) RevokeRefreshToken(ctx context.Context, tokenHash [32]byte) error {
+func (s *revokingGrantStore) RevokeRefreshToken(ctx context.Context, revocation storage.RefreshTokenRevocation) error {
 	if s.failRevoke != nil {
 		return s.failRevoke
 	}
-	return s.GrantStore.RevokeRefreshToken(ctx, tokenHash)
+	return s.GrantStore.RevokeRefreshToken(ctx, revocation)
 }
 
 // redeemable reports whether grants still redeems the refresh token

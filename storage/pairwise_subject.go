@@ -15,6 +15,23 @@ type PairwiseSubjectKey struct {
 	Subject string
 }
 
+// PairwiseSubjectLookup is the input to PairwiseSubjectStore.Lookup: a
+// stored identifier's body, and the issuer and sector it was stored
+// under.
+type PairwiseSubjectLookup struct {
+	Issuer string
+	Sector string
+	Body   string
+}
+
+// PairwiseSubjectErasure is the input to
+// PairwiseSubjectEraser.ForgetSubject: the end user to forget, and the
+// issuer whose identifiers for them are removed.
+type PairwiseSubjectErasure struct {
+	Issuer  string
+	Subject string
+}
+
 // PairwiseSubjectStore keeps a random pairwise subject identifier per
 // PairwiseSubjectKey: the mapping-table alternative to deriving one
 // with a key, so the identifier can be mapped back to the user without
@@ -31,10 +48,10 @@ type PairwiseSubjectKey struct {
 // caller can retry with a fresh candidate. When key already has a body,
 // candidate is ignored, collision or not.
 //
-// Lookup returns the internal subject whose body under issuer and
-// sector is body, and an error wrapping ErrPairwiseSubjectNotFound when
-// there is none — including for a body stored under another issuer or
-// sector.
+// Lookup returns the internal subject whose body under lookup's Issuer
+// and Sector is its Body, and an error wrapping
+// ErrPairwiseSubjectNotFound when there is none — including for a body
+// stored under another issuer or sector.
 //
 // A store that couldn't answer at all wraps ErrStoreUnavailable, which
 // callers treat as a server error, never as "not found". Records are
@@ -44,7 +61,7 @@ type PairwiseSubjectKey struct {
 // TestPairwiseSubjectStoreContract against an implementation.
 type PairwiseSubjectStore interface {
 	GetOrCreate(ctx context.Context, key PairwiseSubjectKey, candidate string) (string, error)
-	Lookup(ctx context.Context, issuer, sector, body string) (string, error)
+	Lookup(ctx context.Context, lookup PairwiseSubjectLookup) (string, error)
 }
 
 // PairwiseSubjectEraser is a PairwiseSubjectStore that can forget an end
@@ -52,8 +69,9 @@ type PairwiseSubjectStore interface {
 // parties hold for them must stop resolving to anyone. It's optional,
 // and called by the application on the store itself, not by the server.
 //
-// ForgetSubject removes every mapping of subject under issuer, in every
-// sector, and returns how many it removed (0 when there were none).
+// ForgetSubject removes every mapping of erasure.Subject under
+// erasure.Issuer, in every sector, and returns how many it removed (0
+// when there were none).
 // After it, Lookup finds no subject for those bodies, and a later
 // GetOrCreate for subject in a sector stores a new body, as for a user
 // never seen. Each removed body stays retired, never stored again for
@@ -64,7 +82,7 @@ type PairwiseSubjectStore interface {
 // TestPairwiseSubjectEraserContract against an implementation.
 type PairwiseSubjectEraser interface {
 	PairwiseSubjectStore
-	ForgetSubject(ctx context.Context, issuer, subject string) (int, error)
+	ForgetSubject(ctx context.Context, erasure PairwiseSubjectErasure) (int, error)
 }
 
 // ErrPairwiseSubjectNotFound is the error PairwiseSubjectStore.Lookup

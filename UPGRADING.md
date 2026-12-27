@@ -18,6 +18,45 @@ Most production-assurance changes only affect `Config.Assurance =
 AssuranceProduction`. A development-assurance setup built on `memstore`
 and `keys/ephemeral` needs only the steps not marked *production only*.
 
+## sqlstore v0.18.0
+
+### FAPIgo v0.103.0 is the minimum, and the stores follow its interfaces (sqlstore)
+
+**Affects:** every project that uses `sqlstore`: upgrading it moves the
+project to FAPIgo v0.103.0, so work through [v0.103.0](#v01030) below.
+Beyond that, code that calls the methods below on a `sqlstore` store
+itself, or wraps a store and overrides one. Stores wired into
+`server.Dependencies` as they are need nothing else, and there is no
+migration.
+
+**Why:** FAPIgo v0.103.0 changes five `storage` methods, and a store
+can implement only one version of each. v0.18.0 implements the new
+ones, so it builds with v0.103.0 or later, and v0.17 with releases
+before it.
+
+| Before | Now |
+|---|---|
+| `GrantStore.RecordIssuedAccessToken`, `RecordIssuedRefreshToken` | `GrantStore.RecordIssuedTokens(ctx, storage.IssuedTokens)` |
+| `GrantStore.RevokeRefreshToken(ctx, tokenHash)` | `RevokeRefreshToken(ctx, storage.RefreshTokenRevocation)` |
+| `BackchannelAuthenticationStore.LookupBackchannelAuthentication(ctx, handleHash)` | `LookupBackchannelAuthentication(ctx, storage.LookupBackchannelAuthentication)` |
+| `PairwiseSubjectStore.Lookup(ctx, issuer, sector, body)` | `Lookup(ctx, storage.PairwiseSubjectLookup)` |
+| `PairwiseSubjectStore.ForgetSubject(ctx, issuer, subject)` | `ForgetSubject(ctx, storage.PairwiseSubjectErasure)` |
+
+**What to change:** upgrade the two together.
+
+```sh
+go get go.idfoundry.dev/fapigo@v0.103.0 go.idfoundry.dev/fapigo/sqlstore@v0.18.0
+```
+
+`db.BatchingGrants()` is deprecated and returns `db.Grants()`, which
+now records a code exchange's tokens in one statement itself. Wire
+`db.Grants()`. `db.BatchingRevocation()` is unchanged.
+
+A wrapper of your own that embeds `*sqlstore.GrantStore` and overrode
+`RecordIssuedAccessToken` or `RecordIssuedRefreshToken` overrides
+`RecordIssuedTokens` in their place: the server calls nothing else to
+record a code's tokens.
+
 ## v0.103.0
 
 ### The client's error codes tell more outcomes apart (client)
@@ -964,6 +1003,82 @@ key. After 1.0 that check would have needed a second method.
 err := srv.CheckClientRegistration(client)
 // After
 err := srv.CheckClientRegistration(ctx, client)
+```
+
+### A grant store records a code's tokens in one call (storage, server)
+
+**Affects:** a `storage.GrantStore` of your own, and a wrapper around
+one that overrides its recording methods. Stores wired from `memstore`
+or `sqlstore` v0.18.0 need nothing.
+
+**Why:** three methods recorded one fact. `RecordIssuedAccessToken` and
+`RecordIssuedRefreshToken` were required, and the optional
+`IssuedTokensRecorder.RecordIssuedTokens` recorded both at once, with
+five positional parameters. The server kept two orders of issuance to
+serve both forms, and found the optional one by type assertion, which a
+wrapper embedding a store inherited past its own overrides.
+
+`GrantStore.RecordIssuedTokens` now takes a `storage.IssuedTokens` and
+is the only one. `RecordIssuedAccessToken`, `RecordIssuedRefreshToken`
+and `storage.IssuedTokensRecorder` are removed.
+
+**What to change:** implement the one method. `RefreshTokenHash` is nil
+when the exchange issued no refresh token.
+
+```go
+// Before
+func (s *Store) RecordIssuedAccessToken(ctx context.Context, codeHash [32]byte, key string, expiresAt time.Time) error
+func (s *Store) RecordIssuedRefreshToken(ctx context.Context, codeHash, refreshTokenHash [32]byte, expiresAt time.Time) error
+
+// After
+func (s *Store) RecordIssuedTokens(ctx context.Context, tokens storage.IssuedTokens) error {
+	// Record tokens.AccessTokenKey against tokens.CodeHash and, when
+	// tokens.RefreshTokenHash isn't nil, that hash too: both or neither.
+}
+```
+
+Run `TestGrantStoreContract` against the store: it checks that a reuse
+of the code reports both tokens, and no refresh token when none was
+recorded.
+
+**What changes at run time:** every grant store now gets the order the
+optional method had. With `offline_access` the server stores the refresh
+token first, then issues the access token and records both in the one
+call. If the access token or the ID token then can't be issued, it
+revokes the refresh token it stored. A store that didn't implement
+`IssuedTokensRecorder`, `memstore`'s included, used to see the access
+token recorded first and the refresh token stored after the ID token
+was signed.
+
+### Four store methods take a struct (storage)
+
+**Affects:** a store of your own that implements one of these, a wrapper
+that overrides one, and code that calls one on a store directly.
+
+**Why:** each took positional parameters, so none could gain an input
+without breaking every implementation. `PairwiseSubjectStore.Lookup`
+took three strings that could be swapped unnoticed.
+
+| Method | Before | Now |
+|---|---|---|
+| `GrantStore.RevokeRefreshToken` | `(ctx, tokenHash [32]byte)` | `(ctx, storage.RefreshTokenRevocation{TokenHash})` |
+| `BackchannelAuthenticationStore.LookupBackchannelAuthentication` | `(ctx, handleHash [32]byte)` | `(ctx, storage.LookupBackchannelAuthentication{HandleHash})` |
+| `PairwiseSubjectStore.Lookup` | `(ctx, issuer, sector, body string)` | `(ctx, storage.PairwiseSubjectLookup{Issuer, Sector, Body})` |
+| `PairwiseSubjectEraser.ForgetSubject` | `(ctx, issuer, subject string)` | `(ctx, storage.PairwiseSubjectErasure{Issuer, Subject})` |
+
+What each must do is unchanged.
+
+**What to change:** the signature, and the fields in place of the
+parameters.
+
+```go
+// Before
+func (s *Store) RevokeRefreshToken(ctx context.Context, tokenHash [32]byte) error
+n, err := subjects.ForgetSubject(ctx, issuer, userID)
+
+// After
+func (s *Store) RevokeRefreshToken(ctx context.Context, revocation storage.RefreshTokenRevocation) error
+n, err := subjects.ForgetSubject(ctx, storage.PairwiseSubjectErasure{Issuer: issuer, Subject: userID})
 ```
 
 ## v0.102.0

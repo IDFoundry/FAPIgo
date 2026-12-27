@@ -61,8 +61,8 @@ type corruptLookupStore struct {
 	*memstore.BackchannelAuthenticationStore
 }
 
-func (s corruptLookupStore) LookupBackchannelAuthentication(ctx context.Context, handleHash [32]byte) (storage.LookedUpBackchannelAuthentication, error) {
-	rec, err := s.BackchannelAuthenticationStore.LookupBackchannelAuthentication(ctx, handleHash)
+func (s corruptLookupStore) LookupBackchannelAuthentication(ctx context.Context, lookup storage.LookupBackchannelAuthentication) (storage.LookedUpBackchannelAuthentication, error) {
+	rec, err := s.BackchannelAuthenticationStore.LookupBackchannelAuthentication(ctx, lookup)
 	rec.Request = json.RawMessage(`"not a request record"`)
 	return rec, err
 }
@@ -97,7 +97,7 @@ type unavailableLookupStore struct {
 	*memstore.BackchannelAuthenticationStore
 }
 
-func (unavailableLookupStore) LookupBackchannelAuthentication(context.Context, [32]byte) (storage.LookedUpBackchannelAuthentication, error) {
+func (unavailableLookupStore) LookupBackchannelAuthentication(context.Context, storage.LookupBackchannelAuthentication) (storage.LookedUpBackchannelAuthentication, error) {
 	return storage.LookedUpBackchannelAuthentication{}, fmt.Errorf("db: %w", storage.ErrStoreUnavailable)
 }
 
@@ -107,8 +107,8 @@ type fixedRecordStore struct {
 	record json.RawMessage
 }
 
-func (s fixedRecordStore) LookupBackchannelAuthentication(ctx context.Context, handleHash [32]byte) (storage.LookedUpBackchannelAuthentication, error) {
-	rec, err := s.BackchannelAuthenticationStore.LookupBackchannelAuthentication(ctx, handleHash)
+func (s fixedRecordStore) LookupBackchannelAuthentication(ctx context.Context, lookup storage.LookupBackchannelAuthentication) (storage.LookedUpBackchannelAuthentication, error) {
+	rec, err := s.BackchannelAuthenticationStore.LookupBackchannelAuthentication(ctx, lookup)
 	rec.Request = s.record
 	return rec, err
 }

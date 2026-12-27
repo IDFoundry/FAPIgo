@@ -98,27 +98,18 @@ func failClosedFlows() map[string]failClosedFlow {
 	all := &revokedIssued{accessToken: true, refreshTokens: true, codeGrant: true}
 	accessToken := &revokedIssued{accessToken: true}
 	return map[string]failClosedFlow{
-		"authorization code exchange":                       {server.AuditEventExchangeAuthorizationCode, runCodeExchange, issuedAndRevoked, all},
-		"authorization code exchange recording both tokens": {server.AuditEventExchangeAuthorizationCode, runRecordingCodeExchange, issuedAndRevoked, all},
-		"refresh":                {server.AuditEventRefreshAccessToken, runRefresh, issuedAndRevoked, accessToken},
-		"client credentials":     {server.AuditEventRequestClientCredentialsToken, runClientCredentials, issuedAndRevoked, accessToken},
-		"CIBA exchange":          {server.AuditEventExchangeBackchannelAuthentication, runBackchannelExchange, issuedAndRevoked, all},
-		"embedder access token":  {server.AuditEventIssueAccessToken, runIssueAccessToken, issuedAndRevoked, accessToken},
-		"embedder refresh token": {server.AuditEventIssueRefreshToken, runIssueRefreshToken, issuedAndRevoked, &revokedIssued{accessToken: true, refreshTokens: true}},
-		"token revocation":       {server.AuditEventRevokeToken, runRevokeToken, "server_error: revoked", nil},
+		"authorization code exchange": {server.AuditEventExchangeAuthorizationCode, runCodeExchange, issuedAndRevoked, all},
+		"refresh":                     {server.AuditEventRefreshAccessToken, runRefresh, issuedAndRevoked, accessToken},
+		"client credentials":          {server.AuditEventRequestClientCredentialsToken, runClientCredentials, issuedAndRevoked, accessToken},
+		"CIBA exchange":               {server.AuditEventExchangeBackchannelAuthentication, runBackchannelExchange, issuedAndRevoked, all},
+		"embedder access token":       {server.AuditEventIssueAccessToken, runIssueAccessToken, issuedAndRevoked, accessToken},
+		"embedder refresh token":      {server.AuditEventIssueRefreshToken, runIssueRefreshToken, issuedAndRevoked, &revokedIssued{accessToken: true, refreshTokens: true}},
+		"token revocation":            {server.AuditEventRevokeToken, runRevokeToken, "server_error: revoked", nil},
 	}
 }
 
 func runCodeExchange(t *testing.T, rebuild func(harness) harness) (bool, error) {
 	return exchangeOfflineCode(t, newHarness(t, server.ProfileFAPISecurity, true), rebuild)
-}
-
-// runRecordingCodeExchange is runCodeExchange with a GrantStore that
-// records the exchange's tokens together (storage.IssuedTokensRecorder),
-// so the refresh token is issued first.
-func runRecordingCodeExchange(t *testing.T, rebuild func(harness) harness) (bool, error) {
-	h, _ := newRecordingHarness(t)
-	return exchangeOfflineCode(t, h, rebuild)
 }
 
 func exchangeOfflineCode(t *testing.T, h harness, rebuild func(harness) harness) (bool, error) {
@@ -527,11 +518,11 @@ func TestFailClosedAuditNamesWhatItCouldntRevoke(t *testing.T) {
 // context has ended, as a database client's does.
 type ctxGrants struct{ *fakeGrantStore }
 
-func (g ctxGrants) RevokeRefreshToken(ctx context.Context, tokenHash [32]byte) error {
+func (g ctxGrants) RevokeRefreshToken(ctx context.Context, revocation storage.RefreshTokenRevocation) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	return g.fakeGrantStore.RevokeRefreshToken(ctx, tokenHash)
+	return g.fakeGrantStore.RevokeRefreshToken(ctx, revocation)
 }
 
 // TestFailClosedAuditRevokesOnceTheRequestHasEnded: a Record that fails

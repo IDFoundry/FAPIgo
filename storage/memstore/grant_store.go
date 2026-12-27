@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"sync"
-	"time"
 
 	"go.idfoundry.dev/fapigo/storage"
 )
@@ -78,19 +77,16 @@ func (s *GrantStore) RedeemAuthorizationCode(_ context.Context, redemption stora
 	}, nil
 }
 
-// RecordIssuedAccessToken implements storage.GrantStore.
-func (s *GrantStore) RecordIssuedAccessToken(_ context.Context, codeHash [32]byte, key string, _ time.Time) error {
+// RecordIssuedTokens implements storage.GrantStore: under one lock it
+// records the access token's key and, when a refresh token was issued,
+// its hash, so a reuse of the code reports both or neither.
+func (s *GrantStore) RecordIssuedTokens(_ context.Context, tokens storage.IssuedTokens) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.codeAccessKey[codeHash] = key
-	return nil
-}
-
-// RecordIssuedRefreshToken implements storage.GrantStore.
-func (s *GrantStore) RecordIssuedRefreshToken(_ context.Context, codeHash, refreshTokenHash [32]byte, _ time.Time) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.codeRefreshHash[codeHash] = refreshTokenHash
+	s.codeAccessKey[tokens.CodeHash] = tokens.AccessTokenKey
+	if tokens.RefreshTokenHash != nil {
+		s.codeRefreshHash[tokens.CodeHash] = *tokens.RefreshTokenHash
+	}
 	return nil
 }
 
@@ -127,14 +123,14 @@ func (s *GrantStore) RedeemRefreshToken(_ context.Context, redemption storage.Re
 	}, nil
 }
 
-// RevokeRefreshToken implements storage.GrantStore. It marks tokenHash
+// RevokeRefreshToken implements storage.GrantStore. It marks the hash
 // revoked whether or not a token is stored under it, and keeps the mark
 // for as long as the store lasts, so a token stored under the hash
 // afterwards is refused too, and revoking a hash again succeeds.
-func (s *GrantStore) RevokeRefreshToken(_ context.Context, tokenHash [32]byte) error {
+func (s *GrantStore) RevokeRefreshToken(_ context.Context, revocation storage.RefreshTokenRevocation) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.refreshRevoked[tokenHash] = true
+	s.refreshRevoked[revocation.TokenHash] = true
 	return nil
 }
 

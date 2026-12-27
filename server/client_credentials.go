@@ -111,7 +111,7 @@ func (s *Server) RequestClientCredentialsToken(ctx context.Context, req ClientCr
 	// "resource owner" concept collapses into "the client" for this
 	// grant.
 	// The returned revocation-lookup key isn't recorded:
-	// storage.GrantStore.RecordIssuedAccessToken exists specifically to
+	// storage.GrantStore.RecordIssuedTokens exists specifically to
 	// associate an issuance with the authorization code it came from,
 	// so a *second* redemption of that same code can revoke the first
 	// issuance (RFC 6749 §4.1.2). There is no code (or any other

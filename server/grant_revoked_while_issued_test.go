@@ -9,7 +9,6 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
-	"time"
 
 	"go.idfoundry.dev/fapigo/internal/clientassertion"
 	"go.idfoundry.dev/fapigo/internal/grantrevocation"
@@ -142,49 +141,27 @@ func TestGrantRevokedWhileIssuedWithdrawalFailsIsServerError(t *testing.T) {
 	wantTokenError(t, "IssueAccessToken of a revoked grant whose token can't be withdrawn", issueGrantRefreshToken(t, h, owner), server.ErrorServerError)
 }
 
-// tokensRecorderGrants is an afterCreateGrants that is a
-// storage.IssuedTokensRecorder, so a code exchange stores its refresh
-// token before its access token.
-type tokensRecorderGrants struct{ afterCreateGrants }
-
-func (g tokensRecorderGrants) RecordIssuedTokens(ctx context.Context, codeHash [32]byte, accessKey string, accessExpiresAt time.Time, refreshHash [32]byte, refreshExpiresAt time.Time) error {
-	if err := g.RecordIssuedAccessToken(ctx, codeHash, accessKey, accessExpiresAt); err != nil {
-		return err
-	}
-	return g.RecordIssuedRefreshToken(ctx, codeHash, refreshHash, refreshExpiresAt)
-}
-
 // TestCodeReuseWhileIssuedIsInvalidGrant: a reuse of an authorization
 // code landing once its exchange has stored the refresh token revokes
 // the code's grant, and the exchange answers invalid_grant, as the reuse
-// does, issuing nothing live — with a GrantStore that records the
-// exchange's tokens together (storage.IssuedTokensRecorder) and one that
-// doesn't.
+// does, issuing nothing live.
 func TestCodeReuseWhileIssuedIsInvalidGrant(t *testing.T) {
-	for name, recorder := range map[string]bool{"IssuedTokensRecorder": true, "no IssuedTokensRecorder": false} {
-		t.Run(name, func(t *testing.T) {
-			var once sync.Once
-			var owner *attestedInstance
-			var code string
-			var reuseErr error
-			h, owner := revokedGrantIssuance(t, func(h *harness, ctx context.Context) {
-				once.Do(func() {
-					_, reuseErr = h.server.ExchangeAuthorizationCode(ctx, owner.exchangeCodeRequest(code, testCodeVerifier))
-				})
-			}, func(deps *server.Dependencies) {
-				if recorder {
-					deps.Grants = tokensRecorderGrants{deps.Grants.(afterCreateGrants)}
-				}
-			})
-			code = owner.attestedCode()
-			before := len(h.grants.refreshTokens)
-			_, err := owner.exchangeCode(code, testCodeVerifier)
-			wantTokenError(t, "the exchange whose code was reused while it issued", err, server.ErrorInvalidGrant)
-			wantTokenError(t, "the reuse", reuseErr, server.ErrorInvalidGrant)
-			checkNoLiveRefreshTokenSince(t, *h, before)
-			wantLastAudit(t, h, server.AuditEventExchangeAuthorizationCode, string(server.ErrorInvalidGrant))
+	var once sync.Once
+	var owner *attestedInstance
+	var code string
+	var reuseErr error
+	h, owner := revokedGrantIssuance(t, func(h *harness, ctx context.Context) {
+		once.Do(func() {
+			_, reuseErr = h.server.ExchangeAuthorizationCode(ctx, owner.exchangeCodeRequest(code, testCodeVerifier))
 		})
-	}
+	})
+	code = owner.attestedCode()
+	before := len(h.grants.refreshTokens)
+	_, err := owner.exchangeCode(code, testCodeVerifier)
+	wantTokenError(t, "the exchange whose code was reused while it issued", err, server.ErrorInvalidGrant)
+	wantTokenError(t, "the reuse", reuseErr, server.ErrorInvalidGrant)
+	checkNoLiveRefreshTokenSince(t, *h, before)
+	wantLastAudit(t, h, server.AuditEventExchangeAuthorizationCode, string(server.ErrorInvalidGrant))
 }
 
 // TestGrantEntryGoneWhileIssuedIsInvalidGrant: a grant whose registry

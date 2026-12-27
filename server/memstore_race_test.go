@@ -51,15 +51,12 @@ const (
 	// afterCodeRedeemed: GrantStore.RedeemAuthorizationCode redeemed
 	// the code.
 	afterCodeRedeemed raceHookPoint = iota + 1
-	// afterAccessTokenRecorded: GrantStore.RecordIssuedAccessToken
-	// recorded the exchange's access token against its code.
-	afterAccessTokenRecorded
 	// afterRefreshTokenStored: GrantStore.CreateRefreshToken stored the
 	// refresh token.
 	afterRefreshTokenStored
-	// afterRefreshTokenRecorded: GrantStore.RecordIssuedRefreshToken
-	// recorded the exchange's refresh token against its code.
-	afterRefreshTokenRecorded
+	// afterTokensRecorded: GrantStore.RecordIssuedTokens recorded the
+	// exchange's access and refresh tokens against its code.
+	afterTokensRecorded
 	// beforeAccessTokenSigned: the access token's signature is asked
 	// of the key manager, every check on its grant passed.
 	beforeAccessTokenSigned
@@ -110,12 +107,6 @@ func (g hookedGrants) RedeemAuthorizationCode(ctx context.Context, redemption st
 	return redeemed, err
 }
 
-func (g hookedGrants) RecordIssuedAccessToken(ctx context.Context, codeHash [32]byte, key string, expiresAt time.Time) error {
-	err := g.GrantStore.RecordIssuedAccessToken(ctx, codeHash, key, expiresAt)
-	fireRaceHook(ctx, afterAccessTokenRecorded)
-	return err
-}
-
 func (g hookedGrants) CreateRefreshToken(ctx context.Context, token storage.NewRefreshToken) error {
 	err := g.GrantStore.CreateRefreshToken(ctx, token)
 	if err == nil {
@@ -124,9 +115,9 @@ func (g hookedGrants) CreateRefreshToken(ctx context.Context, token storage.NewR
 	return err
 }
 
-func (g hookedGrants) RecordIssuedRefreshToken(ctx context.Context, codeHash, refreshTokenHash [32]byte, expiresAt time.Time) error {
-	err := g.GrantStore.RecordIssuedRefreshToken(ctx, codeHash, refreshTokenHash, expiresAt)
-	fireRaceHook(ctx, afterRefreshTokenRecorded)
+func (g hookedGrants) RecordIssuedTokens(ctx context.Context, tokens storage.IssuedTokens) error {
+	err := g.GrantStore.RecordIssuedTokens(ctx, tokens)
+	fireRaceHook(ctx, afterTokensRecorded)
 	return err
 }
 
@@ -885,7 +876,7 @@ func (r *memRace) checkExchanges(results []server.TokenResult, errs []error) int
 // A reuse of an authorization code landing at each point of the
 // issuance of the exchange that redeemed it, on memstore: the reuse is
 // invalid_grant, and the exchange is refused (invalid_grant, the grant
-// revoked) or, once its refresh token is recorded against the code, issues
+// revoked) or, once its tokens are recorded against the code, issues
 // tokens the reuse has already revoked: whichever, nothing it issued is
 // good, and its grant isn't listed.
 func TestCodeReuseLandingDuringTheExchangeThatRedeemedIt(t *testing.T) {
@@ -895,9 +886,8 @@ func TestCodeReuseLandingDuringTheExchangeThatRedeemedIt(t *testing.T) {
 		refused bool
 	}{
 		{"once the code is redeemed", afterCodeRedeemed, true},
-		{"once the access token is recorded", afterAccessTokenRecorded, true},
 		{"once the refresh token is stored", afterRefreshTokenStored, true},
-		{"once the refresh token is recorded", afterRefreshTokenRecorded, false},
+		{"once the tokens are recorded", afterTokensRecorded, false},
 	}
 	for _, point := range points {
 		t.Run(point.name, func(t *testing.T) {

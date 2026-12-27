@@ -91,20 +91,12 @@ func (s *unifiedGrantStore) RedeemAuthorizationCode(_ context.Context, r storage
 	return storage.RedeemedAuthorizationCode{ClientID: row.clientID, Grant: append([]byte(nil), row.grant...), ExpiresAt: row.expiresAt}, nil
 }
 
-func (s *unifiedGrantStore) RecordIssuedAccessToken(_ context.Context, codeHash [32]byte, key string, _ time.Time) error {
+func (s *unifiedGrantStore) RecordIssuedTokens(_ context.Context, tokens storage.IssuedTokens) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if row, ok := s.rows[codeHash]; ok {
-		row.accessKey = key
-	}
-	return nil
-}
-
-func (s *unifiedGrantStore) RecordIssuedRefreshToken(_ context.Context, codeHash, refreshTokenHash [32]byte, _ time.Time) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if row, ok := s.rows[codeHash]; ok {
-		row.refreshHash = &refreshTokenHash
+	if row, ok := s.rows[tokens.CodeHash]; ok {
+		row.accessKey = tokens.AccessTokenKey
+		row.refreshHash = tokens.RefreshTokenHash
 	}
 	return nil
 }
@@ -128,11 +120,11 @@ func (s *unifiedGrantStore) RedeemRefreshToken(_ context.Context, r storage.Refr
 	return storage.RedeemedRefreshToken{ClientID: row.clientID, Grant: append([]byte(nil), row.grant...), ExpiresAt: row.expiresAt}, nil
 }
 
-func (s *unifiedGrantStore) RevokeRefreshToken(_ context.Context, hash [32]byte) error {
+func (s *unifiedGrantStore) RevokeRefreshToken(_ context.Context, revocation storage.RefreshTokenRevocation) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.revokedRefresh[hash] = true
-	if row, ok := s.rows[hash]; ok {
+	s.revokedRefresh[revocation.TokenHash] = true
+	if row, ok := s.rows[revocation.TokenHash]; ok {
 		row.revoked = true
 	}
 	return nil

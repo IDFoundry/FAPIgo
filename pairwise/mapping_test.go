@@ -95,7 +95,7 @@ func (s failingStore) GetOrCreate(context.Context, storage.PairwiseSubjectKey, s
 	return s.body, s.err
 }
 
-func (s failingStore) Lookup(context.Context, string, string, string) (string, error) {
+func (s failingStore) Lookup(context.Context, storage.PairwiseSubjectLookup) (string, error) {
 	return "", s.err
 }
 

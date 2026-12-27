@@ -77,8 +77,8 @@ func (g orderedGrants) CreateRefreshToken(ctx context.Context, tok storage.NewRe
 	return g.fakeGrantStore.CreateRefreshToken(ctx, tok)
 }
 
-func (g orderedGrants) RevokeRefreshToken(ctx context.Context, tokenHash [32]byte) error {
-	err := g.fakeGrantStore.RevokeRefreshToken(ctx, tokenHash)
+func (g orderedGrants) RevokeRefreshToken(ctx context.Context, revocation storage.RefreshTokenRevocation) error {
+	err := g.fakeGrantStore.RevokeRefreshToken(ctx, revocation)
 	if isRevocation(ctx) {
 		g.order.firstRevokedOnce.Do(func() { close(g.order.firstRevoked) })
 	}

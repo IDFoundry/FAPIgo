@@ -41,17 +41,13 @@ func (k grantStoreKind) of(store storage.GrantStore) storage.GrantStore {
 // any optional interface the store implements.
 type grantStoreOnly struct{ storage.GrantStore }
 
-// unrecordedGrantStore records nothing in RecordIssuedAccessToken and
-// RecordIssuedRefreshToken, as GrantStore's contract allows: a reuse of
-// a code then can't revoke what the code issued by the tokens' own keys,
-// only through the code's grant.
+// unrecordedGrantStore records nothing in RecordIssuedTokens, as
+// GrantStore's contract allows: a reuse of a code then can't revoke what
+// the code issued by the tokens' own keys, only through the code's
+// grant.
 type unrecordedGrantStore struct{ *memstore.GrantStore }
 
-func (unrecordedGrantStore) RecordIssuedAccessToken(context.Context, [32]byte, string, time.Time) error {
-	return nil
-}
-
-func (unrecordedGrantStore) RecordIssuedRefreshToken(context.Context, [32]byte, [32]byte, time.Time) error {
+func (unrecordedGrantStore) RecordIssuedTokens(context.Context, storage.IssuedTokens) error {
 	return nil
 }
 

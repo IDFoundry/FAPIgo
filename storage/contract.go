@@ -57,8 +57,8 @@ func runConcurrently(attempts int, fn func() bool) int {
 // token succeeds for a hash no token is stored under, or that was
 // revoked before, and a token revoked before it's stored, or while it's
 // being stored, stays unredeemable. A store that also
-// implements IssuedTokensRecorder or GrantRefreshTokenRevoker is checked
-// against what those promise too. factory must return a fresh, empty
+// implements GrantRefreshTokenRevoker is checked against what that
+// promises too. factory must return a fresh, empty
 // GrantStore each call — its subtests share nothing between them.
 //
 // Deprecated: use storagetest.TestGrantStoreContract, the same suite in a package that
@@ -100,9 +100,9 @@ func TestGrantStoreContract(t *testing.T, factory func() GrantStore) {
 	t.Run("RedeemAuthorizationCodeDoesNotReturnRefreshToken", func(t *testing.T) {
 		testGrantStoreRedeemAuthorizationCodeDoesNotReturnRefreshToken(t, factory)
 	})
-	if _, ok := factory().(IssuedTokensRecorder); ok {
-		t.Run("RecordIssuedTokensMatchesTwoCalls", func(t *testing.T) { testGrantStoreRecordIssuedTokensMatchesTwoCalls(t, factory) })
-	}
+	t.Run("RecordIssuedTokensWithoutARefreshTokenReportsNone", func(t *testing.T) {
+		testGrantStoreRecordIssuedTokensWithoutARefreshTokenReportsNone(t, factory)
+	})
 	if _, ok := factory().(GrantRefreshTokenRevoker); ok {
 		t.Run("RevokeGrantRefreshTokensRevokesTheGrantsTokens", func(t *testing.T) {
 			testGrantStoreRevokeGrantRefreshTokensRevokesTheGrantsTokens(t, factory)
@@ -194,16 +194,14 @@ func checkRevokedRefreshTokens(t *testing.T, call string, got, want, mayRepeat [
 	}
 }
 
-// testGrantStoreRecordIssuedTokensMatchesTwoCalls checks an
-// IssuedTokensRecorder's RecordIssuedTokens against
-// RecordIssuedAccessToken plus RecordIssuedRefreshToken: a reuse of a
-// code recorded either way reports the same issued tokens, and recording
-// one code leaves another's records alone.
-func testGrantStoreRecordIssuedTokensMatchesTwoCalls(t *testing.T, factory func() GrantStore) {
+// testGrantStoreRecordIssuedTokensWithoutARefreshTokenReportsNone
+// checks RecordIssuedTokens for a redemption that issued no refresh
+// token: a reuse of the code reports the access token and no refresh
+// token, not a zero hash, and recording one code leaves another's
+// records alone.
+func testGrantStoreRecordIssuedTokensWithoutARefreshTokenReportsNone(t *testing.T, factory func() GrantStore) {
 	store := factory()
-	recorder := store.(IssuedTokensRecorder)
 	ctx := context.Background()
-	accessExpiry, refreshExpiry := time.Now().Add(time.Minute), time.Now().Add(time.Hour)
 	redeemed := func(name string) [32]byte {
 		t.Helper()
 		hash := sha256.Sum256([]byte(name))
@@ -217,25 +215,19 @@ func testGrantStoreRecordIssuedTokensMatchesTwoCalls(t *testing.T, factory func(
 		}
 		return hash
 	}
-	twoCalls, combined, untouched := redeemed("record-two-calls-code"), redeemed("record-combined-code"), redeemed("record-untouched-code")
-	refreshHash := sha256.Sum256([]byte("record-refresh"))
-	if err := store.RecordIssuedAccessToken(ctx, twoCalls, "jti-1", accessExpiry); err != nil {
-		t.Fatalf("RecordIssuedAccessToken: %v", err)
-	}
-	if err := store.RecordIssuedRefreshToken(ctx, twoCalls, refreshHash, refreshExpiry); err != nil {
-		t.Fatalf("RecordIssuedRefreshToken: %v", err)
-	}
-	if err := recorder.RecordIssuedTokens(ctx, combined, "jti-1", accessExpiry, refreshHash, refreshExpiry); err != nil {
+	accessOnly, untouched := redeemed("record-access-only-code"), redeemed("record-untouched-code")
+	if err := store.RecordIssuedTokens(ctx, IssuedTokens{
+		CodeHash: accessOnly, AccessTokenKey: "jti-1", AccessTokenExpiresAt: time.Now().Add(time.Minute),
+	}); err != nil {
 		t.Fatalf("RecordIssuedTokens: %v", err)
 	}
 
-	want := reusedCodeReport(t, store, twoCalls)
-	if want.IssuedAccessTokenKey != "jti-1" || want.IssuedRefreshTokenHash == nil || *want.IssuedRefreshTokenHash != refreshHash {
-		t.Fatalf("reuse after the two calls reported %q, %v, want jti-1 and the refresh token's hash", want.IssuedAccessTokenKey, want.IssuedRefreshTokenHash)
+	got := reusedCodeReport(t, store, accessOnly)
+	if got.IssuedAccessTokenKey != "jti-1" {
+		t.Fatalf("reuse reported the access token %q, want jti-1", got.IssuedAccessTokenKey)
 	}
-	got := reusedCodeReport(t, store, combined)
-	if got.IssuedAccessTokenKey != want.IssuedAccessTokenKey || got.IssuedRefreshTokenHash == nil || *got.IssuedRefreshTokenHash != *want.IssuedRefreshTokenHash {
-		t.Fatalf("reuse after RecordIssuedTokens reported %q, %v, want %q, %v as after the two calls", got.IssuedAccessTokenKey, got.IssuedRefreshTokenHash, want.IssuedAccessTokenKey, *want.IssuedRefreshTokenHash)
+	if got.IssuedRefreshTokenHash != nil {
+		t.Fatalf("reuse reported the refresh token %x, want none: no refresh token was recorded", *got.IssuedRefreshTokenHash)
 	}
 	if other := reusedCodeReport(t, store, untouched); other.IssuedAccessTokenKey != "" || other.IssuedRefreshTokenHash != nil {
 		t.Fatalf("reuse of an unrecorded code reported %q, %v, want nothing: RecordIssuedTokens recorded another code", other.IssuedAccessTokenKey, other.IssuedRefreshTokenHash)
@@ -332,8 +324,7 @@ func testGrantStoreRedeemAuthorizationCodeByAnotherClientLeavesItUnredeemed(t *t
 // RFC 6749 §4.1.2: on a reuse, the store must report what the original
 // redemption issued (via errors.As into
 // *AuthorizationCodeAlreadyRedeemedError) so the caller can revoke it —
-// see RecordIssuedAccessToken/RecordIssuedRefreshToken's own doc
-// comments.
+// see RecordIssuedTokens's own doc comment.
 func testGrantStoreRedeemAuthorizationCodeReuseReportsIssuedTokens(t *testing.T, factory func() GrantStore) {
 	store := factory()
 	ctx := context.Background()
@@ -347,11 +338,11 @@ func testGrantStoreRedeemAuthorizationCodeReuseReportsIssuedTokens(t *testing.T,
 		t.Fatalf("first RedeemAuthorizationCode: %v", err)
 	}
 	refreshHash := sha256.Sum256([]byte("reuse-reports-refresh"))
-	if err := store.RecordIssuedAccessToken(ctx, hash, "jti-1", time.Now().Add(time.Minute)); err != nil {
-		t.Fatalf("RecordIssuedAccessToken: %v", err)
-	}
-	if err := store.RecordIssuedRefreshToken(ctx, hash, refreshHash, time.Now().Add(time.Hour)); err != nil {
-		t.Fatalf("RecordIssuedRefreshToken: %v", err)
+	if err := store.RecordIssuedTokens(ctx, IssuedTokens{
+		CodeHash: hash, AccessTokenKey: "jti-1", AccessTokenExpiresAt: time.Now().Add(time.Minute),
+		RefreshTokenHash: &refreshHash, RefreshTokenExpiresAt: time.Now().Add(time.Hour),
+	}); err != nil {
+		t.Fatalf("RecordIssuedTokens: %v", err)
 	}
 
 	_, err := store.RedeemAuthorizationCode(ctx, AuthorizationCodeRedemption{CodeHash: hash})
@@ -378,8 +369,8 @@ func testGrantStoreRedeemAuthorizationCodeReuseReportsIssuedTokens(t *testing.T,
 
 // testGrantStoreRedeemAuthorizationCodeReuseWithoutRecordingReportsEmpty
 // covers graceful degradation: a deployment that never calls
-// RecordIssuedAccessToken/RecordIssuedRefreshToken (no-op
-// implementation, or simply never invoked) still gets a normal reuse
+// RecordIssuedTokens (no-op implementation, or simply never invoked)
+// still gets a normal reuse
 // rejection — the error just carries nothing to revoke.
 func testGrantStoreRedeemAuthorizationCodeReuseWithoutRecordingReportsEmpty(t *testing.T, factory func() GrantStore) {
 	store := factory()
@@ -525,7 +516,7 @@ func testGrantStoreRevokeRefreshTokenPreventsRedemption(t *testing.T, factory fu
 	if _, err := store.RedeemRefreshToken(ctx, RefreshTokenRedemption{TokenHash: hash}); err != nil {
 		t.Fatalf("RedeemRefreshToken before revocation: %v", err)
 	}
-	if err := store.RevokeRefreshToken(ctx, hash); err != nil {
+	if err := store.RevokeRefreshToken(ctx, RefreshTokenRevocation{TokenHash: hash}); err != nil {
 		t.Fatalf("RevokeRefreshToken: %v", err)
 	}
 	if _, err := store.RedeemRefreshToken(ctx, RefreshTokenRedemption{TokenHash: hash}); err == nil {
@@ -548,10 +539,10 @@ func testGrantStoreRevokeRefreshTokenIsIdempotent(t *testing.T, factory func() G
 		t.Fatalf("CreateRefreshToken(a token to revoke twice): %v", err)
 	}
 	for _, attempt := range []string{"first", "second"} {
-		if err := store.RevokeRefreshToken(ctx, unstored); err != nil {
+		if err := store.RevokeRefreshToken(ctx, RefreshTokenRevocation{TokenHash: unstored}); err != nil {
 			t.Errorf("%s RevokeRefreshToken of a hash no token was stored under: %v, want nil", attempt, err)
 		}
-		if err := store.RevokeRefreshToken(ctx, stored.TokenHash); err != nil {
+		if err := store.RevokeRefreshToken(ctx, RefreshTokenRevocation{TokenHash: stored.TokenHash}); err != nil {
 			t.Errorf("%s RevokeRefreshToken of a stored token: %v, want nil", attempt, err)
 		}
 		if refreshTokenRedeems(store, stored.TokenHash) {
@@ -586,7 +577,7 @@ func checkRevokedBeforeCreate(t *testing.T, store GrantStore, shape string, gran
 	ctx := context.Background()
 	revoked := contractRefreshToken("revoked-before-stored-refresh "+shape, grantKeys...)
 	control := contractRefreshToken("never-revoked-refresh "+shape, grantKeys...)
-	if err := store.RevokeRefreshToken(ctx, revoked.TokenHash); err != nil {
+	if err := store.RevokeRefreshToken(ctx, RefreshTokenRevocation{TokenHash: revoked.TokenHash}); err != nil {
 		t.Fatalf("RevokeRefreshToken of the hash of a token %s, not stored yet: %v, want nil", shape, err)
 	}
 	createErr := store.CreateRefreshToken(ctx, revoked)
@@ -649,7 +640,9 @@ func raceRevokeAndCreate(store GrantStore, i int) revokeCreateRace {
 		control: contractRefreshToken(fmt.Sprintf("race-control-refresh-%d", i), raceGrantKeys(i)...),
 	}
 	runFromCommonStart(
-		func() { race.revokeErr = store.RevokeRefreshToken(ctx, race.raced.TokenHash) },
+		func() {
+			race.revokeErr = store.RevokeRefreshToken(ctx, RefreshTokenRevocation{TokenHash: race.raced.TokenHash})
+		},
 		func() { race.createErr = store.CreateRefreshToken(ctx, race.raced) },
 		func() { race.controlErr = store.CreateRefreshToken(ctx, race.control) },
 	)
@@ -1427,7 +1420,7 @@ func testBackchannelAuthenticationStoreLookupReturnsClientIDAndRequestWithoutCon
 		t.Fatalf("CreateBackchannelAuthentication: %v", err)
 	}
 	for i := 0; i < 2; i++ {
-		got, err := store.LookupBackchannelAuthentication(ctx, want.HandleHash)
+		got, err := store.LookupBackchannelAuthentication(ctx, LookupBackchannelAuthentication{HandleHash: want.HandleHash})
 		if err != nil {
 			t.Fatalf("LookupBackchannelAuthentication (call %d): %v", i, err)
 		}
@@ -1449,7 +1442,7 @@ func testBackchannelAuthenticationStoreLookupReturnsClientIDAndRequestWithoutCon
 func testBackchannelAuthenticationStoreLookupUnknownHandleFails(t *testing.T, factory func() BackchannelAuthenticationStore) {
 	store := factory()
 	ctx := context.Background()
-	if _, err := store.LookupBackchannelAuthentication(ctx, sha256.Sum256([]byte("no-such-handle"))); err == nil {
+	if _, err := store.LookupBackchannelAuthentication(ctx, LookupBackchannelAuthentication{HandleHash: sha256.Sum256([]byte("no-such-handle"))}); err == nil {
 		t.Fatal("LookupBackchannelAuthentication for unknown handle = nil error, want error")
 	}
 }
@@ -1463,7 +1456,7 @@ func testBackchannelAuthenticationStoreLookupUnknownHandleFails(t *testing.T, fa
 // out.
 func testBackchannelAuthenticationStoreLookupUnknownHandleWrapsNotFound(t *testing.T, factory func() BackchannelAuthenticationStore) {
 	store := factory()
-	_, err := store.LookupBackchannelAuthentication(context.Background(), sha256.Sum256([]byte("handle-never-stored")))
+	_, err := store.LookupBackchannelAuthentication(context.Background(), LookupBackchannelAuthentication{HandleHash: sha256.Sum256([]byte("handle-never-stored"))})
 	if !errors.Is(err, ErrBackchannelAuthenticationNotFound) {
 		t.Skip("the store doesn't wrap ErrBackchannelAuthenticationNotFound")
 	}
@@ -2214,7 +2207,7 @@ func mustGetOrCreate(t *testing.T, s PairwiseSubjectStore, key PairwiseSubjectKe
 // other than want.
 func mustLookup(t *testing.T, s PairwiseSubjectStore, issuer, sector, body, want string) {
 	t.Helper()
-	subject, err := s.Lookup(context.Background(), issuer, sector, body)
+	subject, err := s.Lookup(context.Background(), PairwiseSubjectLookup{Issuer: issuer, Sector: sector, Body: body})
 	if err != nil || subject != want {
 		t.Fatalf("Lookup(%q, %q, %q) = %q, %v, want %q, nil", issuer, sector, body, subject, err, want)
 	}
@@ -2224,7 +2217,7 @@ func mustLookup(t *testing.T, s PairwiseSubjectStore, issuer, sector, body, want
 // ErrPairwiseSubjectNotFound, and not ErrStoreUnavailable.
 func mustNotFind(t *testing.T, s PairwiseSubjectStore, issuer, sector, body string) {
 	t.Helper()
-	subject, err := s.Lookup(context.Background(), issuer, sector, body)
+	subject, err := s.Lookup(context.Background(), PairwiseSubjectLookup{Issuer: issuer, Sector: sector, Body: body})
 	if !errors.Is(err, ErrPairwiseSubjectNotFound) || errors.Is(err, ErrStoreUnavailable) {
 		t.Fatalf("Lookup(%q, %q, %q) = %q, %v, want ErrPairwiseSubjectNotFound", issuer, sector, body, subject, err)
 	}
@@ -3026,7 +3019,7 @@ func eraserGetOrCreate(t *testing.T, store PairwiseSubjectEraser, issuer, sector
 // when want is empty.
 func eraserLookup(t *testing.T, store PairwiseSubjectEraser, issuer, sector, body, want string) {
 	t.Helper()
-	got, err := store.Lookup(context.Background(), issuer, sector, body)
+	got, err := store.Lookup(context.Background(), PairwiseSubjectLookup{Issuer: issuer, Sector: sector, Body: body})
 	if (want == "" && !errors.Is(err, ErrPairwiseSubjectNotFound)) || (want != "" && (err != nil || got != want)) {
 		t.Fatalf("Lookup(%s, %s, %s) = %q, %v, want %q", issuer, sector, body, got, err, want)
 	}
@@ -3036,7 +3029,7 @@ func eraserLookup(t *testing.T, store PairwiseSubjectEraser, issuer, sector, bod
 // mappings.
 func eraserForget(t *testing.T, store PairwiseSubjectEraser, issuer, subject string, want int) {
 	t.Helper()
-	if n, err := store.ForgetSubject(context.Background(), issuer, subject); err != nil || n != want {
+	if n, err := store.ForgetSubject(context.Background(), PairwiseSubjectErasure{Issuer: issuer, Subject: subject}); err != nil || n != want {
 		t.Fatalf("ForgetSubject(%s, %s) = %d, %v, want %d", issuer, subject, n, err, want)
 	}
 }

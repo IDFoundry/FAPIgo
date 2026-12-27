@@ -755,7 +755,7 @@ deps := server.Dependencies{
 	Clients:                db.Clients(),
 	Transactions:           db.Transactions(),
 	PushedRequestLookup:    db.PushedRequestLookup(), // as in step 4
-	Grants:                 db.BatchingGrants(),      // batching: one statement where a few would do
+	Grants:                 db.Grants(),
 	Replay:                 db.Replay(),
 	Nonces:                 db.Nonces(),
 	Revocation:             db.BatchingRevocation(),
@@ -1093,7 +1093,7 @@ authorization code's grant is recorded the same way, as is the code or
 CIBA grant of a refresh token revoked at the revocation endpoint or
 through the registry. When `Dependencies.Grants` implements
 `storage.GrantRefreshTokenRevoker` (`memstore`'s does, and so, from
-sqlstore v0.10, do `db.Grants()` and `db.BatchingGrants()`), the grant's
+sqlstore v0.10, does `db.Grants()`), the grant's
 refresh tokens are revoked in the store too, so nothing can redeem them
 again, whatever lifetimes apply later; if that fails, `RevokeGrant` says
 the grant is revoked but its refresh tokens couldn't all be revoked, and

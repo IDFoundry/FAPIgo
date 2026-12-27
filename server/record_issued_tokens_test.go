@@ -15,9 +15,9 @@ import (
 	"go.idfoundry.dev/fapigo/storage"
 )
 
-// recordingGrantStore is a fakeGrantStore that is also a
-// storage.IssuedTokensRecorder, logging the calls a code exchange makes
-// after redeeming the code. beforeCreateRefreshToken, if set, runs at the
+// recordingGrantStore is a fakeGrantStore that logs the calls a code
+// exchange makes after redeeming the code, and keeps what
+// RecordIssuedTokens was given. beforeCreateRefreshToken, if set, runs at the
 // start of CreateRefreshToken, outside every lock — the point between
 // redeeming a code and recording what it issued — and
 // beforeRecordIssuedTokens at the start of RecordIssuedTokens, once both
@@ -27,13 +27,8 @@ type recordingGrantStore struct {
 
 	mu    sync.Mutex
 	calls []string
-	// recorded is RecordIssuedTokens' last arguments.
-	recorded struct {
-		codeHash                         [32]byte
-		accessKey                        string
-		accessExpiresAt, refreshExpireAt time.Time
-		refreshHash                      [32]byte
-	}
+	// recorded is what RecordIssuedTokens was last given.
+	recorded storage.IssuedTokens
 
 	beforeCreateRefreshToken func()
 	beforeRecordIssuedTokens func()
@@ -68,17 +63,7 @@ func (r *recordingGrantStore) CreateRefreshToken(ctx context.Context, tok storag
 	return r.fakeGrantStore.CreateRefreshToken(ctx, tok)
 }
 
-func (r *recordingGrantStore) RecordIssuedAccessToken(ctx context.Context, codeHash [32]byte, key string, expiresAt time.Time) error {
-	r.log("RecordIssuedAccessToken")
-	return r.fakeGrantStore.RecordIssuedAccessToken(ctx, codeHash, key, expiresAt)
-}
-
-func (r *recordingGrantStore) RecordIssuedRefreshToken(ctx context.Context, codeHash, refreshTokenHash [32]byte, expiresAt time.Time) error {
-	r.log("RecordIssuedRefreshToken")
-	return r.fakeGrantStore.RecordIssuedRefreshToken(ctx, codeHash, refreshTokenHash, expiresAt)
-}
-
-func (r *recordingGrantStore) RecordIssuedTokens(ctx context.Context, codeHash [32]byte, accessKey string, accessExpiresAt time.Time, refreshHash [32]byte, refreshExpiresAt time.Time) error {
+func (r *recordingGrantStore) RecordIssuedTokens(ctx context.Context, tokens storage.IssuedTokens) error {
 	if hook := r.beforeRecordIssuedTokens; hook != nil {
 		r.beforeRecordIssuedTokens = nil
 		hook()
@@ -88,17 +73,13 @@ func (r *recordingGrantStore) RecordIssuedTokens(ctx context.Context, codeHash [
 		return r.failRecordIssuedTokens
 	}
 	r.mu.Lock()
-	r.recorded.codeHash, r.recorded.accessKey, r.recorded.accessExpiresAt = codeHash, accessKey, accessExpiresAt
-	r.recorded.refreshHash, r.recorded.refreshExpireAt = refreshHash, refreshExpiresAt
+	r.recorded = tokens
 	r.mu.Unlock()
-	if err := r.fakeGrantStore.RecordIssuedAccessToken(ctx, codeHash, accessKey, accessExpiresAt); err != nil {
-		return err
-	}
-	return r.fakeGrantStore.RecordIssuedRefreshToken(ctx, codeHash, refreshHash, refreshExpiresAt)
+	return r.fakeGrantStore.RecordIssuedTokens(ctx, tokens)
 }
 
 // newRecordingHarness is newHarness with its grant store wrapped in a
-// recordingGrantStore, so the server finds a storage.IssuedTokensRecorder.
+// recordingGrantStore.
 func newRecordingHarness(t *testing.T) (harness, *recordingGrantStore) {
 	t.Helper()
 	h := newHarness(t, server.ProfileFAPISecurity, true)
@@ -139,11 +120,10 @@ func accessTokenJTI(t *testing.T, h harness, accessToken string) string {
 }
 
 // TestExchangeAuthorizationCodeRecordsBothTokensInOneWrite: with a
-// storage.IssuedTokensRecorder grant store and a refresh token to issue,
-// the exchange issues the refresh token first and records both tokens in
-// one RecordIssuedTokens call, with the same values the two-call form
-// records; without "offline_access" it records the access token alone,
-// as before.
+// refresh token to issue, the exchange issues the refresh token first
+// and records both tokens in one RecordIssuedTokens call; without
+// "offline_access" the one call records the access token alone, and no
+// refresh token.
 func TestExchangeAuthorizationCodeRecordsBothTokensInOneWrite(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
@@ -151,7 +131,7 @@ func TestExchangeAuthorizationCodeRecordsBothTokensInOneWrite(t *testing.T) {
 		want  []string
 	}{
 		{"WithRefreshToken", []string{"openid", "accounts", "offline_access"}, []string{"CreateRefreshToken", "RecordIssuedTokens"}},
-		{"WithoutRefreshToken", []string{"openid", "accounts"}, []string{"RecordIssuedAccessToken"}},
+		{"WithoutRefreshToken", []string{"openid", "accounts"}, []string{"RecordIssuedTokens"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			h, store := newRecordingHarness(t)
@@ -163,33 +143,41 @@ func TestExchangeAuthorizationCodeRecordsBothTokensInOneWrite(t *testing.T) {
 			if got := store.loggedCalls(); !slices.Equal(got, tc.want) {
 				t.Fatalf("grant store calls = %v, want %v", got, tc.want)
 			}
-			if result.HasRefreshToken {
-				requireRecordedTokens(t, h, store, code, result)
-			}
+			requireRecordedTokens(t, h, store, code, result)
 		})
 	}
 }
 
 // requireRecordedTokens fails unless store's RecordIssuedTokens call
-// recorded code's exchange result, with each token's lifetime.
+// recorded code's exchange result, with each token's lifetime, and no
+// refresh token when the exchange issued none.
 func requireRecordedTokens(t *testing.T, h harness, store *recordingGrantStore, code string, result server.TokenResult) {
 	t.Helper()
 	got := store.recorded
 	wantCodeHash := server.AuthorizationCodeHash(testIssuer, code, testCodeChallenge, testRedirectURI)
-	if got.codeHash != wantCodeHash || got.accessKey != accessTokenJTI(t, h, result.AccessToken.Reveal()) ||
-		got.refreshHash != server.RefreshTokenHash(testIssuer, result.RefreshToken.Reveal()) {
-		t.Fatalf("RecordIssuedTokens recorded code %x, access key %q, refresh hash %x; want the exchange's code and tokens", got.codeHash, got.accessKey, got.refreshHash)
+	if got.CodeHash != wantCodeHash || got.AccessTokenKey != accessTokenJTI(t, h, result.AccessToken.Reveal()) {
+		t.Fatalf("RecordIssuedTokens recorded code %x, access key %q; want the exchange's code and access token", got.CodeHash, got.AccessTokenKey)
 	}
-	if !got.accessExpiresAt.Equal(h.now.Add(h.cfg.Limits.AccessTokenLifetime)) || !got.refreshExpireAt.Equal(h.now.Add(h.cfg.Limits.RefreshTokenLifetime)) {
-		t.Fatalf("RecordIssuedTokens expiries = %v, %v, want now plus each token's lifetime", got.accessExpiresAt, got.refreshExpireAt)
+	if !got.AccessTokenExpiresAt.Equal(h.now.Add(h.cfg.Limits.AccessTokenLifetime)) {
+		t.Fatalf("RecordIssuedTokens access token expiry = %v, want now plus its lifetime", got.AccessTokenExpiresAt)
+	}
+	if !result.HasRefreshToken {
+		if got.RefreshTokenHash != nil || !got.RefreshTokenExpiresAt.IsZero() {
+			t.Fatalf("RecordIssuedTokens recorded the refresh token %v expiring %v, want none: none was issued", got.RefreshTokenHash, got.RefreshTokenExpiresAt)
+		}
+		return
+	}
+	if got.RefreshTokenHash == nil || *got.RefreshTokenHash != server.RefreshTokenHash(testIssuer, result.RefreshToken.Reveal()) {
+		t.Fatalf("RecordIssuedTokens recorded the refresh token %v, want the exchange's", got.RefreshTokenHash)
+	}
+	if !got.RefreshTokenExpiresAt.Equal(h.now.Add(h.cfg.Limits.RefreshTokenLifetime)) {
+		t.Fatalf("RecordIssuedTokens refresh token expiry = %v, want now plus its lifetime", got.RefreshTokenExpiresAt)
 	}
 }
 
-// TestCodeReuseRevokesTokensRecordedInOneWrite is
-// TestExchangeAuthorizationCodeReuseRevokesRefreshToken over a
-// storage.IssuedTokensRecorder: a reuse after the exchange revokes the
-// access token by its key and the refresh token itself (RFC 6749
-// §4.1.2).
+// TestCodeReuseRevokesTokensRecordedInOneWrite: a reuse after the
+// exchange revokes the access token by its key and the refresh token
+// itself (RFC 6749 §4.1.2).
 func TestCodeReuseRevokesTokensRecordedInOneWrite(t *testing.T) {
 	h, _ := newRecordingHarness(t)
 	code := completeSuccessfulAuthorization(t, h, []string{"openid", "accounts", "offline_access"})
@@ -214,8 +202,7 @@ func TestCodeReuseRevokesTokensRecordedInOneWrite(t *testing.T) {
 
 // TestCodeReuseBeforeTheRecordStillEndsTheTokens: a reuse that reads the
 // code after it was redeemed but before RecordIssuedTokens has recorded
-// what it issued finds no token keys to revoke — as a reuse before
-// RecordIssuedAccessToken does in the two-call form — yet the first
+// what it issued finds no token keys to revoke, yet the first
 // exchange issues nothing usable. The reuse revokes the code's grant: one
 // before the refresh token is stored is found when the exchange checks
 // the grant again once it has stored the token, so the exchange
@@ -301,10 +288,9 @@ func useTokensAfterExchange(t *testing.T, reuse bool) (verifyErr, refreshErr err
 	return verifyErr, refreshErr
 }
 
-// TestExchangeAuthorizationCodeRecordsNothingWhenIssuanceFails: with a
-// storage.IssuedTokensRecorder, an exchange whose refresh token or
-// access token can't be issued fails with server_error and records
-// nothing against the code.
+// TestExchangeAuthorizationCodeRecordsNothingWhenIssuanceFails: an
+// exchange whose refresh token or access token can't be issued fails
+// with server_error and records nothing against the code.
 func TestExchangeAuthorizationCodeRecordsNothingWhenIssuanceFails(t *testing.T) {
 	for _, tc := range []struct {
 		name      string
@@ -340,7 +326,7 @@ func TestExchangeAuthorizationCodeRecordsNothingWhenIssuanceFails(t *testing.T) 
 }
 
 // TestExchangeAuthorizationCodeWithdrawsTheRefreshTokenWhenIssuanceFails:
-// with a storage.IssuedTokensRecorder the refresh token is stored first,
+// the refresh token is stored first,
 // so an exchange whose access token or ID token then fails to issue
 // answers server_error and revokes the stored refresh token, which it
 // never delivers, rather than leaving it in the store until a retry of
@@ -443,8 +429,8 @@ func exchangeDespiteFailedRecord(t *testing.T, h harness, store *recordingGrantS
 	return result
 }
 
-// TestUnwithdrawnRefreshTokenIsRevokedByARetry: with a
-// storage.IssuedTokensRecorder, an exchange whose ID token fails after
+// TestUnwithdrawnRefreshTokenIsRevokedByARetry: an exchange whose ID
+// token fails after
 // both tokens are recorded withdraws the refresh token it stored; when
 // the store fails that revocation too, the exchange still answers
 // server_error, delivering nothing, and the refresh token stays recorded
@@ -489,10 +475,10 @@ func TestUnwithdrawnRefreshTokenIsRevokedByARetry(t *testing.T) {
 	}
 }
 
-// TestCodeReuseWithoutARevocationStoreRevokesTheRefreshToken: with a
-// storage.IssuedTokensRecorder grant store but NoRevocation, the tokens
-// carry no code grant ID, so the exchange keeps the two-call form, and a
-// reuse of the code still revokes the refresh token it recorded.
+// TestCodeReuseWithoutARevocationStoreRevokesTheRefreshToken: with
+// NoRevocation the tokens carry no code grant ID. The exchange issues
+// and records them in the same order all the same, and a reuse of the
+// code still revokes the refresh token it recorded.
 func TestCodeReuseWithoutARevocationStoreRevokesTheRefreshToken(t *testing.T) {
 	h, store := newRecordingHarness(t)
 	deps := h.deps
@@ -508,7 +494,7 @@ func TestCodeReuseWithoutARevocationStoreRevokesTheRefreshToken(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ExchangeAuthorizationCode: %v", err)
 	}
-	want := []string{"RecordIssuedAccessToken", "CreateRefreshToken", "RecordIssuedRefreshToken"}
+	want := []string{"CreateRefreshToken", "RecordIssuedTokens"}
 	if got := store.loggedCalls(); !slices.Equal(got, want) {
 		t.Fatalf("grant store calls = %v, want %v", got, want)
 	}

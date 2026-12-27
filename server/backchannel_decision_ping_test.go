@@ -293,11 +293,11 @@ type contextBackchannelStore struct {
 	storage.BackchannelAuthenticationStore
 }
 
-func (s contextBackchannelStore) LookupBackchannelAuthentication(ctx context.Context, handleHash [32]byte) (storage.LookedUpBackchannelAuthentication, error) {
+func (s contextBackchannelStore) LookupBackchannelAuthentication(ctx context.Context, lookup storage.LookupBackchannelAuthentication) (storage.LookedUpBackchannelAuthentication, error) {
 	if err := ctx.Err(); err != nil {
 		return storage.LookedUpBackchannelAuthentication{}, fmt.Errorf("db: %w", err)
 	}
-	return s.BackchannelAuthenticationStore.LookupBackchannelAuthentication(ctx, handleHash)
+	return s.BackchannelAuthenticationStore.LookupBackchannelAuthentication(ctx, lookup)
 }
 
 // TestDenyBackchannelInteractionsOnADeadline: with the client's endpoint

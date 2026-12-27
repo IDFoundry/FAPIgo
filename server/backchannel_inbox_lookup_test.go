@@ -23,9 +23,9 @@ type refusingLookupStore struct {
 	foreign   bool
 }
 
-func (s *refusingLookupStore) LookupBackchannelAuthentication(ctx context.Context, handleHash [32]byte) (storage.LookedUpBackchannelAuthentication, error) {
-	found, err := s.BackchannelAuthenticationStore.LookupBackchannelAuthentication(ctx, handleHash)
-	if err != nil || !s.refused[handleHash] {
+func (s *refusingLookupStore) LookupBackchannelAuthentication(ctx context.Context, lookup storage.LookupBackchannelAuthentication) (storage.LookedUpBackchannelAuthentication, error) {
+	found, err := s.BackchannelAuthenticationStore.LookupBackchannelAuthentication(ctx, lookup)
+	if err != nil || !s.refused[lookup.HandleHash] {
 		return found, err
 	}
 	if !s.foreign {

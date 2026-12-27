@@ -765,6 +765,7 @@ storage.GrantEntry.Key encoding,fallback,log
 storage.GrantEntry.Record encoding,fallback,log
 storage.GrantListing.Key encoding,fallback,log
 storage.GrantListing.SubjectKey encoding,fallback,log
+storage.IssuedTokens.AccessTokenKey encoding,fallback,log
 storage.LookedUpAccessToken.Claims[] encoding,fallback,log
 storage.LookedUpAccessToken.Claims{key} encoding,fallback,log
 storage.LookedUpAccessToken.ClientID encoding,fallback,log
@@ -804,9 +805,14 @@ storage.NewSession.Record encoding,fallback,log
 storage.NewSession.State encoding,fallback,log
 storage.NonceIssuance.Nonce encoding,fallback,log
 storage.NonceLookup.Nonce encoding,fallback,log
+storage.PairwiseSubjectErasure.Issuer encoding,fallback,log
+storage.PairwiseSubjectErasure.Subject encoding,fallback,log
 storage.PairwiseSubjectKey.Issuer encoding,fallback,log
 storage.PairwiseSubjectKey.Sector encoding,fallback,log
 storage.PairwiseSubjectKey.Subject encoding,fallback,log
+storage.PairwiseSubjectLookup.Body encoding,fallback,log
+storage.PairwiseSubjectLookup.Issuer encoding,fallback,log
+storage.PairwiseSubjectLookup.Sector encoding,fallback,log
 storage.PendingInteraction.ClientID encoding,fallback,log
 storage.PendingInteraction.Request encoding,fallback,log
 storage.PendingPushedRequest.ClientID encoding,fallback,log

@@ -467,8 +467,8 @@ func isCodeAlreadyRedeemed(err error) bool {
 // authorization code." The request is always denied: invalid_grant, or
 // server_error when the store couldn't answer (storeFailure). The
 // revocation (revokeTokensForReusedCode) only has something to act on
-// if RecordIssuedAccessToken/RecordIssuedRefreshToken were actually
-// called for the original redemption — see
+// if RecordIssuedTokens was actually called for the original
+// redemption, and the store kept it — see
 // AuthorizationCodeAlreadyRedeemedError's own doc comment for when
 // that's the case. Only the client the code was issued to triggers it:
 // another client holding a leaked code must not be able to end its
@@ -710,7 +710,7 @@ func (s *Server) revokeReusedCodeTokens(ctx context.Context, reused *storage.Aut
 		failures = append(failures, s.revokeIssuedAccessToken(ctx, reused.IssuedAccessTokenKey))
 	}
 	if reused.IssuedRefreshTokenHash != nil {
-		revokeErr := s.deps.Grants.RevokeRefreshToken(ctx, *reused.IssuedRefreshTokenHash)
+		revokeErr := s.deps.Grants.RevokeRefreshToken(ctx, storage.RefreshTokenRevocation{TokenHash: *reused.IssuedRefreshTokenHash})
 		if revokeErr == nil {
 			_ = s.forgetRevokedRefreshToken(ctx, *reused.IssuedRefreshTokenHash)
 		}
@@ -737,77 +737,69 @@ func (s *Server) accessTokenRevocationRecordLifetime() time.Duration {
 	return timeutil.SaturatingAdd(s.cfg.Limits.AccessTokenLifetime, skew, skew)
 }
 
-// issueCodeExchangeTokens issues the code exchange's access token, ID
-// token (with "openid") and refresh token (with "offline_access") onto
+// issueCodeExchangeTokens issues the code exchange's refresh token (with
+// "offline_access"), access token and ID token (with "openid") onto
 // result, and records the access and refresh tokens against codeHash, so
-// a reuse of the code can revoke them (RFC 6749 §4.1.2). The records are
+// a reuse of the code can revoke them (RFC 6749 §4.1.2). The record is
 // best-effort, discarded like every other side-record here (see
-// s.audit's own "_ = ..." pattern): a no-op GrantStore implementation is
-// valid for a deployment that doesn't want revocation support.
+// s.audit's own "_ = ..." pattern): a GrantStore that keeps nothing is
+// valid for a deployment that doesn't want to revoke a reused code's
+// tokens by their own keys.
 //
-// With a refresh token, a storage.IssuedTokensRecorder Grants and a
-// Dependencies.Revocation other than NoRevocation (so grant.CodeGrantID is set), the
-// refresh token is issued first, then the access token, and both are
-// recorded in one RecordIssuedTokens write straight after: nothing runs
-// between issuing the access token and recording it, as in the two-call
-// form, and the refresh token is recorded before the ID token is signed
-// rather than after. A reuse that reads the code before the record
-// can't revoke these tokens by their own keys, but each token carries
-// the code grant ID, which the reuse revokes whenever it comes, so both
-// are refused regardless. If the access token or the ID token then
-// fails to issue, the stored refresh token, which won't be delivered,
-// is withdrawn (withdrawRefreshToken), so the failed exchange leaves no
-// refresh token behind in the store or the GrantRegistry; one the store
-// fails to revoke still carries the code grant ID, which a retry of the
-// code revokes as a reuse. Signing the ID token before the refresh
-// token is stored instead would put the signing, and an encrypted ID
-// token's key resolution, between issuing the access token and
-// recording it.
-//
-// Otherwise the access token is issued and recorded with
-// RecordIssuedAccessToken first, then the ID token and the refresh
-// token, recorded with RecordIssuedRefreshToken. Without a code grant ID,
-// which takes NoRevocation, a reuse can revoke only the refresh token,
-// and one that comes before its record escapes it.
+// The refresh token is issued first, then the access token, and both
+// are recorded in one RecordIssuedTokens write straight after: nothing
+// runs between issuing the access token and recording it, and the
+// refresh token is recorded before the ID token is signed rather than
+// after. A reuse that reads the code before the record can't revoke
+// these tokens by their own keys, but with a Dependencies.Revocation
+// other than NoRevocation each token carries the code grant ID, which
+// the reuse revokes whenever it comes, so both are refused regardless.
+// With NoRevocation there is no code grant ID: a reuse can then revoke
+// only the refresh token, and one that comes before the record escapes
+// it. If the access token or the ID token then fails to issue, the
+// stored refresh token, which won't be delivered, is withdrawn
+// (withdrawRefreshToken), so the failed exchange leaves no refresh token
+// behind in the store or the GrantRegistry; one the store fails to
+// revoke still carries the code grant ID, which a retry of the code
+// revokes as a reuse. Signing the ID token before the refresh token is
+// stored instead would put the signing, and an encrypted ID token's key
+// resolution, between issuing the access token and recording it.
 //
 // It returns the key the ID token was signed with, zero without one,
 // and sets result's accessTokenKey to the access token's own revocation
 // key, for failIssued.
 func (s *Server) issueCodeExchangeTokens(ctx context.Context, client storage.RegisteredClient, grant grantRecord, params AccessTokenParams, binding refreshBinding, codeHash [32]byte, result *issuingResult) (signedKey, *Error) {
-	recorder, ok := s.deps.Grants.(storage.IssuedTokensRecorder)
-	if !ok || grant.CodeGrantID == "" || !containsScope(grant.Scope, "offline_access") {
-		accessToken, accessKey, issueErr := s.issueAccessToken(ctx, params)
-		if issueErr != nil {
-			return signedKey{}, issueErr
-		}
-		_ = s.deps.Grants.RecordIssuedAccessToken(ctx, codeHash, accessKey, params.Now.Add(s.cfg.Limits.AccessTokenLifetime))
-		result.AccessToken, result.accessTokenKey = fapi.NewSecret(accessToken), accessKey
-		signed, idErr := s.issueOptionalIDToken(ctx, client, grant, accessToken, result.TokenResult)
-		if idErr != nil {
-			return signedKey{}, idErr
-		}
-		return signed, s.issueOptionalRefreshToken(ctx, client, grant, binding, codeHash, params.Now, result.TokenResult)
-	}
-	refreshToken, err := s.issueRefreshToken(ctx, client.ID(), grant, binding)
+	issued := storage.IssuedTokens{CodeHash: codeHash, AccessTokenExpiresAt: params.Now.Add(s.cfg.Limits.AccessTokenLifetime)}
+	refreshToken, err := s.issueOptionalRefreshToken(ctx, client, grant, binding, params.Now, &issued)
 	if err != nil {
-		return signedKey{}, refreshTokenIssueFailure(err)
+		return signedKey{}, err
 	}
 	accessToken, accessKey, issueErr := s.issueAccessToken(ctx, params)
-	refreshHash := refreshTokenHash(s.cfg.Issuer.String(), refreshToken)
 	if issueErr != nil {
-		_ = s.withdrawRefreshToken(ctx, refreshHash, nil)
+		s.withdrawUndeliveredRefreshToken(ctx, issued)
 		return signedKey{}, issueErr
 	}
-	_ = recorder.RecordIssuedTokens(ctx, codeHash, accessKey, params.Now.Add(s.cfg.Limits.AccessTokenLifetime),
-		refreshHash, params.Now.Add(s.cfg.Limits.RefreshTokenLifetime))
+	issued.AccessTokenKey = accessKey
+	_ = s.deps.Grants.RecordIssuedTokens(ctx, issued)
 	result.AccessToken, result.accessTokenKey = fapi.NewSecret(accessToken), accessKey
-	result.RefreshToken = fapi.NewSecret(refreshToken)
-	result.HasRefreshToken = true
+	if issued.RefreshTokenHash != nil {
+		result.RefreshToken = fapi.NewSecret(refreshToken)
+		result.HasRefreshToken = true
+	}
 	signed, idErr := s.issueOptionalIDToken(ctx, client, grant, accessToken, result.TokenResult)
 	if idErr != nil {
-		_ = s.withdrawRefreshToken(ctx, refreshHash, nil)
+		s.withdrawUndeliveredRefreshToken(ctx, issued)
 	}
 	return signed, idErr
+}
+
+// withdrawUndeliveredRefreshToken withdraws the refresh token named in
+// issued, when there is one, for an exchange that failed after storing
+// it. Best-effort: see issueCodeExchangeTokens.
+func (s *Server) withdrawUndeliveredRefreshToken(ctx context.Context, issued storage.IssuedTokens) {
+	if issued.RefreshTokenHash != nil {
+		_ = s.withdrawRefreshToken(ctx, *issued.RefreshTokenHash, nil)
+	}
 }
 
 // issuingResult is a code exchange's token response as
@@ -837,28 +829,26 @@ func (s *Server) issueOptionalIDToken(ctx context.Context, client storage.Regist
 	return signed, nil
 }
 
-// issueOptionalRefreshToken issues a refresh token and records it onto
-// result when redeemed's granted scope includes "offline_access" — a
-// no-op otherwise. Split out of ExchangeAuthorizationCode for the same
-// reason issueOptionalIDToken is.
-func (s *Server) issueOptionalRefreshToken(ctx context.Context, client storage.RegisteredClient, grant grantRecord, binding refreshBinding, codeHash [32]byte, now time.Time, result *TokenResult) *Error {
+// issueOptionalRefreshToken issues and stores a refresh token when
+// grant's scope includes "offline_access", sets its hash and expiry on
+// issued for the exchange's one RecordIssuedTokens, and returns its
+// value. It does nothing otherwise, leaving issued without a refresh
+// token.
+func (s *Server) issueOptionalRefreshToken(ctx context.Context, client storage.RegisteredClient, grant grantRecord, binding refreshBinding, now time.Time, issued *storage.IssuedTokens) (string, *Error) {
 	if !containsScope(grant.Scope, "offline_access") {
-		return nil
+		return "", nil
 	}
 	refreshToken, err := s.issueRefreshToken(ctx, client.ID(), grant, binding)
 	if err != nil {
-		return refreshTokenIssueFailure(err)
+		return "", refreshTokenIssueFailure(err)
 	}
 	// Recomputed rather than threaded through issueRefreshToken's
 	// return: the caller already gets the raw value back, and this
 	// is the exact same hash CreateRefreshToken itself used to key
-	// the stored record — see RecordIssuedRefreshToken's own doc
-	// comment for why this association is recorded at all.
-	tokenHash := refreshTokenHash(s.cfg.Issuer.String(), refreshToken)
-	_ = s.deps.Grants.RecordIssuedRefreshToken(ctx, codeHash, tokenHash, now.Add(s.cfg.Limits.RefreshTokenLifetime))
-	result.RefreshToken = fapi.NewSecret(refreshToken)
-	result.HasRefreshToken = true
-	return nil
+	// the stored record.
+	hash := refreshTokenHash(s.cfg.Issuer.String(), refreshToken)
+	issued.RefreshTokenHash, issued.RefreshTokenExpiresAt = &hash, now.Add(s.cfg.Limits.RefreshTokenLifetime)
+	return refreshToken, nil
 }
 
 // addNextDPoPNonce issues the DPoP-Nonce a DPoP-bound client should use

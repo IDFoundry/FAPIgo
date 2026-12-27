@@ -78,8 +78,8 @@ type legacyBackchannelStore struct {
 	*memstore.BackchannelAuthenticationStore
 }
 
-func (s legacyBackchannelStore) LookupBackchannelAuthentication(ctx context.Context, handleHash [32]byte) (storage.LookedUpBackchannelAuthentication, error) {
-	looked, err := s.BackchannelAuthenticationStore.LookupBackchannelAuthentication(ctx, handleHash)
+func (s legacyBackchannelStore) LookupBackchannelAuthentication(ctx context.Context, lookup storage.LookupBackchannelAuthentication) (storage.LookedUpBackchannelAuthentication, error) {
+	looked, err := s.BackchannelAuthenticationStore.LookupBackchannelAuthentication(ctx, lookup)
 	if err != nil {
 		return looked, err
 	}

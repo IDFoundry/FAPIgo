@@ -170,6 +170,10 @@ such as a store's: what it was passed came from the request.
 - A breaking change (`feat!:`/`fix!:`) adds its own section to
   [UPGRADING.md](UPGRADING.md), under the version it will ship in:
   who's affected, why, and what to change.
+- [COMPATIBILITY.md](COMPATIBILITY.md) is what a release keeps from
+  1.0.0. Read it before changing what is sent, what is stored, or what
+  production assurance refuses: a change it doesn't allow needs a new
+  major version however small the diff is.
 - Include tests for the behavior you're changing, not just the happy
   path — this codebase leans on tests as part of the actual
   specification (see e.g. `storage/contract.go`'s reusable contract

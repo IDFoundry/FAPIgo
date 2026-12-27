@@ -461,8 +461,6 @@ func (b *bank) authorize(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		b.w.render(w, "consent", b.consentPage(a.Interaction, tag, ""))
-	case server.RedirectResponse:
-		http.Redirect(w, r, a.Destination.String(), http.StatusFound)
 	case server.LocalErrorResponse:
 		b.w.renderError(w, bankHost, a.Error.HTTPStatus(), "Alder Bank refused the request", string(a.Error.Code())+": "+a.Error.PublicDescription())
 	}

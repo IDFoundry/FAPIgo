@@ -157,8 +157,6 @@ func (i *instance) authorize(w http.ResponseWriter, r *http.Request) {
 			"Action": decisionPath, "Field": interactioncookie.FormField, "Tag": tag,
 			"Username": username, "PIN": pin,
 		})
-	case server.RedirectResponse:
-		http.Redirect(w, r, a.Destination.String(), http.StatusFound)
 	case server.LocalErrorResponse:
 		showError(w, a.Error.HTTPStatus(), string(a.Error.Code())+": "+a.Error.PublicDescription())
 	}

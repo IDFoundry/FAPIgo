@@ -97,8 +97,6 @@ func (h *consentHandler) handleBegin(w http.ResponseWriter, r *http.Request) {
 			LoginHint: string(action.Interaction.Hints.LoginHint),
 			Subject:   h.defaultSubject,
 		})
-	case server.RedirectResponse:
-		http.Redirect(w, r, action.Destination.String(), http.StatusFound)
 	case server.LocalErrorResponse:
 		// This AS is only ever driven by the OIDF conformance suite's own
 		// scripted browser, which has no mechanism to verify a locally

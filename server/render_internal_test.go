@@ -233,26 +233,6 @@ func TestAuthorizationRedirectPrintsNoCode(t *testing.T) {
 	}
 }
 
-func TestRedirectResponsePrintsNoQueryValue(t *testing.T) {
-	destination, err := fapi.ParseRedirectURL("https://rp.example/cb?code=" + renderCode)
-	if err != nil {
-		t.Fatal(err)
-	}
-	r := RedirectResponse{Destination: destination}
-	// Destination is an exported fapi.URL: fmt's reflection fallback
-	// prints it whole, and encoding/json as its string.
-	rendertest.Check(t, r, []string{renderCode}, rendertest.Allow(rendertest.Fallback, rendertest.Encoding))
-	if got := fmt.Sprintf("%+v", r); got != "{Destination:https://rp.example/cb?code=[REDACTED]}" {
-		t.Errorf("%%+v = %s", got)
-	}
-	if got := logged(r); !strings.Contains(got, `k.Destination="https://rp.example/cb?code=[REDACTED]"`) {
-		t.Errorf("slog = %s", got)
-	}
-	if got := fmt.Sprint(RedirectResponse{}); got != "{}" {
-		t.Errorf("the zero RedirectResponse prints %s", got)
-	}
-}
-
 // logged is what log/slog's text handler writes for v as attribute k.
 func logged(v any) string {
 	var buf bytes.Buffer
@@ -280,7 +260,6 @@ func TestShadowsKeepTheirTypesFields(t *testing.T) {
 		reflect.TypeFor[PendingBackchannelInteraction]():            reflect.TypeFor[pendingBackchannelInteractionShadow](),
 		reflect.TypeFor[PushAuthorizationResult]():                  reflect.TypeFor[pushAuthorizationResultShadow](),
 		reflect.TypeFor[AuthorizationRedirect]():                    reflect.TypeFor[authorizationRedirectShadow](),
-		reflect.TypeFor[RedirectResponse]():                         reflect.TypeFor[redirectResponseShadow](),
 		reflect.TypeFor[BackchannelAuthenticationHints]():           reflect.TypeFor[backchannelAuthenticationHintsShadow](),
 		reflect.TypeFor[FormParameter]():                            reflect.TypeFor[formParameterShadow](),
 		reflect.TypeFor[FormRequest]():                              reflect.TypeFor[formRequestShadow](),
@@ -313,7 +292,7 @@ func TestStringIsTheVRendering(t *testing.T) {
 		PendingBackchannelInteraction{ID: "id", Handle: BackchannelAuthenticationHandle{value: redact.MakeHandle(renderCIBAHandle)}},
 		PushAuthorizationResult{RequestURI: RequestURI{value: redact.MakeHandle(renderPushedRequestURI)}},
 		AuthorizationRedirect{destination: fapi.NewSecret("https://rp.example/cb?code=" + renderCode)},
-		RedirectResponse{}, BackchannelAuthenticationHints{LoginHintToken: renderHintToken},
+		BackchannelAuthenticationHints{LoginHintToken: renderHintToken},
 	} {
 		if got, want := v.String(), fmt.Sprintf("%v", v); got != want {
 			t.Errorf("%T.String() = %s, want its %%v rendering %s", v, got, want)

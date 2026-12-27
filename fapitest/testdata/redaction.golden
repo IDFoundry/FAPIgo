@@ -671,7 +671,6 @@ server.RARPolicyRequest.Client.redirectURIs[0] fallback,log
 server.RARPolicyRequest.Client.sector fallback,log
 server.RARPolicyRequest.GrantType encoding,fallback,log
 server.RARPolicyRequest.Requested[0] encoding,fallback,log
-server.RedirectResponse.Destination encoding,fallback
 server.RefreshTokenRequest.ClientAttestationPoPs[0] encoding,fallback
 server.RefreshTokenRequest.ClientAttestations[0] encoding,fallback
 server.RefreshTokenRequest.DPoPProofs[0] encoding,fallback

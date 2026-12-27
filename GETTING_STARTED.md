@@ -986,12 +986,12 @@ case server.InteractionRequired:
 	// app: an authority there is any text the client registered).
 	// a.Handle must come back to CompleteAuthorization once the user
 	// is done.
-case server.RedirectResponse:
-	// Reserved: BeginAuthorization doesn't return this yet. When it
-	// does, no interaction is needed — redirect the browser to
-	// a.Destination (a field, unlike AuthorizationRedirect's method).
 case server.LocalErrorResponse:
 	a.Error.WriteText(w) // render locally: code and public description only
+default:
+	// A later release may add an outcome, for an option you'd have to
+	// turn on: answer an error for one this handler doesn't know.
+	http.Error(w, "server error", http.StatusInternalServerError)
 }
 ```
 
@@ -1418,10 +1418,10 @@ func routes(srv *server.Server, login func(http.ResponseWriter, *http.Request, s
 		switch a := action.(type) {
 		case server.InteractionRequired:
 			login(w, r, a) // step 5: authenticate, then CompleteAuthorization(a.Handle, ...)
-		case server.RedirectResponse: // reserved: not returned yet (see step 5)
-			http.Redirect(w, r, a.Destination.String(), http.StatusFound)
 		case server.LocalErrorResponse:
 			a.Error.WriteText(w) // render locally; nothing here is safe to redirect to. Never a.Error.Error(): it carries internal causes
+		default: // an outcome a later release adds (see step 5)
+			http.Error(w, "server error", http.StatusInternalServerError)
 		}
 	})
 

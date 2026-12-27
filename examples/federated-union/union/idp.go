@@ -437,8 +437,6 @@ func (p *identityProvider) authorize(w http.ResponseWriter, r *http.Request) {
 			// automatically chose it, so the page says so.
 			ReturnTo: a.Interaction.RedirectURI.URL().Host,
 		})
-	case server.RedirectResponse:
-		http.Redirect(w, r, a.Destination.String(), http.StatusFound)
 	case server.LocalErrorResponse:
 		p.w.renderError(w, a.Error.HTTPStatus(), "The sign-in request was rejected", string(a.Error.Code())+": "+a.Error.PublicDescription())
 	}

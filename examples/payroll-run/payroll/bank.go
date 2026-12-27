@@ -258,8 +258,6 @@ func (b *bank) authorize(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch a := action.(type) {
-	case server.RedirectResponse:
-		http.Redirect(w, r, a.Destination.String(), http.StatusFound)
 	case server.LocalErrorResponse:
 		a.Error.WriteJSON(w)
 	default:

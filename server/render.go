@@ -208,35 +208,12 @@ func (r AuthorizationRedirect) LogValue() slog.Value {
 	return slog.GroupValue(slog.String("Destination", r.shadow().destination))
 }
 
-type redirectResponseShadow struct {
-	Destination string
-}
-
-func (r RedirectResponse) shadow() redirectResponseShadow {
-	return redirectResponseShadow{Destination: destinationSummary(r.Destination)}
-}
-
 // destinationSummary is u, a redirect URL, as a log may show it.
 func destinationSummary(u fapi.URL) string {
 	if u.IsZero() {
 		return ""
 	}
 	return redact.URL(u.URL())
-}
-
-// Format implements fmt.Formatter: r prints its Destination's scheme,
-// host, path and parameter names, under every verb and flag.
-func (r RedirectResponse) Format(f fmt.State, verb rune) {
-	redact.Format(f, verb, r.shadow(), "server.redirectResponseShadow", "server.RedirectResponse")
-}
-
-// String is r's %v rendering, without its Destination's values.
-func (r RedirectResponse) String() string { return fmt.Sprint(r.shadow()) }
-
-// LogValue implements slog.LogValuer: r's Destination, summarized as
-// Format prints it.
-func (r RedirectResponse) LogValue() slog.Value {
-	return slog.GroupValue(slog.String("Destination", r.shadow().Destination))
 }
 
 type backchannelAuthenticationHintsShadow struct {

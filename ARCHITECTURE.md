@@ -545,8 +545,8 @@ isn't there — e.g. an unvalidated `redirect_uri` must produce a
 `LocalErrorResponse`/`AuthorizationLocalError`, never something that
 looks like a normal redirect:
 
-- `AuthorizationAction` — `InteractionRequired` | `RedirectResponse` |
-  `LocalErrorResponse`, returned from `BeginAuthorization`.
+- `AuthorizationAction` — `InteractionRequired` | `LocalErrorResponse`,
+  returned from `BeginAuthorization`.
 - `AuthorizationResult` — `AuthorizationRedirect` | `AuthorizationLocalError`,
   returned from `CompleteAuthorization`. Only the engine assembles the
   final redirect destination — the embedding app cannot replace `state`,
@@ -1105,9 +1105,8 @@ What still carries a value, on purpose:
 - the exported string fields of a request type (a form's values,
   `VerifyRequest.Authorization`, `AuthorizationCallback.RawQuery`,
   `BeginAuthorizationRequest.RequestURI`, the hint tokens of
-  `client.BeginBackchannelAuthenticationRequest`), and the full URL in
-  `server.RedirectResponse.Destination`, which no code path returns
-  yet: they print from an unexported field of the caller's struct,
+  `client.BeginBackchannelAuthenticationRequest`): they print from an
+  unexported field of the caller's struct,
   under `%p` and `%w`, through encoding/json, and through log/slog's
   JSON handler when the value sits inside another;
 - `server.BackchannelNotification.AuthReqID`, the first two of those ways

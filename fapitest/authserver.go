@@ -347,9 +347,6 @@ func (a *authServer) writeResourceError(w http.ResponseWriter, err error) {
 
 func (a *authServer) writeAuthorizationAction(w http.ResponseWriter, action server.AuthorizationAction) {
 	switch v := action.(type) {
-	case server.RedirectResponse:
-		w.Header().Set("Location", v.Destination.String())
-		w.WriteHeader(http.StatusFound)
 	case server.LocalErrorResponse:
 		a.writeServerError(w, v.Error)
 	default:

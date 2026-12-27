@@ -327,6 +327,39 @@ conformance binary now reaches it through an internal package.
 **What to change:** render the `LocalErrorResponse` that
 `BeginAuthorization` returns as a page. Nothing replaces the method.
 
+### `RedirectResponse` is removed (server)
+
+**Affects:** an authorization endpoint whose switch on
+`BeginAuthorization`'s result has a `case server.RedirectResponse`.
+
+**Why:** it was reserved for an outcome no release has returned, so the
+branch could never run, and its exported `Destination` field printed a
+whole redirect URL where `AuthorizationRedirect` shows none of its
+values. `BeginAuthorization` returns `InteractionRequired` or
+`LocalErrorResponse`.
+
+**What fails:** the build.
+
+**What to change:** delete the case, and give the switch a default. A
+later release may add an outcome for an option you would have to turn
+on; a default that answers an error keeps one your handler doesn't know
+from being served as an empty success.
+
+```go
+// Before
+case server.RedirectResponse:
+	http.Redirect(w, r, a.Destination.String(), http.StatusFound)
+case server.LocalErrorResponse:
+	a.Error.WriteText(w)
+}
+// After
+case server.LocalErrorResponse:
+	a.Error.WriteText(w)
+default:
+	http.Error(w, "server error", http.StatusInternalServerError)
+}
+```
+
 ### A key source declares itself through `KeySourceCapabilities` (keys)
 
 **Affects:** a key source of your own that implements

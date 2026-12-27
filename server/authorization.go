@@ -21,8 +21,11 @@ import (
 // an unvalidated redirect_uri or an unrecognized request_uri produces a
 // LocalErrorResponse, never something that looks like a normal redirect.
 //
-// Its variants are InteractionRequired, RedirectResponse and
-// LocalErrorResponse; switch on the concrete type.
+// Its variants are InteractionRequired and LocalErrorResponse; switch on
+// the concrete type. A later release may add a variant for an outcome
+// that only an option added with it produces, so give the switch a
+// default that answers an error: an outcome it doesn't know is then
+// never served as an empty success.
 type AuthorizationAction interface {
 	authorizationAction()
 }
@@ -46,28 +49,6 @@ type InteractionRequired struct {
 
 // Discriminator for AuthorizationAction — deliberately empty.
 func (InteractionRequired) authorizationAction() {}
-
-// RedirectResponse means the caller should redirect the browser to
-// Destination directly, with no further interaction — e.g. a
-// pre-existing session satisfies the request. It is reserved: no
-// current code path constructs it, so a handler's case for it can't be
-// exercised yet. It exists now because it is part of
-// BeginAuthorization's documented outcome space, and adding it later
-// would be a breaking change to callers that type-switch on
-// AuthorizationAction. Handle it as a plain redirect to Destination (a
-// field here, unlike AuthorizationRedirect's Destination method).
-// Printed or logged itself, it shows Destination as
-// AuthorizationRedirect does, without its query's values. The field
-// itself is the full URL, an exported fapi.URL, so unlike
-// AuthorizationRedirect's, it prints whole, code included, wherever
-// fmt's reflection fallback reaches it (a RedirectResponse in an
-// unexported field, or under %p and %w) and through encoding/json.
-type RedirectResponse struct {
-	Destination fapi.URL
-}
-
-// Discriminator for AuthorizationAction — deliberately empty.
-func (RedirectResponse) authorizationAction() {}
 
 // LocalErrorResponse means the caller must render a local error rather
 // than redirect anywhere — the request could not be validated well

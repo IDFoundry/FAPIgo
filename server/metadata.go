@@ -223,8 +223,9 @@ type MTLSEndpointAliases struct {
 // Serve it there; RFC 8414's "/.well-known/oauth-authorization-server"
 // is optional. Like a JWKS it's meant to be cached, so it sets no
 // Cache-Control. To advertise fields Metadata doesn't carry, embed it in
-// your own struct and encode that instead. If m can't be encoded, the
-// response is a 500.
+// your own struct and encode that struct yourself: the WriteJSON it
+// gets from Metadata writes only Metadata's own fields, so calling it
+// leaves yours out. If m can't be encoded, the response is a 500.
 func (m Metadata) WriteJSON(w http.ResponseWriter) {
 	body, err := json.Marshal(m)
 	if err != nil {

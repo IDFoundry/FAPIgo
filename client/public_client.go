@@ -54,18 +54,20 @@ type PublicClientConfig struct {
 	// one server's refresh token never reaches another's endpoints.
 	Issuer fapi.URL
 
-	// TokenEndpoint is that authorization server's token endpoint.
-	// Required. A pre-authorized code and transaction code go only here.
-	TokenEndpoint fapi.URL
+	// Endpoints are that authorization server's, as Config.Endpoints
+	// are. A PublicClient reads two of them. Token is its token
+	// endpoint: required, and a pre-authorized code and transaction code
+	// go only there. Revocation, if set, is its revocation endpoint
+	// (RFC 7009), for RevokeToken. The others are ignored, so the
+	// Endpoints of a discovered server can be passed as they are.
+	Endpoints Endpoints
 
-	// RevocationEndpoint, if set, is its revocation endpoint (RFC 7009),
-	// for RevokeToken.
-	RevocationEndpoint fapi.URL
-
-	// DPoPAlgorithm signs DPoP proofs, with Dependencies.Keys' key for
-	// keys.DPoPProofSigning. Required. An extension algorithm needs
-	// ExtensionAlgorithms; ML-DSA doesn't sign DPoP proofs.
-	DPoPAlgorithm fapi.SignatureAlgorithm
+	// Algorithms are this client's, as Config.Algorithms are. A
+	// PublicClient reads one: DPoP signs DPoP proofs, with
+	// Dependencies.Keys' key for keys.DPoPProofSigning. Required. An
+	// extension algorithm needs ExtensionAlgorithms; ML-DSA doesn't sign
+	// DPoP proofs. The others are ignored.
+	Algorithms Algorithms
 
 	// BearerTokens is whether a Bearer access token is taken. Required:
 	// see BearerTokensAccepted for what taking one risks.
@@ -79,13 +81,13 @@ type PublicClientConfig struct {
 	// other field.
 	Limits Limits
 
-	// ExtensionAlgorithms allows an extension algorithm as DPoPAlgorithm,
+	// ExtensionAlgorithms allows an extension algorithm as Algorithms.DPoP,
 	// as Config.ExtensionAlgorithms does.
 	ExtensionAlgorithms bool
 
 	// Assurance is required. AssuranceProduction applies Config's
 	// production checks to what a PublicClient uses: https for Issuer,
-	// TokenEndpoint and RevocationEndpoint (one parsed with
+	// Endpoints.Token and Endpoints.Revocation (one parsed with
 	// fapi.AllowLoopbackHTTP is refused) on a host that isn't loopback
 	// ("localhost", a name under ".localhost", or a loopback IP
 	// literal, which the hardened transport never dials),
@@ -156,8 +158,8 @@ func publicClientCore(cfg PublicClientConfig, deps PublicClientDependencies) (*C
 	}
 	core := Config{
 		Issuer:              cfg.Issuer,
-		Endpoints:           Endpoints{Token: cfg.TokenEndpoint, Revocation: cfg.RevocationEndpoint},
-		Algorithms:          Algorithms{DPoP: cfg.DPoPAlgorithm},
+		Endpoints:           Endpoints{Token: cfg.Endpoints.Token, Revocation: cfg.Endpoints.Revocation},
+		Algorithms:          Algorithms{DPoP: cfg.Algorithms.DPoP},
 		SenderConstrain:     storage.SenderConstrainDPoP,
 		Limits:              cfg.Limits,
 		ExtensionAlgorithms: cfg.ExtensionAlgorithms,
@@ -182,10 +184,10 @@ func validatePublicClientConfig(cfg PublicClientConfig) error {
 	switch {
 	case cfg.Issuer.IsZero():
 		return errors.New("client: PublicClientConfig.Issuer is required")
-	case cfg.TokenEndpoint.IsZero():
-		return errors.New("client: PublicClientConfig.TokenEndpoint is required")
-	case !cfg.DPoPAlgorithm.IsValid():
-		return errors.New("client: PublicClientConfig.DPoPAlgorithm is required")
+	case cfg.Endpoints.Token.IsZero():
+		return errors.New("client: PublicClientConfig.Endpoints.Token is required")
+	case !cfg.Algorithms.DPoP.IsValid():
+		return errors.New("client: PublicClientConfig.Algorithms.DPoP is required")
 	}
 	return publicClientNames.checkChoices(cfg.BearerTokens, cfg.Limits, cfg.Assurance)
 }
@@ -203,8 +205,8 @@ func validatePublicClientCore(core Config) error {
 		u    fapi.URL
 	}{
 		{"PublicClientConfig.Issuer", core.Issuer},
-		{"PublicClientConfig.TokenEndpoint", core.Endpoints.Token},
-		{"PublicClientConfig.RevocationEndpoint", core.Endpoints.Revocation},
+		{"PublicClientConfig.Endpoints.Token", core.Endpoints.Token},
+		{"PublicClientConfig.Endpoints.Revocation", core.Endpoints.Revocation},
 	} {
 		if err := checkProductionURL(core.Assurance, e.name, e.u.URL()); err != nil {
 			return err
@@ -214,7 +216,7 @@ func validatePublicClientCore(core Config) error {
 }
 
 // ExchangePreAuthorizedCode redeems an OpenID4VCI 1.0 pre-authorized
-// code (§6.1) at PublicClientConfig.TokenEndpoint with no client
+// code (§6.1) at PublicClientConfig.Endpoints.Token with no client
 // authentication, presenting a DPoP proof the tokens are bound to, as
 // Client.ExchangePreAuthorizedCode does for a client that
 // authenticates: req is checked the same way, the result is a TokenSet
@@ -272,14 +274,14 @@ func (p *PublicClient) RefreshTokens(ctx context.Context, req RefreshTokenReques
 }
 
 // RevokeToken revokes tokens' refresh token at
-// PublicClientConfig.RevocationEndpoint (RFC 7009) with no client
+// PublicClientConfig.Endpoints.Revocation (RFC 7009) with no client
 // authentication, which RFC 7009 §5 lets a server accept from a public
 // client. It fails with
 // ErrorRevocationNotSupported when there is no revocation endpoint, and
 // refuses a TokenSet without a refresh token or from another issuer, as
 // Client.RevokeToken does.
 func (p *PublicClient) RevokeToken(ctx context.Context, tokens TokenSet) error {
-	if p.cfg.RevocationEndpoint.IsZero() {
+	if p.cfg.Endpoints.Revocation.IsZero() {
 		return newError(ErrorRevocationNotSupported, "the authorization server has no revocation endpoint", nil)
 	}
 	if !tokens.HasRefreshToken || tokens.RefreshToken.Reveal() == "" {
@@ -289,7 +291,7 @@ func (p *PublicClient) RevokeToken(ctx context.Context, tokens TokenSet) error {
 		return issuerErr
 	}
 	form := par.EncodeForm(map[string]string{"token": tokens.RefreshToken.Reveal(), "token_type_hint": "refresh_token"})
-	body, status, header, err := p.core.postForm(ctx, p.cfg.RevocationEndpoint.String(), form, nil)
+	body, status, header, err := p.core.postForm(ctx, p.cfg.Endpoints.Revocation.String(), form, nil)
 	if err != nil {
 		return requestFailure("token revocation request failed", err)
 	}
@@ -341,11 +343,11 @@ func (p *PublicClient) ProtectedResource(tokens TokenSet) *ResourceClient {
 // redeem sends a token request of params with a DPoP proof, retrying a
 // DPoP nonce challenge once, and decodes the response.
 func (p *PublicClient) redeem(ctx context.Context, params map[string]string) (TokenSet, error) {
-	dpopSigner, _, err := p.core.newSigner(ctx, keys.DPoPProofSigning, p.cfg.DPoPAlgorithm)
+	dpopSigner, _, err := p.core.newSigner(ctx, keys.DPoPProofSigning, p.cfg.Algorithms.DPoP)
 	if err != nil {
 		return TokenSet{}, newError(ErrorInternal, "failed to resolve DPoP signing key", err)
 	}
-	tokenURL := p.cfg.TokenEndpoint.URL()
+	tokenURL := p.cfg.Endpoints.Token.URL()
 	form := encodeForm(params)
 	build := func() ([]byte, map[string]string, error) { return form, nil, nil }
 	body, status, header, sendErr := p.core.postWithASChallenges(ctx, form, nil, build,

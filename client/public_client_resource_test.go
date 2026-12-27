@@ -127,7 +127,7 @@ func boundTokenAS(t *testing.T, issuerKey *ecdsa.PrivateKey, thumbprints *[]stri
 	var err error
 	verifier, err = server.NewTokenRequestDPoPVerifier(server.TokenRequestDPoPConfig{
 		Limits:        server.TokenRequestDPoPLimits{MaxDPoPProofAge: time.Minute, MaxClockSkew: 5 * time.Second},
-		TokenEndpoint: cfg.TokenEndpoint, Assurance: server.AssuranceDevelopment,
+		TokenEndpoint: cfg.Endpoints.Token, Assurance: server.AssuranceDevelopment,
 	}, server.TokenRequestDPoPDependencies{Replay: memstore.NewReplayStore(), Clock: server.SystemClock{}})
 	if err != nil {
 		t.Fatalf("NewTokenRequestDPoPVerifier: %v", err)

@@ -228,10 +228,10 @@ storage; a browser-based client keeps the default binding, and
 
   ```go
   rc, err := client.NewResourceClient(client.ResourceClientConfig{
-  	DPoPAlgorithm: fapi.ES256,
-  	BearerTokens:  client.BearerTokensRefused,
-  	Limits:        client.RecommendedLimits(),
-  	Assurance:     client.AssuranceProduction,
+  	Algorithms:   client.Algorithms{DPoP: fapi.ES256},
+  	BearerTokens: client.BearerTokensRefused,
+  	Limits:       client.RecommendedLimits(),
+  	Assurance:    client.AssuranceProduction,
   }, client.ResourceClientDependencies{
   	Keys:   walletKeys, // hold the DPoP key the token is bound to
   	HTTP:   transport,  // from fapihttp.NewClient

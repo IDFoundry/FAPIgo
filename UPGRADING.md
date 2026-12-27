@@ -82,6 +82,51 @@ case client.ErrorInvalidSession:
 	return signInAgain()
 ```
 
+### `PublicClientConfig` and `ResourceClientConfig` name their fields as `Config` does (client)
+
+**Affects:** code that builds a `client.PublicClient` or a
+`client.NewResourceClient`: a wallet, typically.
+
+**Why:** both configs spelled the same settings differently from
+`client.Config`: `TokenEndpoint` where `Config` has `Endpoints.Token`,
+`DPoPAlgorithm` where it has `Algorithms.DPoP`. Both were added this
+month, and after 1.0 the two spellings would have stayed.
+
+**What changes:**
+
+| Before | After |
+|---|---|
+| `PublicClientConfig.TokenEndpoint` | `PublicClientConfig.Endpoints.Token` |
+| `PublicClientConfig.RevocationEndpoint` | `PublicClientConfig.Endpoints.Revocation` |
+| `PublicClientConfig.DPoPAlgorithm` | `PublicClientConfig.Algorithms.DPoP` |
+| `ResourceClientConfig.DPoPAlgorithm` | `ResourceClientConfig.Algorithms.DPoP` |
+
+`Endpoints` and `Algorithms` are `client.Config`'s types. Each
+constructor reads only the fields above and ignores the rest, so the
+`Endpoints` of a discovered server can be passed as they are. The
+errors that name a field name it the new way.
+
+**What fails:** the build.
+
+**What to change:** nest the fields.
+
+```go
+// Before
+client.PublicClientConfig{
+	Issuer:        issuer,
+	TokenEndpoint: tokenEndpoint,
+	DPoPAlgorithm: fapi.ES256,
+	// ...
+}
+// After
+client.PublicClientConfig{
+	Issuer:     issuer,
+	Endpoints:  client.Endpoints{Token: tokenEndpoint},
+	Algorithms: client.Algorithms{DPoP: fapi.ES256},
+	// ...
+}
+```
+
 ### The federation issuers take a context (federation, server, client)
 
 **Affects:** code that calls `SelfIssuer.EntityConfiguration`,

@@ -193,9 +193,9 @@ func TestNewFromDiscoveryRefusesLoopbackHostsUnderProduction(t *testing.T) {
 // PublicClientConfig's field names, and development accepts them.
 func TestNewPublicClientRefusesLoopbackHostsUnderProduction(t *testing.T) {
 	fields := map[string]func(c *client.PublicClientConfig, issuer, endpoint fapi.URL){
-		"PublicClientConfig.Issuer":             func(c *client.PublicClientConfig, issuer, _ fapi.URL) { c.Issuer = issuer },
-		"PublicClientConfig.TokenEndpoint":      func(c *client.PublicClientConfig, _, e fapi.URL) { c.TokenEndpoint = e },
-		"PublicClientConfig.RevocationEndpoint": func(c *client.PublicClientConfig, _, e fapi.URL) { c.RevocationEndpoint = e },
+		"PublicClientConfig.Issuer":               func(c *client.PublicClientConfig, issuer, _ fapi.URL) { c.Issuer = issuer },
+		"PublicClientConfig.Endpoints.Token":      func(c *client.PublicClientConfig, _, e fapi.URL) { c.Endpoints.Token = e },
+		"PublicClientConfig.Endpoints.Revocation": func(c *client.PublicClientConfig, _, e fapi.URL) { c.Endpoints.Revocation = e },
 	}
 	for _, lo := range loopbackHTTPSOrigins {
 		issuer, endpoint := parseOrigin(t, lo.origin)
@@ -213,7 +213,7 @@ func TestNewPublicClientRefusesLoopbackHostsUnderProduction(t *testing.T) {
 		t.Run(origin+"/development", func(t *testing.T) {
 			cfg, deps := productionPublicClientSetup(t)
 			cfg.Assurance = client.AssuranceDevelopment
-			cfg.Issuer, cfg.TokenEndpoint, cfg.RevocationEndpoint = issuer, endpoint, endpoint
+			cfg.Issuer, cfg.Endpoints.Token, cfg.Endpoints.Revocation = issuer, endpoint, endpoint
 			if _, err := client.NewPublicClient(cfg, deps); err != nil {
 				t.Fatalf("NewPublicClient(development, every URL at %s): %v", lo.origin, err)
 			}
@@ -223,7 +223,7 @@ func TestNewPublicClientRefusesLoopbackHostsUnderProduction(t *testing.T) {
 		t.Run(strings.TrimPrefix(origin, "https://")+"/production", func(t *testing.T) {
 			issuer, endpoint := parseOrigin(t, origin)
 			cfg, deps := productionPublicClientSetup(t)
-			cfg.Issuer, cfg.TokenEndpoint, cfg.RevocationEndpoint = issuer, endpoint, endpoint
+			cfg.Issuer, cfg.Endpoints.Token, cfg.Endpoints.Revocation = issuer, endpoint, endpoint
 			if _, err := client.NewPublicClient(cfg, deps); err != nil {
 				t.Fatalf("NewPublicClient(production, every URL at %s): %v", origin, err)
 			}

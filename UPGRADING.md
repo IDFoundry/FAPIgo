@@ -837,6 +837,31 @@ registry, err := extension.NewRARRegistry(4096, 4, paymentType)
 registry, err := extension.NewRARRegistry(extension.RARLimits{MaxTotalBytes: 4096, MaxDepth: 4}, paymentType)
 ```
 
+### A resource server's client IDs are `fapi.ClientID` (resource)
+
+**Affects:** a protected resource that reads
+`resource.AuthorizationContext.ClientID`, and a custom
+`AccessTokenResolver`, which sets `resource.ResolvedAccessToken.ClientID`.
+
+**Why:** both were `string`. Every other client ID in the module, in
+`server`, `client` and `storage`, is a `fapi.ClientID`, so code crossing
+from a token to a client's registration converted each way.
+
+**What fails:** the build, where the field is assigned to or from a
+`string` variable, or compared with one. A comparison with a string
+constant still builds.
+
+**What to change:** convert where your own code keeps a string.
+
+```go
+// Before
+log.Printf("request from %s", authz.ClientID)
+if authz.ClientID != allowed { // allowed is a string
+// After
+log.Printf("request from %s", authz.ClientID) // unchanged: it prints the same
+if authz.ClientID.String() != allowed {
+```
+
 ### A custom access token resolver declares itself through `ResolverAssurance` (resource)
 
 **Affects:** an `AccessTokenResolver` of your own that implements

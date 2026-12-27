@@ -51,7 +51,7 @@ func TestVerifySubjectKindOfThirdPartyJWTAccessTokens(t *testing.T) {
 				t.Fatalf("Verify: %v", err)
 			}
 			assertSubjectKind(t, authz, tc.want, tc.wantEndUser)
-			if authz.InternalSubject != tc.sub || authz.ClientSubject != tc.sub || authz.ClientID != tc.clientID {
+			if authz.InternalSubject != tc.sub || authz.ClientSubject != tc.sub || authz.ClientID.String() != tc.clientID {
 				t.Fatalf("InternalSubject, ClientSubject, ClientID = %q, %q, %q; want %q, %q, %q",
 					authz.InternalSubject, authz.ClientSubject, authz.ClientID, tc.sub, tc.sub, tc.clientID)
 			}

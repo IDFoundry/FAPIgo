@@ -292,7 +292,7 @@ func newPairwiseSubjects() (*pairwise.ReversibleDeriver, error) {
 func (b *bank) recordUserInfoCall(authz resource.AuthorizationContext) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	call := userInfoCall{At: time.Now(), Client: authz.ClientID, ClientSub: authz.ClientSubject, Person: authz.InternalSubject}
+	call := userInfoCall{At: time.Now(), Client: authz.ClientID.String(), ClientSub: authz.ClientSubject, Person: authz.InternalSubject}
 	b.userInfoCalls = append([]userInfoCall{call}, b.userInfoCalls...)
 	if len(b.userInfoCalls) > 12 {
 		b.userInfoCalls = b.userInfoCalls[:12]

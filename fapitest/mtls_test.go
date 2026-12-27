@@ -67,7 +67,7 @@ func TestAuthorizationCodeFlowMTLSBinding(t *testing.T) {
 	if authz.InternalSubject != fapitest.Subject {
 		t.Errorf("Subject = %q, want %q", authz.InternalSubject, fapitest.Subject)
 	}
-	if authz.ClientID != fapitest.ClientID.String() {
+	if authz.ClientID != fapitest.ClientID {
 		t.Errorf("ClientID = %q, want %q", authz.ClientID, fapitest.ClientID.String())
 	}
 

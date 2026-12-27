@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"slices"
 
-	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/internal/claimnames"
 	"go.idfoundry.dev/fapigo/internal/claimvalues"
 	"go.idfoundry.dev/fapigo/internal/resourceerr"
@@ -72,7 +71,7 @@ func UserInfoClaims(ctx context.Context, authz resource.AuthorizationContext, so
 			return nil, errors.New("serverresource: the access token's subject isn't mapped to an end user: a UserInfo endpoint can't use resource.PairwiseClientSubjectsOnly")
 		}
 		resolved, err := source.ResolveIdentityClaims(ctx, server.IdentityClaimsRequest{
-			Subject: authz.InternalSubject, ClientID: fapi.ClientID(authz.ClientID), Names: slices.Clone(names),
+			Subject: authz.InternalSubject, ClientID: authz.ClientID, Names: slices.Clone(names),
 		})
 		if err != nil {
 			return nil, fmt.Errorf("serverresource: resolving UserInfo claims: %w", err)
@@ -146,7 +145,7 @@ func SignUserInfoResponse(ctx context.Context, srv *server.Server, authz resourc
 	if raw, ok := claims["sub"]; !ok || json.Unmarshal(raw, &sub) != nil || sub != clientSubjectOf(authz) || sub == "" {
 		return "", errors.New("serverresource: the UserInfo claims' sub isn't the access token's subject")
 	}
-	signed, err := srv.SignUserInfoResponse(ctx, fapi.ClientID(authz.ClientID), claims)
+	signed, err := srv.SignUserInfoResponse(ctx, authz.ClientID, claims)
 	if err == nil {
 		return signed, nil
 	}

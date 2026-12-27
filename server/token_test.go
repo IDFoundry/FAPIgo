@@ -913,7 +913,7 @@ func TestJWTAccessTokensRoundTripsThroughResourceVerifier(t *testing.T) {
 	if resolved.Subject != "user-1" {
 		t.Fatalf("Subject = %q, want %q", resolved.Subject, "user-1")
 	}
-	if resolved.ClientID != testClientID.String() {
+	if resolved.ClientID != testClientID {
 		t.Fatalf("ClientID = %q, want %q", resolved.ClientID, testClientID)
 	}
 	if resolved.Thumbprint != dpopThumbprint.String() {
@@ -969,7 +969,7 @@ func TestOpaqueAccessTokensRoundTripsThroughResourceVerifier(t *testing.T) {
 	if resolved.Subject != "user-1" {
 		t.Fatalf("Subject = %q, want %q", resolved.Subject, "user-1")
 	}
-	if resolved.ClientID != testClientID.String() {
+	if resolved.ClientID != testClientID {
 		t.Fatalf("ClientID = %q, want %q", resolved.ClientID, testClientID)
 	}
 	if resolved.Thumbprint != dpopThumbprint.String() {

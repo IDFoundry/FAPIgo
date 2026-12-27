@@ -60,7 +60,7 @@ type ResolveAccessTokenRequest struct {
 // ResolvedAccessToken is what a successful ResolveAccessToken returns.
 type ResolvedAccessToken struct {
 	Subject   string
-	ClientID  string
+	ClientID  fapi.ClientID
 	Scopes    []string
 	Claims    map[string]json.RawMessage
 	ExpiresAt time.Time
@@ -428,7 +428,7 @@ func (j JWTAccessTokens) ResolveAccessToken(ctx context.Context, req ResolveAcce
 	}
 	return ResolvedAccessToken{
 		Subject:         validated.Subject,
-		ClientID:        validated.ClientID,
+		ClientID:        fapi.ClientID(validated.ClientID),
 		Scopes:          scopes,
 		Claims:          validated.Parameters,
 		ExpiresAt:       validated.ExpiresAt,
@@ -562,7 +562,7 @@ func (o OpaqueAccessTokens) ResolveAccessToken(ctx context.Context, req ResolveA
 	}
 	return ResolvedAccessToken{
 		Subject:         looked.Subject,
-		ClientID:        looked.ClientID.String(),
+		ClientID:        looked.ClientID,
 		Scopes:          looked.Scope,
 		Claims:          claims,
 		Issuer:          issuer,

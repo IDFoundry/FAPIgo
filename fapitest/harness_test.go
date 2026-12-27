@@ -161,7 +161,7 @@ func verifyAccessToken(t *testing.T, h *fapitest.Harness, tokens client.TokenSet
 	if authz.InternalSubject != fapitest.Subject {
 		t.Errorf("Subject = %q, want %q", authz.InternalSubject, fapitest.Subject)
 	}
-	if authz.ClientID != fapitest.ClientID.String() {
+	if authz.ClientID != fapitest.ClientID {
 		t.Errorf("ClientID = %q, want %q", authz.ClientID, fapitest.ClientID.String())
 	}
 	return authz

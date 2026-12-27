@@ -11,21 +11,63 @@
 #   fapigo    vX.Y.Z           CHANGELOG.md           all but examples/, sqlstore/, interop/fapigo-client/
 #   sqlstore  sqlstore/vX.Y.Z  sqlstore/CHANGELOG.md  sqlstore/ only
 #
-# Run from a clean, up-to-date main. Needs git and curl; downloads the
-# pinned git-cliff release for this platform into a cache directory and
-# checks it against the hashes below (or set GIT_CLIFF to a git-cliff
-# 2.14.2 binary). With --push, also pushes the branch and opens the merge
-# request with glab.
+# Each component's section of the merge request's description is a
+# compatibility report (.gitlab/scripts/releasecompat/report.py): the
+# incompatible changes to its importable packages since its last tag,
+# found with a pinned apidiff, and the commits marked as breaking, each
+# with the UPGRADING.md section that covers it.
 #
-# Usage: .gitlab/scripts/release-prep.sh [--push]
+# A version is worked out from the commits, with three exceptions that
+# are never worked out, since each is a decision:
+#
+#   - 1.0.0. While a component is 0.x a breaking commit makes the next
+#     0.x release (cliff.toml), so 1.0.0 is named: --version fapigo=1.0.0.
+#   - A new major version after 1.0.0. Go serves v2 only from a module
+#     path ending in /v2, so a v2.0.0 tag on this module would be a tag
+#     nobody can use. Commits marked as breaking after 1.0.0 stop the
+#     script. Give the module its /v2 path, or, when what they change is
+#     allowed within a major version (a security fix, say), name the
+#     version to release them as: --version fapigo=1.3.0.
+#   - An incompatible change to a component that is 1.0.0 or later. The
+#     compatibility report finds it whatever the commits are marked as,
+#     and the script stops. --accept-incompatible releases it, and the
+#     merge request's description says so.
+#
+# Run from a clean, up-to-date main. Needs git, curl, Go and Python 3;
+# downloads the pinned git-cliff release for this platform into a cache
+# directory and checks it against the hashes below (or set GIT_CLIFF to a
+# git-cliff 2.14.2 binary), and builds the pinned apidiff. With --push,
+# also pushes the branch and opens the merge request with glab.
+#
+# Usage: .gitlab/scripts/release-prep.sh [--push] [--version <component>=<x.y.z>]... [--accept-incompatible]
 set -euo pipefail
 
+usage() {
+	echo "usage: $0 [--push] [--version <component>=<x.y.z>]... [--accept-incompatible]" >&2
+	exit 2
+}
+die() {
+	echo "release-prep: $*" >&2
+	exit 1
+}
+
 push=false
-case "${1:-}" in
-	"") ;;
-	--push) push=true ;;
-	*) echo "usage: $0 [--push]" >&2; exit 2 ;;
-esac
+accept_incompatible=false
+overrides=()
+while [[ $# -gt 0 ]]; do
+	case "$1" in
+		--push) push=true ;;
+		--accept-incompatible) accept_incompatible=true ;;
+		--version)
+			[[ $# -ge 2 ]] || usage
+			overrides+=("$2")
+			shift
+			;;
+		--version=*) overrides+=("${1#--version=}") ;;
+		*) usage ;;
+	esac
+	shift
+done
 
 cd "$(git rev-parse --show-toplevel)"
 
@@ -83,19 +125,98 @@ manifest_version() {
 	sed -nE "s/^[[:space:]]*\"$component\":[[:space:]]*\"([^\"]+)\".*/\\1/p" .release-manifest.json
 }
 
+major() { echo "${1%%.*}"; }
+
+# later A B: version A is later than version B.
+later() {
+	local a b i
+	IFS=. read -r -a a <<<"$1"
+	IFS=. read -r -a b <<<"$2"
+	for i in 0 1 2; do
+		((a[i] > b[i])) && return 0
+		((a[i] < b[i])) && return 1
+	done
+	return 1
+}
+
+# version_for prints the version --version named for a component, if any.
+version_for() {
+	local o
+	for o in ${overrides[@]+"${overrides[@]}"}; do
+		if [[ "${o%%=*}" == "$1" ]]; then
+			echo "${o#*=}"
+			return
+		fi
+	done
+}
+
+for o in ${overrides[@]+"${overrides[@]}"}; do
+	known=false
+	for entry in "${components[@]}"; do
+		[[ "${entry%%|*}" == "${o%%=*}" ]] && known=true
+	done
+	$known || die "--version $o names no component: use fapigo=<x.y.z> or sqlstore=<x.y.z>"
+	[[ "${o#*=}" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || die "--version $o: ${o#*=} isn't a version of the form x.y.z"
+done
+
+# The pinned apidiff, built once, and each component's report.
+prepared=$(mktemp -d)
+trap 'rm -rf "$prepared"' EXIT
+
 released=()
+accepted=()
 for entry in "${components[@]}"; do
 	IFS='|' read -r name prefix changelog paths <<<"$entry"
 	# shellcheck disable=SC2206 # the path arguments split on spaces, unglobbed
 	set -f; args=(--config cliff.toml --tag-pattern "^${prefix}[0-9]" $paths); set +f
 	current=$(manifest_version "$name")
-	next=$(git_cliff "${args[@]}" --bumped-version 2>/dev/null)
-	next=${next#"$prefix"}
+	computed=$(git_cliff "${args[@]}" --bumped-version 2>/dev/null)
+	computed=${computed#"$prefix"}
+	named=$(version_for "$name")
+	next=${named:-$computed}
 	if [[ "$next" == "$current" ]]; then
 		echo "$name: nothing to release since $prefix$current"
 		continue
 	fi
-	section=$(git_cliff "${args[@]}" --unreleased --bump 2>/dev/null)
+	if [[ -n "$named" ]] && ! later "$named" "$current"; then
+		die "$name: --version $named isn't later than the released $current"
+	fi
+	if [[ "$(major "$next")" != "$(major "$current")" ]]; then
+		if [[ -z "$named" ]]; then
+			die "$name: commits since $prefix$current are marked as breaking, which makes the next version $prefix$computed. Go serves a v$(major "$computed") only from a module path ending in /v$(major "$computed"), so that tag would be one nobody can use. Give the module that path first, or, if what they change is allowed within v$(major "$current"), name the version to release them as: --version $name=<x.y.z> (see CONTRIBUTING.md, Releasing)"
+		fi
+		if [[ "$(major "$current")" != 0 || "$next" != 1.0.0 ]]; then
+			die "$name: --version takes a component from 0.x to 1.0.0, not from $current to $next: a v$(major "$next") needs a module path ending in /v$(major "$next") (see CONTRIBUTING.md, Releasing)"
+		fi
+	fi
+	# The report is built before the checkout changes, so a failed
+	# comparison can be retried.
+	if [[ ! -x "$prepared/apidiff" ]]; then
+		GOWORK=off GOFLAGS='' GOBIN="$prepared" go install golang.org/x/exp/cmd/apidiff@v0.0.0-20260908205506-85c1c2202aba
+	fi
+	git_cliff "${args[@]}" --unreleased --context >"$prepared/context.json"
+	if ! python3 .gitlab/scripts/releasecompat/report.py "$prefix$current" "$(dirname "$changelog")" \
+		"$prepared/context.json" "$prepared/apidiff" --count "$prepared/$name.count" >"$prepared/$name.report"; then
+		die "$name: its compatibility report couldn't be made (see above): $prefix$current and this checkout must each build as a module another depends on"
+	fi
+	incompatible=$(cat "$prepared/$name.count")
+	if ((incompatible > 0)) && [[ "$(major "$current")" != 0 ]]; then
+		if ! $accept_incompatible; then
+			cat "$prepared/$name.report" >&2
+			die "$name: $incompatible incompatible change(s) to its importable packages since $prefix$current, listed above. Releases within v$(major "$current") stay compatible with one another: restore what changed, or give the module a /v$(($(major "$current") + 1)) path. --accept-incompatible releases it as $prefix$next anyway, for a change a major version allows (see CONTRIBUTING.md, Releasing)"
+		fi
+		accepted+=("$name")
+	fi
+	if [[ -n "$named" ]]; then
+		section=$(git_cliff "${args[@]}" --unreleased --tag "$prefix$next" 2>/dev/null)
+	else
+		section=$(git_cliff "${args[@]}" --unreleased --bump 2>/dev/null)
+	fi
+	# A named version may have no commits of its own: the last release's
+	# code, released again as 1.0.0, say.
+	if ! grep -q '^\* ' <<<"$section"; then
+		section+=$'\n\n'"No changes since $prefix$current: the same code, released as $next."
+	fi
 	# The new section goes right under the CHANGELOG's "# Changelog" title.
 	{
 		head -n 1 "$changelog"
@@ -117,15 +238,29 @@ fi
 title="chore: release $(IFS=,; echo "${released[*]}" | sed 's/,/, /g')"
 branch="release/$(printf '%s\n' "${released[@]}" | tr ' ' '-' | paste -sd_ -)"
 git switch --quiet -c "$branch"
+description=$(git rev-parse --git-path "release-descriptions/${branch#release/}.md")
+mkdir -p "$(dirname "$description")"
+printf 'Releases %s. Merging tags each version and creates its GitLab release from the CHANGELOG section.\n' \
+	"${title#chore: release }" >"$description"
+for name in ${accepted[@]+"${accepted[@]}"}; do
+	# shellcheck disable=SC2016 # the backticks are Markdown
+	printf '\n**%s is released with the incompatible changes listed below** (`--accept-incompatible`). Say here why a major version allows each.\n' "$name" >>"$description"
+done
+for r in "${released[@]}"; do
+	printf '\n' >>"$description"
+	cat "$prepared/${r%% *}.report" >>"$description"
+done
 git add .release-manifest.json CHANGELOG.md sqlstore/CHANGELOG.md
 git commit --quiet -m "$title"
 echo
-echo "Committed \"$title\" on $branch. Review the CHANGELOG sections, then:"
+echo "Committed \"$title\" on $branch. Review the CHANGELOG sections and $description, then:"
 if $push; then
 	git push --quiet -u origin "$branch"
 	glab mr create --source-branch "$branch" --target-branch main --title "$title" \
-		--description "Releases $(IFS=,; echo "${released[*]}" | sed 's/,/, /g'). Merging tags each version and creates its GitLab release from the CHANGELOG section." --yes
+		--description "$(cat "$description")" --yes
 else
 	echo "  git push -u origin $branch"
-	echo "  glab mr create --source-branch $branch --target-branch main --title \"$title\" --fill --yes"
+	# shellcheck disable=SC2016 # the command substitution is for whoever runs the printed command
+	printf '  glab mr create --source-branch %q --target-branch main --title %q --description "$(cat %q)" --yes\n' \
+		"$branch" "$title" "$description"
 fi

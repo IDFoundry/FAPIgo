@@ -67,7 +67,8 @@ The release tooling reads these to compute the next version and
 or appear in the changelog. FAPIgo is pre-1.0, so a breaking
 `feat!:`/`fix!:` bumps `0.x.0`, not straight to `1.0.0` — that jump is
 a deliberate, manual decision, not something a commit message alone
-should trigger.
+should trigger (see "Releasing" below for how it is made, and for what
+a breaking commit means once a component is 1.0.0 or later).
 
 `sqlstore/` is a Go module of its own, released and tagged separately
 (`sqlstore/vX.Y.Z`, its own `sqlstore/CHANGELOG.md`):
@@ -176,8 +177,9 @@ header comment describes the runners. A merge request's pipeline runs:
 
 - `lint`: `gofmt -l`, golangci-lint, two checks of files under
   `.github/`, a check that the merge request makes no function too
-  complex (see below for all three), and a check that nothing under
-  `docs/` builds an `*http.Client` by hand;
+  complex (see below for all three), a check that nothing under
+  `docs/` builds an `*http.Client` by hand, and the release scripts'
+  own tests;
 - `docs-snippets`: type-checks the Go blocks in `GETTING_STARTED.md`,
   `README.md` and `docs/` against the current API (see below);
 - `test`: `go vet`, `go build` and `go test -race` with coverage, and
@@ -290,13 +292,44 @@ Releases go through a merge request like any other change:
    to the top of the component's `CHANGELOG.md`, records the version
    in `.release-manifest.json`, and commits that on a `release/`
    branch. The script fetches a pinned git-cliff itself.
-2. Review the changelog sections (edit them in the merge request if
+2. Review each component's compatibility report in the merge request's
+   description. The script compares the component's importable packages
+   at its last tag and now with a pinned
+   [apidiff](https://pkg.go.dev/golang.org/x/exp/cmd/apidiff), each
+   loaded as a dependent module loads it, and lists every incompatible
+   change beside the `UPGRADING.md` section that covers it, then the
+   commits marked as breaking and the sections they added. A change with
+   "Migration link needs review" has no section that names it: check
+   that one does. The report sees the Go API only, not what the library
+   does or stores.
+3. Review the changelog sections (edit them in the merge request if
    needed) and merge it.
-3. The `release` job in that `main` pipeline, once everything else has
+4. The `release` job in that `main` pipeline, once everything else has
    passed, tags the merge commit with each new version and creates its
    GitLab release from the `CHANGELOG.md` section
    (`.gitlab/scripts/release.go`). It authenticates with the job's own
    token, so there's no secret to keep.
+
+A version is worked out from the commits, except where it is a
+decision:
+
+- **1.0.0.** No commit makes it. Name it:
+  `release-prep.sh --version fapigo=1.0.0` (or `sqlstore=1.0.0`), with
+  or without commits to release since the last tag.
+- **A new major version after 1.0.0.** Go serves a v2 only from a
+  module path ending in `/v2`, so a `v2.0.0` tag on this module would
+  be one nobody can use, and later versions would be worked out from
+  it. Once a component is 1.0.0, a commit marked as breaking stops
+  `release-prep.sh`, and the `release` job refuses such a version too.
+  Either give the module its `/v2` path, or, when what the commit
+  changes is allowed within a major version, name the version to
+  release it as: `--version fapigo=1.3.0`.
+- **An incompatible change after 1.0.0.** From 1.0.0 the compatibility
+  report stops `release-prep.sh` when it finds one, however the commits
+  are marked: restore what changed. `--accept-incompatible` releases it
+  anyway, for the rare change a major version allows (a security fix
+  that can't keep a signature, say), and the merge request's
+  description says it was used: write there why.
 
 When `sqlstore` needs a library change that's just been released,
 raise its `go.mod` requirement in a follow-up commit, then release

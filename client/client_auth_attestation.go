@@ -227,7 +227,7 @@ func (c *Client) postWithASChallenges(ctx context.Context, form []byte, headers 
 	for {
 		body, status, header, err := post(form, nonce, headers)
 		if err != nil {
-			return nil, 0, nil, newError(ErrorInternal, sendFailed, err)
+			return nil, 0, nil, requestFailure(sendFailed, err)
 		}
 		c.recordASDPoPNonce(ctx, status, header, body)
 		if status >= 200 && status < 300 {

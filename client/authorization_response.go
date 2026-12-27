@@ -5,6 +5,7 @@ import (
 	"crypto"
 	"crypto/subtle"
 	"encoding/json"
+	"errors"
 	"time"
 	"unicode/utf8"
 
@@ -228,7 +229,13 @@ func (c *Client) consumeCallbackSession(ctx context.Context, cb AuthorizationCal
 
 	consumed, consumeErr := c.deps.Sessions.Consume(ctx, storage.SessionConsumption{State: state})
 	if consumeErr != nil {
-		return sessionRecord{}, newError(ErrorInvalidRequest, "session is invalid, expired, or already used", consumeErr)
+		// A store that couldn't answer says nothing about the session,
+		// which may still be good: that is this client's failure, not a
+		// callback to refuse.
+		if storeUnavailable(consumeErr) {
+			return sessionRecord{}, newError(ErrorInternal, "the session store couldn't be read", consumeErr)
+		}
+		return sessionRecord{}, newError(ErrorInvalidSession, "session is invalid, expired, or already used", consumeErr)
 	}
 	// A session belongs to the client that began it: its issuer and its
 	// client ID. An application running several clients over a shared
@@ -250,19 +257,27 @@ func (c *Client) consumeCallbackSession(ctx context.Context, cb AuthorizationCal
 		return sessionRecord{}, newError(ErrorInternal, "session record is missing or unreadable", decodeErr)
 	}
 	if record.Issuer != c.cfg.Issuer.String() {
-		return sessionRecord{}, newError(ErrorInvalidRequest, "session was begun by a client for a different issuer", nil)
+		return sessionRecord{}, newError(ErrorInvalidSession, "session was begun by a client for a different issuer", nil)
 	}
 	if record.ClientID != c.cfg.ClientID.String() {
-		return sessionRecord{}, newError(ErrorInvalidRequest, "session was begun by a different client", nil)
+		return sessionRecord{}, newError(ErrorInvalidSession, "session was begun by a different client", nil)
 	}
 	now := c.deps.Clock.Now()
 	if !now.Before(consumed.ExpiresAt) {
-		return sessionRecord{}, newError(ErrorInvalidRequest, "session has expired", nil)
+		return sessionRecord{}, newError(ErrorInvalidSession, "session has expired", nil)
 	}
 	if respMode != record.ResponseMode {
 		return sessionRecord{}, newError(ErrorInvalidResponse, "authorization response arrived in an unexpected mode", nil)
 	}
 	return record, nil
+}
+
+// storeUnavailable reports whether err is a store failing to answer
+// rather than answering no: it wraps storage.ErrStoreUnavailable, or a
+// cancelled or timed-out context, as package server and package
+// resource read a store's error.
+func storeUnavailable(err error) bool {
+	return errors.Is(err, storage.ErrStoreUnavailable) || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)
 }
 
 // checkCallbackBinding refuses a callback whose "state" is state unless

@@ -291,7 +291,7 @@ func (p *PublicClient) RevokeToken(ctx context.Context, tokens TokenSet) error {
 	form := par.EncodeForm(map[string]string{"token": tokens.RefreshToken.Reveal(), "token_type_hint": "refresh_token"})
 	body, status, header, err := p.core.postForm(ctx, p.cfg.RevocationEndpoint.String(), form, nil)
 	if err != nil {
-		return newError(ErrorInternal, "token revocation request failed", err)
+		return requestFailure("token revocation request failed", err)
 	}
 	if status != http.StatusOK {
 		return parErrorFromResponse(status, header, body)

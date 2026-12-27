@@ -115,7 +115,7 @@ func TestCallbackMustReachTheClientThatBeganIt(t *testing.T) {
 	// A callback that looks right to the other client: its own issuer.
 	callback := url.Values{"state": {beganAS.lastState}, "code": {"auth-code-123"}, "iss": {otherIssuer}}.Encode()
 	_, err = other.HandleAuthorizationResponse(ctx, client.AuthorizationCallback{RawQuery: callback, Session: session.Handle()})
-	if code := clientErrorCode(t, err); code != client.ErrorInvalidRequest {
-		t.Fatalf("error code = %q, want %q", code, client.ErrorInvalidRequest)
+	if code := clientErrorCode(t, err); code != client.ErrorInvalidSession {
+		t.Fatalf("error code = %q, want %q", code, client.ErrorInvalidSession)
 	}
 }

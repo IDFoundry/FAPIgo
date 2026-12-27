@@ -322,7 +322,7 @@ func TestProtectedResourceDoSendsToLoopbackHostsUnderDevelopment(t *testing.T) {
 	for _, lo := range loopbackHTTPSOrigins {
 		before := calls
 		err := doResourceRequest(t, rc, lo.origin+"/accounts")
-		if calls != before+1 || clientErrorCode(t, err) != client.ErrorInternal {
+		if calls != before+1 || clientErrorCode(t, err) != client.ErrorTransport {
 			t.Fatalf("Do(development, %s) = %v after %d request(s), want it sent once and failing in the HTTP client", lo.origin, err, calls-before)
 		}
 	}
@@ -336,7 +336,7 @@ func TestProtectedResourceDoPassesPrivateHostsUnderProduction(t *testing.T) {
 	rc := productionResourceClient(t, storage.SenderConstrainDPoP)
 	for _, origin := range []string{"https://10.30.1.126:9443", "https://192.168.1.20", "https://[fd00::20]:9443"} {
 		err := doResourceRequest(t, rc, origin+"/accounts")
-		if clientErrorCode(t, err) != client.ErrorInternal || !errors.Is(err, fapihttp.ErrSSRFBlocked) {
+		if clientErrorCode(t, err) != client.ErrorTransport || !errors.Is(err, fapihttp.ErrSSRFBlocked) {
 			t.Fatalf("Do(production, %s) = %v, want the transport's fapihttp.ErrSSRFBlocked", origin, err)
 		}
 	}

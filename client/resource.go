@@ -209,7 +209,7 @@ func (rc *ResourceClient) Do(ctx context.Context, req *http.Request) (*http.Resp
 		var err error
 		res, err = rc.sendBearer(ctx, req)
 		if err != nil {
-			return nil, newError(ErrorInternal, errProtectedResourceRequestFailed, err)
+			return nil, requestFailure(errProtectedResourceRequestFailed, err)
 		}
 	} else {
 		dpopSigner, _, err := c.newSigner(ctx, keys.DPoPProofSigning, c.cfg.Algorithms.DPoP)
@@ -219,7 +219,7 @@ func (rc *ResourceClient) Do(ctx context.Context, req *http.Request) (*http.Resp
 		scope := resourceNonceScope(req.URL)
 		res, err = rc.send(ctx, dpopSigner, req, c.cachedDPoPNonce(ctx, scope))
 		if err != nil {
-			return nil, newError(ErrorInternal, errProtectedResourceRequestFailed, err)
+			return nil, requestFailure(errProtectedResourceRequestFailed, err)
 		}
 		if isResourceDPoPNonceChallenge(res.StatusCode, res.Header) {
 			nonce := res.Header.Get(dpopNonceHeader)
@@ -236,7 +236,7 @@ func (rc *ResourceClient) Do(ctx context.Context, req *http.Request) (*http.Resp
 			}
 			res, err = rc.send(ctx, dpopSigner, retryReq, nonce)
 			if err != nil {
-				return nil, newError(ErrorInternal, errProtectedResourceRequestFailed, err)
+				return nil, requestFailure(errProtectedResourceRequestFailed, err)
 			}
 		}
 		c.recordDPoPNonce(ctx, scope, res.StatusCode, res.Header, isResourceDPoPRefusal(res.Header))
@@ -244,7 +244,7 @@ func (rc *ResourceClient) Do(ctx context.Context, req *http.Request) (*http.Resp
 
 	bounded, err := boundResponseBody(res, c.cfg.Limits.MaxHTTPResponseBytes)
 	if err != nil {
-		return nil, newError(ErrorInvalidResponse, "protected resource response too large", err)
+		return nil, resourceBodyFailure(err)
 	}
 	return bounded, nil
 }
@@ -324,7 +324,7 @@ func (rc *ResourceClient) do(req *http.Request) (*http.Response, error) {
 	nofollow.SendOnce(rc.client.deps.HTTP, sent)
 	res, err := rc.client.deps.HTTP.Do(sent)
 	if err != nil {
-		return nil, err
+		return nil, transportFailure{err}
 	}
 	if nofollow.Followed(req, res) {
 		_ = res.Body.Close()
@@ -402,6 +402,16 @@ func rebuildRequestBody(req *http.Request) (*http.Request, error) {
 	}
 	clone.Body = body
 	return clone, nil
+}
+
+// resourceBodyFailure is the Error for a protected resource's response
+// whose body boundResponseBody refused: ErrorResponseTooLarge when it
+// was over the limit, ErrorTransport when it couldn't be read.
+func resourceBodyFailure(err error) *Error {
+	if errors.Is(err, errResponseBodyTooLarge) {
+		return newError(ErrorResponseTooLarge, "protected resource response too large", err)
+	}
+	return newError(ErrorTransport, "failed to read the protected resource's response", err)
 }
 
 // boundResponseBody reads res's body up to limit bytes, replacing it with

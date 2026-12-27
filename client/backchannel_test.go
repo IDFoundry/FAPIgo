@@ -519,8 +519,8 @@ func TestBeginBackchannelAuthenticationRejectsHTTPError(t *testing.T) {
 	if !ok {
 		t.Fatalf("error type = %T, want *client.Error", err)
 	}
-	if cerr.Code() != client.ErrorInvalidResponse {
-		t.Errorf("Code() = %q, want %q", cerr.Code(), client.ErrorInvalidResponse)
+	if cerr.Code() != client.ErrorServerResponse {
+		t.Errorf("Code() = %q, want %q", cerr.Code(), client.ErrorServerResponse)
 	}
 }
 
@@ -737,8 +737,8 @@ func TestPollBackchannelAuthenticationUnknownAuthReqIDIsARealError(t *testing.T)
 	if !ok {
 		t.Fatalf("error type = %T, want *client.Error", err)
 	}
-	if cerr.Code() != client.ErrorInvalidResponse {
-		t.Errorf("Code() = %q, want %q", cerr.Code(), client.ErrorInvalidResponse)
+	if cerr.Code() != client.ErrorServerResponse {
+		t.Errorf("Code() = %q, want %q", cerr.Code(), client.ErrorServerResponse)
 	}
 }
 

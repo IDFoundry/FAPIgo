@@ -300,8 +300,11 @@ func TestProtectedResourceDoBoundsResponseBodySize(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewRequestWithContext: %v", err)
 	}
-	if _, err := c.ProtectedResource(client.TokenSet{AccessToken: fapi.NewSecret("test-access-token")}).Do(context.Background(), req); err == nil {
-		t.Fatalf("Do(oversized response) = nil error, want error")
+	// The response is what it should be, only bigger than this client
+	// reads: its own code, not a response that failed validation.
+	_, err = c.ProtectedResource(client.TokenSet{AccessToken: fapi.NewSecret("test-access-token")}).Do(context.Background(), req)
+	if code := clientErrorCode(t, err); code != client.ErrorResponseTooLarge {
+		t.Fatalf("Do(oversized response) = %v, want %s", err, client.ErrorResponseTooLarge)
 	}
 }
 

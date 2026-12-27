@@ -282,8 +282,8 @@ func TestCallbackRefusedByAnotherClientAtTheSameIssuer(t *testing.T) {
 		Session:  session.Handle(),
 	}
 	var cerr *client.Error
-	if res, err := clientB.HandleAuthorizationResponse(ctx, cb); !errors.As(err, &cerr) || cerr.Code() != client.ErrorInvalidRequest {
-		t.Fatalf("another client's HandleAuthorizationResponse = %T, %v; want ErrorInvalidRequest", res, err)
+	if res, err := clientB.HandleAuthorizationResponse(ctx, cb); !errors.As(err, &cerr) || cerr.Code() != client.ErrorInvalidSession {
+		t.Fatalf("another client's HandleAuthorizationResponse = %T, %v; want ErrorInvalidSession", res, err)
 	}
 }
 

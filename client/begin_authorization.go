@@ -432,7 +432,7 @@ func (c *Client) postPushedRequestWithoutProof(ctx context.Context, params map[s
 	}
 	body, status, header, err := c.postFormWithAttestationChallenge(ctx, c.cfg.Endpoints.PushedAuthorizationRequest.String(), encodeForm(formParams), headers, rebuild)
 	if err != nil {
-		return nil, newError(ErrorInternal, errPushedAuthorizationRequestFailed, err)
+		return nil, requestFailure(errPushedAuthorizationRequestFailed, err)
 	}
 	if status != http.StatusCreated && status != http.StatusOK {
 		return nil, parErrorFromResponse(status, header, body)

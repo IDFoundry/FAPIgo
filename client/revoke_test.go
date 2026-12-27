@@ -71,8 +71,8 @@ func TestRevokeTokenServerError(t *testing.T) {
 	}
 	err = c.RevokeToken(context.Background(), refreshTokenSet("rt-1"))
 	var cerr *client.Error
-	if !errors.As(err, &cerr) || cerr.Code() != client.ErrorInvalidResponse {
-		t.Fatalf("RevokeToken = %v, want ErrorInvalidResponse", err)
+	if !errors.As(err, &cerr) || cerr.Code() != client.ErrorServerResponse {
+		t.Fatalf("RevokeToken = %v, want ErrorServerResponse", err)
 	}
 	if resp, ok := cerr.ServerResponse(); !ok || resp.Code != "unsupported_token_type" {
 		t.Errorf("ServerResponse() = %+v, %v", resp, ok)
@@ -92,7 +92,7 @@ func TestMTLSAliasesApplyToRevocation(t *testing.T) {
 }
 
 // TestRevokeTokenTransportFailure covers a request that never gets a
-// response: ErrorInternal, not success.
+// response: ErrorTransport, not success.
 func TestRevokeTokenTransportFailure(t *testing.T) {
 	cfg := validConfig(t)
 	revokeURL, err := fapi.ParseEndpointURL("https://as.example/revoke")
@@ -107,8 +107,8 @@ func TestRevokeTokenTransportFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 	var cerr *client.Error
-	if err := c.RevokeToken(context.Background(), refreshTokenSet("rt-1")); !errors.As(err, &cerr) || cerr.Code() != client.ErrorInternal {
-		t.Fatalf("RevokeToken = %v, want ErrorInternal", err)
+	if err := c.RevokeToken(context.Background(), refreshTokenSet("rt-1")); !errors.As(err, &cerr) || cerr.Code() != client.ErrorTransport {
+		t.Fatalf("RevokeToken = %v, want ErrorTransport", err)
 	}
 }
 

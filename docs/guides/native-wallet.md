@@ -263,6 +263,11 @@ storage; a browser-based client keeps the default binding, and
 - **Errors** may include text the server wrote. Before an error crosses
   into platform code (gomobile turns `Error()` into an `NSError`
   message), map a `*client.Error` to `Code()` and `ServerResponse()`.
+  The code says what to do: `ErrorTransport` is a request that got no
+  answer and can be tried again, `ErrorServerResponse` is the server
+  refusing (its `ServerResponse()` says why), `ErrorInvalidSession` is
+  a sign-in to start over, and `ErrorInvalidResponse` is a response
+  that failed validation, which is worth reporting.
 
 ## Issuing to wallets: the pre-authorized code grant
 

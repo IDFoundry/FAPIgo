@@ -20,6 +20,68 @@ and `keys/ephemeral` needs only the steps not marked *production only*.
 
 ## v0.103.0
 
+### The client's error codes tell more outcomes apart (client)
+
+**Affects:** code that branches on `(*client.Error).Code()`, or records
+it in a metric or an alert.
+
+**Why:** three codes each covered outcomes an application handles
+differently, and after 1.0 splitting them would have changed what
+`Code()` returns for errors that already had one.
+
+- `ErrorInvalidResponse` was both a server's ordinary error response
+  (`invalid_grant`) and a response that failed validation (a bad
+  signature, a wrong issuer), which is a security signal.
+- `ErrorInternal` was both a network failure and a local key or store
+  failure.
+- `ErrorInvalidRequest` was both bad input from your code and a
+  callback whose session had expired or been used.
+
+**What changes:**
+
+| Outcome | Before | After |
+|---|---|---|
+| The server answered with an error response (`ServerResponse()` is set) | `ErrorInvalidResponse` | `ErrorServerResponse` |
+| A response failed validation | `ErrorInvalidResponse` | `ErrorInvalidResponse` |
+| The request got no answer: not sent, or its response not read | `ErrorInternal` | `ErrorTransport` |
+| A key or store of this client's failed, or a request couldn't be built | `ErrorInternal` | `ErrorInternal` |
+| A callback's session is unknown, expired, already used, or another client's | `ErrorInvalidRequest` | `ErrorInvalidSession` |
+| The `SessionStore` couldn't be read (`storage.ErrStoreUnavailable`, or a context that ended) | `ErrorInvalidRequest` | `ErrorInternal` |
+| A protected resource's response was over `Limits.MaxHTTPResponseBytes` | `ErrorInvalidResponse` | `ErrorResponseTooLarge` |
+| A UserInfo response's body couldn't be read | `ErrorInvalidResponse` | `ErrorTransport` |
+
+`ServerResponse()` is set exactly when the code is
+`ErrorServerResponse`. The code is the first word of `Error()`'s text
+after `client:`, so that text changes with it.
+
+**What fails:** nothing at build. A branch on one of the three old
+codes no longer runs for the outcomes that moved.
+
+**What to change:** add the new codes where you handle the old ones.
+
+```go
+// Before
+case client.ErrorInvalidResponse:
+	if resp, ok := cerr.ServerResponse(); ok && resp.Code == "invalid_grant" {
+		return signInAgain()
+	}
+	return alert(cerr)
+case client.ErrorInternal:
+	return retryLater() // or was it a key failure?
+// After
+case client.ErrorServerResponse:
+	if resp, _ := cerr.ServerResponse(); resp.Code == "invalid_grant" {
+		return signInAgain()
+	}
+	return refused(resp)
+case client.ErrorInvalidResponse:
+	return alert(cerr)
+case client.ErrorTransport:
+	return retryLater()
+case client.ErrorInvalidSession:
+	return signInAgain()
+```
+
 ### The federation issuers take a context (federation, server, client)
 
 **Affects:** code that calls `SelfIssuer.EntityConfiguration`,

@@ -862,6 +862,16 @@ log.Printf("request from %s", authz.ClientID) // unchanged: it prints the same
 if authz.ClientID.String() != allowed {
 ```
 
+### `fapitest.AutoApprove` is unexported (fapitest)
+
+**Affects:** nothing that could use it. The type was exported, but no
+exported function, method or field took or returned one: what the
+harness approves is set through `fapitest.Config`.
+
+**What fails:** the build, only where the type's name appears.
+
+**What to change:** remove the reference.
+
 ### A custom access token resolver declares itself through `ResolverAssurance` (resource)
 
 **Affects:** an `AccessTokenResolver` of your own that implements

@@ -183,7 +183,7 @@ func (h *consentHandler) handleDecision(w http.ResponseWriter, r *http.Request) 
 	// There is no real authentication happening here — this binary stands
 	// in for a login/consent UI, not an identity provider — so ACR/AMR are
 	// fixed placeholder values, the same convention fapitest's
-	// AutoApprove uses.
+	// authorization endpoint uses.
 	authCtx, err := server.NewAuthenticationContext(h.clock.Now(), "urn:mace:incommon:iap:silver", []string{"pwd"})
 	if err != nil {
 		writeLocalHTMLErrorRaw(w, http.StatusInternalServerError, "server_error", "failed to build authentication context")

@@ -27,7 +27,7 @@
 // in-memory stores and keys durable.
 //
 // The harness's own authorization endpoint approves every interaction
-// at once (AutoApprove). For a test of what an embedding application's
+// at once. For a test of what an embedding application's
 // login and consent UI does with the interaction, Harness.EmbedderUI
 // serves a model one in front of the same server: a sign-in that sets
 // the UI's own session cookie, an authorization endpoint keeping the

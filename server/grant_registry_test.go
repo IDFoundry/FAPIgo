@@ -97,16 +97,16 @@ func TestRevokeListedGrant(t *testing.T) {
 }
 
 // TestRevokeListedGrantNamedByTheApplication: a grant the application
-// named (IssueRefreshTokenRequest.GrantID) is revoked by that name too,
+// named (IssueAccessTokenRequest.GrantID) is revoked by that name too,
 // so its access tokens stop working at a resource server.
 func TestRevokeListedGrantNamedByTheApplication(t *testing.T) {
 	h, owner := registryHarness(t, memstore.NewGrantRegistry())
 	attested, binding := embedderTokenRequest(t, owner)
-	if _, err := h.server.IssueRefreshToken(context.Background(), server.IssueRefreshTokenRequest{
+	if _, err := issueRefreshToken(context.Background(), h.server, server.IssueAccessTokenRequest{
 		GrantType: preAuthorizedCodeGrant, Client: attested, Binding: binding,
 		Subject: mustSubjectID(t, "holder-1"), Scope: []string{"accounts"}, GrantID: "grant-1",
 	}); err != nil {
-		t.Fatalf("IssueRefreshToken: %v", err)
+		t.Fatalf("IssueAccessToken with a refresh token: %v", err)
 	}
 	grants := listGrants(t, h, "holder-1")
 	if len(grants) != 1 || grants[0].GrantID != "grant-1" || grants[0].GrantType != preAuthorizedCodeGrant {
@@ -139,11 +139,11 @@ func TestListGrantsLeavesOutGrantsRevokedOtherwise(t *testing.T) {
 	t.Run("RevokeGrant", func(t *testing.T) {
 		h, owner := registryHarness(t, memstore.NewGrantRegistry())
 		attested, binding := embedderTokenRequest(t, owner)
-		if _, err := h.server.IssueRefreshToken(context.Background(), server.IssueRefreshTokenRequest{
+		if _, err := issueRefreshToken(context.Background(), h.server, server.IssueAccessTokenRequest{
 			GrantType: preAuthorizedCodeGrant, Client: attested, Binding: binding,
 			Subject: mustSubjectID(t, "holder-1"), Scope: []string{"accounts"}, GrantID: "grant-1",
 		}); err != nil {
-			t.Fatalf("IssueRefreshToken: %v", err)
+			t.Fatalf("IssueAccessToken with a refresh token: %v", err)
 		}
 		if err := h.server.RevokeGrant(context.Background(), "grant-1"); err != nil {
 			t.Fatalf("RevokeGrant: %v", err)
@@ -167,11 +167,11 @@ func (failingRegistry) RecordGrant(context.Context, storage.NewGrantEntry) error
 func TestGrantNotRecordedNoRefreshToken(t *testing.T) {
 	h, owner := registryHarness(t, failingRegistry{memstore.NewGrantRegistry()})
 	attested, binding := embedderTokenRequest(t, owner)
-	if _, err := h.server.IssueRefreshToken(context.Background(), server.IssueRefreshTokenRequest{
+	if _, err := issueRefreshToken(context.Background(), h.server, server.IssueAccessTokenRequest{
 		GrantType: preAuthorizedCodeGrant, Client: attested, Binding: binding,
 		Subject: mustSubjectID(t, "holder-1"), Scope: []string{"accounts"},
 	}); err == nil {
-		t.Fatal("IssueRefreshToken with the registry down = nil error, want error")
+		t.Fatal("IssueAccessToken with a refresh token with the registry down = nil error, want error")
 	}
 }
 
@@ -522,11 +522,11 @@ func TestRevokeSubjectGrants(t *testing.T) {
 	first := owner.issueRefreshToken()
 	second := owner.issueRefreshToken()
 	attested, binding := embedderTokenRequest(t, owner)
-	if _, err := h.server.IssueRefreshToken(context.Background(), server.IssueRefreshTokenRequest{
+	if _, err := issueRefreshToken(context.Background(), h.server, server.IssueAccessTokenRequest{
 		GrantType: preAuthorizedCodeGrant, Client: attested, Binding: binding,
 		Subject: mustSubjectID(t, "holder-1"), Scope: []string{"accounts"},
 	}); err != nil {
-		t.Fatalf("IssueRefreshToken: %v", err)
+		t.Fatalf("IssueAccessToken with a refresh token: %v", err)
 	}
 
 	n, err := h.server.RevokeSubjectGrants(context.Background(), mustSubjectID(t, "user-1"))
@@ -695,7 +695,7 @@ func TestGrantRevokedWhileIssuedIssuesNoToken(t *testing.T) {
 				h.grants.noTombstones = noTombstones
 				attested, binding := embedderTokenRequest(t, owner)
 				before := len(h.grants.refreshTokens)
-				if _, err := h.server.IssueRefreshToken(context.Background(), server.IssueRefreshTokenRequest{
+				if _, err := issueRefreshToken(context.Background(), h.server, server.IssueAccessTokenRequest{
 					GrantType: preAuthorizedCodeGrant, Client: attested, Binding: binding,
 					Subject: mustSubjectID(t, "holder-1"), Scope: []string{"accounts"},
 				}); err == nil {
@@ -734,12 +734,12 @@ func TestGrantRevokedWhileIssuedWithdrawalFails(t *testing.T) {
 			h.grants.noTombstones = noTombstones
 			h.grants.failRevokeRefresh = errors.New("grants down")
 			attested, binding := embedderTokenRequest(t, owner)
-			_, err := h.server.IssueRefreshToken(context.Background(), server.IssueRefreshTokenRequest{
+			_, err := issueRefreshToken(context.Background(), h.server, server.IssueAccessTokenRequest{
 				GrantType: preAuthorizedCodeGrant, Client: attested, Binding: binding,
 				Subject: mustSubjectID(t, "holder-1"), Scope: []string{"accounts"},
 			})
 			if err == nil || !strings.Contains(err.Error(), "grants down") {
-				t.Fatalf("IssueRefreshToken = %v, want the withdrawal failure reported", err)
+				t.Fatalf("IssueAccessToken with a refresh token = %v, want the withdrawal failure reported", err)
 			}
 		})
 	}

@@ -107,7 +107,7 @@ func TestPrefixedInternalSubjectAtCIBACompletion(t *testing.T) {
 }
 
 // TestPrefixedInternalSubjectEmbedderGrant: a grant the embedder serves
-// itself (IssueRefreshToken, IssueAccessToken) gets its sub as the
+// itself (IssueAccessToken) gets its sub as the
 // server's own grants do, so one for an internal subject beginning with
 // the Prefix at a pairwise client is refused with server_error too.
 func TestPrefixedInternalSubjectEmbedderGrant(t *testing.T) {
@@ -133,17 +133,17 @@ func TestPrefixedInternalSubjectEmbedderGrant(t *testing.T) {
 	issue := func(subject string) error {
 		instance := &attestedInstance{t: t, h: h, attesterKey: attesterKey, instanceKey: generateKey(t)}
 		attested, binding := embedderTokenRequest(t, instance)
-		_, err := h.server.IssueRefreshToken(context.Background(), server.IssueRefreshTokenRequest{
+		_, err := issueRefreshToken(context.Background(), h.server, server.IssueAccessTokenRequest{
 			GrantType: preAuthorizedCodeGrant, Client: attested, Binding: binding,
 			Subject: mustSubjectID(t, subject), Scope: []string{"accounts"},
 		})
 		return err
 	}
 	if err := issue(prefixedInternalSubject); serverErrorCode(t, err) != server.ErrorServerError {
-		t.Errorf("IssueRefreshToken for %q = %v, want server_error", prefixedInternalSubject, err)
+		t.Errorf("IssueAccessToken with a refresh token for %q = %v, want server_error", prefixedInternalSubject, err)
 	}
 	if err := issue("holder-1"); err != nil {
-		t.Errorf("IssueRefreshToken for holder-1: %v", err)
+		t.Errorf("IssueAccessToken with a refresh token for holder-1: %v", err)
 	}
 }
 

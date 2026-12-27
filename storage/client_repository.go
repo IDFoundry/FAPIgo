@@ -549,7 +549,7 @@ type RegisteredClientConfig struct {
 	// it. With more than one, the request must name which it is for, or
 	// it's invalid_target. This holds wherever a resource can be named —
 	// at PAR, a CIBA request, client_credentials and the embedder's
-	// IssueAccessToken and IssueRefreshToken — and for a grant made
+	// IssueAccessToken — and for a grant made
 	// without resources before the list was set, at its code exchange,
 	// refresh or CIBA token request. So a client confined here gets no
 	// issuer-audience access token at all: one that also calls the

@@ -697,7 +697,7 @@ func TestResourceIndicatorsEmbedderGrants(t *testing.T) {
 			req := embedderAccessTokenRequest(t, instance, generateKey(t))
 			req.Resources = tc.resources
 			result, err := h.server.IssueAccessToken(context.Background(), req)
-			_, refreshErr := h.server.IssueRefreshToken(context.Background(), server.IssueRefreshTokenRequest(req))
+			_, refreshErr := issueRefreshToken(context.Background(), h.server, req)
 			if tc.wantErr != "" {
 				wantErrorCode(t, err, tc.wantErr)
 				wantErrorCode(t, refreshErr, tc.wantErr)
@@ -715,9 +715,9 @@ func TestResourceIndicatorsEmbedderRefreshNarrows(t *testing.T) {
 	h, instance := newResourceEmbedderHarness(t)
 	req := embedderAccessTokenRequest(t, instance, generateKey(t))
 	req.Resources = []string{resourceA, resourceB}
-	refreshToken, err := h.server.IssueRefreshToken(context.Background(), server.IssueRefreshTokenRequest(req))
+	refreshToken, err := issueRefreshToken(context.Background(), h.server, req)
 	if err != nil {
-		t.Fatalf("IssueRefreshToken: %v", err)
+		t.Fatalf("IssueAccessToken with a refresh token: %v", err)
 	}
 	refresh := func(resources ...string) (server.TokenResult, error) {
 		attestations, pops := instance.headers()

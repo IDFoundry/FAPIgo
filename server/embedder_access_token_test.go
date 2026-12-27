@@ -130,15 +130,13 @@ func checkAccessTokenEndsWithGrant(t *testing.T, opaque bool, revoke func(t *tes
 	dpopKey := generateKey(t)
 	req := embedderAccessTokenRequest(t, instance, dpopKey)
 	req.GrantID = "grant-1"
+	req.IssueRefreshToken = true
 
 	result, err := h.server.IssueAccessToken(context.Background(), req)
 	if err != nil {
 		t.Fatalf("IssueAccessToken: %v", err)
 	}
-	refreshToken, err := h.server.IssueRefreshToken(context.Background(), server.IssueRefreshTokenRequest(req))
-	if err != nil {
-		t.Fatalf("IssueRefreshToken: %v", err)
-	}
+	refreshToken := result.RefreshToken
 	verifier := embedderResourceVerifier(t, h, store)
 	if err := verifyWithDPoP(t, verifier, dpopKey, result.AccessToken.Reveal(), h.now); err != nil {
 		t.Fatalf("Verify(access token, before revocation): %v", err)
@@ -150,9 +148,9 @@ func checkAccessTokenEndsWithGrant(t *testing.T, opaque bool, revoke func(t *tes
 }
 
 // TestIssueAccessTokenMatchesRefreshedTokens: the first access token
-// carries the same claims as the ones a refresh token for the grant
-// issues later, bound to the request's own DPoP key, and the result is
-// a complete token response.
+// carries the same claims as the ones the grant's refresh token issues
+// later, bound to the request's own DPoP key, and the result is a
+// complete token response, with the refresh token asked for.
 func TestIssueAccessTokenMatchesRefreshedTokens(t *testing.T) {
 	attesterKey := generateKey(t)
 	h := newEmbedderRefreshHarness(t, attesterKey)
@@ -161,20 +159,23 @@ func TestIssueAccessTokenMatchesRefreshedTokens(t *testing.T) {
 	req := embedderAccessTokenRequest(t, instance, dpopKey)
 	req.AuthorizationDetails = []json.RawMessage{testPaymentDetailJSON}
 	req.GrantID = "grant-1"
+	req.IssueRefreshToken = true
 
+	recorded := len(h.audit.all())
 	first, err := h.server.IssueAccessToken(context.Background(), req)
 	if err != nil {
 		t.Fatalf("IssueAccessToken: %v", err)
 	}
-	if last := lastAudit(t, h); last.Type != server.AuditEventIssueAccessToken || last.Outcome != server.AuditOutcomeSuccess {
-		t.Errorf("last audit event = %+v, want an IssueAccessToken success", last)
+	events := h.audit.all()[recorded:]
+	if len(events) != 2 || events[0].Type != server.AuditEventIssueAccessToken || events[1].Type != server.AuditEventIssueRefreshToken ||
+		events[0].Outcome != server.AuditOutcomeSuccess || events[1].Outcome != server.AuditOutcomeSuccess {
+		t.Errorf("audit events = %+v, want an IssueAccessToken success, then an IssueRefreshToken success", events)
 	}
 	checkFirstTokenResponse(t, first)
-	refreshToken, err := h.server.IssueRefreshToken(context.Background(), server.IssueRefreshTokenRequest(req))
-	if err != nil {
-		t.Fatalf("IssueRefreshToken: %v", err)
+	if !first.HasRefreshToken || first.RefreshToken.Reveal() == "" {
+		t.Fatalf("HasRefreshToken = %v, want the refresh token asked for", first.HasRefreshToken)
 	}
-	refreshed, err := instance.refresh(refreshToken.Reveal())
+	refreshed, err := instance.refresh(first.RefreshToken.Reveal())
 	if err != nil {
 		t.Fatalf("RefreshAccessToken: %v", err)
 	}
@@ -245,8 +246,8 @@ func checkFirstTokenResponse(t *testing.T, result server.TokenResult) {
 	if result.TokenType != "DPoP" || result.ExpiresIn != 5*time.Minute || result.Scope != "accounts" {
 		t.Errorf("TokenType/ExpiresIn/Scope = %q/%v/%q, want DPoP/5m/accounts", result.TokenType, result.ExpiresIn, result.Scope)
 	}
-	if result.HasIDToken || result.HasRefreshToken {
-		t.Errorf("HasIDToken/HasRefreshToken = %v/%v, want neither", result.HasIDToken, result.HasRefreshToken)
+	if result.HasIDToken {
+		t.Error("HasIDToken = true, want no ID token")
 	}
 	var details []json.RawMessage
 	if err := json.Unmarshal(result.AuthorizationDetails, &details); err != nil || len(details) != 1 {
@@ -308,8 +309,7 @@ func TestIssueAccessTokenMTLSBinding(t *testing.T) {
 }
 
 // TestIssueAccessTokenRefusals covers every request IssueAccessToken
-// refuses, each recorded as a failure: the same checks as
-// IssueRefreshToken's.
+// refuses, each recorded as a failure.
 func TestIssueAccessTokenRefusals(t *testing.T) {
 	attesterKey := generateKey(t)
 	h := newEmbedderRefreshHarness(t, attesterKey)
@@ -401,8 +401,9 @@ func (failingAccessTokenIssuer) IssueAccessToken(context.Context, server.AccessT
 
 // TestEmbedderGrantRefusesExpiredAttestation: an AttestedClient whose
 // attestation expired more than MaxClockSkew ago was kept from an
-// earlier request rather than authenticated for this one, so neither
-// IssueAccessToken nor IssueRefreshToken issues for it.
+// earlier request rather than authenticated for this one, so
+// IssueAccessToken issues nothing for it, with a refresh token or
+// without.
 func TestEmbedderGrantRefusesExpiredAttestation(t *testing.T) {
 	attesterKey := generateKey(t)
 	h := newRevocationHarness(t, attesterKey)
@@ -427,8 +428,8 @@ func TestEmbedderGrantRefusesExpiredAttestation(t *testing.T) {
 	if _, err := past.IssueAccessToken(context.Background(), req); serverErrorCode(t, err) != server.ErrorServerError {
 		t.Errorf("IssueAccessToken past the attestation's exp = %v, want server_error", err)
 	}
-	if _, err := past.IssueRefreshToken(context.Background(), server.IssueRefreshTokenRequest(req)); serverErrorCode(t, err) != server.ErrorServerError {
-		t.Errorf("IssueRefreshToken past the attestation's exp = %v, want server_error", err)
+	if _, err := issueRefreshToken(context.Background(), past, req); serverErrorCode(t, err) != server.ErrorServerError {
+		t.Errorf("IssueAccessToken with a refresh token past the attestation's exp = %v, want server_error", err)
 	}
 }
 
@@ -451,8 +452,8 @@ func TestEmbedderGrantRefusesRevokedGrantID(t *testing.T) {
 	if last := lastAudit(t, h); last.Type != server.AuditEventIssueAccessToken || last.Outcome != server.AuditOutcomeFailure {
 		t.Errorf("last audit event = %+v, want an IssueAccessToken failure", last)
 	}
-	if _, err := h.server.IssueRefreshToken(context.Background(), server.IssueRefreshTokenRequest(req)); serverErrorCode(t, err) != server.ErrorInvalidGrant {
-		t.Errorf("IssueRefreshToken = %v, want invalid_grant", err)
+	if _, err := issueRefreshToken(context.Background(), h.server, req); serverErrorCode(t, err) != server.ErrorInvalidGrant {
+		t.Errorf("IssueAccessToken with a refresh token = %v, want invalid_grant", err)
 	}
 
 	req.GrantID = "grant-live"

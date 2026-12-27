@@ -5,6 +5,9 @@ import (
 	"crypto/ecdsa"
 	"encoding/json"
 	"errors"
+	"net/http/httptest"
+	"slices"
+	"strconv"
 	"testing"
 	"time"
 
@@ -20,6 +23,15 @@ import (
 type testCredentialDetail struct {
 	Type string `json:"type"`
 	ID   string `json:"credential_configuration_id"`
+}
+
+// issueRefreshToken issues req's grant with a refresh token, through
+// IssueAccessToken, and returns the refresh token: what a test that is
+// about the refresh token alone asks for.
+func issueRefreshToken(ctx context.Context, srv *server.Server, req server.IssueAccessTokenRequest) (fapi.Secret, error) {
+	req.IssueRefreshToken = true
+	result, err := srv.IssueAccessToken(ctx, req)
+	return result.RefreshToken, err
 }
 
 // newEmbedderRefreshHarness serves the pre-authorized code grant itself
@@ -92,13 +104,13 @@ func TestIssueRefreshTokenForEmbedderGrant(t *testing.T) {
 	other := &attestedInstance{t: t, h: h, attesterKey: attesterKey, instanceKey: generateKey(t)}
 	attested, binding := embedderTokenRequest(t, issuing)
 
-	refreshToken, err := h.server.IssueRefreshToken(context.Background(), server.IssueRefreshTokenRequest{
+	refreshToken, err := issueRefreshToken(context.Background(), h.server, server.IssueAccessTokenRequest{
 		GrantType: preAuthorizedCodeGrant, Client: attested, Binding: binding,
 		Subject: mustSubjectID(t, "holder-1"), Scope: []string{"accounts"},
 		AuthorizationDetails: []json.RawMessage{testPaymentDetailJSON},
 	})
 	if err != nil {
-		t.Fatalf("IssueRefreshToken: %v", err)
+		t.Fatalf("IssueAccessToken with a refresh token: %v", err)
 	}
 	if last := h.audit.all()[len(h.audit.all())-1]; last.Type != server.AuditEventIssueRefreshToken || last.Outcome != server.AuditOutcomeSuccess {
 		t.Errorf("last audit event = %+v, want an IssueRefreshToken success", last)
@@ -146,12 +158,12 @@ func TestIssueRefreshTokenRevokedGrant(t *testing.T) {
 	h := newEmbedderRefreshHarness(t, attesterKey)
 	issuing := &attestedInstance{t: t, h: h, attesterKey: attesterKey, instanceKey: generateKey(t)}
 	attested, binding := embedderTokenRequest(t, issuing)
-	refreshToken, err := h.server.IssueRefreshToken(context.Background(), server.IssueRefreshTokenRequest{
+	refreshToken, err := issueRefreshToken(context.Background(), h.server, server.IssueAccessTokenRequest{
 		GrantType: preAuthorizedCodeGrant, Client: attested, Binding: binding,
 		Subject: mustSubjectID(t, "holder-1"), Scope: []string{"accounts"}, GrantID: "grant-1",
 	})
 	if err != nil {
-		t.Fatalf("IssueRefreshToken: %v", err)
+		t.Fatalf("IssueAccessToken with a refresh token: %v", err)
 	}
 	if err := h.server.RevokeGrant(context.Background(), "grant-1"); err != nil {
 		t.Fatalf("RevokeGrant: %v", err)
@@ -171,12 +183,12 @@ func TestIssueRefreshTokenGrantTypeRemoved(t *testing.T) {
 	h := newEmbedderRefreshHarness(t, attesterKey)
 	issuing := &attestedInstance{t: t, h: h, attesterKey: attesterKey, instanceKey: generateKey(t)}
 	attested, binding := embedderTokenRequest(t, issuing)
-	refreshToken, err := h.server.IssueRefreshToken(context.Background(), server.IssueRefreshTokenRequest{
+	refreshToken, err := issueRefreshToken(context.Background(), h.server, server.IssueAccessTokenRequest{
 		GrantType: preAuthorizedCodeGrant, Client: attested, Binding: binding,
 		Subject: mustSubjectID(t, "holder-1"), Scope: []string{"accounts"},
 	})
 	if err != nil {
-		t.Fatalf("IssueRefreshToken: %v", err)
+		t.Fatalf("IssueAccessToken with a refresh token: %v", err)
 	}
 	cfg := h.cfg
 	cfg.AdditionalGrantTypes = nil
@@ -190,8 +202,9 @@ func TestIssueRefreshTokenGrantTypeRemoved(t *testing.T) {
 	}
 }
 
-// TestIssueRefreshTokenRefusals covers every request IssueRefreshToken
-// refuses, each recorded as a failure.
+// TestIssueRefreshTokenRefusals covers every request IssueAccessToken
+// refuses when a refresh token is asked for, each recorded as the
+// call's failure, before any token is issued.
 func TestIssueRefreshTokenRefusals(t *testing.T) {
 	attesterKey := generateKey(t)
 	h := newEmbedderRefreshHarness(t, attesterKey)
@@ -206,50 +219,170 @@ func TestIssueRefreshTokenRefusals(t *testing.T) {
 		t.Fatal(err)
 	}
 	otherClientBinding := bindingVerifiedFor(t, h, otherClient, generateKey(t))
-	valid := func() server.IssueRefreshTokenRequest {
-		return server.IssueRefreshTokenRequest{
+	valid := func() server.IssueAccessTokenRequest {
+		return server.IssueAccessTokenRequest{
 			GrantType: preAuthorizedCodeGrant, Client: attested, Binding: binding,
 			Subject: mustSubjectID(t, "holder-1"), Scope: []string{"accounts"},
 		}
 	}
 	cases := map[string]struct {
-		mutate func(*server.IssueRefreshTokenRequest)
+		mutate func(*server.IssueAccessTokenRequest)
 		want   server.ErrorCode
 	}{
-		"grant type not configured":  {func(r *server.IssueRefreshTokenRequest) { r.GrantType = "authorization_code" }, server.ErrorServerError},
-		"client not authenticated":   {func(r *server.IssueRefreshTokenRequest) { r.Client = server.AttestedClient{} }, server.ErrorServerError},
-		"no binding":                 {func(r *server.IssueRefreshTokenRequest) { r.Binding = server.TokenBinding{} }, server.ErrorServerError},
-		"binding for another client": {func(r *server.IssueRefreshTokenRequest) { r.Binding = otherClientBinding }, server.ErrorServerError},
-		"no subject":                 {func(r *server.IssueRefreshTokenRequest) { r.Subject = server.SubjectID{} }, server.ErrorServerError},
-		"nothing granted":            {func(r *server.IssueRefreshTokenRequest) { r.Scope = nil }, server.ErrorServerError},
-		"openid":                     {func(r *server.IssueRefreshTokenRequest) { r.Scope = []string{"openid", "accounts"} }, server.ErrorInvalidScope},
-		"scope not allowed":          {func(r *server.IssueRefreshTokenRequest) { r.Scope = []string{"payments"} }, server.ErrorInvalidScope},
-		"unregistered detail type": {func(r *server.IssueRefreshTokenRequest) {
+		"grant type not configured":  {func(r *server.IssueAccessTokenRequest) { r.GrantType = "authorization_code" }, server.ErrorServerError},
+		"client not authenticated":   {func(r *server.IssueAccessTokenRequest) { r.Client = server.AttestedClient{} }, server.ErrorServerError},
+		"no binding":                 {func(r *server.IssueAccessTokenRequest) { r.Binding = server.TokenBinding{} }, server.ErrorServerError},
+		"binding for another client": {func(r *server.IssueAccessTokenRequest) { r.Binding = otherClientBinding }, server.ErrorServerError},
+		"no subject":                 {func(r *server.IssueAccessTokenRequest) { r.Subject = server.SubjectID{} }, server.ErrorServerError},
+		"nothing granted":            {func(r *server.IssueAccessTokenRequest) { r.Scope = nil }, server.ErrorServerError},
+		"openid":                     {func(r *server.IssueAccessTokenRequest) { r.Scope = []string{"openid", "accounts"} }, server.ErrorInvalidScope},
+		"scope not allowed":          {func(r *server.IssueAccessTokenRequest) { r.Scope = []string{"payments"} }, server.ErrorInvalidScope},
+		"unregistered detail type": {func(r *server.IssueAccessTokenRequest) {
 			r.AuthorizationDetails = []json.RawMessage{json.RawMessage(`{"type":"unknown"}`)}
 		}, server.ErrorInvalidAuthorizationDetails},
-		"detail type not for client": {func(r *server.IssueRefreshTokenRequest) {
+		"detail type not for client": {func(r *server.IssueAccessTokenRequest) {
 			r.AuthorizationDetails = []json.RawMessage{json.RawMessage(`{"type":"openid_credential","credential_configuration_id":"x"}`)}
 		}, server.ErrorInvalidAuthorizationDetails},
-		"detail with case variant": {func(r *server.IssueRefreshTokenRequest) {
+		"detail with case variant": {func(r *server.IssueAccessTokenRequest) {
 			r.AuthorizationDetails = []json.RawMessage{json.RawMessage(`{"type":"payment","actions":["a"],"AMOUNT":"1"}`)}
 		}, server.ErrorInvalidAuthorizationDetails},
-		"invalid grant ID": {func(r *server.IssueRefreshTokenRequest) { r.GrantID = "has space" }, server.ErrorServerError},
+		"invalid grant ID": {func(r *server.IssueAccessTokenRequest) { r.GrantID = "has space" }, server.ErrorServerError},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
 			req := valid()
 			tc.mutate(&req)
-			_, err := h.server.IssueRefreshToken(context.Background(), req)
+			_, err := issueRefreshToken(context.Background(), h.server, req)
 			if code := serverErrorCode(t, err); code != tc.want {
 				t.Fatalf("error code = %q (%v), want %q", code, err, tc.want)
 			}
 			last := h.audit.all()[len(h.audit.all())-1]
-			if last.Type != server.AuditEventIssueRefreshToken || last.Outcome != server.AuditOutcomeFailure {
-				t.Errorf("last audit event = %+v, want an IssueRefreshToken failure", last)
+			if last.Type != server.AuditEventIssueAccessToken || last.Outcome != server.AuditOutcomeFailure {
+				t.Errorf("last audit event = %+v, want an IssueAccessToken failure", last)
 			}
 		})
 	}
-	if _, err := h.server.IssueRefreshToken(context.Background(), valid()); err != nil {
+	if _, err := issueRefreshToken(context.Background(), h.server, valid()); err != nil {
 		t.Fatalf("valid request refused: %v", err)
+	}
+}
+
+// TestIssueAccessTokenIssuesARefreshTokenOnlyWhenAsked: the token
+// response has a refresh token exactly when the request asked for one,
+// and then it is in the response written, so an embedder can't issue
+// one and leave it out. Without one asked for, none is created.
+func TestIssueAccessTokenIssuesARefreshTokenOnlyWhenAsked(t *testing.T) {
+	t.Run("asked for", func(t *testing.T) {
+		result := issueEmbedderGrant(t, true, 1, []server.AuditEventType{server.AuditEventIssueAccessToken, server.AuditEventIssueRefreshToken})
+		if !result.HasRefreshToken || result.RefreshToken.Reveal() == "" {
+			t.Errorf("HasRefreshToken = %v, want the refresh token asked for", result.HasRefreshToken)
+		}
+		if written := string(writtenTokenResponse(t, result)["refresh_token"]); written != strconv.Quote(result.RefreshToken.Reveal()) {
+			t.Errorf("token response's refresh_token = %s, want the one issued", written)
+		}
+	})
+	t.Run("not asked for", func(t *testing.T) {
+		result := issueEmbedderGrant(t, false, 0, []server.AuditEventType{server.AuditEventIssueAccessToken})
+		if result.HasRefreshToken || result.RefreshToken.Reveal() != "" {
+			t.Errorf("HasRefreshToken = %v, want no refresh token", result.HasRefreshToken)
+		}
+		if written, has := writtenTokenResponse(t, result)["refresh_token"]; has {
+			t.Errorf("token response's refresh_token = %s, want none", written)
+		}
+	})
+}
+
+// issueEmbedderGrant issues an embedder's grant on a fresh harness, with
+// a refresh token if asked, and returns the token response. It fails t
+// unless the call created wantCreated refresh tokens and recorded
+// wantEvents, each a success.
+func issueEmbedderGrant(t *testing.T, refreshToken bool, wantCreated int, wantEvents []server.AuditEventType) server.TokenResult {
+	t.Helper()
+	attesterKey := generateKey(t)
+	h := newEmbedderRefreshHarness(t, attesterKey)
+	instance := &attestedInstance{t: t, h: h, attesterKey: attesterKey, instanceKey: generateKey(t)}
+	req := embedderAccessTokenRequest(t, instance, generateKey(t))
+	req.IssueRefreshToken = refreshToken
+	before, recorded := snapshotStores(h), len(h.audit.all())
+
+	result, err := h.server.IssueAccessToken(context.Background(), req)
+	if err != nil {
+		t.Fatalf("IssueAccessToken: %v", err)
+	}
+	if created := snapshotStores(h).refreshTokens - before.refreshTokens; created != wantCreated {
+		t.Errorf("refresh tokens created = %d, want %d", created, wantCreated)
+	}
+	if events := successfulEventTypes(t, h.audit.all()[recorded:]); !slices.Equal(events, wantEvents) {
+		t.Errorf("audit events = %v, want %v", events, wantEvents)
+	}
+	return result
+}
+
+// successfulEventTypes is the type of each of events, in order, failing
+// t for one that isn't a success.
+func successfulEventTypes(t *testing.T, events []server.AuditEvent) []server.AuditEventType {
+	t.Helper()
+	types := make([]server.AuditEventType, 0, len(events))
+	for _, e := range events {
+		if e.Outcome != server.AuditOutcomeSuccess {
+			t.Errorf("audit event %+v, want a success", e)
+		}
+		types = append(types, e.Type)
+	}
+	return types
+}
+
+// writtenTokenResponse is the JSON object result.WriteJSON writes.
+func writtenTokenResponse(t *testing.T, result server.TokenResult) map[string]json.RawMessage {
+	t.Helper()
+	w := httptest.NewRecorder()
+	result.WriteJSON(w)
+	var written map[string]json.RawMessage
+	if err := json.Unmarshal(w.Body.Bytes(), &written); err != nil {
+		t.Fatalf("token response %s: %v", w.Body.Bytes(), err)
+	}
+	return written
+}
+
+// refreshTokensDown is a GrantStore that can't create a refresh token.
+type refreshTokensDown struct{ *fakeGrantStore }
+
+func (refreshTokensDown) CreateRefreshToken(context.Context, storage.NewRefreshToken) error {
+	return errStoreDown
+}
+
+// TestIssueAccessTokenRevokesTheAccessTokenWhenTheRefreshTokenFails: a
+// refresh token that can't be issued fails the whole call. It returns
+// no token, and the access token it had already issued and recorded is
+// revoked, so no token is live for a response that was never sent. The
+// failure is recorded as the refresh token's, saying so.
+func TestIssueAccessTokenRevokesTheAccessTokenWhenTheRefreshTokenFails(t *testing.T) {
+	attesterKey := generateKey(t)
+	h := newEmbedderRefreshHarness(t, attesterKey)
+	h = withDependencies(t, h, func(d *server.Dependencies) { d.Grants = refreshTokensDown{h.grants} })
+	instance := &attestedInstance{t: t, h: h, attesterKey: attesterKey, instanceKey: generateKey(t)}
+	req := embedderAccessTokenRequest(t, instance, generateKey(t))
+	req.IssueRefreshToken = true
+	before, recorded := snapshotStores(h), len(h.audit.all())
+
+	result, err := h.server.IssueAccessToken(context.Background(), req)
+	requireServerErrorCode(t, err, server.ErrorServerError)
+	if !errors.Is(err, errStoreDown) {
+		t.Errorf("error = %v, want it to keep the store's", err)
+	}
+	if result.AccessToken.Reveal() != "" || result.HasRefreshToken {
+		t.Errorf("result = %+v, want no token", result)
+	}
+	requireRevokedSince(t, h, before, revokedIssued{accessToken: true})
+	events := h.audit.all()[recorded:]
+	if len(events) != 2 || events[0].Type != server.AuditEventIssueAccessToken || events[0].Outcome != server.AuditOutcomeSuccess {
+		t.Fatalf("audit events = %+v, want the access token's success, then the refresh token's failure", events)
+	}
+	requireFailureAuditedLast(t, events, server.AuditEventIssueRefreshToken, issuedAndRevoked)
+
+	// The same request without a refresh token is unaffected.
+	req.IssueRefreshToken = false
+	if _, err := h.server.IssueAccessToken(context.Background(), req); err != nil {
+		t.Errorf("IssueAccessToken without a refresh token: %v", err)
 	}
 }

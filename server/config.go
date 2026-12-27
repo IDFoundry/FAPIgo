@@ -734,8 +734,9 @@ type Config struct {
 	// FAPI 2.0 forbids ("password", "implicit"), and duplicates. See
 	// TokenEndpointRequest.Parameters, AuthenticateAttestedClient and
 	// VerifyTokenRequestBinding (VerifyTokenRequestDPoP without client
-	// authentication) for serving one, and IssueRefreshToken
-	// for a refresh token RefreshAccessToken redeems.
+	// authentication) for serving one, and IssueAccessToken
+	// for its tokens, with a refresh token RefreshAccessToken redeems
+	// when IssueAccessTokenRequest.IssueRefreshToken asks for one.
 	AdditionalGrantTypes []string
 
 	// Resources are the resource servers this server issues
@@ -838,7 +839,7 @@ type Config struct {
 	// ID token or UserInfo ones — regardless of what an
 	// individual RegisteredClient's own AllowedScopes says. "openid" is
 	// refused at PAR (or dropped with IgnoreUnregisteredPARScopes). Both
-	// client_credentials and IssueRefreshToken refuse it. It is checked again
+	// client_credentials and IssueAccessToken refuse it. It is checked again
 	// when a refresh issues tokens from a stored grant, so a client can
 	// never end up with "openid" in a granted scope for the openid-gated
 	// branches (ID token issuance and friends) to act on; this is what lets Metadata's own claims and this

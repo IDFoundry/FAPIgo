@@ -86,8 +86,8 @@ type AccessTokenParams struct {
 }
 
 // GrantIDClaim is the access token claim carrying a grant's ID
-// (GrantedAuthorization.GrantID, IssueAccessTokenRequest.GrantID,
-// IssueRefreshTokenRequest.GrantID) as a JSON string: "grant_id", the
+// (GrantedAuthorization.GrantID, IssueAccessTokenRequest.GrantID)
+// as a JSON string: "grant_id", the
 // name the FAPI working group's Grant Management draft uses for a
 // grant's ID. This server sets it on every access token it issues for
 // a grant with an ID, and RevokeGrant ends those tokens by it: a
@@ -128,7 +128,7 @@ const GrantIDClaim = "grant_id"
 // client_sub, RequestedUserinfoClaimsKey or
 // RequestedUserinfoClaimValuesKey. Nothing checks such a token against
 // Limits.MaxAccessTokenClaimsBytes or MaxAccessTokenBytes, or audits
-// it, and IssueRefreshToken issues no refresh token for its grant.
+// it, and nothing issues a refresh token for its grant.
 type AccessTokenIssuer interface {
 	// IssueAccessToken returns the raw token plus a revocation-lookup
 	// key (a JWT's jti claim for JWTAccessTokens, an opaque token's

@@ -43,14 +43,14 @@ type AttestedClientAuthenticationRequest struct {
 
 // AttestedClient is the client AuthenticateAttestedClient authenticated.
 // Only that makes one, and its fields can't be changed, so
-// IssueAccessToken and IssueRefreshToken issue for the client as it
-// authenticated. They refuse the zero AttestedClient.
+// IssueAccessToken issues for the client as it authenticated. It
+// refuses the zero AttestedClient.
 type AttestedClient struct {
 	client    storage.RegisteredClient
 	expiresAt time.Time
 
 	// instanceKey is the RFC 7638 thumbprint of the Client Instance Key
-	// the attestation's PoP verified under: what IssueRefreshToken binds
+	// the attestation's PoP verified under: what IssueAccessToken binds
 	// a refresh token to.
 	instanceKey string
 }
@@ -61,8 +61,8 @@ type AttestedClient struct {
 func (c AttestedClient) Client() storage.RegisteredClient { return c.client }
 
 // AttestationExpiresAt returns when the verified Client Attestation
-// expires. IssueAccessToken and IssueRefreshToken refuse the client
-// Limits.MaxClockSkew after that.
+// expires. IssueAccessToken refuses the client Limits.MaxClockSkew
+// after that.
 func (c AttestedClient) AttestationExpiresAt() time.Time { return c.expiresAt }
 
 // AuthenticateAttestedClient authenticates a client with a Client

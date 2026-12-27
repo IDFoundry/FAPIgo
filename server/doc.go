@@ -22,7 +22,7 @@
 // and the replay records, this package's own grants use
 // (VerifyTokenRequestDPoP, for a grant without client authentication);
 // IssueAccessToken issues its access token, as revocable as this
-// package's own, and IssueRefreshToken a refresh token that
+// package's own, and with it, when asked, a refresh token that
 // RefreshAccessToken redeems like its own. They are
 // scoped to one endpoint's client authentication and sender-constraint
 // checks, not generic JWT primitives. CheckClientRegistration checks a

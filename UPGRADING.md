@@ -254,6 +254,60 @@ var srvErr *server.Error
 if errors.As(err, &srvErr) && srvErr.Code() == server.ErrorInvalidClient {
 ```
 
+### `IssueAccessToken` issues the refresh token too (server)
+
+**Affects:** a token endpoint that serves a grant of its own
+(`Config.AdditionalGrantTypes`) and calls `Server.IssueRefreshToken`, or
+names `server.IssueRefreshTokenRequest`.
+
+**Why:** the refresh token came from a second call, with a second
+request type whose fields were the first's. You copied its result into
+the token response and had to set `HasRefreshToken` as well: without it
+the response was written without the refresh token, and nothing said
+so. When the second call failed, the access token from the first stayed
+live for a response that was never sent.
+
+**What changes:** `IssueRefreshToken` and `IssueRefreshTokenRequest` are
+removed. `IssueAccessTokenRequest` has an `IssueRefreshToken` field:
+with it set, the `TokenResult` carries the refresh token, ready for
+`WriteJSON`.
+
+- A call that issues a refresh token records `issue_access_token` and
+  then `issue_refresh_token`, as the two calls did. A request refused
+  before any token is issued records one `issue_access_token` failure;
+  the second call used to record an `issue_refresh_token` failure of its
+  own for the same refusal.
+- A refresh token that can't be issued, or whose event a
+  `FailClosedAuditSink` can't record, fails the call, and the access
+  token already issued for it is revoked. That failure is an
+  `issue_refresh_token` event described with the error code and what was
+  done: `invalid_grant: issued and revoked`, say.
+
+**What fails:** the build.
+
+**What to change:** set the field, and drop the second call. A token
+endpoint that issued its own access token and took only the refresh
+token from the server takes both from `IssueAccessToken`.
+
+```go
+// Before
+result, err := srv.IssueAccessToken(ctx, req)
+if err != nil {
+	return err
+}
+refresh, err := srv.IssueRefreshToken(ctx, server.IssueRefreshTokenRequest(req))
+if err != nil {
+	return err
+}
+result.RefreshToken, result.HasRefreshToken = refresh, true
+// After
+req.IssueRefreshToken = true
+result, err := srv.IssueAccessToken(ctx, req)
+if err != nil {
+	return err
+}
+```
+
 ### A key source declares itself through `KeySourceCapabilities` (keys)
 
 **Affects:** a key source of your own that implements

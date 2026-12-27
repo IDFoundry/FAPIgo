@@ -610,7 +610,7 @@ func TestClientSubjectRefusals(t *testing.T) {
 }
 
 // TestEmbedderGrantStoresPairwiseSubject: a grant the embedder served
-// (IssueRefreshToken) gets the client's sub through the same central
+// (IssueAccessToken) gets the client's sub through the same central
 // resolution as the server's own grants, and a pairwise client of a
 // server without a deriver gets nothing.
 func TestEmbedderGrantStoresPairwiseSubject(t *testing.T) {
@@ -624,13 +624,13 @@ func TestEmbedderGrantStoresPairwiseSubject(t *testing.T) {
 	issue := func(h harness) (fapi.Secret, error) {
 		instance := &attestedInstance{t: t, h: h, attesterKey: attesterKey, instanceKey: generateKey(t)}
 		attested, binding := embedderTokenRequest(t, instance)
-		return h.server.IssueRefreshToken(context.Background(), server.IssueRefreshTokenRequest{
+		return issueRefreshToken(context.Background(), h.server, server.IssueAccessTokenRequest{
 			GrantType: preAuthorizedCodeGrant, Client: attested, Binding: binding,
 			Subject: mustSubjectID(t, "holder-1"), Scope: []string{"accounts"},
 		})
 	}
 	if _, err := issue(h); serverErrorCode(t, err) != server.ErrorServerError {
-		t.Fatalf("IssueRefreshToken without a deriver = %v, want server_error", err)
+		t.Fatalf("IssueAccessToken with a refresh token, without a deriver = %v, want server_error", err)
 	}
 
 	h.cfg.Subjects = server.SubjectConfig{
@@ -646,7 +646,7 @@ func TestEmbedderGrantStoresPairwiseSubject(t *testing.T) {
 	}
 	h.server = srv
 	if _, err := issue(h); err != nil {
-		t.Fatalf("IssueRefreshToken: %v", err)
+		t.Fatalf("IssueAccessToken with a refresh token: %v", err)
 	}
 	instance := &attestedInstance{t: t, h: h, attesterKey: attesterKey, instanceKey: generateKey(t)}
 	attested, binding := embedderTokenRequest(t, instance)

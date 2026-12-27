@@ -1095,7 +1095,7 @@ func (s *Server) validateScope(scope string, client storage.RegisteredClient) er
 // through: client's own AllowedScopes, narrowed further by
 // Config.OAuthOnly refusing "openid" universally — see its own doc
 // comment. It runs where a grant is made (PAR, CIBA, client_credentials,
-// IssueRefreshToken) and again where tokens are later issued from a
+// IssueAccessToken) and again where tokens are later issued from a
 // stored grant (the authorization code exchange, refresh, the CIBA token
 // exchange; see checkGrantStillAllowed), since a registration or
 // OAuthOnly can change in between. That's what keeps the openid-gated branches in token.go,

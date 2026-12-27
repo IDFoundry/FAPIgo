@@ -30,14 +30,14 @@ type ListedGrant struct {
 	ID string
 
 	// GrantID is the application's GrantedAuthorization.GrantID (or
-	// IssueRefreshTokenRequest.GrantID), if it set one.
+	// IssueAccessTokenRequest.GrantID), if it set one.
 	GrantID string
 
 	ClientID fapi.ClientID
 
 	// GrantType is the grant the authorization was made under:
 	// "authorization_code", CIBAGrantType, or the embedder's own grant
-	// type for one it served (IssueRefreshToken).
+	// type for one it served (IssueAccessToken).
 	GrantType string
 
 	// Scope, AuthorizationDetails and Resources are what was granted,
@@ -397,7 +397,7 @@ func (s *Server) refreshTokenExpiry(issuedAt, storedExpiry time.Time) time.Time 
 // refresh token, and every access token issued from it, through its
 // GrantID (as RevokeGrant does) and its authorization code or CIBA
 // request (as the code's reuse does), whichever it has. A grant served
-// with neither (IssueRefreshToken without a GrantID) has its refresh
+// with neither (IssueAccessToken without a GrantID) has its refresh
 // token revoked, and its access tokens expire within
 // Limits.AccessTokenLifetime. A grant ListGrants no longer lists only
 // because its refresh token was issued longer ago than the current

@@ -281,7 +281,7 @@ func (a AuthorizationContext) GrantID() string {
 //
 // It is "" for a token from a grant that has none: a client credentials
 // token, a token from a grant the embedder issued itself
-// (Server.IssueAccessToken, Server.IssueRefreshToken), and any token
+// (Server.IssueAccessToken), and any token
 // from a server whose Dependencies.Revocation is server.NoRevocation,
 // which derives none. Refuse a single-use operation then, rather than
 // falling back to Key.

@@ -192,7 +192,6 @@ var guardedTypes = map[string]reflect.Type{
 	"server.InteractionRequest":                             reflect.TypeFor[server.InteractionRequest](),
 	"server.InteractionRequired":                            reflect.TypeFor[server.InteractionRequired](),
 	"server.IssueAccessTokenRequest":                        reflect.TypeFor[server.IssueAccessTokenRequest](),
-	"server.IssueRefreshTokenRequest":                       reflect.TypeFor[server.IssueRefreshTokenRequest](),
 	"server.ListedGrant":                                    reflect.TypeFor[server.ListedGrant](),
 	"server.LocalErrorResponse":                             reflect.TypeFor[server.LocalErrorResponse](),
 	"server.PendingBackchannelInteraction":                  reflect.TypeFor[server.PendingBackchannelInteraction](),

@@ -253,14 +253,14 @@ type grantRecord struct {
 	// exchange. It's carried into every access token from the grant and
 	// its refresh token, so a reuse of the code (RFC 6749 §4.1.2), or
 	// RevokeToken on the refresh token (RFC 7009 §2.1), revokes them
-	// all. Empty for grants the embedder served (IssueRefreshToken), and
+	// all. Empty for grants the embedder served (IssueAccessToken), and
 	// for records written before it existed.
 	CodeGrantID string `json:"code_grant_id,omitempty"`
 
 	// GrantType is the grant the authorization was made under:
 	// "authorization_code", or CIBAGrantType for an approved CIBA
 	// request, or the embedder's grant type for a grant it served
-	// (IssueRefreshToken). A refresh token keeps it, so a refresh is
+	// (IssueAccessToken). A refresh token keeps it, so a refresh is
 	// refused once the client is no longer registered for that grant, or
 	// the embedder's grant type is no longer one of
 	// Config.AdditionalGrantTypes (see checkGrantTypeStillAllowed). Empty

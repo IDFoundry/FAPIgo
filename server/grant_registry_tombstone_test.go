@@ -11,7 +11,7 @@ import (
 	"go.idfoundry.dev/fapigo/storage/memstore"
 )
 
-// A RevokeSubjectGrants that lists a grant after IssueRefreshToken has
+// A RevokeSubjectGrants that lists a grant after IssueAccessToken has
 // recorded it, and revokes its refresh token before the token is
 // stored, on a GrantStore that keeps that revocation (a tombstone) and
 // on one that forgets it (fakeGrantStore.noTombstones): either way the
@@ -114,7 +114,7 @@ func (r orderedRegistry) DeleteGrant(ctx context.Context, key string) error {
 }
 
 // TestGrantRevokedBeforeItsTokenIsStored runs RevokeSubjectGrants once
-// IssueRefreshToken has recorded its grant, its first revocation of the
+// IssueAccessToken has recorded its grant, its first revocation of the
 // refresh token before the token is stored, in two orders:
 //
 //   - "deleted before the confirmation": the revocation finishes before
@@ -142,7 +142,7 @@ func TestGrantRevokedBeforeItsTokenIsStored(t *testing.T) {
 					t.Fatalf("RevokeSubjectGrants = %d, %v, want 1, nil", revoked, revokeErr)
 				}
 				if holdDelete == (issueErr != nil) {
-					t.Fatalf("IssueRefreshToken = %v, want it refused only when the entry was deleted before its confirmation", issueErr)
+					t.Fatalf("IssueAccessToken with a refresh token = %v, want it refused only when the entry was deleted before its confirmation", issueErr)
 				}
 				checkNoLiveRefreshTokenSince(t, h, before)
 			})
@@ -150,7 +150,8 @@ func TestGrantRevokedBeforeItsTokenIsStored(t *testing.T) {
 	}
 }
 
-// raceRevocationWithIssuance runs IssueRefreshToken for holder-1 on h,
+// raceRevocationWithIssuance runs IssueAccessToken, with a refresh
+// token, for holder-1 on h,
 // and RevokeSubjectGrants of holder-1 once the issuance has recorded
 // its grant, returning their outcomes once both have returned.
 func raceRevocationWithIssuance(t *testing.T, h harness, owner *attestedInstance, order *revocationOrder) (issueErr error, revoked int, revokeErr error) {
@@ -159,7 +160,7 @@ func raceRevocationWithIssuance(t *testing.T, h harness, owner *attestedInstance
 	subject := mustSubjectID(t, "holder-1")
 	var wg sync.WaitGroup
 	wg.Go(func() {
-		_, issueErr = h.server.IssueRefreshToken(context.Background(), server.IssueRefreshTokenRequest{
+		_, issueErr = issueRefreshToken(context.Background(), h.server, server.IssueAccessTokenRequest{
 			GrantType: preAuthorizedCodeGrant, Client: attested, Binding: binding,
 			Subject: subject, Scope: []string{"accounts"},
 		})

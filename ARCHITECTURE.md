@@ -385,8 +385,9 @@ refresh token (RFC 7009), the CIBA and client credentials grants,
 authentication, `VerifyTokenRequestDPoP`) let an embedder serve its own
 grant type at the same token endpoint; they fit this rule because each is one
 endpoint's own check, run exactly as the server's own grants run it,
-not a generic primitive. `IssueRefreshToken` then issues a refresh token
-for such a grant, which `RefreshAccessToken` redeems as it does its own.
+not a generic primitive. `IssueAccessToken` then issues such a grant's
+tokens: the refresh token, when the embedder asks for one, is one
+`RefreshAccessToken` redeems as it does its own.
 `TokenRequestDPoPVerifier` is `VerifyTokenRequestDPoP`'s check for a
 token endpoint no `Server` serves: a Credential Issuer that serves only
 the pre-authorized code grant, as its own authorization server for it,

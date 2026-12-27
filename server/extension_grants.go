@@ -31,8 +31,7 @@ func (t TokenEndpointRequest) Parameters() (map[string]string, error) {
 // order: every one the client sent with a value (an empty one is
 // omitted, RFC 6749 §3.2), which is what a check of the
 // resources an embedder's grant may be used for has to look at. Pass
-// them as IssueAccessTokenRequest.Resources and
-// IssueRefreshTokenRequest.Resources, which refuse any the client or
+// them as IssueAccessTokenRequest.Resources, which refuses any the client or
 // this server doesn't allow — every one, with resource indicators
 // turned off (neither Config.Resources nor a ResourcePolicy). Nil when
 // there are none, or when the request has more parameters than
@@ -81,7 +80,7 @@ func (t TokenEndpointRequest) AttestedClientAuthentication() AttestedClientAuthe
 // another client.
 //
 // One binding serves the whole request it was verified for: pass it to
-// both IssueAccessToken and IssueRefreshToken. Don't keep it for a later
+// IssueAccessToken. Don't keep it for a later
 // request, which must prove possession of the key itself.
 type TokenBinding struct {
 	client          fapi.ClientID
@@ -158,8 +157,8 @@ func (s *Server) verifyExtensionGrantBinding(ctx context.Context, client storage
 // TokenRequestDPoPVerifier, verified: the DPoP key a token request
 // without an authenticated client proved possession of.
 //
-// It is deliberately not a TokenBinding, so IssueAccessToken and
-// IssueRefreshToken don't accept it: those issue tokens for an
+// It is deliberately not a TokenBinding, so IssueAccessToken
+// doesn't accept it: it issues tokens for an
 // authenticated client, and this server issues none to a client that
 // didn't authenticate (FAPI 2.0 allows only confidential clients). The
 // embedder issues its own access token, bound to Thumbprint.

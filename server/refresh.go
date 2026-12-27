@@ -82,7 +82,7 @@ type RefreshTokenRequest struct {
 // longer registered for the grant the refresh token came from — the
 // authorization code grant, or CIBA — is refused with
 // ErrorUnauthorizedClient, and so is a refresh token from
-// IssueRefreshToken once its grant type is no longer one of
+// IssueAccessToken once its grant type is no longer one of
 // Config.AdditionalGrantTypes. A refresh token whose grant type was
 // never recorded (see checkGrantTypeStillAllowed) is refused with
 // invalid_grant.
@@ -96,7 +96,7 @@ type RefreshTokenRequest struct {
 // again for a grant type. To end a grant's refresh tokens for good,
 // revoke the grant (RevokeGrant, RevokeListedGrant or
 // RevokeSubjectGrants). A grant without offline_access (one from
-// IssueRefreshToken needn't include it) is unaffected.
+// IssueAccessToken needn't include it) is unaffected.
 //
 // The client assertion's aud must be the issuer identifier. Only under
 // Config.CIBAEndpointURLAudiences may a CIBA client name the token
@@ -262,7 +262,7 @@ func (s *Server) redeemRefreshGrantFor(ctx context.Context, client storage.Regis
 // store: allowed offline_access again, the client can refresh again, so
 // a transient registration or policy change doesn't destroy refresh
 // tokens; revoking the grant ends them for good. A grant whose scope
-// has no offline_access (one from IssueRefreshToken needn't include it)
+// has no offline_access (one from IssueAccessToken needn't include it)
 // isn't checked.
 func (s *Server) checkOfflineAccessStillAllowed(client storage.RegisteredClient, grant grantRecord) *Error {
 	if containsScope(grant.Scope, "offline_access") && !s.clientAllowsScope(client, "offline_access") {
@@ -279,7 +279,7 @@ func (s *Server) checkOfflineAccessStillAllowed(client storage.RegisteredClient,
 // widens CIBA's audiences alone, so every other grant's assertion names
 // the issuer alone (RFC 10070 §4), whether it is an authorization code
 // grant (FAPI 2.0 Security Profile §5.3.2.1), one the embedder served
-// (IssueRefreshToken), or one whose grant type was never recorded,
+// (IssueAccessToken), or one whose grant type was never recorded,
 // which may be either kind. aud is empty for a client authenticated
 // without an assertion.
 func (s *Server) checkRefreshAssertionAudience(grant grantRecord, aud string) *Error {
@@ -295,7 +295,7 @@ func (s *Server) checkRefreshAssertionAudience(grant grantRecord, aud string) *E
 // client has no redirect URI, a CIBA grant once it may no longer use
 // CIBA — the same checks the authorization code exchange and the CIBA
 // token exchange make — or a grant the embedder served
-// (IssueRefreshToken) once its grant type is no longer one of
+// (IssueAccessToken) once its grant type is no longer one of
 // Config.AdditionalGrantTypes.
 //
 // A grant without GrantType was recorded before it was: one with a

@@ -24,7 +24,7 @@ type RevocationChecker interface {
 	// server.Server.RevokeGrant records that grant under, and for one
 	// carrying a code_grant_id claim, the key the server
 	// records when the authorization code the token's grant came from
-	// is reused. Run storage.TestRevocationStoreContract against an
+	// is reused. Run storagetest.TestRevocationStoreContract against an
 	// implementation.
 	//
 	// The token's own key is "access-token:", the length of the token's

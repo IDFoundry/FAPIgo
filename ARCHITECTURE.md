@@ -911,7 +911,7 @@ cross-instance-consistent, encrypted-at-rest), of which the `server`,
 `client` and `resource` `AssuranceProduction` levels check durable,
 atomic-consume and, for a horizontally scaled server or resource
 server, cross-instance-consistent at construction time, and a reusable
-contract test suite (e.g. a `storage.TestGrantStoreContract(t,
+contract test suite (e.g. a `storagetest.TestGrantStoreContract(t,
 factory)` helper) that any storage implementation — first-party or
 downstream — runs for single-use redemption under concurrency, field
 round-tripping, unknown-key handling and revocation, rather than

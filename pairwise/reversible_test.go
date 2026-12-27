@@ -14,6 +14,7 @@ import (
 
 	"go.idfoundry.dev/fapigo/keys"
 	"go.idfoundry.dev/fapigo/pairwise"
+	"go.idfoundry.dev/fapigo/pairwise/pairwisetest"
 )
 
 var (
@@ -58,7 +59,7 @@ func deriveReversible(t *testing.T, d pairwise.Deriver, in pairwise.Input) strin
 }
 
 func TestReversibleDeriverContract(t *testing.T) {
-	pairwise.TestDeriverContract(t, newReversible)
+	pairwisetest.TestDeriverContract(t, newReversible)
 }
 
 // TestReversibleKnownAnswers checks the construction against vectors

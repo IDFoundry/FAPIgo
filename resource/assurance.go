@@ -331,14 +331,14 @@ func accessTokenAssuranceField(resolver AccessTokenResolver, field string) field
 func checkStoreAssurance(name fieldpath.Path, store any, contract string, requireAtomicConsume, requireCrossInstanceConsistent bool) error {
 	asserter, ok := store.(storage.StoreAssurance)
 	if !ok {
-		return fieldpath.Errorf("resource", "%v must implement storage.StoreAssurance under AssuranceProduction: once the store passes storage.%s, add a Capabilities method reporting %s (memstore's stores have none)", name, contract, requiredStoreCapabilities(requireAtomicConsume, requireCrossInstanceConsistent))
+		return fieldpath.Errorf("resource", "%v must implement storage.StoreAssurance under AssuranceProduction: once the store passes storagetest.%s, add a Capabilities method reporting %s (memstore's stores have none)", name, contract, requiredStoreCapabilities(requireAtomicConsume, requireCrossInstanceConsistent))
 	}
 	caps := asserter.Capabilities()
 	if !caps.Durable {
 		return fieldpath.Errorf("resource", "%v must declare Durable capability under AssuranceProduction: use a store whose state survives a restart", name)
 	}
 	if requireAtomicConsume && !caps.AtomicConsume {
-		return fieldpath.Errorf("resource", "%v must declare AtomicConsume capability under AssuranceProduction: use a store whose single-use operations each check and retire in one atomic step, as storage.%s tests", name, contract)
+		return fieldpath.Errorf("resource", "%v must declare AtomicConsume capability under AssuranceProduction: use a store whose single-use operations each check and retire in one atomic step, as storagetest.%s tests", name, contract)
 	}
 	if requireCrossInstanceConsistent && !caps.CrossInstanceConsistent {
 		return fieldpath.Errorf("resource", "%v must declare CrossInstanceConsistent capability under AssuranceProduction with DeploymentHorizontallyScaled: use a store every instance shares", name)

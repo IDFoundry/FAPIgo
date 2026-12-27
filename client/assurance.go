@@ -42,7 +42,7 @@ const (
 	// implement StoreAssurance at all is rejected rather than assumed
 	// adequate, exactly like server's own rule. This does not verify
 	// the declaration; see storage.StoreAssurance's own doc comment
-	// for why a store should also run storage.TestSessionStoreContract
+	// for why a store should also run storagetest.TestSessionStoreContract
 	// against itself. The same "declaring capabilities is not optional"
 	// stance applies to Dependencies.IssuerKeys: it must implement
 	// keys.KeySourceAssurance and declare LiveFetchHardened — see that
@@ -90,14 +90,14 @@ const (
 func checkStoreAssurance(name string, store any) error {
 	asserter, ok := store.(storage.StoreAssurance)
 	if !ok {
-		return fmt.Errorf("client: %s must implement storage.StoreAssurance under AssuranceProduction: once the store passes storage.TestSessionStoreContract, add a Capabilities method reporting Durable and AtomicConsume (memstore's stores have none)", name)
+		return fmt.Errorf("client: %s must implement storage.StoreAssurance under AssuranceProduction: once the store passes storagetest.TestSessionStoreContract, add a Capabilities method reporting Durable and AtomicConsume (memstore's stores have none)", name)
 	}
 	caps := asserter.Capabilities()
 	if !caps.Durable {
 		return fmt.Errorf("client: %s must declare Durable capability under AssuranceProduction: use a store whose state survives a restart", name)
 	}
 	if !caps.AtomicConsume {
-		return fmt.Errorf("client: %s must declare AtomicConsume capability under AssuranceProduction: use a store whose Consume checks and retires a session in one atomic step, as storage.TestSessionStoreContract tests", name)
+		return fmt.Errorf("client: %s must declare AtomicConsume capability under AssuranceProduction: use a store whose Consume checks and retires a session in one atomic step, as storagetest.TestSessionStoreContract tests", name)
 	}
 	return nil
 }

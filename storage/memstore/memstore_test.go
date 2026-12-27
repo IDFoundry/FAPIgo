@@ -9,30 +9,31 @@ import (
 
 	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/storage"
+	"go.idfoundry.dev/fapigo/storage/storagetest"
 )
 
 func TestTransactionStoreContract(t *testing.T) {
-	storage.TestTransactionStoreContract(t, func() storage.TransactionStore {
+	storagetest.TestTransactionStoreContract(t, func() storage.TransactionStore {
 		return NewTransactionStore()
 	})
 }
 
 func TestInteractionLookupContract(t *testing.T) {
-	storage.TestInteractionLookupContract(t, func() (storage.TransactionStore, storage.InteractionLookup) {
+	storagetest.TestInteractionLookupContract(t, func() (storage.TransactionStore, storage.InteractionLookup) {
 		store := NewTransactionStore()
 		return store, NewInteractionLookup(store)
 	})
 }
 
 func TestPushedRequestLookupContract(t *testing.T) {
-	storage.TestPushedRequestLookupContract(t, func() (storage.TransactionStore, storage.PushedRequestLookup) {
+	storagetest.TestPushedRequestLookupContract(t, func() (storage.TransactionStore, storage.PushedRequestLookup) {
 		store := NewTransactionStore()
 		return store, NewPushedRequestLookup(store)
 	})
 }
 
 func TestGrantRegistryContract(t *testing.T) {
-	storage.TestGrantRegistryContract(t, func() storage.GrantRegistry { return NewGrantRegistry() })
+	storagetest.TestGrantRegistryContract(t, func() storage.GrantRegistry { return NewGrantRegistry() })
 }
 
 // GrantRegistry honours GrantListing.Key: only that entry is listed,
@@ -53,45 +54,45 @@ func TestGrantRegistryListsByKeyAlone(t *testing.T) {
 }
 
 func TestBackchannelInboxContract(t *testing.T) {
-	storage.TestBackchannelInboxContract(t, func() storage.BackchannelInbox { return NewBackchannelInbox() })
+	storagetest.TestBackchannelInboxContract(t, func() storage.BackchannelInbox { return NewBackchannelInbox() })
 }
 
 func TestPairwiseSubjectEraserContract(t *testing.T) {
-	storage.TestPairwiseSubjectEraserContract(t, func() storage.PairwiseSubjectEraser { return NewPairwiseSubjectStore() })
+	storagetest.TestPairwiseSubjectEraserContract(t, func() storage.PairwiseSubjectEraser { return NewPairwiseSubjectStore() })
 }
 
 func TestGrantStoreContract(t *testing.T) {
-	storage.TestGrantStoreContract(t, func() storage.GrantStore {
+	storagetest.TestGrantStoreContract(t, func() storage.GrantStore {
 		return NewGrantStore()
 	})
 }
 
 func TestReplayStoreContract(t *testing.T) {
-	storage.TestReplayStoreContract(t, func() storage.ReplayStore {
+	storagetest.TestReplayStoreContract(t, func() storage.ReplayStore {
 		return NewReplayStore()
 	})
 }
 
 func TestAccessTokenStoreContract(t *testing.T) {
-	storage.TestAccessTokenStoreContract(t, func() storage.AccessTokenStore {
+	storagetest.TestAccessTokenStoreContract(t, func() storage.AccessTokenStore {
 		return NewAccessTokenStore()
 	})
 }
 
 func TestNonceStoreContract(t *testing.T) {
-	storage.TestNonceStoreContract(t, func() storage.NonceStore {
+	storagetest.TestNonceStoreContract(t, func() storage.NonceStore {
 		return NewNonceStore()
 	})
 }
 
 func TestBackchannelAuthenticationStoreContract(t *testing.T) {
-	storage.TestBackchannelAuthenticationStoreContract(t, func() storage.BackchannelAuthenticationStore {
+	storagetest.TestBackchannelAuthenticationStoreContract(t, func() storage.BackchannelAuthenticationStore {
 		return NewBackchannelAuthenticationStore()
 	})
 }
 
 func TestSessionStoreContract(t *testing.T) {
-	storage.TestSessionStoreContract(t, func() storage.SessionStore {
+	storagetest.TestSessionStoreContract(t, func() storage.SessionStore {
 		return NewSessionStore()
 	})
 }
@@ -282,17 +283,17 @@ func TestGrantStoreRefusesAnotherClientsCode(t *testing.T) {
 }
 
 func TestRevocationStoreContract(t *testing.T) {
-	storage.TestRevocationStoreContract(t, func() storage.RevocationStore { return NewRevocationStore() })
+	storagetest.TestRevocationStoreContract(t, func() storage.RevocationStore { return NewRevocationStore() })
 }
 
 func TestClientRepositoryContract(t *testing.T) {
-	storage.TestClientRepositoryContract(t, func(clients []storage.RegisteredClient) storage.ClientRepository {
+	storagetest.TestClientRepositoryContract(t, func(clients []storage.RegisteredClient) storage.ClientRepository {
 		return NewClientRepository(clients)
 	})
 }
 
 func TestPairwiseSubjectStoreContract(t *testing.T) {
-	storage.TestPairwiseSubjectStoreContract(t, func() storage.PairwiseSubjectStore { return NewPairwiseSubjectStore() })
+	storagetest.TestPairwiseSubjectStoreContract(t, func() storage.PairwiseSubjectStore { return NewPairwiseSubjectStore() })
 }
 
 // TestStoresHaveNoBatchMethods: GrantStore and RevocationStore don't

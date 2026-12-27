@@ -414,7 +414,7 @@ func TestNewRejectsClientKeysWithoutKeySourceAssuranceUnderProduction(t *testing
 	}
 	// The error points at the bundled sources and at the contract test
 	// for a source of the application's own.
-	for _, want := range []string{"keys.StaticClientKeys", "keys.NewClientJWKSSource", "keys.TestClientKeySourceContract"} {
+	for _, want := range []string{"keys.StaticClientKeys", "keys.NewClientJWKSSource", "keystest.TestClientKeySourceContract"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("error %q doesn't mention %s", err, want)
 		}

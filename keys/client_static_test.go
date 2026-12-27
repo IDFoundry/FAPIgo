@@ -15,10 +15,11 @@ import (
 
 	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/keys"
+	"go.idfoundry.dev/fapigo/keys/keystest"
 )
 
 func TestStaticClientKeysContract(t *testing.T) {
-	keys.TestClientKeySourceContract(t, func(t *testing.T, clients map[fapi.ClientID][]byte) keys.ClientKeySource {
+	keystest.TestClientKeySourceContract(t, func(t *testing.T, clients map[fapi.ClientID][]byte) keys.ClientKeySource {
 		material := make(map[fapi.ClientID]keys.ClientKeyMaterial, len(clients))
 		for id, doc := range clients {
 			material[id] = keys.ClientKeyMaterial{JWKS: doc}

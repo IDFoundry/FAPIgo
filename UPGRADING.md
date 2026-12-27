@@ -211,6 +211,36 @@ transport, err := fapihttp.NewHTTPClient(fapihttp.RecommendedTransportConfig())
 fetcher, err := fapihttp.NewFetcher(transport, fapihttp.RecommendedFetcherConfig())
 ```
 
+### The contract test suites have packages of their own (storage, keys, pairwise)
+
+**Affects:** a store, a client key source or a pairwise deriver of your
+own that runs FAPIgo's contract suite in its tests. Nothing breaks in
+this release: the functions in `storage`, `keys` and `pairwise` remain,
+marked deprecated. They are removed in the next one.
+
+**Why:** the suites sat beside the interfaces they check, so `storage`,
+`keys` and `pairwise` imported package `testing`, and so did every
+program that imports them: every server, client and resource server.
+
+| Earlier name | Now |
+|---|---|
+| `storage.TestGrantStoreContract`, and the other 14 `storage.Test...Contract` | `storagetest.Test...Contract`, in `go.idfoundry.dev/fapigo/storage/storagetest` |
+| `keys.TestClientKeySourceContract` | `keystest.TestClientKeySourceContract`, in `.../keys/keystest` |
+| `pairwise.TestDeriverContract` | `pairwisetest.TestDeriverContract`, in `.../pairwise/pairwisetest` |
+
+Each has the name and the parameters it had. The errors that tell you
+which suite a store must pass name the new packages.
+
+**What to change:** the import and the qualifier, at your convenience
+in this release and before the next.
+
+```go
+// Before
+storage.TestGrantStoreContract(t, func() storage.GrantStore { return newStore(t) })
+// After
+storagetest.TestGrantStoreContract(t, func() storage.GrantStore { return newStore(t) })
+```
+
 ### Enums are written by name (fapi, storage, resource, server)
 
 **Affects:** code that writes one of these with `encoding/json` or

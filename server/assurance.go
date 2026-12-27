@@ -71,7 +71,7 @@ const (
 	// DeploymentHorizontallyScaled, every one of those same stores must
 	// additionally declare CrossInstanceConsistent. This does not verify any declaration; see
 	// storage.StoreAssurance's doc comment for why a store should also
-	// run this package's contract test suite (storage.TestGrantStoreContract
+	// run this package's contract test suite (storagetest.TestGrantStoreContract
 	// and friends) against itself. The same "declaring capabilities is
 	// not optional" stance applies to Dependencies.ClientKeys (always)
 	// and ClientEncryptionKeys (when set): both must implement
@@ -179,14 +179,14 @@ const (
 func checkStoreAssurance(name string, store any, contract string, requireAtomicConsume, requireCrossInstanceConsistent bool) error {
 	asserter, ok := store.(storage.StoreAssurance)
 	if !ok {
-		return fmt.Errorf("server: %s must implement storage.StoreAssurance under AssuranceProduction: once the store passes storage.%s, add a Capabilities method reporting %s (memstore's stores have none)", name, contract, requiredStoreCapabilities(requireAtomicConsume, requireCrossInstanceConsistent))
+		return fmt.Errorf("server: %s must implement storage.StoreAssurance under AssuranceProduction: once the store passes storagetest.%s, add a Capabilities method reporting %s (memstore's stores have none)", name, contract, requiredStoreCapabilities(requireAtomicConsume, requireCrossInstanceConsistent))
 	}
 	caps := asserter.Capabilities()
 	if !caps.Durable {
 		return fmt.Errorf("server: %s must declare Durable capability under AssuranceProduction: use a store whose state survives a restart", name)
 	}
 	if requireAtomicConsume && !caps.AtomicConsume {
-		return fmt.Errorf("server: %s must declare AtomicConsume capability under AssuranceProduction: use a store whose single-use operations each check and retire in one atomic step, as storage.%s tests", name, contract)
+		return fmt.Errorf("server: %s must declare AtomicConsume capability under AssuranceProduction: use a store whose single-use operations each check and retire in one atomic step, as storagetest.%s tests", name, contract)
 	}
 	if requireCrossInstanceConsistent && !caps.CrossInstanceConsistent {
 		return fmt.Errorf("server: %s must declare CrossInstanceConsistent capability under AssuranceProduction with DeploymentHorizontallyScaled: use a store every instance shares", name)
@@ -269,7 +269,7 @@ func checkKeySourceAssurance(name string, source any) error {
 // clientKeySourceContractHint is the part of a refused ClientKeys
 // error that points at the check for a ClientKeySource of the
 // application's own.
-const clientKeySourceContractHint = "; check a source of your own with keys.TestClientKeySourceContract, which tests that it keeps each client's keys to that client"
+const clientKeySourceContractHint = "; check a source of your own with keystest.TestClientKeySourceContract, which tests that it keeps each client's keys to that client"
 
 // withClientKeySourceHint adds to err, a refused client key source,
 // the bundled sources that production assurance accepts, and extra.

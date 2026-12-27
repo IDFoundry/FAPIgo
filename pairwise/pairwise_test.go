@@ -11,6 +11,7 @@ import (
 
 	"go.idfoundry.dev/fapigo/keys"
 	"go.idfoundry.dev/fapigo/pairwise"
+	"go.idfoundry.dev/fapigo/pairwise/pairwisetest"
 )
 
 var testKey = bytes.Repeat([]byte{0x01, 0x02}, 16)
@@ -25,7 +26,7 @@ func newHMAC(t *testing.T) pairwise.Deriver {
 }
 
 func TestHMACDeriverContract(t *testing.T) {
-	pairwise.TestDeriverContract(t, newHMAC)
+	pairwisetest.TestDeriverContract(t, newHMAC)
 }
 
 func TestHMACKnownAnswers(t *testing.T) {

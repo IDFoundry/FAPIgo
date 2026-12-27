@@ -675,7 +675,7 @@ func testSmokeAuthorizationCodeFlow(t *testing.T, format AccessTokenFormat) {
 	// The consent handle is single-use at the HTTP layer (authorize.go's
 	// pending map) on top of the protocol-level single-use guarantee
 	// TransactionStore.CompleteAuthorization already provides (exercised
-	// directly by storage.TestTransactionStoreContract) — reusing it here
+	// directly by storagetest.TestTransactionStoreContract) — reusing it here
 	// must fail.
 	form := url.Values{"handle": {handle}, "subject": {smokeSubject}, "decision": {"approve"}}
 	req, _ := http.NewRequestWithContext(ctx, http.MethodPost, h.authorize+"/decision", strings.NewReader(form.Encode()))
@@ -694,7 +694,7 @@ func testSmokeAuthorizationCodeFlow(t *testing.T, format AccessTokenFormat) {
 	// session is already consumed, which is itself only possible because
 	// the first CompleteAuthorization call succeeded — AS-side code
 	// single-use is exercised directly by
-	// storage.TestGrantStoreContract/RedeemAuthorizationCodeIsSingleUse).
+	// storagetest.TestGrantStoreContract/RedeemAuthorizationCodeIsSingleUse).
 	if _, err := h.client.CompleteAuthorization(ctx, client.AuthorizationCallback{RawQuery: rawQuery, Session: h.session}); err == nil {
 		t.Fatalf("replayed CompleteAuthorization succeeded, want an error")
 	}

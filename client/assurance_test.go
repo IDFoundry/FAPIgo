@@ -399,7 +399,7 @@ func TestNewReportsEveryProductionRefusal(t *testing.T) {
 		t.Fatal("New(production, three refusals) = nil error, want error")
 	}
 	for _, want := range []string{
-		"Dependencies.Sessions must implement storage.StoreAssurance under AssuranceProduction: once the store passes storage.TestSessionStoreContract, add a Capabilities method",
+		"Dependencies.Sessions must implement storage.StoreAssurance under AssuranceProduction: once the store passes storagetest.TestSessionStoreContract, add a Capabilities method",
 		"Dependencies.Keys must implement keys.KeyCustodyAssurance",
 		"Dependencies.Random must be crypto/rand.Reader itself",
 	} {

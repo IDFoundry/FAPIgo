@@ -60,6 +60,10 @@ func runConcurrently(attempts int, fn func() bool) int {
 // implements IssuedTokensRecorder or GrantRefreshTokenRevoker is checked
 // against what those promise too. factory must return a fresh, empty
 // GrantStore each call — its subtests share nothing between them.
+//
+// Deprecated: use storagetest.TestGrantStoreContract, the same suite in a package that
+// doesn't put package testing into every program importing this one.
+// This function is removed in the release after v0.103.0.
 func TestGrantStoreContract(t *testing.T, factory func() GrantStore) {
 	t.Helper()
 
@@ -735,6 +739,10 @@ func checkRefreshTokenRedeems(t *testing.T, store GrantStore, what string, hash 
 // request_uri and an interaction handle are each atomically single-use,
 // and stored fields round-trip faithfully. factory must return a fresh,
 // empty TransactionStore each call.
+//
+// Deprecated: use storagetest.TestTransactionStoreContract, the same suite in a package that
+// doesn't put package testing into every program importing this one.
+// This function is removed in the release after v0.103.0.
 func TestTransactionStoreContract(t *testing.T, factory func() TransactionStore) {
 	t.Helper()
 
@@ -989,6 +997,10 @@ func testTransactionStoreConcurrentCompleteAuthorizationAcrossHandlesForSameRefe
 // within its namespace, the same digest in a different namespace never
 // collides, and concurrent uses of the same digest have exactly one
 // winner. factory must return a fresh, empty ReplayStore each call.
+//
+// Deprecated: use storagetest.TestReplayStoreContract, the same suite in a package that
+// doesn't put package testing into every program importing this one.
+// This function is removed in the release after v0.103.0.
 func TestReplayStoreContract(t *testing.T, factory func() ReplayStore) {
 	t.Helper()
 
@@ -1047,6 +1059,10 @@ func TestReplayStoreContract(t *testing.T, factory func() ReplayStore) {
 // and concurrent consumption of the same State has exactly one winner.
 // Record must come back as equivalent JSON: the client refuses a session
 // without it. factory must return a fresh, empty SessionStore each call.
+//
+// Deprecated: use storagetest.TestSessionStoreContract, the same suite in a package that
+// doesn't put package testing into every program importing this one.
+// This function is removed in the release after v0.103.0.
 func TestSessionStoreContract(t *testing.T, factory func() SessionStore) {
 	t.Helper()
 
@@ -1117,6 +1133,10 @@ func testSessionStoreConcurrentConsumeHasExactlyOneWinner(t *testing.T, factory 
 // expiry round-trips, it can be looked up any number of times, including
 // concurrently, and an unknown nonce is rejected. factory must return a
 // fresh, empty NonceStore each call.
+//
+// Deprecated: use storagetest.TestNonceStoreContract, the same suite in a package that
+// doesn't put package testing into every program importing this one.
+// This function is removed in the release after v0.103.0.
 func TestNonceStoreContract(t *testing.T, factory func() NonceStore) {
 	t.Helper()
 
@@ -1182,6 +1202,10 @@ func testNonceStoreConcurrentLookupsAllSucceed(t *testing.T, factory func() Nonc
 // token's fields round-trip faithfully through LookupAccessToken, and
 // an unknown hash is rejected. factory must return a fresh, empty
 // AccessTokenStore each call.
+//
+// Deprecated: use storagetest.TestAccessTokenStoreContract, the same suite in a package that
+// doesn't put package testing into every program importing this one.
+// This function is removed in the release after v0.103.0.
 func TestAccessTokenStoreContract(t *testing.T, factory func() AccessTokenStore) {
 	t.Helper()
 
@@ -1312,6 +1336,10 @@ func testAccessTokenStoreLookupExpiredTokenStillReturnsIt(t *testing.T, factory 
 // respectively, layered on one interface); expiry and slow-down are
 // enforced. factory must return a fresh, empty
 // BackchannelAuthenticationStore each call.
+//
+// Deprecated: use storagetest.TestBackchannelAuthenticationStoreContract, the same suite in a package that
+// doesn't put package testing into every program importing this one.
+// This function is removed in the release after v0.103.0.
 func TestBackchannelAuthenticationStoreContract(t *testing.T, factory func() BackchannelAuthenticationStore) {
 	t.Helper()
 
@@ -1966,6 +1994,10 @@ func jsonEquivalent(a, b json.RawMessage) bool {
 // revoking again is harmless, and concurrent revocations all
 // land. A store failing any of these lets a revoked token or grant keep
 // working.
+//
+// Deprecated: use storagetest.TestRevocationStoreContract, the same suite in a package that
+// doesn't put package testing into every program importing this one.
+// This function is removed in the release after v0.103.0.
 func TestRevocationStoreContract(t *testing.T, factory func() RevocationStore) {
 	t.Helper()
 	ctx := context.Background()
@@ -2091,6 +2123,10 @@ func testRevocationStoreIsAnyRevoked(t *testing.T, factory func() RevocationStor
 // registered under exactly the requested ID — never another — and an
 // unknown ID is an error that isn't ErrStoreUnavailable, so the server
 // answers it as an unknown client rather than an outage.
+//
+// Deprecated: use storagetest.TestClientRepositoryContract, the same suite in a package that
+// doesn't put package testing into every program importing this one.
+// This function is removed in the release after v0.103.0.
 func TestClientRepositoryContract(t *testing.T, factory func(clients []RegisteredClient) ClientRepository) {
 	t.Helper()
 	ctx := context.Background()
@@ -2140,6 +2176,10 @@ func TestClientRepositoryContract(t *testing.T, factory func(clients []Registere
 // concurrency, a body already in use in the same issuer and sector is
 // refused as a collision without storing anything, and Lookup maps a
 // body back to its subject within exactly its issuer and sector.
+//
+// Deprecated: use storagetest.TestPairwiseSubjectStoreContract, the same suite in a package that
+// doesn't put package testing into every program importing this one.
+// This function is removed in the release after v0.103.0.
 func TestPairwiseSubjectStoreContract(t *testing.T, factory func() PairwiseSubjectStore) {
 	t.Helper()
 	t.Run("GetOrCreateStoresTheCandidate", func(t *testing.T) { testPairwiseSubjectStoreGetOrCreate(t, factory) })
@@ -2336,6 +2376,10 @@ func testGrantStoreRedeemAuthorizationCodeDoesNotReturnRefreshToken(t *testing.T
 // completed or expired interaction isn't returned. factory must return a
 // fresh, empty TransactionStore each call, with the InteractionLookup
 // built on the same storage.
+//
+// Deprecated: use storagetest.TestInteractionLookupContract, the same suite in a package that
+// doesn't put package testing into every program importing this one.
+// This function is removed in the release after v0.103.0.
 func TestInteractionLookupContract(t *testing.T, factory func() (TransactionStore, InteractionLookup)) {
 	t.Helper()
 
@@ -2447,6 +2491,10 @@ func testInteractionLookupFailsOnceExpired(t *testing.T, factory func() (Transac
 // doesn't wrap ErrStoreUnavailable. factory must return a fresh, empty
 // TransactionStore each call, with the PushedRequestLookup built on the
 // same storage.
+//
+// Deprecated: use storagetest.TestPushedRequestLookupContract, the same suite in a package that
+// doesn't put package testing into every program importing this one.
+// This function is removed in the release after v0.103.0.
 func TestPushedRequestLookupContract(t *testing.T, factory func() (TransactionStore, PushedRequestLookup)) {
 	t.Helper()
 
@@ -2567,6 +2615,10 @@ func testPushedRequestLookupFailsOnceExpired(t *testing.T, factory func() (Trans
 // unmodified, are listed only for their own subject and only until they
 // expire, are replaced by key, and are deleted by key. factory must
 // return a fresh, empty GrantRegistry each call.
+//
+// Deprecated: use storagetest.TestGrantRegistryContract, the same suite in a package that
+// doesn't put package testing into every program importing this one.
+// This function is removed in the release after v0.103.0.
 func TestGrantRegistryContract(t *testing.T, factory func() GrantRegistry) {
 	t.Helper()
 
@@ -2725,6 +2777,10 @@ func testGrantRegistryListByKey(t *testing.T, factory func() GrantRegistry) {
 // add may be lost, and each listing must include every entry whose add
 // had returned before it began.
 // factory must return a fresh, empty BackchannelInbox each call.
+//
+// Deprecated: use storagetest.TestBackchannelInboxContract, the same suite in a package that
+// doesn't put package testing into every program importing this one.
+// This function is removed in the release after v0.103.0.
 func TestBackchannelInboxContract(t *testing.T, factory func() BackchannelInbox) {
 	t.Helper()
 
@@ -2943,6 +2999,10 @@ func addRemoveAndListInboxEntries(t *testing.T, inbox BackchannelInbox, entry Ne
 // for everyone, and a later GetOrCreate for them stores a new body,
 // while other users and issuers keep theirs. factory must return a
 // fresh, empty store each call.
+//
+// Deprecated: use storagetest.TestPairwiseSubjectEraserContract, the same suite in a package that
+// doesn't put package testing into every program importing this one.
+// This function is removed in the release after v0.103.0.
 func TestPairwiseSubjectEraserContract(t *testing.T, factory func() PairwiseSubjectEraser) {
 	t.Helper()
 	t.Run("ForgetSubjectStopsEveryBodyResolving", func(t *testing.T) { testPairwiseEraserForgets(t, factory) })

@@ -14,7 +14,7 @@ are things no constructor can check.
   [Step 2](../GETTING_STARTED.md#2-build-a-config)
 - [ ] **Durable stores** that declare `storage.StoreAssurance` *and* pass
   the contract tests in your own test suite, since the declaration isn't
-  verified: `storage.TestClientRepositoryContract`,
+  verified: `storagetest.TestClientRepositoryContract`,
   `TestTransactionStoreContract`, `TestGrantStoreContract`,
   `TestReplayStoreContract`, `TestRevocationStoreContract`, plus
   `TestAccessTokenStoreContract` (opaque access tokens),
@@ -38,7 +38,7 @@ are things no constructor can check.
   plan for [rotating them](../GETTING_STARTED.md#9-rotating-a-signing-key).
 - [ ] **Client keys** from `keys.NewStaticClientKeys` or
   `keys.NewClientJWKSSource`. A `keys.ClientKeySource` of your own must
-  pass `keys.TestClientKeySourceContract`.
+  pass `keystest.TestClientKeySourceContract`.
   [Step 1](../GETTING_STARTED.md#1-dependencies-use-the-reference-implementations-to-start)
 - [ ] **An audit sink** (`Dependencies.Audit`), `server.SystemClock{}`
   and `crypto/rand.Reader`. Auditing is best-effort: an event the sink
@@ -153,7 +153,7 @@ are things no constructor can check.
   `Dependencies.PushedRequestLookup` to the `storage.PushedRequestLookup`
   built on your `Transactions` storage, if it has one (sqlstore's
   `db.PushedRequestLookup()` from sqlstore v0.11.0; one of your own
-  must pass `storage.TestPushedRequestLookupContract`): a `request_uri`
+  must pass `storagetest.TestPushedRequestLookupContract`): a `request_uri`
   that is unknown, expired, already used or presented with another
   `client_id` is then refused before anything is written. Without it,
   every such request leaves a record until it expires.
@@ -249,7 +249,7 @@ are things no constructor can check.
   `client.New` and `client.NewPublicClient` refuse an issuer or
   endpoint there, and `ResourceClient.Do` a request.
 - [ ] **A durable session store** that passes
-  `storage.TestSessionStoreContract` (`sqlstore`'s `Sessions()` does;
+  `storagetest.TestSessionStoreContract` (`sqlstore`'s `Sessions()` does;
   for a native app with `CallbackBindingDeviceLocalStore`, on SQLite),
   and durable keys declaring `keys.KeyCustodyAssurance`.
 - [ ] *(yours)* **Bind each authorization to the browser** that began it,

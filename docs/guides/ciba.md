@@ -184,7 +184,7 @@ func backchannelAuthentication(w http.ResponseWriter, r *http.Request) {
    client it was issued to can still redeem it; one that ignores the
    field spends an approval that poll observes, and that client's own
    poll then gets `invalid_grant`.
-   `storage.TestBackchannelAuthenticationStoreContract` skips its check
+   `storagetest.TestBackchannelAuthenticationStoreContract` skips its check
    of the field, rather than failing, for a store that ignores it.
 
 Set `Dependencies.Backchannel` (`memstore.NewBackchannelAuthenticationStore()`

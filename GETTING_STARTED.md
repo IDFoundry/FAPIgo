@@ -92,7 +92,7 @@ and a hardened `fapihttp.Fetcher`, caching per client. Both only ever
 look a `kid` up within the requesting client's own keys, refuse an
 unknown client, and also serve clients' encryption keys
 (`keys.ClientEncryptionKeySource`). If you do write your own, run
-`keys.TestClientKeySourceContract` against it in your tests.
+`keystest.TestClientKeySourceContract` against it in your tests.
 
 ## 2. Build a `Config`
 

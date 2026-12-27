@@ -407,7 +407,7 @@ type Dependencies struct {
 	// pairwise.NewReversibleWith (recommended; reversible), pairwise.NewMapping
 	// (reversible, store-backed), pairwise.NewHMAC or pairwise.NewHMACWith
 	// (one-way), or a Deriver of the embedder's own (run
-	// pairwise.TestDeriverContract against it). Whether pairwise subs can
+	// pairwisetest.TestDeriverContract against it). Whether pairwise subs can
 	// be mapped back to their users is whether it implements
 	// pairwise.Lookup. Required when Config.Subjects' Default is pairwise,
 	// and nil otherwise means no client can have pairwise subjects. Set

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"reflect"
 	"time"
 
 	"go.idfoundry.dev/fapigo/fapihttp"
@@ -143,10 +144,13 @@ func checkKeyCustody(name string, manager any) error {
 // mirrors server's own helper of the same name and signature.
 func checkKeySourceAssurance(name string, source any) error {
 	asserter, ok := source.(keys.KeySourceAssurance)
-	if !ok {
-		return fmt.Errorf("client: %s must implement keys.KeySourceAssurance under AssuranceProduction: add a Capabilities method reporting LiveFetchHardened (keys.JWKSIssuerKeySource over a hardened fetcher and keys.LocalIssuerKeys declare it)", name)
+	if !ok && depcheck.RenamedMethod(source, "Capabilities", reflect.TypeFor[keys.KeySourceCapabilities]()) {
+		return fmt.Errorf("client: %s has a Capabilities method returning keys.KeySourceCapabilities, which no longer declares it: keys.KeySourceAssurance's method has been KeySourceCapabilities since v0.103.0, so rename it", name)
 	}
-	if !asserter.Capabilities().LiveFetchHardened {
+	if !ok {
+		return fmt.Errorf("client: %s must implement keys.KeySourceAssurance under AssuranceProduction: add a KeySourceCapabilities method reporting LiveFetchHardened (keys.JWKSIssuerKeySource over a hardened fetcher and keys.LocalIssuerKeys declare it)", name)
+	}
+	if !asserter.KeySourceCapabilities().LiveFetchHardened {
 		return fmt.Errorf("client: %s must declare LiveFetchHardened capability under AssuranceProduction: fetch keys only through a fapihttp.Client that is HardenedForProduction, or not at all", name)
 	}
 	return nil

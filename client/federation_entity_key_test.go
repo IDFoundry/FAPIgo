@@ -29,7 +29,7 @@ func (s listedIssuerKeys) ResolveIssuerKeys(_ context.Context, req keys.IssuerKe
 	return set, nil
 }
 
-func (listedIssuerKeys) Capabilities() keys.KeySourceCapabilities {
+func (listedIssuerKeys) KeySourceCapabilities() keys.KeySourceCapabilities {
 	return keys.KeySourceCapabilities{LiveFetchHardened: true}
 }
 

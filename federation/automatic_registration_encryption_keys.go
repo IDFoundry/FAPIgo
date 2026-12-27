@@ -79,15 +79,15 @@ func NewAutomaticClientEncryptionKeySource(underlying keys.ClientEncryptionKeySo
 	return &AutomaticClientEncryptionKeySource{underlying: underlying, repo: repo}, nil
 }
 
-// Capabilities implements keys.KeySourceAssurance by forwarding
+// KeySourceCapabilities implements keys.KeySourceAssurance by forwarding
 // Underlying's own declaration, if it makes one, for the reason
-// AutomaticClientKeySource.Capabilities gives: Underlying answers for
+// AutomaticClientKeySource.KeySourceCapabilities gives: Underlying answers for
 // every statically registered client, so this type's own hardened
 // federation path doesn't make an Underlying that isn't hardened, or
 // doesn't declare, safe.
-func (s *AutomaticClientEncryptionKeySource) Capabilities() keys.KeySourceCapabilities {
+func (s *AutomaticClientEncryptionKeySource) KeySourceCapabilities() keys.KeySourceCapabilities {
 	if asserter, ok := s.underlying.(keys.KeySourceAssurance); ok {
-		return asserter.Capabilities()
+		return asserter.KeySourceCapabilities()
 	}
 	return keys.KeySourceCapabilities{}
 }

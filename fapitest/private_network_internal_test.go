@@ -51,10 +51,10 @@ func TestFirstPrivateIPv4(t *testing.T) {
 // production server take the harness's client key sources: they
 // resolve keys from memory, and fetch nothing.
 func TestHarnessKeySourcesFetchNothing(t *testing.T) {
-	if !(&memClientKeySource{}).Capabilities().LiveFetchHardened {
+	if !(&memClientKeySource{}).KeySourceCapabilities().LiveFetchHardened {
 		t.Error("memClientKeySource doesn't declare LiveFetchHardened")
 	}
-	if !(&memClientEncryptionKeySource{}).Capabilities().LiveFetchHardened {
+	if !(&memClientEncryptionKeySource{}).KeySourceCapabilities().LiveFetchHardened {
 		t.Error("memClientEncryptionKeySource doesn't declare LiveFetchHardened")
 	}
 }

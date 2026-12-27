@@ -35,9 +35,10 @@ type KeyCustody struct {
 // implementation declares its KeyCustody through. There is no default:
 // one that doesn't implement it is rejected under production assurance,
 // the same "declaring capabilities is not optional" stance
-// KeySourceAssurance and storage.StoreAssurance take. Its method is
-// named KeyCustody, not Capabilities, so a type that is also a key
-// source can implement both.
+// KeySourceAssurance and storage.StoreAssurance take. Each of the three
+// has a method of its own name (KeyCustody, KeySourceCapabilities and
+// Capabilities), so one type can be a key manager, a key source and a
+// store, and declare all three.
 //
 // A declaration is the operator's promise about the implementation, not
 // something this library verifies: production assurance trusts it, so

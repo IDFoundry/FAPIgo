@@ -101,7 +101,7 @@ func (f *fakeIssuerKeySource) ResolveIssuerKeys(ctx context.Context, req keys.Is
 	return keys.IssuerKeySet{Keys: []keys.IssuerKey{{KeyID: "as-kid", Algorithm: fapi.ES256, PublicKey: pub}}}, nil
 }
 
-func (f *fakeIssuerKeySource) Capabilities() keys.KeySourceCapabilities {
+func (f *fakeIssuerKeySource) KeySourceCapabilities() keys.KeySourceCapabilities {
 	return keys.KeySourceCapabilities{LiveFetchHardened: true}
 }
 

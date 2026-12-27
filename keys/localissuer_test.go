@@ -166,7 +166,7 @@ func TestLocalIssuerKeysDeclaresNoLiveFetch(t *testing.T) {
 		t.Fatalf("NewLocalIssuerKeys: %v", err)
 	}
 	var asserter keys.KeySourceAssurance = src
-	if !asserter.Capabilities().LiveFetchHardened {
+	if !asserter.KeySourceCapabilities().LiveFetchHardened {
 		t.Fatal("Capabilities().LiveFetchHardened = false, want true")
 	}
 }

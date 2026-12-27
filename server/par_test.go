@@ -194,7 +194,7 @@ func (f *fakeClientKeySource) ResolveVerificationKeys(_ context.Context, req key
 	return keys.VerificationKeySet{Keys: f.keysByClient[req.ClientID]}, nil
 }
 
-func (f *fakeClientKeySource) Capabilities() keys.KeySourceCapabilities {
+func (f *fakeClientKeySource) KeySourceCapabilities() keys.KeySourceCapabilities {
 	return keys.KeySourceCapabilities{LiveFetchHardened: true}
 }
 

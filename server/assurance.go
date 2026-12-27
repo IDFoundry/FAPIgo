@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"fmt"
 	"io"
+	"reflect"
 	"time"
 
 	"go.idfoundry.dev/fapigo/internal/depcheck"
@@ -253,10 +254,13 @@ func checkKeyCustody(name string, manager any, requireCrossInstanceConsistent bo
 // implement keys.KeySourceAssurance and to declare LiveFetchHardened.
 func checkKeySourceAssurance(name string, source any) error {
 	asserter, ok := source.(keys.KeySourceAssurance)
-	if !ok {
-		return fmt.Errorf("server: %s must implement keys.KeySourceAssurance under AssuranceProduction: add a Capabilities method reporting LiveFetchHardened", name)
+	if !ok && depcheck.RenamedMethod(source, "Capabilities", reflect.TypeFor[keys.KeySourceCapabilities]()) {
+		return fmt.Errorf("server: %s has a Capabilities method returning keys.KeySourceCapabilities, which no longer declares it: keys.KeySourceAssurance's method has been KeySourceCapabilities since v0.103.0, so rename it", name)
 	}
-	if !asserter.Capabilities().LiveFetchHardened {
+	if !ok {
+		return fmt.Errorf("server: %s must implement keys.KeySourceAssurance under AssuranceProduction: add a KeySourceCapabilities method reporting LiveFetchHardened", name)
+	}
+	if !asserter.KeySourceCapabilities().LiveFetchHardened {
 		return fmt.Errorf("server: %s must declare LiveFetchHardened capability under AssuranceProduction: fetch keys only through a fapihttp.Client that is HardenedForProduction, or not at all", name)
 	}
 	return nil

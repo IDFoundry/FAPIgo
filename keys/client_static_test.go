@@ -73,7 +73,7 @@ func TestStaticClientKeysServesKeysGivenDirectly(t *testing.T) {
 	if _, err := resolve("c", fapi.ES256, "k"); err == nil {
 		t.Fatalf("unknown client: no error")
 	}
-	if !src.Capabilities().LiveFetchHardened {
+	if !src.KeySourceCapabilities().LiveFetchHardened {
 		t.Fatalf("StaticClientKeys fetches nothing, so should declare LiveFetchHardened")
 	}
 }

@@ -72,11 +72,11 @@ func (l *LocalIssuerKeys) ResolveIssuerKeys(ctx context.Context, req IssuerKeyRe
 	return set, nil
 }
 
-// Capabilities implements KeySourceAssurance: LocalIssuerKeys never
+// KeySourceCapabilities implements KeySourceAssurance: LocalIssuerKeys never
 // fetches over the network. That describes its own ResolveIssuerKeys: a
-// wrapper overriding it to fetch must override Capabilities too (see
+// wrapper overriding it to fetch must override KeySourceCapabilities too (see
 // KeySourceAssurance).
-func (l *LocalIssuerKeys) Capabilities() KeySourceCapabilities {
+func (l *LocalIssuerKeys) KeySourceCapabilities() KeySourceCapabilities {
 	return KeySourceCapabilities{LiveFetchHardened: true}
 }
 

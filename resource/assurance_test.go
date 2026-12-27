@@ -27,7 +27,7 @@ type declaredKeys struct {
 	hardened bool
 }
 
-func (d *declaredKeys) Capabilities() keys.KeySourceCapabilities {
+func (d *declaredKeys) KeySourceCapabilities() keys.KeySourceCapabilities {
 	return keys.KeySourceCapabilities{LiveFetchHardened: d.hardened}
 }
 
@@ -78,7 +78,7 @@ type declaringResolver struct {
 	declared resource.AccessTokenAssurance
 }
 
-func (d declaringResolver) AccessTokenAssurance() resource.AccessTokenAssurance { return d.declared }
+func (d declaringResolver) ResolverAssurance() resource.AccessTokenAssurance { return d.declared }
 
 func jwtResolver(t *testing.T, source keys.IssuerKeySource) resource.JWTAccessTokens {
 	t.Helper()
@@ -455,5 +455,46 @@ func TestNewVerifierReportsEveryProductionRefusal(t *testing.T) {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("NewVerifier error = %q, want it to contain %q", err, want)
 		}
+	}
+}
+
+// oldNameKeys declares itself as a key source did before v0.103.0,
+// through a method called Capabilities.
+type oldNameKeys struct{ fakeIssuerKeySource }
+
+func (*oldNameKeys) Capabilities() keys.KeySourceCapabilities {
+	return keys.KeySourceCapabilities{LiveFetchHardened: true}
+}
+
+// oldNameResolver declares what it relies on as a resolver did before
+// v0.103.0, through a method called AccessTokenAssurance.
+type oldNameResolver struct {
+	customResolver
+	declared resource.AccessTokenAssurance
+}
+
+func (d oldNameResolver) AccessTokenAssurance() resource.AccessTokenAssurance { return d.declared }
+
+// TestNewVerifierSaysWhatToRename: a key source or a resolver that still
+// has its declaration's earlier method builds, and no longer declares
+// anything: production assurance says which method to rename.
+func TestNewVerifierSaysWhatToRename(t *testing.T) {
+	cfg, deps := productionSetup(t)
+	deps.AccessTokens = jwtResolver(t, &oldNameKeys{})
+	_, err := resource.NewVerifier(cfg, deps)
+	if want := "IssuerKeys has a Capabilities method returning keys.KeySourceCapabilities, which no longer declares it: keys.KeySourceAssurance's method has been KeySourceCapabilities since v0.103.0, so rename it"; err == nil || !strings.Contains(err.Error(), want) {
+		t.Fatalf("NewVerifier(key source with the earlier method) = %v\nwant it to say %q", err, want)
+	}
+
+	cfg, deps = productionSetup(t)
+	deps.AccessTokens = oldNameResolver{declared: resource.AccessTokenAssurance{IssuerKeys: &declaredKeys{hardened: true}}}
+	_, err = resource.NewVerifier(cfg, deps)
+	if want := "Dependencies.AccessTokens has an AccessTokenAssurance method returning resource.AccessTokenAssurance, which no longer declares it: resource.AccessTokenResolverAssurance's method has been ResolverAssurance since v0.103.0, so rename it"; err == nil || !strings.Contains(err.Error(), want) {
+		t.Fatalf("NewVerifier(resolver with the earlier method) = %v\nwant it to say %q", err, want)
+	}
+	deps.AccessTokens = customResolver{}
+	_, err = resource.NewVerifier(cfg, deps)
+	if want := "must be JWTAccessTokens, OpaqueAccessTokens, or implement resource.AccessTokenResolverAssurance"; err == nil || !strings.Contains(err.Error(), want) {
+		t.Fatalf("NewVerifier(resolver with no declaration) = %v\nwant it to say %q", err, want)
 	}
 }

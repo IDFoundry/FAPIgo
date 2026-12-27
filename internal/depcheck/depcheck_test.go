@@ -2,6 +2,7 @@ package depcheck
 
 import (
 	"io"
+	"reflect"
 	"testing"
 	"time"
 )
@@ -107,5 +108,49 @@ func TestClockOffset(t *testing.T) {
 		if got < tc.min || got > tc.max {
 			t.Errorf("%s: ClockOffset = %v, want between %v and %v", name, got, tc.min, tc.max)
 		}
+	}
+}
+
+type renamedResult struct{}
+
+type hasOldMethod struct{}
+
+func (hasOldMethod) Capabilities() renamedResult { return renamedResult{} }
+
+type hasOtherResult struct{}
+
+func (hasOtherResult) Capabilities() string { return "" }
+
+type hasArgument struct{}
+
+func (hasArgument) Capabilities(bool) renamedResult { return renamedResult{} }
+
+type onPointer struct{}
+
+func (*onPointer) Capabilities() renamedResult { return renamedResult{} }
+
+// TestRenamedMethod: only a method of the earlier name, taking nothing
+// and returning the declaration's own type, is taken for a declaration
+// made under the earlier name.
+func TestRenamedMethod(t *testing.T) {
+	result := reflect.TypeFor[renamedResult]()
+	for name, tc := range map[string]struct {
+		value any
+		want  bool
+	}{
+		"the earlier method":         {hasOldMethod{}, true},
+		"on a pointer":               {&onPointer{}, true},
+		"a value without the method": {onPointer{}, false},
+		"another result":             {hasOtherResult{}, false},
+		"an argument":                {hasArgument{}, false},
+		"no method":                  {struct{}{}, false},
+		"nil":                        {nil, false},
+	} {
+		if got := RenamedMethod(tc.value, "Capabilities", result); got != tc.want {
+			t.Errorf("%s: RenamedMethod = %v, want %v", name, got, tc.want)
+		}
+	}
+	if RenamedMethod(hasOldMethod{}, "KeySourceCapabilities", result) {
+		t.Error("RenamedMethod found a method under another name")
 	}
 }

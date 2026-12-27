@@ -11886,8 +11886,8 @@
   {
     "id": "fapitest-client-keys-fetch-nothing",
     "file": "fapitest/keys.go",
-    "old": "func (s *memClientKeySource) Capabilities() keys.KeySourceCapabilities {\n\treturn keys.KeySourceCapabilities{LiveFetchHardened: true}",
-    "new": "func (s *memClientKeySource) Capabilities() keys.KeySourceCapabilities {\n\treturn keys.KeySourceCapabilities{LiveFetchHardened: false}",
+    "old": "func (s *memClientKeySource) KeySourceCapabilities() keys.KeySourceCapabilities {\n\treturn keys.KeySourceCapabilities{LiveFetchHardened: true}",
+    "new": "func (s *memClientKeySource) KeySourceCapabilities() keys.KeySourceCapabilities {\n\treturn keys.KeySourceCapabilities{LiveFetchHardened: false}",
     "module": "root",
     "packages": [
       "./fapitest"
@@ -11898,8 +11898,8 @@
   {
     "id": "fapitest-client-encryption-keys-fetch-nothing",
     "file": "fapitest/keys.go",
-    "old": "func (s *memClientEncryptionKeySource) Capabilities() keys.KeySourceCapabilities {\n\treturn keys.KeySourceCapabilities{LiveFetchHardened: true}",
-    "new": "func (s *memClientEncryptionKeySource) Capabilities() keys.KeySourceCapabilities {\n\treturn keys.KeySourceCapabilities{LiveFetchHardened: false}",
+    "old": "func (s *memClientEncryptionKeySource) KeySourceCapabilities() keys.KeySourceCapabilities {\n\treturn keys.KeySourceCapabilities{LiveFetchHardened: true}",
+    "new": "func (s *memClientEncryptionKeySource) KeySourceCapabilities() keys.KeySourceCapabilities {\n\treturn keys.KeySourceCapabilities{LiveFetchHardened: false}",
     "module": "root",
     "packages": [
       "./fapitest"
@@ -13633,5 +13633,173 @@
     ],
     "run": "^TestIssuerErrorsNameTheArgument$",
     "why": "ResolveIssuer.Response refuses a ResolvedEntity no Resolver returned"
+  },
+  {
+    "id": "enum-empty-name-refused-where-zero-is-a-value",
+    "file": "internal/enumtext/enumtext.go",
+    "old": "if len(text) == 0 && !named(T(0)) {",
+    "new": "if len(text) == 0 {",
+    "module": "root",
+    "packages": [
+      "./internal/enumtext"
+    ],
+    "run": "^TestBothKindsOfEnum$",
+    "why": "an enum whose zero is one of its values has no name for nothing: \"\" is refused, never read as that value"
+  },
+  {
+    "id": "enum-number-must-be-a-value",
+    "file": "internal/enumtext/enumtext.go",
+    "old": "if int64(legacy) != number || (number != 0 && !named(legacy)) {",
+    "new": "if int64(legacy) != number {",
+    "module": "root",
+    "packages": [
+      "./internal/enumtext"
+    ],
+    "run": "^TestBothKindsOfEnum$",
+    "why": "a number that is none of an enum's values is refused, never kept as an unknown value"
+  },
+  {
+    "id": "enum-number-must-fit",
+    "file": "internal/enumtext/enumtext.go",
+    "old": "if int64(legacy) != number || (number != 0 && !named(legacy)) {",
+    "new": "if number != 0 && !named(legacy) {",
+    "module": "root",
+    "packages": [
+      "./internal/enumtext"
+    ],
+    "run": "^TestBothKindsOfEnum$",
+    "why": "a number too large for the enum's type is refused, never wrapped round to one of its values"
+  },
+  {
+    "id": "enum-signature-algorithm-written-by-name",
+    "file": "algorithm.go",
+    "old": "func (a SignatureAlgorithm) MarshalText() ([]byte, error) { return []byte(a.String()), nil }",
+    "new": "func (a SignatureAlgorithm) MarshalText() ([]byte, error) { return nil, nil }",
+    "module": "root",
+    "packages": [
+      "."
+    ],
+    "run": "^TestEnumsAreWrittenByName$",
+    "why": "a signature algorithm is written by name, so an audit log names the algorithm a token was signed with"
+  },
+  {
+    "id": "enum-signature-algorithm-reads-earlier-numbers",
+    "file": "algorithm.go",
+    "old": "return enumtext.UnmarshalJSON(a, data, \"fapi.SignatureAlgorithm\", ParseSignatureAlgorithm)",
+    "new": "return a.UnmarshalText(data)",
+    "module": "root",
+    "packages": [
+      "."
+    ],
+    "run": "^TestEnumsAreWrittenByName$",
+    "why": "a signature algorithm written as a number by an earlier release is still read"
+  },
+  {
+    "id": "enum-sender-constrain-written-by-name",
+    "file": "storage/enums.go",
+    "old": "func (s SenderConstrain) MarshalText() ([]byte, error) { return []byte(s.String()), nil }",
+    "new": "func (s SenderConstrain) MarshalText() ([]byte, error) { return nil, nil }",
+    "module": "root",
+    "packages": [
+      "./storage"
+    ],
+    "run": "^TestEnumsAreWrittenByName$",
+    "why": "a sender constraint is written by name, so a store that writes records as JSON holds no number"
+  },
+  {
+    "id": "enum-subject-kind-written-by-name",
+    "file": "resource/verify.go",
+    "old": "func (k SubjectKind) MarshalText() ([]byte, error) { return []byte(k.String()), nil }",
+    "new": "func (k SubjectKind) MarshalText() ([]byte, error) { return nil, nil }",
+    "module": "root",
+    "packages": [
+      "./resource"
+    ],
+    "run": "^(TestSubjectKindIsWrittenByName|TestAuthorizationContextNamesItsSubjectKind)$",
+    "why": "a verified request's subject kind is written by name"
+  },
+  {
+    "id": "enum-signature-algorithm-read-by-name",
+    "file": "algorithm.go",
+    "old": "return enumtext.Unmarshal(a, text, ParseSignatureAlgorithm)",
+    "new": "return enumtext.Unmarshal(a, []byte(\"ES256\"), ParseSignatureAlgorithm)",
+    "module": "root",
+    "packages": [
+      "."
+    ],
+    "run": "^TestEnumsAreWrittenByName$",
+    "why": "a signature algorithm's name is read as that algorithm, not another"
+  },
+  {
+    "id": "server-key-source-earlier-method-named",
+    "file": "server/assurance.go",
+    "old": "if !ok && depcheck.RenamedMethod(source, \"Capabilities\", reflect.TypeFor[keys.KeySourceCapabilities]()) {",
+    "new": "if ok && depcheck.RenamedMethod(source, \"Capabilities\", reflect.TypeFor[keys.KeySourceCapabilities]()) {",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestNewSaysWhatToRenameOnAnOldKeySource$",
+    "why": "a key source that still declares itself through Capabilities is told to rename the method, since nothing fails to build"
+  },
+  {
+    "id": "client-key-source-earlier-method-named",
+    "file": "client/assurance.go",
+    "old": "if !ok && depcheck.RenamedMethod(source, \"Capabilities\", reflect.TypeFor[keys.KeySourceCapabilities]()) {",
+    "new": "if ok && depcheck.RenamedMethod(source, \"Capabilities\", reflect.TypeFor[keys.KeySourceCapabilities]()) {",
+    "module": "root",
+    "packages": [
+      "./client"
+    ],
+    "run": "^TestNewSaysWhatToRenameOnAnOldKeySource$",
+    "why": "a key source that still declares itself through Capabilities is told to rename the method, since nothing fails to build"
+  },
+  {
+    "id": "resource-key-source-earlier-method-named",
+    "file": "resource/assurance.go",
+    "old": "if !ok && depcheck.RenamedMethod(source, \"Capabilities\", reflect.TypeFor[keys.KeySourceCapabilities]()) {",
+    "new": "if ok && depcheck.RenamedMethod(source, \"Capabilities\", reflect.TypeFor[keys.KeySourceCapabilities]()) {",
+    "module": "root",
+    "packages": [
+      "./resource"
+    ],
+    "run": "^TestNewVerifierSaysWhatToRename$",
+    "why": "a key source that still declares itself through Capabilities is told to rename the method, since nothing fails to build"
+  },
+  {
+    "id": "resource-resolver-earlier-method-named",
+    "file": "resource/assurance.go",
+    "old": "if depcheck.RenamedMethod(resolver, \"AccessTokenAssurance\", reflect.TypeFor[AccessTokenAssurance]()) {",
+    "new": "if false {",
+    "module": "root",
+    "packages": [
+      "./resource"
+    ],
+    "run": "^TestNewVerifierSaysWhatToRename$",
+    "why": "a resolver that still declares itself through AccessTokenAssurance is told to rename the method"
+  },
+  {
+    "id": "depcheck-renamed-method-result",
+    "file": "internal/depcheck/depcheck.go",
+    "old": "return ok && m.Type.NumIn() == 1 && m.Type.NumOut() == 1 && m.Type.Out(0) == result",
+    "new": "return ok && m.Type.NumIn() == 1 && m.Type.NumOut() == 1",
+    "module": "root",
+    "packages": [
+      "./internal/depcheck"
+    ],
+    "run": "^TestRenamedMethod$",
+    "why": "only a method returning the declaration's own type is taken for the declaration's earlier method: a store's Capabilities is not a key source's"
+  },
+  {
+    "id": "depcheck-renamed-method-arguments",
+    "file": "internal/depcheck/depcheck.go",
+    "old": "return ok && m.Type.NumIn() == 1 && m.Type.NumOut() == 1 && m.Type.Out(0) == result",
+    "new": "return ok && m.Type.NumOut() == 1 && m.Type.Out(0) == result",
+    "module": "root",
+    "packages": [
+      "./internal/depcheck"
+    ],
+    "run": "^TestRenamedMethod$",
+    "why": "a method that takes arguments is not the declaration's earlier method"
   }
 ]

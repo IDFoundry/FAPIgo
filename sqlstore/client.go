@@ -228,7 +228,7 @@ func (r *ClientRepository) Capabilities() storage.Capabilities { return r.d.capa
 // that). fetcher may be nil when no client registers a jwks_uri; under
 // server.AssuranceProduction, a fetcher must be
 // fapihttp.Client.HardenedForProduction (see
-// keys.ClientJWKSSource.Capabilities). An unknown client is an error
+// keys.ClientJWKSSource.KeySourceCapabilities). An unknown client is an error
 // wrapping ErrNotFound; a row whose keys don't parse, one wrapping
 // ErrClientConfig and storage.ErrStoreUnavailable.
 func (d *DB) ClientKeys(fetcher *fapihttp.Client, opts ...keys.ClientJWKSOption) (*keys.ClientJWKSSource, error) {

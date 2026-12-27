@@ -4,9 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"time"
 
 	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/internal/enumtext"
 )
 
 // BackchannelAuthenticationStatus is the closed set of states a pending
@@ -33,6 +35,57 @@ const (
 	// could not be authenticated at all.
 	BackchannelAuthenticationAuthenticationFailed
 )
+
+// String returns s's name ("pending", "approved", "denied" or
+// "authentication_failed"), or "" if s is not one of this package's
+// values.
+func (s BackchannelAuthenticationStatus) String() string {
+	switch s {
+	case BackchannelAuthenticationPending:
+		return "pending"
+	case BackchannelAuthenticationApproved:
+		return "approved"
+	case BackchannelAuthenticationDenied:
+		return "denied"
+	case BackchannelAuthenticationAuthenticationFailed:
+		return "authentication_failed"
+	default:
+		return ""
+	}
+}
+
+// ParseBackchannelAuthenticationStatus maps a name String returns to
+// its BackchannelAuthenticationStatus. Only the exact, case-sensitive
+// names are accepted.
+func ParseBackchannelAuthenticationStatus(name string) (BackchannelAuthenticationStatus, error) {
+	for s := BackchannelAuthenticationPending; s <= BackchannelAuthenticationAuthenticationFailed; s++ {
+		if s.String() == name {
+			return s, nil
+		}
+	}
+	return 0, fmt.Errorf("storage: unrecognized backchannel authentication status %q", name)
+}
+
+// MarshalText implements encoding.TextMarshaler: s's name, as String
+// gives it, so encoding/json and log/slog write s by name. The zero
+// value, which is no BackchannelAuthenticationStatus, is written as "".
+// A store that keeps the status as a number converts it itself: the
+// numbers are fixed, and Pending is 1.
+func (s BackchannelAuthenticationStatus) MarshalText() ([]byte, error) {
+	return []byte(s.String()), nil
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler: it reads a name as
+// ParseBackchannelAuthenticationStatus does, and "" as the zero value.
+func (s *BackchannelAuthenticationStatus) UnmarshalText(text []byte) error {
+	return enumtext.Unmarshal(s, text, ParseBackchannelAuthenticationStatus)
+}
+
+// UnmarshalJSON implements json.Unmarshaler: it reads the name
+// MarshalText writes, and the number releases before v0.103.0 wrote.
+func (s *BackchannelAuthenticationStatus) UnmarshalJSON(data []byte) error {
+	return enumtext.UnmarshalJSON(s, data, "storage.BackchannelAuthenticationStatus", ParseBackchannelAuthenticationStatus)
+}
 
 // NewBackchannelAuthentication is what CreateBackchannelAuthentication
 // persists for one client-initiated backchannel authentication request.

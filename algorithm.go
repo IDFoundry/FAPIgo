@@ -1,6 +1,10 @@
 package fapi
 
-import "fmt"
+import (
+	"fmt"
+
+	"go.idfoundry.dev/fapigo/internal/enumtext"
+)
 
 // SignatureAlgorithm is a closed set of JWS signature algorithms this
 // module supports. It exists so a JWT/JWS "alg" header — untrusted
@@ -168,4 +172,21 @@ func ParseSignatureAlgorithm(alg string) (SignatureAlgorithm, error) {
 	default:
 		return 0, fmt.Errorf("fapi: unsupported signature algorithm %q", alg)
 	}
+}
+
+// MarshalText implements encoding.TextMarshaler: a's name, as String
+// gives it, so encoding/json and log/slog write a by name. The zero
+// value, which is no SignatureAlgorithm, is written as "".
+func (a SignatureAlgorithm) MarshalText() ([]byte, error) { return []byte(a.String()), nil }
+
+// UnmarshalText implements encoding.TextUnmarshaler: it reads a name as
+// ParseSignatureAlgorithm does, and "" as the zero value.
+func (a *SignatureAlgorithm) UnmarshalText(text []byte) error {
+	return enumtext.Unmarshal(a, text, ParseSignatureAlgorithm)
+}
+
+// UnmarshalJSON implements json.Unmarshaler: it reads the name
+// MarshalText writes, and the number releases before v0.103.0 wrote.
+func (a *SignatureAlgorithm) UnmarshalJSON(data []byte) error {
+	return enumtext.UnmarshalJSON(a, data, "fapi.SignatureAlgorithm", ParseSignatureAlgorithm)
 }

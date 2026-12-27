@@ -1,6 +1,10 @@
 package fapi
 
-import "fmt"
+import (
+	"fmt"
+
+	"go.idfoundry.dev/fapigo/internal/enumtext"
+)
 
 // SubjectType is the kind of subject identifier ("sub") an end user has
 // at a client (OpenID Connect Core 1.0 §8): the same identifier at every
@@ -53,4 +57,21 @@ func ParseSubjectType(value string) (SubjectType, error) {
 	default:
 		return 0, fmt.Errorf("fapi: unsupported subject type %q", value)
 	}
+}
+
+// MarshalText implements encoding.TextMarshaler: t's name, as String
+// gives it, so encoding/json and log/slog write t by name. The zero
+// value, which is no SubjectType, is written as "".
+func (t SubjectType) MarshalText() ([]byte, error) { return []byte(t.String()), nil }
+
+// UnmarshalText implements encoding.TextUnmarshaler: it reads a name as
+// ParseSubjectType does, and "" as the zero value.
+func (t *SubjectType) UnmarshalText(text []byte) error {
+	return enumtext.Unmarshal(t, text, ParseSubjectType)
+}
+
+// UnmarshalJSON implements json.Unmarshaler: it reads the name
+// MarshalText writes, and the number releases before v0.103.0 wrote.
+func (t *SubjectType) UnmarshalJSON(data []byte) error {
+	return enumtext.UnmarshalJSON(t, data, "fapi.SubjectType", ParseSubjectType)
 }

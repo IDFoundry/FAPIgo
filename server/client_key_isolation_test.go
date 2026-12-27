@@ -35,7 +35,7 @@ func (k kidIndexClientKeys) ResolveVerificationKeys(_ context.Context, req keys.
 	return keys.VerificationKeySet{}, errors.New("unknown kid")
 }
 
-func (kidIndexClientKeys) Capabilities() keys.KeySourceCapabilities {
+func (kidIndexClientKeys) KeySourceCapabilities() keys.KeySourceCapabilities {
 	return keys.KeySourceCapabilities{LiveFetchHardened: true}
 }
 

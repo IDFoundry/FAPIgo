@@ -69,10 +69,11 @@ func TestAuditNamesAreTheConstants(t *testing.T) {
 	}
 }
 
-// TestAuditEventIsReadableInALog: an event's type and outcome are written
-// by name as JSON and by log/slog's handlers, whole or a field at a time.
+// TestAuditEventIsReadableInALog: an event's type, outcome and algorithms
+// are written by name as JSON and by log/slog's handlers, whole or a
+// field at a time.
 func TestAuditEventIsReadableInALog(t *testing.T) {
-	event := server.AuditEvent{Type: server.AuditEventRevokeToken, Outcome: server.AuditOutcomeFailure}
+	event := server.AuditEvent{Type: server.AuditEventRevokeToken, Outcome: server.AuditOutcomeFailure, Algorithm: fapi.PS256, ClientAlgorithm: fapi.MLDSA65}
 	encoded, err := json.Marshal(event)
 	if err != nil {
 		t.Fatal(err)
@@ -81,7 +82,10 @@ func TestAuditEventIsReadableInALog(t *testing.T) {
 	slog.New(slog.NewJSONHandler(&out, nil)).Info("audit", "type", event.Type, "outcome", event.Outcome, "event", event)
 	slog.New(slog.NewTextHandler(&out, nil)).Info("audit", "type", event.Type, "outcome", event.Outcome)
 	written := string(encoded) + out.String()
-	for _, want := range []string{`"Type":"revoke_token"`, `"Outcome":"failure"`, `"type":"revoke_token"`, `"outcome":"failure"`, "type=revoke_token outcome=failure"} {
+	for _, want := range []string{
+		`"Type":"revoke_token"`, `"Outcome":"failure"`, `"type":"revoke_token"`, `"outcome":"failure"`, "type=revoke_token outcome=failure",
+		`"Algorithm":"PS256"`, `"ClientAlgorithm":"ML-DSA-65"`,
+	} {
 		if !strings.Contains(written, want) {
 			t.Errorf("written %s\nwant it to contain %s", written, want)
 		}
@@ -89,8 +93,8 @@ func TestAuditEventIsReadableInALog(t *testing.T) {
 }
 
 // TestAuditEventDecodes: an event decodes from the JSON it encodes to, and
-// from what a release before v0.102.0 encoded, whose type and outcome are
-// numbers.
+// from what a release before v0.102.0 encoded, whose type, outcome and
+// algorithms are numbers.
 func TestAuditEventDecodes(t *testing.T) {
 	want := server.AuditEvent{
 		Type: server.AuditEventExchangeAuthorizationCode, Outcome: server.AuditOutcomeSuccess,
@@ -100,14 +104,15 @@ func TestAuditEventDecodes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	earlier := strings.NewReplacer(`"exchange_authorization_code"`, "4", `"success"`, "1").Replace(string(encoded))
+	earlier := strings.NewReplacer(`"exchange_authorization_code"`, "4", `"success"`, "1",
+		`"Algorithm":""`, `"Algorithm":0`, `"ClientAlgorithm":"ES256"`, `"ClientAlgorithm":1`).Replace(string(encoded))
 	for _, data := range []string{string(encoded), earlier} {
 		var got server.AuditEvent
 		if err := json.Unmarshal([]byte(data), &got); err != nil || got != want {
 			t.Errorf("decoding %s = %+v, %v, want %+v", data, got, err, want)
 		}
 	}
-	if !strings.Contains(earlier, `"Type":4`) || !strings.Contains(earlier, `"Outcome":1`) {
+	if !strings.Contains(earlier, `"Type":4`) || !strings.Contains(earlier, `"Outcome":1`) || !strings.Contains(earlier, `"Algorithm":0,`) || !strings.Contains(earlier, `"ClientAlgorithm":1`) {
 		t.Fatalf("the earlier encoding %s has no numbers", earlier)
 	}
 	counts := map[server.AuditEventType]map[server.AuditOutcome]int{server.AuditEventRevokeToken: {server.AuditOutcomeFailure: 2}}

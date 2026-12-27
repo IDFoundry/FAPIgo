@@ -175,6 +175,104 @@ A test that built a `ResolvedEntity` has to resolve one, with a
 Configurations. `encoding/json` now writes one as an empty object. A copy made that way was never complete: it had
 already lost the metadata policy it was resolved with.
 
+### Enums are written by name (fapi, storage, resource, server)
+
+**Affects:** code that writes one of these with `encoding/json` or
+`log/slog`, or reads what it wrote: `fapi.SignatureAlgorithm`,
+`KeyManagementAlgorithm`, `ContentEncryptionAlgorithm` and `SubjectType`;
+`storage.ClientAuthMethod`, `SenderConstrain`, `ApplicationType`,
+`BackchannelTokenDeliveryMode` and `BackchannelAuthenticationStatus`; and
+`resource.SubjectKind`. That is an audit sink that writes a whole
+`server.AuditEvent`, a handler that logs a `resource.AuthorizationContext`,
+and a store of your own that writes a `storage` record or a
+`storage.RegisteredClientConfig` as JSON.
+
+**Why:** each was written as its number, the order its constants are
+declared in, which nothing promised to keep. v0.102.0 gave an audit
+event's type and outcome their names. This does the same for every other
+enum, so no number is left for a later release to hold still.
+
+**What fails:** nothing at build. What you write changes.
+
+```
+Before  {"Type":"exchange_authorization_code","Algorithm":2,"ClientAlgorithm":1}
+After   {"Type":"exchange_authorization_code","Algorithm":"PS256","ClientAlgorithm":"ES256"}
+```
+
+A field left unset is written as `""`. Four enums have no unset value,
+since their zero value is their default, and are always written as a
+name: `ClientAuthMethod` (`private_key_jwt`), `SenderConstrain` (`dpop`),
+`ApplicationType` (`web`) and `BackchannelTokenDeliveryMode` (`poll`).
+
+**What to change:**
+
+- Change the queries, alerts and dashboards that look for the numbers.
+- To read what an earlier release wrote, nothing: each type reads its
+  name and its number.
+- If a store of your own writes these with `encoding/json`, and instances
+  on different releases share it, an instance on an earlier release can't
+  read a name. Upgrade the instances that share the store together, or
+  convert the value yourself (`int(v)`, or `v.String()` and the type's
+  `Parse` function) so that what you store doesn't depend on how the
+  library encodes it. `sqlstore` already does, and nothing changes in
+  what it stores.
+
+`storage.BackchannelAuthenticationStatus` and `resource.SubjectKind` had
+no names: both have a `String` now, and the first a
+`ParseBackchannelAuthenticationStatus`.
+
+### A key source declares itself through `KeySourceCapabilities` (keys)
+
+**Affects:** a key source of your own that implements
+`keys.KeySourceAssurance`: a `ClientKeySource`, `IssuerKeySource`,
+`ClientEncryptionKeySource` or `AttesterKeySource` used under production
+assurance, and a wrapper around one of FAPIgo's that overrides its
+declaration.
+
+**Why:** the method was `Capabilities`, which is also the method of
+`storage.StoreAssurance`, with a different result. One type couldn't have
+both, so a client registry in a database couldn't also be the source of
+its clients' keys under production assurance.
+
+**What fails:** usually nothing at build, and nothing under development
+assurance. Under production assurance `New` and `NewVerifier` refuse the
+source at startup, and say to rename its `Capabilities` method. The build
+fails only where your code calls `Capabilities` on one of FAPIgo's key
+sources.
+
+**What to change:** rename the method.
+
+```go
+// Before
+func (s *MyKeys) Capabilities() keys.KeySourceCapabilities {
+// After
+func (s *MyKeys) KeySourceCapabilities() keys.KeySourceCapabilities {
+```
+
+### A custom access token resolver declares itself through `ResolverAssurance` (resource)
+
+**Affects:** an `AccessTokenResolver` of your own that implements
+`resource.AccessTokenResolverAssurance`.
+
+**Why:** its method was `AccessTokenAssurance`, which is also the method
+of `server.AccessTokenIssuerAssurance`, with a different result. A token
+format of your own that both issues and resolves couldn't declare what
+it relies on to the server and to the resource server from one type.
+
+**What fails:** nothing at build, and nothing under development
+assurance. Under production assurance `resource.NewVerifier` refuses the
+resolver at startup, and says to rename its `AccessTokenAssurance`
+method.
+
+**What to change:** rename the method. The server's keeps its name.
+
+```go
+// Before
+func (r *MyTokens) AccessTokenAssurance() resource.AccessTokenAssurance {
+// After
+func (r *MyTokens) ResolverAssurance() resource.AccessTokenAssurance {
+```
+
 ## v0.102.0
 
 ### `SignUserInfoResponse` looks the client up (server, serverresource)

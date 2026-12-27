@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 
+	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/extension"
 	"go.idfoundry.dev/fapigo/internal/claimnames"
 	"go.idfoundry.dev/fapigo/internal/claimvalues"
@@ -22,19 +23,15 @@ import (
 // parameter (OIDC Core §5.5) is accepted but has no effect on what a
 // token contains.
 type IdentityClaimsSource interface {
-	// ResolveIdentityClaims returns identity claim values for subject,
-	// restricted to names — a claim not in names must not appear in the
-	// result, even if this source has a value for it. names holds only
-	// claims the client requested with the "claims" parameter (OIDC Core
-	// §5.5) and the application then approved for release, through
-	// GrantedAuthorization.ApprovedIdentityClaims. names is never
-	// empty when this method is called (callers skip the call entirely
-	// when nothing was requested), so an empty result here means "no
-	// value for any of these", not "return everything". Each value is
-	// already JSON-encoded. A name this source has no value for is
-	// simply absent from the result — that is not an error condition.
+	// ResolveIdentityClaims returns identity claim values for
+	// request.Subject, restricted to request.Names — a claim not in
+	// Names must not appear in the result, even if this source has a
+	// value for it. An empty result means "no value for any of these",
+	// not "return everything". Each value is already JSON-encoded. A
+	// name this source has no value for is simply absent from the
+	// result — that is not an error condition.
 	//
-	// The server enforces the restriction too: it puts only names into
+	// The server enforces the restriction too: it puts only Names into
 	// an ID token or UserInfo response, whatever this returns, and never
 	// a value for a claim it sets itself — "sub", "acr", "auth_time" and
 	// the like, which a client may request but the server answers. A
@@ -49,7 +46,26 @@ type IdentityClaimsSource interface {
 	// client included, refuse an ID token or UserInfo response carrying
 	// one, so the token request it would go into fails as server_error,
 	// and serverresource.UserInfoClaims returns an error.
-	ResolveIdentityClaims(ctx context.Context, subject string, names []string) (map[string]json.RawMessage, error)
+	ResolveIdentityClaims(ctx context.Context, request IdentityClaimsRequest) (map[string]json.RawMessage, error)
+}
+
+// IdentityClaimsRequest is what an IdentityClaimsSource is asked for.
+type IdentityClaimsRequest struct {
+	// Subject is the end user: the subject the application completed
+	// the authorization with, never the pairwise sub a client is given
+	// for them.
+	Subject string
+
+	// ClientID is the client the values are released to, in its ID
+	// token or the UserInfo response it asked for.
+	ClientID fapi.ClientID
+
+	// Names are the claims to resolve: only claims the client requested
+	// with the "claims" parameter (OIDC Core §5.5) and the application
+	// then approved for release, through
+	// GrantedAuthorization.ApprovedIdentityClaims. Never empty: the
+	// source isn't called when nothing was requested.
+	Names []string
 }
 
 // RequestedUserinfoClaimsKey is the access-token claim name this

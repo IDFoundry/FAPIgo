@@ -340,7 +340,8 @@ func (p *identityProvider) entityConfiguration(ctx context.Context) (string, err
 
 // ResolveIdentityClaims implements server.IdentityClaimsSource: the
 // approved claims of the citizen who signed in.
-func (p *identityProvider) ResolveIdentityClaims(_ context.Context, subject string, names []string) (map[string]json.RawMessage, error) {
+func (p *identityProvider) ResolveIdentityClaims(_ context.Context, request server.IdentityClaimsRequest) (map[string]json.RawMessage, error) {
+	subject, names := request.Subject, request.Names
 	for _, c := range p.country.citizens {
 		if c.sub != subject {
 			continue

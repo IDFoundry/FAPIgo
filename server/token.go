@@ -971,11 +971,11 @@ func tokenTypeFor(senderConstrain storage.SenderConstrain) string {
 // request asked the claim to have (OIDC Core §5.5.1: "When the Claim
 // value does not match the requested value, the Claim is not included in
 // the response").
-func (s *Server) withIdentityClaims(ctx context.Context, subject string, names []string, values claimvalues.Acceptable, base map[string]json.RawMessage) (map[string]json.RawMessage, error) {
+func (s *Server) withIdentityClaims(ctx context.Context, clientID fapi.ClientID, subject string, names []string, values claimvalues.Acceptable, base map[string]json.RawMessage) (map[string]json.RawMessage, error) {
 	if s.deps.IdentityClaims == nil || len(names) == 0 {
 		return base, nil
 	}
-	identity, err := s.deps.IdentityClaims.ResolveIdentityClaims(ctx, subject, names)
+	identity, err := s.deps.IdentityClaims.ResolveIdentityClaims(ctx, IdentityClaimsRequest{Subject: subject, ClientID: clientID, Names: slices.Clone(names)})
 	if err != nil {
 		return nil, err
 	}
@@ -1047,7 +1047,7 @@ func (s *Server) issueIDTokenForGrant(ctx context.Context, client storage.Regist
 	if algErr != nil {
 		return "", signedKey{}, algErr
 	}
-	claims, err := s.withIdentityClaims(ctx, grant.Subject, grant.RequestedIDTokenClaims, grant.RequestedIDTokenClaimValues, grant.TokenClaims)
+	claims, err := s.withIdentityClaims(ctx, client.ID(), grant.Subject, grant.RequestedIDTokenClaims, grant.RequestedIDTokenClaimValues, grant.TokenClaims)
 	if err != nil {
 		return "", signedKey{}, newError(ErrorServerError, 500, "failed to resolve identity claims", err)
 	}

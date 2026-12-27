@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"testing"
 
+	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/resource"
 	"go.idfoundry.dev/fapigo/server"
 	"go.idfoundry.dev/fapigo/serverresource"
@@ -17,12 +18,15 @@ import (
 type claimsSource struct {
 	asked    [][]string
 	subjects []string
+	clients  []fapi.ClientID
 	err      error
 }
 
-func (s *claimsSource) ResolveIdentityClaims(_ context.Context, subject string, names []string) (map[string]json.RawMessage, error) {
+func (s *claimsSource) ResolveIdentityClaims(_ context.Context, request server.IdentityClaimsRequest) (map[string]json.RawMessage, error) {
+	subject, names := request.Subject, request.Names
 	s.asked = append(s.asked, names)
 	s.subjects = append(s.subjects, subject)
+	s.clients = append(s.clients, request.ClientID)
 	return map[string]json.RawMessage{
 		"email": json.RawMessage(`"sam@example.com"`),
 		"name":  json.RawMessage(`"Sam Rivera"`),
@@ -35,7 +39,7 @@ func (s *claimsSource) ResolveIdentityClaims(_ context.Context, subject string, 
 }
 
 func authzFor(scopes []string, requested string) resource.AuthorizationContext {
-	a := resource.AuthorizationContext{InternalSubject: "user-1", Scopes: scopes, Claims: map[string]json.RawMessage{}}
+	a := resource.AuthorizationContext{InternalSubject: "user-1", ClientID: "rp-1", Scopes: scopes, Claims: map[string]json.RawMessage{}}
 	if requested != "" {
 		a.Claims[server.RequestedUserinfoClaimsKey] = json.RawMessage(requested)
 	}
@@ -56,6 +60,11 @@ func TestUserInfoClaimsReturnsOnlyWhatWasRequested(t *testing.T) {
 	}
 	if len(source.asked) != 1 || len(source.asked[0]) != 2 {
 		t.Errorf("source asked for %v, want [email name]", source.asked)
+	}
+	// The source is told whom the claims are released to, and about
+	// whom, so it can decide by client.
+	if len(source.clients) != 1 || source.clients[0] != "rp-1" || source.subjects[0] != "user-1" {
+		t.Errorf("source asked about %v for clients %v, want user-1 for rp-1", source.subjects, source.clients)
 	}
 }
 
@@ -189,7 +198,7 @@ func TestUserInfoClaimsHonoursRequestedValues(t *testing.T) {
 // fixedSource returns claims, whatever it's asked for.
 type fixedSource map[string]json.RawMessage
 
-func (s fixedSource) ResolveIdentityClaims(context.Context, string, []string) (map[string]json.RawMessage, error) {
+func (s fixedSource) ResolveIdentityClaims(context.Context, server.IdentityClaimsRequest) (map[string]json.RawMessage, error) {
 	return s, nil
 }
 

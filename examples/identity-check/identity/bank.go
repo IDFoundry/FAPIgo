@@ -312,7 +312,8 @@ type customerClaims struct{}
 
 // ResolveIdentityClaims implements server.IdentityClaimsSource. names
 // holds only claims the client asked for and the customer approved.
-func (customerClaims) ResolveIdentityClaims(_ context.Context, subject string, names []string) (map[string]json.RawMessage, error) {
+func (customerClaims) ResolveIdentityClaims(_ context.Context, request server.IdentityClaimsRequest) (map[string]json.RawMessage, error) {
+	subject, names := request.Subject, request.Names
 	c, ok := customerByName(subject)
 	if !ok {
 		return nil, fmt.Errorf("no customer %q", subject)

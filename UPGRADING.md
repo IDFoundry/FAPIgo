@@ -327,6 +327,37 @@ func (p policy) Authorize(ctx context.Context, request server.RARPolicyRequest) 
 }
 ```
 
+### An `IdentityClaimsSource` takes a request (server, serverresource)
+
+**Affects:** a `server.IdentityClaimsSource` of your own
+(`Dependencies.IdentityClaims`, and what `serverresource.UserInfoClaims`
+is given).
+
+**Why:** `ResolveIdentityClaims` took the subject and the claim names
+side by side, and nothing else: not the client the values are released
+to. Every OpenID Connect deployment implements this interface, and
+after 1.0 anything more it needed to be told would have meant a second
+interface. A request struct can gain fields.
+
+**What changes:** it takes a `server.IdentityClaimsRequest`, with the
+`Subject` and `Names` it took before and the `ClientID` the values are
+released to.
+
+**What fails:** the build.
+
+**What to change:** read the two values from the request.
+
+```go
+// Before
+func (s source) ResolveIdentityClaims(ctx context.Context, subject string, names []string) (map[string]json.RawMessage, error) {
+	return s.lookup(ctx, subject, names)
+}
+// After
+func (s source) ResolveIdentityClaims(ctx context.Context, request server.IdentityClaimsRequest) (map[string]json.RawMessage, error) {
+	return s.lookup(ctx, request.Subject, request.Names)
+}
+```
+
 ## v0.102.0
 
 ### `SignUserInfoResponse` looks the client up (server, serverresource)

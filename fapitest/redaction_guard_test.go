@@ -187,6 +187,7 @@ var guardedTypes = map[string]reflect.Type{
 	"server.FormParameter":                                  reflect.TypeFor[server.FormParameter](),
 	"server.FormRequest":                                    reflect.TypeFor[server.FormRequest](),
 	"server.GrantedAuthorization":                           reflect.TypeFor[server.GrantedAuthorization](),
+	"server.IdentityClaimsRequest":                          reflect.TypeFor[server.IdentityClaimsRequest](),
 	"server.InteractionHandle":                              reflect.TypeFor[server.InteractionHandle](),
 	"server.InteractionRequest":                             reflect.TypeFor[server.InteractionRequest](),
 	"server.InteractionRequired":                            reflect.TypeFor[server.InteractionRequired](),

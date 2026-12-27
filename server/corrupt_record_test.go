@@ -199,7 +199,7 @@ func completeBackchannelWithIDTokenScope(t *testing.T, h harness) (server.Backch
 // unavailable.
 type failingIdentityClaims struct{}
 
-func (failingIdentityClaims) ResolveIdentityClaims(context.Context, string, []string) (map[string]json.RawMessage, error) {
+func (failingIdentityClaims) ResolveIdentityClaims(context.Context, server.IdentityClaimsRequest) (map[string]json.RawMessage, error) {
 	return nil, errors.New("identity backend unavailable")
 }
 

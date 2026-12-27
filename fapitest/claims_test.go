@@ -12,7 +12,8 @@ import (
 
 type staticClaims map[string]json.RawMessage
 
-func (s staticClaims) ResolveIdentityClaims(_ context.Context, _ string, names []string) (map[string]json.RawMessage, error) {
+func (s staticClaims) ResolveIdentityClaims(_ context.Context, request server.IdentityClaimsRequest) (map[string]json.RawMessage, error) {
+	names := request.Names
 	out := map[string]json.RawMessage{}
 	for _, n := range names {
 		if v, ok := s[n]; ok {

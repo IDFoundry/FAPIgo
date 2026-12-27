@@ -624,6 +624,7 @@ interop-openid-client:
         - pairwise/**/*
         - resource/**/*
         - server/**/*
+        - serverconformance/**/*
         - serverresource/**/*
         - storage/**/*
   script:
@@ -660,6 +661,7 @@ interop-huskarl:
         - pairwise/**/*
         - resource/**/*
         - server/**/*
+        - serverconformance/**/*
         - serverresource/**/*
         - storage/**/*
   script:

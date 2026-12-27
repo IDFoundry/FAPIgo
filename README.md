@@ -99,7 +99,8 @@ rigorously tested internal protocol core (JOSE, DPoP, PAR, PKCE, JARM,
 request objects, client assertions, canonicalization) without sharing
 role-level types or behaviour. `serverresource` builds a `resource`
 verifier matching a `server` in the same process, for an authorization
-server that hosts its own protected endpoints.
+server that hosts its own protected endpoints. `serverconformance` is
+for conformance test harnesses only.
 
 A few helpers cover what every deployment otherwise writes by hand, and
 gets wrong in the same ways:

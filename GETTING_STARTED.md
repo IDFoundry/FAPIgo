@@ -1173,6 +1173,9 @@ registered for the client, and answers `AuthorizationLocalError` if it
 was removed since the request was pushed. An error for a request that
 never got as far as an interaction is never redirected:
 `BeginAuthorization` answers `LocalErrorResponse`, a page you render.
+(A conformance test harness, which can only check a redirected error,
+builds one with package `serverconformance`. It refuses under
+`AssuranceProduction`.)
 
 Redirect with **303 See Other** after the login or consent form's POST,
 so the browser follows with a GET (FAPI 2.0 Security Profile §5.3.2.2).

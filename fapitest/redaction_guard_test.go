@@ -27,6 +27,7 @@ import (
 	"go.idfoundry.dev/fapigo/pairwise"
 	"go.idfoundry.dev/fapigo/resource"
 	"go.idfoundry.dev/fapigo/server"
+	"go.idfoundry.dev/fapigo/serverconformance"
 	"go.idfoundry.dev/fapigo/storage"
 )
 
@@ -66,7 +67,7 @@ const guardGolden = "testdata/redaction.golden"
 
 // guardedPackages are the directories, from this one, whose exported
 // types the guard covers.
-var guardedPackages = []string{"..", "../backchannelhttp", "../client", "../client/sessioncookie", "../extension", "../fapihttp", "../federation", "../keys", "../keys/ephemeral", "../pairwise", "../resource", "../server", "../server/interactioncookie", "../serverresource", "../storage", "../storage/memstore", "."}
+var guardedPackages = []string{"..", "../backchannelhttp", "../client", "../client/sessioncookie", "../extension", "../fapihttp", "../federation", "../keys", "../keys/ephemeral", "../pairwise", "../resource", "../server", "../server/interactioncookie", "../serverconformance", "../serverresource", "../storage", "../storage/memstore", "."}
 
 // guardedTypes are the exported struct types whose renderings the guard
 // checks.
@@ -207,6 +208,7 @@ var guardedTypes = map[string]reflect.Type{
 	"server.TokenRevocationRequest":                         reflect.TypeFor[server.TokenRevocationRequest](),
 	"server.TokenRevocationResult":                          reflect.TypeFor[server.TokenRevocationResult](),
 	"server.VerifiedClientAttestation":                      reflect.TypeFor[server.VerifiedClientAttestation](),
+	"serverconformance.AuthorizationErrorRedirect":          reflect.TypeFor[serverconformance.AuthorizationErrorRedirect](),
 	"storage.AccessTokenLookup":                             reflect.TypeFor[storage.AccessTokenLookup](),
 	"storage.AuthorizationCodeAlreadyRedeemedError":         reflect.TypeFor[storage.AuthorizationCodeAlreadyRedeemedError](),
 	"storage.AuthorizationCodeRedemption":                   reflect.TypeFor[storage.AuthorizationCodeRedemption](),

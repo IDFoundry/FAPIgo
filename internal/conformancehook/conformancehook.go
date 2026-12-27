@@ -1,4 +1,4 @@
-// Package conformancehook lets this module's conformance binary reach
+// Package conformancehook lets package serverconformance reach
 // behaviour of package server that exists only so the OpenID Foundation
 // conformance suite can check it, without adding that behaviour to
 // server's exported API.

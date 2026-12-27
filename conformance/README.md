@@ -210,10 +210,10 @@ authenticated, and nothing establishes a redirect URI it can trust. A
 production server renders that as a page in the browser.
 `cmd/conformance-as` (`authorize.go`) redirects the error to the
 request's `redirect_uri` instead, once it has checked that the URI is
-registered for the `client_id`, using a hook internal to this module
-(`internal/conformancehook`): the suite checks a redirected
+registered for the `client_id`, using
+`serverconformance.BuildAuthorizationErrorRedirect`: the suite checks a redirected
 error automatically, but for an error page it can only ask for a
-screenshot. Under `AssuranceProduction` that hook refuses (RFC 9700
+screenshot. Under `AssuranceProduction` that function refuses (RFC 9700
 §4.11.2: authenticate the user before redirecting), and the binary
 renders its local page. So under production, the modules that send
 such requests — `par-attempt-reuse-request_uri`,

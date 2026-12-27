@@ -57,6 +57,7 @@ fapigo/                    // package fapi: shared value types only
 │   └── interactioncookie/  // an interaction carried in one encrypted browser cookie
 ├── resource/              // RS verification API
 ├── serverresource/        // a resource.Verifier matching a server in the same process
+├── serverconformance/     // what a conformance harness needs from a server and a deployment must not use
 ├── federation/            // OpenID Federation 1.0 leaf-entity primitives — a shared
 │                           // subsystem package like keys/storage, not a fourth role
 ├── extension/             // shared custom-parameter & RAR definitions
@@ -86,6 +87,7 @@ fapigo/                    // package fapi: shared value types only
 │   ├── metadata/               // AS metadata document parsing (the client's discovery)
 │   ├── httperror/               // shared error-type (server/resource/federation) mechanical bookkeeping
 │   ├── resourceerr/             // the store-outage check and error builder resource and serverresource share
+│   ├── conformancehook/         // how serverconformance reaches the server's unexported error redirect
 │   ├── nofollow/                // outbound requests that never follow a redirect or resend a body
 │   ├── critical/                 // JWS/JWE "crit" header parameter check (RFC 7515/7516)
 │   ├── authchallenge/           // WWW-Authenticate challenge parsing (RFC 9110 §11)
@@ -1127,7 +1129,8 @@ What still carries a value, on purpose:
 Log the library's values themselves, never those. fapitest's redaction
 guard checks what each exported struct type of every public package
 (the root package, `client`, `client/sessioncookie`, `server`,
-`server/interactioncookie`, `resource`, `serverresource`, `storage`,
+`server/interactioncookie`, `resource`, `serverresource`,
+`serverconformance`, `storage`,
 `storage/memstore`, `extension`, `federation`, `keys`,
 `keys/ephemeral`, `pairwise`, `fapihttp`, `backchannelhttp` and
 `fapitest`) prints, configuration and engines aside, against

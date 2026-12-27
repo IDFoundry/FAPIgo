@@ -308,24 +308,35 @@ if err != nil {
 }
 ```
 
-### `BuildAuthorizationErrorRedirect` is removed (server)
+### `BuildAuthorizationErrorRedirect` moves to `serverconformance` (server)
 
-**Affects:** a test harness that calls
+**Affects:** a conformance test harness that calls
 `Server.BuildAuthorizationErrorRedirect` to redirect an authorization
 error for a request that never got as far as an interaction. It already
 refused under `AssuranceProduction`.
 
-**Why:** it existed for FAPIgo's own conformance binary: the OpenID
-Foundation conformance suite can check such an error only when it is
-redirected. It redirects before any user has authenticated, which RFC
-9700 §4.11.2 forbids, so it was never for a production server, and as a
-method of `Server` it would have stayed in the API for good. The
-conformance binary now reaches it through an internal package.
+**Why:** it exists for conformance harnesses: the OpenID Foundation
+conformance suite can check such an error only when it is redirected.
+It redirects before any user has authenticated, which RFC 9700 §4.11.2
+forbids, so it was never for a deployment, and as a method of `Server`
+it sat beside the ones every deployment calls. It is now a function of
+the new package `serverconformance`, and takes the error itself where
+it took a code and a description.
 
 **What fails:** the build.
 
-**What to change:** render the `LocalErrorResponse` that
-`BeginAuthorization` returns as a page. Nothing replaces the method.
+**What to change:** a harness calls the function. Anything else renders
+the `LocalErrorResponse` that `BeginAuthorization` returns as a page.
+
+```go
+// Before
+dest, err := srv.BuildAuthorizationErrorRedirect(ctx, client, redirectURI, state,
+	string(a.Error.Code()), a.Error.PublicDescription())
+// After
+dest, err := serverconformance.BuildAuthorizationErrorRedirect(ctx, srv, serverconformance.AuthorizationErrorRedirect{
+	Client: client, RedirectURI: redirectURI, State: state, Error: a.Error,
+})
+```
 
 ### `RedirectResponse` is removed (server)
 

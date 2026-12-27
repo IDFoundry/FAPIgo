@@ -461,8 +461,9 @@ func TestBeginAuthorizationRejectsExpiredRequestURI(t *testing.T) {
 	wantNoInteractionRecords(t, transactions, replay)
 }
 
-// buildAuthorizationErrorRedirect is the error redirect this module's
-// conformance binary builds for srv, through internal/conformancehook.
+// buildAuthorizationErrorRedirect is the error redirect package
+// serverconformance builds for srv, called as that package calls it:
+// through internal/conformancehook.
 func buildAuthorizationErrorRedirect(ctx context.Context, srv *server.Server, client storage.RegisteredClient, redirectURI, state, errorCode, description string) (fapi.URL, error) {
 	return conformancehook.BuildAuthorizationErrorRedirect(ctx, srv, conformancehook.AuthorizationErrorRedirect{
 		Client: client, RedirectURI: redirectURI, State: state, ErrorCode: errorCode, Description: description,

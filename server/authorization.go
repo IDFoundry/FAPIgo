@@ -282,8 +282,9 @@ func (s *Server) beginFail(ctx context.Context, clientID fapi.ClientID, err *Err
 // Description and State (State may be empty, and is simply omitted from
 // the response when it is).
 //
-// It is not part of this package's API: this module's conformance
-// binary reaches it through internal/conformancehook. The OpenID
+// It is not part of this package's API: package serverconformance
+// offers it to conformance test harnesses, through
+// internal/conformancehook. The OpenID
 // Foundation conformance suite can only verify a validation failure
 // that is delivered by redirect, never the content of a locally
 // rendered page, which is what BeginAuthorization's LocalErrorResponse

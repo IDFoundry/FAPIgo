@@ -18,6 +18,38 @@ Most production-assurance changes only affect `Config.Assurance =
 AssuranceProduction`. A development-assurance setup built on `memstore`
 and `keys/ephemeral` needs only the steps not marked *production only*.
 
+## sqlstore v0.19.0
+
+### `DB.BatchingGrants` is removed, and two capabilities are no longer declared (sqlstore)
+
+**Affects:** code that wires `db.BatchingGrants()`, and code that reads
+`SerializableRedemption` or `EncryptedAtRest` from a `sqlstore` store's
+`Capabilities()`. Stores wired into `server.Dependencies` any other way
+need nothing, and there is no migration.
+
+**Why:** v0.18.0 deprecated `BatchingGrants`, once `db.Grants()`
+recorded a code's tokens in one statement itself. FAPIgo v0.103.0
+deprecated the two `storage.Capabilities` fields, which nothing reads,
+and [v0.104.0](#v01040) removes them, so a `sqlstore` that set them
+wouldn't build with it.
+
+**What fails:** the build, where `BatchingGrants` is called. A store's
+`Capabilities()` no longer sets the two fields: on SQLite it was
+`SerializableRedemption`, and with a `Sealer` `EncryptedAtRest`.
+
+**What to change:** wire `db.Grants()`, which is what `BatchingGrants`
+returned.
+
+```go
+// Before
+deps.Grants = db.BatchingGrants()
+// After
+deps.Grants = db.Grants()
+```
+
+v0.19.0 still requires FAPIgo v0.103.0, and it builds with v0.104.0,
+which v0.18 doesn't: take the two together.
+
 ## v0.104.0
 
 ### Automatic client registration is configured through `server` only (federation)

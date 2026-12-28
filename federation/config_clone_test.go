@@ -14,7 +14,6 @@ import (
 	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/fapihttp"
 	"go.idfoundry.dev/fapigo/federation"
-	intfed "go.idfoundry.dev/fapigo/internal/federation"
 	"go.idfoundry.dev/fapigo/internal/jose"
 	"go.idfoundry.dev/fapigo/keys"
 )
@@ -85,12 +84,12 @@ func setupSelfSignedAnchor(t *testing.T) selfSignedAnchor {
 	t.Helper()
 	a := selfSignedAnchor{key: generateKey(t), now: time.Now()}
 	entityID, ts := singleEntityServer(t, func(id string) string {
-		token, err := intfed.Create(intfed.CreateParams{
+		token, err := federation.Create(federation.CreateParams{
 			Signer: a.key, Algorithm: fapi.ES256, KeyID: "ta",
 			Issuer: id, Subject: id, Now: a.now, Lifetime: time.Hour, JWKS: jwksFor(t, "ta", a.key),
 		})
 		if err != nil {
-			t.Fatalf("intfed.Create: %v", err)
+			t.Fatalf("federation.Create: %v", err)
 		}
 		return token
 	}, nil)
@@ -151,9 +150,9 @@ func TestNewSelfIssuerCopiesItsConfig(t *testing.T) {
 	if err != nil {
 		t.Fatalf("EntityConfiguration: %v", err)
 	}
-	stmt, err := intfed.Parse(token)
+	stmt, err := federation.Parse(token)
 	if err != nil {
-		t.Fatalf("intfed.Parse: %v", err)
+		t.Fatalf("federation.Parse: %v", err)
 	}
 	// Verified against its own claimed jwks, as Resolver.verifySelfSigned
 	// does: the key manager's ES256 key, which signed it, then its EdDSA
@@ -162,7 +161,7 @@ func TestNewSelfIssuerCopiesItsConfig(t *testing.T) {
 	if err != nil || len(candidates) != 2 || candidates[0].KeyID != "ta" || candidates[1].KeyID != "ta-ed" {
 		t.Fatalf("jose.ParseJWKSet(ClaimedJWKS) = %d keys, %v; want the ES256 and the EdDSA key", len(candidates), err)
 	}
-	claims, err := stmt.Verify(candidates[0].PublicKey, intfed.VerifyPolicy{
+	claims, err := stmt.Verify(candidates[0].PublicKey, federation.VerifyPolicy{
 		ExpectedIssuer: "https://ta.example.org", ExpectedSubject: "https://ta.example.org",
 		Algorithm: fapi.ES256, Now: now, MaxLifetime: 2 * time.Hour,
 	})

@@ -10,7 +10,6 @@ import (
 
 	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/federation"
-	intfed "go.idfoundry.dev/fapigo/internal/federation"
 )
 
 func validResolveIssueConfig() federation.ResolveIssueConfig {
@@ -83,14 +82,14 @@ func TestResolveIssuerResponse(t *testing.T) {
 		t.Fatalf("Response: %v", err)
 	}
 
-	resp, err := intfed.ParseResolveResponse(token)
+	resp, err := federation.ParseResolveResponse(token)
 	if err != nil {
 		t.Fatalf("ParseResolveResponse: %v", err)
 	}
 	if resp.ClaimedIssuer() != "https://resolver.example.org" {
 		t.Errorf("ClaimedIssuer() = %q", resp.ClaimedIssuer())
 	}
-	claims, err := resp.Verify(&key.PublicKey, intfed.ResolveResponseVerifyPolicy{
+	claims, err := resp.Verify(&key.PublicKey, federation.ResolveResponseVerifyPolicy{
 		ExpectedIssuer: "https://resolver.example.org", ExpectedSubject: f.leID,
 		Algorithm: fapi.ES256, Now: f.now.Add(time.Minute),
 	})
@@ -140,11 +139,11 @@ func TestResolveIssuerResponseFiltersEntityTypes(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Response: %v", err)
 	}
-	resp, err := intfed.ParseResolveResponse(token)
+	resp, err := federation.ParseResolveResponse(token)
 	if err != nil {
 		t.Fatalf("ParseResolveResponse: %v", err)
 	}
-	claims, err := resp.Verify(&key.PublicKey, intfed.ResolveResponseVerifyPolicy{
+	claims, err := resp.Verify(&key.PublicKey, federation.ResolveResponseVerifyPolicy{
 		ExpectedIssuer: "https://resolver.example.org", ExpectedSubject: "https://op.example.org",
 		Algorithm: fapi.ES256, Now: time.Now(),
 	})
@@ -199,11 +198,11 @@ func TestResolveIssuerResponseIncludesVerifiedTrustMark(t *testing.T) {
 		t.Fatalf("Response: %v", err)
 	}
 
-	resp, err := intfed.ParseResolveResponse(token)
+	resp, err := federation.ParseResolveResponse(token)
 	if err != nil {
 		t.Fatalf("ParseResolveResponse: %v", err)
 	}
-	respClaims, err := resp.Verify(&key.PublicKey, intfed.ResolveResponseVerifyPolicy{
+	respClaims, err := resp.Verify(&key.PublicKey, federation.ResolveResponseVerifyPolicy{
 		ExpectedIssuer: "https://resolver.example.org", ExpectedSubject: f.leID,
 		Algorithm: fapi.ES256, Now: f.now,
 	})
@@ -241,18 +240,18 @@ func TestResolveIssuerResponseCapsExpiryToTrustMark(t *testing.T) {
 	// 1-hour lifetime); this trust mark's own exp is earlier still.
 	earlyExpiry := f.now.Add(time.Minute)
 	trustMarks := []federation.VerifiedTrustMark{{
-		RawTrustMark: intfed.RawTrustMark{TrustMarkType: testTrustMarkType, TrustMark: "placeholder"},
+		RawTrustMark: federation.RawTrustMark{TrustMarkType: testTrustMarkType, TrustMark: "placeholder"},
 		ExpiresAt:    earlyExpiry,
 	}}
 	token, err := issuer.Response(context.Background(), federation.ResolveResponseParams{Resolved: resolved, TrustAnchors: []string{f.taID}, TrustMarks: trustMarks})
 	if err != nil {
 		t.Fatalf("Response: %v", err)
 	}
-	resp, err := intfed.ParseResolveResponse(token)
+	resp, err := federation.ParseResolveResponse(token)
 	if err != nil {
 		t.Fatalf("ParseResolveResponse: %v", err)
 	}
-	claims, err := resp.Verify(&key.PublicKey, intfed.ResolveResponseVerifyPolicy{
+	claims, err := resp.Verify(&key.PublicKey, federation.ResolveResponseVerifyPolicy{
 		ExpectedIssuer: "https://resolver.example.org", ExpectedSubject: f.leID,
 		Algorithm: fapi.ES256, Now: f.now,
 	})

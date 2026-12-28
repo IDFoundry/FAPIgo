@@ -8,7 +8,6 @@ import (
 
 	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/federation"
-	intfed "go.idfoundry.dev/fapigo/internal/federation"
 )
 
 func newTestSelfIssuer(t *testing.T, authorityHints []string) (*federation.SelfIssuer, json.RawMessage) {
@@ -40,12 +39,12 @@ func newTestSubordinateIssuer(t *testing.T) (*federation.SubordinateIssuer, json
 // would require.
 func requireParsesAndValidates(t *testing.T, token string) {
 	t.Helper()
-	st, err := intfed.Parse(token)
+	st, err := federation.Parse(token)
 	if err != nil {
-		t.Fatalf("intfed.Parse: %v", err)
+		t.Fatalf("federation.Parse: %v", err)
 	}
 	policy, crit := st.ClaimedMetadataPolicy()
-	if err := intfed.ValidatePolicy(policy, crit); err != nil {
+	if err := federation.ValidatePolicy(policy, crit); err != nil {
 		t.Fatalf("ValidatePolicy: %v", err)
 	}
 }
@@ -131,7 +130,7 @@ func TestSubordinateIssuerRefusesNonConformantClaims(t *testing.T) {
 
 func testTrustMarkOfType(t *testing.T, trustMarkType string) string {
 	t.Helper()
-	mark, err := intfed.CreateTrustMark(intfed.CreateTrustMarkParams{
+	mark, err := federation.CreateTrustMark(federation.CreateTrustMarkParams{
 		Signer: generateKey(t), Algorithm: fapi.ES256, KeyID: "tmi",
 		Issuer: "https://tmi.example.org", Subject: "https://le.example.org",
 		TrustMarkType: trustMarkType, Now: time.Now(),

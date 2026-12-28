@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"go.idfoundry.dev/fapigo/internal/fedaccess"
-	intfed "go.idfoundry.dev/fapigo/internal/federation"
 )
 
 // Automatic client registration lives outside this package
@@ -31,13 +30,13 @@ func init() {
 		return out
 	}
 	fedaccess.PermittedStrings = func(ops map[string]json.RawMessage) ([]string, bool, error) {
-		return intfed.PermittedStrings(ops)
+		return permittedStrings(ops)
 	}
 	fedaccess.PermittedArrayStrings = func(ops map[string]json.RawMessage) ([]string, bool, error) {
-		return intfed.PermittedArrayStrings(ops)
+		return permittedArrayStrings(ops)
 	}
 	fedaccess.PermittedSpaceDelimitedStrings = func(ops map[string]json.RawMessage) ([]string, bool, error) {
-		return intfed.PermittedSpaceDelimitedStrings(ops)
+		return permittedSpaceDelimitedStrings(ops)
 	}
 }
 

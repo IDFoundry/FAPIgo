@@ -14,7 +14,6 @@ import (
 	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/fapihttp"
 	"go.idfoundry.dev/fapigo/federation"
-	intfed "go.idfoundry.dev/fapigo/internal/federation"
 )
 
 // accreditationFederation is a TA -> LE federation whose TA publishes
@@ -24,7 +23,7 @@ import (
 type accreditationFederation struct {
 	resolver                       *federation.Resolver
 	leID, taID                     string
-	byTA, selfIssued, withoutKeyID intfed.RawTrustMark
+	byTA, selfIssued, withoutKeyID federation.RawTrustMark
 }
 
 // subject resolves the federation's leaf, the subject of its Trust Marks.
@@ -49,12 +48,12 @@ func setupAccreditationFederation(t *testing.T, trustMarkIssuers func(taID, leID
 	t.Cleanup(leServer.Close)
 	taID, leID := taServer.URL, leServer.URL
 
-	sign := func(p intfed.CreateParams) string {
+	sign := func(p federation.CreateParams) string {
 		t.Helper()
 		// Unchecked: one of the subject's Trust Marks has no kid.
-		token, err := intfed.CreateUncheckedForTesting(p)
+		token, err := federation.CreateUncheckedForTesting(p)
 		if err != nil {
-			t.Fatalf("intfed.Create: %v", err)
+			t.Fatalf("federation.Create: %v", err)
 		}
 		return token
 	}
@@ -62,25 +61,25 @@ func setupAccreditationFederation(t *testing.T, trustMarkIssuers func(taID, leID
 		return map[string]any{"iss": iss, "sub": leID, "trust_mark_type": testTrustMarkType, "iat": now.Unix(), "exp": now.Add(time.Hour).Unix()}
 	}
 	f := accreditationFederation{leID: leID, taID: taID}
-	f.byTA = intfed.RawTrustMark{TrustMarkType: testTrustMarkType, TrustMark: signTrustMark(t, taKey, "ta", markClaims(taID))}
-	f.selfIssued = intfed.RawTrustMark{TrustMarkType: testTrustMarkType, TrustMark: signTrustMark(t, leKey, "le", markClaims(leID))}
-	f.withoutKeyID = intfed.RawTrustMark{TrustMarkType: testTrustMarkType, TrustMark: signTrustMark(t, taKey, "", markClaims(taID))}
+	f.byTA = federation.RawTrustMark{TrustMarkType: testTrustMarkType, TrustMark: signTrustMark(t, taKey, "ta", markClaims(taID))}
+	f.selfIssued = federation.RawTrustMark{TrustMarkType: testTrustMarkType, TrustMark: signTrustMark(t, leKey, "le", markClaims(leID))}
+	f.withoutKeyID = federation.RawTrustMark{TrustMarkType: testTrustMarkType, TrustMark: signTrustMark(t, taKey, "", markClaims(taID))}
 
-	taMux.HandleFunc("/.well-known/openid-federation", serveStatement(sign(intfed.CreateParams{
+	taMux.HandleFunc("/.well-known/openid-federation", serveStatement(sign(federation.CreateParams{
 		Signer: taKey, Algorithm: fapi.ES256, KeyID: "ta",
 		Issuer: taID, Subject: taID, Now: now, Lifetime: time.Hour, JWKS: taJWKS,
 		Metadata:         federationEntityMetadata(t, taID+"/fetch"),
 		TrustMarkIssuers: trustMarkIssuers(taID, leID),
 	})))
-	taMux.HandleFunc("/fetch", serveFetch(map[string]string{leID: sign(intfed.CreateParams{
+	taMux.HandleFunc("/fetch", serveFetch(map[string]string{leID: sign(federation.CreateParams{
 		Signer: taKey, Algorithm: fapi.ES256, KeyID: "ta",
 		Issuer: taID, Subject: leID, Now: now, Lifetime: time.Hour, JWKS: leJWKS,
 	})}))
-	leMux.HandleFunc("/.well-known/openid-federation", serveStatement(sign(intfed.CreateParams{
+	leMux.HandleFunc("/.well-known/openid-federation", serveStatement(sign(federation.CreateParams{
 		Signer: leKey, Algorithm: fapi.ES256, KeyID: "le",
 		Issuer: leID, Subject: leID, Now: now, Lifetime: time.Hour, JWKS: leJWKS,
 		AuthorityHints: []string{taID},
-		TrustMarks:     []intfed.RawTrustMark{f.byTA, f.selfIssued, f.withoutKeyID},
+		TrustMarks:     []federation.RawTrustMark{f.byTA, f.selfIssued, f.withoutKeyID},
 	})))
 
 	pool := x509.NewCertPool()
@@ -149,7 +148,7 @@ func TestVerifyTrustMarkRequiresKeyID(t *testing.T) {
 		return map[string][]string{testTrustMarkType: {taID}}
 	})
 	_, err := f.resolver.VerifyTrustMark(context.Background(), f.subject(t), f.withoutKeyID, federation.AcceptAnyFederationIssuer)
-	if !errors.Is(err, intfed.ErrMissingKeyID) {
+	if !errors.Is(err, federation.ErrMissingKeyID) {
 		t.Fatalf("VerifyTrustMark(no kid) = %v, want a kid error", err)
 	}
 }

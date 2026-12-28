@@ -8,15 +8,14 @@ import (
 	"time"
 
 	"go.idfoundry.dev/fapigo/federation"
-	intfed "go.idfoundry.dev/fapigo/internal/federation"
 )
 
 // rpPolicyCreatingClient is a metadata policy that, if it were applied to
 // an entity with no openid_relying_party metadata, would build a complete
 // relying party registration out of nothing.
-func rpPolicyCreatingClient(t *testing.T) intfed.MetadataPolicy {
+func rpPolicyCreatingClient(t *testing.T) federation.MetadataPolicy {
 	t.Helper()
-	var p intfed.MetadataPolicy
+	var p federation.MetadataPolicy
 	raw := `{"openid_relying_party":{
 		"redirect_uris":{"value":["https://attacker.example/cb"]},
 		"token_endpoint_auth_method":{"value":"private_key_jwt"},
@@ -34,7 +33,7 @@ func rpPolicyCreatingClient(t *testing.T) intfed.MetadataPolicy {
 // vouches for into a relying party and get it registered.
 func TestPolicyDoesNotRecreateAFilteredEntityType(t *testing.T) {
 	f := setupConstrainedFederationWith(t, constrainedFederationParams{
-		constraints: &intfed.Constraints{AllowedEntityTypes: []string{"openid_provider"}},
+		constraints: &federation.Constraints{AllowedEntityTypes: []string{"openid_provider"}},
 		policy:      rpPolicyCreatingClient(t),
 		leMetadata: map[string]json.RawMessage{
 			"openid_provider":      json.RawMessage(`{"authorization_endpoint":"https://op.example/authorize"}`),
@@ -59,7 +58,7 @@ func TestPolicyDoesNotRecreateAFilteredEntityType(t *testing.T) {
 // resolution fail.
 func TestPolicyForAnAbsentEntityTypeIsIgnored(t *testing.T) {
 	policy := rpPolicyCreatingClient(t)
-	policy["openid_relying_party"]["contacts"] = intfed.PolicyOperators{"essential": json.RawMessage(`true`)}
+	policy["openid_relying_party"]["contacts"] = federation.PolicyOperators{"essential": json.RawMessage(`true`)}
 	f := setupConstrainedFederationWith(t, constrainedFederationParams{
 		policy:     policy,
 		leMetadata: map[string]json.RawMessage{"openid_provider": json.RawMessage(`{"authorization_endpoint":"https://op.example/authorize"}`)},
@@ -118,8 +117,8 @@ func TestEntityIDWithTrailingDotRefused(t *testing.T) {
 		t.Errorf("ValidEntityID with a dot ending the path: %v, want accepted", err)
 	}
 
-	f := setupConstrainedFederation(t, &intfed.Constraints{
-		NamingConstraints: &intfed.NamingConstraints{Excluded: []string{loopbackHost}},
+	f := setupConstrainedFederation(t, &federation.Constraints{
+		NamingConstraints: &federation.NamingConstraints{Excluded: []string{loopbackHost}},
 	}, nil)
 	dotted := strings.Replace(f.leID, loopbackHost, loopbackHost+".", 1)
 	if _, err := f.newResolver(t).Resolve(context.Background(), dotted); err == nil {

@@ -10,7 +10,6 @@ import (
 
 	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/federation"
-	intfed "go.idfoundry.dev/fapigo/internal/federation"
 	"go.idfoundry.dev/fapigo/keys"
 )
 
@@ -115,7 +114,7 @@ func TestIssuerErrorsNameTheArgument(t *testing.T) {
 		"delegation subject invalid": {delegation(federation.DelegationParams{Subject: "not-a-url", TrustMarkType: markType}), "DelegationParams.Subject: " + invalid},
 		"delegation to the owner":    {delegation(federation.DelegationParams{Subject: validTrustMarkIssueConfig().EntityID, TrustMarkType: markType}), "DelegationParams.Subject must not equal TrustMarkIssueConfig.EntityID, the owner's own identifier"},
 		"delegation type":            {delegation(federation.DelegationParams{Subject: subject}), "DelegationParams.TrustMarkType is required"},
-		"status trust mark":          {status(federation.StatusResponseParams{Status: intfed.TrustMarkStatusActive}), "StatusResponseParams.TrustMark is required"},
+		"status trust mark":          {status(federation.StatusResponseParams{Status: federation.TrustMarkStatusActive}), "StatusResponseParams.TrustMark is required"},
 		"status":                     {status(federation.StatusResponseParams{TrustMark: "a.b.c"}), "StatusResponseParams.Status is required"},
 		"subordinate JWKS": {func() error {
 			_, err := subordinates.SubordinateStatement(context.Background(), federation.SubordinateStatementParams{Subject: "https://le.example.org"})

@@ -8,45 +8,8 @@ import (
 	"slices"
 
 	fapi "go.idfoundry.dev/fapigo"
-	intfed "go.idfoundry.dev/fapigo/internal/federation"
 	"go.idfoundry.dev/fapigo/internal/jose"
 	"go.idfoundry.dev/fapigo/keys"
-)
-
-// These name the internal/federation types a Federation Historical Keys
-// response is built from and parsed into (OpenID Federation 1.0 §8.7.2),
-// so code outside this module can construct HistoricalKeysIssuer's
-// input and read Resolver.FetchHistoricalKeys' output by name.
-type (
-	// HistoricalKeyParams is one retired key to publish through
-	// HistoricalKeysIssuer.Response: its "kid" (KeyID, required), the
-	// algorithm it signed with (Algorithm, required), its public key
-	// (PublicKey, required — never a private key), its "exp" (ExpiresAt,
-	// required: §8.7.2 "After this time the key MUST NOT be considered
-	// valid"), its optional "iat" (IssuedAt) and "nbf" (NotBefore), and
-	// its optional "revoked" object (Revoked).
-	HistoricalKeyParams = intfed.HistoricalKeyParams
-
-	// HistoricalKey is one verified "keys" entry, as
-	// Resolver.FetchHistoricalKeys returns it in HistoricalKeysClaims.
-	HistoricalKey = intfed.HistoricalKey
-
-	// KeyRevocation is a historical key's "revoked" object (§8.7.2):
-	// RevokedAt (its "revoked_at", required when the object is present)
-	// and Reason (its "reason", optional).
-	KeyRevocation = intfed.KeyRevocation
-
-	// KeyRevocationReason is a KeyRevocation's "reason" (§8.7.3).
-	KeyRevocationReason = intfed.KeyRevocationReason
-)
-
-// The key revocation reasons OpenID Federation 1.0 §8.7.3 defines. A
-// federation MAY define more; see HistoricalKeysIssueConfig's
-// AdditionalRevocationReasons.
-const (
-	KeyRevocationReasonUnspecified = intfed.KeyRevocationReasonUnspecified
-	KeyRevocationReasonCompromised = intfed.KeyRevocationReasonCompromised
-	KeyRevocationReasonSuperseded  = intfed.KeyRevocationReasonSuperseded
 )
 
 // HistoricalKeysIssueConfig configures a HistoricalKeysIssuer. It is
@@ -219,7 +182,7 @@ func (i *HistoricalKeysIssuer) Response(ctx context.Context, keys []HistoricalKe
 		seen[k.KeyID] = true
 	}
 
-	token, err := intfed.CreateHistoricalKeysResponse(intfed.CreateHistoricalKeysResponseParams{
+	token, err := createHistoricalKeysResponse(createHistoricalKeysResponseParams{
 		Signer: signer, Algorithm: i.cfg.Algorithm, KeyID: kid,
 		Issuer: i.cfg.EntityID, Now: i.deps.Clock.Now(), Keys: keys,
 	})
@@ -230,7 +193,7 @@ func (i *HistoricalKeysIssuer) Response(ctx context.Context, keys []HistoricalKe
 }
 
 // checkRetiredKey applies Response's per-key rules beyond the shape
-// checks intfed.CreateHistoricalKeysResponse already makes (kid,
+// checks createHistoricalKeysResponse already makes (kid,
 // algorithm, key-type-for-algorithm, exp, revoked_at). at names k in an
 // error, as an element of Response's keys ("keys[0]").
 func (i *HistoricalKeysIssuer) checkRetiredKey(at string, k HistoricalKeyParams, active activeKeys) error {

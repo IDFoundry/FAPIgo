@@ -9,7 +9,6 @@ import (
 
 	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/federation"
-	intfed "go.idfoundry.dev/fapigo/internal/federation"
 )
 
 // selfAnchoredHistoricalKeysEndpoint starts an httptest.TLSServer that
@@ -32,30 +31,30 @@ func selfAnchoredHistoricalKeysEndpoint(t *testing.T) (entityID, endpoint string
 	entityID = ts.URL
 	endpoint = entityID + "/historical-keys"
 
-	ecToken, err := intfed.Create(intfed.CreateParams{
+	ecToken, err := federation.Create(federation.CreateParams{
 		Signer: currentKey, Algorithm: fapi.ES256, KeyID: "current-key",
 		Issuer: entityID, Subject: entityID,
 		Now: time.Now(), Lifetime: time.Hour, JWKS: jwks,
 	})
 	if err != nil {
-		t.Fatalf("intfed.Create: %v", err)
+		t.Fatalf("federation.Create: %v", err)
 	}
 	mux.HandleFunc("/.well-known/openid-federation", serveStatement(ecToken))
 
 	now := time.Now()
-	responseToken, err := intfed.CreateHistoricalKeysResponse(intfed.CreateHistoricalKeysResponseParams{
+	responseToken, err := federation.CreateHistoricalKeysResponse(federation.CreateHistoricalKeysResponseParams{
 		Signer: currentKey, Algorithm: fapi.ES256, KeyID: "current-key",
 		Issuer: entityID, Now: now,
-		Keys: []intfed.HistoricalKeyParams{
+		Keys: []federation.HistoricalKeyParams{
 			{
 				KeyID: "old-key", Algorithm: fapi.ES256, PublicKey: &historicalKey.PublicKey,
 				ExpiresAt: now.Add(-time.Hour),
-				Revoked:   &intfed.KeyRevocation{RevokedAt: now.Add(-2 * time.Hour), Reason: intfed.KeyRevocationReasonSuperseded},
+				Revoked:   &federation.KeyRevocation{RevokedAt: now.Add(-2 * time.Hour), Reason: federation.KeyRevocationReasonSuperseded},
 			},
 		},
 	})
 	if err != nil {
-		t.Fatalf("intfed.CreateHistoricalKeysResponse: %v", err)
+		t.Fatalf("federation.CreateHistoricalKeysResponse: %v", err)
 	}
 	mux.HandleFunc("/historical-keys", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", federation.HistoricalKeysContentType)
@@ -86,7 +85,7 @@ func TestFetchHistoricalKeys(t *testing.T) {
 	if len(claims.Keys) != 1 || claims.Keys[0].KeyID != "old-key" {
 		t.Fatalf("Keys = %+v, want one entry keyed old-key", claims.Keys)
 	}
-	if claims.Keys[0].Revoked == nil || claims.Keys[0].Revoked.Reason != intfed.KeyRevocationReasonSuperseded {
+	if claims.Keys[0].Revoked == nil || claims.Keys[0].Revoked.Reason != federation.KeyRevocationReasonSuperseded {
 		t.Errorf("Keys[0].Revoked = %+v, want superseded", claims.Keys[0].Revoked)
 	}
 }
@@ -128,13 +127,13 @@ func TestFetchHistoricalKeysRejectsMalformedResponseBody(t *testing.T) {
 	entityID := ts.URL
 	key := generateKey(t)
 	jwks := jwksFor(t, "k", key)
-	ecToken, err := intfed.Create(intfed.CreateParams{
+	ecToken, err := federation.Create(federation.CreateParams{
 		Signer: key, Algorithm: fapi.ES256, KeyID: "k",
 		Issuer: entityID, Subject: entityID,
 		Now: time.Now(), Lifetime: time.Hour, JWKS: jwks,
 	})
 	if err != nil {
-		t.Fatalf("intfed.Create: %v", err)
+		t.Fatalf("federation.Create: %v", err)
 	}
 	mux.HandleFunc("/.well-known/openid-federation", serveStatement(ecToken))
 	mux.HandleFunc("/historical-keys", func(w http.ResponseWriter, r *http.Request) {
@@ -163,26 +162,26 @@ func TestFetchHistoricalKeysRejectsSignatureMismatch(t *testing.T) {
 	otherKey := generateKey(t)
 	historicalKey := generateKey(t)
 	jwks := jwksFor(t, "k", key)
-	ecToken, err := intfed.Create(intfed.CreateParams{
+	ecToken, err := federation.Create(federation.CreateParams{
 		Signer: key, Algorithm: fapi.ES256, KeyID: "k",
 		Issuer: entityID, Subject: entityID,
 		Now: time.Now(), Lifetime: time.Hour, JWKS: jwks,
 	})
 	if err != nil {
-		t.Fatalf("intfed.Create: %v", err)
+		t.Fatalf("federation.Create: %v", err)
 	}
 	mux.HandleFunc("/.well-known/openid-federation", serveStatement(ecToken))
 
 	now := time.Now()
-	responseToken, err := intfed.CreateHistoricalKeysResponse(intfed.CreateHistoricalKeysResponseParams{
+	responseToken, err := federation.CreateHistoricalKeysResponse(federation.CreateHistoricalKeysResponseParams{
 		Signer: otherKey, Algorithm: fapi.ES256, KeyID: "k",
 		Issuer: entityID, Now: now,
-		Keys: []intfed.HistoricalKeyParams{
+		Keys: []federation.HistoricalKeyParams{
 			{KeyID: "old-key", Algorithm: fapi.ES256, PublicKey: &historicalKey.PublicKey, ExpiresAt: now.Add(-time.Hour)},
 		},
 	})
 	if err != nil {
-		t.Fatalf("intfed.CreateHistoricalKeysResponse: %v", err)
+		t.Fatalf("federation.CreateHistoricalKeysResponse: %v", err)
 	}
 	mux.HandleFunc("/historical-keys", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", federation.HistoricalKeysContentType)

@@ -9,7 +9,6 @@ import (
 	"time"
 
 	fapi "go.idfoundry.dev/fapigo"
-	intfed "go.idfoundry.dev/fapigo/internal/federation"
 	"go.idfoundry.dev/fapigo/keys"
 )
 
@@ -201,7 +200,7 @@ func (s *SelfIssuer) EntityConfiguration(ctx context.Context, p EntityConfigurat
 	if !publishes(published, kid, signer.Public()) {
 		return "", fmt.Errorf("federation: the key manager's published %v keys don't include its signing key %q", keys.FederationEntitySigning, kid)
 	}
-	token, err := intfed.Create(intfed.CreateParams{
+	token, err := createStatement(createStatementParams{
 		Signer: signer, Algorithm: s.cfg.Algorithm, KeyID: kid,
 		Issuer: s.cfg.EntityID, Subject: s.cfg.EntityID,
 		Now: s.deps.Clock.Now(), Lifetime: s.cfg.Lifetime,

@@ -11,7 +11,6 @@ import (
 
 	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/federation"
-	intfed "go.idfoundry.dev/fapigo/internal/federation"
 )
 
 // hintTarget is a TLS server counting every request it receives, for
@@ -32,13 +31,13 @@ func resolverWithHints(t *testing.T, hints []string, maxHints int, servers ...*h
 	key := generateKey(t)
 	now := time.Now()
 	entityID, ts := singleEntityServer(t, func(id string) string {
-		token, err := intfed.Create(intfed.CreateParams{
+		token, err := federation.Create(federation.CreateParams{
 			Signer: key, Algorithm: fapi.ES256, KeyID: "k",
 			Issuer: id, Subject: id, Now: now, Lifetime: time.Hour, JWKS: jwksFor(t, "k", key),
 			AuthorityHints: hints,
 		})
 		if err != nil {
-			t.Fatalf("intfed.Create: %v", err)
+			t.Fatalf("federation.Create: %v", err)
 		}
 		return token
 	}, nil)

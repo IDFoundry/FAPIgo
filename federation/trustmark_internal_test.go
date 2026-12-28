@@ -10,7 +10,6 @@ import (
 	"time"
 
 	fapi "go.idfoundry.dev/fapigo"
-	intfed "go.idfoundry.dev/fapigo/internal/federation"
 	"go.idfoundry.dev/fapigo/internal/jose"
 )
 
@@ -62,7 +61,7 @@ func jwkSetOf(t *testing.T, jwks ...json.RawMessage) json.RawMessage {
 	return set
 }
 
-func signTestTrustMark(t *testing.T, key *ecdsa.PrivateKey, kid string, claims map[string]any) intfed.TrustMark {
+func signTestTrustMark(t *testing.T, key *ecdsa.PrivateKey, kid string, claims map[string]any) parsedTrustMark {
 	t.Helper()
 	payload, err := json.Marshal(claims)
 	if err != nil {
@@ -72,9 +71,9 @@ func signTestTrustMark(t *testing.T, key *ecdsa.PrivateKey, kid string, claims m
 	if err != nil {
 		t.Fatalf("jose.Sign: %v", err)
 	}
-	tm, err := intfed.ParseTrustMark(token)
+	tm, err := parseTrustMark(token)
 	if err != nil {
-		t.Fatalf("intfed.ParseTrustMark: %v", err)
+		t.Fatalf("parseTrustMark: %v", err)
 	}
 	return tm
 }
@@ -91,7 +90,7 @@ func testResolver() *Resolver {
 	}
 }
 
-func signTestTrustMarkDelegation(t *testing.T, key *ecdsa.PrivateKey, kid string, claims map[string]any) intfed.TrustMarkDelegation {
+func signTestTrustMarkDelegation(t *testing.T, key *ecdsa.PrivateKey, kid string, claims map[string]any) parsedTrustMarkDelegation {
 	t.Helper()
 	payload, err := json.Marshal(claims)
 	if err != nil {
@@ -101,9 +100,9 @@ func signTestTrustMarkDelegation(t *testing.T, key *ecdsa.PrivateKey, kid string
 	if err != nil {
 		t.Fatalf("jose.Sign: %v", err)
 	}
-	d, err := intfed.ParseTrustMarkDelegation(token)
+	d, err := parseTrustMarkDelegation(token)
 	if err != nil {
-		t.Fatalf("intfed.ParseTrustMarkDelegation: %v", err)
+		t.Fatalf("parseTrustMarkDelegation: %v", err)
 	}
 	return d
 }
@@ -188,7 +187,7 @@ func TestCheckTrustMarkAccreditation(t *testing.T) {
 	anchor := func(issuers map[string][]string) ResolvedEntity {
 		return ResolvedEntity{entityID: "https://ta.example.org", trustMarkIssuers: issuers}
 	}
-	claims := intfed.TrustMarkClaims{Issuer: "https://issuer.example.org", TrustMarkType: markType}
+	claims := TrustMarkClaims{Issuer: "https://issuer.example.org", TrustMarkType: markType}
 	cases := map[string]struct {
 		issuers map[string][]string
 		wantErr bool

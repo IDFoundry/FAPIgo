@@ -17,7 +17,6 @@ import (
 
 	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/federation"
-	intfed "go.idfoundry.dev/fapigo/internal/federation"
 )
 
 // graphEntity is one entity of a test federation graph.
@@ -85,13 +84,13 @@ func (g *federationGraph) subordinateStatements(hints map[string][]string) map[s
 			if l, ok := g.lifetimes[sup+">"+sub]; ok {
 				lifetime = l
 			}
-			token, err := intfed.Create(intfed.CreateParams{
+			token, err := federation.Create(federation.CreateParams{
 				Signer: superior.key, Algorithm: fapi.ES256, KeyID: sup,
 				Issuer: superior.id, Subject: g.entities[sub].id, Now: g.now, Lifetime: lifetime,
 				JWKS: g.entities[sub].jwks,
 			})
 			if err != nil {
-				g.t.Fatalf("intfed.Create: %v", err)
+				g.t.Fatalf("federation.Create: %v", err)
 			}
 			if subordinates[sup] == nil {
 				subordinates[sup] = map[string]string{}
@@ -120,14 +119,14 @@ func (g *federationGraph) hintIDs(names []string) []string {
 // hints, and a fetch endpoint for its subordinates' statements.
 func (g *federationGraph) serve(name string, e *graphEntity, hintIDs []string, subordinates map[string]string) {
 	g.t.Helper()
-	config, err := intfed.Create(intfed.CreateParams{
+	config, err := federation.Create(federation.CreateParams{
 		Signer: e.key, Algorithm: fapi.ES256, KeyID: name,
 		Issuer: e.id, Subject: e.id, Now: g.now, Lifetime: time.Hour, JWKS: e.jwks,
 		AuthorityHints: hintIDs,
 		Metadata:       federationEntityMetadata(g.t, e.id+"/fetch"),
 	})
 	if err != nil {
-		g.t.Fatalf("intfed.Create: %v", err)
+		g.t.Fatalf("federation.Create: %v", err)
 	}
 	mux := http.NewServeMux()
 	serveConfig := serveStatement(config)

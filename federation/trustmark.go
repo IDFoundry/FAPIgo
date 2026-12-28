@@ -12,7 +12,6 @@ import (
 
 	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/fapihttp"
-	intfed "go.idfoundry.dev/fapigo/internal/federation"
 	"go.idfoundry.dev/fapigo/internal/jose"
 )
 
@@ -60,11 +59,11 @@ func (r *Resolver) VerifyTrustMark(ctx context.Context, subject ResolvedEntity, 
 	if accreditation != RequireFederationAccreditation && accreditation != AcceptAnyFederationIssuer {
 		return TrustMarkClaims{}, fmt.Errorf("federation: Resolver.VerifyTrustMark: accreditation must be RequireFederationAccreditation or AcceptAnyFederationIssuer")
 	}
-	tm, err := intfed.ParseTrustMark(raw.TrustMark)
+	tm, err := parseTrustMark(raw.TrustMark)
 	if err != nil {
 		return TrustMarkClaims{}, fmt.Errorf("federation: parse trust mark: %w", err)
 	}
-	// intfed.ParseTrustMark refuses a Trust Mark without the kid of its
+	// parseTrustMark refuses a Trust Mark without the kid of its
 	// signing key (OpenID Federation 1.0 §7).
 
 	// Resolved through subject's Trust Anchor alone, so the issuer's
@@ -148,7 +147,7 @@ func checkTrustMarkAccreditation(trustAnchor ResolvedEntity, claims TrustMarkCla
 // carries anyway (step 9): one whose type has no owner there can't be
 // validated, since the owner's keys come from that claim (§7.2.2 step
 // 9), so the mark is refused rather than its delegation ignored.
-func (r *Resolver) checkTrustMarkDelegation(trustAnchor ResolvedEntity, tm intfed.TrustMark, claims TrustMarkClaims) error {
+func (r *Resolver) checkTrustMarkDelegation(trustAnchor ResolvedEntity, tm parsedTrustMark, claims TrustMarkClaims) error {
 	owner, required := trustAnchor.trustMarkOwners[claims.TrustMarkType]
 	if !required {
 		if tm.ClaimedDelegation() != "" {
@@ -159,7 +158,7 @@ func (r *Resolver) checkTrustMarkDelegation(trustAnchor ResolvedEntity, tm intfe
 	if tm.ClaimedDelegation() == "" {
 		return fmt.Errorf("trust_mark_type %q is named in the trust anchor's own trust_mark_owners claim, but the trust mark carries no delegation claim", claims.TrustMarkType)
 	}
-	delegation, err := intfed.ParseTrustMarkDelegation(tm.ClaimedDelegation())
+	delegation, err := parseTrustMarkDelegation(tm.ClaimedDelegation())
 	if err != nil {
 		return fmt.Errorf("parse trust mark delegation: %w", err)
 	}
@@ -224,8 +223,8 @@ func checkAlgorithm(allowed []fapi.SignatureAlgorithm, algorithm fapi.SignatureA
 
 // verifyTrustMarkAgainstJWKS verifies tm against jwksRaw's own
 // candidate keys.
-func (r *Resolver) verifyTrustMarkAgainstJWKS(tm intfed.TrustMark, jwksRaw json.RawMessage, expectedSubject, expectedTrustMarkType string, algorithm fapi.SignatureAlgorithm, now time.Time) (TrustMarkClaims, error) {
-	policy := intfed.TrustMarkVerifyPolicy{
+func (r *Resolver) verifyTrustMarkAgainstJWKS(tm parsedTrustMark, jwksRaw json.RawMessage, expectedSubject, expectedTrustMarkType string, algorithm fapi.SignatureAlgorithm, now time.Time) (TrustMarkClaims, error) {
+	policy := trustMarkVerifyPolicy{
 		ExpectedSubject: expectedSubject, ExpectedTrustMarkType: expectedTrustMarkType,
 		Algorithm: algorithm, Now: now, MaxClockSkew: r.cfg.Limits.MaxClockSkew,
 	}
@@ -236,12 +235,12 @@ func (r *Resolver) verifyTrustMarkAgainstJWKS(tm intfed.TrustMark, jwksRaw json.
 
 // verifyTrustMarkDelegationAgainstJWKS verifies d against jwksRaw's own
 // candidate keys.
-func (r *Resolver) verifyTrustMarkDelegationAgainstJWKS(d intfed.TrustMarkDelegation, jwksRaw json.RawMessage, expectedIssuer, expectedSubject, expectedTrustMarkType string, algorithm fapi.SignatureAlgorithm, now time.Time) (intfed.TrustMarkDelegationClaims, error) {
-	policy := intfed.TrustMarkDelegationVerifyPolicy{
+func (r *Resolver) verifyTrustMarkDelegationAgainstJWKS(d parsedTrustMarkDelegation, jwksRaw json.RawMessage, expectedIssuer, expectedSubject, expectedTrustMarkType string, algorithm fapi.SignatureAlgorithm, now time.Time) (trustMarkDelegationClaims, error) {
+	policy := trustMarkDelegationVerifyPolicy{
 		ExpectedIssuer: expectedIssuer, ExpectedSubject: expectedSubject, ExpectedTrustMarkType: expectedTrustMarkType,
 		Algorithm: algorithm, Now: now, MaxClockSkew: r.cfg.Limits.MaxClockSkew,
 	}
-	return verifyAgainstCandidateKeys(r.algorithms, jwksRaw, d.KeyID(), algorithm, func(pub crypto.PublicKey) (intfed.TrustMarkDelegationClaims, error) {
+	return verifyAgainstCandidateKeys(r.algorithms, jwksRaw, d.KeyID(), algorithm, func(pub crypto.PublicKey) (trustMarkDelegationClaims, error) {
 		return d.Verify(pub, policy)
 	})
 }
@@ -272,7 +271,7 @@ func (r *Resolver) CheckTrustMarkStatus(ctx context.Context, trustMarkToken stri
 	if trustMarkToken == "" {
 		return TrustMarkStatusResponseClaims{}, fmt.Errorf("federation: Resolver.CheckTrustMarkStatus: trustMarkToken is empty")
 	}
-	tm, err := intfed.ParseTrustMark(trustMarkToken)
+	tm, err := parseTrustMark(trustMarkToken)
 	if err != nil {
 		return TrustMarkStatusResponseClaims{}, fmt.Errorf("federation: parse trust mark: %w", err)
 	}
@@ -306,12 +305,12 @@ func (r *Resolver) CheckTrustMarkStatus(ctx context.Context, trustMarkToken stri
 		return TrustMarkStatusResponseClaims{}, fmt.Errorf("federation: query trust mark status: %w", err)
 	}
 
-	response, err := intfed.ParseTrustMarkStatusResponse(strings.TrimSpace(string(res.Body)))
+	response, err := parseTrustMarkStatusResponse(strings.TrimSpace(string(res.Body)))
 	if err != nil {
 		return TrustMarkStatusResponseClaims{}, fmt.Errorf("federation: parse trust mark status response: %w", err)
 	}
 	claims, err := verifyAgainstCandidateKeys(r.algorithms, issuer.jwks, response.KeyID(), response.Algorithm(), func(pub crypto.PublicKey) (TrustMarkStatusResponseClaims, error) {
-		return response.Verify(pub, intfed.TrustMarkStatusResponseVerifyPolicy{
+		return response.Verify(pub, trustMarkStatusResponseVerifyPolicy{
 			ExpectedIssuer: tm.ClaimedIssuer(), ExpectedTrustMark: trustMarkToken,
 			Algorithm: response.Algorithm(), Now: r.deps.Clock.Now(), MaxClockSkew: r.cfg.Limits.MaxClockSkew,
 			MaxAge: r.maxTrustMarkStatusAge(),

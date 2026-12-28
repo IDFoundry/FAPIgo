@@ -6,7 +6,6 @@ import (
 	"time"
 
 	fapi "go.idfoundry.dev/fapigo"
-	intfed "go.idfoundry.dev/fapigo/internal/federation"
 	"go.idfoundry.dev/fapigo/keys"
 )
 
@@ -147,7 +146,7 @@ func (i *TrustMarkIssuer) TrustMark(ctx context.Context, p TrustMarkParams) (str
 	if err != nil {
 		return "", err
 	}
-	token, err := intfed.CreateTrustMark(intfed.CreateTrustMarkParams{
+	token, err := createTrustMark(createTrustMarkParams{
 		Signer: signer, Algorithm: i.cfg.Algorithm, KeyID: kid,
 		Issuer: i.cfg.EntityID, Subject: p.Subject, TrustMarkType: p.TrustMarkType,
 		Now: i.deps.Clock.Now(), Lifetime: p.Lifetime, Delegation: p.Delegation,
@@ -201,7 +200,7 @@ func (i *TrustMarkIssuer) Delegation(ctx context.Context, p DelegationParams) (s
 	if err != nil {
 		return "", err
 	}
-	token, err := intfed.CreateTrustMarkDelegation(intfed.CreateTrustMarkDelegationParams{
+	token, err := createTrustMarkDelegation(createTrustMarkDelegationParams{
 		Signer: signer, Algorithm: i.cfg.Algorithm, KeyID: kid,
 		Issuer: i.cfg.EntityID, Subject: p.Subject, TrustMarkType: p.TrustMarkType,
 		Now: i.deps.Clock.Now(), Lifetime: p.Lifetime,
@@ -249,7 +248,7 @@ func (i *TrustMarkIssuer) StatusResponse(ctx context.Context, p StatusResponsePa
 	if err != nil {
 		return "", err
 	}
-	token, err := intfed.CreateTrustMarkStatusResponse(intfed.CreateTrustMarkStatusResponseParams{
+	token, err := createTrustMarkStatusResponse(createTrustMarkStatusResponseParams{
 		Signer: signer, Algorithm: i.cfg.Algorithm, KeyID: kid,
 		Issuer: i.cfg.EntityID, TrustMark: p.TrustMark, Status: p.Status,
 		Now: i.deps.Clock.Now(),

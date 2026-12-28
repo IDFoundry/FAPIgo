@@ -8,7 +8,6 @@ import (
 	"time"
 
 	fapi "go.idfoundry.dev/fapigo"
-	intfed "go.idfoundry.dev/fapigo/internal/federation"
 	"go.idfoundry.dev/fapigo/keys"
 )
 
@@ -195,7 +194,7 @@ func (s *SubordinateIssuer) SubordinateStatement(ctx context.Context, p Subordin
 	if err != nil {
 		return "", err
 	}
-	token, err := intfed.Create(intfed.CreateParams{
+	token, err := createStatement(createStatementParams{
 		Signer: signer, Algorithm: s.cfg.Algorithm, KeyID: kid,
 		Issuer: s.cfg.EntityID, Subject: p.Subject,
 		Now: s.deps.Clock.Now(), Lifetime: s.cfg.Lifetime,

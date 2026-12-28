@@ -15,7 +15,6 @@ import (
 	"go.idfoundry.dev/fapigo/fapihttp"
 	"go.idfoundry.dev/fapigo/internal/extalg"
 	"go.idfoundry.dev/fapigo/internal/fedaccess"
-	intfed "go.idfoundry.dev/fapigo/internal/federation"
 	"go.idfoundry.dev/fapigo/internal/fieldpath"
 	"go.idfoundry.dev/fapigo/internal/jose"
 	"go.idfoundry.dev/fapigo/internal/loopback"
@@ -437,10 +436,10 @@ type ResolvedEntity struct {
 	// superior's, merged (§6.1.4.1). Automatic registration reads it to
 	// hold the values it takes from a parameter's RP Metadata Choices
 	// sibling to the policy on the parameter itself (see
-	// intfed.PermittedStrings), and the Rich Authorization Request types
+	// permittedStrings), and the Rich Authorization Request types
 	// of an RP leaving authorization_details_types out, and the grants an
 	// RP's grant_types lists, to what the policy lets those parameters
-	// hold (see intfed.PermittedArrayStrings). Nil for a Trust Anchor
+	// hold (see permittedArrayStrings). Nil for a Trust Anchor
 	// resolved as itself, whose metadata no policy applies to.
 	policy MetadataPolicy
 
@@ -578,7 +577,7 @@ func (st *chainWalkState) foldExpiry(exp time.Time) {
 
 type chainWalkState struct {
 	subjectID  string
-	leafClaims intfed.Claims
+	leafClaims statementClaims
 
 	minExpiry time.Time
 
@@ -592,7 +591,7 @@ type chainWalkState struct {
 	// entity was entityAt when it was fetched, not entityAt's current
 	// value — entityAt keeps advancing up the chain every iteration,
 	// but a Subordinate Statement's own "sub" never changes.
-	belowStmt    intfed.Statement
+	belowStmt    parsedStatement
 	belowIssuer  string
 	belowSubject string
 	entityAt     string
@@ -618,13 +617,13 @@ type chainWalkState struct {
 
 	// entityAtClaims are entityAt's own self-verified Entity
 	// Configuration claims.
-	entityAtClaims intfed.Claims
+	entityAtClaims statementClaims
 
 	// cache is shared by every branch of the search.
 	cache *statementCache
 }
 
-func newChainWalkState(subjectID string, leafStmt intfed.Statement, leafToken string, leafClaims intfed.Claims, cache *statementCache) *chainWalkState {
+func newChainWalkState(subjectID string, leafStmt parsedStatement, leafToken string, leafClaims statementClaims, cache *statementCache) *chainWalkState {
 	return &chainWalkState{
 		cache:          cache,
 		entityAtClaims: leafClaims,
@@ -943,7 +942,7 @@ type statementCache struct {
 }
 
 type fetchedStatement struct {
-	stmt  intfed.Statement
+	stmt  parsedStatement
 	token string
 	err   error
 }
@@ -952,7 +951,7 @@ func newStatementCache() *statementCache {
 	return &statementCache{configs: map[string]fetchedStatement{}, subordinates: map[string]fetchedStatement{}}
 }
 
-func (c *statementCache) entityConfiguration(ctx context.Context, fetcher *fapihttp.Fetcher, entityID string) (intfed.Statement, string, error) {
+func (c *statementCache) entityConfiguration(ctx context.Context, fetcher *fapihttp.Fetcher, entityID string) (parsedStatement, string, error) {
 	f, ok := c.configs[entityID]
 	if !ok {
 		f.stmt, f.token, f.err = fetchEntityConfiguration(ctx, fetcher, entityID)
@@ -961,7 +960,7 @@ func (c *statementCache) entityConfiguration(ctx context.Context, fetcher *fapih
 	return f.stmt, f.token, f.err
 }
 
-func (c *statementCache) subordinateStatement(ctx context.Context, fetcher *fapihttp.Fetcher, fetchEndpoint, subjectID string) (intfed.Statement, string, error) {
+func (c *statementCache) subordinateStatement(ctx context.Context, fetcher *fapihttp.Fetcher, fetchEndpoint, subjectID string) (parsedStatement, string, error) {
 	key := fetchEndpoint + "\x00" + subjectID
 	f, ok := c.subordinates[key]
 	if !ok {
@@ -991,10 +990,10 @@ func (st *chainWalkState) clone() *chainWalkState {
 // field is populated.
 type hopSuperior struct {
 	id        string
-	config    intfed.Statement
-	claims    intfed.Claims
+	config    parsedStatement
+	claims    statementClaims
 	token     string
-	aboveStmt intfed.Statement
+	aboveStmt parsedStatement
 }
 
 // resolveSelfAsTrustAnchor handles Resolve's degenerate, zero-hop case:
@@ -1003,7 +1002,7 @@ type hopSuperior struct {
 // the pre-configured key, not merely its own self-claimed one. See
 // Resolve's own call site comment for why this never needs to enter the
 // hop loop.
-func (r *Resolver) resolveSelfAsTrustAnchor(subjectID string, leafStmt intfed.Statement, leafToken string, leafClaims intfed.Claims, anchor TrustAnchor, now time.Time) (ResolvedEntity, error) {
+func (r *Resolver) resolveSelfAsTrustAnchor(subjectID string, leafStmt parsedStatement, leafToken string, leafClaims statementClaims, anchor TrustAnchor, now time.Time) (ResolvedEntity, error) {
 	if _, err := r.verifyAgainstJWKS(leafStmt, anchor.JWKS, subjectID, subjectID, leafStmt.Algorithm(), now); err != nil {
 		return ResolvedEntity{}, fmt.Errorf("federation: %q is configured as a trust anchor but does not validate against its configured keys: %w", subjectID, err)
 	}
@@ -1027,7 +1026,7 @@ func (r *Resolver) resolveSelfAsTrustAnchor(subjectID string, leafStmt intfed.St
 // never appended to st.tokens: an Intermediate's own Entity
 // Configuration is fetched for routing only, not itself an entry of the
 // canonical Trust Chain (see ResolvedEntity.Tokens).
-func (r *Resolver) selfClaimsForHop(st *chainWalkState) intfed.Claims {
+func (r *Resolver) selfClaimsForHop(st *chainWalkState) statementClaims {
 	return st.entityAtClaims
 }
 
@@ -1038,20 +1037,20 @@ func (r *Resolver) selfClaimsForHop(st *chainWalkState) intfed.Claims {
 // (superiorID is a configured Trust Anchor, see finalizeTrustChain) or
 // carries into the next hop as the new belowStmt (see
 // advanceIntermediateHop).
-func (r *Resolver) fetchAboveStatement(ctx context.Context, cache *statementCache, superiorID string, superiorClaims intfed.Claims, entityAt string) (intfed.Statement, string, error) {
+func (r *Resolver) fetchAboveStatement(ctx context.Context, cache *statementCache, superiorID string, superiorClaims statementClaims, entityAt string) (parsedStatement, string, error) {
 	aboveMeta, err := parseEntityMetadata(superiorClaims.Metadata)
 	if err != nil {
-		return intfed.Statement{}, "", fmt.Errorf("federation: %q: federation_entity metadata: %w", superiorID, err)
+		return parsedStatement{}, "", fmt.Errorf("federation: %q: federation_entity metadata: %w", superiorID, err)
 	}
 	if aboveMeta.FetchEndpoint == "" {
-		return intfed.Statement{}, "", fmt.Errorf("federation: %q has no federation_fetch_endpoint", superiorID)
+		return parsedStatement{}, "", fmt.Errorf("federation: %q has no federation_fetch_endpoint", superiorID)
 	}
 	aboveStmt, aboveToken, err := cache.subordinateStatement(ctx, r.deps.HTTP, aboveMeta.FetchEndpoint, entityAt)
 	if err != nil {
-		return intfed.Statement{}, "", err
+		return parsedStatement{}, "", err
 	}
 	if aboveStmt.ClaimedIssuer() != superiorID || aboveStmt.ClaimedSubject() != entityAt {
-		return intfed.Statement{}, "", fmt.Errorf("federation: subordinate statement about %q from %q has iss=%q sub=%q",
+		return parsedStatement{}, "", fmt.Errorf("federation: subordinate statement about %q from %q has iss=%q sub=%q",
 			entityAt, superiorID, aboveStmt.ClaimedIssuer(), aboveStmt.ClaimedSubject())
 	}
 	return aboveStmt, aboveToken, nil
@@ -1145,7 +1144,7 @@ func (r *Resolver) advanceIntermediateHop(st *chainWalkState, hop int, sup hopSu
 	}
 	// sup.aboveStmt's own metadata_policy is unverified until the next
 	// iteration verifies its signature (as the new belowStmt) — safe to
-	// read now for the reasons Statement.ClaimedMetadataPolicy's own
+	// read now for the reasons parsedStatement.ClaimedMetadataPolicy's own
 	// doc comment gives: it's only ever merged and applied once the
 	// whole chain, this statement included, has been cryptographically
 	// verified.
@@ -1154,7 +1153,7 @@ func (r *Resolver) advanceIntermediateHop(st *chainWalkState, hop int, sup hopSu
 	// sup.aboveStmt's own constraints claim is unverified for exactly
 	// the same reason and until exactly the same later point as its
 	// metadata_policy, immediately above — see
-	// intfed.Statement.ClaimedConstraints's own doc comment.
+	// parsedStatement.ClaimedConstraints's own doc comment.
 	if constraints := sup.aboveStmt.ClaimedConstraints(); constraints != nil {
 		st.subordinateConstraints = append(st.subordinateConstraints, subordinateConstraint{
 			constraints: *constraints,
@@ -1229,7 +1228,7 @@ func resolveMetadataPolicies(policies []subordinatePolicy) (MetadataPolicy, []st
 	for i := len(policies) - 1; i >= 0; i-- {
 		p := policies[i]
 		var err error
-		merged, err = intfed.MergePolicy(merged, crit, p.policy, p.crit)
+		merged, err = mergePolicy(merged, crit, p.policy, p.crit)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -1260,7 +1259,7 @@ func (r *Resolver) resolveMetadata(policies []subordinatePolicy, leafMetadata ma
 	if err != nil {
 		return nil, nil, fmt.Errorf("federation: resolve metadata policy: %w", err)
 	}
-	resolved, err := intfed.ApplyPolicy(merged, crit, leafMetadata)
+	resolved, err := applyPolicy(merged, crit, leafMetadata)
 	if err != nil {
 		return nil, nil, fmt.Errorf("federation: apply metadata policy: %w", err)
 	}
@@ -1279,7 +1278,7 @@ func (r *Resolver) resolveMetadata(policies []subordinatePolicy, leafMetadata ma
 // Resolve always additionally cross-checks the statement that actually
 // closes the chain (a Trust Anchor's pre-configured key, or a
 // superior's own vouching) before relying on anything self-signed.
-func (r *Resolver) verifySelfSigned(stmt intfed.Statement, entityID string, now time.Time) (intfed.Claims, error) {
+func (r *Resolver) verifySelfSigned(stmt parsedStatement, entityID string, now time.Time) (statementClaims, error) {
 	return r.verifyAgainstJWKS(stmt, stmt.ClaimedJWKS(), entityID, entityID, stmt.Algorithm(), now)
 }
 
@@ -1288,15 +1287,15 @@ func (r *Resolver) verifySelfSigned(stmt intfed.Statement, entityID string, now 
 // Verify against each until one succeeds. That algorithm must first be
 // one of r.algorithms; a key published for EdDSA then also serves an
 // Ed25519 statement, and the reverse (jose.KeyServes).
-func (r *Resolver) verifyAgainstJWKS(stmt intfed.Statement, jwksRaw json.RawMessage, expectedIssuer, expectedSubject string, algorithm fapi.SignatureAlgorithm, now time.Time) (intfed.Claims, error) {
+func (r *Resolver) verifyAgainstJWKS(stmt parsedStatement, jwksRaw json.RawMessage, expectedIssuer, expectedSubject string, algorithm fapi.SignatureAlgorithm, now time.Time) (statementClaims, error) {
 	if err := checkAlgorithm(r.algorithms, algorithm); err != nil {
-		return intfed.Claims{}, err
+		return statementClaims{}, err
 	}
 	candidates, skipped, err := jose.ParseJWKSetWithSkips(jwksRaw)
 	if err != nil {
-		return intfed.Claims{}, fmt.Errorf("parse jwks: %w", err)
+		return statementClaims{}, fmt.Errorf("parse jwks: %w", err)
 	}
-	policy := intfed.VerifyPolicy{
+	policy := statementVerifyPolicy{
 		ExpectedIssuer: expectedIssuer, ExpectedSubject: expectedSubject,
 		Algorithm: algorithm, Now: now,
 		MaxLifetime: r.cfg.Limits.MaxStatementLifetime, MaxClockSkew: r.cfg.Limits.MaxClockSkew,
@@ -1308,7 +1307,7 @@ func (r *Resolver) verifyAgainstJWKS(stmt intfed.Statement, jwksRaw json.RawMess
 		if !jose.KeyServes(c.Algorithm, algorithm) {
 			continue
 		}
-		if c.KeyID != kid { // Parse guarantees kid is set
+		if c.KeyID != kid { // parseStatement guarantees kid is set
 			continue
 		}
 		tried = true
@@ -1319,7 +1318,7 @@ func (r *Resolver) verifyAgainstJWKS(stmt intfed.Statement, jwksRaw json.RawMess
 		lastErr = err
 	}
 	if !tried {
-		return intfed.Claims{}, fmt.Errorf("no candidate key found for algorithm %v kid %q among %d keys%s", algorithm, kid, len(candidates), jose.SkippedKeyReason(skipped, kid))
+		return statementClaims{}, fmt.Errorf("no candidate key found for algorithm %v kid %q among %d keys%s", algorithm, kid, len(candidates), jose.SkippedKeyReason(skipped, kid))
 	}
-	return intfed.Claims{}, fmt.Errorf("signature verification failed against every candidate key: %w", lastErr)
+	return statementClaims{}, fmt.Errorf("signature verification failed against every candidate key: %w", lastErr)
 }

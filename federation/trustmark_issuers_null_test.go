@@ -16,7 +16,6 @@ import (
 	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/fapihttp"
 	"go.idfoundry.dev/fapigo/federation"
-	intfed "go.idfoundry.dev/fapigo/internal/federation"
 	"go.idfoundry.dev/fapigo/internal/jose"
 )
 
@@ -45,7 +44,7 @@ func TestVerifyTrustMarkRefusesANullIssuerList(t *testing.T) {
 			resolver, subjectID, selfIssued := setupNullIssuersFederation(t, json.RawMessage(tc.raw))
 			subject, err := resolver.Resolve(context.Background(), subjectID)
 			if !tc.wantResolved {
-				if !errors.Is(err, intfed.ErrMalformedClaims) {
+				if !errors.Is(err, federation.ErrMalformedClaims) {
 					t.Fatalf("Resolve(subject) under trust_mark_issuers %s = %v, want the Trust Anchor's configuration refused as malformed", tc.raw, err)
 				}
 				return
@@ -78,7 +77,7 @@ func checkSelfIssuedMark(t *testing.T, rawIssuers string, err error, wantVerifie
 // whose LE declares a Trust Mark of testTrustMarkType it issued about
 // itself. It returns a resolver trusting the TA, LE's Entity
 // Identifier, and that mark.
-func setupNullIssuersFederation(t *testing.T, rawIssuers json.RawMessage) (*federation.Resolver, string, intfed.RawTrustMark) {
+func setupNullIssuersFederation(t *testing.T, rawIssuers json.RawMessage) (*federation.Resolver, string, federation.RawTrustMark) {
 	t.Helper()
 	now := time.Now()
 	taKey, leKey := generateKey(t), generateKey(t)
@@ -89,21 +88,21 @@ func setupNullIssuersFederation(t *testing.T, rawIssuers json.RawMessage) (*fede
 	t.Cleanup(leServer.Close)
 	taID, leID := taServer.URL, leServer.URL
 
-	sign := func(p intfed.CreateParams) string {
+	sign := func(p federation.CreateParams) string {
 		t.Helper()
-		token, err := intfed.CreateUncheckedForTesting(p)
+		token, err := federation.CreateUncheckedForTesting(p)
 		if err != nil {
-			t.Fatalf("intfed.CreateUncheckedForTesting: %v", err)
+			t.Fatalf("federation.CreateUncheckedForTesting: %v", err)
 		}
 		return token
 	}
-	selfIssued := intfed.RawTrustMark{TrustMarkType: testTrustMarkType, TrustMark: signTrustMark(t, leKey, "le", map[string]any{
+	selfIssued := federation.RawTrustMark{TrustMarkType: testTrustMarkType, TrustMark: signTrustMark(t, leKey, "le", map[string]any{
 		"iss": leID, "sub": leID, "trust_mark_type": testTrustMarkType, "iat": now.Unix(), "exp": now.Add(time.Hour).Unix(),
 	})}
 
 	// The TA's configuration, re-signed with trust_mark_issuers replaced
 	// by rawIssuers, which CreateParams can't express.
-	taConfig := sign(intfed.CreateParams{
+	taConfig := sign(federation.CreateParams{
 		Signer: taKey, Algorithm: fapi.ES256, KeyID: "ta",
 		Issuer: taID, Subject: taID, Now: now, Lifetime: time.Hour, JWKS: taJWKS,
 		Metadata:         federationEntityMetadata(t, taID+"/fetch"),
@@ -128,15 +127,15 @@ func setupNullIssuersFederation(t *testing.T, rawIssuers json.RawMessage) (*fede
 	}
 
 	taMux.HandleFunc("/.well-known/openid-federation", serveStatement(taConfig))
-	taMux.HandleFunc("/fetch", serveFetch(map[string]string{leID: sign(intfed.CreateParams{
+	taMux.HandleFunc("/fetch", serveFetch(map[string]string{leID: sign(federation.CreateParams{
 		Signer: taKey, Algorithm: fapi.ES256, KeyID: "ta",
 		Issuer: taID, Subject: leID, Now: now, Lifetime: time.Hour, JWKS: leJWKS,
 	})}))
-	leMux.HandleFunc("/.well-known/openid-federation", serveStatement(sign(intfed.CreateParams{
+	leMux.HandleFunc("/.well-known/openid-federation", serveStatement(sign(federation.CreateParams{
 		Signer: leKey, Algorithm: fapi.ES256, KeyID: "le",
 		Issuer: leID, Subject: leID, Now: now, Lifetime: time.Hour, JWKS: leJWKS,
 		AuthorityHints: []string{taID},
-		TrustMarks:     []intfed.RawTrustMark{selfIssued},
+		TrustMarks:     []federation.RawTrustMark{selfIssued},
 	})))
 
 	pool := x509.NewCertPool()

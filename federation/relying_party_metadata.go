@@ -32,7 +32,7 @@ import "encoding/json"
 // authentication method, and signing algorithms a specific RP actually
 // uses. JWKS and JWKSURI are mutually exclusive, like every other
 // jwks/jwks_uri pair this module models (server.Metadata's own
-// JWKSURI, intfed's own subordinate/entity statement "jwks" claim): set
+// JWKSURI, an Entity Statement's own "jwks" claim): set
 // at most one.
 //
 // An OP accepting automatic registration (server.Config.AutomaticRegistration)

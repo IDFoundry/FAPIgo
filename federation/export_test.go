@@ -38,3 +38,45 @@ func WithMetadataForTest(e ResolvedEntity, metadata map[string]json.RawMessage) 
 	e.metadata = metadata
 	return e
 }
+
+// The wire-level primitives (wire_*.go) under the names the tests of
+// package federation_test build and read JWTs with: a statement, Trust
+// Mark or response no issuer would sign, and one parsed and verified
+// without a Resolver.
+type (
+	CreateHistoricalKeysResponseParams  = createHistoricalKeysResponseParams
+	CreateParams                        = createStatementParams
+	CreateResolveResponseParams         = createResolveResponseParams
+	CreateTrustMarkDelegationParams     = createTrustMarkDelegationParams
+	CreateTrustMarkParams               = createTrustMarkParams
+	CreateTrustMarkStatusResponseParams = createTrustMarkStatusResponseParams
+	HistoricalKeysVerifyPolicy          = historicalKeysVerifyPolicy
+	ResolveResponseVerifyPolicy         = resolveResponseVerifyPolicy
+	TrustMarkDelegationVerifyPolicy     = trustMarkDelegationVerifyPolicy
+	TrustMarkStatusResponseVerifyPolicy = trustMarkStatusResponseVerifyPolicy
+	TrustMarkVerifyPolicy               = trustMarkVerifyPolicy
+	VerifyPolicy                        = statementVerifyPolicy
+)
+
+var (
+	Create                        = createStatement
+	CreateHistoricalKeysResponse  = createHistoricalKeysResponse
+	CreateResolveResponse         = createResolveResponse
+	CreateTrustMark               = createTrustMark
+	CreateTrustMarkDelegation     = createTrustMarkDelegation
+	CreateTrustMarkStatusResponse = createTrustMarkStatusResponse
+	CreateUncheckedForTesting     = createStatementUncheckedForTesting
+	Parse                         = parseStatement
+	ParseHistoricalKeysResponse   = parseHistoricalKeysResponse
+	ParseResolveResponse          = parseResolveResponse
+	ParseTrustMark                = parseTrustMark
+	ParseTrustMarkDelegation      = parseTrustMarkDelegation
+	ParseTrustMarkStatusResponse  = parseTrustMarkStatusResponse
+	ValidatePolicy                = validateMetadataPolicy
+)
+
+var (
+	ErrMalformedClaims               = errMalformedClaims
+	ErrMissingKeyID                  = errMissingKeyID
+	ErrTrustMarkStatusResponseTooOld = errTrustMarkStatusResponseTooOld
+)

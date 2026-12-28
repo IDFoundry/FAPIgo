@@ -17,7 +17,6 @@ import (
 
 	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/federation"
-	intfed "go.idfoundry.dev/fapigo/internal/federation"
 	"go.idfoundry.dev/fapigo/internal/jose"
 	"go.idfoundry.dev/fapigo/keys"
 )
@@ -306,9 +305,9 @@ func publishedBy(t *testing.T, issuer *federation.SelfIssuer) map[string]crypto.
 	if err != nil {
 		t.Fatalf("EntityConfiguration: %v", err)
 	}
-	stmt, err := intfed.Parse(token)
+	stmt, err := federation.Parse(token)
 	if err != nil {
-		t.Fatalf("intfed.Parse: %v", err)
+		t.Fatalf("federation.Parse: %v", err)
 	}
 	parsed, err := jose.ParseJWKSet(stmt.ClaimedJWKS())
 	if err != nil {
@@ -439,9 +438,9 @@ func publishedKeyIDs(t *testing.T, issuer *federation.SelfIssuer, want map[strin
 	if err != nil {
 		t.Fatalf("EntityConfiguration: %v", err)
 	}
-	stmt, err := intfed.Parse(token)
+	stmt, err := federation.Parse(token)
 	if err != nil {
-		t.Fatalf("intfed.Parse: %v", err)
+		t.Fatalf("federation.Parse: %v", err)
 	}
 	var set struct {
 		Keys []struct {

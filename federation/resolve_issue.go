@@ -9,7 +9,6 @@ import (
 	"time"
 
 	fapi "go.idfoundry.dev/fapigo"
-	intfed "go.idfoundry.dev/fapigo/internal/federation"
 	"go.idfoundry.dev/fapigo/internal/strictjson"
 	"go.idfoundry.dev/fapigo/keys"
 )
@@ -198,7 +197,7 @@ func (i *ResolveIssuer) Response(ctx context.Context, p ResolveResponseParams) (
 	if err != nil {
 		return "", err
 	}
-	return intfed.CreateResolveResponse(intfed.CreateResolveResponseParams{
+	return createResolveResponse(createResolveResponseParams{
 		Signer: signer, Algorithm: i.cfg.Algorithm, KeyID: kid,
 		Issuer: i.cfg.EntityID, Subject: resolved.entityID,
 		Now: now, Lifetime: lifetime,

@@ -7,7 +7,6 @@ import (
 	"net/url"
 
 	"go.idfoundry.dev/fapigo/fapihttp"
-	intfed "go.idfoundry.dev/fapigo/internal/federation"
 )
 
 // HistoricalKeysContentType is the content type every successful
@@ -82,7 +81,7 @@ func (r *Resolver) FetchHistoricalKeys(ctx context.Context, req HistoricalKeysRe
 	if err != nil {
 		return HistoricalKeysClaims{}, fmt.Errorf("federation: fetch historical keys for %q: %w", entityID, err)
 	}
-	resp, err := intfed.ParseHistoricalKeysResponse(string(res.Body))
+	resp, err := parseHistoricalKeysResponse(string(res.Body))
 	if err != nil {
 		return HistoricalKeysClaims{}, fmt.Errorf("federation: parse historical keys response: %w", err)
 	}
@@ -94,7 +93,7 @@ func (r *Resolver) FetchHistoricalKeys(ctx context.Context, req HistoricalKeysRe
 
 	now := r.deps.Clock.Now()
 	claims, err := verifyAgainstCandidateKeys(r.algorithms, issuer.jwks, resp.KeyID(), resp.Algorithm(), func(pub crypto.PublicKey) (HistoricalKeysClaims, error) {
-		return resp.Verify(pub, intfed.HistoricalKeysVerifyPolicy{
+		return resp.Verify(pub, historicalKeysVerifyPolicy{
 			ExpectedIssuer: entityID, Algorithm: resp.Algorithm(), Now: now, MaxClockSkew: r.cfg.Limits.MaxClockSkew,
 		})
 	})

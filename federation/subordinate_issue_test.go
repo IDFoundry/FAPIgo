@@ -12,7 +12,6 @@ import (
 
 	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/federation"
-	intfed "go.idfoundry.dev/fapigo/internal/federation"
 )
 
 func validSubordinateIssueConfig() federation.SubordinateIssueConfig {
@@ -90,9 +89,9 @@ func TestSubordinateStatementRoundTrips(t *testing.T) {
 		t.Fatalf("SubordinateStatement: %v", err)
 	}
 
-	stmt, err := intfed.Parse(token)
+	stmt, err := federation.Parse(token)
 	if err != nil {
-		t.Fatalf("intfed.Parse: %v", err)
+		t.Fatalf("federation.Parse: %v", err)
 	}
 	if stmt.ClaimedIssuer() != "https://ta.example.org" || stmt.ClaimedSubject() != "https://le.example.org" {
 		t.Errorf("iss/sub = %q/%q, want ta/le", stmt.ClaimedIssuer(), stmt.ClaimedSubject())
@@ -101,7 +100,7 @@ func TestSubordinateStatementRoundTrips(t *testing.T) {
 		t.Errorf("KeyID = %q, want \"ta-key\"", stmt.KeyID())
 	}
 
-	claims, err := stmt.Verify(&taKey.PublicKey, intfed.VerifyPolicy{
+	claims, err := stmt.Verify(&taKey.PublicKey, federation.VerifyPolicy{
 		ExpectedIssuer: "https://ta.example.org", ExpectedSubject: "https://le.example.org",
 		Algorithm: fapi.ES256, Now: now, MaxLifetime: 2 * time.Hour,
 	})
@@ -137,16 +136,16 @@ func TestSubordinateStatementPassesThroughMetadataPolicyAndConstraints(t *testin
 
 	token, err := s.SubordinateStatement(context.Background(), federation.SubordinateStatementParams{
 		Subject: "https://le.example.org", JWKS: jwksFor(t, "sub-key", subKey),
-		Constraints: &intfed.Constraints{MaxPathLength: 0, HasMaxPathLength: true},
+		Constraints: &federation.Constraints{MaxPathLength: 0, HasMaxPathLength: true},
 		Metadata:    map[string]json.RawMessage{"openid_relying_party": json.RawMessage(`{"client_name":"Set by the TA"}`)},
 	})
 	if err != nil {
 		t.Fatalf("SubordinateStatement: %v", err)
 	}
 
-	stmt, err := intfed.Parse(token)
+	stmt, err := federation.Parse(token)
 	if err != nil {
-		t.Fatalf("intfed.Parse: %v", err)
+		t.Fatalf("federation.Parse: %v", err)
 	}
 	if got := string(stmt.ClaimedMetadata()["openid_relying_party"]); got != `{"client_name":"Set by the TA"}` {
 		t.Errorf("ClaimedMetadata()[openid_relying_party] = %s, want the issuer's metadata", got)
@@ -206,7 +205,7 @@ func TestSubordinateStatementRejectsInvalidSubject(t *testing.T) {
 func TestSubordinateStatementWrapsCreateFailure(t *testing.T) {
 	// Every input SubordinateStatement itself checks (subject
 	// empty/invalid/equal-to-issuer, jwks empty) is validated before
-	// intfed.Create is ever called, and the constructor has checked the
+	// federation.Create is ever called, and the constructor has checked the
 	// algorithm — the way to reach Create's own failure path is a key
 	// manager that fails to sign.
 	failing := errors.New("the HSM is unreachable")

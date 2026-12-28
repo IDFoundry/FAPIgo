@@ -11,7 +11,7 @@ import (
 
 	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/fapihttp"
-	intfed "go.idfoundry.dev/fapigo/internal/federation"
+	"go.idfoundry.dev/fapigo/federation"
 )
 
 // twoLevelFederation is a Trust Anchor and a Relying Party it is the
@@ -44,23 +44,23 @@ func setupTwoLevelFederation(t *testing.T) *twoLevelFederation {
 	t.Cleanup(rpServer.Close)
 	taID, rpID := taServer.URL, rpServer.URL
 
-	sign := func(p intfed.CreateParams) string {
+	sign := func(p federation.CreateParams) string {
 		t.Helper()
 		p.Algorithm, p.Now, p.Lifetime = fapi.ES256, now, time.Hour
-		token, err := intfed.Create(p)
+		token, err := federation.Create(p)
 		if err != nil {
-			t.Fatalf("intfed.Create: %v", err)
+			t.Fatalf("federation.Create: %v", err)
 		}
 		return token
 	}
-	taMux.HandleFunc("/.well-known/openid-federation", serveStatement(sign(intfed.CreateParams{
+	taMux.HandleFunc("/.well-known/openid-federation", serveStatement(sign(federation.CreateParams{
 		Signer: taKey, KeyID: "ta", Issuer: taID, Subject: taID, JWKS: taJWKS,
 		Metadata: federationEntityMetadata(t, taID+"/fetch"),
 	})))
-	taMux.HandleFunc("/fetch", serveFetch(map[string]string{rpID: sign(intfed.CreateParams{
+	taMux.HandleFunc("/fetch", serveFetch(map[string]string{rpID: sign(federation.CreateParams{
 		Signer: taKey, KeyID: "ta", Issuer: taID, Subject: rpID, JWKS: rpJWKS,
 	})}))
-	rpMux.HandleFunc("/.well-known/openid-federation", serveStatement(sign(intfed.CreateParams{
+	rpMux.HandleFunc("/.well-known/openid-federation", serveStatement(sign(federation.CreateParams{
 		Signer: rpKey, KeyID: "rp-fed", Issuer: rpID, Subject: rpID, JWKS: rpJWKS,
 		AuthorityHints: []string{taID},
 		Metadata: map[string]json.RawMessage{

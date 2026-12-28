@@ -17,7 +17,6 @@ import (
 	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/fapihttp"
 	"go.idfoundry.dev/fapigo/federation"
-	intfed "go.idfoundry.dev/fapigo/internal/federation"
 	"go.idfoundry.dev/fapigo/internal/jose"
 )
 
@@ -55,26 +54,26 @@ func setupLeafWithSuperior(t *testing.T, now time.Time, metadataFn func(supID st
 	if metadataFn != nil {
 		metadata = metadataFn(supID)
 	}
-	supConfig, err := intfed.CreateUncheckedForTesting(intfed.CreateParams{
+	supConfig, err := federation.CreateUncheckedForTesting(federation.CreateParams{
 		Signer: supKey, Algorithm: fapi.ES256, KeyID: "sup",
 		Issuer: supID, Subject: supID, Now: now, Lifetime: time.Hour, JWKS: jwksFor(t, "sup", supKey),
 		Metadata: metadata,
 	})
 	if err != nil {
-		t.Fatalf("intfed.Create: %v", err)
+		t.Fatalf("federation.Create: %v", err)
 	}
 	supMux.HandleFunc("/.well-known/openid-federation", serveStatement(supConfig))
 
 	leKey := generateKey(t)
 	var leTS *httptest.Server
 	leID, leTS = singleEntityServer(t, func(id string) string {
-		token, err := intfed.Create(intfed.CreateParams{
+		token, err := federation.Create(federation.CreateParams{
 			Signer: leKey, Algorithm: fapi.ES256, KeyID: "le",
 			Issuer: id, Subject: id, Now: now, Lifetime: time.Hour, JWKS: jwksFor(t, "le", leKey),
 			AuthorityHints: []string{supID},
 		})
 		if err != nil {
-			t.Fatalf("intfed.Create: %v", err)
+			t.Fatalf("federation.Create: %v", err)
 		}
 		return token
 	}, nil)
@@ -158,13 +157,13 @@ func TestResolveRejectsSubordinateStatementIssuerSubjectMismatch(t *testing.T) {
 	leID, supID, supMux, supKey, fetcher := setupLeafWithSuperior(t, now, func(supID string) map[string]json.RawMessage {
 		return federationEntityMetadata(t, supID+"/fetch")
 	})
-	badStmt, err := intfed.Create(intfed.CreateParams{
+	badStmt, err := federation.Create(federation.CreateParams{
 		Signer: supKey, Algorithm: fapi.ES256, KeyID: "sup",
 		Issuer: supID, Subject: "https://someone-else.example.org", // wrong: should be leID
 		Now: now, Lifetime: time.Hour, JWKS: jwksFor(t, "sup", supKey),
 	})
 	if err != nil {
-		t.Fatalf("intfed.Create: %v", err)
+		t.Fatalf("federation.Create: %v", err)
 	}
 	supMux.HandleFunc("/fetch", serveStatement(badStmt))
 
@@ -202,34 +201,34 @@ func setupFlakyIntermediateFederation(t *testing.T, secondHandlerFactory func(i1
 
 	taID, i1ID, leID := taServer.URL, i1Server.URL, leServer.URL
 
-	sign := func(p intfed.CreateParams) string {
-		token, err := intfed.Create(p)
+	sign := func(p federation.CreateParams) string {
+		token, err := federation.Create(p)
 		if err != nil {
-			t.Fatalf("intfed.Create: %v", err)
+			t.Fatalf("federation.Create: %v", err)
 		}
 		return token
 	}
 
-	taConfig := sign(intfed.CreateParams{
+	taConfig := sign(federation.CreateParams{
 		Signer: taKey, Algorithm: fapi.ES256, KeyID: "ta",
 		Issuer: taID, Subject: taID, Now: now, Lifetime: time.Hour, JWKS: taJWKS,
 		Metadata: federationEntityMetadata(t, taID+"/fetch"),
 	})
-	taAboutI1 := sign(intfed.CreateParams{
+	taAboutI1 := sign(federation.CreateParams{
 		Signer: taKey, Algorithm: fapi.ES256, KeyID: "ta",
 		Issuer: taID, Subject: i1ID, Now: now, Lifetime: time.Hour, JWKS: i1JWKS,
 	})
-	i1Config := sign(intfed.CreateParams{
+	i1Config := sign(federation.CreateParams{
 		Signer: i1Key, Algorithm: fapi.ES256, KeyID: "i1",
 		Issuer: i1ID, Subject: i1ID, Now: now, Lifetime: time.Hour, JWKS: i1JWKS,
 		AuthorityHints: []string{taID},
 		Metadata:       federationEntityMetadata(t, i1ID+"/fetch"),
 	})
-	i1AboutLE := sign(intfed.CreateParams{
+	i1AboutLE := sign(federation.CreateParams{
 		Signer: i1Key, Algorithm: fapi.ES256, KeyID: "i1",
 		Issuer: i1ID, Subject: leID, Now: now, Lifetime: time.Hour, JWKS: leJWKS,
 	})
-	leConfig := sign(intfed.CreateParams{
+	leConfig := sign(federation.CreateParams{
 		Signer: leKey, Algorithm: fapi.ES256, KeyID: "le",
 		Issuer: leID, Subject: leID, Now: now, Lifetime: time.Hour, JWKS: leJWKS,
 		AuthorityHints: []string{i1ID},
@@ -307,9 +306,9 @@ type threeLevelParams struct {
 	i1ConfigSigner  *ecdsa.PrivateKey // zero means I1's real key
 	i1AboutLEJWKS   json.RawMessage   // zero means LE's own real JWKS
 
-	taAboutI1Policy intfed.MetadataPolicy
+	taAboutI1Policy federation.MetadataPolicy
 	taAboutI1Crit   []string
-	i1AboutLEPolicy intfed.MetadataPolicy
+	i1AboutLEPolicy federation.MetadataPolicy
 	i1AboutLECrit   []string
 }
 
@@ -332,10 +331,10 @@ func buildThreeLevelFederation(t *testing.T, p threeLevelParams) *threeLevelFede
 
 	taID, i1ID, leID := taServer.URL, i1Server.URL, leServer.URL
 
-	sign := func(cp intfed.CreateParams) string {
-		token, err := intfed.Create(cp)
+	sign := func(cp federation.CreateParams) string {
+		token, err := federation.Create(cp)
 		if err != nil {
-			t.Fatalf("intfed.Create: %v", err)
+			t.Fatalf("federation.Create: %v", err)
 		}
 		return token
 	}
@@ -363,28 +362,28 @@ func buildThreeLevelFederation(t *testing.T, p threeLevelParams) *threeLevelFede
 		i1AboutLEJWKS = p.i1AboutLEJWKS
 	}
 
-	taConfig := sign(intfed.CreateParams{
+	taConfig := sign(federation.CreateParams{
 		Signer: taKey, Algorithm: fapi.ES256, KeyID: "ta",
 		Issuer: taID, Subject: taID, Now: now, Lifetime: lifetime(p.taLifetime), JWKS: taJWKS,
 		Metadata: federationEntityMetadata(t, taID+"/fetch"),
 	})
-	taAboutI1 := sign(intfed.CreateParams{
+	taAboutI1 := sign(federation.CreateParams{
 		Signer: taAboutI1Signer, Algorithm: fapi.ES256, KeyID: "ta",
 		Issuer: taID, Subject: i1ID, Now: now, Lifetime: lifetime(p.taLifetime), JWKS: taAboutI1JWKS,
 		MetadataPolicy: p.taAboutI1Policy, MetadataPolicyCritical: p.taAboutI1Crit,
 	})
-	i1Config := sign(intfed.CreateParams{
+	i1Config := sign(federation.CreateParams{
 		Signer: i1ConfigSigner, Algorithm: fapi.ES256, KeyID: "i1",
 		Issuer: i1ID, Subject: i1ID, Now: now, Lifetime: lifetime(p.i1Lifetime), JWKS: i1JWKS,
 		AuthorityHints: []string{taID},
 		Metadata:       federationEntityMetadata(t, i1ID+"/fetch"),
 	})
-	i1AboutLE := sign(intfed.CreateParams{
+	i1AboutLE := sign(federation.CreateParams{
 		Signer: i1Key, Algorithm: fapi.ES256, KeyID: "i1",
 		Issuer: i1ID, Subject: leID, Now: now, Lifetime: lifetime(p.i1Lifetime), JWKS: i1AboutLEJWKS,
 		MetadataPolicy: p.i1AboutLEPolicy, MetadataPolicyCritical: p.i1AboutLECrit,
 	})
-	leConfig := sign(intfed.CreateParams{
+	leConfig := sign(federation.CreateParams{
 		Signer: leKey, Algorithm: fapi.ES256, KeyID: "le",
 		Issuer: leID, Subject: leID, Now: now, Lifetime: lifetime(p.leLifetime), JWKS: leJWKS,
 		AuthorityHints: []string{i1ID},
@@ -516,13 +515,13 @@ func TestResolveSkipsUnreachableOrInvalidHintsToReachSuperior(t *testing.T) {
 	// iss/sub — findReachableSuperior must skip it and keep trying.
 	mismatchKey := generateKey(t)
 	mismatchID, mismatchTS := singleEntityServer(t, func(id string) string {
-		token, err := intfed.Create(intfed.CreateParams{
+		token, err := federation.Create(federation.CreateParams{
 			Signer: mismatchKey, Algorithm: fapi.ES256, KeyID: "m",
 			Issuer: id, Subject: "https://someone-else.example.org",
 			Now: now, Lifetime: time.Hour, JWKS: jwksFor(t, "m", mismatchKey),
 		})
 		if err != nil {
-			t.Fatalf("intfed.Create: %v", err)
+			t.Fatalf("federation.Create: %v", err)
 		}
 		return token
 	}, nil)
@@ -532,13 +531,13 @@ func TestResolveSkipsUnreachableOrInvalidHintsToReachSuperior(t *testing.T) {
 	// claims to hold.
 	selfSigWrongKey, claimedKey := generateKey(t), generateKey(t)
 	selfSigID, selfSigTS := singleEntityServer(t, func(id string) string {
-		token, err := intfed.Create(intfed.CreateParams{
+		token, err := federation.Create(federation.CreateParams{
 			Signer: selfSigWrongKey, Algorithm: fapi.ES256, KeyID: "s",
 			Issuer: id, Subject: id, Now: now, Lifetime: time.Hour,
 			JWKS: jwksFor(t, "s", claimedKey),
 		})
 		if err != nil {
-			t.Fatalf("intfed.Create: %v", err)
+			t.Fatalf("federation.Create: %v", err)
 		}
 		return token
 	}, nil)
@@ -558,24 +557,24 @@ func TestResolveSkipsUnreachableOrInvalidHintsToReachSuperior(t *testing.T) {
 
 	taID, i1ID, leID := taServer.URL, i1Server.URL, leServer.URL
 
-	sign := func(cp intfed.CreateParams) string {
-		token, err := intfed.Create(cp)
+	sign := func(cp federation.CreateParams) string {
+		token, err := federation.Create(cp)
 		if err != nil {
-			t.Fatalf("intfed.Create: %v", err)
+			t.Fatalf("federation.Create: %v", err)
 		}
 		return token
 	}
 
-	taConfig := sign(intfed.CreateParams{
+	taConfig := sign(federation.CreateParams{
 		Signer: taKey, Algorithm: fapi.ES256, KeyID: "ta",
 		Issuer: taID, Subject: taID, Now: now, Lifetime: time.Hour, JWKS: taJWKS,
 		Metadata: federationEntityMetadata(t, taID+"/fetch"),
 	})
-	taAboutI1 := sign(intfed.CreateParams{
+	taAboutI1 := sign(federation.CreateParams{
 		Signer: taKey, Algorithm: fapi.ES256, KeyID: "ta",
 		Issuer: taID, Subject: i1ID, Now: now, Lifetime: time.Hour, JWKS: i1JWKS,
 	})
-	i1Config := sign(intfed.CreateParams{
+	i1Config := sign(federation.CreateParams{
 		Signer: i1Key, Algorithm: fapi.ES256, KeyID: "i1",
 		Issuer: i1ID, Subject: i1ID, Now: now, Lifetime: time.Hour, JWKS: i1JWKS,
 		// leID is already visited by the time I1 becomes entityAt
@@ -586,11 +585,11 @@ func TestResolveSkipsUnreachableOrInvalidHintsToReachSuperior(t *testing.T) {
 		AuthorityHints: []string{leID, mismatchID, selfSigID, taID},
 		Metadata:       federationEntityMetadata(t, i1ID+"/fetch"),
 	})
-	i1AboutLE := sign(intfed.CreateParams{
+	i1AboutLE := sign(federation.CreateParams{
 		Signer: i1Key, Algorithm: fapi.ES256, KeyID: "i1",
 		Issuer: i1ID, Subject: leID, Now: now, Lifetime: time.Hour, JWKS: leJWKS,
 	})
-	leConfig := sign(intfed.CreateParams{
+	leConfig := sign(federation.CreateParams{
 		Signer: leKey, Algorithm: fapi.ES256, KeyID: "le",
 		Issuer: leID, Subject: leID, Now: now, Lifetime: time.Hour, JWKS: leJWKS,
 		AuthorityHints: []string{i1ID},

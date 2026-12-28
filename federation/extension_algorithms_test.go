@@ -14,7 +14,6 @@ import (
 
 	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/federation"
-	intfed "go.idfoundry.dev/fapigo/internal/federation"
 	"go.idfoundry.dev/fapigo/keys/ephemeral"
 )
 
@@ -60,23 +59,23 @@ func setupECFederation(t *testing.T, alg fapi.SignatureAlgorithm, keyAlg string)
 	t.Cleanup(taServer.Close)
 	t.Cleanup(leServer.Close)
 	taID, leID := taServer.URL, leServer.URL
-	sign := func(p intfed.CreateParams) string {
+	sign := func(p federation.CreateParams) string {
 		t.Helper()
 		p.Algorithm, p.Now, p.Lifetime = alg, now, time.Hour
-		token, err := intfed.Create(p)
+		token, err := federation.Create(p)
 		if err != nil {
-			t.Fatalf("intfed.Create: %v", err)
+			t.Fatalf("federation.Create: %v", err)
 		}
 		return token
 	}
-	taMux.HandleFunc("/.well-known/openid-federation", serveStatement(sign(intfed.CreateParams{
+	taMux.HandleFunc("/.well-known/openid-federation", serveStatement(sign(federation.CreateParams{
 		Signer: taKey, KeyID: "ta", Issuer: taID, Subject: taID, JWKS: taJWKS,
 		Metadata: federationEntityMetadata(t, taID+"/fetch"),
 	})))
-	taMux.HandleFunc("/fetch", serveFetch(map[string]string{leID: sign(intfed.CreateParams{
+	taMux.HandleFunc("/fetch", serveFetch(map[string]string{leID: sign(federation.CreateParams{
 		Signer: taKey, KeyID: "ta", Issuer: taID, Subject: leID, JWKS: leJWKS,
 	})}))
-	leMux.HandleFunc("/.well-known/openid-federation", serveStatement(sign(intfed.CreateParams{
+	leMux.HandleFunc("/.well-known/openid-federation", serveStatement(sign(federation.CreateParams{
 		Signer: leKey, KeyID: "le", Issuer: leID, Subject: leID, JWKS: leJWKS,
 		AuthorityHints: []string{taID},
 		Metadata: map[string]json.RawMessage{

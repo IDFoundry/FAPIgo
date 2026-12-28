@@ -53,6 +53,10 @@ type Statement struct {
 	SourceEndpoint         string
 }
 
+// issueFailed reports an error from one of the issuers Issue builds or
+// signs with.
+const issueFailed = "fedtest.Issue: %v"
+
 // Issue returns s issued by federation's own issuers: a SelfIssuer's
 // Entity Configuration when s.Issuer equals s.Subject, and a
 // SubordinateIssuer's Subordinate Statement otherwise. It fails t when
@@ -70,7 +74,7 @@ func Issue(t testing.TB, s Statement) string {
 			federation.SubordinateIssueConfig{EntityID: s.Issuer, Lifetime: s.Lifetime, Algorithm: s.Algorithm},
 			federation.SubordinateIssueDependencies{Keys: deps, Clock: clock})
 		if err != nil {
-			t.Fatalf("fedtest.Issue: %v", err)
+			t.Fatalf(issueFailed, err)
 		}
 		token, err := issuer.SubordinateStatement(context.Background(), federation.SubordinateStatementParams{
 			Subject: s.Subject, JWKS: s.JWKS, Metadata: s.Metadata,
@@ -78,7 +82,7 @@ func Issue(t testing.TB, s Statement) string {
 			Constraints: s.Constraints, SourceEndpoint: s.SourceEndpoint,
 		})
 		if err != nil {
-			t.Fatalf("fedtest.Issue: %v", err)
+			t.Fatalf(issueFailed, err)
 		}
 		return token
 	}
@@ -95,11 +99,11 @@ func Issue(t testing.TB, s Statement) string {
 		},
 		federation.SelfIssueDependencies{Keys: deps, Clock: clock})
 	if err != nil {
-		t.Fatalf("fedtest.Issue: %v", err)
+		t.Fatalf(issueFailed, err)
 	}
 	token, err := issuer.EntityConfiguration(context.Background(), federation.EntityConfigurationParams{Metadata: s.Metadata, TrustMarks: s.TrustMarks})
 	if err != nil {
-		t.Fatalf("fedtest.Issue: %v", err)
+		t.Fatalf(issueFailed, err)
 	}
 	return token
 }

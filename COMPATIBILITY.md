@@ -22,6 +22,12 @@ versions of its own, [below](#sqlstore).
   [Stored records](#stored-records) has the detail.
 - **Errors.** Exported error values and types, and the codes they carry,
   keep their meaning.
+- **Pairwise subjects.** An end user keeps the `sub` a client knows them
+  by. In every v1 release `pairwise.NewReversible` and `pairwise.NewHMAC`,
+  and their `With` forms, derive the same identifier from the same
+  issuer, sector, subject and keys, and `pairwise.NewMapping` returns the
+  one it stored. A deriver that maps identifiers back does so for those
+  an earlier v1 release issued.
 
 A v1 minor release may add to the API: packages, functions, methods,
 struct fields and optional interfaces. Three habits keep your code

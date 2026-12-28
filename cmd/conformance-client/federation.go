@@ -91,7 +91,7 @@ func runFederationRP(apiBase, evidenceDir, expectedFailuresFile string) error {
 	// signed into anything.
 	trustAnchorEntityID := apiBase + "test/a/" + alias + "/trust-anchor"
 
-	rpFederationPriv, rpFederationPrivJWKS, err := generateFederationJWK("rp-fed-key1")
+	rpFederationPriv, _, err := generateFederationJWK("rp-fed-key1")
 	if err != nil {
 		return fmt.Errorf("generate rp federation key: %w", err)
 	}
@@ -147,18 +147,20 @@ func runFederationRP(apiBase, evidenceDir, expectedFailuresFile string) error {
 		return fmt.Errorf("marshal rp metadata: %w", err)
 	}
 
-	rpFederationPubJWKSBytes, err := json.Marshal(publicJWKS(rpFederationPrivJWKS))
+	// The Entity Configuration is signed with this manager's key, and
+	// publishes it as its "jwks".
+	rpFederationKeys, err := keys.NewKeyManagerFromSigners([]keys.SignerSpec{
+		{Purpose: keys.FederationEntitySigning, Algorithm: fapi.ES256, Signer: keys.HoldSigner(rpFederationPriv), KeyID: "rp-fed-key1"},
+	})
 	if err != nil {
-		return fmt.Errorf("marshal rp federation public jwks: %w", err)
+		return fmt.Errorf("build rp federation key manager: %w", err)
 	}
 	issuer, err := federation.NewSelfIssuer(federation.SelfIssueConfig{
 		EntityID:       entityID,
 		AuthorityHints: []string{trustAnchorEntityID},
 		Lifetime:       24 * time.Hour,
-	}, federation.SelfIssueDependencies{
-		Signer: keys.HoldSigner(rpFederationPriv), Algorithm: fapi.ES256, KeyID: "rp-fed-key1",
-		JWKS: rpFederationPubJWKSBytes, Clock: federation.SystemClock{},
-	})
+		Algorithm:      fapi.ES256,
+	}, federation.SelfIssueDependencies{Keys: rpFederationKeys, Clock: federation.SystemClock{}})
 	if err != nil {
 		return fmt.Errorf("build self issuer: %w", err)
 	}

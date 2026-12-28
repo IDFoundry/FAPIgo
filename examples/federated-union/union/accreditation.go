@@ -31,8 +31,8 @@ func (w *World) newAccreditation(c country, ta *entity) (*accreditation, error) 
 	if err := w.add(e); err != nil {
 		return nil, err
 	}
-	issuer, err := federation.NewTrustMarkIssuer(federation.TrustMarkIssueConfig{EntityID: e.id},
-		federation.TrustMarkIssueDependencies{Signer: keys.HoldSigner(key.signer), Algorithm: fapi.ES256, KeyID: key.kid, Clock: federation.SystemClock{}})
+	issuer, err := federation.NewTrustMarkIssuer(federation.TrustMarkIssueConfig{EntityID: e.id, Algorithm: fapi.ES256},
+		federation.TrustMarkIssueDependencies{Keys: key.manager, Clock: federation.SystemClock{}})
 	if err != nil {
 		return nil, err
 	}

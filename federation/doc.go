@@ -64,6 +64,15 @@
 // that an unsupported filter be rejected outright rather than silently
 // ignored.
 //
+// Every issuer here (SelfIssuer, SubordinateIssuer, TrustMarkIssuer,
+// ResolveIssuer and HistoricalKeysIssuer) signs with a keys.KeyManager,
+// the contract server and client sign with: its
+// keys.FederationEntitySigning key of the issuer's configured
+// algorithm, asked for each time it signs, so a rotation in the manager
+// needs no new issuer. SelfIssuer publishes the same manager's keys as
+// the Entity Configuration's "jwks", so one manager given to every
+// issuer of an entity keeps what they sign verifiable against it.
+//
 // Resolve enforces the resolver-wide Limits.MaxPathLength ceiling (the
 // constraint most directly relevant to resource exhaustion) and every
 // Subordinate Statement's own constraints claim in full:
@@ -163,7 +172,7 @@
 // HistoricalKeysIssuer.Response signs the response for an entity's own
 // retired keys, as caller-supplied HistoricalKeyParams (this package
 // keeps no record of which keys were retired), refusing a key still
-// active — its own signing key, or one still in its published jwks —
+// active — its own signing key, or one its key manager still publishes —
 // and a revocation reason §8.7.3 doesn't define unless the federation
 // does (HistoricalKeysIssueConfig.AdditionalRevocationReasons);
 // WriteHistoricalKeys serves it, and the entity publishes the URL as

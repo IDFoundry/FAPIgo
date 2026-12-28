@@ -341,6 +341,31 @@ func fetch(w http.ResponseWriter, r *http.Request) {
 You keep the list of subordinates: the package signs statements, but
 doesn't store who your subordinates are.
 
+Every issuer in the package (`SelfIssuer`, `SubordinateIssuer`,
+`TrustMarkIssuer`, `ResolveIssuer` and `HistoricalKeysIssuer`) signs
+with a `keys.KeyManager`: the manager's `keys.FederationEntitySigning`
+key of the algorithm the issuer's config names. `keys.NewKeyManagerFromSigners`
+makes one from a key, or from the HSM or KMS signer that holds it:
+
+```go
+federationKeys, err := keys.NewKeyManagerFromSigners([]keys.SignerSpec{{
+	Purpose: keys.FederationEntitySigning, Algorithm: fapi.ES256,
+	Signer: keys.HoldSigner(signer), KeyID: "fed-2026",
+}})
+// ...
+issuer, err := federation.NewSubordinateIssuer(
+	federation.SubordinateIssueConfig{EntityID: entityID, Lifetime: 24 * time.Hour, Algorithm: fapi.ES256},
+	federation.SubordinateIssueDependencies{Keys: federationKeys, Clock: federation.SystemClock{}},
+)
+```
+
+An issuer asks the manager for its current key each time it signs, so
+rotating the key in the manager needs no new issuer. Give every issuer
+of one entity the same manager: `SelfIssuer` publishes the manager's
+keys as the Entity Configuration's `jwks`, a rotation's outgoing key
+included (`SignerSpec.Previous`), so what the other issuers sign
+verifies against it.
+
 A Trust Anchor can also serve a resolve endpoint (§8.3), answering with
 the resolved metadata of an entity on its callers' behalf:
 `federation.ResolveEndpointRequestFromHTTP` reads the request, a `Resolver`
@@ -371,8 +396,9 @@ federation.WriteHistoricalKeys(w, token)
 ```
 
 Publish the endpoint's URL as `federation_historical_keys_endpoint` in
-your `federation_entity` metadata. A key still in your Entity
-Configuration's `jwks`, as FAPIgo can read it, is refused, and so is a
+your `federation_entity` metadata. A key your key manager still signs
+with or publishes, which is what your Entity Configuration's `jwks`
+holds, is refused, and so is a
 revocation reason other than §8.7.3's `unspecified`, `compromised` and
 `superseded` unless you list it in
 `HistoricalKeysIssueConfig.AdditionalRevocationReasons`. You keep the

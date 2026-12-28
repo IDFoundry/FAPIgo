@@ -18,12 +18,14 @@ import (
 // stays valid.
 const statementLifetime = 24 * time.Hour
 
-// signingKey is one entity's key: the signer, its key ID, and the
-// public JWK Set other entities verify it with.
+// signingKey is one entity's key: the signer, its key ID, the key
+// manager that signs with it for the key's purpose, and the public JWK
+// Set other entities verify it with.
 type signingKey struct {
-	signer crypto.Signer
-	kid    string
-	jwks   json.RawMessage
+	signer  crypto.Signer
+	kid     string
+	manager keys.KeyManager
+	jwks    json.RawMessage
 }
 
 // newSigningKey generates an ES256 key published for purpose.
@@ -48,7 +50,7 @@ func newSigningKey(kid string, purpose keys.SigningPurpose) (signingKey, error) 
 	if err != nil {
 		return signingKey{}, err
 	}
-	return signingKey{signer: signer, kid: kid, jwks: jwks}, nil
+	return signingKey{signer: signer, kid: kid, manager: manager, jwks: jwks}, nil
 }
 
 // subordinate is what a superior says about one entity below it: the
@@ -94,17 +96,15 @@ type entity struct {
 func (e *entity) init() error {
 	var err error
 	e.self, err = federation.NewSelfIssuer(federation.SelfIssueConfig{
-		EntityID: e.id, AuthorityHints: e.authorityHints, Lifetime: statementLifetime,
+		EntityID: e.id, AuthorityHints: e.authorityHints, Lifetime: statementLifetime, Algorithm: fapi.ES256,
 		TrustMarkIssuers: e.trustMarkIssuers,
-	}, federation.SelfIssueDependencies{
-		Signer: keys.HoldSigner(e.key.signer), Algorithm: fapi.ES256, KeyID: e.key.kid, JWKS: e.key.jwks, Clock: federation.SystemClock{},
-	})
+	}, federation.SelfIssueDependencies{Keys: e.key.manager, Clock: federation.SystemClock{}})
 	if err != nil {
 		return fmt.Errorf("%s: self issuer: %w", e.host, err)
 	}
 	if e.subordinates != nil {
-		e.subIssuer, err = federation.NewSubordinateIssuer(federation.SubordinateIssueConfig{EntityID: e.id, Lifetime: statementLifetime},
-			federation.SubordinateIssueDependencies{Signer: keys.HoldSigner(e.key.signer), Algorithm: fapi.ES256, KeyID: e.key.kid, Clock: federation.SystemClock{}})
+		e.subIssuer, err = federation.NewSubordinateIssuer(federation.SubordinateIssueConfig{EntityID: e.id, Lifetime: statementLifetime, Algorithm: fapi.ES256},
+			federation.SubordinateIssueDependencies{Keys: e.key.manager, Clock: federation.SystemClock{}})
 		if err != nil {
 			return fmt.Errorf("%s: subordinate issuer: %w", e.host, err)
 		}

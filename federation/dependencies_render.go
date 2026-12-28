@@ -1,102 +1,65 @@
 package federation
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
 
-	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/internal/redact"
 	"go.idfoundry.dev/fapigo/keys"
 )
 
-// The issuers' *IssueDependencies hold the Signer that signs the
-// issuer's statements, often the private key itself. So each prints a
-// shadow of itself in which Signer is only [REDACTED], under every fmt
-// verb and flag and in log/slog (see package redact), and refuses
-// encoding/json, encoding/xml and every other encoder that takes an
-// encoding.TextMarshaler: see ErrIssueDependenciesSerialization. fmt's
-// reflection fallback, for a value in an unexported field, calls none
-// of those methods; Signer being a keys.SignerHandle, it prints an
-// address where the key is.
+// The issuers' *IssueDependencies hold the key manager that signs the
+// issuer's statements, which may hold the private key itself. So each
+// prints a shadow of itself in which Keys is only [REDACTED], under
+// every fmt verb and flag and in log/slog (see package redact), and
+// refuses encoding/json, encoding/xml and every other encoder that
+// takes an encoding.TextMarshaler: see
+// ErrIssueDependenciesSerialization.
 
 // ErrIssueDependenciesSerialization is returned by the MarshalText and
 // MarshalJSON methods of HistoricalKeysIssueDependencies,
 // ResolveIssueDependencies, SelfIssueDependencies,
-// SubordinateIssueDependencies and TrustMarkIssueDependencies, so a
-// Signer, often the private key itself, is never serialized (into a
-// JSON response, a config dump, a log line) by an encoder that doesn't
-// know what it holds. Publish the entity's public keys as its JWKS
-// instead.
-var ErrIssueDependenciesSerialization = errors.New("federation: issuer dependencies cannot be marshaled, since their Signer may be the private key")
+// SubordinateIssueDependencies and TrustMarkIssueDependencies, so their
+// Keys, which may hold the private key itself, is never serialized
+// (into a JSON response, a config dump, a log line) by an encoder that
+// doesn't know what it holds. Publish the entity's public keys as its
+// JWKS instead.
+var ErrIssueDependenciesSerialization = errors.New("federation: issuer dependencies cannot be marshaled, since their Keys may hold the private key")
 
-// issueDependenciesShadow is what ResolveIssueDependencies,
-// SubordinateIssueDependencies and TrustMarkIssueDependencies print.
+// issueDependenciesShadow is what every issuer's dependencies print.
 type issueDependenciesShadow struct {
-	Signer    redact.Hidden
-	Algorithm fapi.SignatureAlgorithm
-	KeyID     string
-	Clock     Clock
+	Keys  redact.Hidden
+	Clock Clock
 }
 
-// jwksIssueDependenciesShadow is what HistoricalKeysIssueDependencies
-// and SelfIssueDependencies print.
-type jwksIssueDependenciesShadow struct {
-	Signer    redact.Hidden
-	Algorithm fapi.SignatureAlgorithm
-	KeyID     string
-	JWKS      json.RawMessage
-	Clock     Clock
-}
-
-func signerMask(signer keys.SignerHandle) redact.Hidden {
-	if signer == (keys.SignerHandle{}) {
+// keysMask is [REDACTED] for a key manager, and empty for none.
+func keysMask(manager keys.KeyManager) redact.Hidden {
+	if manager == nil {
 		return ""
 	}
 	return redact.Redacted
 }
 
-func formatDependencies(f fmt.State, verb rune, signer keys.SignerHandle, alg fapi.SignatureAlgorithm, kid string, clock Clock, typeName string) {
-	sh := issueDependenciesShadow{Signer: signerMask(signer), Algorithm: alg, KeyID: kid, Clock: clock}
+func formatDependencies(f fmt.State, verb rune, manager keys.KeyManager, clock Clock, typeName string) {
+	sh := issueDependenciesShadow{Keys: keysMask(manager), Clock: clock}
 	redact.Format(f, verb, sh, "federation.issueDependenciesShadow", typeName)
 }
 
-// jwksDependencyFields are the fields HistoricalKeysIssueDependencies
-// and SelfIssueDependencies share, for formatJWKSDependencies.
-type jwksDependencyFields struct {
-	signer keys.SignerHandle
-	alg    fapi.SignatureAlgorithm
-	kid    string
-	jwks   json.RawMessage
-	clock  Clock
-}
-
-func formatJWKSDependencies(f fmt.State, verb rune, fields jwksDependencyFields, typeName string) {
-	signer := fields.signer
-	sh := jwksIssueDependenciesShadow{Signer: signerMask(signer), Algorithm: fields.alg, KeyID: fields.kid, JWKS: fields.jwks, Clock: fields.clock}
-	redact.Format(f, verb, sh, "federation.jwksIssueDependenciesShadow", typeName)
-}
-
-func dependenciesLogValue(signer keys.SignerHandle, alg fapi.SignatureAlgorithm, kid string, clock Clock, extra ...slog.Attr) slog.Value {
-	attrs := []slog.Attr{
-		slog.String("Signer", string(signerMask(signer))), slog.String("Algorithm", alg.String()),
-		slog.String("KeyID", kid),
-	}
-	attrs = append(attrs, extra...)
-	return slog.GroupValue(append(attrs, slog.Any("Clock", clock))...)
+func dependenciesLogValue(manager keys.KeyManager, clock Clock) slog.Value {
+	return slog.GroupValue(slog.String("Keys", string(keysMask(manager))), slog.Any("Clock", clock))
 }
 
 // Format implements fmt.Formatter: d prints its fields, with only
-// [REDACTED] for Signer, under every verb and flag.
+// [REDACTED] for Keys, under every verb and flag.
 func (d HistoricalKeysIssueDependencies) Format(f fmt.State, verb rune) {
-	formatJWKSDependencies(f, verb, jwksDependencyFields{signer: d.Signer, alg: d.Algorithm, kid: d.KeyID, jwks: d.JWKS, clock: d.Clock}, "federation.HistoricalKeysIssueDependencies")
+	formatDependencies(f, verb, d.Keys, d.Clock, "federation.HistoricalKeysIssueDependencies")
 }
 
 // LogValue implements slog.LogValuer: d's fields, with only
-// [REDACTED] for Signer.
+// [REDACTED] for Keys.
 func (d HistoricalKeysIssueDependencies) LogValue() slog.Value {
-	return dependenciesLogValue(d.Signer, d.Algorithm, d.KeyID, d.Clock, slog.Any("JWKS", d.JWKS))
+	return dependenciesLogValue(d.Keys, d.Clock)
 }
 
 // MarshalText implements encoding.TextMarshaler by refusing: see
@@ -112,15 +75,15 @@ func (HistoricalKeysIssueDependencies) MarshalJSON() ([]byte, error) {
 }
 
 // Format implements fmt.Formatter: d prints its fields, with only
-// [REDACTED] for Signer, under every verb and flag.
+// [REDACTED] for Keys, under every verb and flag.
 func (d ResolveIssueDependencies) Format(f fmt.State, verb rune) {
-	formatDependencies(f, verb, d.Signer, d.Algorithm, d.KeyID, d.Clock, "federation.ResolveIssueDependencies")
+	formatDependencies(f, verb, d.Keys, d.Clock, "federation.ResolveIssueDependencies")
 }
 
 // LogValue implements slog.LogValuer: d's fields, with only
-// [REDACTED] for Signer.
+// [REDACTED] for Keys.
 func (d ResolveIssueDependencies) LogValue() slog.Value {
-	return dependenciesLogValue(d.Signer, d.Algorithm, d.KeyID, d.Clock)
+	return dependenciesLogValue(d.Keys, d.Clock)
 }
 
 // MarshalText implements encoding.TextMarshaler by refusing: see
@@ -136,15 +99,15 @@ func (ResolveIssueDependencies) MarshalJSON() ([]byte, error) {
 }
 
 // Format implements fmt.Formatter: d prints its fields, with only
-// [REDACTED] for Signer, under every verb and flag.
+// [REDACTED] for Keys, under every verb and flag.
 func (d SelfIssueDependencies) Format(f fmt.State, verb rune) {
-	formatJWKSDependencies(f, verb, jwksDependencyFields{signer: d.Signer, alg: d.Algorithm, kid: d.KeyID, jwks: d.JWKS, clock: d.Clock}, "federation.SelfIssueDependencies")
+	formatDependencies(f, verb, d.Keys, d.Clock, "federation.SelfIssueDependencies")
 }
 
 // LogValue implements slog.LogValuer: d's fields, with only
-// [REDACTED] for Signer.
+// [REDACTED] for Keys.
 func (d SelfIssueDependencies) LogValue() slog.Value {
-	return dependenciesLogValue(d.Signer, d.Algorithm, d.KeyID, d.Clock, slog.Any("JWKS", d.JWKS))
+	return dependenciesLogValue(d.Keys, d.Clock)
 }
 
 // MarshalText implements encoding.TextMarshaler by refusing: see
@@ -160,15 +123,15 @@ func (SelfIssueDependencies) MarshalJSON() ([]byte, error) {
 }
 
 // Format implements fmt.Formatter: d prints its fields, with only
-// [REDACTED] for Signer, under every verb and flag.
+// [REDACTED] for Keys, under every verb and flag.
 func (d SubordinateIssueDependencies) Format(f fmt.State, verb rune) {
-	formatDependencies(f, verb, d.Signer, d.Algorithm, d.KeyID, d.Clock, "federation.SubordinateIssueDependencies")
+	formatDependencies(f, verb, d.Keys, d.Clock, "federation.SubordinateIssueDependencies")
 }
 
 // LogValue implements slog.LogValuer: d's fields, with only
-// [REDACTED] for Signer.
+// [REDACTED] for Keys.
 func (d SubordinateIssueDependencies) LogValue() slog.Value {
-	return dependenciesLogValue(d.Signer, d.Algorithm, d.KeyID, d.Clock)
+	return dependenciesLogValue(d.Keys, d.Clock)
 }
 
 // MarshalText implements encoding.TextMarshaler by refusing: see
@@ -184,15 +147,15 @@ func (SubordinateIssueDependencies) MarshalJSON() ([]byte, error) {
 }
 
 // Format implements fmt.Formatter: d prints its fields, with only
-// [REDACTED] for Signer, under every verb and flag.
+// [REDACTED] for Keys, under every verb and flag.
 func (d TrustMarkIssueDependencies) Format(f fmt.State, verb rune) {
-	formatDependencies(f, verb, d.Signer, d.Algorithm, d.KeyID, d.Clock, "federation.TrustMarkIssueDependencies")
+	formatDependencies(f, verb, d.Keys, d.Clock, "federation.TrustMarkIssueDependencies")
 }
 
 // LogValue implements slog.LogValuer: d's fields, with only
-// [REDACTED] for Signer.
+// [REDACTED] for Keys.
 func (d TrustMarkIssueDependencies) LogValue() slog.Value {
-	return dependenciesLogValue(d.Signer, d.Algorithm, d.KeyID, d.Clock)
+	return dependenciesLogValue(d.Keys, d.Clock)
 }
 
 // MarshalText implements encoding.TextMarshaler by refusing: see

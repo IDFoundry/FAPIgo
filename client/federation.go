@@ -29,8 +29,10 @@ const openIDProviderEntityType = "openid_provider"
 // EntityConfiguration), carrying p.Metadata as its own "metadata" claim
 // — build it yourself, typically a federation_entity object plus an
 // openid_relying_party object mirroring this client's own registered
-// capabilities, and pass it here; this method only resolves this
-// client's own federation signing key and signs — it never derives
+// capabilities, and pass it here; this method only signs, with this
+// client's own federation signing key (Dependencies.Keys'
+// keys.FederationEntitySigning key), and publishes that manager's
+// federation keys as the statement's "jwks" — it never derives
 // metadata from Config on its own. p.TrustMarks, the Trust Marks other
 // entities have issued about this client, are published as its
 // "trust_marks" claim. Serve the result verbatim, with
@@ -44,29 +46,12 @@ func (c *Client) EntityConfiguration(ctx context.Context, p federation.EntityCon
 	if c.cfg.Federation.EntityID == "" {
 		return "", fmt.Errorf("client: federation self-issuance is not configured (Config.Federation.EntityID is empty)")
 	}
-	signer, kid, err := c.newSigner(ctx, keys.FederationEntitySigning, c.cfg.Federation.Algorithm)
-	if err != nil {
-		return "", fmt.Errorf("client: resolve federation signing key: %w", err)
-	}
-	keySet, err := keys.PublicJWKS(ctx, []keys.SigningKeyUse{
-		{Manager: c.deps.Keys, Purpose: keys.FederationEntitySigning, Algorithm: c.cfg.Federation.Algorithm},
-	}, nil)
-	if err != nil {
-		return "", fmt.Errorf("client: build federation jwks: %w", err)
-	}
-	jwks, err := json.Marshal(keySet)
-	if err != nil {
-		return "", fmt.Errorf("client: marshal federation jwks: %w", err)
-	}
-
 	issuer, err := federation.NewSelfIssuer(federation.SelfIssueConfig{
 		EntityID:       c.cfg.Federation.EntityID,
 		AuthorityHints: c.cfg.Federation.AuthorityHints,
 		Lifetime:       c.cfg.Federation.Lifetime,
-	}, federation.SelfIssueDependencies{
-		Signer: keys.HoldSigner(signer), Algorithm: c.cfg.Federation.Algorithm, KeyID: kid,
-		JWKS: jwks, Clock: c.deps.Clock,
-	})
+		Algorithm:      c.cfg.Federation.Algorithm,
+	}, federation.SelfIssueDependencies{Keys: c.deps.Keys, Clock: c.deps.Clock})
 	if err != nil {
 		return "", fmt.Errorf("client: %w", err)
 	}

@@ -1,7 +1,6 @@
 package federation
 
 import (
-	"crypto"
 	"fmt"
 	"reflect"
 	"slices"
@@ -18,9 +17,6 @@ import (
 func TestConstructorConfigClonesCopyEverySlice(t *testing.T) {
 	t.Run("Config", func(t *testing.T) { checkCloneCopiesEverySlice(t, Config.clone) })
 	t.Run("SelfIssueConfig", func(t *testing.T) { checkCloneCopiesEverySlice(t, SelfIssueConfig.clone) })
-	t.Run("SelfIssueDependencies", func(t *testing.T) {
-		checkCloneCopiesEverySlice(t, SelfIssueDependencies.clone, reflect.TypeFor[crypto.Signer](), reflect.TypeFor[Clock]())
-	})
 }
 
 // checkCloneCopiesEverySlice fails t unless clone copies every slice and

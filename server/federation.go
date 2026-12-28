@@ -2,14 +2,12 @@ package server
 
 import (
 	"context"
-	"crypto"
 	"encoding/json"
 	"fmt"
 	"maps"
 	"slices"
 
 	"go.idfoundry.dev/fapigo/federation"
-	"go.idfoundry.dev/fapigo/keys"
 )
 
 // EntityConfiguration signs and returns this server's own OpenID
@@ -37,19 +35,15 @@ import (
 // own doc comment. p.TrustMarks are published as the "trust_marks"
 // claim, as federation.EntityConfigurationParams describes.
 func (s *Server) EntityConfiguration(ctx context.Context, p federation.EntityConfigurationParams) (string, error) {
-	signer, kid, jwks, err := s.federationKeys(ctx)
-	if err != nil {
+	if err := s.federationConfigured(); err != nil {
 		return "", err
 	}
-
 	issuer, err := federation.NewSelfIssuer(federation.SelfIssueConfig{
 		EntityID:       s.cfg.Federation.EntityID,
 		AuthorityHints: s.cfg.Federation.AuthorityHints,
 		Lifetime:       s.cfg.Federation.Lifetime,
-	}, federation.SelfIssueDependencies{
-		Signer: keys.HoldSigner(signer), Algorithm: s.cfg.Federation.Algorithm, KeyID: kid,
-		JWKS: jwks, Clock: s.deps.Clock,
-	})
+		Algorithm:      s.cfg.Federation.Algorithm,
+	}, federation.SelfIssueDependencies{Keys: s.deps.Keys, Clock: s.deps.Clock})
 	if err != nil {
 		return "", fmt.Errorf("server: %w", err)
 	}
@@ -83,46 +77,30 @@ func (s *Server) EntityConfiguration(ctx context.Context, p federation.EntityCon
 // Fails if Config.Federation.EntityID is unset — see FederationConfig's
 // own doc comment.
 func (s *Server) HistoricalKeys(ctx context.Context, retiredKeys []federation.HistoricalKeyParams) (string, error) {
-	signer, kid, jwks, err := s.federationKeys(ctx)
-	if err != nil {
+	if err := s.federationConfigured(); err != nil {
 		return "", err
 	}
 	issuer, err := federation.NewHistoricalKeysIssuer(federation.HistoricalKeysIssueConfig{
-		EntityID: s.cfg.Federation.EntityID,
-	}, federation.HistoricalKeysIssueDependencies{
-		Signer: keys.HoldSigner(signer), Algorithm: s.cfg.Federation.Algorithm, KeyID: kid,
-		JWKS: jwks, Clock: s.deps.Clock,
-	})
+		EntityID:  s.cfg.Federation.EntityID,
+		Algorithm: s.cfg.Federation.Algorithm,
+	}, federation.HistoricalKeysIssueDependencies{Keys: s.deps.Keys, Clock: s.deps.Clock})
 	if err != nil {
 		return "", fmt.Errorf("server: %w", err)
 	}
 	return issuer.Response(ctx, retiredKeys)
 }
 
-// federationKeys resolves this server's federation signing key and kid,
-// and its published federation jwks (every keys.FederationEntitySigning
-// key at Config.Federation.Algorithm, a rotation's outgoing one
-// included), for EntityConfiguration and HistoricalKeys. Fails if
-// federation self-issuance isn't configured.
-func (s *Server) federationKeys(ctx context.Context) (crypto.Signer, string, json.RawMessage, error) {
+// federationConfigured fails if federation self-issuance isn't
+// configured, for EntityConfiguration and HistoricalKeys. Both sign
+// with Dependencies.Keys' keys.FederationEntitySigning key at
+// Config.Federation.Algorithm, and take the federation jwks from the
+// same manager: every such key it publishes, a rotation's outgoing one
+// included.
+func (s *Server) federationConfigured() error {
 	if s.cfg.Federation.EntityID == "" {
-		return nil, "", nil, fmt.Errorf("server: federation self-issuance is not configured (Config.Federation.EntityID is empty)")
+		return fmt.Errorf("server: federation self-issuance is not configured (Config.Federation.EntityID is empty)")
 	}
-	signer, kid, err := s.newSigner(ctx, keys.FederationEntitySigning, s.cfg.Federation.Algorithm)
-	if err != nil {
-		return nil, "", nil, fmt.Errorf("server: resolve federation signing key: %w", err)
-	}
-	keySet, err := keys.PublicJWKS(ctx, []keys.SigningKeyUse{
-		{Manager: s.deps.Keys, Purpose: keys.FederationEntitySigning, Algorithm: s.cfg.Federation.Algorithm},
-	}, nil)
-	if err != nil {
-		return nil, "", nil, fmt.Errorf("server: build federation jwks: %w", err)
-	}
-	jwks, err := json.Marshal(keySet)
-	if err != nil {
-		return nil, "", nil, fmt.Errorf("server: marshal federation jwks: %w", err)
-	}
-	return signer, kid, jwks, nil
+	return nil
 }
 
 // withAutomaticRegistrationMetadata returns metadata with its

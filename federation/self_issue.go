@@ -49,39 +49,37 @@ type SelfIssueConfig struct {
 	// "exp" claim is set, relative to Dependencies.Clock. Required —
 	// there is no implicit default.
 	Lifetime time.Duration
+
+	// Algorithm is the algorithm this entity's federation signing key
+	// signs with: EntityConfiguration asks Dependencies.Keys for its
+	// keys.FederationEntitySigning key of this algorithm, and publishes
+	// the manager's keys of it as the "jwks" claim. Required.
+	Algorithm fapi.SignatureAlgorithm
 }
 
 // SelfIssueDependencies are a SelfIssuer's injected collaborators.
-// NewSelfIssuer rejects a nil/zero value for every field — there is no
-// implicit default signer, key, or clock.
+// NewSelfIssuer rejects a nil value for either field — there is no
+// implicit default key manager or clock.
 type SelfIssueDependencies struct {
-	// Signer produces this entity's own Entity Configuration signature
-	// — its federation signing key, distinct from (and never reused as)
-	// whatever key a client or server package's own Config already
-	// signs OAuth/OIDC artifacts with, matching this module's existing
-	// key-separation precedent for every other signing use
-	// (ARCHITECTURE.md).
+	// Keys holds this entity's federation signing key, under
+	// keys.FederationEntitySigning and Config.Algorithm — distinct from
+	// (and never reused as) whatever key a client or server signs
+	// OAuth/OIDC artifacts with, matching this module's key separation
+	// for every other signing use (ARCHITECTURE.md). The server's and
+	// the client's own key manager serves, when it holds that purpose;
+	// keys.NewKeyManagerFromSigners makes one from a key, or from the
+	// HSM or KMS signer that holds it.
 	//
-	// Wrap the key, or the HSM or KMS signer that holds it, with
-	// keys.HoldSigner. The dependencies print [REDACTED] for Signer and
-	// refuse to be encoded: see ErrIssueDependenciesSerialization.
-	Signer keys.SignerHandle
-
-	// Algorithm Signer signs with.
-	Algorithm fapi.SignatureAlgorithm
-
-	// KeyID identifies Signer's key within JWKS — recorded in every
-	// Entity Configuration's "kid" header so a verifier can select the
-	// right key from JWKS without trial and error.
-	KeyID string
-
-	// JWKS is this entity's own published federation signing key(s), as
-	// a JWK Set (RFC 7517 §5) JSON object — the "jwks" claim every
-	// self-signed Entity Configuration carries (OpenID Federation 1.0
-	// §3.1), and what a verifier checks EntityConfiguration's own
-	// signature against (Resolver.verifySelfSigned's own rule,
-	// generalized to any self-signed statement).
-	JWKS json.RawMessage
+	// EntityConfiguration asks it for the current key each time it
+	// signs, so a rotation needs no new SelfIssuer, and publishes every
+	// key it reports as currently valid (a keys.RotatingKeyManager's
+	// outgoing key included) as the "jwks" claim every self-signed
+	// Entity Configuration carries (OpenID Federation 1.0 §3.1) — what
+	// a verifier checks EntityConfiguration's own signature against.
+	//
+	// The dependencies print [REDACTED] for Keys and refuse to be
+	// encoded: see ErrIssueDependenciesSerialization.
+	Keys keys.KeyManager
 
 	Clock Clock
 }
@@ -97,14 +95,14 @@ type SelfIssuer struct {
 
 // NewSelfIssuer validates cfg and deps and returns a SelfIssuer.
 //
-// NewSelfIssuer copies cfg.AuthorityHints, cfg.TrustMarkIssuers (each
-// list in it too) and deps.JWKS before validating them, and the
-// SelfIssuer keeps only those copies, so changing the caller's
-// afterwards changes no Entity Configuration it signs.
+// NewSelfIssuer copies cfg.AuthorityHints and cfg.TrustMarkIssuers (each
+// list in it too) before validating them, and the SelfIssuer keeps only
+// those copies, so changing the caller's afterwards changes no Entity
+// Configuration it signs.
 func NewSelfIssuer(cfg SelfIssueConfig, deps SelfIssueDependencies) (*SelfIssuer, error) {
-	// Copied before anything reads them, so what's validated is what's
+	// Copied before anything reads it, so what's validated is what's
 	// kept.
-	cfg, deps = cfg.clone(), deps.clone()
+	cfg = cfg.clone()
 	if cfg.EntityID == "" {
 		return nil, fmt.Errorf("federation: SelfIssueConfig.EntityID is required")
 	}
@@ -114,11 +112,8 @@ func NewSelfIssuer(cfg SelfIssueConfig, deps SelfIssueDependencies) (*SelfIssuer
 	if cfg.Lifetime <= 0 {
 		return nil, fmt.Errorf("federation: SelfIssueConfig.Lifetime must be positive")
 	}
-	if deps.Signer == (keys.SignerHandle{}) {
-		return nil, fmt.Errorf("federation: SelfIssueDependencies.Signer is required")
-	}
-	if len(deps.JWKS) == 0 {
-		return nil, fmt.Errorf("federation: SelfIssueDependencies.JWKS is required")
+	if err := validateIssuerKeys("Self", cfg.Algorithm, deps.Keys); err != nil {
+		return nil, err
 	}
 	if deps.Clock == nil {
 		return nil, fmt.Errorf("federation: SelfIssueDependencies.Clock is required")
@@ -135,13 +130,6 @@ func (c SelfIssueConfig) clone() SelfIssueConfig {
 		c.TrustMarkIssuers[trustMarkType] = slices.Clone(issuers)
 	}
 	return c
-}
-
-// clone returns d with a copy of JWKS, nil staying nil. Signer and Clock
-// are collaborators, kept as they are.
-func (d SelfIssueDependencies) clone() SelfIssueDependencies {
-	d.JWKS = slices.Clone(d.JWKS)
-	return d
 }
 
 // EntityConfigurationParams is what one Entity Configuration carries
@@ -171,15 +159,30 @@ type EntityConfigurationParams struct {
 // HTTP, matching every other role package's own transport-agnostic
 // design (ARCHITECTURE.md design rule 6).
 //
-// It signs under ctx with a Dependencies.Signer that is a
-// keys.ContextSigner, as every issuer in this package does: a signer
-// without SignContext can't be interrupted.
+// It asks Dependencies.Keys for the entity's current federation signing
+// key and for the keys it publishes, and signs under ctx, as every
+// issuer in this package does: the context reaches the key manager's
+// PublicKey and Sign. It fails when the manager reports a key with no
+// kid, signs with a key other than the one it reported, or publishes a
+// set that leaves its own signing key out, so an Entity Configuration
+// never carries keys its signature doesn't verify against.
 func (s *SelfIssuer) EntityConfiguration(ctx context.Context, p EntityConfigurationParams) (string, error) {
+	signer, kid, err := signingKey(ctx, s.deps.Keys, s.cfg.Algorithm)
+	if err != nil {
+		return "", err
+	}
+	jwks, published, err := publishedKeys(ctx, s.deps.Keys, s.cfg.Algorithm)
+	if err != nil {
+		return "", err
+	}
+	if !publishes(published, kid, signer.Public()) {
+		return "", fmt.Errorf("federation: the key manager's published %v keys don't include its signing key %q", keys.FederationEntitySigning, kid)
+	}
 	token, err := intfed.Create(intfed.CreateParams{
-		Signer: underContext(ctx, s.deps.Signer), Algorithm: s.deps.Algorithm, KeyID: s.deps.KeyID,
+		Signer: signer, Algorithm: s.cfg.Algorithm, KeyID: kid,
 		Issuer: s.cfg.EntityID, Subject: s.cfg.EntityID,
 		Now: s.deps.Clock.Now(), Lifetime: s.cfg.Lifetime,
-		JWKS: s.deps.JWKS, Metadata: p.Metadata, AuthorityHints: s.cfg.AuthorityHints,
+		JWKS: jwks, Metadata: p.Metadata, AuthorityHints: s.cfg.AuthorityHints,
 		TrustMarkIssuers: s.cfg.TrustMarkIssuers,
 		TrustMarks:       p.TrustMarks,
 	})

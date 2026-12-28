@@ -9,7 +9,6 @@ import (
 	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/federation"
 	intfed "go.idfoundry.dev/fapigo/internal/federation"
-	"go.idfoundry.dev/fapigo/keys"
 )
 
 func newTestSelfIssuer(t *testing.T, authorityHints []string) (*federation.SelfIssuer, json.RawMessage) {
@@ -17,8 +16,8 @@ func newTestSelfIssuer(t *testing.T, authorityHints []string) (*federation.SelfI
 	key := generateKey(t)
 	jwks := jwksFor(t, "k", key)
 	issuer, err := federation.NewSelfIssuer(federation.SelfIssueConfig{
-		EntityID: "https://le.example.org", AuthorityHints: authorityHints, Lifetime: time.Hour,
-	}, federation.SelfIssueDependencies{Signer: keys.HoldSigner(key), Algorithm: fapi.ES256, KeyID: "k", JWKS: jwks, Clock: fixedClock{now: time.Now()}})
+		EntityID: "https://le.example.org", AuthorityHints: authorityHints, Lifetime: time.Hour, Algorithm: fapi.ES256,
+	}, federation.SelfIssueDependencies{Keys: issuerKeys(t, key, fapi.ES256, "k"), Clock: fixedClock{now: time.Now()}})
 	if err != nil {
 		t.Fatalf("NewSelfIssuer: %v", err)
 	}
@@ -28,8 +27,8 @@ func newTestSelfIssuer(t *testing.T, authorityHints []string) (*federation.SelfI
 func newTestSubordinateIssuer(t *testing.T) (*federation.SubordinateIssuer, json.RawMessage) {
 	t.Helper()
 	key := generateKey(t)
-	issuer, err := federation.NewSubordinateIssuer(federation.SubordinateIssueConfig{EntityID: "https://ta.example.org", Lifetime: time.Hour},
-		federation.SubordinateIssueDependencies{Signer: keys.HoldSigner(key), Algorithm: fapi.ES256, KeyID: "k", Clock: fixedClock{now: time.Now()}})
+	issuer, err := federation.NewSubordinateIssuer(federation.SubordinateIssueConfig{EntityID: "https://ta.example.org", Lifetime: time.Hour, Algorithm: fapi.ES256},
+		federation.SubordinateIssueDependencies{Keys: issuerKeys(t, key, fapi.ES256, "k"), Clock: fixedClock{now: time.Now()}})
 	if err != nil {
 		t.Fatalf("NewSubordinateIssuer: %v", err)
 	}

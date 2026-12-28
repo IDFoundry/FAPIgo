@@ -2656,22 +2656,10 @@
     "why": "a reference PostgreSQL's text can't hold is an unknown request_uri, answered without asking the database"
   },
   {
-    "id": "sqlstore-pushed-request-lookup-capabilities-sealed",
-    "file": "sqlstore/transaction.go",
-    "old": "func (l pushedRequestLookup) Capabilities() storage.Capabilities { return l.d.sealedCapabilities() }",
-    "new": "func (l pushedRequestLookup) Capabilities() storage.Capabilities { return l.d.capabilities() }",
-    "module": "sqlstore",
-    "packages": [
-      "."
-    ],
-    "run": "^TestCapabilities$",
-    "why": "the lookup declares the TransactionStore's Capabilities, EncryptedAtRest with a Sealer included"
-  },
-  {
     "id": "sqlstore-pushed-request-lookup-not-cross-instance-on-sqlite",
     "file": "sqlstore/transaction.go",
-    "old": "func (l pushedRequestLookup) Capabilities() storage.Capabilities { return l.d.sealedCapabilities() }",
-    "new": "func (l pushedRequestLookup) Capabilities() storage.Capabilities { c := l.d.sealedCapabilities(); c.CrossInstanceConsistent = true; return c }",
+    "old": "func (l pushedRequestLookup) Capabilities() storage.Capabilities { return l.d.capabilities() }",
+    "new": "func (l pushedRequestLookup) Capabilities() storage.Capabilities { c := l.d.capabilities(); c.CrossInstanceConsistent = true; return c }",
     "module": "sqlstore",
     "packages": [
       "."
@@ -8063,42 +8051,6 @@
     "why": "Hardening.RequiresHybridKeyExchange reflects the recorded transport"
   },
   {
-    "id": "fapihttp-earlier-new-is-newfetcher",
-    "file": "fapihttp/deprecated.go",
-    "old": "{ return NewFetcher(client, cfg) }",
-    "new": "{ return &Fetcher{}, nil }",
-    "module": "root",
-    "packages": [
-      "./fapihttp"
-    ],
-    "run": "^TestEarlierNamesStillWork$",
-    "why": "the deprecated New validates and builds as NewFetcher does"
-  },
-  {
-    "id": "fapihttp-earlier-newclient-is-newhttpclient",
-    "file": "fapihttp/deprecated.go",
-    "old": "{ return NewHTTPClient(cfg) }",
-    "new": "{ return &http.Client{}, nil }",
-    "module": "root",
-    "packages": [
-      "./fapihttp"
-    ],
-    "run": "^TestEarlierNamesStillWork$",
-    "why": "the deprecated NewClient builds the hardened client NewHTTPClient does"
-  },
-  {
-    "id": "extension-earlier-rarset-is-rarencode",
-    "file": "extension/rar.go",
-    "old": "\treturn RAREncode(def, v)\n",
-    "new": "\treturn json.Marshal(v)\n",
-    "module": "root",
-    "packages": [
-      "./extension"
-    ],
-    "run": "^TestRARSetIsRAREncode$",
-    "why": "the deprecated RARSet stamps the type and leaves HTML unescaped, as RAREncode does"
-  },
-  {
     "id": "clientassertion-verified-algorithm",
     "file": "internal/clientassertion/verify.go",
     "old": "Audience: c.Audience, Algorithm: a.compact.Header.Algorithm, KeyID:",
@@ -11334,72 +11286,72 @@
   },
   {
     "id": "contract-code-single-winner",
-    "file": "storage/contract.go",
+    "file": "storage/storagetest/contract.go",
     "old": "\tif successes != 1 {\n\t\tt.Fatalf(\"concurrent RedeemAuthorizationCode succeeded",
     "new": "\tif successes < 1 {\n\t\tt.Fatalf(\"concurrent RedeemAuthorizationCode succeeded",
     "module": "root",
     "packages": [
-      "./storage"
+      "./storage/storagetest"
     ],
     "run": "^TestContractsCatchFaultyStores$",
     "why": "the contract suite fails a store that lets an authorization code redeemed twice by racing requests"
   },
   {
     "id": "contract-interaction-single-winner",
-    "file": "storage/contract.go",
+    "file": "storage/storagetest/contract.go",
     "old": "\tif successes != 1 {\n\t\tt.Fatalf(\"concurrent CompleteAuthorization succeeded",
     "new": "\tif successes < 1 {\n\t\tt.Fatalf(\"concurrent CompleteAuthorization succeeded",
     "module": "root",
     "packages": [
-      "./storage"
+      "./storage/storagetest"
     ],
     "run": "^TestContractsCatchFaultyStores$",
     "why": "the contract suite fails a store that lets an interaction completed twice by racing requests"
   },
   {
     "id": "contract-replay-single-winner",
-    "file": "storage/contract.go",
+    "file": "storage/storagetest/contract.go",
     "old": "\t\tif successes != 1 {\n\t\t\tt.Fatalf(\"concurrent UseOnce succeeded",
     "new": "\t\tif successes < 1 {\n\t\t\tt.Fatalf(\"concurrent UseOnce succeeded",
     "module": "root",
     "packages": [
-      "./storage"
+      "./storage/storagetest"
     ],
     "run": "^TestContractsCatchFaultyStores$",
     "why": "the contract suite fails a store that lets a jti accepted twice by racing requests"
   },
   {
     "id": "contract-session-single-winner",
-    "file": "storage/contract.go",
+    "file": "storage/storagetest/contract.go",
     "old": "\tif successes != 1 {\n\t\tt.Fatalf(\"concurrent Consume succeeded",
     "new": "\tif successes < 1 {\n\t\tt.Fatalf(\"concurrent Consume succeeded",
     "module": "root",
     "packages": [
-      "./storage"
+      "./storage/storagetest"
     ],
     "run": "^TestContractsCatchFaultyStores$",
     "why": "the contract suite fails a store that lets a session consumed twice by racing requests"
   },
   {
     "id": "contract-ciba-single-winner",
-    "file": "storage/contract.go",
+    "file": "storage/storagetest/contract.go",
     "old": "\tif successes != 1 {\n\t\tt.Fatalf(\"concurrent poll-after-Approved succeeded",
     "new": "\tif successes < 1 {\n\t\tt.Fatalf(\"concurrent poll-after-Approved succeeded",
     "module": "root",
     "packages": [
-      "./storage"
+      "./storage/storagetest"
     ],
     "run": "^TestContractsCatchFaultyStores$",
     "why": "the contract suite fails a store that lets an approved CIBA request redeemed twice by racing polls"
   },
   {
     "id": "contract-replay-namespaces-apart",
-    "file": "storage/contract.go",
-    "old": "if err := store.UseOnce(ctx, ReplayUse{Namespace: \"test:ns-b\", Digest: digest, ExpiresAt: time.Now().Add(time.Minute)}); err != nil {",
-    "new": "if err := store.UseOnce(ctx, ReplayUse{Namespace: \"test:ns-b\", Digest: digest, ExpiresAt: time.Now().Add(time.Minute)}); err != nil && false {",
+    "file": "storage/storagetest/contract.go",
+    "old": "if err := store.UseOnce(ctx, storage.ReplayUse{Namespace: \"test:ns-b\", Digest: digest, ExpiresAt: time.Now().Add(time.Minute)}); err != nil {",
+    "new": "if err := store.UseOnce(ctx, storage.ReplayUse{Namespace: \"test:ns-b\", Digest: digest, ExpiresAt: time.Now().Add(time.Minute)}); err != nil && false {",
     "module": "root",
     "packages": [
-      "./storage"
+      "./storage/storagetest"
     ],
     "run": "^TestContractsCatchFaultyStores$",
     "why": "the contract suite fails a replay store that ignores the namespace"

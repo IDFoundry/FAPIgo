@@ -8,6 +8,7 @@ import (
 	"slices"
 
 	"go.idfoundry.dev/fapigo/fapihttp"
+	"go.idfoundry.dev/fapigo/internal/fedaccess"
 	intfed "go.idfoundry.dev/fapigo/internal/federation"
 )
 
@@ -195,7 +196,7 @@ func resolveResponseTrustAnchor(trustChain []string, requested string) (string, 
 	}
 	if last.ClaimedIssuer() != requested {
 		return "", fmt.Errorf("federation: resolve response's trust_chain ends at %s, not the requested trust anchor %q",
-			quoteEntityID(last.ClaimedIssuer()), requested)
+			fedaccess.QuoteEntityID(last.ClaimedIssuer()), requested)
 	}
 	return last.ClaimedIssuer(), nil
 }

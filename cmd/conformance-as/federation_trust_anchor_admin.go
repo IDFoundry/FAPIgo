@@ -16,11 +16,12 @@ import (
 	"go.idfoundry.dev/fapigo/fapihttp"
 	"go.idfoundry.dev/fapigo/fapitest"
 	"go.idfoundry.dev/fapigo/federation"
+	"go.idfoundry.dev/fapigo/internal/fedregistration"
 	"go.idfoundry.dev/fapigo/keys"
 	"go.idfoundry.dev/fapigo/storage"
 )
 
-// dynamicFederationClients wraps a swappable federation.AutomaticClientRepository/
+// dynamicFederationClients wraps a swappable fedregistration.AutomaticClientRepository/
 // AutomaticClientKeySource pair so -federation-trust-anchor-admin's own
 // POST /internal/federation/trust-anchors can add a new Trust Anchor at
 // runtime, without restarting this binary. A real restart would also
@@ -61,8 +62,8 @@ type dynamicFederationClients struct {
 
 	mu           sync.RWMutex
 	trustAnchors []federation.TrustAnchor
-	repo         *federation.AutomaticClientRepository
-	clientKeys   *federation.AutomaticClientKeySource
+	repo         *fedregistration.AutomaticClientRepository
+	clientKeys   *fedregistration.AutomaticClientKeySource
 }
 
 // dynamicFederationClientsConfig bundles every dynamicFederationClients
@@ -80,7 +81,7 @@ type dynamicFederationClientsConfig struct {
 	// every call.
 	FetcherCfg fapihttp.FetcherConfig
 	Limits     federation.Limits
-	AutoCfg    federation.AutomaticRegistrationConfig
+	AutoCfg    fedregistration.AutomaticRegistrationConfig
 	Clock      federation.Clock
 }
 
@@ -129,11 +130,11 @@ func (d *dynamicFederationClients) rebuild(trustAnchors []federation.TrustAnchor
 	if err != nil {
 		return fmt.Errorf("build resolver: %w", err)
 	}
-	repo, err := federation.NewAutomaticClientRepository(d.cfg.AutoCfg, federation.AutomaticRegistrationDependencies{Clients: d.underlyingClients, Resolver: resolver, HTTP: fetcher, Clock: d.cfg.Clock})
+	repo, err := fedregistration.NewAutomaticClientRepository(d.cfg.AutoCfg, fedregistration.AutomaticRegistrationDependencies{Clients: d.underlyingClients, Resolver: resolver, HTTP: fetcher, Clock: d.cfg.Clock})
 	if err != nil {
 		return fmt.Errorf("build automatic client repository: %w", err)
 	}
-	clientKeys, err := federation.NewAutomaticClientKeySource(d.underlyingKeys, repo)
+	clientKeys, err := fedregistration.NewAutomaticClientKeySource(d.underlyingKeys, repo)
 	if err != nil {
 		return fmt.Errorf("build automatic client key source: %w", err)
 	}

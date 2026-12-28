@@ -35,7 +35,8 @@ import "encoding/json"
 // JWKSURI, intfed's own subordinate/entity statement "jwks" claim): set
 // at most one.
 //
-// An OP built on AutomaticClientRepository needs more than "optional"
+// An OP accepting automatic registration (server.Config.AutomaticRegistration)
+// needs more than "optional"
 // suggests, though: RedirectURIs; at least one client authentication
 // method, via TokenEndpointAuthMethod and/or
 // TokenEndpointAuthMethodsSupported (OpenID Federation 1.0 §12.1.4 — a
@@ -48,7 +49,7 @@ import "encoding/json"
 // method only listed that its metadata can't support is skipped; if none
 // is usable, automatic registration fails — the RP only ever sees
 // invalid_client, and the OP's operator sees the reason through
-// AutomaticRegistrationConfig.OnResolutionFailure.
+// server.AutomaticRegistrationConfig.OnResolutionFailure.
 //
 // Such an OP registers an RP for the client_credentials grant or CIBA
 // only if GrantTypes lists it (and the OP's operator allows it): left
@@ -59,13 +60,13 @@ import "encoding/json"
 // operator allows CIBA, an RP listing the grant and the algorithm
 // without a delivery mode fails to register.
 //
-// Every parameter AutomaticClientRepository reads from an RP's metadata
+// Every parameter automatic registration reads from an RP's metadata
 // has a field here.
 type OpenIDRelyingPartyMetadata struct {
 	// ClientRegistrationTypes is RECOMMENDED (OpenID Federation 1.0
 	// §5.2) — "automatic" and/or "explicit", or a federation-specific
 	// extension value. Declare "automatic" to register automatically
-	// (§12.1); AutomaticClientRepository doesn't itself check it.
+	// (§12.1); a FAPIgo OP doesn't itself check it.
 	ClientRegistrationTypes []string `json:"client_registration_types,omitempty"`
 
 	RedirectURIs  []string `json:"redirect_uris,omitempty"`
@@ -76,7 +77,7 @@ type OpenIDRelyingPartyMetadata struct {
 	// and AuthorizationDetailsTypes the Rich Authorization Requests
 	// types (RFC 9396 §10). An OP may use them to narrow what it grants
 	// the RP; a FAPIgo OP never grants more than its own
-	// AutomaticRegistrationConfig allows, whatever they list. Optional:
+	// server.AutomaticRegistrationConfig allows, whatever they list. Optional:
 	// left out, they narrow nothing.
 	Scope                     string   `json:"scope,omitempty"`
 	AuthorizationDetailsTypes []string `json:"authorization_details_types,omitempty"`
@@ -152,8 +153,8 @@ type OpenIDRelyingPartyMetadata struct {
 	// sign its ID tokens, authorization responses (JARM §3) and UserInfo
 	// responses with, and RequestObjectSigningAlg the one it signs its
 	// request objects with (OpenID Connect Dynamic Client Registration
-	// 1.0 §2). Optional: AutomaticRegistrationConfig sets out what a
-	// FAPIgo OP registers an RP naming none with.
+	// 1.0 §2). Optional: docs/guides/openid-federation.md sets out what
+	// a FAPIgo OP registers an RP naming none with.
 	IDTokenSignedResponseAlg       string `json:"id_token_signed_response_alg,omitempty"`
 	AuthorizationSignedResponseAlg string `json:"authorization_signed_response_alg,omitempty"`
 	UserInfoSignedResponseAlg      string `json:"userinfo_signed_response_alg,omitempty"`
@@ -202,7 +203,7 @@ type OpenIDRelyingPartyMetadata struct {
 	// BackchannelAuthenticationRequestSigningAlg the algorithm this RP
 	// signs its backchannel authentication requests with. A FAPIgo OP
 	// reads them only from an RP whose GrantTypes lists the CIBA grant,
-	// where its AutomaticRegistrationConfig allows CIBA, and registers
+	// where its server.AutomaticRegistrationConfig allows CIBA, and registers
 	// poll and ping only.
 	BackchannelTokenDeliveryMode               string `json:"backchannel_token_delivery_mode,omitempty"`
 	BackchannelClientNotificationEndpoint      string `json:"backchannel_client_notification_endpoint,omitempty"`
@@ -211,7 +212,7 @@ type OpenIDRelyingPartyMetadata struct {
 	// SubjectType is the kind of sub this RP asks for (OpenID Connect
 	// Dynamic Client Registration 1.0 §2): "public" or "pairwise"
 	// (fapi.SubjectType's String). Optional: the OP's default otherwise.
-	// An AutomaticClientRepository OP refuses a subject_type outside its
+	// A FAPIgo OP refuses a subject_type outside its
 	// subject_types_supported, and doesn't support sector_identifier_uri
 	// with pairwise (whether the RP or a superior's metadata policy sets
 	// it): a pairwise RP's sector is its Entity Identifier's host, and
@@ -231,8 +232,8 @@ type OpenIDRelyingPartyMetadata struct {
 	// ClientName, LogoURI, PolicyURI and TOSURI are what an OP's
 	// consent screen shows about this RP (storage.ClientDisplay). Keep
 	// ClientName to storage.MaxClientNameBytes with no control
-	// characters, and the URIs https: AutomaticClientRepository refuses
-	// the registration otherwise.
+	// characters, and the URIs https: a FAPIgo OP refuses the
+	// registration otherwise.
 	OrganizationName string   `json:"organization_name,omitempty"`
 	ClientName       string   `json:"client_name,omitempty"`
 	LogoURI          string   `json:"logo_uri,omitempty"`

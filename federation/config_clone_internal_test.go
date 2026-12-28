@@ -16,9 +16,6 @@ import (
 // interface, fails the test until it is copied too, or listed here as a
 // collaborator. A nil slice or map stays nil.
 func TestConstructorConfigClonesCopyEverySlice(t *testing.T) {
-	t.Run("AutomaticRegistrationConfig", func(t *testing.T) {
-		checkCloneCopiesEverySlice(t, AutomaticRegistrationConfig.clone)
-	})
 	t.Run("Config", func(t *testing.T) { checkCloneCopiesEverySlice(t, Config.clone) })
 	t.Run("SelfIssueConfig", func(t *testing.T) { checkCloneCopiesEverySlice(t, SelfIssueConfig.clone) })
 	t.Run("SelfIssueDependencies", func(t *testing.T) {

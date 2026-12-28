@@ -87,7 +87,7 @@ jobs:
             name: FuzzParseTrustMark
           - pkg: ./internal/federation
             name: FuzzMetadataPolicy
-          - pkg: ./federation
+          - pkg: ./internal/fedregistration
             name: FuzzRegisteredClientConfigFromMetadata
           - pkg: ./federation
             name: FuzzDomainNameConstraintMatches

@@ -320,7 +320,7 @@ The client is also interop-tested daily against Keycloak 26.8.2 (Java).
 > Trust Chain resolution (`Resolver`, §10, enforcing every `constraints`
 > claim and a resolver-wide path-length ceiling), self-issuance of an
 > entity's own Entity Configuration (`SelfIssuer`), Automatic Client
-> Registration for an OP (§12.1, `AutomaticClientRepository` —
+> Registration for an OP (§12.1, `server.Config.AutomaticRegistration` —
 > including every RFC 8705 mTLS client authentication method, reading a
 > resolved RP's own certificate straight from its `jwks`/`jwks_uri`'s
 > own `x5c` member for `self_signed_tls_client_auth`), the

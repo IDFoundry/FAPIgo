@@ -11,6 +11,7 @@ import (
 	"go.idfoundry.dev/fapigo/federation"
 	"go.idfoundry.dev/fapigo/internal/depcheck"
 	"go.idfoundry.dev/fapigo/internal/dpopnonce"
+	"go.idfoundry.dev/fapigo/internal/fedregistration"
 	"go.idfoundry.dev/fapigo/internal/fieldpath"
 	"go.idfoundry.dev/fapigo/internal/issuerurl"
 	"go.idfoundry.dev/fapigo/internal/jose"
@@ -163,7 +164,7 @@ func withAutomaticRegistration(cfg Config, deps Dependencies) (Dependencies, err
 	if err != nil {
 		return Dependencies{}, err
 	}
-	automaticClients, err := federation.NewAutomaticClientRepository(federation.AutomaticRegistrationConfig{
+	automaticClients, err := fedregistration.NewAutomaticClientRepository(fedregistration.AutomaticRegistrationConfig{
 		AllowedScopes:                          cfg.AutomaticRegistration.AllowedScopes,
 		AuthorizationDetailsTypes:              cfg.AutomaticRegistration.AuthorizationDetailsTypes,
 		AllowedResources:                       cfg.AutomaticRegistration.AllowedResources,
@@ -189,11 +190,11 @@ func withAutomaticRegistration(cfg Config, deps Dependencies) (Dependencies, err
 		UserInfoEncryptionKeyManagementAlgorithms:     cfg.Algorithms.UserInfoEncryptionKeyManagement,
 		UserInfoEncryptionContentEncryptionAlgorithms: cfg.Algorithms.UserInfoEncryptionContentEncryption,
 		MinRSAModulusBits: cfg.Limits.MinRSAModulusBits,
-	}, federation.AutomaticRegistrationDependencies{Clients: deps.Clients, Resolver: resolver, HTTP: deps.FederationHTTP, Clock: deps.Clock})
+	}, fedregistration.AutomaticRegistrationDependencies{Clients: deps.Clients, Resolver: resolver, HTTP: deps.FederationHTTP, Clock: deps.Clock})
 	if err != nil {
 		return Dependencies{}, fieldpath.Rename(err, "server", federationRenames)
 	}
-	automaticClientKeys, err := federation.NewAutomaticClientKeySource(deps.ClientKeys, automaticClients)
+	automaticClientKeys, err := fedregistration.NewAutomaticClientKeySource(deps.ClientKeys, automaticClients)
 	if err != nil {
 		return Dependencies{}, fmt.Errorf("server: %w", err)
 	}
@@ -208,7 +209,7 @@ func withAutomaticRegistration(cfg Config, deps Dependencies) (Dependencies, err
 }
 
 // federationRenames names the fields of the federation.Config,
-// federation.Dependencies and federation.AutomaticRegistrationConfig
+// federation.Dependencies and fedregistration.AutomaticRegistrationConfig
 // withAutomaticRegistration builds by the Config and Dependencies
 // fields it builds them from, for the federation constructors' errors.
 // A field built from more than one of them, or from none, isn't named:
@@ -247,15 +248,15 @@ var federationRenames = fieldpath.Renames(map[fieldpath.Path]fieldpath.Path{ //n
 // automaticClientEncryptionKeys is underlying, the source of statically
 // registered clients' encryption keys, wrapped so an automatically
 // registered client's keys are resolved from its own metadata
-// (federation.AutomaticClientEncryptionKeySource). It is nil when
+// (fedregistration.AutomaticClientEncryptionKeySource). It is nil when
 // underlying is: the server then encrypts nothing
 // (validateEncryptionDependencies), so automatic registration refuses
 // every Relying Party asking for encryption, and no key is resolved.
-func automaticClientEncryptionKeys(underlying keys.ClientEncryptionKeySource, clients *federation.AutomaticClientRepository) (keys.ClientEncryptionKeySource, error) {
+func automaticClientEncryptionKeys(underlying keys.ClientEncryptionKeySource, clients *fedregistration.AutomaticClientRepository) (keys.ClientEncryptionKeySource, error) {
 	if underlying == nil {
 		return nil, nil
 	}
-	return federation.NewAutomaticClientEncryptionKeySource(underlying, clients)
+	return fedregistration.NewAutomaticClientEncryptionKeySource(underlying, clients)
 }
 
 // validateConfig checks cfg as a whole. Each thematic group of checks

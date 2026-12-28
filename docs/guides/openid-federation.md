@@ -223,9 +223,9 @@ every Relying Party asking for encryption is refused this way.
 The server encrypts to a key in the Relying Party's own resolved
 metadata: the JWK Set of its `jwks`, or the one its `jwks_uri` served
 when it registered, the same set its signatures are verified with. `New`
-wraps `Dependencies.ClientEncryptionKeys` (which encryption sets
-require) in `federation.AutomaticClientEncryptionKeySource` to do
-this, so there's nothing to add. Your source still answers for every
+puts automatic registration in front of
+`Dependencies.ClientEncryptionKeys` (which encryption sets require) to
+do this, so there's nothing to add. Your source still answers for every
 client `Dependencies.Clients` registers statically, and is never
 asked about an automatically registered one. A key qualifies as it
 does in a statically registered `jwks`: its `alg` names the Relying
@@ -236,13 +236,7 @@ applies to it. A Relying Party whose set has no such key fails to
 register, as one asking for an algorithm the server doesn't encrypt with
 does. One that rotates its keys at its `jwks_uri` is encrypted to the old
 ones until it registers again, at most `MaxCacheAge` later, when the set
-must still hold a key for its algorithm. An
-embedder building `federation.AutomaticClientRepository` itself wraps
-its key source the same way:
-
-```go
-encryptionKeys, err := federation.NewAutomaticClientEncryptionKeySource(staticEncryptionKeys, repo)
-```
+must still hold a key for its algorithm.
 
 A UserInfo endpoint signs for a federated Relying Party as for any other
 client: `serverresource.SignUserInfoResponse` has the server look up the

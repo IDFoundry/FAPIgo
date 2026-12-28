@@ -174,13 +174,13 @@
 // call — Resolve itself never falls back to it automatically when a
 // statement's own "kid" isn't found among an issuer's current jwks.
 //
-// Automatic client registration (OpenID Federation 1.0 §12.1) is
-// implemented by AutomaticClientRepository, AutomaticClientKeySource
-// and AutomaticClientEncryptionKeySource, for an OpenID Provider that
-// wants to accept a Relying Party's own Entity Identifier as client_id
-// without a prior registration step — see AutomaticClientRepository's
-// own doc comment for exactly which registration shapes this first
-// version supports: every
+// Automatic client registration (OpenID Federation 1.0 §12.1), for an
+// OpenID Provider that wants to accept a Relying Party's own Entity
+// Identifier as client_id without a prior registration step, is built
+// on this package's Resolver but isn't part of it: package server
+// provides it, turned on by server.Config.AutomaticRegistration, whose
+// doc comment says exactly which registration shapes it supports. In
+// outline: every
 // storage.ClientAuthMethod this module implements but attestation
 // (attest_jwt_client_auth, whose attester only an operator can name),
 // declared with
@@ -194,29 +194,25 @@
 // the certificate to carry a key of that JWK Set, per OpenID
 // Federation 1.0 §12.1.1.2); jwks or jwks_uri; CIBA and
 // client_credentials each gated by their own
-// AutomaticRegistrationConfig switch, off by default, and by the RP's
-// grant_types listing them; and the algorithms it is registered with
-// for request objects, ID tokens, JARM and UserInfo responses, each
-// chosen from the OP's own as RP Metadata Choices 1.0 describes (see
-// AutomaticRegistrationConfig.IDTokenSigningAlgorithms), within any
-// AutomaticRegistrationConfig.EntityRequirements the integrator holds
-// it to; and encrypted ID tokens and UserInfo responses, with algorithms
-// the OP encrypts with (see
-// AutomaticRegistrationConfig.IDTokenEncryptionKeyManagementAlgorithms),
+// server.AutomaticRegistrationConfig switch, off by default, and by the
+// RP's grant_types listing them; and the algorithms it is registered
+// with for request objects, ID tokens, JARM and UserInfo responses, each
+// chosen from the OP's own as RP Metadata Choices 1.0 describes, within
+// any EntityRequirements the integrator holds it to; and encrypted ID
+// tokens and UserInfo responses, with algorithms the OP encrypts with,
 // to a key of that same JWK Set. Deliberately not yet implemented:
-// Explicit Registration (§12.2, not implemented by this package at all).
+// Explicit Registration (§12.2, not implemented by this module at all).
 // Metadata member names are matched exactly, as metadata policy matches them: a
 // member naming a known parameter in a different case is rejected,
 // never read as that parameter. A client_id whose resolution fails is
-// remembered as failed for AutomaticRegistrationConfig.FailureCacheAge
-// (DefaultFailureCacheAge when unset), so a repeating unresolvable
+// remembered as failed for server.AutomaticRegistrationConfig's
+// FailureCacheAge (10 seconds when unset), so a repeating unresolvable
 // client_id doesn't cost a full resolution on every request.
 //
 // An automatically registered Relying Party gets the subject_type its
-// resolved metadata names (OpenID Connect Core §8), or
-// AutomaticRegistrationConfig.DefaultSubjectType when it names none; one
-// asking for a type outside AutomaticRegistrationConfig.SubjectTypes
-// isn't registered. A pairwise Relying Party's sector is its Entity
+// resolved metadata names (OpenID Connect Core §8), or the OP's default
+// for such clients when it names none; one asking for a type outside
+// server.AutomaticRegistrationConfig.SubjectTypes isn't registered. A pairwise Relying Party's sector is its Entity
 // Identifier's host, which the Trust Chain binds to it: its redirect
 // URIs must all be https on that host, and sector_identifier_uri isn't
 // supported.

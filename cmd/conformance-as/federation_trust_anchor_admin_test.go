@@ -16,6 +16,7 @@ import (
 	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/fapihttp"
 	"go.idfoundry.dev/fapigo/federation"
+	"go.idfoundry.dev/fapigo/internal/fedregistration"
 	"go.idfoundry.dev/fapigo/internal/jose"
 	"go.idfoundry.dev/fapigo/keys"
 	"go.idfoundry.dev/fapigo/storage"
@@ -45,7 +46,7 @@ func testDynamicFederationClientsConfig() dynamicFederationClientsConfig {
 	return dynamicFederationClientsConfig{
 		HTTPTimeout: 5 * time.Second, FetcherCfg: testFetcherCfg(),
 		Limits:  federation.Limits{MaxPathLength: 5, MaxAuthorityHints: 5, MaxStatementLifetime: time.Hour, MaxClockSkew: 5 * time.Second},
-		AutoCfg: federation.AutomaticRegistrationConfig{AllowedScopes: []string{"openid"}, MaxCacheAge: time.Hour},
+		AutoCfg: fedregistration.AutomaticRegistrationConfig{AllowedScopes: []string{"openid"}, MaxCacheAge: time.Hour},
 		Clock:   federation.SystemClock{},
 	}
 }
@@ -98,7 +99,7 @@ func TestNewDynamicFederationClientsRejectsInvalidLimits(t *testing.T) {
 func TestNewDynamicFederationClientsRejectsInvalidAutoRegConfig(t *testing.T) {
 	seed := federation.TrustAnchor{EntityID: "https://seed-ta.example.org", JWKS: testTrustAnchorJWKS(t)}
 	cfg := testDynamicFederationClientsConfig()
-	cfg.AutoCfg = federation.AutomaticRegistrationConfig{} // zero value: AllowedScopes/MaxCacheAge required
+	cfg.AutoCfg = fedregistration.AutomaticRegistrationConfig{} // zero value: AllowedScopes/MaxCacheAge required
 	_, err := newDynamicFederationClients([]federation.TrustAnchor{seed}, stubClientRepository{}, stubClientKeySource{}, cfg)
 	if err == nil {
 		t.Fatalf("newDynamicFederationClients(zero AutomaticRegistrationConfig) = nil error, want error")

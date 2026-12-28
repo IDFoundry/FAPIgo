@@ -174,10 +174,7 @@ type Metadata struct {
 	// ["automatic"] when Config.AutomaticRegistration is enabled — a
 	// relying party must see it before registering automatically (§12.1),
 	// and client.DiscoverViaFederation refuses an OP without it. Explicit
-	// Registration isn't implemented, so "explicit" never appears. An
-	// embedder that wires federation.AutomaticClientRepository into
-	// Dependencies.Clients itself, rather than through
-	// Config.AutomaticRegistration, must set this field itself.
+	// Registration isn't implemented, so "explicit" never appears.
 	ClientRegistrationTypesSupported []string `json:"client_registration_types_supported,omitempty"`
 
 	// DPoPSigningAlgValuesSupported (RFC 9449 §5.1) is every algorithm

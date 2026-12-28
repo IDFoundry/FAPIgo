@@ -29,7 +29,7 @@ var sampleRARDefinition = extension.RARDefinition[sampleTransactionApprovalDetai
 // -userinfo-signing, which are opt-in worked examples) matches RAR being
 // a first-class, always-available capability rather than a demo flag.
 func newSampleRARRegistry() (*extension.RARRegistry, error) {
-	return extension.NewRARRegistry(8192, 4, sampleRARDefinition)
+	return extension.NewRARRegistry(extension.RARLimits{MaxTotalBytes: 8192, MaxDepth: 4}, sampleRARDefinition)
 }
 
 // approvedAuthorizationDetails re-encodes every requested detail object

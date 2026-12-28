@@ -60,7 +60,7 @@ func TestClientCredentialsFlow(t *testing.T) {
 	if authz.InternalSubject != fapitest.ClientID.String() {
 		t.Errorf("Subject = %q, want %q (the client's own ID)", authz.InternalSubject, fapitest.ClientID.String())
 	}
-	if authz.ClientID != fapitest.ClientID.String() {
+	if authz.ClientID != fapitest.ClientID {
 		t.Errorf("ClientID = %q, want %q", authz.ClientID, fapitest.ClientID.String())
 	}
 }

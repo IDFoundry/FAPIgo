@@ -104,5 +104,5 @@ func fewerAccountsOrActions(from, to accountInformation) error {
 }
 
 func newRARRegistry() (*extension.RARRegistry, error) {
-	return extension.NewRARRegistry(8192, 4, paymentInitiationType, accountInformationType)
+	return extension.NewRARRegistry(extension.RARLimits{MaxTotalBytes: 8192, MaxDepth: 4}, paymentInitiationType, accountInformationType)
 }

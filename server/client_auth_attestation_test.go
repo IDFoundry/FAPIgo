@@ -210,9 +210,13 @@ func newAttestationServer(t *testing.T, now time.Time, registeredKey *ecdsa.Priv
 // registeredAttesterTrust is RegisteredAttesterKeys trusting pub, with
 // algorithm alg, as testAttesterIssuer's key.
 func registeredAttesterTrust(alg fapi.SignatureAlgorithm, pub crypto.PublicKey) server.RegisteredAttesterKeys {
-	return server.RegisteredAttesterKeys{Keys: keys.StaticAttesterKeys{
+	source, err := keys.NewStaticAttesterKeys(map[string][]keys.VerificationKey{
 		testAttesterIssuer: {{Algorithm: alg, PublicKey: pub}},
-	}}
+	})
+	if err != nil {
+		panic(err) // a test fixture's key: never refused
+	}
+	return server.RegisteredAttesterKeys{Keys: source}
 }
 
 func registeredAttesterKeys(key *ecdsa.PrivateKey) map[fapi.ClientID][]keys.VerificationKey {
@@ -815,7 +819,7 @@ func TestRequestClientCredentialsToken_AttestationRejectsNoAttesterKeyRegistered
 		Keys:       serverKeyManager, AccessTokens: server.JWTAccessTokens{Keys: serverKeyManager, Algorithm: fapi.ES256},
 		Revocation: &fakeRevocationSink{}, Audit: &fakeAuditSink{}, Clock: fixedClock{now: now}, Random: rand.Reader,
 		ClientCertificateTrust: server.NoClientCertificateChainTrust{},
-		AttesterTrust:          server.RegisteredAttesterKeys{Keys: keys.StaticAttesterKeys{}},
+		AttesterTrust:          server.RegisteredAttesterKeys{Keys: &keys.StaticAttesterKeys{}},
 	}
 	srv, err := server.New(cfg, deps)
 	if err != nil {

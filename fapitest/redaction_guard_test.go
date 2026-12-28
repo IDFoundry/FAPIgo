@@ -278,7 +278,7 @@ var exemptTypes = map[string]string{
 	"client.BackchannelSessionSealer": engine, "client.Client": engine, "client.DiscoveredMetadata": engine, "client.PublicClient": engine,
 	"client.InMemoryDPoPNonceCache": engine, "client.SystemClock": engine, "client.TokenSetSealer": engine,
 	"sessioncookie.Cookie": engine, "extension.RARRegistry": engine, "extension.Registry": engine,
-	"fapitest.AutoApprove": engine, "fapitest.Harness": engine, "fapitest.EmbedderUI": keyMaterial, "fapitest.EmbedderUIOptions": configuration, "resource.JWTAccessTokens": engine,
+	"fapitest.Harness": engine, "fapitest.EmbedderUI": keyMaterial, "fapitest.EmbedderUIOptions": configuration, "resource.JWTAccessTokens": engine,
 	"resource.NoDPoPNonces": engine, "resource.NoRevocation": engine, "resource.NoRevocationUntilExpiry": engine,
 	"resource.OpaqueAccessTokens": engine, "resource.SystemClock": engine, "resource.Verifier": engine,
 	"server.AllowRequestedAuthorizationDetails": engine, "server.AnyAttesterLeaf": engine, "server.AttesterAnchor": engine,
@@ -300,7 +300,7 @@ var exemptTypes = map[string]string{
 	"federation.AutomaticRegistrationDependencies": configuration,
 	"federation.HistoricalKeysIssueConfig":         configuration, "federation.ResolveIssueConfig": configuration, "federation.SelfIssueConfig": configuration,
 	"federation.SubordinateIssueConfig": configuration, "federation.TrustMarkIssueConfig": configuration, "keys.ClientKeyMaterial": configuration,
-	"ephemeral.ClientKeySpec": configuration, "serverresource.Options": configuration,
+	"ephemeral.ClientKeySpec": configuration, "serverresource.Options": configuration, "extension.RARLimits": configuration,
 	"federation.HistoricalKeysIssueDependencies": keyMaterial, "federation.ResolveIssueDependencies": keyMaterial, "federation.SelfIssueDependencies": keyMaterial,
 	"federation.SubordinateIssueDependencies": keyMaterial, "federation.TrustMarkIssueDependencies": keyMaterial, "keys.SignerSpec": keyMaterial, "keys.SignerHandle": keyMaterial,
 	"pairwise.HMACDeriver": keyMaterial, "pairwise.ReversibleDeriver": keyMaterial, "ephemeral.KeyManager": keyMaterial,
@@ -308,7 +308,7 @@ var exemptTypes = map[string]string{
 	"federation.AutomaticClientRepository": engine, "federation.HistoricalKeysIssuer": engine, "federation.ResolveIssuer": engine,
 	"federation.Resolver": engine, "federation.SelfIssuer": engine, "federation.SubordinateIssuer": engine,
 	"federation.SystemClock": engine, "federation.TrustMarkIssuer": engine, "keys.ClientJWKSSource": engine,
-	"keys.JWKSIssuerKeySource": engine, "keys.LocalIssuerKeys": engine, "keys.StaticClientKeys": engine,
+	"keys.JWKSIssuerKeySource": engine, "keys.LocalIssuerKeys": engine, "keys.StaticClientKeys": engine, "keys.StaticAttesterKeys": engine,
 	"ephemeral.ClientKeySource": engine, "pairwise.MappingDeriver": engine,
 }
 

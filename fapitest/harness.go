@@ -436,7 +436,7 @@ func New(t *testing.T, cfg Config) *Harness {
 	// handlers only dereference the *server.Server at request time, so
 	// attaching it afterward — before any test code makes a request — is
 	// safe; see newAuthServer.
-	as := newAuthServer(t, clock, AutoApprove{Subject: Subject, ACR: "urn:mace:incommon:iap:silver", AMR: []string{"pwd"}, IDTokenClaims: cfg.IDTokenClaims, GrantID: cfg.GrantID}, tlsClientCert, private)
+	as := newAuthServer(t, clock, autoApprove{Subject: Subject, ACR: "urn:mace:incommon:iap:silver", AMR: []string{"pwd"}, IDTokenClaims: cfg.IDTokenClaims, GrantID: cfg.GrantID}, tlsClientCert, private)
 
 	srvCfg := server.Config{
 		Subjects:  server.PublicSubjects(),
@@ -1066,7 +1066,7 @@ func (h *Harness) NewResourceRequestDPoPProof(ctx context.Context, method string
 	return proof, nil
 }
 
-// RevokeGrant revokes the grant AutoApprove.GrantID named, through the
+// RevokeGrant revokes the grant Config.GrantID named, through the
 // harness's own server.Server — see server.Server.RevokeGrant.
 func (h *Harness) RevokeGrant(ctx context.Context, grantID string) error {
 	return h.authServer.srv.RevokeGrant(ctx, grantID)

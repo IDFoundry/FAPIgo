@@ -49,6 +49,17 @@ type certOptions struct {
 	unknownExtKeyUsage []asn1.ObjectIdentifier
 }
 
+// staticAttesterKeys is keys.NewStaticAttesterKeys(attesters), failing t
+// on its error.
+func staticAttesterKeys(t *testing.T, attesters map[string][]keys.VerificationKey) *keys.StaticAttesterKeys {
+	t.Helper()
+	source, err := keys.NewStaticAttesterKeys(attesters)
+	if err != nil {
+		t.Fatalf("NewStaticAttesterKeys: %v", err)
+	}
+	return source
+}
+
 var testSerial int64
 
 func newTestCert(t *testing.T, name string, o certOptions) testCert {
@@ -429,8 +440,8 @@ func TestNewAttesterTrustRequirements(t *testing.T) {
 	}{
 		"required when attestation enabled":       {true, nil, true},
 		"not required when disabled":              {false, nil, false},
-		"registered keys":                         {true, server.RegisteredAttesterKeys{Keys: keys.StaticAttesterKeys{}}, false},
-		"registered keys by pointer":              {true, &server.RegisteredAttesterKeys{Keys: keys.StaticAttesterKeys{}}, false},
+		"registered keys":                         {true, server.RegisteredAttesterKeys{Keys: &keys.StaticAttesterKeys{}}, false},
+		"registered keys by pointer":              {true, &server.RegisteredAttesterKeys{Keys: &keys.StaticAttesterKeys{}}, false},
 		"registered keys without a key source":    {true, server.RegisteredAttesterKeys{}, true},
 		"nil registered keys pointer":             {true, (*server.RegisteredAttesterKeys)(nil), true},
 		"nil x5c chain pointer":                   {true, (*server.X5CAttesterChain)(nil), true},
@@ -598,9 +609,9 @@ func TestRegisteredAttesterKeysIgnoresClientKeys(t *testing.T) {
 func TestRegisteredAttesterKeysUnknownAttester(t *testing.T) {
 	now := time.Now()
 	attesterKey, instanceKey := generateKey(t), generateKey(t)
-	trust := server.RegisteredAttesterKeys{Keys: keys.StaticAttesterKeys{
+	trust := server.RegisteredAttesterKeys{Keys: staticAttesterKeys(t, map[string][]keys.VerificationKey{
 		"https://another-attester.example.com": {{Algorithm: fapi.ES256, PublicKey: &attesterKey.PublicKey}},
-	}}
+	})}
 	h := newAttestationHarness(t, now, attesterKey, trust, nil)
 	_, err := h.server.AuthenticateAttestedClient(context.Background(), server.AttestedClientAuthenticationRequest{
 		ClientAttestations:    []string{createAttestationHeader(t, attesterKey, testClientID.String(), &instanceKey.PublicKey, now, time.Hour)},
@@ -620,9 +631,9 @@ func TestRegisteredAttesterKeysNoKeyForAlgorithm(t *testing.T) {
 	if err != nil {
 		t.Fatalf("generate key: %v", err)
 	}
-	trust := server.RegisteredAttesterKeys{Keys: keys.StaticAttesterKeys{
+	trust := server.RegisteredAttesterKeys{Keys: staticAttesterKeys(t, map[string][]keys.VerificationKey{
 		testAttesterIssuer: {{Algorithm: fapi.EdDSA, PublicKey: edPub}},
-	}}
+	})}
 	h := newAttestationHarness(t, now, attesterKey, trust, nil)
 	_, err = h.server.AuthenticateAttestedClient(context.Background(), server.AttestedClientAuthenticationRequest{
 		ClientAttestations:    []string{createAttestationHeader(t, attesterKey, testClientID.String(), &instanceKey.PublicKey, now, time.Hour)},

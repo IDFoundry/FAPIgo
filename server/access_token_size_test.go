@@ -19,7 +19,7 @@ import (
 func exchangeWithPaymentAmount(t *testing.T, amountBytes int) (server.TokenResult, error) {
 	t.Helper()
 	big := extension.RARDefinition[testPaymentDetail]{Type: "payment", MaxObjects: 5, MaxBytesPerObject: 64 << 10}
-	registry, err := extension.NewRARRegistry(64<<10, 4, big)
+	registry, err := extension.NewRARRegistry(extension.RARLimits{MaxTotalBytes: 64 << 10, MaxDepth: 4}, big)
 	if err != nil {
 		t.Fatal(err)
 	}

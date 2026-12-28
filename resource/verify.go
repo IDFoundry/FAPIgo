@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/internal/dpop"
 	"go.idfoundry.dev/fapigo/internal/enumtext"
 	"go.idfoundry.dev/fapigo/internal/grantrevocation"
@@ -213,7 +214,7 @@ type AuthorizationContext struct {
 	// holds, a "me" response, or the "sub" of a UserInfo response
 	// (serverresource.UserInfoClaims uses it).
 	ClientSubject string
-	ClientID      string
+	ClientID      fapi.ClientID
 	Scopes        []string
 	Claims        map[string]json.RawMessage
 	ExpiresAt     time.Time

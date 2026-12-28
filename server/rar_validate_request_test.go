@@ -51,7 +51,7 @@ const (
 
 func newMintedRARRegistry(t *testing.T) *extension.RARRegistry {
 	t.Helper()
-	registry, err := extension.NewRARRegistry(4096, 4, mintedRARDef)
+	registry, err := extension.NewRARRegistry(extension.RARLimits{MaxTotalBytes: 4096, MaxDepth: 4}, mintedRARDef)
 	if err != nil {
 		t.Fatalf("NewRARRegistry: %v", err)
 	}

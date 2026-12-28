@@ -27,8 +27,8 @@ func TestNewRefusesTypedNilTrustFields(t *testing.T) {
 		"x5c chain revocation":            {true, func(d *server.Dependencies) { d.AttesterTrust = x5c }, "X5CAttesterChain.Revocation is a nil *ClientCertificateCRLs"},
 		"x5c chain by pointer revocation": {true, func(d *server.Dependencies) { d.AttesterTrust = &x5c }, "X5CAttesterChain.Revocation is a nil *ClientCertificateCRLs"},
 		"registered attester keys": {true, func(d *server.Dependencies) {
-			d.AttesterTrust = server.RegisteredAttesterKeys{Keys: keys.StaticAttesterKeys(nil)}
-		}, "RegisteredAttesterKeys.Keys is a nil keys.StaticAttesterKeys"},
+			d.AttesterTrust = server.RegisteredAttesterKeys{Keys: (*keys.StaticAttesterKeys)(nil)}
+		}, "RegisteredAttesterKeys.Keys is a nil *keys.StaticAttesterKeys"},
 		"trusted client CAs revocation": {false, func(d *server.Dependencies) {
 			d.ClientCertificateTrust = server.TrustedClientCAs{Roots: x509.NewCertPool(), Revocation: (*server.ClientCertificateCRLs)(nil)}
 		}, "Dependencies.ClientCertificateTrust: TrustedClientCAs.Revocation is a nil *ClientCertificateCRLs"},

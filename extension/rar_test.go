@@ -20,7 +20,7 @@ var paymentDef = extension.RARDefinition[paymentDetail]{
 }
 
 func TestRARRegistryParseAcceptsValidDetails(t *testing.T) {
-	reg, err := extension.NewRARRegistry(4096, 4, paymentDef)
+	reg, err := extension.NewRARRegistry(extension.RARLimits{MaxTotalBytes: 4096, MaxDepth: 4}, paymentDef)
 	if err != nil {
 		t.Fatalf("NewRARRegistry: %v", err)
 	}
@@ -39,7 +39,7 @@ func TestRARRegistryParseAcceptsValidDetails(t *testing.T) {
 }
 
 func TestRARRegistryParseRejectsUnregisteredType(t *testing.T) {
-	reg, err := extension.NewRARRegistry(4096, 4, paymentDef)
+	reg, err := extension.NewRARRegistry(extension.RARLimits{MaxTotalBytes: 4096, MaxDepth: 4}, paymentDef)
 	if err != nil {
 		t.Fatalf("NewRARRegistry: %v", err)
 	}
@@ -50,7 +50,7 @@ func TestRARRegistryParseRejectsUnregisteredType(t *testing.T) {
 }
 
 func TestRARRegistryParseRejectsTooManyObjects(t *testing.T) {
-	reg, err := extension.NewRARRegistry(4096, 4, paymentDef)
+	reg, err := extension.NewRARRegistry(extension.RARLimits{MaxTotalBytes: 4096, MaxDepth: 4}, paymentDef)
 	if err != nil {
 		t.Fatalf("NewRARRegistry: %v", err)
 	}
@@ -66,7 +66,7 @@ func TestRARRegistryParseRejectsTooManyObjects(t *testing.T) {
 
 func TestRARRegistryParseRejectsOversizedObject(t *testing.T) {
 	tiny := extension.RARDefinition[paymentDetail]{Type: "payment_initiation", MaxObjects: 5, MaxBytesPerObject: 32}
-	reg, err := extension.NewRARRegistry(4096, 4, tiny)
+	reg, err := extension.NewRARRegistry(extension.RARLimits{MaxTotalBytes: 4096, MaxDepth: 4}, tiny)
 	if err != nil {
 		t.Fatalf("NewRARRegistry: %v", err)
 	}
@@ -77,7 +77,7 @@ func TestRARRegistryParseRejectsOversizedObject(t *testing.T) {
 }
 
 func TestRARRegistryParseRejectsTotalSizeOverLimit(t *testing.T) {
-	reg, err := extension.NewRARRegistry(16, 4, paymentDef)
+	reg, err := extension.NewRARRegistry(extension.RARLimits{MaxTotalBytes: 16, MaxDepth: 4}, paymentDef)
 	if err != nil {
 		t.Fatalf("NewRARRegistry: %v", err)
 	}
@@ -88,7 +88,7 @@ func TestRARRegistryParseRejectsTotalSizeOverLimit(t *testing.T) {
 }
 
 func TestRARRegistryParseRejectsExcessiveDepth(t *testing.T) {
-	reg, err := extension.NewRARRegistry(4096, 2, paymentDef)
+	reg, err := extension.NewRARRegistry(extension.RARLimits{MaxTotalBytes: 4096, MaxDepth: 2}, paymentDef)
 	if err != nil {
 		t.Fatalf("NewRARRegistry: %v", err)
 	}
@@ -100,7 +100,7 @@ func TestRARRegistryParseRejectsExcessiveDepth(t *testing.T) {
 }
 
 func TestRARRegistryParseRejectsDuplicateTopLevelMember(t *testing.T) {
-	reg, err := extension.NewRARRegistry(4096, 4, paymentDef)
+	reg, err := extension.NewRARRegistry(extension.RARLimits{MaxTotalBytes: 4096, MaxDepth: 4}, paymentDef)
 	if err != nil {
 		t.Fatalf("NewRARRegistry: %v", err)
 	}
@@ -112,7 +112,7 @@ func TestRARRegistryParseRejectsDuplicateTopLevelMember(t *testing.T) {
 }
 
 func TestRARRegistryParseRejectsUnknownFieldWithinObject(t *testing.T) {
-	reg, err := extension.NewRARRegistry(4096, 4, paymentDef)
+	reg, err := extension.NewRARRegistry(extension.RARLimits{MaxTotalBytes: 4096, MaxDepth: 4}, paymentDef)
 	if err != nil {
 		t.Fatalf("NewRARRegistry: %v", err)
 	}
@@ -124,8 +124,27 @@ func TestRARRegistryParseRejectsUnknownFieldWithinObject(t *testing.T) {
 
 func TestNewRARRegistryRejectsDuplicateType(t *testing.T) {
 	dup := extension.RARDefinition[paymentDetail]{Type: "payment_initiation", MaxObjects: 1, MaxBytesPerObject: 64}
-	if _, err := extension.NewRARRegistry(4096, 4, paymentDef, dup); err == nil {
+	if _, err := extension.NewRARRegistry(extension.RARLimits{MaxTotalBytes: 4096, MaxDepth: 4}, paymentDef, dup); err == nil {
 		t.Fatalf("NewRARRegistry(duplicate type) = nil error, want error")
+	}
+}
+
+// TestNewRARRegistryTakesAListOfDefinitions: definitions with different
+// field types, as different packages would each offer one, go in one
+// []RegisteredRAR and are spread into NewRARRegistry. The handle's type
+// had no exported name, so no such list could be declared.
+func TestNewRARRegistryTakesAListOfDefinitions(t *testing.T) {
+	accountDef := extension.RARDefinition[struct {
+		Type string `json:"type"`
+	}]{Type: "account_information", MaxObjects: 2, MaxBytesPerObject: 256}
+	defs := []extension.RegisteredRAR{paymentDef}
+	defs = append(defs, accountDef)
+	reg, err := extension.NewRARRegistry(extension.RARLimits{MaxTotalBytes: 4096, MaxDepth: 4}, defs...)
+	if err != nil {
+		t.Fatalf("NewRARRegistry(a list of two definitions): %v", err)
+	}
+	if _, err := reg.Parse(json.RawMessage(`[{"type":"account_information"}]`)); err != nil {
+		t.Errorf("Parse of the second definition's type: %v", err)
 	}
 }
 
@@ -137,13 +156,28 @@ func TestNewRARRegistryRejectsInvalidBounds(t *testing.T) {
 		call func() error
 		want string
 	}{
-		"zero max total bytes": {func() error { _, err := extension.NewRARRegistry(0, 4, paymentDef); return err }, "maxTotalBytes must be positive"},
-		"zero max depth":       {func() error { _, err := extension.NewRARRegistry(4096, 0, paymentDef); return err }, "maxDepth must be positive"},
-		"zero max objects": {func() error { _, err := extension.NewRARRegistry(4096, 4, paymentDef, zeroObjects); return err },
+		"zero max total bytes": {func() error {
+			_, err := extension.NewRARRegistry(extension.RARLimits{MaxTotalBytes: 0, MaxDepth: 4}, paymentDef)
+			return err
+		}, "RARLimits.MaxTotalBytes must be positive"},
+		"zero max depth": {func() error {
+			_, err := extension.NewRARRegistry(extension.RARLimits{MaxTotalBytes: 4096, MaxDepth: 0}, paymentDef)
+			return err
+		}, "RARLimits.MaxDepth must be positive"},
+		"zero max objects": {func() error {
+			_, err := extension.NewRARRegistry(extension.RARLimits{MaxTotalBytes: 4096, MaxDepth: 4}, paymentDef, zeroObjects)
+			return err
+		},
 			`defs[1].MaxObjects must be positive, for type "x"`},
-		"zero max bytes per object": {func() error { _, err := extension.NewRARRegistry(4096, 4, zeroBytes); return err },
+		"zero max bytes per object": {func() error {
+			_, err := extension.NewRARRegistry(extension.RARLimits{MaxTotalBytes: 4096, MaxDepth: 4}, zeroBytes)
+			return err
+		},
 			`defs[0].MaxBytesPerObject must be positive, for type "x"`},
-		"empty type": {func() error { _, err := extension.NewRARRegistry(4096, 4, emptyType); return err }, "defs[0].Type is empty"},
+		"empty type": {func() error {
+			_, err := extension.NewRARRegistry(extension.RARLimits{MaxTotalBytes: 4096, MaxDepth: 4}, emptyType)
+			return err
+		}, "defs[0].Type is empty"},
 	} {
 		if err := tc.call(); err == nil || err.Error() != "extension: NewRARRegistry: "+tc.want {
 			t.Errorf("NewRARRegistry(%s) = %v, want %q", name, err, tc.want)
@@ -156,7 +190,7 @@ func TestNewRARRegistryRejectsInvalidBounds(t *testing.T) {
 // wire value.
 func TestRARRegistryTypesReturnsSortedRegisteredTypes(t *testing.T) {
 	accountAccessDef := extension.RARDefinition[paymentDetail]{Type: "account_access", MaxObjects: 1, MaxBytesPerObject: 64}
-	reg, err := extension.NewRARRegistry(4096, 4, paymentDef, accountAccessDef)
+	reg, err := extension.NewRARRegistry(extension.RARLimits{MaxTotalBytes: 4096, MaxDepth: 4}, paymentDef, accountAccessDef)
 	if err != nil {
 		t.Fatalf("NewRARRegistry: %v", err)
 	}
@@ -168,7 +202,7 @@ func TestRARRegistryTypesReturnsSortedRegisteredTypes(t *testing.T) {
 }
 
 func TestRARRegistryParseRejectsNonArrayTopLevel(t *testing.T) {
-	reg, err := extension.NewRARRegistry(4096, 4, paymentDef)
+	reg, err := extension.NewRARRegistry(extension.RARLimits{MaxTotalBytes: 4096, MaxDepth: 4}, paymentDef)
 	if err != nil {
 		t.Fatalf("NewRARRegistry: %v", err)
 	}
@@ -181,7 +215,7 @@ func TestRARRegistryParseRejectsNonArrayTopLevel(t *testing.T) {
 // A json.Decoder stops after the first value, so "[A] [B]" must not
 // pass as A while the stored parameter carries B too.
 func TestRARRegistryParseRejectsTrailingValue(t *testing.T) {
-	reg, err := extension.NewRARRegistry(4096, 4, paymentDef)
+	reg, err := extension.NewRARRegistry(extension.RARLimits{MaxTotalBytes: 4096, MaxDepth: 4}, paymentDef)
 	if err != nil {
 		t.Fatalf("NewRARRegistry: %v", err)
 	}
@@ -203,7 +237,7 @@ func TestRARRegistryParseRejectsMultipleTypesIndependently(t *testing.T) {
 	accountDef := extension.RARDefinition[struct {
 		Type string `json:"type"`
 	}]{Type: "account_information", MaxObjects: 1, MaxBytesPerObject: 128}
-	reg, err := extension.NewRARRegistry(4096, 4, paymentDef, accountDef)
+	reg, err := extension.NewRARRegistry(extension.RARLimits{MaxTotalBytes: 4096, MaxDepth: 4}, paymentDef, accountDef)
 	if err != nil {
 		t.Fatalf("NewRARRegistry: %v", err)
 	}
@@ -235,7 +269,7 @@ func TestRARRegistryParseRejectsValidatorFailure(t *testing.T) {
 			return nil
 		},
 	}
-	reg, err := extension.NewRARRegistry(4096, 4, strict)
+	reg, err := extension.NewRARRegistry(extension.RARLimits{MaxTotalBytes: 4096, MaxDepth: 4}, strict)
 	if err != nil {
 		t.Fatalf("NewRARRegistry: %v", err)
 	}
@@ -248,7 +282,7 @@ func TestRARRegistryParseRejectsValidatorFailure(t *testing.T) {
 // --- RARRegistry.ValidateGrant -------------------------------------------
 
 func TestRARRegistryValidateGrantAcceptsExactMatchByDefault(t *testing.T) {
-	reg, err := extension.NewRARRegistry(4096, 4, paymentDef)
+	reg, err := extension.NewRARRegistry(extension.RARLimits{MaxTotalBytes: 4096, MaxDepth: 4}, paymentDef)
 	if err != nil {
 		t.Fatalf("NewRARRegistry: %v", err)
 	}
@@ -266,7 +300,7 @@ func TestRARRegistryValidateGrantAcceptsExactMatchByDefault(t *testing.T) {
 }
 
 func TestRARRegistryValidateGrantAcceptsSubsetByDroppingObjects(t *testing.T) {
-	reg, err := extension.NewRARRegistry(4096, 4, paymentDef)
+	reg, err := extension.NewRARRegistry(extension.RARLimits{MaxTotalBytes: 4096, MaxDepth: 4}, paymentDef)
 	if err != nil {
 		t.Fatalf("NewRARRegistry: %v", err)
 	}
@@ -284,7 +318,7 @@ func TestRARRegistryValidateGrantAcceptsSubsetByDroppingObjects(t *testing.T) {
 }
 
 func TestRARRegistryValidateGrantRejectsUnrequestedObjectByDefault(t *testing.T) {
-	reg, err := extension.NewRARRegistry(4096, 4, paymentDef)
+	reg, err := extension.NewRARRegistry(extension.RARLimits{MaxTotalBytes: 4096, MaxDepth: 4}, paymentDef)
 	if err != nil {
 		t.Fatalf("NewRARRegistry: %v", err)
 	}
@@ -305,7 +339,7 @@ func TestRARRegistryValidateGrantRejectsUnrequestedObjectByDefault(t *testing.T)
 }
 
 func TestRARRegistryValidateGrantRejectsMoreObjectsThanRequested(t *testing.T) {
-	reg, err := extension.NewRARRegistry(4096, 4, paymentDef)
+	reg, err := extension.NewRARRegistry(extension.RARLimits{MaxTotalBytes: 4096, MaxDepth: 4}, paymentDef)
 	if err != nil {
 		t.Fatalf("NewRARRegistry: %v", err)
 	}
@@ -337,7 +371,7 @@ func TestRARRegistryValidateGrantHonorsPerTypeNarrowingHook(t *testing.T) {
 		},
 		NarrowsExactly: true,
 	}
-	reg, err := extension.NewRARRegistry(4096, 4, narrowable)
+	reg, err := extension.NewRARRegistry(extension.RARLimits{MaxTotalBytes: 4096, MaxDepth: 4}, narrowable)
 	if err != nil {
 		t.Fatalf("NewRARRegistry: %v", err)
 	}
@@ -367,7 +401,7 @@ func TestRARRegistryValidateGrantRejectsTypeNeverRequested(t *testing.T) {
 	accountDef := extension.RARDefinition[struct {
 		Type string `json:"type"`
 	}]{Type: "account_information", MaxObjects: 1, MaxBytesPerObject: 128}
-	reg, err := extension.NewRARRegistry(4096, 4, paymentDef, accountDef)
+	reg, err := extension.NewRARRegistry(extension.RARLimits{MaxTotalBytes: 4096, MaxDepth: 4}, paymentDef, accountDef)
 	if err != nil {
 		t.Fatalf("NewRARRegistry: %v", err)
 	}
@@ -389,7 +423,7 @@ func TestRARRegistryValidateGrantRejectsTypeNeverRequested(t *testing.T) {
 // registry's Parse, so ValidateGrant and ValidateNarrowing themselves
 // refuse a type it never registered.
 func TestRARRegistryValidateRefusesUnregisteredGrantedType(t *testing.T) {
-	reg, err := extension.NewRARRegistry(4096, 4, paymentDef)
+	reg, err := extension.NewRARRegistry(extension.RARLimits{MaxTotalBytes: 4096, MaxDepth: 4}, paymentDef)
 	if err != nil {
 		t.Fatalf("NewRARRegistry: %v", err)
 	}
@@ -455,7 +489,7 @@ func TestRAREncodeOverridesMismatchedTypeField(t *testing.T) {
 }
 
 func TestRAREncodeRoundTripsThroughRegistryParseAndRARGet(t *testing.T) {
-	reg, err := extension.NewRARRegistry(4096, 4, paymentDef)
+	reg, err := extension.NewRARRegistry(extension.RARLimits{MaxTotalBytes: 4096, MaxDepth: 4}, paymentDef)
 	if err != nil {
 		t.Fatalf("NewRARRegistry: %v", err)
 	}

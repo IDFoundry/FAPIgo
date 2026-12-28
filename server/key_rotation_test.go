@@ -128,12 +128,12 @@ func TestBeginBackchannelAuthenticationTriesEveryMatchingClientKey(t *testing.T)
 // attester verifies.
 func TestClientAttestationTriesEveryMatchingAttesterKey(t *testing.T) {
 	retired, attesterKey, instanceKey := generateKey(t), generateKey(t), generateKey(t)
-	h := newHarnessWithAttesterTrust(t, nil, server.RegisteredAttesterKeys{Keys: keys.StaticAttesterKeys{
+	h := newHarnessWithAttesterTrust(t, nil, server.RegisteredAttesterKeys{Keys: staticAttesterKeys(t, map[string][]keys.VerificationKey{
 		testAttesterIssuer: {
 			{Algorithm: fapi.ES256, PublicKey: &retired.PublicKey},
 			{Algorithm: fapi.ES256, PublicKey: &attesterKey.PublicKey},
 		},
-	}})
+	})})
 	_, err := h.server.RequestClientCredentialsToken(context.Background(), server.ClientCredentialsTokenRequest{
 		HTTP:                  server.FormRequest{Parameters: attestationClientCredentialsFormParams("accounts")},
 		ClientAttestations:    []string{createAttestationHeader(t, attesterKey, testClientID.String(), &instanceKey.PublicKey, h.now, time.Hour)},

@@ -57,7 +57,7 @@ func TestRARRegistryParseRequestAppliesValidateRequest(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var calls []string
-			reg, err := extension.NewRARRegistry(4096, 4, mintedDef(&calls))
+			reg, err := extension.NewRARRegistry(extension.RARLimits{MaxTotalBytes: 4096, MaxDepth: 4}, mintedDef(&calls))
 			if err != nil {
 				t.Fatalf("NewRARRegistry: %v", err)
 			}
@@ -75,7 +75,7 @@ func TestRARRegistryParseRequestAppliesValidateRequest(t *testing.T) {
 func TestRARRegistryParseIgnoresValidateRequest(t *testing.T) {
 	var calls []string
 	def := mintedDef(&calls)
-	reg, err := extension.NewRARRegistry(4096, 4, def)
+	reg, err := extension.NewRARRegistry(extension.RARLimits{MaxTotalBytes: 4096, MaxDepth: 4}, def)
 	if err != nil {
 		t.Fatalf("NewRARRegistry: %v", err)
 	}
@@ -102,7 +102,7 @@ func TestRARRegistryParseIgnoresValidateRequest(t *testing.T) {
 // read. Non-ASCII that decodes as written is accepted by both.
 func TestRARRegistryParseRequestRefusesLossyJSON(t *testing.T) {
 	var calls []string
-	reg, err := extension.NewRARRegistry(4096, 4, mintedDef(&calls))
+	reg, err := extension.NewRARRegistry(extension.RARLimits{MaxTotalBytes: 4096, MaxDepth: 4}, mintedDef(&calls))
 	if err != nil {
 		t.Fatalf("NewRARRegistry: %v", err)
 	}

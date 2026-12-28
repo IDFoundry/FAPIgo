@@ -43,7 +43,7 @@ const (
 
 func newScopedRegistry(t *testing.T, def extension.RARDefinition[scopedDetail]) *extension.RARRegistry {
 	t.Helper()
-	reg, err := extension.NewRARRegistry(4096, 4, def, paymentDef)
+	reg, err := extension.NewRARRegistry(extension.RARLimits{MaxTotalBytes: 4096, MaxDepth: 4}, def, paymentDef)
 	if err != nil {
 		t.Fatalf("NewRARRegistry: %v", err)
 	}

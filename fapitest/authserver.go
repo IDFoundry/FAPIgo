@@ -23,12 +23,12 @@ const contentTypeJSON = "application/json"
 // harness writes sets.
 const contentTypeHeader = "Content-Type"
 
-// AutoApprove is what the harness's authorization endpoint grants for
+// autoApprove is what the harness's authorization endpoint grants for
 // every interaction, standing in for the real login/consent UI a
 // production embedding application would render — fapitest exists to
 // catch wire-protocol bugs, not to re-test the interaction UI server's
 // own tests already cover in isolation.
-type AutoApprove struct {
+type autoApprove struct {
 	Subject  string
 	ACR      string
 	AMR      []string
@@ -46,12 +46,12 @@ type AutoApprove struct {
 // authServer wires a server.Server to real HTTP handlers over an
 // httptest.Server, including the raw-request-boundary adapter
 // (server.FormRequestFromHTTP) and the interaction-auto-approval
-// authorization endpoint AutoApprove describes.
+// authorization endpoint autoApprove describes.
 type authServer struct {
 	t        reporter
 	srv      *server.Server
 	resource *resource.Verifier
-	approve  AutoApprove
+	approve  autoApprove
 	ts       *httptest.Server
 
 	// clock stamps auth_time: the harness's manual clock, or the
@@ -106,7 +106,7 @@ func (a *authServer) failRequest(w http.ResponseWriter, format string, args ...a
 // private, when non-nil (Config.PrivateNetwork), serves TLS on its
 // address with its certificate instead, still requesting a client
 // certificate under tlsClientCert.
-func newAuthServer(t *testing.T, clock server.Clock, approve AutoApprove, tlsClientCert bool, private *privateNetwork) *authServer {
+func newAuthServer(t *testing.T, clock server.Clock, approve autoApprove, tlsClientCert bool, private *privateNetwork) *authServer {
 	t.Helper()
 	a := &authServer{t: t, clock: clock, approve: approve}
 	mux := http.NewServeMux()

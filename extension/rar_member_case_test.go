@@ -19,7 +19,7 @@ type typedDetail struct {
 // token would read the object differently: a second "type", a "type"
 // spelled otherwise, or a second "amount".
 func TestRARParseRejectsCaseVariantMembers(t *testing.T) {
-	reg, err := extension.NewRARRegistry(4096, 4,
+	reg, err := extension.NewRARRegistry(extension.RARLimits{MaxTotalBytes: 4096, MaxDepth: 4},
 		extension.RARDefinition[typedDetail]{Type: "a", MaxObjects: 1, MaxBytesPerObject: 256},
 		extension.RARDefinition[typedDetail]{Type: "b", MaxObjects: 1, MaxBytesPerObject: 256},
 		extension.RARDefinition[untaggedTypeDetail]{Type: "c", MaxObjects: 1, MaxBytesPerObject: 256},

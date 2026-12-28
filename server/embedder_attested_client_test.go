@@ -21,7 +21,7 @@ import (
 // another registration from.
 func newReregistrationHarness(t *testing.T) (harness, *attestedInstance, storage.RegisteredClientConfig) {
 	t.Helper()
-	registry, err := extension.NewRARRegistry(4096, 4, paymentRARDef,
+	registry, err := extension.NewRARRegistry(extension.RARLimits{MaxTotalBytes: 4096, MaxDepth: 4}, paymentRARDef,
 		extension.RARDefinition[testCredentialDetail]{Type: "openid_credential", MaxObjects: 5, MaxBytesPerObject: 1024})
 	if err != nil {
 		t.Fatalf("NewRARRegistry: %v", err)

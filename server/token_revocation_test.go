@@ -288,7 +288,7 @@ func TestRevokeTokenRefusals(t *testing.T) {
 // With MaxAccessTokenClaimsBytes raised, the server issues tokens either
 // side of 16 KiB, and both are answered alike.
 func TestRevokeTokenRefusesOwnAccessTokensPast16KiB(t *testing.T) {
-	registry, err := extension.NewRARRegistry(16<<10, 4, extension.RARDefinition[testPaymentDetail]{Type: "payment", MaxObjects: 1, MaxBytesPerObject: 16 << 10})
+	registry, err := extension.NewRARRegistry(extension.RARLimits{MaxTotalBytes: 16 << 10, MaxDepth: 4}, extension.RARDefinition[testPaymentDetail]{Type: "payment", MaxObjects: 1, MaxBytesPerObject: 16 << 10})
 	if err != nil {
 		t.Fatal(err)
 	}

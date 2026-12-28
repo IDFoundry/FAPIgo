@@ -32,7 +32,7 @@ const (
 // rarRegistryOf registers def alone.
 func rarRegistryOf[T any](t *testing.T, def extension.RARDefinition[T]) *extension.RARRegistry {
 	t.Helper()
-	registry, err := extension.NewRARRegistry(4096, 4, def)
+	registry, err := extension.NewRARRegistry(extension.RARLimits{MaxTotalBytes: 4096, MaxDepth: 4}, def)
 	if err != nil {
 		t.Fatalf("NewRARRegistry: %v", err)
 	}
@@ -326,7 +326,7 @@ func TestTokenRequestNarrowingKeepsTheRequestsOrder(t *testing.T) {
 	)
 	for _, a := range rarAssuranceLevels {
 		t.Run(a.name, func(t *testing.T) {
-			registry, err := extension.NewRARRegistry(4096, 4, limitRARDef, cappedRARDef)
+			registry, err := extension.NewRARRegistry(extension.RARLimits{MaxTotalBytes: 4096, MaxDepth: 4}, limitRARDef, cappedRARDef)
 			if err != nil {
 				t.Fatalf("NewRARRegistry: %v", err)
 			}

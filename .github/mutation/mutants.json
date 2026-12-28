@@ -4384,6 +4384,54 @@
     "why": "a token request changes a member that ValidateGrant doesn't compare, such as the payee a user approved"
   },
   {
+    "id": "keys-static-attester-keys-copied",
+    "file": "keys/attester.go",
+    "old": "s.attesters[issuer] = slices.Clone(registered)",
+    "new": "s.attesters[issuer] = registered",
+    "module": "root",
+    "packages": [
+      "./keys"
+    ],
+    "run": "^TestStaticAttesterKeys$",
+    "why": "NewStaticAttesterKeys copies the keys, so the caller's map can't change what is served"
+  },
+  {
+    "id": "keys-static-attester-keys-nil-is-an-error",
+    "file": "keys/attester.go",
+    "old": "\tif s == nil {\n\t\treturn VerificationKeySet{}, errors.New(\"keys: StaticAttesterKeys is nil\")\n\t}\n",
+    "new": "",
+    "module": "root",
+    "packages": [
+      "./keys"
+    ],
+    "run": "^TestStaticAttesterKeysWithoutAttesters$",
+    "why": "a nil StaticAttesterKeys answers an error, not a panic"
+  },
+  {
+    "id": "keys-static-attester-keys-needs-an-issuer",
+    "file": "keys/attester.go",
+    "old": "if issuer == \"\" {",
+    "new": "if false {",
+    "module": "root",
+    "packages": [
+      "./keys"
+    ],
+    "run": "^TestNewStaticAttesterKeysValidates$",
+    "why": "NewStaticAttesterKeys refuses an attester with no issuer"
+  },
+  {
+    "id": "ext-rar-registry-takes-a-list",
+    "file": "extension/rar.go",
+    "old": "byType := make(map[string]RegisteredRAR, len(defs))",
+    "new": "defs = defs[:min(len(defs), 1)]\n\tbyType := make(map[string]RegisteredRAR, len(defs))",
+    "module": "root",
+    "packages": [
+      "./extension"
+    ],
+    "run": "^TestNewRARRegistryTakesAListOfDefinitions$",
+    "why": "NewRARRegistry registers every definition of the list it is given"
+  },
+  {
     "id": "srv-production-unrevocable-access-token-lifetime",
     "file": "server/server.go",
     "old": "declinedRevocation(revocation) && l.AccessTokenLifetime > maxUnrevocableAccessTokenLifetime",
@@ -4950,39 +4998,27 @@
   },
   {
     "id": "server-static-attester-keys-validated",
-    "file": "server/attester_trust.go",
+    "file": "keys/attester.go",
     "old": "if _, err := jose.NewJWK(k.PublicKey, k.Algorithm); err != nil {",
     "new": "if _, err := jose.NewJWK(k.PublicKey, k.Algorithm); err != nil && false {",
     "module": "root",
     "packages": [
-      "./server"
+      "./keys"
     ],
-    "run": "^TestNewValidatesStaticAttesterKeys$",
-    "why": "New refuses a StaticAttesterKeys key that could never verify an attestation"
+    "run": "^TestNewStaticAttesterKeysValidates$",
+    "why": "NewStaticAttesterKeys refuses a key that could never verify an attestation"
   },
   {
     "id": "server-static-attester-keys-kid-names-one-key",
-    "file": "server/attester_trust.go",
+    "file": "keys/attester.go",
     "old": "if k.KeyID != \"\" && earlier.KeyID == k.KeyID && !samePublicKey(earlier.PublicKey, k.PublicKey) {",
     "new": "if k.KeyID != \"\" && earlier.KeyID == k.KeyID && !samePublicKey(earlier.PublicKey, k.PublicKey) && false {",
     "module": "root",
     "packages": [
-      "./server"
+      "./keys"
     ],
-    "run": "^TestNewValidatesStaticAttesterKeys$",
-    "why": "New refuses one kid naming two different keys of an attester"
-  },
-  {
-    "id": "server-static-attester-keys-pointer-validated",
-    "file": "server/attester_trust.go",
-    "old": "\t\tstatic, ok = *pointer, true",
-    "new": "\t\tstatic, ok = *pointer, false",
-    "module": "root",
-    "packages": [
-      "./server"
-    ],
-    "run": "^TestNewValidatesStaticAttesterKeys$",
-    "why": "a *StaticAttesterKeys is checked as a StaticAttesterKeys is"
+    "run": "^TestNewStaticAttesterKeysValidates$",
+    "why": "NewStaticAttesterKeys refuses one kid naming two different keys of an attester"
   },
   {
     "id": "client-refuses-federation-entity-key",
@@ -14189,7 +14225,7 @@
   {
     "id": "serverresource-userinfo-claims-told-the-client",
     "file": "serverresource/userinfo.go",
-    "old": "Subject: authz.InternalSubject, ClientID: fapi.ClientID(authz.ClientID), Names: slices.Clone(names),",
+    "old": "Subject: authz.InternalSubject, ClientID: authz.ClientID, Names: slices.Clone(names),",
     "new": "Subject: authz.InternalSubject, Names: slices.Clone(names),",
     "module": "root",
     "packages": [

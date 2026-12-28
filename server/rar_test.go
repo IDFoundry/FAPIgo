@@ -32,7 +32,7 @@ var paymentRARDef = extension.RARDefinition[testPaymentDetail]{
 
 func newTestRARRegistry(t *testing.T) *extension.RARRegistry {
 	t.Helper()
-	registry, err := extension.NewRARRegistry(4096, 4, paymentRARDef)
+	registry, err := extension.NewRARRegistry(extension.RARLimits{MaxTotalBytes: 4096, MaxDepth: 4}, paymentRARDef)
 	if err != nil {
 		t.Fatalf("NewRARRegistry: %v", err)
 	}

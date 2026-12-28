@@ -9,7 +9,7 @@ import (
 )
 
 func TestRARValuesJSONRoundTrip(t *testing.T) {
-	reg, err := extension.NewRARRegistry(4096, 4, paymentDef)
+	reg, err := extension.NewRARRegistry(extension.RARLimits{MaxTotalBytes: 4096, MaxDepth: 4}, paymentDef)
 	if err != nil {
 		t.Fatal(err)
 	}

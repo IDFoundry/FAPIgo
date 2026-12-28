@@ -48,7 +48,7 @@ const omissionRefusedDescription = "authorization_details leaves out a granted o
 // may use its type under both grants.
 func scopedHarness(t *testing.T) harness {
 	t.Helper()
-	registry, err := extension.NewRARRegistry(4096, 4, scopedRARDef)
+	registry, err := extension.NewRARRegistry(extension.RARLimits{MaxTotalBytes: 4096, MaxDepth: 4}, scopedRARDef)
 	if err != nil {
 		t.Fatalf("NewRARRegistry: %v", err)
 	}

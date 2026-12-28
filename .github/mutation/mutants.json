@@ -3026,7 +3026,7 @@
     "id": "memstore-refresh-token-create-loses-revocation",
     "file": "storage/memstore/grant_store.go",
     "old": "token.GrantKeys = cloneStrings(token.GrantKeys)\n\ts.mu.Lock()\n\tdefer s.mu.Unlock()\n\ts.refresh[token.TokenHash] = token",
-    "new": "token.GrantKeys = cloneStrings(token.GrantKeys)\n\ts.mu.Lock()\n\twasRevoked := s.refreshRevoked[token.TokenHash]\n\ts.mu.Unlock()\n\ttime.Sleep(time.Millisecond)\n\ts.mu.Lock()\n\tdefer s.mu.Unlock()\n\ts.refreshRevoked[token.TokenHash] = wasRevoked\n\ts.refresh[token.TokenHash] = token",
+    "new": "token.GrantKeys = cloneStrings(token.GrantKeys)\n\ts.mu.Lock()\n\twasRevoked := s.refreshRevoked[token.TokenHash]\n\ts.mu.Unlock()\n\tfor range 2000 {\n\t\tvar yield sync.WaitGroup\n\t\tyield.Add(1)\n\t\tgo yield.Done()\n\t\tyield.Wait()\n\t}\n\ts.mu.Lock()\n\tdefer s.mu.Unlock()\n\ts.refreshRevoked[token.TokenHash] = wasRevoked\n\ts.refresh[token.TokenHash] = token",
     "module": "root",
     "packages": [
       "./storage/memstore"

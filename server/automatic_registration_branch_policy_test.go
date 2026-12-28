@@ -10,8 +10,9 @@ import (
 	"time"
 
 	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/federation"
 	"go.idfoundry.dev/fapigo/internal/clientassertion"
-	intfed "go.idfoundry.dev/fapigo/internal/federation"
+	"go.idfoundry.dev/fapigo/internal/fedtest"
 	"go.idfoundry.dev/fapigo/internal/requestobject"
 	"go.idfoundry.dev/fapigo/server"
 	"go.idfoundry.dev/fapigo/storage/memstore"
@@ -45,21 +46,17 @@ func setupBranchFixtureOn(t *testing.T, network federationNetwork, taPolicy, imP
 	servers := []*httptest.Server{network.serve(t, taMux), network.serve(t, imMux), network.serve(t, rpMux)}
 	taID, imID, rpID := servers[0].URL, servers[1].URL, servers[2].URL
 
-	sign := func(p intfed.CreateParams) string {
+	sign := func(p fedtest.Statement) string {
 		t.Helper()
 		p.Algorithm, p.Now, p.Lifetime = fapi.ES256, now, time.Hour
-		token, err := intfed.Create(p)
-		if err != nil {
-			t.Fatalf("intfed.Create: %v", err)
-		}
-		return token
+		return fedtest.Issue(t, p)
 	}
-	policy := func(raw string) intfed.MetadataPolicy {
+	policy := func(raw string) federation.MetadataPolicy {
 		t.Helper()
 		if raw == "" {
 			return nil
 		}
-		var p intfed.MetadataPolicy
+		var p federation.MetadataPolicy
 		if err := json.Unmarshal([]byte(raw), &p); err != nil {
 			t.Fatalf("unmarshal metadata policy: %v", err)
 		}
@@ -104,20 +101,20 @@ func setupBranchFixtureOn(t *testing.T, network federationNetwork, taPolicy, imP
 			serveToken(token)(w, r)
 		}
 	}
-	taMux.HandleFunc("/.well-known/openid-federation", serveToken(sign(intfed.CreateParams{
+	taMux.HandleFunc("/.well-known/openid-federation", serveToken(sign(fedtest.Statement{
 		Signer: taKey, KeyID: "ta", Issuer: taID, Subject: taID, JWKS: taJWKS, Metadata: fetchEndpoint(taID),
 	})))
-	taMux.HandleFunc("/fetch", serveFetch(imID, sign(intfed.CreateParams{
+	taMux.HandleFunc("/fetch", serveFetch(imID, sign(fedtest.Statement{
 		Signer: taKey, KeyID: "ta", Issuer: taID, Subject: imID, JWKS: imJWKS, MetadataPolicy: policy(taPolicy),
 	})))
-	imMux.HandleFunc("/.well-known/openid-federation", serveToken(sign(intfed.CreateParams{
+	imMux.HandleFunc("/.well-known/openid-federation", serveToken(sign(fedtest.Statement{
 		Signer: imKey, KeyID: "im", Issuer: imID, Subject: imID, JWKS: imJWKS,
 		AuthorityHints: []string{taID}, Metadata: fetchEndpoint(imID),
 	})))
-	imMux.HandleFunc("/fetch", serveFetch(rpID, sign(intfed.CreateParams{
+	imMux.HandleFunc("/fetch", serveFetch(rpID, sign(fedtest.Statement{
 		Signer: imKey, KeyID: "im", Issuer: imID, Subject: rpID, JWKS: rpFedJWKS, MetadataPolicy: policy(imPolicy),
 	})))
-	rpMux.HandleFunc("/.well-known/openid-federation", serveToken(sign(intfed.CreateParams{
+	rpMux.HandleFunc("/.well-known/openid-federation", serveToken(sign(fedtest.Statement{
 		Signer: rpFedKey, KeyID: "rp-fed", Issuer: rpID, Subject: rpID, JWKS: rpFedJWKS,
 		AuthorityHints: []string{imID},
 		Metadata:       map[string]json.RawMessage{"openid_relying_party": rpMetadataJSON},

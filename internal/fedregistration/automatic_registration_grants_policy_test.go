@@ -13,8 +13,9 @@ import (
 	"time"
 
 	fapi "go.idfoundry.dev/fapigo"
-	intfed "go.idfoundry.dev/fapigo/internal/federation"
+	"go.idfoundry.dev/fapigo/federation"
 	"go.idfoundry.dev/fapigo/internal/fedregistration"
+	"go.idfoundry.dev/fapigo/internal/fedtest"
 	"go.idfoundry.dev/fapigo/storage"
 )
 
@@ -160,7 +161,7 @@ func checkGrants(t *testing.T, client storage.RegisteredClient, tc grantsPolicyC
 // the RP's metadata is resolved under the two merged (OpenID Federation
 // 1.0 §6.1.4.1). The fixture's setTAPolicy changes taPolicy; call it from
 // the test that built the fixture.
-func setupAutomaticRegistrationFixtureUnderIntermediate(t *testing.T, metadataFn func(rpID string, rpOIDCKey *ecdsa.PrivateKey) json.RawMessage, taPolicy, imPolicy intfed.MetadataPolicy) *automaticRegistrationFixture {
+func setupAutomaticRegistrationFixtureUnderIntermediate(t *testing.T, metadataFn func(rpID string, rpOIDCKey *ecdsa.PrivateKey) json.RawMessage, taPolicy, imPolicy federation.MetadataPolicy) *automaticRegistrationFixture {
 	t.Helper()
 	now := time.Now()
 	taKey, imKey, rpFedKey, rpOIDCKey := generateKey(t), generateKey(t), generateKey(t), generateKey(t)
@@ -173,22 +174,18 @@ func setupAutomaticRegistrationFixtureUnderIntermediate(t *testing.T, metadataFn
 	}
 	taID, imID, rpID := taServer.URL, imServer.URL, rpServer.URL
 
-	sign := func(p intfed.CreateParams) string {
+	sign := func(p fedtest.Statement) string {
 		t.Helper()
 		p.Algorithm, p.Now, p.Lifetime = fapi.ES256, now, time.Hour
-		token, err := intfed.Create(p)
-		if err != nil {
-			t.Fatalf("intfed.Create: %v", err)
-		}
-		return token
+		return fedtest.Issue(t, p)
 	}
-	taMux.HandleFunc("/.well-known/openid-federation", serveStatement(sign(intfed.CreateParams{
+	taMux.HandleFunc("/.well-known/openid-federation", serveStatement(sign(fedtest.Statement{
 		Signer: taKey, KeyID: "ta", Issuer: taID, Subject: taID, JWKS: taJWKS,
 		Metadata: federationEntityMetadata(t, taID+"/fetch"),
 	})))
 	var taAboutIM atomic.Pointer[string]
-	setTAPolicy := func(policy intfed.MetadataPolicy) {
-		token := sign(intfed.CreateParams{
+	setTAPolicy := func(policy federation.MetadataPolicy) {
+		token := sign(fedtest.Statement{
 			Signer: taKey, KeyID: "ta", Issuer: taID, Subject: imID, JWKS: imJWKS, MetadataPolicy: policy,
 		})
 		taAboutIM.Store(&token)
@@ -197,14 +194,14 @@ func setupAutomaticRegistrationFixtureUnderIntermediate(t *testing.T, metadataFn
 	taMux.HandleFunc("/fetch", func(w http.ResponseWriter, r *http.Request) {
 		serveFetch(map[string]string{imID: *taAboutIM.Load()})(w, r)
 	})
-	imMux.HandleFunc("/.well-known/openid-federation", serveStatement(sign(intfed.CreateParams{
+	imMux.HandleFunc("/.well-known/openid-federation", serveStatement(sign(fedtest.Statement{
 		Signer: imKey, KeyID: "im", Issuer: imID, Subject: imID, JWKS: imJWKS,
 		AuthorityHints: []string{taID}, Metadata: federationEntityMetadata(t, imID+"/fetch"),
 	})))
-	imMux.HandleFunc("/fetch", serveFetch(map[string]string{rpID: sign(intfed.CreateParams{
+	imMux.HandleFunc("/fetch", serveFetch(map[string]string{rpID: sign(fedtest.Statement{
 		Signer: imKey, KeyID: "im", Issuer: imID, Subject: rpID, JWKS: rpFedJWKS, MetadataPolicy: imPolicy,
 	})}))
-	rpMux.HandleFunc("/.well-known/openid-federation", serveStatement(sign(intfed.CreateParams{
+	rpMux.HandleFunc("/.well-known/openid-federation", serveStatement(sign(fedtest.Statement{
 		Signer: rpFedKey, KeyID: "rp-fed", Issuer: rpID, Subject: rpID, JWKS: rpFedJWKS,
 		AuthorityHints: []string{imID},
 		Metadata:       map[string]json.RawMessage{"openid_relying_party": metadataFn(rpID, rpOIDCKey)},
@@ -219,7 +216,7 @@ func setupAutomaticRegistrationFixtureUnderIntermediate(t *testing.T, metadataFn
 }
 
 // policyOrNil is mustPolicy, or nil for "".
-func policyOrNil(t *testing.T, raw string) intfed.MetadataPolicy {
+func policyOrNil(t *testing.T, raw string) federation.MetadataPolicy {
 	t.Helper()
 	if raw == "" {
 		return nil

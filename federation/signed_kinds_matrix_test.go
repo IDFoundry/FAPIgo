@@ -1,4 +1,4 @@
-package fapitest_test
+package federation_test
 
 import (
 	"context"
@@ -14,7 +14,7 @@ import (
 	"go.idfoundry.dev/fapigo/internal/clientassertion"
 	"go.idfoundry.dev/fapigo/internal/clientattestation"
 	"go.idfoundry.dev/fapigo/internal/dpop"
-	"go.idfoundry.dev/fapigo/internal/federation"
+	intfed "go.idfoundry.dev/fapigo/internal/federation"
 	"go.idfoundry.dev/fapigo/internal/jarm"
 	"go.idfoundry.dev/fapigo/internal/jose"
 	"go.idfoundry.dev/fapigo/internal/requestobject"
@@ -244,83 +244,83 @@ func federationKinds() map[string]signedKind {
 	return map[string]signedKind{
 		"entity statement": {
 			create: func(m kindMatrix) (string, error) {
-				return federation.Create(federation.CreateParams{Signer: m.key, Algorithm: fapi.ES256, KeyID: "k", Issuer: matrixParty, Subject: matrixParty, Now: m.now, Lifetime: time.Minute, JWKS: m.jwks})
+				return intfed.Create(intfed.CreateParams{Signer: m.key, Algorithm: fapi.ES256, KeyID: "k", Issuer: matrixParty, Subject: matrixParty, Now: m.now, Lifetime: time.Minute, JWKS: m.jwks})
 			},
 			verify: func(m kindMatrix, jwt string) error {
-				statement, err := federation.Parse(jwt)
+				statement, err := intfed.Parse(jwt)
 				if err != nil {
 					return err
 				}
-				_, err = statement.Verify(&m.key.PublicKey, federation.VerifyPolicy{ExpectedIssuer: matrixParty, ExpectedSubject: matrixParty, Algorithm: fapi.ES256, Now: m.now, MaxLifetime: time.Hour, MaxClockSkew: time.Minute})
+				_, err = statement.Verify(&m.key.PublicKey, intfed.VerifyPolicy{ExpectedIssuer: matrixParty, ExpectedSubject: matrixParty, Algorithm: fapi.ES256, Now: m.now, MaxLifetime: time.Hour, MaxClockSkew: time.Minute})
 				return err
 			},
 		},
 		"trust mark": {
 			create: func(m kindMatrix) (string, error) { return m.markJWT, nil },
 			verify: func(m kindMatrix, jwt string) error {
-				mark, err := federation.ParseTrustMark(jwt)
+				mark, err := intfed.ParseTrustMark(jwt)
 				if err != nil {
 					return err
 				}
-				_, err = mark.Verify(&m.key.PublicKey, federation.TrustMarkVerifyPolicy{ExpectedSubject: matrixParty, ExpectedTrustMarkType: matrixTrustMark, Algorithm: fapi.ES256, Now: m.now, MaxClockSkew: time.Minute})
+				_, err = mark.Verify(&m.key.PublicKey, intfed.TrustMarkVerifyPolicy{ExpectedSubject: matrixParty, ExpectedTrustMarkType: matrixTrustMark, Algorithm: fapi.ES256, Now: m.now, MaxClockSkew: time.Minute})
 				return err
 			},
 		},
 		"trust mark delegation": {
 			create: func(m kindMatrix) (string, error) {
-				return federation.CreateTrustMarkDelegation(federation.CreateTrustMarkDelegationParams{Signer: m.key, Algorithm: fapi.ES256, KeyID: "k", Issuer: matrixParty, Subject: matrixParty, TrustMarkType: matrixTrustMark, Now: m.now, Lifetime: time.Minute})
+				return intfed.CreateTrustMarkDelegation(intfed.CreateTrustMarkDelegationParams{Signer: m.key, Algorithm: fapi.ES256, KeyID: "k", Issuer: matrixParty, Subject: matrixParty, TrustMarkType: matrixTrustMark, Now: m.now, Lifetime: time.Minute})
 			},
 			verify: func(m kindMatrix, jwt string) error {
-				delegation, err := federation.ParseTrustMarkDelegation(jwt)
+				delegation, err := intfed.ParseTrustMarkDelegation(jwt)
 				if err != nil {
 					return err
 				}
-				_, err = delegation.Verify(&m.key.PublicKey, federation.TrustMarkDelegationVerifyPolicy{ExpectedIssuer: matrixParty, ExpectedSubject: matrixParty, ExpectedTrustMarkType: matrixTrustMark, Algorithm: fapi.ES256, Now: m.now, MaxClockSkew: time.Minute})
+				_, err = delegation.Verify(&m.key.PublicKey, intfed.TrustMarkDelegationVerifyPolicy{ExpectedIssuer: matrixParty, ExpectedSubject: matrixParty, ExpectedTrustMarkType: matrixTrustMark, Algorithm: fapi.ES256, Now: m.now, MaxClockSkew: time.Minute})
 				return err
 			},
 		},
 		"trust mark status response": {
 			create: func(m kindMatrix) (string, error) {
-				return federation.CreateTrustMarkStatusResponse(federation.CreateTrustMarkStatusResponseParams{Signer: m.key, Algorithm: fapi.ES256, KeyID: "k", Issuer: matrixParty, TrustMark: m.markJWT, Status: federation.TrustMarkStatusActive, Now: m.now})
+				return intfed.CreateTrustMarkStatusResponse(intfed.CreateTrustMarkStatusResponseParams{Signer: m.key, Algorithm: fapi.ES256, KeyID: "k", Issuer: matrixParty, TrustMark: m.markJWT, Status: intfed.TrustMarkStatusActive, Now: m.now})
 			},
 			verify: func(m kindMatrix, jwt string) error {
-				response, err := federation.ParseTrustMarkStatusResponse(jwt)
+				response, err := intfed.ParseTrustMarkStatusResponse(jwt)
 				if err != nil {
 					return err
 				}
-				_, err = response.Verify(&m.key.PublicKey, federation.TrustMarkStatusResponseVerifyPolicy{ExpectedIssuer: matrixParty, ExpectedTrustMark: m.markJWT, Algorithm: fapi.ES256, Now: m.now, MaxClockSkew: time.Minute, MaxAge: time.Hour})
+				_, err = response.Verify(&m.key.PublicKey, intfed.TrustMarkStatusResponseVerifyPolicy{ExpectedIssuer: matrixParty, ExpectedTrustMark: m.markJWT, Algorithm: fapi.ES256, Now: m.now, MaxClockSkew: time.Minute, MaxAge: time.Hour})
 				return err
 			},
 		},
 		"resolve response": {
 			create: func(m kindMatrix) (string, error) {
-				return federation.CreateResolveResponse(federation.CreateResolveResponseParams{
+				return intfed.CreateResolveResponse(intfed.CreateResolveResponseParams{
 					Signer: m.key, Algorithm: fapi.ES256, KeyID: "k", Issuer: matrixParty, Subject: matrixParty, Now: m.now, Lifetime: time.Minute,
 					Metadata: map[string]json.RawMessage{"federation_entity": json.RawMessage(`{}`)}, TrustChain: []string{"statement"},
 				})
 			},
 			verify: func(m kindMatrix, jwt string) error {
-				response, err := federation.ParseResolveResponse(jwt)
+				response, err := intfed.ParseResolveResponse(jwt)
 				if err != nil {
 					return err
 				}
-				_, err = response.Verify(&m.key.PublicKey, federation.ResolveResponseVerifyPolicy{ExpectedIssuer: matrixParty, ExpectedSubject: matrixParty, Algorithm: fapi.ES256, Now: m.now, MaxClockSkew: time.Minute})
+				_, err = response.Verify(&m.key.PublicKey, intfed.ResolveResponseVerifyPolicy{ExpectedIssuer: matrixParty, ExpectedSubject: matrixParty, Algorithm: fapi.ES256, Now: m.now, MaxClockSkew: time.Minute})
 				return err
 			},
 		},
 		"historical keys response": {
 			create: func(m kindMatrix) (string, error) {
-				return federation.CreateHistoricalKeysResponse(federation.CreateHistoricalKeysResponseParams{
+				return intfed.CreateHistoricalKeysResponse(intfed.CreateHistoricalKeysResponseParams{
 					Signer: m.key, Algorithm: fapi.ES256, KeyID: "k", Issuer: matrixParty, Now: m.now,
-					Keys: []federation.HistoricalKeyParams{{KeyID: "old", Algorithm: fapi.ES256, PublicKey: &m.key.PublicKey, IssuedAt: m.now.Add(-2 * time.Hour), ExpiresAt: m.now.Add(-time.Hour)}},
+					Keys: []intfed.HistoricalKeyParams{{KeyID: "old", Algorithm: fapi.ES256, PublicKey: &m.key.PublicKey, IssuedAt: m.now.Add(-2 * time.Hour), ExpiresAt: m.now.Add(-time.Hour)}},
 				})
 			},
 			verify: func(m kindMatrix, jwt string) error {
-				response, err := federation.ParseHistoricalKeysResponse(jwt)
+				response, err := intfed.ParseHistoricalKeysResponse(jwt)
 				if err != nil {
 					return err
 				}
-				_, err = response.Verify(&m.key.PublicKey, federation.HistoricalKeysVerifyPolicy{ExpectedIssuer: matrixParty, Algorithm: fapi.ES256, Now: m.now, MaxClockSkew: time.Minute})
+				_, err = response.Verify(&m.key.PublicKey, intfed.HistoricalKeysVerifyPolicy{ExpectedIssuer: matrixParty, Algorithm: fapi.ES256, Now: m.now, MaxClockSkew: time.Minute})
 				return err
 			},
 		},
@@ -329,7 +329,7 @@ func federationKinds() map[string]signedKind {
 
 func newKindMatrix(t *testing.T) kindMatrix {
 	t.Helper()
-	m := kindMatrix{key: ecdsaKey(t), now: time.Now()}
+	m := kindMatrix{key: generateKey(t), now: time.Now()}
 	target, err := url.Parse(matrixParty + "/token")
 	if err != nil {
 		t.Fatal(err)
@@ -343,7 +343,7 @@ func newKindMatrix(t *testing.T) kindMatrix {
 		t.Fatal(err)
 	}
 	m.target, m.keyJWK, m.jwks = target, raw, json.RawMessage(`{"keys":[`+string(raw)+`]}`)
-	m.markJWT, err = federation.CreateTrustMark(federation.CreateTrustMarkParams{Signer: m.key, Algorithm: fapi.ES256, KeyID: "k", Issuer: matrixParty, Subject: matrixParty, TrustMarkType: matrixTrustMark, Now: m.now, Lifetime: time.Minute})
+	m.markJWT, err = intfed.CreateTrustMark(intfed.CreateTrustMarkParams{Signer: m.key, Algorithm: fapi.ES256, KeyID: "k", Issuer: matrixParty, Subject: matrixParty, TrustMarkType: matrixTrustMark, Now: m.now, Lifetime: time.Minute})
 	if err != nil {
 		t.Fatal(err)
 	}

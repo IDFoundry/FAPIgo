@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	fapi "go.idfoundry.dev/fapigo"
-	intfed "go.idfoundry.dev/fapigo/internal/federation"
+	"go.idfoundry.dev/fapigo/federation"
 	"go.idfoundry.dev/fapigo/internal/fedregistration"
 	"go.idfoundry.dev/fapigo/storage"
 )
@@ -90,7 +90,7 @@ func TestAutomaticRegistrationSubjectType(t *testing.T) {
 // metadata_policy setting subject_type is what the client gets, whatever
 // its own metadata says.
 func TestAutomaticRegistrationPolicyForcesPairwise(t *testing.T) {
-	policy := intfed.MetadataPolicy{"openid_relying_party": {
+	policy := federation.MetadataPolicy{"openid_relying_party": {
 		"subject_type": {"value": json.RawMessage(`"pairwise"`)},
 	}}
 	f := setupAutomaticRegistrationFixtureWithPolicy(t, rpMetadataWith(t, map[string]any{"subject_type": "public"}), policy)
@@ -123,7 +123,7 @@ func TestAutomaticRegistrationSubjectTypeDefaultHeldToPolicy(t *testing.T) {
 		{"one_of pairwise, public-only OP", `["pairwise"]`, validAutomaticRegistrationConfig(), 0, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			policy := intfed.MetadataPolicy{"openid_relying_party": {
+			policy := federation.MetadataPolicy{"openid_relying_party": {
 				"subject_type": {"one_of": json.RawMessage(tc.oneOf)},
 			}}
 			f := setupAutomaticRegistrationFixtureWithPolicy(t, rpMetadataWith(t, nil), policy)

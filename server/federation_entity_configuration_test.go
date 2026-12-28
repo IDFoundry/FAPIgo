@@ -10,7 +10,7 @@ import (
 
 	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/federation"
-	intfed "go.idfoundry.dev/fapigo/internal/federation"
+	"go.idfoundry.dev/fapigo/internal/fedtest"
 	"go.idfoundry.dev/fapigo/server"
 )
 
@@ -44,9 +44,7 @@ func TestEntityConfigurationAdvertisesAutomaticRegistration(t *testing.T) {
 			if err != nil {
 				t.Fatalf("EntityConfiguration: %v", err)
 			}
-			if _, err := intfed.Parse(statement); err != nil {
-				t.Fatalf("intfed.Parse: %v", err)
-			}
+			fedtest.ReadStatement(t, statement)
 			var op struct {
 				Types []string `json:"client_registration_types_supported"`
 			}

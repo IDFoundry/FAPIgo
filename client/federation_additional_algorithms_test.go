@@ -13,7 +13,7 @@ import (
 	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/client"
 	"go.idfoundry.dev/fapigo/federation"
-	intfed "go.idfoundry.dev/fapigo/internal/federation"
+	"go.idfoundry.dev/fapigo/internal/fedtest"
 	"go.idfoundry.dev/fapigo/internal/jose"
 	"go.idfoundry.dev/fapigo/keys"
 )
@@ -172,23 +172,20 @@ func checkSignedWith(t *testing.T, name, token string, byKid map[string]crypto.P
 // order, and each key by kid.
 func statementKeys(t *testing.T, token string) ([]string, map[string]crypto.PublicKey) {
 	t.Helper()
-	stmt, err := intfed.Parse(token)
-	if err != nil {
-		t.Fatalf("intfed.Parse: %v", err)
-	}
+	stmt := fedtest.ReadStatement(t, token)
 	var set struct {
 		Keys []struct {
 			KeyID string `json:"kid"`
 		} `json:"keys"`
 	}
-	if err := json.Unmarshal(stmt.ClaimedJWKS(), &set); err != nil {
+	if err := json.Unmarshal(stmt.Claims["jwks"], &set); err != nil {
 		t.Fatalf("the statement's jwks: %v", err)
 	}
 	kids := make([]string, len(set.Keys))
 	for i, k := range set.Keys {
 		kids[i] = k.KeyID
 	}
-	parsed, err := jose.ParseJWKSet(stmt.ClaimedJWKS())
+	parsed, err := jose.ParseJWKSet(stmt.Claims["jwks"])
 	if err != nil {
 		t.Fatalf("jose.ParseJWKSet(the statement's jwks): %v", err)
 	}

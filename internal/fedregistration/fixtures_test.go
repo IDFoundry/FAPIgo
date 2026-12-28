@@ -14,7 +14,7 @@ import (
 
 	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/fapihttp"
-	intfed "go.idfoundry.dev/fapigo/internal/federation"
+	"go.idfoundry.dev/fapigo/federation"
 	"go.idfoundry.dev/fapigo/internal/jose"
 )
 
@@ -88,9 +88,9 @@ func federationEntityMetadata(t *testing.T, fetchEndpoint string) map[string]jso
 	return map[string]json.RawMessage{"federation_entity": raw}
 }
 
-func mustPolicy(t *testing.T, raw string) intfed.MetadataPolicy {
+func mustPolicy(t *testing.T, raw string) federation.MetadataPolicy {
 	t.Helper()
-	var p intfed.MetadataPolicy
+	var p federation.MetadataPolicy
 	if err := json.Unmarshal([]byte(raw), &p); err != nil {
 		t.Fatalf("unmarshal policy: %v", err)
 	}

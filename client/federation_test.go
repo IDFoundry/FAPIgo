@@ -19,7 +19,7 @@ import (
 	"go.idfoundry.dev/fapigo/client"
 	"go.idfoundry.dev/fapigo/fapihttp"
 	"go.idfoundry.dev/fapigo/federation"
-	intfed "go.idfoundry.dev/fapigo/internal/federation"
+	"go.idfoundry.dev/fapigo/internal/fedtest"
 	"go.idfoundry.dev/fapigo/internal/jose"
 	"go.idfoundry.dev/fapigo/keys"
 )
@@ -132,37 +132,31 @@ func TestClientEntityConfiguration(t *testing.T) {
 		t.Fatalf("EntityConfiguration: %v", err)
 	}
 
-	stmt, err := intfed.Parse(token)
-	if err != nil {
-		t.Fatalf("intfed.Parse: %v", err)
+	stmt := fedtest.ReadStatement(t, token)
+	if stmt.String(t, "iss") != "https://rp.example.org" || stmt.String(t, "sub") != "https://rp.example.org" {
+		t.Errorf("iss/sub = %q/%q, want both equal to the configured entity ID", stmt.String(t, "iss"), stmt.String(t, "sub"))
 	}
-	if stmt.ClaimedIssuer() != "https://rp.example.org" || stmt.ClaimedSubject() != "https://rp.example.org" {
-		t.Errorf("iss/sub = %q/%q, want both equal to the configured entity ID", stmt.ClaimedIssuer(), stmt.ClaimedSubject())
-	}
-	if got := stmt.ClaimedAuthorityHints(); len(got) != 1 || got[0] != "https://ta.example.org" {
+	if got := stmt.Strings(t, "authority_hints"); len(got) != 1 || got[0] != "https://ta.example.org" {
 		t.Errorf("ClaimedAuthorityHints = %v, want [https://ta.example.org]", got)
 	}
 
 	// Full round trip: verify the statement's signature against its own
 	// claimed jwks, exactly as federation.Resolver.verifySelfSigned
 	// does for any self-signed Entity Configuration it encounters.
-	candidates, err := jose.ParseJWKSet(stmt.ClaimedJWKS())
+	candidates, err := jose.ParseJWKSet(stmt.Claims["jwks"])
 	if err != nil {
 		t.Fatalf("jose.ParseJWKSet(ClaimedJWKS): %v", err)
 	}
 	if len(candidates) != 1 {
 		t.Fatalf("ParseJWKSet returned %d keys, want 1", len(candidates))
 	}
-	claims, err := stmt.Verify(candidates[0].PublicKey, intfed.VerifyPolicy{
-		ExpectedIssuer: "https://rp.example.org", ExpectedSubject: "https://rp.example.org",
+	verified := fedtest.VerifiedStatement(t, token, candidates[0].PublicKey, fedtest.StatementPolicy{
+		Issuer: "https://rp.example.org", Subject: "https://rp.example.org",
 		Algorithm: fapi.ES256, Now: time.Now(), MaxLifetime: 2 * time.Hour,
 	})
-	if err != nil {
-		t.Fatalf("Verify(self-issued statement against its own claimed key): %v", err)
-	}
-	rp, ok := claims.Metadata["openid_relying_party"]
+	rp, ok := verified.Metadata(t)["openid_relying_party"]
 	if !ok {
-		t.Fatalf("Metadata missing openid_relying_party: %v", claims.Metadata)
+		t.Fatalf("Metadata missing openid_relying_party: %v", verified.Metadata(t))
 	}
 	var rpMeta struct {
 		RedirectURIs []string `json:"redirect_uris"`
@@ -185,14 +179,11 @@ func TestClientEntityConfigurationPublishesTrustMarks(t *testing.T) {
 		t.Fatal(err)
 	}
 	const markType = "https://federation.example.org/marks/member"
-	markJWT, err := intfed.CreateTrustMark(intfed.CreateTrustMarkParams{
+	markJWT := fedtest.IssueTrustMark(t, fedtest.TrustMark{
 		Signer: markKey, Algorithm: fapi.ES256, KeyID: "tmi",
 		Issuer: "https://tmi.example.org", Subject: "https://rp.example.org",
 		TrustMarkType: markType, Now: time.Now(),
 	})
-	if err != nil {
-		t.Fatalf("CreateTrustMark: %v", err)
-	}
 	mark := federation.RawTrustMark{TrustMarkType: markType, TrustMark: markJWT}
 
 	for name, marks := range map[string][]federation.RawTrustMark{"one": {mark}, "none": nil} {
@@ -204,7 +195,7 @@ func TestClientEntityConfigurationPublishesTrustMarks(t *testing.T) {
 			if err != nil {
 				t.Fatalf("EntityConfiguration: %v", err)
 			}
-			if got := selfIssuedClaims(t, token).TrustMarks; !slices.Equal(got, marks) {
+			if got := selfIssuedClaims(t, token).TrustMarks(t); !slices.Equal(got, marks) {
 				t.Fatalf("TrustMarks = %v, want %v", got, marks)
 			}
 		})
@@ -213,24 +204,16 @@ func TestClientEntityConfigurationPublishesTrustMarks(t *testing.T) {
 
 // selfIssuedClaims verifies the client's Entity Configuration with the
 // one key its own "jwks" claim publishes, and returns its claims.
-func selfIssuedClaims(t *testing.T, token string) intfed.Claims {
+func selfIssuedClaims(t *testing.T, token string) fedtest.JWT {
 	t.Helper()
-	stmt, err := intfed.Parse(token)
-	if err != nil {
-		t.Fatalf("intfed.Parse: %v", err)
+	candidates := fedtest.ReadStatement(t, token).Keys(t)
+	if len(candidates) != 1 {
+		t.Fatalf("the statement's jwks holds %d keys, want 1", len(candidates))
 	}
-	candidates, err := jose.ParseJWKSet(stmt.ClaimedJWKS())
-	if err != nil || len(candidates) != 1 {
-		t.Fatalf("ParseJWKSet(ClaimedJWKS) = %d keys, %v, want 1", len(candidates), err)
-	}
-	claims, err := stmt.Verify(candidates[0].PublicKey, intfed.VerifyPolicy{
-		ExpectedIssuer: "https://rp.example.org", ExpectedSubject: "https://rp.example.org",
+	return fedtest.VerifiedStatement(t, token, candidates[0].PublicKey, fedtest.StatementPolicy{
+		Issuer: "https://rp.example.org", Subject: "https://rp.example.org",
 		Algorithm: fapi.ES256, Now: time.Now(), MaxLifetime: 2 * time.Hour,
 	})
-	if err != nil {
-		t.Fatalf("Verify: %v", err)
-	}
-	return claims
 }
 
 // selfAnchoredOpenIDProvider starts an httptest.TLSServer that is its
@@ -278,17 +261,19 @@ func selfAnchoredOpenIDProviderKeys(t *testing.T, buildMetadata func(entityID st
 	if buildMetadata != nil {
 		metadata = buildMetadata(entityID)
 	}
-	// Unchecked, so a test can publish metadata a conformant issuer
+	// Signed as a plain JWT, with none of the checks federation's
+	// issuers make, so a test can publish metadata a conformant issuer
 	// wouldn't (an openid_provider issuer that isn't the Entity ID) and
 	// check the client still refuses it.
-	token, err := intfed.CreateUncheckedForTesting(intfed.CreateParams{
-		Signer: key, Algorithm: fapi.ES256, KeyID: "as-federation-key",
-		Issuer: entityID, Subject: entityID, Now: time.Now(), Lifetime: time.Hour,
-		JWKS: configurationJWKS, Metadata: metadata,
-	})
-	if err != nil {
-		t.Fatalf("intfed.CreateUncheckedForTesting: %v", err)
+	now := time.Now()
+	claims := map[string]any{
+		"iss": entityID, "sub": entityID, "iat": now.Unix(), "exp": now.Add(time.Hour).Unix(),
+		"jwks": configurationJWKS,
 	}
+	if metadata != nil {
+		claims["metadata"] = metadata
+	}
+	token := fedtest.SignStatement(t, key, fapi.ES256, "as-federation-key", claims)
 	mux.HandleFunc(federation.WellKnownPath, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", federation.EntityStatementContentType)
 		w.Write([]byte(token))

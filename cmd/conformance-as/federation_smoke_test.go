@@ -15,7 +15,7 @@ import (
 
 	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/federation"
-	intfed "go.idfoundry.dev/fapigo/internal/federation"
+	"go.idfoundry.dev/fapigo/internal/fedtest"
 	"go.idfoundry.dev/fapigo/internal/jose"
 	"go.idfoundry.dev/fapigo/keys/ephemeral"
 	"go.idfoundry.dev/fapigo/server"
@@ -126,32 +126,26 @@ func TestSmokeFederationWellKnownEndpoint(t *testing.T) {
 		t.Fatalf("read body: %v", err)
 	}
 
-	stmt, err := intfed.Parse(string(body))
-	if err != nil {
-		t.Fatalf("intfed.Parse: %v", err)
-	}
-	if stmt.ClaimedIssuer() != issuer.String() || stmt.ClaimedSubject() != issuer.String() {
-		t.Errorf("iss/sub = %q/%q, want both equal to the issuer", stmt.ClaimedIssuer(), stmt.ClaimedSubject())
+	stmt := fedtest.ReadStatement(t, string(body))
+	if stmt.String(t, "iss") != issuer.String() || stmt.String(t, "sub") != issuer.String() {
+		t.Errorf("iss/sub = %q/%q, want both equal to the issuer", stmt.String(t, "iss"), stmt.String(t, "sub"))
 	}
 
-	candidates, err := jose.ParseJWKSet(stmt.ClaimedJWKS())
+	candidates, err := jose.ParseJWKSet(stmt.Claims["jwks"])
 	if err != nil {
 		t.Fatalf("jose.ParseJWKSet(ClaimedJWKS): %v", err)
 	}
 	if len(candidates) != 1 {
 		t.Fatalf("ParseJWKSet returned %d keys, want 1", len(candidates))
 	}
-	claims, err := stmt.Verify(candidates[0].PublicKey, intfed.VerifyPolicy{
-		ExpectedIssuer: issuer.String(), ExpectedSubject: issuer.String(),
+	verified := fedtest.VerifiedStatement(t, string(body), candidates[0].PublicKey, fedtest.StatementPolicy{
+		Issuer: issuer.String(), Subject: issuer.String(),
 		Algorithm: fapi.ES256, Now: time.Now(), MaxLifetime: 2 * time.Hour,
 	})
-	if err != nil {
-		t.Fatalf("Verify(self-issued statement against its own claimed key): %v", err)
-	}
 
-	op, ok := claims.Metadata["openid_provider"]
+	op, ok := verified.Metadata(t)["openid_provider"]
 	if !ok {
-		t.Fatalf("Metadata missing openid_provider: %v", claims.Metadata)
+		t.Fatalf("Metadata missing openid_provider: %v", verified.Metadata(t))
 	}
 	var opMeta struct {
 		Issuer                           string   `json:"issuer"`

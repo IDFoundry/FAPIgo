@@ -18,7 +18,7 @@ import (
 	"go.idfoundry.dev/fapigo/fapihttp"
 	"go.idfoundry.dev/fapigo/federation"
 	"go.idfoundry.dev/fapigo/internal/clientassertion"
-	intfed "go.idfoundry.dev/fapigo/internal/federation"
+	"go.idfoundry.dev/fapigo/internal/fedtest"
 	"go.idfoundry.dev/fapigo/internal/jose"
 	"go.idfoundry.dev/fapigo/internal/requestobject"
 	"go.idfoundry.dev/fapigo/keys"
@@ -116,26 +116,22 @@ func setupAutomaticRegistrationFixtureWithKeys(t *testing.T, redirectURI string,
 		redirectURI = rpID + "/callback"
 	}
 
-	sign := func(p intfed.CreateParams) string {
+	sign := func(p fedtest.Statement) string {
 		t.Helper()
-		token, err := intfed.Create(p)
-		if err != nil {
-			t.Fatalf("intfed.Create: %v", err)
-		}
-		return token
+		return fedtest.Issue(t, p)
 	}
 
 	fetchMeta, err := json.Marshal(map[string]string{"federation_fetch_endpoint": taID + "/fetch"})
 	if err != nil {
 		t.Fatalf("marshal federation_entity metadata: %v", err)
 	}
-	taConfig := sign(intfed.CreateParams{
+	taConfig := sign(fedtest.Statement{
 		Signer: taKey, Algorithm: fapi.ES256, KeyID: "ta",
 		Issuer: taID, Subject: taID, Now: now, Lifetime: time.Hour, JWKS: taJWKS,
 		Metadata: map[string]json.RawMessage{"federation_entity": fetchMeta},
 	})
 	rpFedJWKS := fedJWKS(t, "rp-fed", rpFedKey)
-	taAboutRP := sign(intfed.CreateParams{
+	taAboutRP := sign(fedtest.Statement{
 		Signer: taKey, Algorithm: fapi.ES256, KeyID: "ta",
 		Issuer: taID, Subject: rpID, Now: now, Lifetime: time.Hour, JWKS: rpFedJWKS,
 	})
@@ -160,7 +156,7 @@ func setupAutomaticRegistrationFixtureWithKeys(t *testing.T, redirectURI string,
 	if err != nil {
 		t.Fatalf("marshal openid_relying_party metadata: %v", err)
 	}
-	rpConfig := sign(intfed.CreateParams{
+	rpConfig := sign(fedtest.Statement{
 		Signer: rpFedKey, Algorithm: fapi.ES256, KeyID: "rp-fed",
 		Issuer: rpID, Subject: rpID, Now: now, Lifetime: time.Hour, JWKS: rpFedJWKS,
 		AuthorityHints: []string{taID},

@@ -19,12 +19,12 @@ type cancellingBackchannelStore struct {
 	lookups int
 }
 
-func (s *cancellingBackchannelStore) LookupBackchannelAuthentication(ctx context.Context, handleHash [32]byte) (storage.LookedUpBackchannelAuthentication, error) {
+func (s *cancellingBackchannelStore) LookupBackchannelAuthentication(ctx context.Context, lookup storage.LookupBackchannelAuthentication) (storage.LookedUpBackchannelAuthentication, error) {
 	s.lookups++
 	if s.cancel != nil {
 		s.cancel()
 	}
-	return s.BackchannelAuthenticationStore.LookupBackchannelAuthentication(ctx, handleHash)
+	return s.BackchannelAuthenticationStore.LookupBackchannelAuthentication(ctx, lookup)
 }
 
 // TestBackchannelInboxListingStopsWhenTheContextEnds: a listing reads no

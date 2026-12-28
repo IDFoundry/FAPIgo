@@ -126,8 +126,8 @@ type corruptingBackchannelStore struct {
 	corruptGrant   bool
 }
 
-func (c *corruptingBackchannelStore) LookupBackchannelAuthentication(ctx context.Context, handleHash [32]byte) (storage.LookedUpBackchannelAuthentication, error) {
-	looked, err := c.BackchannelAuthenticationStore.LookupBackchannelAuthentication(ctx, handleHash)
+func (c *corruptingBackchannelStore) LookupBackchannelAuthentication(ctx context.Context, lookup storage.LookupBackchannelAuthentication) (storage.LookedUpBackchannelAuthentication, error) {
+	looked, err := c.BackchannelAuthenticationStore.LookupBackchannelAuthentication(ctx, lookup)
 	if c.corruptRequest {
 		looked.Request = corruptPayload
 	}

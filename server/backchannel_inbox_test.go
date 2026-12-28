@@ -435,9 +435,9 @@ type corruptOnSecondLookup struct {
 	lookups int
 }
 
-func (s *corruptOnSecondLookup) LookupBackchannelAuthentication(ctx context.Context, handleHash [32]byte) (storage.LookedUpBackchannelAuthentication, error) {
+func (s *corruptOnSecondLookup) LookupBackchannelAuthentication(ctx context.Context, lookup storage.LookupBackchannelAuthentication) (storage.LookedUpBackchannelAuthentication, error) {
 	s.lookups++
-	found, err := s.BackchannelAuthenticationStore.LookupBackchannelAuthentication(ctx, handleHash)
+	found, err := s.BackchannelAuthenticationStore.LookupBackchannelAuthentication(ctx, lookup)
 	if s.lookups > 1 && err == nil {
 		found.Request = json.RawMessage(`{`)
 	}
@@ -539,11 +539,11 @@ type outageBackchannelStore struct {
 	down *bool
 }
 
-func (s outageBackchannelStore) LookupBackchannelAuthentication(ctx context.Context, handleHash [32]byte) (storage.LookedUpBackchannelAuthentication, error) {
+func (s outageBackchannelStore) LookupBackchannelAuthentication(ctx context.Context, lookup storage.LookupBackchannelAuthentication) (storage.LookedUpBackchannelAuthentication, error) {
 	if *s.down {
 		return storage.LookedUpBackchannelAuthentication{}, fmt.Errorf("db: %w", storage.ErrStoreUnavailable)
 	}
-	return s.BackchannelAuthenticationStore.LookupBackchannelAuthentication(ctx, handleHash)
+	return s.BackchannelAuthenticationStore.LookupBackchannelAuthentication(ctx, lookup)
 }
 
 // TestBackchannelInboxReportsAStoreOutage: a backchannel store that

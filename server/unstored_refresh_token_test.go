@@ -32,11 +32,11 @@ func (g failingCreate) CreateRefreshToken(ctx context.Context, tok storage.NewRe
 	return errStoreDown
 }
 
-func (g failingCreate) RevokeRefreshToken(ctx context.Context, tokenHash [32]byte) error {
+func (g failingCreate) RevokeRefreshToken(ctx context.Context, revocation storage.RefreshTokenRevocation) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	return g.fakeGrantStore.RevokeRefreshToken(ctx, tokenHash)
+	return g.fakeGrantStore.RevokeRefreshToken(ctx, revocation)
 }
 
 // liveRegistry is a GrantRegistry that, like a database, does nothing on

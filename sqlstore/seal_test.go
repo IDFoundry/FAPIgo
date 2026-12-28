@@ -394,7 +394,7 @@ func TestMalformedRecordsAreUnreadable(t *testing.T) {
 			}
 
 			rawExec(t, p, db, "UPDATE "+p.prefix+"backchannel_authentications SET record = ?", []byte(bad))
-			_, err = d.Backchannel().LookupBackchannelAuthentication(ctx, r.HandleHash)
+			_, err = d.Backchannel().LookupBackchannelAuthentication(ctx, storage.LookupBackchannelAuthentication{HandleHash: r.HandleHash})
 			wantUnreadable(t, "LookupBackchannelAuthentication("+bad+")", err)
 			rawExec(t, p, db, "UPDATE "+p.prefix+"backchannel_authentications SET record = ?", goodRecord)
 

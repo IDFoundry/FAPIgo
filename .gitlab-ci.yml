@@ -305,9 +305,9 @@ sqlstore:
     - !reference [.golangci-lint, script]
     # Last: it edits go.mod. A consumer of a released sqlstore gets the
     # FAPIgo version go.mod requires (a dependency's replace is
-    # ignored), so test against exactly that.
-    - go mod edit -dropreplace go.idfoundry.dev/fapigo
-    - GOFLAGS=-mod=mod go test ./...
+    # ignored), so test against exactly that, unless it is the library's
+    # next release, which the two then share.
+    - ../.gitlab/scripts/sqlstore-required-release.sh
   after_script:
     - !reference [.postgres, after_script]
   artifacts:

@@ -8,42 +8,29 @@ import (
 	fapi "go.idfoundry.dev/fapigo"
 )
 
-// IssuedTokensRecorder is an optional interface a GrantStore may
-// implement to record both tokens a code exchange issues in one write.
-// When the authorization includes "offline_access" and the server's
-// Dependencies.Revocation isn't server.NoRevocation (so each token
-// carries the code's grant ID), the server issues the refresh token and
-// then the access token, and calls RecordIssuedTokens once with both, in
-// place of RecordIssuedAccessToken followed later by
-// RecordIssuedRefreshToken. Otherwise — without "offline_access", with
-// server.NoRevocation, or for a store without it — it makes those two
-// calls as before (the second only with a refresh token).
-//
-// RecordIssuedTokens must have exactly the effect of
-// RecordIssuedAccessToken(ctx, codeHash, accessTokenKey,
-// accessExpiresAt) and RecordIssuedRefreshToken(ctx, codeHash,
-// refreshTokenHash, refreshExpiresAt) together, atomically: a
-// RedeemAuthorizationCode reusing codeHash reports both recorded tokens
-// in its AuthorizationCodeAlreadyRedeemedError, or neither, never only
-// one. Like those two, a failure is tolerated (the server discards it),
-// at the cost of a reused code's tokens staying usable.
-// TestGrantStoreContract checks a store that implements it against the
-// two-call form.
-//
-// The server finds RecordIssuedTokens by type assertion, and then
-// doesn't call RecordIssuedAccessToken or RecordIssuedRefreshToken for
-// that exchange. A wrapper that embeds a store implementing it inherits
-// RecordIssuedTokens through Go's method promotion, so a wrapper
-// overriding RecordIssuedAccessToken or RecordIssuedRefreshToken is
-// bypassed: the server records through the inner store, skipping the
-// wrapper's own recording, and a reuse of the code depends on what the
-// inner store kept. A wrapper that overrides either method must also
-// override RecordIssuedTokens, or hold the inner store in a field of
-// the plain GrantStore type, so nothing is promoted.
-// TestGrantStoreContract run against the wrapper catches the mismatch
-// whenever it changes what a reuse of the code reports.
-type IssuedTokensRecorder interface {
-	RecordIssuedTokens(ctx context.Context, codeHash [32]byte, accessTokenKey string, accessExpiresAt time.Time, refreshTokenHash [32]byte, refreshExpiresAt time.Time) error
+// IssuedTokens is the input to GrantStore.RecordIssuedTokens: the tokens
+// a successful redemption of an authorization code issued, recorded so
+// that a reuse of the code can report them for revocation (RFC 6749
+// §4.1.2).
+type IssuedTokens struct {
+	// CodeHash is the hash the code was created and redeemed under.
+	CodeHash [32]byte
+
+	// AccessTokenKey is the access token's revocation-lookup key (see
+	// AuthorizationCodeAlreadyRedeemedError.IssuedAccessTokenKey), and
+	// AccessTokenExpiresAt when the token expires: the record needn't be
+	// kept for the token's sake after it.
+	AccessTokenKey       string
+	AccessTokenExpiresAt time.Time
+
+	// RefreshTokenHash is the hash of the refresh token issued with the
+	// access token, the hash CreateRefreshToken stored it under, and
+	// RefreshTokenExpiresAt when that token expires. Nil when no refresh
+	// token was issued (the authorization didn't include
+	// "offline_access"): RefreshTokenExpiresAt is then zero, and a reuse
+	// of the code reports no refresh token.
+	RefreshTokenHash      *[32]byte
+	RefreshTokenExpiresAt time.Time
 }
 
 // GrantRefreshTokenRevoker is an optional interface a GrantStore may
@@ -107,14 +94,14 @@ type AuthorizationCodeAlreadyRedeemedError struct {
 	// server.AccessTokenIssuer.IssueAccessToken), as the server recorded
 	// it; the server revokes it both namespaced by its issuer and as is
 	// (see RevocationStore) — "" if
-	// RecordIssuedAccessToken was never called for this code (e.g. no
-	// revocation support wired in).
+	// RecordIssuedTokens was never called for this code, or the store
+	// doesn't keep what it's given.
 	IssuedAccessTokenKey string
 
 	// IssuedRefreshTokenHash is the hash of the refresh token issued on
 	// the original redemption, if one was (the authorization included
-	// "offline_access") and RecordIssuedRefreshToken was called for it
-	// — nil otherwise.
+	// "offline_access") and RecordIssuedTokens recorded it — nil
+	// otherwise.
 	IssuedRefreshTokenHash *[32]byte
 
 	// ClientID is the client the code was issued to
@@ -229,6 +216,13 @@ type RefreshTokenRedemption struct {
 	TokenHash [32]byte
 }
 
+// RefreshTokenRevocation is the input to GrantStore.RevokeRefreshToken.
+type RefreshTokenRevocation struct {
+	// TokenHash is the hash CreateRefreshToken stores the token under,
+	// whether or not a token is stored under it yet.
+	TokenHash [32]byte
+}
+
 // RedeemedRefreshToken is what RedeemRefreshToken returns for a
 // successfully redeemed token.
 type RedeemedRefreshToken struct {
@@ -266,25 +260,26 @@ type GrantStore interface {
 	// being consumed — see that field's doc comment.
 	RedeemAuthorizationCode(ctx context.Context, redemption AuthorizationCodeRedemption) (RedeemedAuthorizationCode, error)
 
-	// RecordIssuedAccessToken associates the access token's
-	// revocation-lookup key (see AuthorizationCodeAlreadyRedeemedError.
-	// IssuedAccessTokenKey) issued when codeHash was (successfully)
-	// redeemed, purely so a later reuse of the same code can report
-	// which token was issued the first time (RFC 6749 §4.1.2). Called
-	// once, right after a successful redemption issues its access
-	// token. A no-op implementation (return nil, remember nothing) is
-	// tolerated: RedeemAuthorizationCode's reuse error then always
-	// carries an empty IssuedAccessTokenKey, the reused code is still
-	// refused, but the tokens its first redemption issued can't be
-	// revoked (RFC 6749 §4.1.2 says they should be).
-	RecordIssuedAccessToken(ctx context.Context, codeHash [32]byte, key string, expiresAt time.Time) error
-
-	// RecordIssuedRefreshToken is RecordIssuedAccessToken's counterpart
-	// for the refresh token issued alongside it, when one is (the
-	// authorization included "offline_access"). Same contract: a no-op
-	// is tolerated, at the cost of a reused code's refresh token
-	// staying usable.
-	RecordIssuedRefreshToken(ctx context.Context, codeHash, refreshTokenHash [32]byte, expiresAt time.Time) error
+	// RecordIssuedTokens records the tokens a successful redemption of
+	// tokens.CodeHash issued, purely so a later reuse of the same code
+	// can report which tokens were issued the first time (RFC 6749
+	// §4.1.2): from then on RedeemAuthorizationCode's reuse error
+	// carries tokens.AccessTokenKey as its IssuedAccessTokenKey and
+	// tokens.RefreshTokenHash as its IssuedRefreshTokenHash. The two are
+	// recorded together: a reuse reports both, or neither, never only
+	// one. The server calls it once for a redemption, straight after
+	// issuing its access token, with the refresh token's hash when it
+	// issued one (it stores the refresh token first, so the one call
+	// can record both).
+	//
+	// A no-op implementation (return nil, remember nothing) is
+	// tolerated, and the server discards an error: the reuse error then
+	// carries nothing, the reused code is still refused, but the tokens
+	// its first redemption issued can be revoked only through the
+	// code's grant (which takes a Dependencies.Revocation other than
+	// server.NoRevocation), not by their own keys, as RFC 6749 §4.1.2
+	// says they should be.
+	RecordIssuedTokens(ctx context.Context, tokens IssuedTokens) error
 
 	// CreateRefreshToken persists token under its TokenHash until at
 	// least its ExpiresAt. An error fails the token request that issued
@@ -311,11 +306,12 @@ type GrantStore interface {
 	// redemptions.
 	RedeemRefreshToken(ctx context.Context, redemption RefreshTokenRedemption) (RedeemedRefreshToken, error)
 
-	// RevokeRefreshToken marks the refresh token under tokenHash (the
-	// hash CreateRefreshToken stores it under) as no longer redeemable: a
-	// subsequent RedeemRefreshToken for tokenHash must fail, for a token
-	// already stored and, as below, for one stored while or after it
-	// runs. The server relies on it when the token's originating
+	// RevokeRefreshToken marks the refresh token under
+	// revocation.TokenHash (the hash CreateRefreshToken stores it under)
+	// as no longer redeemable: a subsequent RedeemRefreshToken for that
+	// hash must fail, for a token already stored and, as below, for one
+	// stored while or after it runs. The server relies on it when the
+	// token's originating
 	// authorization code is detected being reused (RFC 6749 §4.1.2's "all
 	// tokens"), in Server.RevokeToken (RFC 7009), which reports the token
 	// revoked once this returns nil, and when it revokes a grant through
@@ -346,7 +342,7 @@ type GrantStore interface {
 	// hash from the grant's entry, which the token's issuance records
 	// before storing the token, so its RevokeRefreshToken can come first.
 	// So once RevokeRefreshToken has returned nil, the token under
-	// tokenHash must never be redeemable if its CreateRefreshToken
+	// that hash must never be redeemable if its CreateRefreshToken
 	// returns after RevokeRefreshToken was called — running concurrently
 	// or afterwards — and within an hour of that call, by the store's
 	// clock: CreateRefreshToken may fail, as sqlstore's does on the
@@ -365,5 +361,5 @@ type GrantStore interface {
 	// and the revocation store, not a reason for a store to forget.
 	// TestGrantStoreContract checks both requirements, with revocations
 	// racing creations, but not how long a revocation lasts.
-	RevokeRefreshToken(ctx context.Context, tokenHash [32]byte) error
+	RevokeRefreshToken(ctx context.Context, revocation RefreshTokenRevocation) error
 }

@@ -130,7 +130,8 @@ func (s *BackchannelAuthenticationStore) CreateBackchannelAuthentication(ctx con
 
 // LookupBackchannelAuthentication implements
 // storage.BackchannelAuthenticationStore: a read, which changes nothing.
-func (s *BackchannelAuthenticationStore) LookupBackchannelAuthentication(ctx context.Context, handleHash [32]byte) (storage.LookedUpBackchannelAuthentication, error) {
+func (s *BackchannelAuthenticationStore) LookupBackchannelAuthentication(ctx context.Context, lookup storage.LookupBackchannelAuthentication) (storage.LookedUpBackchannelAuthentication, error) {
+	handleHash := lookup.HandleHash
 	var key []byte
 	var clientID string
 	var stored []byte

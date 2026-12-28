@@ -49,10 +49,10 @@ func (s *PairwiseSubjectStore) GetOrCreate(_ context.Context, key storage.Pairwi
 }
 
 // Lookup implements storage.PairwiseSubjectStore.
-func (s *PairwiseSubjectStore) Lookup(_ context.Context, issuer, sector, body string) (string, error) {
+func (s *PairwiseSubjectStore) Lookup(_ context.Context, lookup storage.PairwiseSubjectLookup) (string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	subject, ok := s.subjects[pairwiseBody{issuer, sector, body}]
+	subject, ok := s.subjects[pairwiseBody{lookup.Issuer, lookup.Sector, lookup.Body}]
 	if !ok || subject == "" {
 		return "", fmt.Errorf("memstore: %w", storage.ErrPairwiseSubjectNotFound)
 	}
@@ -61,12 +61,12 @@ func (s *PairwiseSubjectStore) Lookup(_ context.Context, issuer, sector, body st
 
 // ForgetSubject implements storage.PairwiseSubjectEraser. A forgotten
 // body stays in the index with no subject, so it's never stored again.
-func (s *PairwiseSubjectStore) ForgetSubject(_ context.Context, issuer, subject string) (int, error) {
+func (s *PairwiseSubjectStore) ForgetSubject(_ context.Context, erasure storage.PairwiseSubjectErasure) (int, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	forgotten := 0
 	for key, body := range s.bodies {
-		if key.Issuer != issuer || key.Subject != subject {
+		if key.Issuer != erasure.Issuer || key.Subject != erasure.Subject {
 			continue
 		}
 		delete(s.bodies, key)

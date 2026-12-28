@@ -393,7 +393,7 @@ func (s *Server) redeemRefreshGrant(ctx context.Context, clientID fapi.ClientID,
 func (s *Server) checkRefreshGrantNotRevoked(ctx context.Context, grant grantRecord, tokenHash [32]byte) *Error {
 	revErr := s.checkGrantNotRevoked(ctx, grant)
 	if revErr != nil && revErr.Code() == ErrorInvalidGrant {
-		if s.deps.Grants.RevokeRefreshToken(ctx, tokenHash) == nil {
+		if s.deps.Grants.RevokeRefreshToken(ctx, storage.RefreshTokenRevocation{TokenHash: tokenHash}) == nil {
 			_ = s.forgetRevokedRefreshToken(ctx, tokenHash)
 		}
 	}

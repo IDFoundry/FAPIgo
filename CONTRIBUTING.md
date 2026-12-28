@@ -85,6 +85,15 @@ a change that needs new library API lands in the library first, and
 `sqlstore` raises its requirement once that's released. Its tests need
 PostgreSQL as well as SQLite: see [sqlstore/README.md](sqlstore/README.md).
 
+A library change that alters something `sqlstore` implements, such as a
+method of a `storage` interface, can't be staged that way: no `sqlstore`
+builds against both the release and the checkout. Change `sqlstore` in
+the same merge request, in a commit of its own, and have its `go.mod`
+require the library's next version. CI then tests it against the
+checkout alone (`.gitlab/scripts/sqlstore-required-release.sh` says so
+in the job's log), and one release merge request releases the two
+together: see "Releasing".
+
 ## Error messages
 
 An error about something a caller passed to a function, a method or an
@@ -198,7 +207,8 @@ header comment describes the runners. A merge request's pipeline runs:
   stable Go;
 - `test-32-bit`: `go vet` for `GOARCH=arm` and `GOARCH=386`;
 - `sqlstore`: `sqlstore`'s tests against SQLite and PostgreSQL, then
-  again against the FAPIgo release its `go.mod` requires;
+  again against the FAPIgo release its `go.mod` requires, once that
+  release exists;
 - `examples`: vet, `go test -race` and golangci-lint in each example
   module;
 - `govulncheck`, `govulncheck-sqlstore` and `govulncheck-examples`;
@@ -344,3 +354,12 @@ decision:
 When `sqlstore` needs a library change that's just been released,
 raise its `go.mod` requirement in a follow-up commit, then release
 `sqlstore`.
+
+When `sqlstore` requires the library's next version (see "Commit
+messages"), release the two with one run of `release-prep.sh`, which
+puts both in one merge request. The script stops if `sqlstore` would be
+released while the version it requires is neither released nor the one
+that run releases, and the `release` job refuses such a `sqlstore` too,
+after releasing the library first. If the library's commits work out
+another version than the one `sqlstore` requires, name it
+(`--version fapigo=<x.y.z>`) or change the requirement.

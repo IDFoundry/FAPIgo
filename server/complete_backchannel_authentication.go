@@ -93,7 +93,7 @@ func (s *Server) recordBackchannelDecision(ctx context.Context, req CompleteBack
 	// details are validated against the original request (mirroring
 	// completeAuthorize's identical check for the PAR flow), and no
 	// decision of any kind is recorded once the request has expired.
-	pending, lookupErr := s.deps.Backchannel.LookupBackchannelAuthentication(ctx, handleHash)
+	pending, lookupErr := s.deps.Backchannel.LookupBackchannelAuthentication(ctx, storage.LookupBackchannelAuthentication{HandleHash: handleHash})
 	if lookupErr != nil {
 		wrapped := storeFailure(ctx, lookupErr, "failed to look up the backchannel authentication request", newError(ErrorInvalidRequest, 400, invalidBackchannelHandleMessage, lookupErr))
 		return storage.DecidedBackchannelAuthentication{}, s.backchannelDecisionFail(ctx, "", auditedGrant{}, wrapped)

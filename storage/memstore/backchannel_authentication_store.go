@@ -72,10 +72,10 @@ func (s *BackchannelAuthenticationStore) CreateBackchannelAuthentication(_ conte
 
 // LookupBackchannelAuthentication implements
 // storage.BackchannelAuthenticationStore.
-func (s *BackchannelAuthenticationStore) LookupBackchannelAuthentication(_ context.Context, handleHash [32]byte) (storage.LookedUpBackchannelAuthentication, error) {
+func (s *BackchannelAuthenticationStore) LookupBackchannelAuthentication(_ context.Context, lookup storage.LookupBackchannelAuthentication) (storage.LookedUpBackchannelAuthentication, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	rec, ok := s.byHandleHash[handleHash]
+	rec, ok := s.byHandleHash[lookup.HandleHash]
 	if !ok {
 		return storage.LookedUpBackchannelAuthentication{}, fmt.Errorf("memstore: look up backchannel authentication: %w", storage.ErrBackchannelAuthenticationNotFound)
 	}

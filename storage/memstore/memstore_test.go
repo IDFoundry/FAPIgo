@@ -260,7 +260,7 @@ func TestBackchannelAuthenticationStoreRefusesDecisionOnUnknownHandle(t *testing
 // subtest for it runs rather than skips here.
 func TestBackchannelAuthenticationStoreReportsAnUnknownHandle(t *testing.T) {
 	store := NewBackchannelAuthenticationStore()
-	if _, err := store.LookupBackchannelAuthentication(context.Background(), sha256.Sum256([]byte("no such handle"))); !errors.Is(err, storage.ErrBackchannelAuthenticationNotFound) {
+	if _, err := store.LookupBackchannelAuthentication(context.Background(), storage.LookupBackchannelAuthentication{HandleHash: sha256.Sum256([]byte("no such handle"))}); !errors.Is(err, storage.ErrBackchannelAuthenticationNotFound) {
 		t.Fatalf("lookup of an unknown handle = %v, want it to wrap ErrBackchannelAuthenticationNotFound", err)
 	}
 }
@@ -296,17 +296,12 @@ func TestPairwiseSubjectStoreContract(t *testing.T) {
 	storagetest.TestPairwiseSubjectStoreContract(t, func() storage.PairwiseSubjectStore { return NewPairwiseSubjectStore() })
 }
 
-// TestStoresHaveNoBatchMethods: GrantStore and RevocationStore don't
-// implement storage.IssuedTokensRecorder or
+// TestStoresHaveNoBatchMethods: RevocationStore doesn't implement
 // storage.RevocationBatchChecker. The server and resource.Verifier find
-// those by type assertion, so a method on the store type would be
-// promoted to every wrapper embedding it, and the server would call it
-// in place of the wrapper's own RecordIssued* or IsRevoked.
+// it by type assertion, so a method on the store type would be promoted
+// to every wrapper embedding it, and they would call it in place of the
+// wrapper's own IsRevoked.
 func TestStoresHaveNoBatchMethods(t *testing.T) {
-	var grants any = NewGrantStore()
-	if _, ok := grants.(storage.IssuedTokensRecorder); ok {
-		t.Error("*GrantStore implements storage.IssuedTokensRecorder")
-	}
 	var revocation any = NewRevocationStore()
 	if _, ok := revocation.(storage.RevocationBatchChecker); ok {
 		t.Error("*RevocationStore implements storage.RevocationBatchChecker")

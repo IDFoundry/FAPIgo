@@ -10,7 +10,11 @@
 //
 // It refuses a version Go wouldn't serve: v2 or later for a module whose
 // path doesn't end in that major version (/v2), which would leave a tag
-// nobody can use, and later versions worked out from it.
+// nobody can use, and later versions worked out from it. And it refuses
+// to release a component that requires a version of the library later
+// than the one .release-manifest.json names: nobody could build it. The
+// library is released first, so a component released with the library
+// version it requires finds that version's tag made.
 //
 // Usage (from the repository root): go run .gitlab/scripts/release.go [-dry-run]
 package main
@@ -38,10 +42,19 @@ type component struct {
 	goMod     string // the module's go.mod
 }
 
+// The library is first: another component may require the version
+// released in the same run.
 var components = []component{
-	{name: "fapigo", tagPrefix: "v", changelog: "CHANGELOG.md", goMod: "go.mod"},
+	{name: libraryComponent, tagPrefix: "v", changelog: "CHANGELOG.md", goMod: "go.mod"},
 	{name: "sqlstore", tagPrefix: "sqlstore/v", changelog: "sqlstore/CHANGELOG.md", goMod: "sqlstore/go.mod"},
 }
+
+// libraryComponent is the library's key in .release-manifest.json, and
+// libraryModule its module path, which the other components require.
+const (
+	libraryComponent = "fapigo"
+	libraryModule    = "go.idfoundry.dev/fapigo"
+)
 
 func main() {
 	dryRun := flag.Bool("dry-run", false, "print what would be released without calling the API")
@@ -74,7 +87,7 @@ func run(dryRun bool) error {
 	}
 
 	for _, c := range components {
-		if err := release(api, c, manifest[c.name], ref, dryRun); err != nil {
+		if err := release(api, c, manifest[c.name], manifest[libraryComponent], ref, dryRun); err != nil {
 			return err
 		}
 	}
@@ -82,8 +95,9 @@ func run(dryRun bool) error {
 }
 
 // release creates c's release at version, unless it exists already, or
-// with dryRun prints what it would be.
-func release(api gitlabAPI, c component, version, ref string, dryRun bool) error {
+// with dryRun prints what it would be. library is the library's version
+// in .release-manifest.json: released by now, or by this run before c.
+func release(api gitlabAPI, c component, version, library, ref string, dryRun bool) error {
 	if version == "" {
 		return fmt.Errorf(".release-manifest.json has no version for %s", c.name)
 	}
@@ -103,6 +117,9 @@ func release(api gitlabAPI, c component, version, ref string, dryRun bool) error
 	if exists {
 		fmt.Printf("%s: already released\n", tag)
 		return nil
+	}
+	if err := checkRequiredLibrary(c.goMod, library); err != nil {
+		return fmt.Errorf("%s: %w", tag, err)
 	}
 	commit, err := api.createRelease(tag, ref, notes)
 	if err != nil {
@@ -138,6 +155,82 @@ func modulePathOf(goMod string) (string, error) {
 		}
 	}
 	return "", fmt.Errorf("%s declares no module path", goMod)
+}
+
+// requiredLibraryVersion returns the version of the library goMod
+// requires, without its "v", or "" when it requires none (the library's
+// own go.mod). A replace directive isn't a requirement: whoever depends
+// on the module gets the required version, whatever it is replaced with
+// here.
+func requiredLibraryVersion(goMod string) (string, error) {
+	raw, err := os.ReadFile(goMod)
+	if err != nil {
+		return "", err
+	}
+	for _, line := range strings.Split(string(raw), "\n") {
+		if strings.Contains(line, "=>") {
+			continue
+		}
+		fields := strings.Fields(strings.TrimPrefix(strings.TrimSpace(line), "require "))
+		if len(fields) >= 2 && fields[0] == libraryModule {
+			return strings.TrimPrefix(fields[1], "v"), nil
+		}
+	}
+	return "", nil
+}
+
+// checkRequiredLibrary refuses to release the component whose go.mod is
+// goMod when it requires a version of the library later than library,
+// the one .release-manifest.json names. Such a release could be built
+// by nobody: the go command would find no such version of the library.
+func checkRequiredLibrary(goMod, library string) error {
+	required, err := requiredLibraryVersion(goMod)
+	if err != nil || required == "" {
+		return err
+	}
+	later, err := laterVersion(required, library)
+	if err != nil {
+		return fmt.Errorf("%s requires %s %s: %w", goMod, libraryModule, required, err)
+	}
+	if later {
+		return fmt.Errorf("%s requires %s v%s, and the latest release .release-manifest.json names is v%s: nobody could build this release. Release the library as v%s with it (see CONTRIBUTING.md, Releasing)", goMod, libraryModule, required, library, required)
+	}
+	return nil
+}
+
+// laterVersion reports whether version a (x.y.z) is later than b.
+func laterVersion(a, b string) (bool, error) {
+	as, err := versionNumbers(a)
+	if err != nil {
+		return false, err
+	}
+	bs, err := versionNumbers(b)
+	if err != nil {
+		return false, err
+	}
+	for i := range as {
+		if as[i] != bs[i] {
+			return as[i] > bs[i], nil
+		}
+	}
+	return false, nil
+}
+
+// versionNumbers returns the three numbers of version x.y.z.
+func versionNumbers(version string) ([3]int, error) {
+	var numbers [3]int
+	parts := strings.Split(version, ".")
+	if len(parts) != len(numbers) {
+		return numbers, fmt.Errorf("version %q isn't of the form x.y.z", version)
+	}
+	for i, part := range parts {
+		n, err := strconv.Atoi(part)
+		if err != nil || n < 0 {
+			return numbers, fmt.Errorf("version %q isn't of the form x.y.z", version)
+		}
+		numbers[i] = n
+	}
+	return numbers, nil
 }
 
 // checkServable refuses a version the go command wouldn't serve from

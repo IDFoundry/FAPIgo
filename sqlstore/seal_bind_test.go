@@ -121,7 +121,7 @@ func TestSealedRecordsAreBoundToTheirImmutableColumns(t *testing.T) {
 			"CIBA handles swapped": {
 				func(t *testing.T, f sealedFixture) { swapCIBAHandles(t, f) },
 				func(f sealedFixture) error {
-					_, err := f.d.Backchannel().LookupBackchannelAuthentication(ctx, o)
+					_, err := f.d.Backchannel().LookupBackchannelAuthentication(ctx, storage.LookupBackchannelAuthentication{HandleHash: o})
 					return err
 				},
 			},

@@ -9,6 +9,7 @@ import (
 
 	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/internal/grantrevocation"
+	"go.idfoundry.dev/fapigo/storage"
 )
 
 // issuedTokens is what a token request issued before the event a
@@ -129,7 +130,7 @@ func (s *Server) revokeIssued(ctx context.Context, issued issuedTokens) []unrevo
 // then deletes its GrantRegistry entry, and returns the part it
 // couldn't, with its failure.
 func (s *Server) revokeIssuedRefreshToken(ctx context.Context, hash [32]byte) (string, error) {
-	if err := s.deps.Grants.RevokeRefreshToken(ctx, hash); err != nil {
+	if err := s.deps.Grants.RevokeRefreshToken(ctx, storage.RefreshTokenRevocation{TokenHash: hash}); err != nil {
 		return "refresh token", err
 	}
 	if err := s.forgetRevokedRefreshToken(ctx, hash); err != nil {

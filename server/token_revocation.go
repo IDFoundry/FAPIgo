@@ -335,7 +335,7 @@ func (s *Server) revokeRefreshToken(ctx context.Context, clientID fapi.ClientID,
 		return TokenRevocationResult{}, about, revokeErr
 	}
 	hash := refreshTokenHash(s.cfg.Issuer.String(), rawToken)
-	if err := s.deps.Grants.RevokeRefreshToken(ctx, hash); err != nil {
+	if err := s.deps.Grants.RevokeRefreshToken(ctx, storage.RefreshTokenRevocation{TokenHash: hash}); err != nil {
 		return TokenRevocationResult{}, about, newError(ErrorServerError, 500, "failed to revoke the refresh token", err)
 	}
 	if err := s.forgetRevokedRefreshToken(ctx, hash); err != nil {

@@ -118,7 +118,7 @@ func (d *MappingDeriver) LookupInternalSubject(ctx context.Context, issuer, sect
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}
-	subject, err := d.store.Lookup(ctx, issuer, sector, body)
+	subject, err := d.store.Lookup(ctx, storage.PairwiseSubjectLookup{Issuer: issuer, Sector: sector, Body: body})
 	if errors.Is(err, storage.ErrPairwiseSubjectNotFound) {
 		return "", fmt.Errorf("%w: %w", ErrSubjectNotFound, err)
 	}

@@ -191,7 +191,7 @@ func (s *Server) confirmGrantRecorded(ctx context.Context, subject string, refre
 // the entry expires. A token it fails to revoke keeps its entry, for
 // RevokeListedGrant or RevokeSubjectGrants to revoke the token by.
 func (s *Server) withdrawRefreshToken(ctx context.Context, refreshTokenHash [32]byte, cause error) error {
-	if err := s.deps.Grants.RevokeRefreshToken(ctx, refreshTokenHash); err != nil {
+	if err := s.deps.Grants.RevokeRefreshToken(ctx, storage.RefreshTokenRevocation{TokenHash: refreshTokenHash}); err != nil {
 		return errors.Join(cause, fmt.Errorf("%w: %w", errRefreshTokenNotWithdrawn, err))
 	}
 	_ = s.forgetRevokedRefreshToken(ctx, refreshTokenHash)
@@ -477,13 +477,13 @@ func (s *Server) revokeListed(ctx context.Context, g listedGrant) error {
 	if revokeErr := s.revokeCodeGrant(ctx, g.record.CodeGrantID); revokeErr != nil {
 		return fmt.Errorf("server: revoke listed grant: %w", revokeErr)
 	}
-	if err := s.deps.Grants.RevokeRefreshToken(ctx, g.refreshTokenHash); err != nil {
+	if err := s.deps.Grants.RevokeRefreshToken(ctx, storage.RefreshTokenRevocation{TokenHash: g.refreshTokenHash}); err != nil {
 		return fmt.Errorf("server: revoke listed grant: %w", err)
 	}
 	if err := s.deps.GrantRegistry.DeleteGrant(ctx, string(g.listed.ID)); err != nil {
 		return fmt.Errorf("server: revoke listed grant: %w", err)
 	}
-	if err := s.deps.Grants.RevokeRefreshToken(ctx, g.refreshTokenHash); err != nil {
+	if err := s.deps.Grants.RevokeRefreshToken(ctx, storage.RefreshTokenRevocation{TokenHash: g.refreshTokenHash}); err != nil {
 		return fmt.Errorf("server: revoke listed grant: %w", s.relistGrant(ctx, g, err))
 	}
 	return nil
@@ -506,7 +506,7 @@ func (s *Server) revokeListed(ctx context.Context, g listedGrant) error {
 func (s *Server) sweepRevokedGrants(ctx context.Context, revoked []listedGrant) error {
 	var failures []error
 	for _, g := range revoked {
-		if err := s.deps.Grants.RevokeRefreshToken(ctx, g.refreshTokenHash); err != nil {
+		if err := s.deps.Grants.RevokeRefreshToken(ctx, storage.RefreshTokenRevocation{TokenHash: g.refreshTokenHash}); err != nil {
 			failures = append(failures, fmt.Errorf("server: revoke the refresh token of revoked grant %s: %w", g.entry.Key, err))
 			continue
 		}

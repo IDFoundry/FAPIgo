@@ -64,7 +64,7 @@ func ExampleNew() {
 		Clients:                db.Clients(),
 		Transactions:           db.Transactions(),
 		PushedRequestLookup:    db.PushedRequestLookup(),
-		Grants:                 db.BatchingGrants(),
+		Grants:                 db.Grants(),
 		Replay:                 db.Replay(),
 		Nonces:                 db.Nonces(),
 		Revocation:             db.BatchingRevocation(),

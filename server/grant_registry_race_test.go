@@ -21,13 +21,13 @@ import (
 // the store for that.
 type deletingGrantStore struct{ *fakeGrantStore }
 
-func (g deletingGrantStore) RevokeRefreshToken(_ context.Context, tokenHash [32]byte) error {
+func (g deletingGrantStore) RevokeRefreshToken(_ context.Context, revocation storage.RefreshTokenRevocation) error {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	if g.failRevokeRefresh != nil {
 		return g.failRevokeRefresh
 	}
-	delete(g.refreshByHash, tokenHash)
+	delete(g.refreshByHash, revocation.TokenHash)
 	return nil
 }
 
@@ -152,8 +152,8 @@ func (g pinnedGrants) CreateRefreshToken(ctx context.Context, token storage.NewR
 	return g.deletingGrantStore.CreateRefreshToken(ctx, token)
 }
 
-func (g pinnedGrants) RevokeRefreshToken(ctx context.Context, tokenHash [32]byte) error {
-	err := g.deletingGrantStore.RevokeRefreshToken(ctx, tokenHash)
+func (g pinnedGrants) RevokeRefreshToken(ctx context.Context, revocation storage.RefreshTokenRevocation) error {
+	err := g.deletingGrantStore.RevokeRefreshToken(ctx, revocation)
 	g.race.revoked.reach()
 	return err
 }

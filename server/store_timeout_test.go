@@ -31,7 +31,7 @@ type timedOutBackchannelLookup struct {
 	*memstore.BackchannelAuthenticationStore
 }
 
-func (timedOutBackchannelLookup) LookupBackchannelAuthentication(context.Context, [32]byte) (storage.LookedUpBackchannelAuthentication, error) {
+func (timedOutBackchannelLookup) LookupBackchannelAuthentication(context.Context, storage.LookupBackchannelAuthentication) (storage.LookedUpBackchannelAuthentication, error) {
 	return storage.LookedUpBackchannelAuthentication{}, errStoreTimeout
 }
 

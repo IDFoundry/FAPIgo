@@ -145,6 +145,14 @@ type NewBackchannelAuthentication struct {
 	ExpiresAt time.Time
 }
 
+// LookupBackchannelAuthentication is the input to
+// BackchannelAuthenticationStore.LookupBackchannelAuthentication.
+type LookupBackchannelAuthentication struct {
+	// HandleHash is the hash of the request's handle,
+	// NewBackchannelAuthentication.HandleHash.
+	HandleHash [32]byte
+}
+
 // LookedUpBackchannelAuthentication is what
 // BackchannelAuthenticationStore.LookupBackchannelAuthentication returns
 // for a pending request, without consuming or deciding it.
@@ -326,7 +334,7 @@ type BackchannelAuthenticationStore interface {
 	CreateBackchannelAuthentication(ctx context.Context, record NewBackchannelAuthentication) error
 
 	// LookupBackchannelAuthentication returns the pending request
-	// identified by HandleHash's own ClientID and Request, without
+	// identified by lookup.HandleHash's own ClientID and Request, without
 	// consuming or deciding it — unlike DecideBackchannelAuthentication,
 	// this may be called any number of times. It exists so a caller can
 	// validate a decision (e.g. that a narrowed authorization_details
@@ -335,7 +343,7 @@ type BackchannelAuthenticationStore interface {
 	// record it. Returns an error if HandleHash is unknown, which should
 	// wrap ErrBackchannelAuthenticationNotFound (optional; see its doc
 	// comment).
-	LookupBackchannelAuthentication(ctx context.Context, handleHash [32]byte) (LookedUpBackchannelAuthentication, error)
+	LookupBackchannelAuthentication(ctx context.Context, lookup LookupBackchannelAuthentication) (LookedUpBackchannelAuthentication, error)
 
 	// DecideBackchannelAuthentication atomically records the terminal
 	// outcome of a pending request identified by decision.HandleHash,

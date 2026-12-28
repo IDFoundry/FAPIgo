@@ -21,14 +21,9 @@ import (
 // authorization code, revoke the grant's refresh tokens in the store.
 type GrantStore struct{ d *DB }
 
-// Every store DB hands out for server.Dependencies.Grants revokes a
-// grant's refresh tokens: Grants itself, and BatchingGrants, whose store
-// keeps GrantStore's refresh token methods, so the one it promotes
-// revokes what they store.
-var (
-	_ storage.GrantRefreshTokenRevoker = (*GrantStore)(nil)
-	_ storage.GrantRefreshTokenRevoker = batchingGrantStore{}
-)
+// The store DB hands out for server.Dependencies.Grants revokes a
+// grant's refresh tokens.
+var _ storage.GrantRefreshTokenRevoker = (*GrantStore)(nil)
 
 // Grants returns d's storage.GrantStore.
 func (d *DB) Grants() *GrantStore { return &GrantStore{d} }
@@ -88,9 +83,9 @@ func (s *GrantStore) RedeemAuthorizationCode(ctx context.Context, redemption sto
 
 // RedeemedCodeRetention is how long past its expiry Sweep keeps an
 // authorization code once it's redeemed, at least. The server records
-// the tokens a redemption issues (RecordIssuedAccessToken,
-// RecordIssuedRefreshToken) only after it has issued them, and those
-// calls keep the code until the tokens expire; until then, this keeps a
+// the tokens a redemption issues (RecordIssuedTokens) only after it has
+// issued them, and that
+// call keeps the code until the tokens expire; until then, this keeps a
 // code redeemed in the last moments before its expiry from being swept
 // in between, which would make its reuse look like an unknown code
 // rather than a reuse, and so revoke nothing (RFC 6749 §4.1.2).
@@ -133,66 +128,32 @@ func (s *GrantStore) whyNotRedeemed(ctx context.Context, codeHash [32]byte) erro
 	return reused
 }
 
-// RecordIssuedAccessToken implements storage.GrantStore, keeping the
-// code's row at least until the access token expires.
-func (s *GrantStore) RecordIssuedAccessToken(ctx context.Context, codeHash [32]byte, key string, expiresAt time.Time) error {
-	if !validTextKey(key) {
-		return errors.New("sqlstore: record issued access token: key isn't valid UTF-8 without NUL")
-	}
-	return s.recordIssued(ctx, "access_token", "issued_access_token_key = ?", codeHash, nanos(expiresAt), key)
-}
-
-// RecordIssuedRefreshToken implements storage.GrantStore, keeping the
-// code's row at least until the refresh token expires.
-func (s *GrantStore) RecordIssuedRefreshToken(ctx context.Context, codeHash, refreshTokenHash [32]byte, expiresAt time.Time) error {
-	return s.recordIssued(ctx, "refresh_token", "issued_refresh_token_hash = ?", codeHash, nanos(expiresAt), refreshTokenHash[:])
-}
-
-// BatchingGrants returns d's GrantStore as a storage.GrantStore that is
-// also a storage.IssuedTokensRecorder, for server.Dependencies.Grants:
-//
-//	Grants: db.BatchingGrants(),
-//
-// Its RecordIssuedTokens is RecordIssuedAccessToken and
-// RecordIssuedRefreshToken together, in one UPDATE of the code's row:
-// both recorded or neither, and the row kept at least until the later
-// of the two tokens expires, as the two calls in turn would keep it.
-// The server discovers it by type assertion and makes one call where it
-// would otherwise make those two. It's otherwise d.Grants(), a
-// storage.StoreAssurance with its Capabilities and a
-// storage.GrantRefreshTokenRevoker.
-//
-// It's a method of DB, rather than of GrantStore, so that a wrapper of
-// a deployment's own that embeds *GrantStore and overrides
-// RecordIssuedAccessToken or RecordIssuedRefreshToken inherits neither
-// RecordIssuedTokens nor a way to get this store: the server would call
-// either past the overrides. A wrapper embedding what BatchingGrants
-// returns, a storage.GrantStore, isn't an IssuedTokensRecorder unless
-// it implements RecordIssuedTokens itself.
-func (d *DB) BatchingGrants() storage.GrantStore { return batchingGrantStore{d.Grants()} }
-
-// batchingGrantStore is DB.BatchingGrants' store.
-type batchingGrantStore struct{ *GrantStore }
-
-// RecordIssuedTokens implements storage.IssuedTokensRecorder — see
-// DB.BatchingGrants.
-func (b batchingGrantStore) RecordIssuedTokens(ctx context.Context, codeHash [32]byte, accessTokenKey string, accessExpiresAt time.Time, refreshTokenHash [32]byte, refreshExpiresAt time.Time) error {
-	return b.recordIssuedTokens(ctx, codeHash, accessTokenKey, accessExpiresAt, refreshTokenHash, refreshExpiresAt)
-}
-
-// recordIssuedTokens is batchingGrantStore's RecordIssuedTokens.
-func (s *GrantStore) recordIssuedTokens(ctx context.Context, codeHash [32]byte, accessTokenKey string, accessExpiresAt time.Time, refreshTokenHash [32]byte, refreshExpiresAt time.Time) error {
-	if !validTextKey(accessTokenKey) {
+// RecordIssuedTokens implements storage.GrantStore, in one UPDATE of the
+// code's row: the access token's key and, when a refresh token was
+// issued, its hash are recorded together or not at all, and the row is
+// kept at least until the later of the two tokens expires.
+func (s *GrantStore) RecordIssuedTokens(ctx context.Context, tokens storage.IssuedTokens) error {
+	if !validTextKey(tokens.AccessTokenKey) {
 		return errors.New("sqlstore: record issued tokens: access token key isn't valid UTF-8 without NUL")
 	}
-	until := max(nanos(accessExpiresAt), nanos(refreshExpiresAt))
-	return s.recordIssued(ctx, "tokens", "issued_access_token_key = ?, issued_refresh_token_hash = ?", codeHash, until, accessTokenKey, refreshTokenHash[:])
+	if tokens.RefreshTokenHash == nil {
+		return s.recordIssued(ctx, "issued_access_token_key = ?", tokens.CodeHash, nanos(tokens.AccessTokenExpiresAt), tokens.AccessTokenKey)
+	}
+	until := max(nanos(tokens.AccessTokenExpiresAt), nanos(tokens.RefreshTokenExpiresAt))
+	return s.recordIssued(ctx, "issued_access_token_key = ?, issued_refresh_token_hash = ?", tokens.CodeHash, until, tokens.AccessTokenKey, tokens.RefreshTokenHash[:])
 }
+
+// BatchingGrants returns d.Grants().
+//
+// Deprecated: use Grants. It existed to record both tokens of a code
+// exchange in one statement, which Grants now does itself
+// (RecordIssuedTokens).
+func (d *DB) BatchingGrants() storage.GrantStore { return d.Grants() }
 
 // recordIssued sets the columns of set (assignments of values), the
 // record of tokens issued as codeHash was redeemed, keeping the row's
 // sweep_after at least until (Unix nanoseconds).
-func (s *GrantStore) recordIssued(ctx context.Context, what, set string, codeHash [32]byte, until int64, values ...any) error {
+func (s *GrantStore) recordIssued(ctx context.Context, set string, codeHash [32]byte, until int64, values ...any) error {
 	args := slices.Concat(values, []any{until, until, codeHash[:]})
 	var n int64
 	err := s.d.writeOne(ctx, func(q querier) error {
@@ -205,9 +166,9 @@ func (s *GrantStore) recordIssued(ctx context.Context, what, set string, codeHas
 	})
 	switch {
 	case err != nil:
-		return unavailable("record issued "+what, err)
+		return unavailable("record issued tokens", err)
 	case n == 0:
-		return fmt.Errorf("sqlstore: record issued %s: %w", what, notFound("authorization code"))
+		return fmt.Errorf("sqlstore: record issued tokens: %w", notFound("authorization code"))
 	}
 	return nil
 }
@@ -312,8 +273,7 @@ func grantKeysOf(keys []string) ([]string, error) {
 // A wrapper of a deployment's own that embeds *GrantStore and overrides
 // CreateRefreshToken, RedeemRefreshToken or RevokeRefreshToken inherits
 // this method, which the server then calls past those overrides (see
-// storage.GrantRefreshTokenRevoker). Unlike the batch methods
-// DB.BatchingGrants keeps off this store, that can only leave a token the
+// storage.GrantRefreshTokenRevoker). That can only leave a token the
 // wrapper keeps apart from this store unrevoked, never let one the
 // wrapper revoked be redeemed: the server checks the grant's revocation
 // record on every redemption, whatever this method revoked.
@@ -396,7 +356,8 @@ func (s *GrantStore) RedeemRefreshToken(ctx context.Context, redemption storage.
 // before the DELETE, between the two, or not at all. Sweep removes a
 // tombstone an hour after it's written (tombstoneLifetime). Revoking an
 // unknown, or already revoked, token isn't an error.
-func (s *GrantStore) RevokeRefreshToken(ctx context.Context, tokenHash [32]byte) error {
+func (s *GrantStore) RevokeRefreshToken(ctx context.Context, revocation storage.RefreshTokenRevocation) error {
+	tokenHash := revocation.TokenHash
 	var deleted int64
 	err := s.d.writeOne(ctx, func(q querier) error {
 		res, err := q.ExecContext(ctx, s.d.q("DELETE FROM {refresh_tokens} WHERE token_hash = ? AND revoked = 0"), tokenHash[:])

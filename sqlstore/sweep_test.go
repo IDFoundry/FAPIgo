@@ -40,7 +40,7 @@ func newSweepFixture(t *testing.T, dialect sqlstore.Dialect) sweepFixture {
 	must(t, g.CreateAuthorizationCode(ctx, storage.NewAuthorizationCode{CodeHash: f.usedCode, ClientID: "c", ExpiresAt: minute}))
 	_, err = g.RedeemAuthorizationCode(ctx, storage.AuthorizationCodeRedemption{CodeHash: f.usedCode})
 	must(t, err)
-	must(t, g.RecordIssuedAccessToken(ctx, f.usedCode, "at-1", f.t0.Add(10*time.Minute)))
+	must(t, g.RecordIssuedTokens(ctx, storage.IssuedTokens{CodeHash: f.usedCode, AccessTokenKey: "at-1", AccessTokenExpiresAt: f.t0.Add(10 * time.Minute)}))
 	must(t, g.CreateAuthorizationCode(ctx, storage.NewAuthorizationCode{CodeHash: sha256.Sum256([]byte("unused")), ClientID: "c", ExpiresAt: minute}))
 	must(t, g.CreateRefreshToken(ctx, storage.NewRefreshToken{TokenHash: sha256.Sum256([]byte("rt")), ClientID: "c", ExpiresAt: minute}))
 	must(t, f.d.Replay().UseOnce(ctx, f.replayUse))
@@ -126,7 +126,7 @@ func checkSweptAfterEverything(t *testing.T, f sweepFixture) {
 	if revoked, err := f.d.Revocation().IsRevoked(ctx, "long"); err != nil || revoked {
 		t.Fatalf("IsRevoked(long) after its expiry's sweep = %v, %v, want false, nil", revoked, err)
 	}
-	if subject, err := f.d.PairwiseSubjects().Lookup(ctx, "i", "s", "body"); err != nil || subject != "u" {
+	if subject, err := f.d.PairwiseSubjects().Lookup(ctx, storage.PairwiseSubjectLookup{Issuer: "i", Sector: "s", Body: "body"}); err != nil || subject != "u" {
 		t.Fatalf("pairwise Lookup after every sweep = %q, %v, want u, nil", subject, err)
 	}
 }
@@ -167,7 +167,7 @@ func checkSweptAfterAMinute(t *testing.T, f sweepFixture) {
 }
 
 // A code redeemed just before it expires outlives a Sweep run between
-// its redemption and the server's RecordIssued* calls, so a reuse is
+// its redemption and the server's RecordIssuedTokens call, so a reuse is
 // still reported as one (and revokes what it issued), not as an unknown
 // code; once RedeemedCodeRetention and its tokens have passed, it's
 // swept.
@@ -184,7 +184,7 @@ func TestRedeemedCodeOutlivesSweepBeforeRecordIssued(t *testing.T) {
 		if n, err := d.Sweep(ctx, t0.Add(1001*time.Millisecond)); err != nil || n != 0 {
 			t.Fatalf("Sweep just past the code's expiry = %d, %v, want 0, nil", n, err)
 		}
-		must(t, g.RecordIssuedAccessToken(ctx, hash, "jti-1", t0.Add(time.Minute)))
+		must(t, g.RecordIssuedTokens(ctx, storage.IssuedTokens{CodeHash: hash, AccessTokenKey: "jti-1", AccessTokenExpiresAt: t0.Add(time.Minute)}))
 		_, err = g.RedeemAuthorizationCode(ctx, storage.AuthorizationCodeRedemption{CodeHash: hash, ClientID: "c"})
 		var reused *storage.AuthorizationCodeAlreadyRedeemedError
 		if !errors.As(err, &reused) || reused.IssuedAccessTokenKey != "jti-1" {

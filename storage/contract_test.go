@@ -67,17 +67,13 @@ func (s *refGrantStore) RedeemAuthorizationCode(_ context.Context, r storage.Aut
 	}, nil
 }
 
-func (s *refGrantStore) RecordIssuedAccessToken(_ context.Context, codeHash [32]byte, key string, _ time.Time) error {
+func (s *refGrantStore) RecordIssuedTokens(_ context.Context, tokens storage.IssuedTokens) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.codeAccessKey[codeHash] = key
-	return nil
-}
-
-func (s *refGrantStore) RecordIssuedRefreshToken(_ context.Context, codeHash, refreshTokenHash [32]byte, _ time.Time) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.codeRefreshHash[codeHash] = refreshTokenHash
+	s.codeAccessKey[tokens.CodeHash] = tokens.AccessTokenKey
+	if tokens.RefreshTokenHash != nil {
+		s.codeRefreshHash[tokens.CodeHash] = *tokens.RefreshTokenHash
+	}
 	return nil
 }
 
@@ -106,10 +102,10 @@ func (s *refGrantStore) RedeemRefreshToken(_ context.Context, r storage.RefreshT
 	}, nil
 }
 
-func (s *refGrantStore) RevokeRefreshToken(_ context.Context, tokenHash [32]byte) error {
+func (s *refGrantStore) RevokeRefreshToken(_ context.Context, revocation storage.RefreshTokenRevocation) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.refreshRevoked[tokenHash] = true
+	s.refreshRevoked[revocation.TokenHash] = true
 	return nil
 }
 
@@ -352,10 +348,10 @@ func (s *refBackchannelAuthenticationStore) CreateBackchannelAuthentication(_ co
 	return nil
 }
 
-func (s *refBackchannelAuthenticationStore) LookupBackchannelAuthentication(_ context.Context, handleHash [32]byte) (storage.LookedUpBackchannelAuthentication, error) {
+func (s *refBackchannelAuthenticationStore) LookupBackchannelAuthentication(_ context.Context, lookup storage.LookupBackchannelAuthentication) (storage.LookedUpBackchannelAuthentication, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	rec, ok := s.byHandleHash[handleHash]
+	rec, ok := s.byHandleHash[lookup.HandleHash]
 	if !ok {
 		return storage.LookedUpBackchannelAuthentication{}, fmt.Errorf("unknown backchannel authentication handle")
 	}

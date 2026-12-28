@@ -179,11 +179,11 @@ type downBackchannel struct {
 	failPolls      int
 }
 
-func (d *downBackchannel) LookupBackchannelAuthentication(ctx context.Context, handleHash [32]byte) (storage.LookedUpBackchannelAuthentication, error) {
+func (d *downBackchannel) LookupBackchannelAuthentication(ctx context.Context, lookup storage.LookupBackchannelAuthentication) (storage.LookedUpBackchannelAuthentication, error) {
 	if d.lookup {
 		return storage.LookedUpBackchannelAuthentication{}, errStoreDown
 	}
-	return d.BackchannelAuthenticationStore.LookupBackchannelAuthentication(ctx, handleHash)
+	return d.BackchannelAuthenticationStore.LookupBackchannelAuthentication(ctx, lookup)
 }
 
 func (d *downBackchannel) DecideBackchannelAuthentication(ctx context.Context, decision storage.DecideBackchannelAuthentication) (storage.DecidedBackchannelAuthentication, error) {

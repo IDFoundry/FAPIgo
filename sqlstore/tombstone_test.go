@@ -59,7 +59,7 @@ func (e raceEnv) create(d *sqlstore.DB) error {
 }
 
 func (e raceEnv) revoke(d *sqlstore.DB) error {
-	return d.Grants().RevokeRefreshToken(context.Background(), e.hash)
+	return d.Grants().RevokeRefreshToken(context.Background(), storage.RefreshTokenRevocation{TokenHash: e.hash})
 }
 
 // isTokenInsert reports whether query is CreateRefreshToken's INSERT of
@@ -347,7 +347,7 @@ func TestTombstoneIsNoSealedRecord(t *testing.T) {
 		p := newPlace(t, dialect)
 		d := p.migratedWith(sqlstore.Options{Sealer: testSealer(t)})
 		hash := sha256.Sum256([]byte("revoked before it was stored"))
-		must(t, d.Grants().RevokeRefreshToken(ctx, hash))
+		must(t, d.Grants().RevokeRefreshToken(ctx, storage.RefreshTokenRevocation{TokenHash: hash}))
 		if _, err := d.Grants().RedeemRefreshToken(ctx, storage.RefreshTokenRedemption{TokenHash: hash}); !errors.Is(err, sqlstore.ErrNotFound) || errors.Is(err, storage.ErrStoreUnavailable) {
 			t.Fatalf("RedeemRefreshToken(a tombstone, sealed DB) = %v, want ErrNotFound", err)
 		}

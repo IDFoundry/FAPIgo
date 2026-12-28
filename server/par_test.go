@@ -278,39 +278,36 @@ func (f *fakeGrantStore) all() []storage.NewAuthorizationCode {
 	return out
 }
 
-func (f *fakeGrantStore) RecordIssuedAccessToken(_ context.Context, codeHash [32]byte, key string, _ time.Time) error {
+func (f *fakeGrantStore) RecordIssuedTokens(_ context.Context, tokens storage.IssuedTokens) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.codeAccessKey == nil {
 		f.codeAccessKey = make(map[[32]byte]string)
 	}
-	f.codeAccessKey[codeHash] = key
-	return nil
-}
-
-func (f *fakeGrantStore) RecordIssuedRefreshToken(_ context.Context, codeHash, refreshTokenHash [32]byte, _ time.Time) error {
-	f.mu.Lock()
-	defer f.mu.Unlock()
+	f.codeAccessKey[tokens.CodeHash] = tokens.AccessTokenKey
+	if tokens.RefreshTokenHash == nil {
+		return nil
+	}
 	if f.codeRefreshHash == nil {
 		f.codeRefreshHash = make(map[[32]byte][32]byte)
 	}
-	f.codeRefreshHash[codeHash] = refreshTokenHash
+	f.codeRefreshHash[tokens.CodeHash] = *tokens.RefreshTokenHash
 	return nil
 }
 
-func (f *fakeGrantStore) RevokeRefreshToken(_ context.Context, tokenHash [32]byte) error {
+func (f *fakeGrantStore) RevokeRefreshToken(_ context.Context, revocation storage.RefreshTokenRevocation) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.failRevokeRefresh != nil {
 		return f.failRevokeRefresh
 	}
-	if _, stored := f.refreshByHash[tokenHash]; f.noTombstones && !stored {
+	if _, stored := f.refreshByHash[revocation.TokenHash]; f.noTombstones && !stored {
 		return nil
 	}
 	if f.refreshRevoked == nil {
 		f.refreshRevoked = make(map[[32]byte]bool)
 	}
-	f.refreshRevoked[tokenHash] = true
+	f.refreshRevoked[revocation.TokenHash] = true
 	return nil
 }
 

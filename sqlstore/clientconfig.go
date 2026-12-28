@@ -31,7 +31,7 @@ var ErrClientConfig = errors.New("sqlstore: invalid client configuration")
 // clientConfigV1 is version 1 of the clients table's configuration
 // document: storage.RegisteredClientConfig, less its ID (the row's
 // client_id column) and AutomaticFederationRegistration (set only by
-// federation.AutomaticClientRepository), with each enumeration as its
+// the server's automatic registration), with each enumeration as its
 // wire value (the String of its type, which the type's Parse function
 // reads back) and each URL as a string. An omitted member is that
 // field's zero value.
@@ -179,7 +179,7 @@ func urlString(u fapi.URL) string {
 // MarshalClientConfig encodes cfg, less its ID, as the clients table's
 // configuration document (version ClientConfigVersion), registering no
 // keys. It refuses a configuration with AutomaticFederationRegistration
-// set: that's federation.AutomaticClientRepository's to set, never a
+// set: that's the server's automatic registration's to set, never a
 // stored client's.
 func MarshalClientConfig(cfg storage.RegisteredClientConfig) ([]byte, error) {
 	return MarshalClientConfigWithKeys(cfg, ClientKeyRegistration{})
@@ -192,7 +192,7 @@ func MarshalClientConfig(cfg storage.RegisteredClientConfig) ([]byte, error) {
 // the server can use. The document keeps jwks compacted.
 func MarshalClientConfigWithKeys(cfg storage.RegisteredClientConfig, reg ClientKeyRegistration) ([]byte, error) {
 	if cfg.AutomaticFederationRegistration {
-		return nil, fmt.Errorf("%w: AutomaticFederationRegistration is set only by federation.AutomaticClientRepository", ErrClientConfig)
+		return nil, fmt.Errorf("%w: AutomaticFederationRegistration is set only by the server's automatic registration", ErrClientConfig)
 	}
 	if err := reg.check(); err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrClientConfig, err)

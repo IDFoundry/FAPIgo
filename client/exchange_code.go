@@ -69,8 +69,8 @@ type TokenSet struct {
 	// "openid" was requested; RefreshTokens keeps the original's when a
 	// refresh returns none. Both Subject and IDTokenClaims come from
 	// the same validated ID token, never from an unverified claim.
-	// Subject is kept as its own field for backward compatibility;
-	// IDTokenClaims.Subject carries the identical value.
+	// Subject is IDTokenClaims.Subject, as a field of its own for the
+	// claim a caller reads most.
 	IDToken       fapi.Secret
 	HasIDToken    bool
 	Subject       string

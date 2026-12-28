@@ -555,25 +555,3 @@ func TestRAREncodeRejectsNilPointerValue(t *testing.T) {
 		t.Fatalf("RAREncode(nil *paymentDetail) = nil error, want error (encodes as JSON null, not an object)")
 	}
 }
-
-// TestRARSetIsRAREncode: the earlier name encodes exactly as RAREncode
-// does, so code that still calls it sends the same detail object.
-func TestRARSetIsRAREncode(t *testing.T) {
-	type payment struct {
-		Amount string `json:"amount"`
-		Note   string `json:"note"`
-	}
-	def := extension.RARDefinition[payment]{Type: "payment", MaxObjects: 1, MaxBytesPerObject: 256}
-	v := payment{Amount: "12.50", Note: "a < b & c"}
-	want, err := extension.RAREncode(def, v)
-	if err != nil {
-		t.Fatalf("RAREncode: %v", err)
-	}
-	got, err := extension.RARSet(def, v)
-	if err != nil {
-		t.Fatalf("RARSet: %v", err)
-	}
-	if string(got) != string(want) {
-		t.Errorf("RARSet = %s, want what RAREncode returns: %s", got, want)
-	}
-}

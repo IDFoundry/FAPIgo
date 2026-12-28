@@ -224,6 +224,24 @@ storage.TestGrantStoreContract(t, func() storage.GrantStore { return newStore(t)
 storagetest.TestGrantStoreContract(t, func() storage.GrantStore { return newStore(t) })
 ```
 
+### `extension.RARSet` is removed (extension)
+
+**Affects:** code that still builds an authorization detail with
+`extension.RARSet`. v0.103.0 deprecated it: see "`extension.RARSet` is
+`extension.RAREncode`" under [v0.103.0](#v01030).
+
+**What fails:** the build, where `RARSet` is called.
+
+**What to change:** the name. `RAREncode` takes the same parameters and
+returns the same detail object.
+
+```go
+// Before
+detail, err := extension.RARSet(PaymentType, payment)
+// After
+detail, err := extension.RAREncode(PaymentType, payment)
+```
+
 ## sqlstore v0.18.0
 
 ### FAPIgo v0.103.0 is the minimum, and the stores follow its interfaces (sqlstore)

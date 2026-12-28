@@ -923,11 +923,3 @@ func (v *RARValues) UnmarshalJSON(data []byte) error {
 	v.byType = byType
 	return nil
 }
-
-// RARSet is RAREncode's earlier name. It sets nothing: it encodes.
-//
-// Deprecated: use RAREncode. The name is removed in the release after
-// v0.103.0.
-func RARSet[T any](def RARDefinition[T], v T) (json.RawMessage, error) {
-	return RAREncode(def, v)
-}

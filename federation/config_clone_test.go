@@ -3,6 +3,8 @@ package federation_test
 import (
 	"context"
 	"crypto/ecdsa"
+	"crypto/ed25519"
+	"crypto/rand"
 	"reflect"
 	"slices"
 	"strings"
@@ -14,6 +16,7 @@ import (
 	"go.idfoundry.dev/fapigo/federation"
 	intfed "go.idfoundry.dev/fapigo/internal/federation"
 	"go.idfoundry.dev/fapigo/internal/jose"
+	"go.idfoundry.dev/fapigo/keys"
 )
 
 // TestNewResolverCopiesTrustAnchorJWKS: overwriting the JWKS bytes of
@@ -110,20 +113,29 @@ func (a selfSignedAnchor) newResolver(t *testing.T) (*federation.Resolver, feder
 	return r, cfg
 }
 
-// TestNewSelfIssuerCopiesItsConfig: editing the caller's AuthorityHints
-// or TrustMarkIssuers (the map or a list in it) in place after
-// NewSelfIssuer changes no Entity Configuration it signs.
+// TestNewSelfIssuerCopiesItsConfig: editing the caller's AuthorityHints,
+// TrustMarkIssuers (the map or a list in it) or
+// AdditionalPublishedAlgorithms in place after NewSelfIssuer changes no
+// Entity Configuration it signs.
 func TestNewSelfIssuerCopiesItsConfig(t *testing.T) {
 	const certified = "https://ta.example.org/marks/certified"
 	key := generateKey(t)
+	_, edKey, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatalf("ed25519.GenerateKey: %v", err)
+	}
 	now := time.Now()
 	cfg := federation.SelfIssueConfig{
 		EntityID: "https://ta.example.org", Lifetime: time.Hour, Algorithm: fapi.ES256,
-		AuthorityHints:   []string{"https://superior.example.org"},
-		TrustMarkIssuers: map[string][]string{certified: {"https://issuer.example.org"}},
+		AuthorityHints:                []string{"https://superior.example.org"},
+		TrustMarkIssuers:              map[string][]string{certified: {"https://issuer.example.org"}},
+		AdditionalPublishedAlgorithms: []fapi.SignatureAlgorithm{fapi.EdDSA},
 	}
 	deps := federation.SelfIssueDependencies{
-		Keys: issuerKeys(t, key, fapi.ES256, "ta"), Clock: fixedClock{now: now},
+		Keys: federationKeys(t,
+			keys.SignerSpec{Algorithm: fapi.ES256, Signer: keys.HoldSigner(key), KeyID: "ta"},
+			keys.SignerSpec{Algorithm: fapi.EdDSA, Signer: keys.HoldSigner(edKey), KeyID: "ta-ed"}),
+		Clock: fixedClock{now: now},
 	}
 	s, err := federation.NewSelfIssuer(cfg, deps)
 	if err != nil {
@@ -132,6 +144,8 @@ func TestNewSelfIssuerCopiesItsConfig(t *testing.T) {
 	cfg.AuthorityHints[0] = "https://other-superior.example.org"
 	cfg.TrustMarkIssuers[certified][0] = "https://other-issuer.example.org"
 	cfg.TrustMarkIssuers["https://ta.example.org/marks/open"] = nil
+	// The key manager has no ES384 key: shared, this would fail the call.
+	cfg.AdditionalPublishedAlgorithms[0] = fapi.ES384
 
 	token, err := s.EntityConfiguration(context.Background(), federation.EntityConfigurationParams{})
 	if err != nil {
@@ -142,10 +156,11 @@ func TestNewSelfIssuerCopiesItsConfig(t *testing.T) {
 		t.Fatalf("intfed.Parse: %v", err)
 	}
 	// Verified against its own claimed jwks, as Resolver.verifySelfSigned
-	// does: the key manager's one key, which signed it.
+	// does: the key manager's ES256 key, which signed it, then its EdDSA
+	// key, the further algorithm the config listed.
 	candidates, err := jose.ParseJWKSet(stmt.ClaimedJWKS())
-	if err != nil || len(candidates) != 1 {
-		t.Fatalf("jose.ParseJWKSet(ClaimedJWKS) = %d keys, %v; want 1", len(candidates), err)
+	if err != nil || len(candidates) != 2 || candidates[0].KeyID != "ta" || candidates[1].KeyID != "ta-ed" {
+		t.Fatalf("jose.ParseJWKSet(ClaimedJWKS) = %d keys, %v; want the ES256 and the EdDSA key", len(candidates), err)
 	}
 	claims, err := stmt.Verify(candidates[0].PublicKey, intfed.VerifyPolicy{
 		ExpectedIssuer: "https://ta.example.org", ExpectedSubject: "https://ta.example.org",

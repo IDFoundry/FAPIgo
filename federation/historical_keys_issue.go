@@ -74,6 +74,26 @@ type HistoricalKeysIssueConfig struct {
 	// signs with: Response asks Dependencies.Keys for its
 	// keys.FederationEntitySigning key of this algorithm. Required.
 	Algorithm fapi.SignatureAlgorithm
+
+	// AdditionalPublishedAlgorithms are the further algorithms whose
+	// keys this entity's Entity Configuration publishes: give it what
+	// SelfIssueConfig.AdditionalPublishedAlgorithms is. Response counts
+	// Dependencies.Keys' keys.FederationEntitySigning keys of each as
+	// still published too, and refuses one as a retired key. Empty (the
+	// default) counts Algorithm's keys alone.
+	//
+	// NewHistoricalKeysIssuer refuses an entry that isn't a defined
+	// algorithm, is Algorithm itself, or is listed twice. Response
+	// fails when Dependencies.Keys has no key of a listed algorithm.
+	AdditionalPublishedAlgorithms []fapi.SignatureAlgorithm
+}
+
+// clone returns c with a copy of AdditionalRevocationReasons and of
+// AdditionalPublishedAlgorithms, nil staying nil.
+func (c HistoricalKeysIssueConfig) clone() HistoricalKeysIssueConfig {
+	c.AdditionalRevocationReasons = slices.Clone(c.AdditionalRevocationReasons)
+	c.AdditionalPublishedAlgorithms = slices.Clone(c.AdditionalPublishedAlgorithms)
+	return c
 }
 
 // HistoricalKeysIssueDependencies are a HistoricalKeysIssuer's injected
@@ -93,7 +113,8 @@ type HistoricalKeysIssueDependencies struct {
 	//     signing key used") — the key a peer's
 	//     Resolver.FetchHistoricalKeys verifies against after resolving
 	//     this entity's Trust Chain;
-	//   - for every key it currently publishes, a
+	//   - for every key it currently publishes, of Config.Algorithm and
+	//     of each algorithm in Config.AdditionalPublishedAlgorithms, a
 	//     keys.RotatingKeyManager's outgoing key during a rotation's
 	//     overlap included, since a key still in the Entity
 	//     Configuration isn't historical yet (§8.7.4: historical keys
@@ -132,6 +153,9 @@ type HistoricalKeysIssuer struct {
 // NewHistoricalKeysIssuer validates cfg and deps and returns a
 // HistoricalKeysIssuer.
 func NewHistoricalKeysIssuer(cfg HistoricalKeysIssueConfig, deps HistoricalKeysIssueDependencies) (*HistoricalKeysIssuer, error) {
+	// Copied before anything reads it, so what's validated is what's
+	// kept.
+	cfg = cfg.clone()
 	if cfg.EntityID == "" {
 		return nil, fmt.Errorf("federation: HistoricalKeysIssueConfig.EntityID is required")
 	}
@@ -144,10 +168,12 @@ func NewHistoricalKeysIssuer(cfg HistoricalKeysIssueConfig, deps HistoricalKeysI
 	if err := validateIssuerKeys("HistoricalKeys", cfg.Algorithm, deps.Keys); err != nil {
 		return nil, err
 	}
+	if err := validateAdditionalPublishedAlgorithms("HistoricalKeys", cfg.Algorithm, cfg.AdditionalPublishedAlgorithms); err != nil {
+		return nil, err
+	}
 	if deps.Clock == nil {
 		return nil, fmt.Errorf("federation: HistoricalKeysIssueDependencies.Clock is required")
 	}
-	cfg.AdditionalRevocationReasons = slices.Clone(cfg.AdditionalRevocationReasons)
 	return &HistoricalKeysIssuer{cfg: cfg, deps: &deps}, nil
 }
 
@@ -176,7 +202,7 @@ func (i *HistoricalKeysIssuer) Response(ctx context.Context, keys []HistoricalKe
 	if err != nil {
 		return "", err
 	}
-	_, published, err := publishedKeys(ctx, i.deps.Keys, i.cfg.Algorithm)
+	_, published, err := publishedKeys(ctx, i.deps.Keys, i.cfg.Algorithm, i.cfg.AdditionalPublishedAlgorithms)
 	if err != nil {
 		return "", err
 	}

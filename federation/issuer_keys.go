@@ -6,9 +6,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"slices"
 
 	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/internal/jose"
+	"go.idfoundry.dev/fapigo/internal/validation"
 	"go.idfoundry.dev/fapigo/keys"
 )
 
@@ -18,7 +20,8 @@ import (
 // So a key rotation in the manager takes effect on the next statement,
 // with no new issuer to build, and an issuer that publishes the entity's
 // keys (SelfIssuer, in the "jwks" claim) publishes what the same manager
-// reports, the signing key included.
+// reports, the signing key included: its keys of Config.Algorithm, then
+// those of each algorithm in Config.AdditionalPublishedAlgorithms.
 
 // keyManagerSigner is an issuer's federation signing key as the
 // crypto.Signer the statement builders take, signing through the
@@ -66,13 +69,17 @@ func signingKey(ctx context.Context, manager keys.KeyManager, algorithm fapi.Sig
 }
 
 // publishedKeys returns the federation signing keys manager currently
-// publishes for algorithm, as a JWK Set and parsed: the one key
+// publishes for algorithm and then for each of additional, in that
+// order, as a JWK Set and parsed: for each algorithm the one key
 // PublicKey reports, or every key a keys.RotatingKeyManager reports
-// during a rotation's overlap (see keys.PublicJWKS).
-func publishedKeys(ctx context.Context, manager keys.KeyManager, algorithm fapi.SignatureAlgorithm) (json.RawMessage, []jose.ParsedJWK, error) {
-	set, err := keys.PublicJWKS(ctx, []keys.SigningKeyUse{
-		{Manager: manager, Purpose: keys.FederationEntitySigning, Algorithm: algorithm},
-	}, nil)
+// during a rotation's overlap (see keys.PublicJWKS). It fails when the
+// manager has no key of one of them, rather than return a shorter set.
+func publishedKeys(ctx context.Context, manager keys.KeyManager, algorithm fapi.SignatureAlgorithm, additional []fapi.SignatureAlgorithm) (json.RawMessage, []jose.ParsedJWK, error) {
+	uses := []keys.SigningKeyUse{{Manager: manager, Purpose: keys.FederationEntitySigning, Algorithm: algorithm}}
+	for _, further := range additional {
+		uses = append(uses, keys.SigningKeyUse{Manager: manager, Purpose: keys.FederationEntitySigning, Algorithm: further})
+	}
+	set, err := keys.PublicJWKS(ctx, uses, nil)
 	if err != nil {
 		return nil, nil, fmt.Errorf("federation: build the federation jwks: %w", err)
 	}
@@ -83,6 +90,12 @@ func publishedKeys(ctx context.Context, manager keys.KeyManager, algorithm fapi.
 	parsed, err := jose.ParseTrustedJWKSet(jwks)
 	if err != nil {
 		return nil, nil, fmt.Errorf("federation: the federation jwks: %w", err)
+	}
+	// A rotating manager may answer with an empty set and no error.
+	for _, use := range uses {
+		if !slices.ContainsFunc(parsed, func(k jose.ParsedJWK) bool { return k.Algorithm == use.Algorithm }) {
+			return nil, nil, fmt.Errorf("federation: the key manager publishes no %v key for %v", keys.FederationEntitySigning, use.Algorithm)
+		}
 	}
 	return jwks, parsed, nil
 }
@@ -96,6 +109,16 @@ func publishes(published []jose.ParsedJWK, kid string, public crypto.PublicKey) 
 		}
 	}
 	return false
+}
+
+// validateAdditionalPublishedAlgorithms checks an issuer config's
+// AdditionalPublishedAlgorithms: each a defined algorithm, none the
+// config's Algorithm, none listed twice.
+func validateAdditionalPublishedAlgorithms(issuer string, algorithm fapi.SignatureAlgorithm, additional []fapi.SignatureAlgorithm) error {
+	if err := validation.AdditionalAlgorithms(issuer+"IssueConfig.AdditionalPublishedAlgorithms", algorithm, additional); err != nil {
+		return fmt.Errorf("federation: %w", err)
+	}
+	return nil
 }
 
 // validateIssuerKeys checks the algorithm and key manager every issuer's

@@ -51,10 +51,11 @@ type Client struct {
 // SenderConstrain, and its Assurance level — is present and valid.
 //
 // New copies cfg before validating it, its slices included
-// (TrustedIDTokenAudiences and Federation.AuthorityHints), and the
-// Client keeps only that copy, so changing cfg or the contents of its
-// slices afterwards, even while the Client is in use, changes neither
-// the ID token audiences it trusts nor the authority_hints it publishes.
+// (TrustedIDTokenAudiences, Federation.AuthorityHints and
+// Federation.AdditionalPublishedAlgorithms), and the Client keeps only
+// that copy, so changing cfg or the contents of its slices afterwards,
+// even while the Client is in use, changes neither the ID token
+// audiences it trusts nor what its Entity Configuration publishes.
 //
 // New also resolves each key of the client's own cfg calls for — the
 // client authentication, attestation PoP, DPoP, request object, CIBA
@@ -732,6 +733,9 @@ func validateFederationConfig(cfg Config) error {
 	}
 	if !cfg.Federation.Algorithm.IsValid() {
 		return fmt.Errorf("client: Config.Federation.Algorithm is required when Config.Federation.EntityID is set")
+	}
+	if err := validation.AdditionalAlgorithms("Config.Federation.AdditionalPublishedAlgorithms", cfg.Federation.Algorithm, cfg.Federation.AdditionalPublishedAlgorithms); err != nil {
+		return fmt.Errorf("client: %w", err)
 	}
 	return nil
 }

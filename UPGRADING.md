@@ -165,10 +165,15 @@ New refusals, each when a statement is issued:
 - from `SelfIssuer`, published keys that leave out the signing key, or
   hold another key under its `kid`.
 
-One thing the earlier fields allowed is gone: a JWK Set of your own
-could publish a federation key of a second algorithm beside the signing
-key's. An Entity Configuration now publishes the keys of its issuer's
-one configured algorithm.
+A JWK Set of your own could also publish a federation key of a second
+algorithm beside the signing key's, as during a change of algorithm. An
+Entity Configuration publishes the keys of its issuer's `Algorithm`; to
+publish another algorithm's too, list it in
+`SelfIssueConfig.AdditionalPublishedAlgorithms` (and in
+`HistoricalKeysIssueConfig`'s, so that key isn't reported as retired),
+or in `Config.Federation.AdditionalPublishedAlgorithms` on a server or
+a client. The manager must hold a `keys.FederationEntitySigning` key of
+each listed algorithm.
 
 ## sqlstore v0.18.0
 

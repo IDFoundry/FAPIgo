@@ -55,6 +55,21 @@ type SelfIssueConfig struct {
 	// keys.FederationEntitySigning key of this algorithm, and publishes
 	// the manager's keys of it as the "jwks" claim. Required.
 	Algorithm fapi.SignatureAlgorithm
+
+	// AdditionalPublishedAlgorithms are further algorithms whose
+	// keys.FederationEntitySigning keys the Entity Configuration also
+	// publishes, after Algorithm's and in this order, for a change from
+	// one algorithm to another: list the algorithm to move to before
+	// signing with it, so a superior can vouch for its key first, and
+	// the one moved from afterwards, while statements it signed are
+	// still in use. The entity signs with Algorithm only. Empty (the
+	// default) publishes Algorithm's keys alone.
+	//
+	// NewSelfIssuer refuses an entry that isn't a defined algorithm, is
+	// Algorithm itself, or is listed twice. EntityConfiguration fails
+	// when Dependencies.Keys has no key of a listed algorithm: it never
+	// publishes a shorter set than this asks for.
+	AdditionalPublishedAlgorithms []fapi.SignatureAlgorithm
 }
 
 // SelfIssueDependencies are a SelfIssuer's injected collaborators.
@@ -75,7 +90,9 @@ type SelfIssueDependencies struct {
 	// key it reports as currently valid (a keys.RotatingKeyManager's
 	// outgoing key included) as the "jwks" claim every self-signed
 	// Entity Configuration carries (OpenID Federation 1.0 §3.1) — what
-	// a verifier checks EntityConfiguration's own signature against.
+	// a verifier checks EntityConfiguration's own signature against —
+	// followed by its keys of each algorithm in
+	// Config.AdditionalPublishedAlgorithms.
 	//
 	// The dependencies print [REDACTED] for Keys and refuse to be
 	// encoded: see ErrIssueDependenciesSerialization.
@@ -95,10 +112,11 @@ type SelfIssuer struct {
 
 // NewSelfIssuer validates cfg and deps and returns a SelfIssuer.
 //
-// NewSelfIssuer copies cfg.AuthorityHints and cfg.TrustMarkIssuers (each
-// list in it too) before validating them, and the SelfIssuer keeps only
-// those copies, so changing the caller's afterwards changes no Entity
-// Configuration it signs.
+// NewSelfIssuer copies cfg.AuthorityHints, cfg.TrustMarkIssuers (each
+// list in it too) and cfg.AdditionalPublishedAlgorithms before
+// validating them, and the SelfIssuer keeps only those copies, so
+// changing the caller's afterwards changes no Entity Configuration it
+// signs.
 func NewSelfIssuer(cfg SelfIssueConfig, deps SelfIssueDependencies) (*SelfIssuer, error) {
 	// Copied before anything reads it, so what's validated is what's
 	// kept.
@@ -115,16 +133,21 @@ func NewSelfIssuer(cfg SelfIssueConfig, deps SelfIssueDependencies) (*SelfIssuer
 	if err := validateIssuerKeys("Self", cfg.Algorithm, deps.Keys); err != nil {
 		return nil, err
 	}
+	if err := validateAdditionalPublishedAlgorithms("Self", cfg.Algorithm, cfg.AdditionalPublishedAlgorithms); err != nil {
+		return nil, err
+	}
 	if deps.Clock == nil {
 		return nil, fmt.Errorf("federation: SelfIssueDependencies.Clock is required")
 	}
 	return &SelfIssuer{cfg: cfg, deps: &deps}, nil
 }
 
-// clone returns c with a copy of AuthorityHints and of TrustMarkIssuers,
-// each of its lists included, nil staying nil.
+// clone returns c with a copy of AuthorityHints, of TrustMarkIssuers,
+// each of its lists included, and of AdditionalPublishedAlgorithms, nil
+// staying nil.
 func (c SelfIssueConfig) clone() SelfIssueConfig {
 	c.AuthorityHints = slices.Clone(c.AuthorityHints)
+	c.AdditionalPublishedAlgorithms = slices.Clone(c.AdditionalPublishedAlgorithms)
 	c.TrustMarkIssuers = maps.Clone(c.TrustMarkIssuers)
 	for trustMarkType, issuers := range c.TrustMarkIssuers {
 		c.TrustMarkIssuers[trustMarkType] = slices.Clone(issuers)
@@ -171,7 +194,7 @@ func (s *SelfIssuer) EntityConfiguration(ctx context.Context, p EntityConfigurat
 	if err != nil {
 		return "", err
 	}
-	jwks, published, err := publishedKeys(ctx, s.deps.Keys, s.cfg.Algorithm)
+	jwks, published, err := publishedKeys(ctx, s.deps.Keys, s.cfg.Algorithm, s.cfg.AdditionalPublishedAlgorithms)
 	if err != nil {
 		return "", err
 	}

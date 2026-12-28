@@ -366,6 +366,36 @@ keys as the Entity Configuration's `jwks`, a rotation's outgoing key
 included (`SignerSpec.Previous`), so what the other issuers sign
 verifies against it.
 
+### Changing the algorithm
+
+A rotation keeps the algorithm. To move an entity's federation key to
+another algorithm, publish the new algorithm's key before signing with
+it, through `AdditionalPublishedAlgorithms` (on `SelfIssueConfig` and
+`HistoricalKeysIssueConfig`, or `Config.Federation` on a server or a
+client). The entity signs with `Algorithm` only; the listed algorithms'
+keys are published after it, in order:
+
+1. Give the key manager a `keys.FederationEntitySigning` key of the new
+   algorithm, and list that algorithm. The Entity Configuration now
+   publishes both keys. Wait until every superior vouches for the new
+   key in its Subordinate Statement about you.
+2. Make the new algorithm `Algorithm`, and list the old one. Statements
+   are signed with the new key, and what the old key signed still
+   verifies.
+3. Once every statement the old key signed has expired, take the old
+   algorithm off the list and its key out of the manager.
+
+```go
+cfg.Federation.Algorithm = fapi.ES256
+cfg.Federation.AdditionalPublishedAlgorithms = []fapi.SignatureAlgorithm{fapi.EdDSA} // step 1
+```
+
+A listed algorithm the manager has no key for is refused: at `New` on a
+server or a client, and when a statement is issued otherwise. The
+manager need only publish a listed key, not sign with it, so after step
+2 the old key's private half can go. A key still listed can't be
+reported as a historical key.
+
 A Trust Anchor can also serve a resolve endpoint (§8.3), answering with
 the resolved metadata of an entity on its callers' behalf:
 `federation.ResolveEndpointRequestFromHTTP` reads the request, a `Resolver`

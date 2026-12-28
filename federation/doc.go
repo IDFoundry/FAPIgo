@@ -71,7 +71,11 @@
 // algorithm, asked for each time it signs, so a rotation in the manager
 // needs no new issuer. SelfIssuer publishes the same manager's keys as
 // the Entity Configuration's "jwks", so one manager given to every
-// issuer of an entity keeps what they sign verifiable against it.
+// issuer of an entity keeps what they sign verifiable against it. For a
+// change of algorithm it also publishes the manager's keys of each
+// algorithm in SelfIssueConfig.AdditionalPublishedAlgorithms, which the
+// entity doesn't sign with: the one moved to, before it signs, and the
+// one moved from, while its statements last.
 //
 // Resolve enforces the resolver-wide Limits.MaxPathLength ceiling (the
 // constraint most directly relevant to resource exhaustion) and every

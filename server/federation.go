@@ -39,10 +39,11 @@ func (s *Server) EntityConfiguration(ctx context.Context, p federation.EntityCon
 		return "", err
 	}
 	issuer, err := federation.NewSelfIssuer(federation.SelfIssueConfig{
-		EntityID:       s.cfg.Federation.EntityID,
-		AuthorityHints: s.cfg.Federation.AuthorityHints,
-		Lifetime:       s.cfg.Federation.Lifetime,
-		Algorithm:      s.cfg.Federation.Algorithm,
+		EntityID:                      s.cfg.Federation.EntityID,
+		AuthorityHints:                s.cfg.Federation.AuthorityHints,
+		Lifetime:                      s.cfg.Federation.Lifetime,
+		Algorithm:                     s.cfg.Federation.Algorithm,
+		AdditionalPublishedAlgorithms: s.cfg.Federation.AdditionalPublishedAlgorithms,
 	}, federation.SelfIssueDependencies{Keys: s.deps.Keys, Clock: s.deps.Clock})
 	if err != nil {
 		return "", fmt.Errorf("server: %w", err)
@@ -60,8 +61,10 @@ func (s *Server) EntityConfiguration(ctx context.Context, p federation.EntityCon
 // the federation signing keys this server no longer publishes. It signs
 // with the same keys.FederationEntitySigning key EntityConfiguration
 // does, and refuses any entry still in this server's federation jwks —
-// the current key, or one a keys.RotatingKeyManager still publishes
-// during a rotation's overlap — along with every other entry
+// the current key, one a keys.RotatingKeyManager still publishes
+// during a rotation's overlap, or a key of one of
+// Config.Federation.AdditionalPublishedAlgorithms — along with every
+// other entry
 // federation.HistoricalKeysIssuer.Response refuses. Which keys were
 // retired, when, and whether revoked is the caller's own key
 // management's record: this server keeps none.
@@ -81,8 +84,9 @@ func (s *Server) HistoricalKeys(ctx context.Context, retiredKeys []federation.Hi
 		return "", err
 	}
 	issuer, err := federation.NewHistoricalKeysIssuer(federation.HistoricalKeysIssueConfig{
-		EntityID:  s.cfg.Federation.EntityID,
-		Algorithm: s.cfg.Federation.Algorithm,
+		EntityID:                      s.cfg.Federation.EntityID,
+		Algorithm:                     s.cfg.Federation.Algorithm,
+		AdditionalPublishedAlgorithms: s.cfg.Federation.AdditionalPublishedAlgorithms,
 	}, federation.HistoricalKeysIssueDependencies{Keys: s.deps.Keys, Clock: s.deps.Clock})
 	if err != nil {
 		return "", fmt.Errorf("server: %w", err)
@@ -95,7 +99,8 @@ func (s *Server) HistoricalKeys(ctx context.Context, retiredKeys []federation.Hi
 // with Dependencies.Keys' keys.FederationEntitySigning key at
 // Config.Federation.Algorithm, and take the federation jwks from the
 // same manager: every such key it publishes, a rotation's outgoing one
-// included.
+// included, then its keys of each algorithm in
+// Config.Federation.AdditionalPublishedAlgorithms.
 func (s *Server) federationConfigured() error {
 	if s.cfg.Federation.EntityID == "" {
 		return fmt.Errorf("server: federation self-issuance is not configured (Config.Federation.EntityID is empty)")

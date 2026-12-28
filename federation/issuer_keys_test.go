@@ -4,6 +4,10 @@ import (
 	"context"
 	"crypto"
 	"crypto/ecdsa"
+	"crypto/ed25519"
+	"crypto/elliptic"
+	"crypto/rand"
+	"encoding/json"
 	"errors"
 	"maps"
 	"slices"
@@ -78,14 +82,34 @@ func (k *scriptedKeys) Sign(ctx context.Context, req keys.SigningRequest) (keys.
 }
 
 // rotatingKeys is a scriptedKeys that also publishes published, as a
-// keys.RotatingKeyManager does during a rotation's overlap.
+// keys.RotatingKeyManager does during a rotation's overlap: the same
+// keys for every algorithm, or, when byAlgorithm is set, what it holds
+// for the algorithm asked for, which may be nothing.
 type rotatingKeys struct {
 	*scriptedKeys
-	published []keys.PublicKeyInfo
+	published   []keys.PublicKeyInfo
+	byAlgorithm map[fapi.SignatureAlgorithm][]keys.PublicKeyInfo
 }
 
-func (k rotatingKeys) PublicKeys(context.Context, keys.SigningPurpose, fapi.SignatureAlgorithm) (keys.SigningKeySet, error) {
+func (k rotatingKeys) PublicKeys(_ context.Context, _ keys.SigningPurpose, algorithm fapi.SignatureAlgorithm) (keys.SigningKeySet, error) {
+	if k.byAlgorithm != nil {
+		return keys.SigningKeySet{Keys: k.byAlgorithm[algorithm]}, nil
+	}
 	return keys.SigningKeySet{Keys: k.published}, nil
+}
+
+// federationKeys is a key manager holding each of specs as a federation
+// signing key.
+func federationKeys(t testing.TB, specs ...keys.SignerSpec) keys.KeyManager {
+	t.Helper()
+	for i := range specs {
+		specs[i].Purpose = keys.FederationEntitySigning
+	}
+	manager, err := keys.NewKeyManagerFromSigners(specs)
+	if err != nil {
+		t.Fatalf("NewKeyManagerFromSigners: %v", err)
+	}
+	return manager
 }
 
 // TestIssuersRequireAnAlgorithmAndAKeyManager: each issuer's constructor
@@ -338,5 +362,259 @@ func TestSelfIssuerRefusesAPublishedSetWithoutItsSigningKey(t *testing.T) {
 	}
 	if _, err := selfIssuerOver(t, manager).EntityConfiguration(context.Background(), federation.EntityConfigurationParams{}); err != nil {
 		t.Errorf("EntityConfiguration(a manager publishing its signing key and another) = %v", err)
+	}
+}
+
+// threeAlgorithmKeys is a key manager holding federation signing keys of
+// three algorithms: ES256 ("es-key", with "es-outgoing" still published
+// from a rotation), EdDSA ("ed-key") and ES384 ("p384-key"). It returns
+// the public half of each, by kid.
+func threeAlgorithmKeys(t *testing.T) (keys.KeyManager, map[string]crypto.PublicKey) {
+	t.Helper()
+	es, outgoing := generateKey(t), generateKey(t)
+	edPublic, ed, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatalf("ed25519.GenerateKey: %v", err)
+	}
+	p384, err := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
+	if err != nil {
+		t.Fatalf("ecdsa.GenerateKey: %v", err)
+	}
+	manager := federationKeys(t,
+		keys.SignerSpec{Algorithm: fapi.ES256, Signer: keys.HoldSigner(es), KeyID: "es-key",
+			Previous: []keys.PublicKeyInfo{{KeyID: "es-outgoing", PublicKey: &outgoing.PublicKey}}},
+		keys.SignerSpec{Algorithm: fapi.EdDSA, Signer: keys.HoldSigner(ed), KeyID: "ed-key"},
+		keys.SignerSpec{Algorithm: fapi.ES384, Signer: keys.HoldSigner(p384), KeyID: "p384-key"},
+	)
+	return manager, map[string]crypto.PublicKey{
+		"es-key": &es.PublicKey, "es-outgoing": &outgoing.PublicKey, "ed-key": edPublic, "p384-key": &p384.PublicKey,
+	}
+}
+
+// TestIssuersRefuseInvalidAdditionalPublishedAlgorithms: the two issuers
+// that take further algorithms to publish refuse a list holding an entry
+// that is no algorithm, the config's own Algorithm, or one listed twice,
+// naming the entry, and accept a list of other algorithms.
+func TestIssuersRefuseInvalidAdditionalPublishedAlgorithms(t *testing.T) {
+	const id = "https://entity.example"
+	manager, clock := issuerKeys(t, generateKey(t), fapi.ES256, "k"), federation.SystemClock{}
+	construct := map[string]func([]fapi.SignatureAlgorithm) error{
+		"Self": func(additional []fapi.SignatureAlgorithm) error {
+			_, err := federation.NewSelfIssuer(federation.SelfIssueConfig{EntityID: id, Lifetime: time.Hour, Algorithm: fapi.ES256, AdditionalPublishedAlgorithms: additional},
+				federation.SelfIssueDependencies{Keys: manager, Clock: clock})
+			return err
+		},
+		"HistoricalKeys": func(additional []fapi.SignatureAlgorithm) error {
+			_, err := federation.NewHistoricalKeysIssuer(federation.HistoricalKeysIssueConfig{EntityID: id, Algorithm: fapi.ES256, AdditionalPublishedAlgorithms: additional},
+				federation.HistoricalKeysIssueDependencies{Keys: manager, Clock: clock})
+			return err
+		},
+	}
+	for name, newIssuer := range construct {
+		field := "federation: " + name + "IssueConfig.AdditionalPublishedAlgorithms"
+		for what, tc := range map[string]struct {
+			additional []fapi.SignatureAlgorithm
+			want       string
+		}{
+			"an undefined algorithm": {[]fapi.SignatureAlgorithm{fapi.EdDSA, 255}, field + "[1] is not a signature algorithm"},
+			"the signing algorithm":  {[]fapi.SignatureAlgorithm{fapi.ES256}, field + "[0] is ES256, the algorithm signed with: list only further algorithms"},
+			"an algorithm twice":     {[]fapi.SignatureAlgorithm{fapi.EdDSA, fapi.ES384, fapi.EdDSA}, field + "[2] repeats EdDSA"},
+		} {
+			if err := newIssuer(tc.additional); err == nil || err.Error() != tc.want {
+				t.Errorf("%s listing %s = %v, want %q", name, what, err, tc.want)
+			}
+		}
+		if err := newIssuer([]fapi.SignatureAlgorithm{fapi.EdDSA, fapi.ES384}); err != nil {
+			t.Errorf("%s listing two further algorithms: %v", name, err)
+		}
+	}
+}
+
+// publishedKeyIDs issues an Entity Configuration with issuer and returns
+// the kids of its "jwks" in the order it lists them, after checking each
+// key against want and the statement against the key its header names.
+func publishedKeyIDs(t *testing.T, issuer *federation.SelfIssuer, want map[string]crypto.PublicKey) []string {
+	t.Helper()
+	token, err := issuer.EntityConfiguration(context.Background(), federation.EntityConfigurationParams{})
+	if err != nil {
+		t.Fatalf("EntityConfiguration: %v", err)
+	}
+	stmt, err := intfed.Parse(token)
+	if err != nil {
+		t.Fatalf("intfed.Parse: %v", err)
+	}
+	var set struct {
+		Keys []struct {
+			KeyID string `json:"kid"`
+		} `json:"keys"`
+	}
+	if err := json.Unmarshal(stmt.ClaimedJWKS(), &set); err != nil {
+		t.Fatalf("the statement's jwks: %v", err)
+	}
+	parsed, err := jose.ParseJWKSet(stmt.ClaimedJWKS())
+	if err != nil || len(parsed) != len(set.Keys) {
+		t.Fatalf("jose.ParseJWKSet(the statement's jwks) = %d of %d keys, %v", len(parsed), len(set.Keys), err)
+	}
+	var kids []string
+	for _, k := range parsed {
+		if !samePublic(k.PublicKey, want[k.KeyID]) {
+			t.Errorf("the jwks' key %q isn't the key manager's", k.KeyID)
+		}
+	}
+	for _, k := range set.Keys {
+		kids = append(kids, k.KeyID)
+	}
+	compact, err := jose.ParseCompact(token)
+	if err != nil {
+		t.Fatalf("ParseCompact: %v", err)
+	}
+	if err := compact.Verify(want[compact.Header.KeyID], compact.Header.Algorithm); err != nil {
+		t.Errorf("the statement doesn't verify against the key its kid %q names: %v", compact.Header.KeyID, err)
+	}
+	if compact.Header.KeyID != "es-key" || compact.Header.Algorithm != fapi.ES256 {
+		t.Errorf("the statement is signed with %q at %v, want the ES256 signing key", compact.Header.KeyID, compact.Header.Algorithm)
+	}
+	return kids
+}
+
+// TestSelfIssuerPublishesAdditionalAlgorithmsKeys: an Entity
+// Configuration's "jwks" holds the key manager's keys of the signing
+// algorithm, a rotation's outgoing key included, then those of each
+// further algorithm the config lists, in the config's order, and none of
+// an algorithm it doesn't list. It is still signed with the signing
+// algorithm's key.
+func TestSelfIssuerPublishesAdditionalAlgorithmsKeys(t *testing.T) {
+	manager, public := threeAlgorithmKeys(t)
+	for name, tc := range map[string]struct {
+		additional []fapi.SignatureAlgorithm
+		want       []string
+	}{
+		"none":            {nil, []string{"es-key", "es-outgoing"}},
+		"EdDSA":           {[]fapi.SignatureAlgorithm{fapi.EdDSA}, []string{"es-key", "es-outgoing", "ed-key"}},
+		"EdDSA and ES384": {[]fapi.SignatureAlgorithm{fapi.EdDSA, fapi.ES384}, []string{"es-key", "es-outgoing", "ed-key", "p384-key"}},
+		"ES384 and EdDSA": {[]fapi.SignatureAlgorithm{fapi.ES384, fapi.EdDSA}, []string{"es-key", "es-outgoing", "p384-key", "ed-key"}},
+	} {
+		issuer, err := federation.NewSelfIssuer(
+			federation.SelfIssueConfig{EntityID: "https://rp.example.org", Lifetime: time.Hour, Algorithm: fapi.ES256, AdditionalPublishedAlgorithms: tc.additional},
+			federation.SelfIssueDependencies{Keys: manager, Clock: federation.SystemClock{}})
+		if err != nil {
+			t.Fatalf("NewSelfIssuer(%s): %v", name, err)
+		}
+		if got := publishedKeyIDs(t, issuer, public); !slices.Equal(got, tc.want) {
+			t.Errorf("listing %s, the jwks holds %q, want %q", name, got, tc.want)
+		}
+	}
+}
+
+// TestIssuersFailWithoutAKeyOfAListedAlgorithm: when the key manager
+// has no federation key of a further algorithm the config lists, the
+// Entity Configuration and the Historical Keys response fail, without
+// signing, rather than publish or count a shorter set: whether the
+// manager answers with an error or with an empty set.
+func TestIssuersFailWithoutAKeyOfAListedAlgorithm(t *testing.T) {
+	key := generateKey(t)
+	additional := []fapi.SignatureAlgorithm{fapi.EdDSA}
+	for name, tc := range map[string]struct {
+		manager func(*scriptedKeys) keys.KeyManager
+		want    string
+	}{
+		"an error": {func(m *scriptedKeys) keys.KeyManager { return rotatingManager{m} }, "federation: build the federation jwks: "},
+		"an empty set": {func(m *scriptedKeys) keys.KeyManager {
+			return rotatingKeys{scriptedKeys: m, byAlgorithm: map[fapi.SignatureAlgorithm][]keys.PublicKeyInfo{
+				fapi.ES256: {{KeyID: "es-key", PublicKey: &key.PublicKey}},
+			}}
+		}, "federation: the key manager publishes no federation_entity_signing key for EdDSA"},
+	} {
+		scripted := &scriptedKeys{KeyManager: issuerKeys(t, key, fapi.ES256, "es-key")}
+		manager := tc.manager(scripted)
+		self, err := federation.NewSelfIssuer(
+			federation.SelfIssueConfig{EntityID: "https://rp.example.org", Lifetime: time.Hour, Algorithm: fapi.ES256, AdditionalPublishedAlgorithms: additional},
+			federation.SelfIssueDependencies{Keys: manager, Clock: federation.SystemClock{}})
+		if err != nil {
+			t.Fatalf("NewSelfIssuer: %v", err)
+		}
+		historical, err := federation.NewHistoricalKeysIssuer(
+			federation.HistoricalKeysIssueConfig{EntityID: "https://rp.example.org", Algorithm: fapi.ES256, AdditionalPublishedAlgorithms: additional},
+			federation.HistoricalKeysIssueDependencies{Keys: manager, Clock: federation.SystemClock{}})
+		if err != nil {
+			t.Fatalf("NewHistoricalKeysIssuer: %v", err)
+		}
+		if token, err := self.EntityConfiguration(context.Background(), federation.EntityConfigurationParams{}); err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("EntityConfiguration(a manager answering %s for EdDSA) = %q, %v, want an error holding %q", name, token, err, tc.want)
+		}
+		if token, err := historical.Response(context.Background(), nil); err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("Response(a manager answering %s for EdDSA) = %q, %v, want an error holding %q", name, token, err, tc.want)
+		}
+		if len(scripted.signContexts) != 0 {
+			t.Errorf("with a manager answering %s for EdDSA, %d statements were signed", name, len(scripted.signContexts))
+		}
+	}
+}
+
+// TestHistoricalKeysIssuerRefusesAKeyPublishedUnderAnAdditionalAlgorithm:
+// a key the key manager holds for a further algorithm the config lists
+// is still in the Entity Configuration, so it is refused as a retired
+// key, by kid and by key. The same key is accepted by an issuer whose
+// config doesn't list its algorithm, since its Entity Configuration
+// doesn't publish it.
+func TestHistoricalKeysIssuerRefusesAKeyPublishedUnderAnAdditionalAlgorithm(t *testing.T) {
+	manager, public := threeAlgorithmKeys(t)
+	issuerListing := func(additional ...fapi.SignatureAlgorithm) *federation.HistoricalKeysIssuer {
+		issuer, err := federation.NewHistoricalKeysIssuer(
+			federation.HistoricalKeysIssueConfig{EntityID: "https://entity.example.org", Algorithm: fapi.ES256, AdditionalPublishedAlgorithms: additional},
+			federation.HistoricalKeysIssueDependencies{Keys: manager, Clock: federation.SystemClock{}})
+		if err != nil {
+			t.Fatalf("NewHistoricalKeysIssuer: %v", err)
+		}
+		return issuer
+	}
+	retired := map[string]federation.HistoricalKeyParams{
+		"its kid":              {KeyID: "ed-key", Algorithm: fapi.ES256, PublicKey: &generateKey(t).PublicKey, ExpiresAt: time.Now()},
+		"it under another kid": {KeyID: "renamed", Algorithm: fapi.EdDSA, PublicKey: public["ed-key"], ExpiresAt: time.Now()},
+	}
+	for name, k := range retired {
+		_, err := issuerListing(fapi.ES384, fapi.EdDSA).Response(context.Background(), []federation.HistoricalKeyParams{k})
+		if err == nil || !strings.Contains(err.Error(), "is still published in the entity's jwks") {
+			t.Errorf("Response(the EdDSA key, by %s), EdDSA listed = %v, want it refused as still published", name, err)
+		}
+		if _, err := issuerListing(fapi.ES384).Response(context.Background(), []federation.HistoricalKeyParams{k}); err != nil {
+			t.Errorf("Response(the EdDSA key, by %s), EdDSA not listed = %v, want it accepted", name, err)
+		}
+	}
+}
+
+// TestNewHistoricalKeysIssuerCopiesItsConfig: editing the caller's
+// AdditionalRevocationReasons or AdditionalPublishedAlgorithms in place
+// after NewHistoricalKeysIssuer changes nothing the issuer accepts or
+// refuses.
+func TestNewHistoricalKeysIssuerCopiesItsConfig(t *testing.T) {
+	manager, public := threeAlgorithmKeys(t)
+	cfg := federation.HistoricalKeysIssueConfig{
+		EntityID: "https://entity.example.org", Algorithm: fapi.ES256,
+		AdditionalRevocationReasons:   []federation.KeyRevocationReason{"ceremony-aborted"},
+		AdditionalPublishedAlgorithms: []fapi.SignatureAlgorithm{fapi.EdDSA},
+	}
+	issuer, err := federation.NewHistoricalKeysIssuer(cfg, federation.HistoricalKeysIssueDependencies{Keys: manager, Clock: federation.SystemClock{}})
+	if err != nil {
+		t.Fatalf("NewHistoricalKeysIssuer: %v", err)
+	}
+	cfg.AdditionalRevocationReasons[0] = "other"
+	cfg.AdditionalPublishedAlgorithms[0] = fapi.ES384
+
+	now := time.Now()
+	aborted := federation.HistoricalKeyParams{
+		KeyID: "old-key", Algorithm: fapi.ES256, PublicKey: &generateKey(t).PublicKey, ExpiresAt: now,
+		Revoked: &federation.KeyRevocation{RevokedAt: now, Reason: "ceremony-aborted"},
+	}
+	if _, err := issuer.Response(context.Background(), []federation.HistoricalKeyParams{aborted}); err != nil {
+		t.Errorf("Response(the configured revocation reason) = %v, want it still accepted", err)
+	}
+	stillPublished := federation.HistoricalKeyParams{KeyID: "renamed", Algorithm: fapi.EdDSA, PublicKey: public["ed-key"], ExpiresAt: now}
+	if _, err := issuer.Response(context.Background(), []federation.HistoricalKeyParams{stillPublished}); err == nil || !strings.Contains(err.Error(), "is still published in the entity's jwks") {
+		t.Errorf("Response(a key of the configured further algorithm) = %v, want it still refused", err)
+	}
+	notListed := federation.HistoricalKeyParams{KeyID: "renamed", Algorithm: fapi.ES384, PublicKey: public["p384-key"], ExpiresAt: now}
+	if _, err := issuer.Response(context.Background(), []federation.HistoricalKeyParams{notListed}); err != nil {
+		t.Errorf("Response(a key of the algorithm written into the caller's list afterwards) = %v, want it accepted", err)
 	}
 }

@@ -17,6 +17,9 @@ import (
 func TestConstructorConfigClonesCopyEverySlice(t *testing.T) {
 	t.Run("Config", func(t *testing.T) { checkCloneCopiesEverySlice(t, Config.clone) })
 	t.Run("SelfIssueConfig", func(t *testing.T) { checkCloneCopiesEverySlice(t, SelfIssueConfig.clone) })
+	t.Run("HistoricalKeysIssueConfig", func(t *testing.T) {
+		checkCloneCopiesEverySlice(t, HistoricalKeysIssueConfig.clone)
+	})
 }
 
 // checkCloneCopiesEverySlice fails t unless clone copies every slice and

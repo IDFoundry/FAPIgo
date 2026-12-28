@@ -32,7 +32,9 @@ const openIDProviderEntityType = "openid_provider"
 // capabilities, and pass it here; this method only signs, with this
 // client's own federation signing key (Dependencies.Keys'
 // keys.FederationEntitySigning key), and publishes that manager's
-// federation keys as the statement's "jwks" — it never derives
+// federation keys as the statement's "jwks", those of
+// Config.Federation.AdditionalPublishedAlgorithms after
+// Config.Federation.Algorithm's — it never derives
 // metadata from Config on its own. p.TrustMarks, the Trust Marks other
 // entities have issued about this client, are published as its
 // "trust_marks" claim. Serve the result verbatim, with
@@ -47,10 +49,11 @@ func (c *Client) EntityConfiguration(ctx context.Context, p federation.EntityCon
 		return "", fmt.Errorf("client: federation self-issuance is not configured (Config.Federation.EntityID is empty)")
 	}
 	issuer, err := federation.NewSelfIssuer(federation.SelfIssueConfig{
-		EntityID:       c.cfg.Federation.EntityID,
-		AuthorityHints: c.cfg.Federation.AuthorityHints,
-		Lifetime:       c.cfg.Federation.Lifetime,
-		Algorithm:      c.cfg.Federation.Algorithm,
+		EntityID:                      c.cfg.Federation.EntityID,
+		AuthorityHints:                c.cfg.Federation.AuthorityHints,
+		Lifetime:                      c.cfg.Federation.Lifetime,
+		Algorithm:                     c.cfg.Federation.Algorithm,
+		AdditionalPublishedAlgorithms: c.cfg.Federation.AdditionalPublishedAlgorithms,
 	}, federation.SelfIssueDependencies{Keys: c.deps.Keys, Clock: c.deps.Clock})
 	if err != nil {
 		return "", fmt.Errorf("client: %w", err)

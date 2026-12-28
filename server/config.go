@@ -1253,6 +1253,24 @@ type FederationConfig struct {
 	// federation identity key is never reused as a protocol key.
 	// Required when EntityID is set.
 	Algorithm fapi.SignatureAlgorithm
+
+	// AdditionalPublishedAlgorithms are further algorithms whose
+	// keys.FederationEntitySigning keys EntityConfiguration also
+	// publishes in its "jwks", after Algorithm's and in this order, and
+	// HistoricalKeys counts as still published — see
+	// federation.SelfIssueConfig.AdditionalPublishedAlgorithms. It is
+	// for a change of Algorithm: list the algorithm to move to before
+	// signing with it, and the one moved from afterwards. This server
+	// signs with Algorithm only. Empty (the default) publishes
+	// Algorithm's keys alone.
+	//
+	// New refuses an entry that isn't a defined algorithm, is Algorithm
+	// itself, or is listed twice, and checks Dependencies.Keys has a
+	// key for each, never a protocol key. It doesn't sign with one, as
+	// it does with Algorithm's: the key manager need only publish it,
+	// so the key moved from can be published after its private half is
+	// gone.
+	AdditionalPublishedAlgorithms []fapi.SignatureAlgorithm
 }
 
 // maxAccessTokenFixedBytes is what MaxAccessTokenBytes allows for an

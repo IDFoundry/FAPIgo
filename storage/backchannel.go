@@ -247,15 +247,7 @@ type PolledBackchannelAuthentication struct {
 // AuthorizationCodeAlreadyRedeemedError exactly: returned when a poll
 // observes an already-consumed Approved record — a CIBA auth_req_id
 // issues tokens exactly once (CIBA §10.1.1).
-type BackchannelAuthenticationAlreadyRedeemedError struct {
-	// IssuedAccessTokenKey and IssuedRefreshTokenHash are never set and
-	// never read: no method of the store records what a CIBA request
-	// issued.
-	//
-	// Deprecated: leave both zero. They are removed in a later release.
-	IssuedAccessTokenKey   string
-	IssuedRefreshTokenHash *[32]byte
-}
+type BackchannelAuthenticationAlreadyRedeemedError struct{}
 
 func (e *BackchannelAuthenticationAlreadyRedeemedError) Error() string {
 	return "storage: backchannel authentication request already redeemed"

@@ -925,7 +925,7 @@ func gfSameSet(a, b []string) bool {
 // outside grant_types' subset_of or its resolved value.
 func checkClientWithinPolicy(t *testing.T, merged gfPolicy, client storage.RegisteredClient, res federation.ResolvedEntity) {
 	t.Helper()
-	methods := append(client.ClientAuthMethods(), client.ClientAuthMethod())
+	methods := client.ClientAuthMethods()
 	for _, m := range methods {
 		if !merged.permitsMethod(m.String()) {
 			t.Fatalf("registered method %v, which the merged policy %+v forbids", m, merged)

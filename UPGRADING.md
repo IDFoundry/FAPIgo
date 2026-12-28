@@ -274,6 +274,37 @@ detail, err := extension.RARSet(PaymentType, payment)
 detail, err := extension.RAREncode(PaymentType, payment)
 ```
 
+### Seven `storage` exports nothing read are removed (storage)
+
+**Affects:** a store of your own that sets `SerializableRedemption` or
+`EncryptedAtRest` in its `Capabilities`, and code that calls one of the
+three `RegisteredClient` methods below. v0.103.0 deprecated all seven:
+see "Seven `storage` exports nothing reads are deprecated" under
+[v0.103.0](#v01030).
+
+**What fails:** the build, where one is named.
+
+| Removed | Instead |
+|---|---|
+| `Capabilities.SerializableRedemption`, `Capabilities.EncryptedAtRest` | Delete them from the declaration. Nothing read either, so what production assurance accepts is unchanged. |
+| `BackchannelAuthenticationAlreadyRedeemedError.IssuedAccessTokenKey`, `.IssuedRefreshTokenHash` | Nothing: no store set them, and nothing read them. |
+| `RegisteredClient.ClientAuthMethod()` | `AllowsClientAuthMethod(method)`, or `ClientAuthMethods()` for the list |
+| `RegisteredClient.ClientAssertionAlgorithm()` | `AllowsClientAssertionAlgorithm(alg)`, or `ClientAssertionAlgorithms()` |
+| `RegisteredClient.ExpectedCertificateThumbprint()` | `ExpectedCertificateThumbprints()` |
+
+`RegisteredClientConfig` keeps its fields of those names: only the
+methods that answered for the first of several values are gone.
+
+```go
+// Before
+if client.ClientAuthMethod() == storage.ClientAuthMethodPrivateKeyJWT {
+// After
+if client.AllowsClientAuthMethod(storage.ClientAuthMethodPrivateKeyJWT) {
+```
+
+`sqlstore` v0.18.0 sets the two capabilities, so it doesn't build with
+this release: take `sqlstore` v0.19.0 with it.
+
 ## sqlstore v0.18.0
 
 ### FAPIgo v0.103.0 is the minimum, and the stores follow its interfaces (sqlstore)

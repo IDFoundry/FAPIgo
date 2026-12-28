@@ -43,8 +43,7 @@ package storage
 // assurance can't tell it from one the wrapper made itself. A wrapper
 // that changes what the declaration covers must override Capabilities
 // with what the wrapper provides: a per-process cache in front of a
-// shared store isn't CrossInstanceConsistent, and a copy of records kept
-// unencrypted isn't EncryptedAtRest.
+// shared store isn't CrossInstanceConsistent.
 type StoreAssurance interface {
 	Capabilities() Capabilities
 }
@@ -69,26 +68,9 @@ type Capabilities struct {
 	// transaction.
 	AtomicConsume bool
 
-	// SerializableRedemption means concurrent operations on *different*
-	// keys do not observe each other's partial effects — the backend
-	// provides at least SERIALIZABLE (or equivalent) isolation for the
-	// operations this package's interfaces define.
-	//
-	// Deprecated: nothing in this module reads it, so declaring it
-	// changes nothing. It is removed in a later release; stop setting
-	// it.
-	SerializableRedemption bool
-
 	// CrossInstanceConsistent means the store is safe to share across
 	// multiple server processes/instances (e.g. a shared database, not a
 	// per-process in-memory map) — required for any horizontally scaled
 	// deployment.
 	CrossInstanceConsistent bool
-
-	// EncryptedAtRest means persisted data is encrypted at rest.
-	//
-	// Deprecated: nothing in this module reads it, so declaring it
-	// changes nothing. It is removed in a later release; stop setting
-	// it.
-	EncryptedAtRest bool
 }

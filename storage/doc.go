@@ -92,8 +92,8 @@
 //
 // Because a backend's atomicity/durability guarantees are self-asserted,
 // this package also defines a StoreAssurance.Capabilities interface
-// (durable, atomic-consume, serializable-redemption,
-// cross-instance-consistent, encrypted-at-rest) that server, client and
+// (durable, atomic-consume, cross-instance-consistent) that server,
+// client and
 // resource check at construction time under their production assurance
 // levels. Package storagetest holds a
 // reusable contract test suite (e.g. storagetest.TestGrantStoreContract(t, factory))

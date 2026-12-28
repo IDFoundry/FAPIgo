@@ -1,23 +1,25 @@
 // Package fedaccess is what package federation and this module's
 // automatic client registration (internal/fedregistration) share
 // outside federation's API: a Resolver's limits, the metadata policy an
-// entity was resolved with, and how an Entity Identifier is quoted in an
-// error.
+// entity was resolved with and what it lets a parameter hold, and how
+// an Entity Identifier is quoted in an error.
 //
 // Automatic registration imports package federation, so federation
 // can't import it back, and it is no part of federation's API either.
-// Package federation sets ResolverInternalsOf and ResolvedPolicy when it
-// is initialized: importing federation, which naming a Resolver takes,
-// is all a caller needs.
+// Package federation sets the function variables here when it is
+// initialized: importing federation, which naming a Resolver takes, is
+// all a caller needs. For the same reason nothing here names a type of
+// package federation: a metadata parameter's policy operators, a
+// federation.PolicyOperators, are passed as the map of operator name to
+// JSON operand that type is.
 package fedaccess
 
 import (
 	"context"
+	"encoding/json"
 	"strconv"
 	"time"
 	"unicode/utf8"
-
-	intfed "go.idfoundry.dev/fapigo/internal/federation"
 )
 
 // ResolverInternals is what automatic registration uses of a
@@ -42,13 +44,28 @@ type ResolverInternals interface {
 // Set by package federation.
 var ResolverInternalsOf func(resolver any) ResolverInternals
 
-// ResolvedPolicy returns the metadata policy resolved, which must be a
-// federation.ResolvedEntity, was resolved with: every superior's,
-// merged (OpenID Federation 1.0 §6.1.4.1), and nil for a Trust Anchor
-// resolved as itself. It panics for anything else. The policy is the
-// ResolvedEntity's own, not a copy: read it only. Set by package
-// federation.
-var ResolvedPolicy func(resolved any) intfed.MetadataPolicy
+// ResolvedParameterPolicies returns the policy operators resolved,
+// which must be a federation.ResolvedEntity, was resolved with for
+// entityType's metadata, by metadata parameter: every superior's
+// policy, merged (OpenID Federation 1.0 §6.1.4.1). It is nil when none
+// applies to that Entity Type, as for a Trust Anchor resolved as
+// itself, and panics for anything but a ResolvedEntity. Each
+// parameter's operators are the ResolvedEntity's own, not a copy: read
+// them only. Set by package federation.
+var ResolvedParameterPolicies func(resolved any, entityType string) map[string]map[string]json.RawMessage
+
+// PermittedStrings, PermittedArrayStrings and
+// PermittedSpaceDelimitedStrings are what ops, the merged policy
+// operators for one metadata parameter (as ResolvedParameterPolicies
+// returns them), let that parameter hold: a single-valued parameter, an
+// array-valued one, and a space-delimited one (scope). constrained is
+// false when ops doesn't restrict the parameter. Package federation
+// documents each on the function it sets here.
+var (
+	PermittedStrings               func(ops map[string]json.RawMessage) (permitted []string, constrained bool, err error)
+	PermittedArrayStrings          func(ops map[string]json.RawMessage) (permitted []string, constrained bool, err error)
+	PermittedSpaceDelimitedStrings func(ops map[string]json.RawMessage) (permitted []string, constrained bool, err error)
+)
 
 // MaxQuotedEntityIDBytes bounds how much of an Entity Identifier
 // QuoteEntityID quotes: enough for a usual one whole.

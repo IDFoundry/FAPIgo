@@ -10,7 +10,6 @@ import (
 	"testing"
 
 	fapi "go.idfoundry.dev/fapigo"
-	intfed "go.idfoundry.dev/fapigo/internal/federation"
 	"go.idfoundry.dev/fapigo/storage"
 )
 
@@ -409,14 +408,14 @@ func TestChoiceLimitsHoldTheSingularToItsPlural(t *testing.T) {
 // policyOnParameters is the metadata policy whose operators on each
 // parameter are the JSON object given for it, leaving out a parameter
 // given "".
-func policyOnParameters(t *testing.T, operators map[string]string) map[string]intfed.PolicyOperators {
+func policyOnParameters(t *testing.T, operators map[string]string) map[string]map[string]json.RawMessage {
 	t.Helper()
-	policy := map[string]intfed.PolicyOperators{}
+	policy := map[string]map[string]json.RawMessage{}
 	for param, raw := range operators {
 		if raw == "" {
 			continue
 		}
-		var ops intfed.PolicyOperators
+		var ops map[string]json.RawMessage
 		if err := json.Unmarshal([]byte(raw), &ops); err != nil {
 			t.Fatalf("unmarshal %s: %v", raw, err)
 		}

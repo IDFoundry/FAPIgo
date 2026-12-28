@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/ecdh"
 	"crypto/rsa"
+	"fmt"
 	"testing"
 
 	fapi "go.idfoundry.dev/fapigo"
@@ -120,6 +121,39 @@ func TestKeyManagerRejectsUnconfiguredDecryptionPurpose(t *testing.T) {
 	}
 	if _, err := m.EncryptionPublicKey(context.Background(), unconfigured, fapi.RSAOAEP256); err == nil {
 		t.Fatal("EncryptionPublicKey(unconfigured purpose) = nil error, want error")
+	}
+}
+
+// A decryption key answers under the algorithm it was generated for
+// only, as a signing key does: the RSA key isn't handed back as an
+// ECDH-ES one, and isn't tried on a key wrapped for another algorithm.
+func TestKeyManagerDecryptionRefusesAnotherAlgorithm(t *testing.T) {
+	ctx := context.Background()
+	m, err := NewKeyManagerWithDecryption(nil, map[keys.DecryptionPurpose]fapi.KeyManagementAlgorithm{
+		keys.IDTokenDecryption: fapi.RSAOAEP256,
+	})
+	if err != nil {
+		t.Fatalf("NewKeyManagerWithDecryption: %v", err)
+	}
+
+	want := fmt.Sprintf("ephemeral: the key for decryption purpose %v is for RSA-OAEP-256, not ECDH-ES+A256KW", keys.IDTokenDecryption)
+	if info, err := m.EncryptionPublicKey(ctx, keys.IDTokenDecryption, fapi.ECDHESA256KW); err == nil || err.Error() != want {
+		t.Errorf("EncryptionPublicKey(ECDH-ES+A256KW) = kid %q, %v, want the error %q", info.KeyID, err, want)
+	}
+	_, err = m.UnwrapContentEncryptionKey(ctx, keys.UnwrapRequest{Purpose: keys.IDTokenDecryption, Algorithm: fapi.ECDHESA256KW, EncryptedKey: []byte("wrapped")})
+	if err == nil || err.Error() != want {
+		t.Errorf("UnwrapContentEncryptionKey(ECDH-ES+A256KW) = %v, want the error %q", err, want)
+	}
+	if _, err := m.EncryptionPublicKey(ctx, keys.IDTokenDecryption, fapi.KeyManagementAlgorithm(0)); err == nil {
+		t.Error("EncryptionPublicKey(no algorithm) = nil error, want one")
+	}
+
+	info, err := m.EncryptionPublicKey(ctx, keys.IDTokenDecryption, fapi.RSAOAEP256)
+	if err != nil {
+		t.Fatalf("EncryptionPublicKey(RSA-OAEP-256): %v", err)
+	}
+	if _, ok := info.PublicKey.(*rsa.PublicKey); !ok || info.KeyID == "" {
+		t.Errorf("EncryptionPublicKey(RSA-OAEP-256) = kid %q, a %T, want the RSA key and its kid", info.KeyID, info.PublicKey)
 	}
 }
 

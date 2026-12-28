@@ -26,11 +26,12 @@ import (
 // keyManagerSigner is an issuer's federation signing key as the
 // crypto.Signer the statement builders take, signing through the
 // issuer's keys.KeyManager under one issuing call's context.
-// crypto.Signer.Sign has no context parameter, so the struct carries it.
 type keyManagerSigner struct {
-	ctx       context.Context
-	manager   keys.KeyManager
-	algorithm fapi.SignatureAlgorithm
+	// sign asks the key manager for a signature over one statement's
+	// signing input, under the context of the issuing call that built
+	// this signer. crypto.Signer.Sign has no context parameter, so the
+	// function carries it.
+	sign      func(digestOrMessage []byte) (keys.Signature, error)
 	publicKey crypto.PublicKey
 	// keyID is the kid the manager reported for publicKey, which the
 	// statement's header names.
@@ -40,7 +41,7 @@ type keyManagerSigner struct {
 func (s keyManagerSigner) Public() crypto.PublicKey { return s.publicKey }
 
 func (s keyManagerSigner) Sign(_ io.Reader, digestOrMessage []byte, _ crypto.SignerOpts) ([]byte, error) {
-	sig, err := s.manager.Sign(s.ctx, keys.NewSigningRequest(keys.FederationEntitySigning, s.algorithm, digestOrMessage))
+	sig, err := s.sign(digestOrMessage)
 	if err != nil {
 		return nil, err
 	}
@@ -65,7 +66,10 @@ func signingKey(ctx context.Context, manager keys.KeyManager, algorithm fapi.Sig
 	if info.KeyID == "" {
 		return nil, "", fmt.Errorf("federation: the key manager reported no kid for its %v key", keys.FederationEntitySigning)
 	}
-	return keyManagerSigner{ctx: ctx, manager: manager, algorithm: algorithm, publicKey: info.PublicKey, keyID: info.KeyID}, info.KeyID, nil
+	sign := func(digestOrMessage []byte) (keys.Signature, error) {
+		return manager.Sign(ctx, keys.NewSigningRequest(keys.FederationEntitySigning, algorithm, digestOrMessage))
+	}
+	return keyManagerSigner{sign: sign, publicKey: info.PublicKey, keyID: info.KeyID}, info.KeyID, nil
 }
 
 // publishedKeys returns the federation signing keys manager currently

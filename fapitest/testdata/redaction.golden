@@ -741,7 +741,6 @@ serverconformance.AuthorizationErrorRedirect.State encoding,fallback,log
 storage.AuthorizationCodeAlreadyRedeemedError.ClientID encoding,fallback,log
 storage.AuthorizationCodeAlreadyRedeemedError.IssuedAccessTokenKey encoding,fallback,log
 storage.AuthorizationCodeRedemption.ClientID encoding,fallback,log
-storage.BackchannelAuthenticationAlreadyRedeemedError.IssuedAccessTokenKey encoding,fallback,log
 storage.BackchannelInboxEntry.ClientID encoding,fallback,log
 storage.BackchannelInboxEntry.Record encoding,fallback,log
 storage.BackchannelInboxListing.SubjectKey encoding,fallback,log

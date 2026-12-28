@@ -31,14 +31,11 @@ func TestRegisteredClientSeveralMethodsAndAlgorithms(t *testing.T) {
 	if c.AllowsClientAuthMethod(storage.ClientAuthMethodTLSClientAuth) {
 		t.Error("AllowsClientAuthMethod(tls_client_auth) = true, want false")
 	}
-	if c.ClientAuthMethod() != storage.ClientAuthMethodPrivateKeyJWT || c.ClientAssertionAlgorithm() != fapi.ES256 {
-		t.Errorf("primary method/algorithm = %v/%v, want the first of each", c.ClientAuthMethod(), c.ClientAssertionAlgorithm())
-	}
 	if !c.AllowsClientAssertionAlgorithm(fapi.PS256) || c.AllowsClientAssertionAlgorithm(fapi.EdDSA) {
 		t.Error("AllowsClientAssertionAlgorithm doesn't match ClientAssertionAlgorithms")
 	}
-	if got := c.ClientAuthMethods(); len(got) != 2 {
-		t.Errorf("ClientAuthMethods() = %v, want both", got)
+	if got := c.ClientAuthMethods(); !slices.Equal(got, []storage.ClientAuthMethod{storage.ClientAuthMethodPrivateKeyJWT, storage.ClientAuthMethodSelfSignedTLSClientAuth}) {
+		t.Errorf("ClientAuthMethods() = %v, want both, in the order registered", got)
 	}
 	if !slices.Equal(c.ClientAssertionAlgorithms(), []fapi.SignatureAlgorithm{fapi.ES256, fapi.PS256}) {
 		t.Errorf("ClientAssertionAlgorithms() = %v", c.ClientAssertionAlgorithms())

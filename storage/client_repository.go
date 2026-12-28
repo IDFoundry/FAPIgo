@@ -209,12 +209,10 @@ type RegisteredClient struct {
 	id                               fapi.ClientID
 	redirectURIs                     []fapi.RegisteredRedirectURI
 	applicationType                  ApplicationType
-	clientAssertionAlgorithm         fapi.SignatureAlgorithm
 	clientAssertionAlgorithms        []fapi.SignatureAlgorithm
 	requireSignedRequestObject       bool
 	requestObjectAlgorithm           fapi.SignatureAlgorithm
 	senderConstrain                  SenderConstrain
-	clientAuthMethod                 ClientAuthMethod
 	clientAuthMethods                []ClientAuthMethod
 	expectedCertificateThumbprint    string
 	additionalCertificateThumbprints []string
@@ -722,10 +720,6 @@ func NewRegisteredClient(cfg RegisteredClientConfig) (RegisteredClient, error) {
 			return RegisteredClient{}, err
 		}
 	}
-	var primaryAlg fapi.SignatureAlgorithm
-	if len(algs) > 0 {
-		primaryAlg = algs[0]
-	}
 	if err := ValidateClientName(cfg.Display.Name); err != nil {
 		return RegisteredClient{}, fmt.Errorf("storage: client %q: RegisteredClientConfig.Display.Name: %w", cfg.ID, err)
 	}
@@ -762,12 +756,10 @@ func NewRegisteredClient(cfg RegisteredClientConfig) (RegisteredClient, error) {
 		id:                                        id,
 		redirectURIs:                              redirectURIs,
 		applicationType:                           cfg.ApplicationType,
-		clientAssertionAlgorithm:                  primaryAlg,
 		clientAssertionAlgorithms:                 algs,
 		requireSignedRequestObject:                cfg.RequireSignedRequestObject,
 		requestObjectAlgorithm:                    cfg.RequestObjectAlgorithm,
 		senderConstrain:                           cfg.SenderConstrain,
-		clientAuthMethod:                          methods[0],
 		clientAuthMethods:                         methods,
 		expectedCertificateThumbprint:             cfg.ExpectedCertificateThumbprint,
 		additionalCertificateThumbprints:          slices.Clone(cfg.AdditionalCertificateThumbprints),
@@ -1258,18 +1250,6 @@ func withoutLoopbackPort(uri string) (string, bool) {
 	return prefix + host + uri[len(prefix)+len(u.Host):], true
 }
 
-// ClientAssertionAlgorithm returns the first of the algorithms this
-// client's client assertions may be signed with — the only one, unless
-// it was registered with ClientAssertionAlgorithms. See
-// AllowsClientAssertionAlgorithm.
-//
-// Deprecated: it answers for the first algorithm only, so code deciding
-// by it is wrong for a client registered with several. Use
-// AllowsClientAssertionAlgorithm. It is removed in a later release.
-func (c RegisteredClient) ClientAssertionAlgorithm() fapi.SignatureAlgorithm {
-	return c.clientAssertionAlgorithm
-}
-
 // ClientAssertionAlgorithms returns every algorithm this client's
 // private_key_jwt client assertions may be signed with.
 func (c RegisteredClient) ClientAssertionAlgorithms() []fapi.SignatureAlgorithm {
@@ -1298,17 +1278,6 @@ func (c RegisteredClient) SenderConstrain() SenderConstrain {
 	return c.senderConstrain
 }
 
-// ClientAuthMethod returns how this client authenticates itself — the
-// first of its methods, and the only one unless it was registered with
-// ClientAuthMethods. See AllowsClientAuthMethod.
-//
-// Deprecated: it answers for the first method only, so code deciding by
-// it is wrong for a client registered with several. Use
-// AllowsClientAuthMethod. It is removed in a later release.
-func (c RegisteredClient) ClientAuthMethod() ClientAuthMethod {
-	return c.clientAuthMethod
-}
-
 // ClientAuthMethods returns every method this client may authenticate
 // with.
 func (c RegisteredClient) ClientAuthMethods() []ClientAuthMethod {
@@ -1321,21 +1290,10 @@ func (c RegisteredClient) AllowsClientAuthMethod(method ClientAuthMethod) bool {
 	return slices.Contains(c.clientAuthMethods, method)
 }
 
-// ExpectedCertificateThumbprint returns the RFC 8705 §3.1 x5t#S256
-// value this client's TLS certificate must match under
-// ClientAuthMethodSelfSignedTLSClientAuth.
-//
-// Deprecated: it answers for one certificate only, where a client may be
-// registered with several during a rotation. Use
-// ExpectedCertificateThumbprints. It is removed in a later release.
-func (c RegisteredClient) ExpectedCertificateThumbprint() string {
-	return c.expectedCertificateThumbprint
-}
-
-// ExpectedCertificateThumbprints returns every x5t#S256 value this
-// client's TLS certificate may match under
+// ExpectedCertificateThumbprints returns every RFC 8705 §3.1 x5t#S256
+// value this client's TLS certificate may match under
 // ClientAuthMethodSelfSignedTLSClientAuth:
-// ExpectedCertificateThumbprint, then
+// RegisteredClientConfig.ExpectedCertificateThumbprint, then
 // RegisteredClientConfig.AdditionalCertificateThumbprints. Empty for a
 // client with no self-signed certificate registered.
 func (c RegisteredClient) ExpectedCertificateThumbprints() []string {
@@ -1599,7 +1557,7 @@ type ClientRepository interface {
 	// Return ErrStoreUnavailable (wrapped) for an outage, so a client
 	// isn't told its credentials are wrong. The client returned must be
 	// the one registered under exactly id, never another: run
-	// TestClientRepositoryContract against an implementation.
+	// storagetest.TestClientRepositoryContract against an implementation.
 	//
 	// id may share memory with the request it came from: a client_id
 	// cut out of a request body, which anyone may send and which can be

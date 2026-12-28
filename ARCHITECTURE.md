@@ -911,11 +911,10 @@ first carries it.
 
 Because a storage backend's atomicity/durability guarantees are
 self-asserted, `storage` also defines a `StoreAssurance.Capabilities`
-interface (durable, atomic-consume, serializable-redemption,
-cross-instance-consistent, encrypted-at-rest), of which the `server`,
-`client` and `resource` `AssuranceProduction` levels check durable,
-atomic-consume and, for a horizontally scaled server or resource
-server, cross-instance-consistent at construction time, and a reusable
+interface (durable, atomic-consume, cross-instance-consistent), which
+the `server`, `client` and `resource` `AssuranceProduction` levels
+check at construction time (cross-instance-consistent for a
+horizontally scaled server or resource server only), and a reusable
 contract test suite (e.g. a `storagetest.TestGrantStoreContract(t,
 factory)` helper) that any storage implementation — first-party or
 downstream — runs for single-use redemption under concurrency, field

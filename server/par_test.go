@@ -50,7 +50,7 @@ func (f *fakeClientRepository) ResolveClient(_ context.Context, id fapi.ClientID
 // AssuranceProduction's storage.StoreAssurance check — it is not a real
 // durability claim about this in-memory fake.
 func (f *fakeClientRepository) Capabilities() storage.Capabilities {
-	return storage.Capabilities{Durable: true, AtomicConsume: true, SerializableRedemption: true, CrossInstanceConsistent: true, EncryptedAtRest: true}
+	return storage.Capabilities{Durable: true, AtomicConsume: true, CrossInstanceConsistent: true}
 }
 
 type fakeTransactionStore struct {
@@ -142,7 +142,7 @@ func (f *fakeTransactionStore) CompleteAuthorization(_ context.Context, txn stor
 
 // Capabilities is a test-only assertion — see fakeClientRepository.Capabilities.
 func (f *fakeTransactionStore) Capabilities() storage.Capabilities {
-	return storage.Capabilities{Durable: true, AtomicConsume: true, SerializableRedemption: true, CrossInstanceConsistent: true, EncryptedAtRest: true}
+	return storage.Capabilities{Durable: true, AtomicConsume: true, CrossInstanceConsistent: true}
 }
 
 // fakeReplayStore keys its records by namespace and digest, as
@@ -174,7 +174,7 @@ func (f *fakeReplayStore) UseOnce(_ context.Context, use storage.ReplayUse) erro
 
 // Capabilities is a test-only assertion — see fakeClientRepository.Capabilities.
 func (f *fakeReplayStore) Capabilities() storage.Capabilities {
-	return storage.Capabilities{Durable: true, AtomicConsume: true, SerializableRedemption: true, CrossInstanceConsistent: true, EncryptedAtRest: true}
+	return storage.Capabilities{Durable: true, AtomicConsume: true, CrossInstanceConsistent: true}
 }
 
 // fakeClientKeySource declares keys.KeySourceAssurance with
@@ -344,7 +344,7 @@ func (f *fakeGrantStore) RedeemRefreshToken(_ context.Context, redemption storag
 
 // Capabilities is a test-only assertion — see fakeClientRepository.Capabilities.
 func (f *fakeGrantStore) Capabilities() storage.Capabilities {
-	return storage.Capabilities{Durable: true, AtomicConsume: true, SerializableRedemption: true, CrossInstanceConsistent: true, EncryptedAtRest: true}
+	return storage.Capabilities{Durable: true, AtomicConsume: true, CrossInstanceConsistent: true}
 }
 
 // fakeKeyManager signs with a fixed ECDSA P-256 key using the same

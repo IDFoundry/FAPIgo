@@ -1,4 +1,4 @@
-package keys
+package keystest
 
 import (
 	"context"
@@ -6,22 +6,23 @@ import (
 	"testing"
 
 	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/keys"
 )
 
 // contractSourceFunc adapts a function to ClientKeySource.
-type contractSourceFunc func(ClientKeyRequest) (VerificationKeySet, error)
+type contractSourceFunc func(keys.ClientKeyRequest) (keys.VerificationKeySet, error)
 
-func (f contractSourceFunc) ResolveVerificationKeys(_ context.Context, req ClientKeyRequest) (VerificationKeySet, error) {
+func (f contractSourceFunc) ResolveVerificationKeys(_ context.Context, req keys.ClientKeyRequest) (keys.VerificationKeySet, error) {
 	return f(req)
 }
 
 // allContractKeys is every key of every fixture client, as
 // VerificationKeys.
-func allContractKeys(f contractFixture) []VerificationKey {
-	var out []VerificationKey
+func allContractKeys(f contractFixture) []keys.VerificationKey {
+	var out []keys.VerificationKey
 	for _, id := range []fapi.ClientID{contractClientA, contractClientB} {
 		for _, k := range f.keys[id] {
-			out = append(out, VerificationKey{KeyID: k.kid, Algorithm: k.alg, PublicKey: k.pub})
+			out = append(out, keys.VerificationKey{KeyID: k.kid, Algorithm: k.alg, PublicKey: k.pub})
 		}
 	}
 	return out
@@ -34,44 +35,44 @@ func allContractKeys(f contractFixture) []VerificationKey {
 func TestContractChecksCatchBrokenSources(t *testing.T) {
 	f := newContractFixture(t)
 	every := allContractKeys(f)
-	material := map[fapi.ClientID]ClientKeyMaterial{}
+	material := map[fapi.ClientID]keys.ClientKeyMaterial{}
 	for id, doc := range f.documents(t) {
-		material[id] = ClientKeyMaterial{JWKS: doc}
+		material[id] = keys.ClientKeyMaterial{JWKS: doc}
 	}
-	static, err := NewStaticClientKeys(material)
+	static, err := keys.NewStaticClientKeys(material)
 	if err != nil {
 		t.Fatalf("NewStaticClientKeys: %v", err)
 	}
 
 	sources := []struct {
 		name       string
-		source     ClientKeySource
+		source     keys.ClientKeySource
 		wantFailed []string
 	}{
 		{name: "correct", source: static},
 		{
 			name: "kid-indexed across clients",
-			source: contractSourceFunc(func(req ClientKeyRequest) (VerificationKeySet, error) {
+			source: contractSourceFunc(func(req keys.ClientKeyRequest) (keys.VerificationKeySet, error) {
 				for _, k := range every {
 					if k.KeyID == req.KeyID && k.Algorithm == req.Algorithm {
-						return VerificationKeySet{Keys: []VerificationKey{k}}, nil
+						return keys.VerificationKeySet{Keys: []keys.VerificationKey{k}}, nil
 					}
 				}
-				return VerificationKeySet{}, errors.New("unknown kid")
+				return keys.VerificationKeySet{}, errors.New("unknown kid")
 			}),
 			wantFailed: []string{"KeyIDNeverResolvesForAnotherClient", "SharedKeyIDResolvesPerClient", "UnknownClientIsAnError", "FiltersByAlgorithm", "EveryKeyBelongsToTheRequestingClient", "ResolvesOwnKey"},
 		},
 		{
 			name: "returns every key, unfiltered",
-			source: contractSourceFunc(func(ClientKeyRequest) (VerificationKeySet, error) {
-				return VerificationKeySet{Keys: every}, nil
+			source: contractSourceFunc(func(keys.ClientKeyRequest) (keys.VerificationKeySet, error) {
+				return keys.VerificationKeySet{Keys: every}, nil
 			}),
 			wantFailed: []string{"KeyIDNeverResolvesForAnotherClient", "SharedKeyIDResolvesPerClient", "UnknownClientIsAnError", "FiltersByAlgorithm", "EveryKeyBelongsToTheRequestingClient"},
 		},
 		{
 			name: "always fails",
-			source: contractSourceFunc(func(ClientKeyRequest) (VerificationKeySet, error) {
-				return VerificationKeySet{}, errors.New("down")
+			source: contractSourceFunc(func(keys.ClientKeyRequest) (keys.VerificationKeySet, error) {
+				return keys.VerificationKeySet{}, errors.New("down")
 			}),
 			wantFailed: []string{"SharedKeyIDResolvesPerClient", "FiltersByAlgorithm", "ResolvesOwnKey"},
 		},
@@ -81,7 +82,7 @@ func TestContractChecksCatchBrokenSources(t *testing.T) {
 	}
 }
 
-func checkContractOutcome(t *testing.T, source ClientKeySource, f contractFixture, wantFailed []string) {
+func checkContractOutcome(t *testing.T, source keys.ClientKeySource, f contractFixture, wantFailed []string) {
 	t.Helper()
 	want := map[string]bool{}
 	for _, name := range wantFailed {

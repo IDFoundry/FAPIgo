@@ -58,7 +58,7 @@ type IssuedTokens struct {
 // store can keep the keys in indexed columns, or a table of grant key
 // and token hash rows, and revoke the tokens with one DELETE ...
 // RETURNING, which revokes all of them or, failing, none.
-// TestGrantStoreContract checks a store that implements it.
+// storagetest.TestGrantStoreContract checks a store that implements it.
 //
 // The server finds RevokeGrantRefreshTokens by type assertion. A wrapper
 // that embeds a store implementing it inherits the method through Go's
@@ -71,7 +71,7 @@ type IssuedTokens struct {
 // record alone. A wrapper that overrides any of those methods must also
 // override RevokeGrantRefreshTokens, or hold the inner store in a field
 // of the plain GrantStore type, so nothing is promoted.
-// TestGrantStoreContract run against the wrapper catches the mismatch
+// storagetest.TestGrantStoreContract run against the wrapper catches the mismatch
 // whenever a token the call should have revoked can still be redeemed
 // through the wrapper.
 type GrantRefreshTokenRevoker interface {
@@ -239,7 +239,7 @@ type RedeemedRefreshToken struct {
 // table keyed by digest must also key or filter by kind. The server
 // never stores both under one digest, and each record's opaque Grant
 // says which kind it is, so a record of the wrong kind is refused
-// rather than redeemed; TestGrantStoreContract still checks that a
+// rather than redeemed; storagetest.TestGrantStoreContract still checks that a
 // store keeps them apart.
 type GrantStore interface {
 	// CreateAuthorizationCode persists code under its CodeHash until at
@@ -359,7 +359,7 @@ type GrantStore interface {
 	// and withdraws it if the grant's entry is gone or the grant is
 	// revoked, but that's a second layer, resting on the GrantRegistry
 	// and the revocation store, not a reason for a store to forget.
-	// TestGrantStoreContract checks both requirements, with revocations
+	// storagetest.TestGrantStoreContract checks both requirements, with revocations
 	// racing creations, but not how long a revocation lasts.
 	RevokeRefreshToken(ctx context.Context, revocation RefreshTokenRevocation) error
 }

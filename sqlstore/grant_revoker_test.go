@@ -99,10 +99,9 @@ func sortedHashes(hashes ...[32]byte) [][32]byte {
 func TestEveryGrantStoreRevokesGrantRefreshTokens(t *testing.T) {
 	p := newPlace(t, sqlstore.SQLite)
 	for name, d := range map[string]*sqlstore.DB{"plain": p.migrated(), "sealed": p.migratedWith(sqlstore.Options{Sealer: testSealer(t)})} {
-		for store, g := range map[string]storage.GrantStore{"Grants": d.Grants(), "BatchingGrants": d.BatchingGrants()} {
-			if _, ok := g.(storage.GrantRefreshTokenRevoker); !ok {
-				t.Errorf("%s %s() isn't a storage.GrantRefreshTokenRevoker", name, store)
-			}
+		var grants storage.GrantStore = d.Grants()
+		if _, ok := grants.(storage.GrantRefreshTokenRevoker); !ok {
+			t.Errorf("%s Grants() isn't a storage.GrantRefreshTokenRevoker", name)
 		}
 	}
 }

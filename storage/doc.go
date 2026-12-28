@@ -92,26 +92,26 @@
 //
 // Because a backend's atomicity/durability guarantees are self-asserted,
 // this package also defines a StoreAssurance.Capabilities interface
-// (durable, atomic-consume, serializable-redemption,
-// cross-instance-consistent, encrypted-at-rest) that server, client and
+// (durable, atomic-consume, cross-instance-consistent) that server,
+// client and
 // resource check at construction time under their production assurance
-// levels, plus a
-// reusable contract test suite (e.g. TestGrantStoreContract(t, factory))
+// levels. Package storagetest holds a
+// reusable contract test suite (e.g. storagetest.TestGrantStoreContract(t, factory))
 // that exercises single-use redemption and its exactly-one-winner
 // behavior under in-process concurrency, field round-tripping,
 // unknown-key handling, revocation, and refusing another client's code
 // or CIBA request without spending it, against any implementation —
 // first-party or downstream. There is one per interface:
-// TestTransactionStoreContract, TestGrantStoreContract,
-// TestReplayStoreContract, TestSessionStoreContract,
-// TestNonceStoreContract, TestAccessTokenStoreContract,
-// TestBackchannelAuthenticationStoreContract, TestRevocationStoreContract
+// storagetest.TestTransactionStoreContract, storagetest.TestGrantStoreContract,
+// storagetest.TestReplayStoreContract, storagetest.TestSessionStoreContract,
+// storagetest.TestNonceStoreContract, storagetest.TestAccessTokenStoreContract,
+// storagetest.TestBackchannelAuthenticationStoreContract, storagetest.TestRevocationStoreContract
 // (for the revocation store the server and
 // resource.RevocationChecker share — see RevocationStore),
-// TestClientRepositoryContract and TestPairwiseSubjectStoreContract, and
-// for the optional stores TestInteractionLookupContract,
-// TestPushedRequestLookupContract, TestGrantRegistryContract,
-// TestBackchannelInboxContract and TestPairwiseSubjectEraserContract.
+// storagetest.TestClientRepositoryContract and storagetest.TestPairwiseSubjectStoreContract, and
+// for the optional stores storagetest.TestInteractionLookupContract,
+// storagetest.TestPushedRequestLookupContract, storagetest.TestGrantRegistryContract,
+// storagetest.TestBackchannelInboxContract and storagetest.TestPairwiseSubjectEraserContract.
 // The suite runs one store instance in one
 // process against context.Background(); it deliberately does not
 // verify cross-instance/cross-connection atomicity, ExpiresAt-driven

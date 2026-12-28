@@ -215,7 +215,7 @@ type AlgorithmPolicy struct {
 	// Client Authentication draft-12 §4) — checked in addition to
 	// each client's own registered ClientAttestationAlgorithm, the same
 	// operator-override relationship ClientAssertion has with
-	// storage.RegisteredClient.ClientAssertionAlgorithm(). Required
+	// storage.RegisteredClient.ClientAssertionAlgorithms(). Required
 	// (and validated) only when Config.AttestationBasedClientAuthentication
 	// is true.
 	ClientAttestation AlgorithmSet

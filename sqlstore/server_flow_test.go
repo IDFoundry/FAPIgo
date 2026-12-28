@@ -214,12 +214,7 @@ func isInvalidGrant(err error) bool {
 // back.
 func TestRevokedGrantStaysRevokedAfterItsRecordIsSwept(t *testing.T) {
 	forEachDialect(t, func(t *testing.T, dialect sqlstore.Dialect) {
-		for name, grants := range map[string]func(*sqlstore.DB) storage.GrantStore{
-			"Grants":         func(d *sqlstore.DB) storage.GrantStore { return d.Grants() },
-			"BatchingGrants": func(d *sqlstore.DB) storage.GrantStore { return d.BatchingGrants() },
-		} {
-			t.Run(name, func(t *testing.T) { checkRevokedGrantStaysRevoked(t, dialect, grants) })
-		}
+		checkRevokedGrantStaysRevoked(t, dialect, func(d *sqlstore.DB) storage.GrantStore { return d.Grants() })
 	})
 }
 

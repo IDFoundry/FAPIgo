@@ -465,7 +465,7 @@
 //     the database sees the same rows, except that with
 //     Options.ClientCacheTTL set, Clients and ClientKeys serve a
 //     client as they last read it for up to that TTL, which New holds
-//     to MaxClientCacheTTL. Not SerializableRedemption: the
+//     to MaxClientCacheTTL. The
 //     stores write at READ COMMITTED isolation, relying on row locks for
 //     each key rather than on SERIALIZABLE isolation between keys. Each
 //     write of several statements is a transaction that asks for READ
@@ -478,8 +478,7 @@
 //     again in such a transaction. Where Migrate or CheckSchema finds a
 //     default other than READ COMMITTED, every write runs in one from
 //     the start.
-//   - SQLite: Durable, AtomicConsume and SerializableRedemption, since
-//     SQLite's transactions are serializable. Not
+//   - SQLite: Durable and AtomicConsume. Not
 //     CrossInstanceConsistent: a database file on one host can't back a
 //     horizontally scaled deployment, so server.New refuses these stores
 //     with server.DeploymentHorizontallyScaled; use them with
@@ -491,14 +490,11 @@
 // declares CrossInstanceConsistent, which PostgreSQL's does: use
 // SQLite, a file on the device, there.
 //
-// With Options.Sealer set, the stores whose records it seals —
-// Transactions, Grants, AccessTokens, Backchannel, Sessions,
-// GrantRegistry and BackchannelInbox — and InteractionLookup and
-// PushedRequestLookup, which read the TransactionStore's, also
-// declare EncryptedAtRest (but not while ReadUnsealed lets unsealed
-// records be read); Clients, Replay, Nonces, Revocation and PairwiseSubjects,
-// whose rows are their lookup keys, never do. Nothing in FAPIgo
-// requires EncryptedAtRest; encrypting the database's storage as well
+// Options.Sealer changes nothing the stores declare. It seals the
+// records of Transactions, Grants, AccessTokens, Backchannel, Sessions,
+// GrantRegistry and BackchannelInbox; Clients, Replay, Nonces,
+// Revocation and PairwiseSubjects, whose rows are their lookup keys,
+// hold nothing it could seal. Encrypting the database's storage as well
 // is still worth it.
 //
 // # Reading from the primary

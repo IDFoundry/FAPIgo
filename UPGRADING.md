@@ -18,6 +18,38 @@ Most production-assurance changes only affect `Config.Assurance =
 AssuranceProduction`. A development-assurance setup built on `memstore`
 and `keys/ephemeral` needs only the steps not marked *production only*.
 
+## sqlstore v0.19.0
+
+### `DB.BatchingGrants` is removed, and two capabilities are no longer declared (sqlstore)
+
+**Affects:** code that wires `db.BatchingGrants()`, and code that reads
+`SerializableRedemption` or `EncryptedAtRest` from a `sqlstore` store's
+`Capabilities()`. Stores wired into `server.Dependencies` any other way
+need nothing, and there is no migration.
+
+**Why:** v0.18.0 deprecated `BatchingGrants`, once `db.Grants()`
+recorded a code's tokens in one statement itself. FAPIgo v0.103.0
+deprecated the two `storage.Capabilities` fields, which nothing reads,
+and [v0.104.0](#v01040) removes them, so a `sqlstore` that set them
+wouldn't build with it.
+
+**What fails:** the build, where `BatchingGrants` is called. A store's
+`Capabilities()` no longer sets the two fields: on SQLite it was
+`SerializableRedemption`, and with a `Sealer` `EncryptedAtRest`.
+
+**What to change:** wire `db.Grants()`, which is what `BatchingGrants`
+returned.
+
+```go
+// Before
+deps.Grants = db.BatchingGrants()
+// After
+deps.Grants = db.Grants()
+```
+
+v0.19.0 still requires FAPIgo v0.103.0, and it builds with v0.104.0,
+which v0.18 doesn't: take the two together.
+
 ## v0.104.0
 
 ### Automatic client registration is configured through `server` only (federation)
@@ -174,6 +206,104 @@ publish another algorithm's too, list it in
 or in `Config.Federation.AdditionalPublishedAlgorithms` on a server or
 a client. The manager must hold a `keys.FederationEntitySigning` key of
 each listed algorithm.
+
+### `fapihttp`'s earlier names are removed (fapihttp)
+
+**Affects:** code that still names `fapihttp.Client`, `fapihttp.Config`,
+`fapihttp.New`, `fapihttp.NewClient` or `fapihttp.RecommendedConfig`.
+v0.103.0 deprecated them: see "`fapihttp`'s fetcher and HTTP client are
+named for what they are" under [v0.103.0](#v01030).
+
+**What fails:** the build, where one of the names is used.
+
+**What to change:** the name, as that section's table lists. Each was an
+alias of its replacement, so nothing else changes.
+
+| Removed | Use |
+|---|---|
+| `fapihttp.Client` | `fapihttp.Fetcher` |
+| `fapihttp.Config` | `fapihttp.FetcherConfig` |
+| `fapihttp.New` | `fapihttp.NewFetcher` |
+| `fapihttp.RecommendedConfig` | `fapihttp.RecommendedFetcherConfig` |
+| `fapihttp.NewClient` | `fapihttp.NewHTTPClient` |
+
+`sqlstore` v0.18.0 names `fapihttp.Client`, so it doesn't build with
+this release: take `sqlstore` v0.19.0 with it.
+
+### The contract suites are only in their own packages (storage, keys, pairwise)
+
+**Affects:** tests that still call `storage.TestGrantStoreContract` or
+another of `storage`'s 15 `Test...Contract` functions,
+`keys.TestClientKeySourceContract` or `pairwise.TestDeriverContract`.
+v0.103.0 deprecated them: see "The contract test suites have packages of
+their own" under [v0.103.0](#v01030).
+
+**Why:** `storagetest`, `keystest` and `pairwisetest` now hold the
+suites themselves, and the functions that ran them from `storage`,
+`keys` and `pairwise` are removed. Those three packages no longer import
+package `testing`, so neither does a program for importing them.
+
+**What fails:** the build of a test that calls one of the removed
+functions.
+
+**What to change:** the import and the qualifier. Each suite has the
+name and the parameters it had, and checks what it checked.
+
+```go
+// Before
+storage.TestGrantStoreContract(t, func() storage.GrantStore { return newStore(t) })
+// After
+storagetest.TestGrantStoreContract(t, func() storage.GrantStore { return newStore(t) })
+```
+
+### `extension.RARSet` is removed (extension)
+
+**Affects:** code that still builds an authorization detail with
+`extension.RARSet`. v0.103.0 deprecated it: see "`extension.RARSet` is
+`extension.RAREncode`" under [v0.103.0](#v01030).
+
+**What fails:** the build, where `RARSet` is called.
+
+**What to change:** the name. `RAREncode` takes the same parameters and
+returns the same detail object.
+
+```go
+// Before
+detail, err := extension.RARSet(PaymentType, payment)
+// After
+detail, err := extension.RAREncode(PaymentType, payment)
+```
+
+### Seven `storage` exports nothing read are removed (storage)
+
+**Affects:** a store of your own that sets `SerializableRedemption` or
+`EncryptedAtRest` in its `Capabilities`, and code that calls one of the
+three `RegisteredClient` methods below. v0.103.0 deprecated all seven:
+see "Seven `storage` exports nothing reads are deprecated" under
+[v0.103.0](#v01030).
+
+**What fails:** the build, where one is named.
+
+| Removed | Instead |
+|---|---|
+| `Capabilities.SerializableRedemption`, `Capabilities.EncryptedAtRest` | Delete them from the declaration. Nothing read either, so what production assurance accepts is unchanged. |
+| `BackchannelAuthenticationAlreadyRedeemedError.IssuedAccessTokenKey`, `.IssuedRefreshTokenHash` | Nothing: no store set them, and nothing read them. |
+| `RegisteredClient.ClientAuthMethod()` | `AllowsClientAuthMethod(method)`, or `ClientAuthMethods()` for the list |
+| `RegisteredClient.ClientAssertionAlgorithm()` | `AllowsClientAssertionAlgorithm(alg)`, or `ClientAssertionAlgorithms()` |
+| `RegisteredClient.ExpectedCertificateThumbprint()` | `ExpectedCertificateThumbprints()` |
+
+`RegisteredClientConfig` keeps its fields of those names: only the
+methods that answered for the first of several values are gone.
+
+```go
+// Before
+if client.ClientAuthMethod() == storage.ClientAuthMethodPrivateKeyJWT {
+// After
+if client.AllowsClientAuthMethod(storage.ClientAuthMethodPrivateKeyJWT) {
+```
+
+`sqlstore` v0.18.0 sets the two capabilities, so it doesn't build with
+this release: take `sqlstore` v0.19.0 with it.
 
 ## sqlstore v0.18.0
 

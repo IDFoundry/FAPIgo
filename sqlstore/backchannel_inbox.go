@@ -105,4 +105,4 @@ func (b backchannelInbox) RemoveBackchannelRequest(ctx context.Context, handleHa
 
 // Capabilities implements storage.StoreAssurance — see the package
 // documentation.
-func (b backchannelInbox) Capabilities() storage.Capabilities { return b.d.sealedCapabilities() }
+func (b backchannelInbox) Capabilities() storage.Capabilities { return b.d.capabilities() }

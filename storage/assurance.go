@@ -13,15 +13,15 @@ package storage
 //
 // Because these properties are self-asserted, not verified, a
 // downstream (or first-party) implementation should also run the
-// reusable contract test suite this package provides — the
-// Test*Contract function for its interface (TestGrantStoreContract,
-// TestTransactionStoreContract, TestReplayStoreContract,
-// TestSessionStoreContract, TestNonceStoreContract,
-// TestAccessTokenStoreContract, TestBackchannelAuthenticationStoreContract,
-// TestRevocationStoreContract, TestClientRepositoryContract,
-// TestPairwiseSubjectStoreContract, TestInteractionLookupContract,
-// TestPushedRequestLookupContract, TestGrantRegistryContract,
-// TestBackchannelInboxContract, TestPairwiseSubjectEraserContract)
+// reusable contract test suite package storagetest provides — the
+// Test*Contract function for its interface (storagetest.TestGrantStoreContract,
+// storagetest.TestTransactionStoreContract, storagetest.TestReplayStoreContract,
+// storagetest.TestSessionStoreContract, storagetest.TestNonceStoreContract,
+// storagetest.TestAccessTokenStoreContract, storagetest.TestBackchannelAuthenticationStoreContract,
+// storagetest.TestRevocationStoreContract, storagetest.TestClientRepositoryContract,
+// storagetest.TestPairwiseSubjectStoreContract, storagetest.TestInteractionLookupContract,
+// storagetest.TestPushedRequestLookupContract, storagetest.TestGrantRegistryContract,
+// storagetest.TestBackchannelInboxContract, storagetest.TestPairwiseSubjectEraserContract)
 // — against its own factory, rather than
 // relying on the capability declaration alone. The contract suite
 // verifies what's observable through the public interface (the
@@ -43,8 +43,7 @@ package storage
 // assurance can't tell it from one the wrapper made itself. A wrapper
 // that changes what the declaration covers must override Capabilities
 // with what the wrapper provides: a per-process cache in front of a
-// shared store isn't CrossInstanceConsistent, and a copy of records kept
-// unencrypted isn't EncryptedAtRest.
+// shared store isn't CrossInstanceConsistent.
 type StoreAssurance interface {
 	Capabilities() Capabilities
 }
@@ -69,26 +68,9 @@ type Capabilities struct {
 	// transaction.
 	AtomicConsume bool
 
-	// SerializableRedemption means concurrent operations on *different*
-	// keys do not observe each other's partial effects — the backend
-	// provides at least SERIALIZABLE (or equivalent) isolation for the
-	// operations this package's interfaces define.
-	//
-	// Deprecated: nothing in this module reads it, so declaring it
-	// changes nothing. It is removed in a later release; stop setting
-	// it.
-	SerializableRedemption bool
-
 	// CrossInstanceConsistent means the store is safe to share across
 	// multiple server processes/instances (e.g. a shared database, not a
 	// per-process in-memory map) — required for any horizontally scaled
 	// deployment.
 	CrossInstanceConsistent bool
-
-	// EncryptedAtRest means persisted data is encrypted at rest.
-	//
-	// Deprecated: nothing in this module reads it, so declaring it
-	// changes nothing. It is removed in a later release; stop setting
-	// it.
-	EncryptedAtRest bool
 }

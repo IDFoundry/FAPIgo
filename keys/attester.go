@@ -2,6 +2,7 @@ package keys
 
 import (
 	"context"
+	"crypto"
 	"errors"
 	"fmt"
 	"slices"
@@ -66,6 +67,12 @@ func NewStaticAttesterKeys(attesters map[string][]VerificationKey) (*StaticAttes
 		s.attesters[issuer] = slices.Clone(registered)
 	}
 	return s, nil
+}
+
+// samePublicKey reports whether a and b are the same public key.
+func samePublicKey(a, b crypto.PublicKey) bool {
+	eq, ok := a.(interface{ Equal(crypto.PublicKey) bool })
+	return ok && eq.Equal(b)
 }
 
 // validateAttesterKeys checks one Attester's keys, as

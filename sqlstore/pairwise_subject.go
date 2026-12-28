@@ -139,6 +139,5 @@ func (s *PairwiseSubjectStore) ForgetSubject(ctx context.Context, erasure storag
 }
 
 // Capabilities implements storage.StoreAssurance — see the package
-// documentation. Never EncryptedAtRest: the stores look rows up by
-// every column, so none is sealed.
+// documentation.
 func (s *PairwiseSubjectStore) Capabilities() storage.Capabilities { return s.d.capabilities() }

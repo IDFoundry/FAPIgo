@@ -58,7 +58,7 @@
 // per client up front) or ClientJWKSSource (each client's registered
 // jwks_uri or inline jwks, fetched through fapihttp and cached per
 // client), both of which also serve clients' encryption keys;
-// TestClientKeySourceContract checks a ClientKeySource of the
+// keystest.TestClientKeySourceContract checks a ClientKeySource of the
 // application's own keeps each client's keys to that client.
 //
 // The one exception to "production-suitable" above is keys/ephemeral,

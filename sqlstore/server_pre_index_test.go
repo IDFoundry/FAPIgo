@@ -11,16 +11,10 @@ import (
 
 // A refresh token stored before migration 0005 isn't in the index
 // RevokeGrant finds a grant's tokens by, so the store keeps it. The
-// server refuses it all the same, from the grant's revocation record, and
-// so do both of its access to the store: Grants and BatchingGrants.
+// server refuses it all the same, from the grant's revocation record.
 func TestServerRefusesARevokedGrantsTokenStoredBeforeTheIndex(t *testing.T) {
 	forEachDialect(t, func(t *testing.T, dialect sqlstore.Dialect) {
-		for name, grants := range map[string]func(*sqlstore.DB) storage.GrantStore{
-			"Grants":         func(d *sqlstore.DB) storage.GrantStore { return d.Grants() },
-			"BatchingGrants": func(d *sqlstore.DB) storage.GrantStore { return d.BatchingGrants() },
-		} {
-			t.Run(name, func(t *testing.T) { checkUnindexedTokenRefused(t, dialect, grants) })
-		}
+		checkUnindexedTokenRefused(t, dialect, func(d *sqlstore.DB) storage.GrantStore { return d.Grants() })
 	})
 }
 

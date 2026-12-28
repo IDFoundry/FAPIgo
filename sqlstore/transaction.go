@@ -158,7 +158,7 @@ func (s *TransactionStore) CompleteAuthorization(ctx context.Context, txn storag
 
 // Capabilities implements storage.StoreAssurance — see the package
 // documentation.
-func (s *TransactionStore) Capabilities() storage.Capabilities { return s.d.sealedCapabilities() }
+func (s *TransactionStore) Capabilities() storage.Capabilities { return s.d.capabilities() }
 
 // InteractionLookup returns the storage.InteractionLookup reading d's
 // interactions: server.Dependencies.InteractionLookup, for a server
@@ -205,7 +205,7 @@ func (l interactionLookup) LookupAuthorization(ctx context.Context, txn storage.
 }
 
 // Capabilities implements storage.StoreAssurance: the TransactionStore's.
-func (l interactionLookup) Capabilities() storage.Capabilities { return l.d.sealedCapabilities() }
+func (l interactionLookup) Capabilities() storage.Capabilities { return l.d.capabilities() }
 
 // PushedRequestLookup returns the storage.PushedRequestLookup reading
 // d's pushed requests: server.Dependencies.PushedRequestLookup, for a
@@ -269,4 +269,4 @@ func (l pushedRequestLookup) LookupPushedRequest(ctx context.Context, txn storag
 }
 
 // Capabilities implements storage.StoreAssurance: the TransactionStore's.
-func (l pushedRequestLookup) Capabilities() storage.Capabilities { return l.d.sealedCapabilities() }
+func (l pushedRequestLookup) Capabilities() storage.Capabilities { return l.d.capabilities() }

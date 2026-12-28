@@ -247,15 +247,7 @@ type PolledBackchannelAuthentication struct {
 // AuthorizationCodeAlreadyRedeemedError exactly: returned when a poll
 // observes an already-consumed Approved record — a CIBA auth_req_id
 // issues tokens exactly once (CIBA §10.1.1).
-type BackchannelAuthenticationAlreadyRedeemedError struct {
-	// IssuedAccessTokenKey and IssuedRefreshTokenHash are never set and
-	// never read: no method of the store records what a CIBA request
-	// issued.
-	//
-	// Deprecated: leave both zero. They are removed in a later release.
-	IssuedAccessTokenKey   string
-	IssuedRefreshTokenHash *[32]byte
-}
+type BackchannelAuthenticationAlreadyRedeemedError struct{}
 
 func (e *BackchannelAuthenticationAlreadyRedeemedError) Error() string {
 	return "storage: backchannel authentication request already redeemed"
@@ -295,7 +287,7 @@ func (e *BackchannelAuthenticationSlowDownError) Error() string {
 // Wrapping it is optional. A store that doesn't keeps working: a
 // second decision is still refused, but DenyBackchannelInteractions
 // reports such a stale entry as a failure, and it stays listed until
-// its request expires. TestBackchannelAuthenticationStoreContract
+// its request expires. storagetest.TestBackchannelAuthenticationStoreContract
 // checks a store that wraps it wraps it only for an already-decided
 // request.
 var ErrBackchannelAuthenticationAlreadyDecided = errors.New("storage: backchannel authentication request already decided")
@@ -317,7 +309,7 @@ var ErrBackchannelAuthenticationAlreadyDecided = errors.New("storage: backchanne
 // Wrapping it is optional. A store that doesn't keeps working: an
 // unknown handle is still refused, but ListBackchannelInteractions
 // reports an entry whose request is gone as one it couldn't read, until
-// the entry expires. TestBackchannelAuthenticationStoreContract checks
+// the entry expires. storagetest.TestBackchannelAuthenticationStoreContract checks
 // a store that wraps it wraps it only for an unknown handle.
 var ErrBackchannelAuthenticationNotFound = errors.New("storage: backchannel authentication request not found")
 

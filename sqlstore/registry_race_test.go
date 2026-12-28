@@ -183,15 +183,13 @@ func registryRaceServer(t *testing.T, d *sqlstore.DB, grants storage.GrantStore,
 
 // AssuranceProduction accepts a server whose stores are all sqlstore's,
 // with a GrantRegistry and Revocation declined (server.NoRevocation), on
-// either database and with either Grants store: the configuration in
+// either database: the configuration in
 // which only the registry's revocation of a refresh token ends it, so the
 // races below are ones a production deployment can meet.
 func TestProductionAcceptsARegistryWithoutRevocation(t *testing.T) {
 	forEachDialect(t, func(t *testing.T, dialect sqlstore.Dialect) {
 		d := freshDB(t, dialect)
-		for _, grants := range []storage.GrantStore{d.Grants(), d.BatchingGrants()} {
-			registryRaceServer(t, d, grants, nil)
-		}
+		registryRaceServer(t, d, d.Grants(), nil)
 	})
 }
 

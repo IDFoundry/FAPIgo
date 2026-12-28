@@ -76,7 +76,7 @@ type GrantEntry struct {
 // is after listing.Now, in any order; with listing.Key set, it may return
 // only the entry with that Key. DeleteGrant deletes the entry with
 // key, and succeeds when there is none. A store that couldn't answer
-// wraps ErrStoreUnavailable. Run TestGrantRegistryContract against an
+// wraps ErrStoreUnavailable. Run storagetest.TestGrantRegistryContract against an
 // implementation.
 //
 // An entry whose Record can't be read (sealed under a key the store no

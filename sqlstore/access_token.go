@@ -111,4 +111,4 @@ func (d *DB) decodeAccessToken(ctx context.Context, key, clientID string, expire
 
 // Capabilities implements storage.StoreAssurance — see the package
 // documentation.
-func (s *AccessTokenStore) Capabilities() storage.Capabilities { return s.d.sealedCapabilities() }
+func (s *AccessTokenStore) Capabilities() storage.Capabilities { return s.d.capabilities() }

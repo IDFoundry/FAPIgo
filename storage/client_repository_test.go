@@ -39,8 +39,8 @@ func TestNewRegisteredClient(t *testing.T) {
 	if !ok || alg != fapi.ES256 {
 		t.Fatalf("RequestObjectAlgorithm() = (%v, %v), want (ES256, true)", alg, ok)
 	}
-	if c.ClientAssertionAlgorithm() != fapi.ES256 {
-		t.Fatalf("ClientAssertionAlgorithm() = %v, want ES256", c.ClientAssertionAlgorithm())
+	if got := c.ClientAssertionAlgorithms(); !slices.Equal(got, []fapi.SignatureAlgorithm{fapi.ES256}) {
+		t.Fatalf("ClientAssertionAlgorithms() = %v, want only ES256", got)
 	}
 	if c.AllowsClientCredentialsGrant() {
 		t.Fatalf("AllowsClientCredentialsGrant() = true, want false (not set)")
@@ -234,8 +234,8 @@ func TestNewRegisteredClientAuthMethodDefaultsToPrivateKeyJWT(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewRegisteredClient: %v", err)
 	}
-	if c.ClientAuthMethod() != ClientAuthMethodPrivateKeyJWT {
-		t.Fatalf("ClientAuthMethod() = %v, want ClientAuthMethodPrivateKeyJWT", c.ClientAuthMethod())
+	if got := c.ClientAuthMethods(); !slices.Equal(got, []ClientAuthMethod{ClientAuthMethodPrivateKeyJWT}) {
+		t.Fatalf("ClientAuthMethods() = %v, want only ClientAuthMethodPrivateKeyJWT", got)
 	}
 }
 
@@ -249,11 +249,11 @@ func TestNewRegisteredClientAuthMethodSelfSignedTLSClientAuth(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewRegisteredClient: %v", err)
 	}
-	if c.ClientAuthMethod() != ClientAuthMethodSelfSignedTLSClientAuth {
-		t.Fatalf("ClientAuthMethod() = %v, want ClientAuthMethodSelfSignedTLSClientAuth", c.ClientAuthMethod())
+	if got := c.ClientAuthMethods(); !slices.Equal(got, []ClientAuthMethod{ClientAuthMethodSelfSignedTLSClientAuth}) {
+		t.Fatalf("ClientAuthMethods() = %v, want only ClientAuthMethodSelfSignedTLSClientAuth", got)
 	}
-	if c.ExpectedCertificateThumbprint() != "thumbprint-value" {
-		t.Fatalf("ExpectedCertificateThumbprint() = %q, want %q", c.ExpectedCertificateThumbprint(), "thumbprint-value")
+	if got := c.ExpectedCertificateThumbprints(); !slices.Equal(got, []string{"thumbprint-value"}) {
+		t.Fatalf("ExpectedCertificateThumbprints() = %q, want only %q", got, "thumbprint-value")
 	}
 }
 
@@ -268,8 +268,8 @@ func TestNewRegisteredClientAuthMethodAttestation(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewRegisteredClient: %v", err)
 	}
-	if c.ClientAuthMethod() != ClientAuthMethodAttestation {
-		t.Fatalf("ClientAuthMethod() = %v, want ClientAuthMethodAttestation", c.ClientAuthMethod())
+	if got := c.ClientAuthMethods(); !slices.Equal(got, []ClientAuthMethod{ClientAuthMethodAttestation}) {
+		t.Fatalf("ClientAuthMethods() = %v, want only ClientAuthMethodAttestation", got)
 	}
 	if c.ExpectedAttesterIssuer() != "https://attester.example.com" {
 		t.Fatalf("ExpectedAttesterIssuer() = %q, want %q", c.ExpectedAttesterIssuer(), "https://attester.example.com")
@@ -309,8 +309,8 @@ func TestNewRegisteredClientAuthMethodTLSClientAuth(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewRegisteredClient: %v", err)
 	}
-	if c.ClientAuthMethod() != ClientAuthMethodTLSClientAuth {
-		t.Fatalf("ClientAuthMethod() = %v, want ClientAuthMethodTLSClientAuth", c.ClientAuthMethod())
+	if got := c.ClientAuthMethods(); !slices.Equal(got, []ClientAuthMethod{ClientAuthMethodTLSClientAuth}) {
+		t.Fatalf("ClientAuthMethods() = %v, want only ClientAuthMethodTLSClientAuth", got)
 	}
 	if c.ExpectedSubjectDN() != "CN=client-123" {
 		t.Fatalf("ExpectedSubjectDN() = %q, want %q", c.ExpectedSubjectDN(), "CN=client-123")
@@ -355,8 +355,8 @@ func TestNewRegisteredClientAuthMethodTLSClientAuthSAN(t *testing.T) {
 			if err != nil {
 				t.Fatalf("NewRegisteredClient: %v", err)
 			}
-			if c.ClientAuthMethod() != tc.method {
-				t.Fatalf("ClientAuthMethod() = %v, want %v", c.ClientAuthMethod(), tc.method)
+			if got := c.ClientAuthMethods(); !slices.Equal(got, []ClientAuthMethod{tc.method}) {
+				t.Fatalf("ClientAuthMethods() = %v, want only %v", got, tc.method)
 			}
 			if tc.accessor(c) == "" {
 				t.Fatalf("accessor returned empty string")

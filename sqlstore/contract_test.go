@@ -21,12 +21,7 @@ func TestTransactionStoreContract(t *testing.T) {
 
 func TestGrantStoreContract(t *testing.T) {
 	forEachDialect(t, func(t *testing.T, dialect sqlstore.Dialect) {
-		t.Run("Plain", func(t *testing.T) {
-			storagetest.TestGrantStoreContract(t, func() storage.GrantStore { return freshDB(t, dialect).Grants() })
-		})
-		t.Run("Batching", func(t *testing.T) {
-			storagetest.TestGrantStoreContract(t, func() storage.GrantStore { return freshDB(t, dialect).BatchingGrants() })
-		})
+		storagetest.TestGrantStoreContract(t, func() storage.GrantStore { return freshDB(t, dialect).Grants() })
 	})
 }
 
@@ -163,9 +158,6 @@ func TestSealedStoreContracts(t *testing.T) {
 		t.Run("Grants", func(t *testing.T) {
 			storagetest.TestGrantStoreContract(t, func() storage.GrantStore { return sealed().Grants() })
 		})
-		t.Run("BatchingGrants", func(t *testing.T) {
-			storagetest.TestGrantStoreContract(t, func() storage.GrantStore { return sealed().BatchingGrants() })
-		})
 		t.Run("AccessTokens", func(t *testing.T) {
 			storagetest.TestAccessTokenStoreContract(t, func() storage.AccessTokenStore { return sealed().AccessTokens() })
 		})
@@ -211,46 +203,36 @@ func configOf(c storage.RegisteredClient) storage.RegisteredClientConfig {
 	}
 }
 
-// The stores declare what server.New's production gate checks; with a
-// Sealer, those whose records it seals declare EncryptedAtRest too —
-// but not while ReadUnsealed accepts records it never sealed.
+// The stores declare what server.New's production gate checks, and the
+// same with a Sealer or without one.
 func TestCapabilities(t *testing.T) {
 	forEachDialect(t, func(t *testing.T, dialect sqlstore.Dialect) {
 		want := storage.Capabilities{Durable: true, AtomicConsume: true, CrossInstanceConsistent: true}
 		if dialect == sqlstore.SQLite {
-			want = storage.Capabilities{Durable: true, AtomicConsume: true, SerializableRedemption: true}
+			want = storage.Capabilities{Durable: true, AtomicConsume: true}
 		}
-		encrypted := want
-		encrypted.EncryptedAtRest = true
 		p := newPlace(t, dialect)
-		checkCapabilities(t, p.migrated(), want, want)
-		checkCapabilities(t, p.migratedWith(sqlstore.Options{Sealer: testSealer(t)}), want, encrypted)
-		checkCapabilities(t, p.migratedWith(sqlstore.Options{Sealer: testSealer(t), ReadUnsealed: true}), want, want)
+		checkCapabilities(t, p.migrated(), want)
+		checkCapabilities(t, p.migratedWith(sqlstore.Options{Sealer: testSealer(t)}), want)
+		checkCapabilities(t, p.migratedWith(sqlstore.Options{Sealer: testSealer(t), ReadUnsealed: true}), want)
 	})
 }
 
-// checkCapabilities checks that d's stores whose records a Sealer seals
-// declare sealed, and the rest plain.
-func checkCapabilities(t *testing.T, d *sqlstore.DB, plain, sealed storage.Capabilities) {
+// checkCapabilities checks that every store of d declares want.
+func checkCapabilities(t *testing.T, d *sqlstore.DB, want storage.Capabilities) {
 	t.Helper()
 	for name, s := range map[string]storage.StoreAssurance{
 		"Clients": d.Clients(), "Replay": d.Replay(), "Nonces": d.Nonces(), "Revocation": d.Revocation(),
 		"PairwiseSubjects": d.PairwiseSubjects(),
-	} {
-		if got := s.Capabilities(); got != plain {
-			t.Errorf("%s().Capabilities() = %+v, want %+v", name, got, plain)
-		}
-	}
-	for name, s := range map[string]storage.StoreAssurance{
-		"Transactions": d.Transactions(), "Grants": d.Grants(), "AccessTokens": d.AccessTokens(), "Backchannel": d.Backchannel(),
+		"Transactions":     d.Transactions(), "Grants": d.Grants(), "AccessTokens": d.AccessTokens(), "Backchannel": d.Backchannel(),
 		"Sessions":            d.Sessions(),
 		"InteractionLookup":   d.InteractionLookup().(storage.StoreAssurance),
 		"PushedRequestLookup": d.PushedRequestLookup().(storage.StoreAssurance),
 		"GrantRegistry":       d.GrantRegistry().(storage.StoreAssurance),
 		"BackchannelInbox":    d.BackchannelInbox().(storage.StoreAssurance),
 	} {
-		if got := s.Capabilities(); got != sealed {
-			t.Errorf("%s().Capabilities() = %+v, want %+v", name, got, sealed)
+		if got := s.Capabilities(); got != want {
+			t.Errorf("%s().Capabilities() = %+v, want %+v", name, got, want)
 		}
 	}
 }

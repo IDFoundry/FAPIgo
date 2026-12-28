@@ -129,7 +129,7 @@ func (in Input) IsZero() bool { return in.subject == "" }
 // different bodies, and must not let anyone without their secret link a
 // body to its Input. The body must pass CheckBody. NewReversible,
 // NewMapping and NewHMAC are the built-in implementations;
-// TestDeriverContract checks the observable
+// pairwisetest.TestDeriverContract checks the observable
 // parts of this contract.
 type Deriver interface {
 	DerivePairwiseSubject(ctx context.Context, in Input) (string, error)

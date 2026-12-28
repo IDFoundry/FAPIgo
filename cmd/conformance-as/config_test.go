@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/pem"
+	"slices"
 	"strings"
 	"testing"
 
@@ -43,8 +44,8 @@ func TestResolveClientDefaultsToPrivateKeyJWT(t *testing.T) {
 	if err != nil {
 		t.Fatalf("resolveClient: %v", err)
 	}
-	if registered.ClientAuthMethod() != storage.ClientAuthMethodPrivateKeyJWT {
-		t.Fatalf("ClientAuthMethod() = %v, want ClientAuthMethodPrivateKeyJWT", registered.ClientAuthMethod())
+	if got := registered.ClientAuthMethods(); !slices.Equal(got, []storage.ClientAuthMethod{storage.ClientAuthMethodPrivateKeyJWT}) {
+		t.Fatalf("ClientAuthMethods() = %v, want only ClientAuthMethodPrivateKeyJWT", got)
 	}
 }
 
@@ -59,11 +60,11 @@ func TestResolveClientSelfSignedTLSClientAuth(t *testing.T) {
 	if err != nil {
 		t.Fatalf("resolveClient: %v", err)
 	}
-	if registered.ClientAuthMethod() != storage.ClientAuthMethodSelfSignedTLSClientAuth {
-		t.Fatalf("ClientAuthMethod() = %v, want ClientAuthMethodSelfSignedTLSClientAuth", registered.ClientAuthMethod())
+	if got := registered.ClientAuthMethods(); !slices.Equal(got, []storage.ClientAuthMethod{storage.ClientAuthMethodSelfSignedTLSClientAuth}) {
+		t.Fatalf("ClientAuthMethods() = %v, want only ClientAuthMethodSelfSignedTLSClientAuth", got)
 	}
-	if registered.ExpectedCertificateThumbprint() != "thumbprint-value" {
-		t.Fatalf("ExpectedCertificateThumbprint() = %q, want %q", registered.ExpectedCertificateThumbprint(), "thumbprint-value")
+	if got := registered.ExpectedCertificateThumbprints(); !slices.Equal(got, []string{"thumbprint-value"}) {
+		t.Fatalf("ExpectedCertificateThumbprints() = %q, want only %q", got, "thumbprint-value")
 	}
 }
 
@@ -78,8 +79,8 @@ func TestResolveClientTLSClientAuth(t *testing.T) {
 	if err != nil {
 		t.Fatalf("resolveClient: %v", err)
 	}
-	if registered.ClientAuthMethod() != storage.ClientAuthMethodTLSClientAuth {
-		t.Fatalf("ClientAuthMethod() = %v, want ClientAuthMethodTLSClientAuth", registered.ClientAuthMethod())
+	if got := registered.ClientAuthMethods(); !slices.Equal(got, []storage.ClientAuthMethod{storage.ClientAuthMethodTLSClientAuth}) {
+		t.Fatalf("ClientAuthMethods() = %v, want only ClientAuthMethodTLSClientAuth", got)
 	}
 	if registered.ExpectedSubjectDN() != "CN=client-1" {
 		t.Fatalf("ExpectedSubjectDN() = %q, want %q", registered.ExpectedSubjectDN(), "CN=client-1")

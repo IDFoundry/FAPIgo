@@ -1,4 +1,4 @@
-package storage_test
+package storagetest_test
 
 import (
 	"context"
@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"go.idfoundry.dev/fapigo/storage"
+	"go.idfoundry.dev/fapigo/storage/storagetest"
 )
 
 // The stores below each break one promise a contract suite checks, as a
@@ -149,28 +150,28 @@ type faultyStore struct {
 func faultyStores() map[string]faultyStore {
 	return map[string]faultyStore{
 		"replay_check_then_record": {func(t *testing.T) {
-			storage.TestReplayStoreContract(t, func() storage.ReplayStore { return racyReplayStore{newRefReplayStore()} })
+			storagetest.TestReplayStoreContract(t, func() storage.ReplayStore { return racyReplayStore{newRefReplayStore()} })
 		}, "ConcurrentUseOnceHasExactlyOneWinner"},
 		"replay_without_namespaces": {func(t *testing.T) {
-			storage.TestReplayStoreContract(t, func() storage.ReplayStore { return sharedNamespaceReplayStore{newRefReplayStore()} })
+			storagetest.TestReplayStoreContract(t, func() storage.ReplayStore { return sharedNamespaceReplayStore{newRefReplayStore()} })
 		}, "SameDigestInDifferentNamespaceSucceeds"},
 		"code_read_then_redeem": {func(t *testing.T) {
-			storage.TestGrantStoreContract(t, func() storage.GrantStore { return racyGrantStore{newRefGrantStore()} })
+			storagetest.TestGrantStoreContract(t, func() storage.GrantStore { return racyGrantStore{newRefGrantStore()} })
 		}, "ConcurrentRedeemAuthorizationCodeHasExactlyOneWinner"},
 		"code_reuse_unreported": {func(t *testing.T) {
-			storage.TestGrantStoreContract(t, func() storage.GrantStore { return forgetfulGrantStore{newRefGrantStore()} })
+			storagetest.TestGrantStoreContract(t, func() storage.GrantStore { return forgetfulGrantStore{newRefGrantStore()} })
 		}, "RedeemAuthorizationCodeReuseReportsIssuedTokens"},
 		"code_reports_a_refresh_token_never_issued": {func(t *testing.T) {
-			storage.TestGrantStoreContract(t, func() storage.GrantStore { return zeroHashGrantStore{newRefGrantStore()} })
+			storagetest.TestGrantStoreContract(t, func() storage.GrantStore { return zeroHashGrantStore{newRefGrantStore()} })
 		}, "RecordIssuedTokensWithoutARefreshTokenReportsNone"},
 		"interaction_read_then_complete": {func(t *testing.T) {
-			storage.TestTransactionStoreContract(t, func() storage.TransactionStore { return racyTransactionStore{newRefTransactionStore()} })
+			storagetest.TestTransactionStoreContract(t, func() storage.TransactionStore { return racyTransactionStore{newRefTransactionStore()} })
 		}, "ConcurrentCompleteAuthorizationHasExactlyOneWinner"},
 		"session_read_then_delete": {func(t *testing.T) {
-			storage.TestSessionStoreContract(t, func() storage.SessionStore { return racySessionStore{newRefSessionStore()} })
+			storagetest.TestSessionStoreContract(t, func() storage.SessionStore { return racySessionStore{newRefSessionStore()} })
 		}, "ConcurrentConsumeHasExactlyOneWinner"},
 		"ciba_read_then_redeem": {func(t *testing.T) {
-			storage.TestBackchannelAuthenticationStoreContract(t, func() storage.BackchannelAuthenticationStore {
+			storagetest.TestBackchannelAuthenticationStoreContract(t, func() storage.BackchannelAuthenticationStore {
 				return racyBackchannelStore{newRefBackchannelAuthenticationStore()}
 			})
 		}, "ConcurrentPollAfterApprovedHasExactlyOneWinner"},

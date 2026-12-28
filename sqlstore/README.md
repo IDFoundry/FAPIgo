@@ -157,6 +157,16 @@ and bind them too. Upgrade every instance sharing a database at once: a
 v0.2 instance can't open what an upgraded one seals, and rolling back
 to v0.2 leaves the records sealed since unreadable.
 
+## Upgrading from v0.18
+
+v0.19 removes `db.BatchingGrants()`, deprecated in v0.18: wire
+`db.Grants()`, which is what it returned. The stores no longer declare
+`SerializableRedemption` or `EncryptedAtRest`: FAPIgo v0.104.0 removes
+both from `storage.Capabilities`, and nothing ever read them. v0.19
+still requires FAPIgo v0.103.0, and builds with v0.104.0, which v0.18
+doesn't. There is no migration; see
+[UPGRADING.md](../UPGRADING.md#sqlstore-v0190).
+
 ## Upgrading from v0.17
 
 v0.18 follows the `storage` interfaces of FAPIgo v0.103.0, and requires
@@ -281,16 +291,13 @@ v0.4 refuses configurations v0.3 accepted:
 
 ## What each database declares
 
-| | Durable | AtomicConsume | CrossInstanceConsistent | SerializableRedemption | EncryptedAtRest |
-|---|---|---|---|---|---|
-| PostgreSQL | yes | yes | yes | no (READ COMMITTED, row locks per key) | with a `Sealer`* |
-| SQLite | yes | yes | no: one host's file | yes | with a `Sealer`* |
+| | Durable | AtomicConsume | CrossInstanceConsistent |
+|---|---|---|---|
+| PostgreSQL | yes | yes | yes |
+| SQLite | yes | yes | no: one host's file |
 
-\* Transactions, Grants, AccessTokens, Backchannel, Sessions,
-GrantRegistry, BackchannelInbox, InteractionLookup and
-PushedRequestLookup only, and not while `ReadUnsealed` is set;
-Clients, Replay, Nonces, Revocation and PairwiseSubjects never declare
-it.
+Every store of a database declares the same, with a `Sealer` or
+without one.
 
 So `server.New` accepts the PostgreSQL stores under
 `AssuranceProduction` with either `Deployment`, and the SQLite stores

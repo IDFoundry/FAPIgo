@@ -15,8 +15,8 @@ import (
 	"go.idfoundry.dev/fapigo/fapihttp"
 )
 
-func validConfig() fapihttp.Config {
-	return fapihttp.Config{
+func validConfig() fapihttp.FetcherConfig {
+	return fapihttp.FetcherConfig{
 		MaxResponseBytes: 1024,
 		RequestTimeout:   5 * time.Second,
 		MaxRedirects:     1,
@@ -28,7 +28,7 @@ func validConfig() fapihttp.Config {
 // pre-dial IP check blocks loopback addresses by default (the same as
 // NewHTTPClient's dial-time protection), a test hitting 127.0.0.1 needs to
 // opt in, just as a real deployment pointing at a loopback issuer would.
-func validLoopbackConfig() fapihttp.Config {
+func validLoopbackConfig() fapihttp.FetcherConfig {
 	cfg := validConfig()
 	cfg.AllowLoopbackHTTP = true
 	return cfg
@@ -55,12 +55,12 @@ func noRedirectClient(ts *httptest.Server) *http.Client {
 
 func TestNewRejectsInvalidConfig(t *testing.T) {
 	cases := map[string]struct {
-		mutate func(*fapihttp.Config)
+		mutate func(*fapihttp.FetcherConfig)
 		want   string
 	}{
-		"zero max response bytes": {func(c *fapihttp.Config) { c.MaxResponseBytes = 0 }, "fapihttp: FetcherConfig.MaxResponseBytes must be positive"},
-		"zero request timeout":    {func(c *fapihttp.Config) { c.RequestTimeout = 0 }, "fapihttp: FetcherConfig.RequestTimeout must be positive"},
-		"negative max redirects":  {func(c *fapihttp.Config) { c.MaxRedirects = -1 }, "fapihttp: FetcherConfig.MaxRedirects must not be negative"},
+		"zero max response bytes": {func(c *fapihttp.FetcherConfig) { c.MaxResponseBytes = 0 }, "fapihttp: FetcherConfig.MaxResponseBytes must be positive"},
+		"zero request timeout":    {func(c *fapihttp.FetcherConfig) { c.RequestTimeout = 0 }, "fapihttp: FetcherConfig.RequestTimeout must be positive"},
+		"negative max redirects":  {func(c *fapihttp.FetcherConfig) { c.MaxRedirects = -1 }, "fapihttp: FetcherConfig.MaxRedirects must not be negative"},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {

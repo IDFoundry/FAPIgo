@@ -406,8 +406,8 @@ func TestAutomaticClientRepositoryResolveClientFallsBackToFederation(t *testing.
 	if !got.HasRedirectURI(f.rpID + "/cb") {
 		t.Errorf("ResolveClient returned a client missing the resolved redirect_uris")
 	}
-	if got.ClientAuthMethod() != storage.ClientAuthMethodPrivateKeyJWT {
-		t.Errorf("ClientAuthMethod() = %v, want ClientAuthMethodPrivateKeyJWT", got.ClientAuthMethod())
+	if got := got.ClientAuthMethods(); !slices.Equal(got, []storage.ClientAuthMethod{storage.ClientAuthMethodPrivateKeyJWT}) {
+		t.Errorf("ClientAuthMethods() = %v, want only ClientAuthMethodPrivateKeyJWT", got)
 	}
 	if !got.AllowsScope("openid") {
 		t.Errorf("AllowsScope(openid) = false, want true (from AutomaticRegistrationConfig.AllowedScopes)")
@@ -623,8 +623,8 @@ func checkAllowedClientAuthMethods(t *testing.T, allowed []storage.ClientAuthMet
 	if err != nil {
 		t.Fatalf("ResolveClient: %v", err)
 	}
-	if got.ClientAuthMethod() != storage.ClientAuthMethodPrivateKeyJWT {
-		t.Errorf("ClientAuthMethod() = %v, want ClientAuthMethodPrivateKeyJWT", got.ClientAuthMethod())
+	if got := got.ClientAuthMethods(); !slices.Equal(got, []storage.ClientAuthMethod{storage.ClientAuthMethodPrivateKeyJWT}) {
+		t.Errorf("ClientAuthMethods() = %v, want only ClientAuthMethodPrivateKeyJWT", got)
 	}
 }
 

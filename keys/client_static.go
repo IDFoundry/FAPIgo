@@ -77,7 +77,7 @@ func (set *clientKeySet) addVerificationKey(k VerificationKey) error {
 // algorithm, and by kid when one is requested.
 //
 // It performs no network fetch, so it declares LiveFetchHardened. Run
-// TestClientKeySourceContract against any other ClientKeySource to
+// keystest.TestClientKeySourceContract against any other ClientKeySource to
 // check it keeps the same per-client isolation.
 type StaticClientKeys struct {
 	clients map[fapi.ClientID]clientKeySet

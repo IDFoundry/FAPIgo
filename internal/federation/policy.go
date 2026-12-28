@@ -178,15 +178,7 @@ func mergeOperatorValue(name string, current, next json.RawMessage) (json.RawMes
 		// (§6.1.3.1.5).
 		return intersectArrays(current, next)
 	case opEssential:
-		// Logical OR (§6.1.3.1.7).
-		var a, b bool
-		if err := json.Unmarshal(current, &a); err != nil {
-			return nil, policyError(errEssentialNotBoolean, err)
-		}
-		if err := json.Unmarshal(next, &b); err != nil {
-			return nil, policyError(errEssentialNotBoolean, err)
-		}
-		return json.Marshal(a || b)
+		return mergeEssential(current, next)
 	default:
 		// Non-standard operator: see mergeOperators' own doc comment.
 		equal, err := jsonEqual(current, next)
@@ -198,6 +190,20 @@ func mergeOperatorValue(name string, current, next json.RawMessage) (json.RawMes
 		}
 		return current, nil
 	}
+}
+
+// mergeEssential merges two essential operators' values: their logical
+// OR (§6.1.3.1.7) — split out of mergeOperatorValue to keep its
+// cognitive complexity manageable.
+func mergeEssential(current, next json.RawMessage) (json.RawMessage, error) {
+	var a, b bool
+	if err := json.Unmarshal(current, &a); err != nil {
+		return nil, policyError(errEssentialNotBoolean, err)
+	}
+	if err := json.Unmarshal(next, &b); err != nil {
+		return nil, policyError(errEssentialNotBoolean, err)
+	}
+	return json.Marshal(a || b)
 }
 
 // validateCombination checks one metadata parameter's operators against
@@ -239,6 +245,14 @@ func validateCombination(ops PolicyOperators, crit critSet) error {
 	if err := requireSubset(ops, opSupersetOf, opSubsetOf, "subset_of values must be a superset of superset_of"); err != nil {
 		return err
 	}
+	return refuseCriticalNonStandardOperators(ops, crit)
+}
+
+// refuseCriticalNonStandardOperators is a policy error for a
+// non-standard operator of ops that crit lists, since this package
+// implements none — split out of validateCombination to keep its
+// cognitive complexity manageable.
+func refuseCriticalNonStandardOperators(ops PolicyOperators, crit critSet) error {
 	for name := range ops {
 		if isStandardOperator(name) {
 			continue

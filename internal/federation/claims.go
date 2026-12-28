@@ -195,19 +195,7 @@ func parseClaims(payload []byte) (Claims, error) {
 		return Claims{}, fmt.Errorf("%w: %v", ErrMalformedClaims, err)
 	}
 
-	iss, err := popRequiredString(raw, "iss")
-	if err != nil {
-		return Claims{}, err
-	}
-	sub, err := popRequiredString(raw, "sub")
-	if err != nil {
-		return Claims{}, err
-	}
-	iat, err := popRequiredInt64(raw, "iat")
-	if err != nil {
-		return Claims{}, err
-	}
-	exp, err := popRequiredInt64(raw, "exp")
+	iss, sub, iat, exp, err := popRequiredClaims(raw)
 	if err != nil {
 		return Claims{}, err
 	}
@@ -261,6 +249,26 @@ func parseClaims(payload []byte) (Claims, error) {
 	}
 
 	return c, nil
+}
+
+// popRequiredClaims reads the four claims every Entity Statement must
+// carry, "iss", "sub", "iat" and "exp", in that order, and removes each
+// from raw — split out of parseClaims to keep its cognitive complexity
+// manageable.
+func popRequiredClaims(raw map[string]json.RawMessage) (iss, sub string, iat, exp int64, err error) {
+	if iss, err = popRequiredString(raw, "iss"); err != nil {
+		return "", "", 0, 0, err
+	}
+	if sub, err = popRequiredString(raw, "sub"); err != nil {
+		return "", "", 0, 0, err
+	}
+	if iat, err = popRequiredInt64(raw, "iat"); err != nil {
+		return "", "", 0, 0, err
+	}
+	if exp, err = popRequiredInt64(raw, "exp"); err != nil {
+		return "", "", 0, 0, err
+	}
+	return iss, sub, iat, exp, nil
 }
 
 // parseEntityConfigurationLists parses raw's "metadata",

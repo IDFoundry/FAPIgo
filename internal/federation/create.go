@@ -205,6 +205,20 @@ func create(p CreateParams, checked bool) (string, error) {
 		}
 	}
 
+	claims := statementWireClaims(p)
+	if checked {
+		if err := checkRoundTrip(claims); err != nil {
+			return "", err
+		}
+	}
+
+	return signClaims(p.Signer, p.Algorithm, p.KeyID, jwtType, claims)
+}
+
+// statementWireClaims is the claims of the Entity Statement p describes,
+// in their wire shape — split out of create to keep its cognitive
+// complexity manageable.
+func statementWireClaims(p CreateParams) map[string]any {
 	claims := map[string]any{
 		"iss":  p.Issuer,
 		"sub":  p.Subject,
@@ -239,13 +253,7 @@ func create(p CreateParams, checked bool) (string, error) {
 	if p.TrustMarkIssuers != nil {
 		claims["trust_mark_issuers"] = trustMarkIssuersWireValue(p.TrustMarkIssuers)
 	}
-	if checked {
-		if err := checkRoundTrip(claims); err != nil {
-			return "", err
-		}
-	}
-
-	return signClaims(p.Signer, p.Algorithm, p.KeyID, jwtType, claims)
+	return claims
 }
 
 // trustMarksWireValue is trust_marks' wire shape.

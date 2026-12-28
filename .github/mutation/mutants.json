@@ -13395,6 +13395,30 @@
     "why": "the harness's UserInfo endpoint answers with the client's sub, not the user's internal subject"
   },
   {
+    "id": "fapitest-handler-failure-answers-the-request",
+    "file": "fapitest/authserver.go",
+    "old": "\thttp.Error(w, \"fapitest: the harness failed: see the test's log\", http.StatusInternalServerError)\n",
+    "new": "",
+    "module": "root",
+    "packages": [
+      "./fapitest"
+    ],
+    "run": "^TestHandlerFailure",
+    "why": "a harness failure inside a handler answers 500, so the request the test waits on returns"
+  },
+  {
+    "id": "fapitest-handler-failure-stops-the-handler",
+    "file": "fapitest/authserver.go",
+    "old": "\t\ta.failRequest(w, \"NewSubjectID: %v\", err)\n\t\treturn\n",
+    "new": "\t\ta.failRequest(w, \"NewSubjectID: %v\", err)\n",
+    "module": "root",
+    "packages": [
+      "./fapitest"
+    ],
+    "run": "^TestHandlerFailureAnswersTheRequest$",
+    "why": "a handler that failed stops there, reporting one failure and writing one response"
+  },
+  {
     "id": "srv-audit-name-no-constant",
     "file": "server/audit_names.go",
     "old": "if int(value) >= len(names) {",

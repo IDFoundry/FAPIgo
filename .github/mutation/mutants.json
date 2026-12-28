@@ -67,7 +67,7 @@
     "module": "root",
     "packages": [
       "./internal/strictjson",
-      "./internal/federation"
+      "./federation"
     ],
     "run": "^(TestCheckDuplicateMembersBoundsNesting|TestParseRefusesStatementsSection32Rejects|TestScanMembersMatchesWalker)$",
     "why": "JSON nesting is capped at MaxNestingDepth, for entity statements and JOSE headers alike"
@@ -80,7 +80,7 @@
     "module": "root",
     "packages": [
       "./internal/strictjson",
-      "./internal/federation"
+      "./federation"
     ],
     "run": "^(TestCheckDuplicateMembersBoundsNesting|TestParseRefusesStatementsSection32Rejects|TestScanMembersMatchesWalker)$",
     "why": "the JSON nesting cap applies at exactly MaxNestingDepth"
@@ -93,7 +93,7 @@
     "module": "root",
     "packages": [
       "./internal/strictjson",
-      "./internal/federation"
+      "./federation"
     ],
     "run": "^(TestCheckDuplicateMembersBoundsNesting|TestParseRefusesStatementsSection32Rejects|TestScanMembersMatchesWalker)$",
     "why": "JSON nested one level below MaxNestingDepth is accepted"
@@ -232,12 +232,12 @@
   },
   {
     "id": "fed-statement-duplicate-members",
-    "file": "internal/federation/claims_validation.go",
+    "file": "federation/wire_claims_validation.go",
     "old": "if err := strictjson.CheckDuplicateMembers(payload); err != nil {",
     "new": "if err := strictjson.CheckDuplicateMembers(payload); err != nil && false {",
     "module": "root",
     "packages": [
-      "./internal/federation"
+      "./federation"
     ],
     "run": "^TestParseRefusesStatementsSection32Rejects$",
     "why": "an entity statement that repeats a member name at any depth is refused"
@@ -2766,24 +2766,24 @@
   },
   {
     "id": "fed-create-round-trip-duplicates",
-    "file": "internal/federation/create_validation.go",
+    "file": "federation/wire_create_validation.go",
     "old": "if err := refuseDuplicateMembers(payload); err != nil {",
     "new": "if err := error(nil); err != nil {",
     "module": "root",
     "packages": [
-      "./internal/federation"
+      "./federation"
     ],
     "run": "^TestCreateRefusesRepeatedMembers$",
     "why": "Create refuses to sign a statement that repeats a member or holds two names differing only in case, which Parse would refuse"
   },
   {
     "id": "fed-historical-revoked-null",
-    "file": "internal/federation/historicalkeys.go",
+    "file": "federation/wire_historicalkeys.go",
     "old": "if len(raw) == 0 || string(raw) == \"null\" {",
     "new": "if len(raw) == 0 {",
     "module": "root",
     "packages": [
-      "./internal/federation"
+      "./federation"
     ],
     "run": "^TestParseHistoricalKeyEntrySkipsARepeatedRevoked$",
     "why": "a historical key whose revoked is null is unrevoked, not skipped for lacking revoked_at"
@@ -4829,12 +4829,12 @@
   },
   {
     "id": "federation-scope-one-of-bounds-absent-scope",
-    "file": "internal/federation/policy.go",
+    "file": "federation/wire_policy.go",
     "old": "\tif !ok {\n\t\treturn permitted, constrained, nil\n\t}\n\toptions, err := decodeArray(raw)",
     "new": "\tif !ok || true {\n\t\treturn permitted, constrained, nil\n\t}\n\toptions, err := decodeArray(raw)",
     "module": "root",
     "packages": [
-      "./internal/federation",
+      "./federation",
       "./internal/fedregistration"
     ],
     "run": "^(TestPermittedSpaceDelimitedStrings|TestAutomaticRegistrationNarrowsGrantsByResolvedMetadata|TestAutomaticRegistrationRARTypesAbsentUnderEachOperator)$",
@@ -4842,24 +4842,24 @@
   },
   {
     "id": "federation-null-metadata-parameter-quoted",
-    "file": "internal/federation/claims_validation.go",
+    "file": "federation/wire_claims_validation.go",
     "old": "\"%w: metadata.%q.%q is null",
     "new": "\"%w: metadata.%s.%s is null",
     "module": "root",
     "packages": [
-      "./internal/federation"
+      "./federation"
     ],
     "run": "^TestPolicyErrorsQuoteFetchedNames$",
     "why": "fetched metadata names are quoted in errors, so they can't forge a log line"
   },
   {
     "id": "federation-non-object-metadata-quoted",
-    "file": "internal/federation/policy.go",
+    "file": "federation/wire_policy.go",
     "old": "policyError(\"metadata.%q is not a JSON object",
     "new": "policyError(\"metadata.%s is not a JSON object",
     "module": "root",
     "packages": [
-      "./internal/federation"
+      "./federation"
     ],
     "run": "^TestPolicyErrorsQuoteFetchedNames$",
     "why": "fetched entity type names are quoted in errors, so they can't forge a log line"
@@ -5214,12 +5214,12 @@
   },
   {
     "id": "federation-array-one-of-string-option-lists-itself",
-    "file": "internal/federation/policy.go",
+    "file": "federation/wire_policy.go",
     "old": "\t\tif json.Unmarshal(option, &s) == nil && s != nil {",
     "new": "\t\tif json.Unmarshal(option, &s) == nil && s != nil && false {",
     "module": "root",
     "packages": [
-      "./internal/federation",
+      "./federation",
       "./internal/fedregistration"
     ],
     "run": "^(TestPermittedArrayStrings|TestAutomaticRegistrationRARTypesAbsentUnderEachOperator)$",
@@ -5227,12 +5227,12 @@
   },
   {
     "id": "federation-array-one-of-array-option-lists-elements",
-    "file": "internal/federation/policy.go",
+    "file": "federation/wire_policy.go",
     "old": "\t\tlisted = append(listed, stringElements(values)...)",
     "new": "\t\tlisted = append(listed, stringElements(values[:0])...)",
     "module": "root",
     "packages": [
-      "./internal/federation",
+      "./federation",
       "./internal/fedregistration"
     ],
     "run": "^(TestPermittedArrayStrings|TestAutomaticRegistrationRARTypesAbsentUnderEachOperator)$",
@@ -5240,12 +5240,11 @@
   },
   {
     "id": "federation-array-permitted-intersects-operators",
-    "file": "internal/federation/policy.go",
+    "file": "federation/wire_policy.go",
     "old": "\treturn intersectStrings(permitted, allowed), true",
     "new": "\treturn append(permitted, allowed...), true",
     "module": "root",
     "packages": [
-      "./internal/federation",
       "./federation"
     ],
     "run": "^(TestPermittedArrayStrings|TestPermittedSpaceDelimitedStrings)$",
@@ -5253,12 +5252,12 @@
   },
   {
     "id": "federation-array-permitted-unconstrained-takes-operand",
-    "file": "internal/federation/policy.go",
+    "file": "federation/wire_policy.go",
     "old": "\tif !constrained {\n\t\treturn allowed, true\n\t}",
     "new": "\tif !constrained && false {\n\t\treturn allowed, true\n\t}",
     "module": "root",
     "packages": [
-      "./internal/federation",
+      "./federation",
       "./internal/fedregistration"
     ],
     "run": "^(TestPermittedArrayStrings|TestAutomaticRegistrationRARTypesAbsentUnderEachOperator)$",
@@ -6110,12 +6109,12 @@
   },
   {
     "id": "federation-jwt-claims-refuse-duplicate-members",
-    "file": "internal/federation/claims_validation.go",
+    "file": "federation/wire_claims_validation.go",
     "old": "if err := strictjson.CheckConflictingMembers(payload); err != nil {",
     "new": "if err := strictjson.CheckConflictingMembers(payload); err != nil && false {",
     "module": "root",
     "packages": [
-      "./internal/federation"
+      "./federation"
     ],
     "run": "^TestParseFederationJWTClaimsRefuseDuplicateMembers$",
     "why": "Trust Marks, delegations, status, resolve and historical keys claims sets that repeat a member with differing copies are refused"
@@ -9342,8 +9341,8 @@
   {
     "id": "fed-policy-id-token-alg",
     "file": "internal/fedregistration/automatic_registration.go",
-    "old": "{\"id_token_signed_response_alg\", intfed.PermittedStrings, \"id_token_signing_alg_values_supported\", &limits.idTokenAlgs},",
-    "new": "{\"id_token_signed_response_alg_unread\", intfed.PermittedStrings, \"id_token_signing_alg_values_supported\", &limits.idTokenAlgs},",
+    "old": "{\"id_token_signed_response_alg\", fedaccess.PermittedStrings, \"id_token_signing_alg_values_supported\", &limits.idTokenAlgs},",
+    "new": "{\"id_token_signed_response_alg_unread\", fedaccess.PermittedStrings, \"id_token_signing_alg_values_supported\", &limits.idTokenAlgs},",
     "module": "root",
     "packages": [
       "./internal/fedregistration"
@@ -10711,8 +10710,8 @@
   {
     "id": "fed-resolve-response-trust-chain-last-entry-parsed",
     "file": "federation/resolve_endpoint.go",
-    "old": "last, err := intfed.Parse(trustChain[len(trustChain)-1])\n\tif err != nil {",
-    "new": "last, err := intfed.Parse(trustChain[len(trustChain)-1])\n\tif err != nil && false {",
+    "old": "last, err := parseStatement(trustChain[len(trustChain)-1])\n\tif err != nil {",
+    "new": "last, err := parseStatement(trustChain[len(trustChain)-1])\n\tif err != nil && false {",
     "module": "root",
     "packages": [
       "./federation"
@@ -11370,12 +11369,12 @@
   },
   {
     "id": "fed-trust-mark-delegation-typ",
-    "file": "internal/federation/trustmark.go",
+    "file": "federation/wire_trustmark.go",
     "old": "if !jose.TypeIs(compact.Header.Type, trustMarkDelegationJWTType) {",
     "new": "if !jose.TypeIs(compact.Header.Type, trustMarkDelegationJWTType) && false {",
     "module": "root",
     "packages": [
-      "./fapitest"
+      "./federation"
     ],
     "run": "^TestEverySignedKindAtEveryVerifier$",
     "why": "a trust mark is not a trust mark delegation, whose claims it has"
@@ -12546,12 +12545,11 @@
   },
   {
     "id": "fed-trust-mark-issuers-null-list",
-    "file": "internal/federation/claims.go",
+    "file": "federation/wire_claims.go",
     "old": "if issuers == nil { // null: [] decodes to an empty list that isn't nil",
     "new": "if issuers == nil && false { // null: [] decodes to an empty list that isn't nil",
     "module": "root",
     "packages": [
-      "./internal/federation",
       "./federation"
     ],
     "run": "^(TestParseRefusesStatementsSection32Rejects|TestVerifyTrustMarkRefusesANullIssuerList)$",
@@ -12559,12 +12557,12 @@
   },
   {
     "id": "fed-constraints-null-restricting-list",
-    "file": "internal/federation/claims.go",
+    "file": "federation/wire_claims.go",
     "old": "\tif list == nil {\n\t\treturn nil, fmt.Errorf(\"%s is null, not an array\", name)\n\t}",
     "new": "\tif false {\n\t\treturn nil, fmt.Errorf(\"%s is null, not an array\", name)\n\t}",
     "module": "root",
     "packages": [
-      "./internal/federation"
+      "./federation"
     ],
     "run": "^TestParseRefusesStatementsSection32Rejects$",
     "why": "a null allowed_entity_types or naming_constraints permitted list is refused, not read as absent, which would lift the restriction an empty one makes"
@@ -13628,8 +13626,8 @@
   {
     "id": "fed-trust-mark-issuer-context",
     "file": "federation/trustmark_issue.go",
-    "old": "signer, kid, err := signingKey(ctx, i.deps.Keys, i.cfg.Algorithm)\n\tif err != nil {\n\t\treturn \"\", err\n\t}\n\ttoken, err := intfed.CreateTrustMark(",
-    "new": "signer, kid, err := signingKey(context.Background(), i.deps.Keys, i.cfg.Algorithm)\n\tif err != nil {\n\t\treturn \"\", err\n\t}\n\ttoken, err := intfed.CreateTrustMark(",
+    "old": "signer, kid, err := signingKey(ctx, i.deps.Keys, i.cfg.Algorithm)\n\tif err != nil {\n\t\treturn \"\", err\n\t}\n\ttoken, err := createTrustMark(",
+    "new": "signer, kid, err := signingKey(context.Background(), i.deps.Keys, i.cfg.Algorithm)\n\tif err != nil {\n\t\treturn \"\", err\n\t}\n\ttoken, err := createTrustMark(",
     "module": "root",
     "packages": [
       "./federation"
@@ -13640,8 +13638,8 @@
   {
     "id": "fed-delegation-issuer-context",
     "file": "federation/trustmark_issue.go",
-    "old": "signer, kid, err := signingKey(ctx, i.deps.Keys, i.cfg.Algorithm)\n\tif err != nil {\n\t\treturn \"\", err\n\t}\n\ttoken, err := intfed.CreateTrustMarkDelegation(",
-    "new": "signer, kid, err := signingKey(context.Background(), i.deps.Keys, i.cfg.Algorithm)\n\tif err != nil {\n\t\treturn \"\", err\n\t}\n\ttoken, err := intfed.CreateTrustMarkDelegation(",
+    "old": "signer, kid, err := signingKey(ctx, i.deps.Keys, i.cfg.Algorithm)\n\tif err != nil {\n\t\treturn \"\", err\n\t}\n\ttoken, err := createTrustMarkDelegation(",
+    "new": "signer, kid, err := signingKey(context.Background(), i.deps.Keys, i.cfg.Algorithm)\n\tif err != nil {\n\t\treturn \"\", err\n\t}\n\ttoken, err := createTrustMarkDelegation(",
     "module": "root",
     "packages": [
       "./federation"
@@ -13652,8 +13650,8 @@
   {
     "id": "fed-status-response-issuer-context",
     "file": "federation/trustmark_issue.go",
-    "old": "signer, kid, err := signingKey(ctx, i.deps.Keys, i.cfg.Algorithm)\n\tif err != nil {\n\t\treturn \"\", err\n\t}\n\ttoken, err := intfed.CreateTrustMarkStatusResponse(",
-    "new": "signer, kid, err := signingKey(context.Background(), i.deps.Keys, i.cfg.Algorithm)\n\tif err != nil {\n\t\treturn \"\", err\n\t}\n\ttoken, err := intfed.CreateTrustMarkStatusResponse(",
+    "old": "signer, kid, err := signingKey(ctx, i.deps.Keys, i.cfg.Algorithm)\n\tif err != nil {\n\t\treturn \"\", err\n\t}\n\ttoken, err := createTrustMarkStatusResponse(",
+    "new": "signer, kid, err := signingKey(context.Background(), i.deps.Keys, i.cfg.Algorithm)\n\tif err != nil {\n\t\treturn \"\", err\n\t}\n\ttoken, err := createTrustMarkStatusResponse(",
     "module": "root",
     "packages": [
       "./federation"

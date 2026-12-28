@@ -13640,8 +13640,8 @@
   {
     "id": "fed-issuers-sign-under-context",
     "file": "federation/issuer_keys.go",
-    "old": "sig, err := s.manager.Sign(s.ctx, keys.NewSigningRequest(",
-    "new": "sig, err := s.manager.Sign(context.Background(), keys.NewSigningRequest(",
+    "old": "return manager.Sign(ctx, keys.NewSigningRequest(",
+    "new": "return manager.Sign(context.Background(), keys.NewSigningRequest(",
     "module": "root",
     "packages": [
       "./federation"
@@ -13808,8 +13808,8 @@
   {
     "id": "fed-issuers-sign-for-federation-purpose",
     "file": "federation/issuer_keys.go",
-    "old": "sig, err := s.manager.Sign(s.ctx, keys.NewSigningRequest(keys.FederationEntitySigning,",
-    "new": "sig, err := s.manager.Sign(s.ctx, keys.NewSigningRequest(keys.IDTokenSigning,",
+    "old": "return manager.Sign(ctx, keys.NewSigningRequest(keys.FederationEntitySigning,",
+    "new": "return manager.Sign(ctx, keys.NewSigningRequest(keys.IDTokenSigning,",
     "module": "root",
     "packages": [
       "./federation"

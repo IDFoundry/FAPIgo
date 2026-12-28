@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.104.1](https://gitlab.com/idfoundry/fapigo/-/compare/v0.104.0...v0.104.1) (2026-12-28)
+
+
+### Bug Fixes
+
+* **keys:** refuse another algorithm in the ephemeral key manager ([fe4f221](https://gitlab.com/idfoundry/fapigo/-/commit/fe4f2218ed83175a17878f334f95ea201387da87))
+
 ## [0.104.0](https://gitlab.com/idfoundry/fapigo/-/compare/v0.103.0...v0.104.0) (2026-12-28)
 
 

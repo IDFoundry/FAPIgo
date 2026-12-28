@@ -1,5 +1,80 @@
 # Changelog
 
+## [0.103.0](https://gitlab.com/idfoundry/fapigo/-/compare/v0.102.0...v0.103.0) (2026-12-28)
+
+
+### ⚠ BREAKING CHANGES
+
+* **federation:** SelfIssuer.EntityConfiguration, SubordinateIssuer.SubordinateStatement, TrustMarkIssuer.TrustMark, Delegation and StatusResponse, ResolveIssuer.Response and HistoricalKeysIssuer.Response take a context first; EntityConfiguration takes federation.EntityConfigurationParams on SelfIssuer, server.Server and client.Client; ResolveIssuer.Response takes federation.ResolveResponseParams
+* **federation:** SubjectFromFetchRequest is SubordinateStatementRequestFromHTTP, SubordinateListingFiltersFromRequest is SubordinateListingFiltersFromHTTP, TrustMarkFromStatusRequest is TrustMarkStatusRequestFromHTTP, TrustMarkListingFilters is TrustMarkListingRequestFromHTTP and ResolveRequestFromHTTP is ResolveEndpointRequestFromHTTP; these and TrustMarkRequestFromHTTP return a request struct in place of loose values, and Resolver.FetchHistoricalKeys takes a federation.HistoricalKeysRequest
+* **federation:** federation.NewAutomaticClientRepository takes its config first and its client repository, resolver, fetcher and clock in a federation.AutomaticRegistrationDependencies
+* **federation:** the fields of federation.ResolvedEntity are methods of the same names, and one can no longer be built outside the package
+* the enums of fapi and storage, and resource.SubjectKind, are written by name where encoding/json and log/slog wrote their numbers, so an audit event's algorithms, a resource.AuthorizationContext's SubjectKind and a storage record written as JSON hold names
+* keys.KeySourceAssurance's method is KeySourceCapabilities, not Capabilities, and resource.AccessTokenResolverAssurance's is ResolverAssurance, not AccessTokenAssurance; a key source or resolver of your own that still has the old method is refused at startup under production assurance
+* **server:** RARPolicy.Authorize takes a server.RARPolicyRequest, and an error it returns is answered server_error unless it is or wraps server.ErrAuthorizationDetailsNotAllowed
+* **server:** IdentityClaimsSource.ResolveIdentityClaims takes a server.IdentityClaimsRequest in place of the subject and the claim names
+* **server:** server.RevocationSink is removed and Dependencies.Revocation is a storage.RevocationStore, which has the same methods; name that type where RevocationSink was named
+* **server:** Server.CheckClientRegistration takes a context as its first argument
+* **server:** Server.SignUserInfoResponse returns error, not *server.Error; read its code and status with errors.As
+* **server:** Server.IssueRefreshToken and server.IssueRefreshTokenRequest are removed; set IssueAccessTokenRequest.IssueRefreshToken and take the refresh token from the TokenResult IssueAccessToken returns. A request refused before any token is issued records an issue_access_token failure only
+* **server:** Server.BuildAuthorizationErrorRedirect is removed; render the LocalErrorResponse BeginAuthorization returns as a page
+* **server:** server.RedirectResponse is removed; delete its case from the switch on BeginAuthorization's result
+* identifiers spelled Userinfo in server and federation are spelled UserInfo, and the Nonce method of server.Error and resource.Error is NextDPoPNonce; see UPGRADING.md for the list
+* **server:** Server.BeginBackchannelAuthentication returns (BackchannelInteractionRequired, error), with a refused request as a *server.Error; server.BackchannelAuthenticationAction and server.BackchannelAuthenticationLocalError are removed
+* **server:** ListedGrant.ID is a server.ListedGrantID and Server.RevokeListedGrant takes one; convert a value read back from a page with server.ListedGrantID(...)
+* **server:** Server.ClientSubject takes a server.SubjectID, not an AuthenticatedSubject; pass the subject's ID()
+* **server:** server.AttestedClient is renamed server.AuthenticatedClient
+* **client:** client.Error.Code returns ErrorServerResponse for a server's error response, ErrorTransport for a request that got no answer and ErrorInvalidSession for an unusable callback session, where it returned ErrorInvalidResponse, ErrorInternal and ErrorInvalidRequest; see UPGRADING.md for each outcome
+* **client:** PublicClientConfig's TokenEndpoint, RevocationEndpoint and DPoPAlgorithm are Endpoints.Token, Endpoints.Revocation and Algorithms.DPoP, and ResourceClientConfig's DPoPAlgorithm is Algorithms.DPoP
+* **client:** Client.ClientAttestationHeaders returns (http.Header, error) in place of the attestation and its PoP as two strings; copy the headers onto the request
+* **extension:** extension.NewRARRegistry takes an extension.RARLimits in place of its two int limits
+* **resource:** resource.AuthorizationContext.ClientID and resource.ResolvedAccessToken.ClientID are fapi.ClientID, not string
+* **fapitest:** fapitest.AutoApprove is no longer exported; nothing exported used it
+* **keys:** keys.StaticAttesterKeys is no longer a map; build one with keys.NewStaticAttesterKeys, which validates and copies the keys server.New used to check
+* **storage:** storage.GrantStore has RecordIssuedTokens(ctx, storage.IssuedTokens) in place of RecordIssuedAccessToken and RecordIssuedRefreshToken, and storage.IssuedTokensRecorder is removed. RevokeRefreshToken takes a storage.RefreshTokenRevocation, LookupBackchannelAuthentication a storage.LookupBackchannelAuthentication, PairwiseSubjectStore.Lookup a storage.PairwiseSubjectLookup and PairwiseSubjectEraser.ForgetSubject a storage.PairwiseSubjectErasure. A store of your own changes these signatures; sqlstore v0.18.0 implements them
+
+
+### Features
+
+* **keys:** sign under the caller's context with a ContextSigner ([231cc15](https://gitlab.com/idfoundry/fapigo/-/commit/231cc152ef08c31f2a3c84a1fce5fc3f36bbae8c))
+* **federation:** pass a context to the issuers ([7730180](https://gitlab.com/idfoundry/fapigo/-/commit/7730180c664749c5bac301cff272729f388c99bf))
+* **federation:** read each endpoint's request into its own type ([ddf6820](https://gitlab.com/idfoundry/fapigo/-/commit/ddf68207711b032ac04d5bc915c0107741cf7358))
+* **federation:** take automatic registration's collaborators in a struct ([3083184](https://gitlab.com/idfoundry/fapigo/-/commit/30831843d5a8a4fa2b5b1b35c890f550df6ba97d))
+* **federation:** make ResolvedEntity opaque ([392aab5](https://gitlab.com/idfoundry/fapigo/-/commit/392aab5ad9a0fc7044ce15fa0ea65fbc5bc0a85b))
+* write every enum by name ([fa9286b](https://gitlab.com/idfoundry/fapigo/-/commit/fa9286bf24a3f58134a9bb7a33b43b42b191f242))
+* give each assurance declaration a method of its own name ([e2801dc](https://gitlab.com/idfoundry/fapigo/-/commit/e2801dce4d0545ea72d7fb77dfeab6ed8b942c66))
+* **server:** give a RARPolicy its request, and a way to refuse ([e580d60](https://gitlab.com/idfoundry/fapigo/-/commit/e580d600877bac8d159ca9d9106d76a67cefdd5e))
+* **server:** give an IdentityClaimsSource its request ([88dada0](https://gitlab.com/idfoundry/fapigo/-/commit/88dada01515237e362d78d1e2d3794d52bac2ec4))
+* **server:** take a storage.RevocationStore as Dependencies.Revocation ([1d693c8](https://gitlab.com/idfoundry/fapigo/-/commit/1d693c8d73fa896265ed9b094aab16999bfa0d10))
+* **server:** pass a context to CheckClientRegistration ([ff261ce](https://gitlab.com/idfoundry/fapigo/-/commit/ff261ce72c7e5d481f9b71a6bf3dab6455ae204c))
+* **server:** issue an embedder grant's refresh token with its access token ([dc8af83](https://gitlab.com/idfoundry/fapigo/-/commit/dc8af83050f8c41d22c82f1771dcf08c5e1275b4))
+* **server:** take the conformance suite's error redirect out of the API ([4f69de2](https://gitlab.com/idfoundry/fapigo/-/commit/4f69de2ba05fd56d46706ca61a626a84bb07eb6e))
+* **server:** remove RedirectResponse ([6aa945e](https://gitlab.com/idfoundry/fapigo/-/commit/6aa945ebf6e6bd1411213277d6a93d4335ea42f3))
+* spell UserInfo and NextDPoPNonce one way ([230d92b](https://gitlab.com/idfoundry/fapigo/-/commit/230d92b6adba07411510b10cc4ec7be91283230c))
+* **server:** return a refused backchannel authentication request as an error ([909bda7](https://gitlab.com/idfoundry/fapigo/-/commit/909bda7b718edd68705fd984da62cb376d6ebfbf))
+* **server:** give a listed grant's ID a type of its own ([32968aa](https://gitlab.com/idfoundry/fapigo/-/commit/32968aadf2b1608dea23421bb9f332426ee39a79))
+* **server:** take a SubjectID in ClientSubject ([b089146](https://gitlab.com/idfoundry/fapigo/-/commit/b08914635e822ffcdff0771dac268cf2db0e0673))
+* **serverconformance:** offer the conformance suite's error redirect to other harnesses ([f62c59b](https://gitlab.com/idfoundry/fapigo/-/commit/f62c59b2dddb2629f8d9285df0fe1f986271c94d))
+* **server:** name the client an embedder's grant is issued to AuthenticatedClient ([efd0f90](https://gitlab.com/idfoundry/fapigo/-/commit/efd0f9075a90f8d43e97ab1a813f129ba0d27609))
+* **client:** tell a server's error, a transport failure and a spent session apart ([c4f6c5b](https://gitlab.com/idfoundry/fapigo/-/commit/c4f6c5bd36eaf8da518e50aa10c228cf916585a0))
+* **client:** name the public and resource clients' config fields as Config does ([41da848](https://gitlab.com/idfoundry/fapigo/-/commit/41da8484fddf365811a112ac71222813ba0c4259))
+* **client:** return the client attestation headers as an http.Header ([1b962c0](https://gitlab.com/idfoundry/fapigo/-/commit/1b962c016e3391aaafeb8764f7566c68af89d570))
+* **fapihttp:** name the fetcher and the HTTP client for what they are ([23655b9](https://gitlab.com/idfoundry/fapigo/-/commit/23655b92d04e2598e9b4cb6a92010857adad988f))
+* put the contract test suites in packages of their own ([affc0c9](https://gitlab.com/idfoundry/fapigo/-/commit/affc0c97333da6fc62d552686d366be5e38acf1e))
+* **extension:** name RAREncode for what it does ([74634fe](https://gitlab.com/idfoundry/fapigo/-/commit/74634fec272213cb4615062ab9399ca7f143ad96))
+* **extension:** take NewRARRegistry's limits as a struct ([8c6ccf8](https://gitlab.com/idfoundry/fapigo/-/commit/8c6ccf8acac7b7909d049448821b1aafba2dc18a))
+* **resource:** type a resource server's client IDs as fapi.ClientID ([c663ea1](https://gitlab.com/idfoundry/fapigo/-/commit/c663ea151b72eab88db26eb7df755e60a1a4d089))
+* **fapitest:** unexport AutoApprove ([b55f15a](https://gitlab.com/idfoundry/fapigo/-/commit/b55f15a04cc87bc93c33092c13bf7a6aef5662a7))
+* **keys:** build StaticAttesterKeys with a validating constructor ([7b0858f](https://gitlab.com/idfoundry/fapigo/-/commit/7b0858f84188195eb71450fd2f53430f5fdd1a88))
+* **storage:** record a code's tokens in one call and take structs in four methods ([e25dfbf](https://gitlab.com/idfoundry/fapigo/-/commit/e25dfbf23820e5b82a31a74eebeeda11aa06dda7))
+
+
+### Bug Fixes
+
+* **server:** return an error from SignUserInfoResponse ([3cbeacf](https://gitlab.com/idfoundry/fapigo/-/commit/3cbeacf417b5f0441cb3e5369d610b70f794c63a))
+* **client:** make a zero InMemoryDPoPNonceCache usable ([c879370](https://gitlab.com/idfoundry/fapigo/-/commit/c8793703f7f0ef1b5098e71eab7eadeebc3f35ac))
+* **fapitest:** answer the request when a handler fails ([eda468c](https://gitlab.com/idfoundry/fapigo/-/commit/eda468c5f99654839ccd497e94f1d92a148e95a0))
+
 ## [0.102.0](https://gitlab.com/idfoundry/fapigo/-/compare/v0.101.0...v0.102.0) (2026-12-27)
 
 

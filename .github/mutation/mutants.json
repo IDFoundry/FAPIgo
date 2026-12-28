@@ -416,14 +416,14 @@
   {
     "id": "fed-self-issuer-config-copied",
     "file": "federation/self_issue.go",
-    "old": "cfg, deps = cfg.clone(), deps.clone()",
-    "new": "_, _ = cfg, deps",
+    "old": "cfg = cfg.clone()",
+    "new": "_ = cfg.clone()",
     "module": "root",
     "packages": [
       "./federation"
     ],
     "run": "^TestNewSelfIssuerCopiesItsConfig$",
-    "why": "NewSelfIssuer keeps its own copy of the authority_hints, trust_mark_issuers and jwks it publishes"
+    "why": "NewSelfIssuer keeps its own copy of the authority_hints and trust_mark_issuers it publishes"
   },
   {
     "id": "fed-self-issuer-trust-mark-issuer-lists-copied",
@@ -5517,40 +5517,40 @@
     "why": "log/slog logs an ephemeral KeyManager's redacted shadow"
   },
   {
-    "id": "fed-deps-signer-redacted",
+    "id": "fed-deps-keys-redacted",
     "file": "federation/dependencies_render.go",
-    "old": "sh := issueDependenciesShadow{Signer: signerMask(signer),",
-    "new": "sh := issueDependenciesShadow{Signer: redact.Hidden(fmt.Sprint(signer)),",
+    "old": "sh := issueDependenciesShadow{Keys: keysMask(manager),",
+    "new": "sh := issueDependenciesShadow{Keys: redact.Hidden(fmt.Sprint(manager)),",
     "module": "root",
     "packages": [
       "./federation"
     ],
-    "run": "^(TestIssueDependenciesPrintNoKey|TestIssueDependenciesPrintTheirFields)$",
-    "why": "the resolve, subordinate and trust mark issuers' dependencies print [REDACTED] for their Signer"
+    "run": "^(TestIssueDependenciesPrintTheirFields|TestIssueDependenciesMaskAKeyManagerThatPrintsItsKey)$",
+    "why": "an issuer's dependencies print [REDACTED] for their Keys, whatever the key manager itself prints"
   },
   {
-    "id": "fed-jwks-deps-signer-redacted",
+    "id": "fed-deps-no-keys-no-placeholder",
     "file": "federation/dependencies_render.go",
-    "old": "sh := jwksIssueDependenciesShadow{Signer: signerMask(signer),",
-    "new": "sh := jwksIssueDependenciesShadow{Signer: redact.Hidden(fmt.Sprint(signer)),",
+    "old": "if manager == nil {\n\t\treturn \"\"\n\t}\n\treturn redact.Redacted",
+    "new": "return redact.Redacted",
     "module": "root",
     "packages": [
       "./federation"
     ],
-    "run": "^(TestIssueDependenciesPrintNoKey|TestIssueDependenciesPrintTheirFields)$",
-    "why": "the self and historical keys issuers' dependencies print [REDACTED] for their Signer"
+    "run": "^TestIssueDependenciesPrintTheirFields$",
+    "why": "an issuer's dependencies with no key manager print no [REDACTED] placeholder"
   },
   {
-    "id": "fed-deps-log-signer-redacted",
+    "id": "fed-deps-log-keys-redacted",
     "file": "federation/dependencies_render.go",
-    "old": "slog.String(\"Signer\", string(signerMask(signer)))",
-    "new": "slog.String(\"Signer\", fmt.Sprint(signer))",
+    "old": "slog.String(\"Keys\", string(keysMask(manager)))",
+    "new": "slog.String(\"Keys\", fmt.Sprint(manager))",
     "module": "root",
     "packages": [
       "./federation"
     ],
-    "run": "^(TestIssueDependenciesPrintNoKey|TestIssueDependenciesLogNoKey)$",
-    "why": "log/slog logs [REDACTED] for an issuer's dependencies' Signer"
+    "run": "^TestIssueDependenciesLogNoKey$",
+    "why": "log/slog logs [REDACTED] for an issuer's dependencies' Keys"
   },
   {
     "id": "fed-historicalkeys-deps-refuse-json",
@@ -13302,64 +13302,64 @@
     "why": "New passes Limits.MinRSAModulusBits to automatic registration, so a Relying Party whose only RSA key is under it is refused"
   },
   {
-    "id": "fed-self-issuer-signer-required",
+    "id": "fed-self-issuer-keys-required",
     "file": "federation/self_issue.go",
-    "old": "if deps.Signer == (keys.SignerHandle{}) {",
-    "new": "if deps.Signer == (keys.SignerHandle{}) && false {",
+    "old": "if err := validateIssuerKeys(\"Self\", cfg.Algorithm, deps.Keys); err != nil {",
+    "new": "if err := validateIssuerKeys(\"Self\", cfg.Algorithm, deps.Keys); err != nil && false {",
     "module": "root",
     "packages": [
       "./federation"
     ],
-    "run": "^TestIssuersRequireASigner$",
-    "why": "the self issuer refuses dependencies whose Signer holds no key"
+    "run": "^TestIssuersRequireAnAlgorithmAndAKeyManager$",
+    "why": "the self issuer refuses a config with no algorithm and dependencies with no key manager"
   },
   {
-    "id": "fed-subordinate-issuer-signer-required",
+    "id": "fed-subordinate-issuer-keys-required",
     "file": "federation/subordinate_issue.go",
-    "old": "if deps.Signer == (keys.SignerHandle{}) {",
-    "new": "if deps.Signer == (keys.SignerHandle{}) && false {",
+    "old": "if err := validateIssuerKeys(\"Subordinate\", cfg.Algorithm, deps.Keys); err != nil {",
+    "new": "if err := validateIssuerKeys(\"Subordinate\", cfg.Algorithm, deps.Keys); err != nil && false {",
     "module": "root",
     "packages": [
       "./federation"
     ],
-    "run": "^TestIssuersRequireASigner$",
-    "why": "the subordinate issuer refuses dependencies whose Signer holds no key"
+    "run": "^TestIssuersRequireAnAlgorithmAndAKeyManager$",
+    "why": "the subordinate issuer refuses a config with no algorithm and dependencies with no key manager"
   },
   {
-    "id": "fed-trustmark-issuer-signer-required",
+    "id": "fed-trustmark-issuer-keys-required",
     "file": "federation/trustmark_issue.go",
-    "old": "if deps.Signer == (keys.SignerHandle{}) {",
-    "new": "if deps.Signer == (keys.SignerHandle{}) && false {",
+    "old": "if err := validateIssuerKeys(\"TrustMark\", cfg.Algorithm, deps.Keys); err != nil {",
+    "new": "if err := validateIssuerKeys(\"TrustMark\", cfg.Algorithm, deps.Keys); err != nil && false {",
     "module": "root",
     "packages": [
       "./federation"
     ],
-    "run": "^TestIssuersRequireASigner$",
-    "why": "the trust mark issuer refuses dependencies whose Signer holds no key"
+    "run": "^TestIssuersRequireAnAlgorithmAndAKeyManager$",
+    "why": "the trust mark issuer refuses a config with no algorithm and dependencies with no key manager"
   },
   {
-    "id": "fed-resolve-issuer-signer-required",
+    "id": "fed-resolve-issuer-keys-required",
     "file": "federation/resolve_issue.go",
-    "old": "if deps.Signer == (keys.SignerHandle{}) {",
-    "new": "if deps.Signer == (keys.SignerHandle{}) && false {",
+    "old": "if err := validateIssuerKeys(\"Resolve\", cfg.Algorithm, deps.Keys); err != nil {",
+    "new": "if err := validateIssuerKeys(\"Resolve\", cfg.Algorithm, deps.Keys); err != nil && false {",
     "module": "root",
     "packages": [
       "./federation"
     ],
-    "run": "^TestIssuersRequireASigner$",
-    "why": "the resolve issuer refuses dependencies whose Signer holds no key"
+    "run": "^TestIssuersRequireAnAlgorithmAndAKeyManager$",
+    "why": "the resolve issuer refuses a config with no algorithm and dependencies with no key manager"
   },
   {
-    "id": "fed-historicalkeys-issuer-signer-required",
+    "id": "fed-historicalkeys-issuer-keys-required",
     "file": "federation/historical_keys_issue.go",
-    "old": "if deps.Signer == (keys.SignerHandle{}) {",
-    "new": "if deps.Signer == (keys.SignerHandle{}) && false {",
+    "old": "if err := validateIssuerKeys(\"HistoricalKeys\", cfg.Algorithm, deps.Keys); err != nil {",
+    "new": "if err := validateIssuerKeys(\"HistoricalKeys\", cfg.Algorithm, deps.Keys); err != nil && false {",
     "module": "root",
     "packages": [
       "./federation"
     ],
-    "run": "^TestIssuersRequireASigner$",
-    "why": "the historical keys issuer refuses dependencies whose Signer holds no key"
+    "run": "^TestIssuersRequireAnAlgorithmAndAKeyManager$",
+    "why": "the historical keys issuer refuses a config with no algorithm and dependencies with no key manager"
   },
   {
     "id": "keys-hold-signer-keeps-handle",
@@ -13639,99 +13639,291 @@
   },
   {
     "id": "fed-issuers-sign-under-context",
-    "file": "federation/sign_context.go",
-    "old": "return handle.SignContext(ctx, random, digest, opts)",
-    "new": "return handle.SignContext(context.Background(), random, digest, opts)",
+    "file": "federation/issuer_keys.go",
+    "old": "sig, err := s.manager.Sign(s.ctx, keys.NewSigningRequest(",
+    "new": "sig, err := s.manager.Sign(context.Background(), keys.NewSigningRequest(",
     "module": "root",
     "packages": [
       "./federation"
     ],
     "run": "^TestIssuersSignUnderTheContext$",
-    "why": "an issuer signs under the context its method was given"
+    "why": "an issuer's key manager signs under the context the issuing method was given"
   },
   {
     "id": "fed-self-issuer-context",
     "file": "federation/self_issue.go",
-    "old": "Signer: underContext(ctx, s.deps.Signer)",
-    "new": "Signer: underContext(context.Background(), s.deps.Signer)",
+    "old": "signer, kid, err := signingKey(ctx, s.deps.Keys, s.cfg.Algorithm)",
+    "new": "signer, kid, err := signingKey(context.Background(), s.deps.Keys, s.cfg.Algorithm)",
     "module": "root",
     "packages": [
       "./federation"
     ],
     "run": "^TestIssuersSignUnderTheContext$",
-    "why": "SelfIssuer.EntityConfiguration passes the caller's context to its signer, so a KMS call behind it can be cancelled"
+    "why": "SelfIssuer.EntityConfiguration passes the caller's context to its key manager, so a KMS call behind it can be cancelled"
   },
   {
     "id": "fed-subordinate-issuer-context",
     "file": "federation/subordinate_issue.go",
-    "old": "Signer: underContext(ctx, s.deps.Signer)",
-    "new": "Signer: underContext(context.Background(), s.deps.Signer)",
+    "old": "signer, kid, err := signingKey(ctx, s.deps.Keys, s.cfg.Algorithm)",
+    "new": "signer, kid, err := signingKey(context.Background(), s.deps.Keys, s.cfg.Algorithm)",
     "module": "root",
     "packages": [
       "./federation"
     ],
     "run": "^TestIssuersSignUnderTheContext$",
-    "why": "SubordinateIssuer.SubordinateStatement passes the caller's context to its signer, so a KMS call behind it can be cancelled"
+    "why": "SubordinateIssuer.SubordinateStatement passes the caller's context to its key manager, so a KMS call behind it can be cancelled"
   },
   {
     "id": "fed-trust-mark-issuer-context",
     "file": "federation/trustmark_issue.go",
-    "old": "Signer: underContext(ctx, i.deps.Signer), Algorithm: i.deps.Algorithm, KeyID: i.deps.KeyID,\n\t\tIssuer: i.cfg.EntityID, Subject: p.Subject, TrustMarkType: p.TrustMarkType,\n\t\tNow: i.deps.Clock.Now(), Lifetime: p.Lifetime, Delegation: p.Delegation,",
-    "new": "Signer: underContext(context.Background(), i.deps.Signer), Algorithm: i.deps.Algorithm, KeyID: i.deps.KeyID,\n\t\tIssuer: i.cfg.EntityID, Subject: p.Subject, TrustMarkType: p.TrustMarkType,\n\t\tNow: i.deps.Clock.Now(), Lifetime: p.Lifetime, Delegation: p.Delegation,",
+    "old": "signer, kid, err := signingKey(ctx, i.deps.Keys, i.cfg.Algorithm)\n\tif err != nil {\n\t\treturn \"\", err\n\t}\n\ttoken, err := intfed.CreateTrustMark(",
+    "new": "signer, kid, err := signingKey(context.Background(), i.deps.Keys, i.cfg.Algorithm)\n\tif err != nil {\n\t\treturn \"\", err\n\t}\n\ttoken, err := intfed.CreateTrustMark(",
     "module": "root",
     "packages": [
       "./federation"
     ],
     "run": "^TestIssuersSignUnderTheContext$",
-    "why": "TrustMarkIssuer.TrustMark passes the caller's context to its signer, so a KMS call behind it can be cancelled"
+    "why": "TrustMarkIssuer.TrustMark passes the caller's context to its key manager, so a KMS call behind it can be cancelled"
   },
   {
     "id": "fed-delegation-issuer-context",
     "file": "federation/trustmark_issue.go",
-    "old": "Signer: underContext(ctx, i.deps.Signer), Algorithm: i.deps.Algorithm, KeyID: i.deps.KeyID,\n\t\tIssuer: i.cfg.EntityID, Subject: p.Subject, TrustMarkType: p.TrustMarkType,\n\t\tNow: i.deps.Clock.Now(), Lifetime: p.Lifetime,\n\t})",
-    "new": "Signer: underContext(context.Background(), i.deps.Signer), Algorithm: i.deps.Algorithm, KeyID: i.deps.KeyID,\n\t\tIssuer: i.cfg.EntityID, Subject: p.Subject, TrustMarkType: p.TrustMarkType,\n\t\tNow: i.deps.Clock.Now(), Lifetime: p.Lifetime,\n\t})",
+    "old": "signer, kid, err := signingKey(ctx, i.deps.Keys, i.cfg.Algorithm)\n\tif err != nil {\n\t\treturn \"\", err\n\t}\n\ttoken, err := intfed.CreateTrustMarkDelegation(",
+    "new": "signer, kid, err := signingKey(context.Background(), i.deps.Keys, i.cfg.Algorithm)\n\tif err != nil {\n\t\treturn \"\", err\n\t}\n\ttoken, err := intfed.CreateTrustMarkDelegation(",
     "module": "root",
     "packages": [
       "./federation"
     ],
     "run": "^TestIssuersSignUnderTheContext$",
-    "why": "TrustMarkIssuer.Delegation passes the caller's context to its signer, so a KMS call behind it can be cancelled"
+    "why": "TrustMarkIssuer.Delegation passes the caller's context to its key manager, so a KMS call behind it can be cancelled"
   },
   {
     "id": "fed-status-response-issuer-context",
     "file": "federation/trustmark_issue.go",
-    "old": "Signer: underContext(ctx, i.deps.Signer), Algorithm: i.deps.Algorithm, KeyID: i.deps.KeyID,\n\t\tIssuer: i.cfg.EntityID, TrustMark: p.TrustMark, Status: p.Status,",
-    "new": "Signer: underContext(context.Background(), i.deps.Signer), Algorithm: i.deps.Algorithm, KeyID: i.deps.KeyID,\n\t\tIssuer: i.cfg.EntityID, TrustMark: p.TrustMark, Status: p.Status,",
+    "old": "signer, kid, err := signingKey(ctx, i.deps.Keys, i.cfg.Algorithm)\n\tif err != nil {\n\t\treturn \"\", err\n\t}\n\ttoken, err := intfed.CreateTrustMarkStatusResponse(",
+    "new": "signer, kid, err := signingKey(context.Background(), i.deps.Keys, i.cfg.Algorithm)\n\tif err != nil {\n\t\treturn \"\", err\n\t}\n\ttoken, err := intfed.CreateTrustMarkStatusResponse(",
     "module": "root",
     "packages": [
       "./federation"
     ],
     "run": "^TestIssuersSignUnderTheContext$",
-    "why": "TrustMarkIssuer.StatusResponse passes the caller's context to its signer, so a KMS call behind it can be cancelled"
+    "why": "TrustMarkIssuer.StatusResponse passes the caller's context to its key manager, so a KMS call behind it can be cancelled"
   },
   {
     "id": "fed-resolve-issuer-context",
     "file": "federation/resolve_issue.go",
-    "old": "Signer: underContext(ctx, i.deps.Signer)",
-    "new": "Signer: underContext(context.Background(), i.deps.Signer)",
+    "old": "signer, kid, err := signingKey(ctx, i.deps.Keys, i.cfg.Algorithm)",
+    "new": "signer, kid, err := signingKey(context.Background(), i.deps.Keys, i.cfg.Algorithm)",
     "module": "root",
     "packages": [
       "./federation"
     ],
     "run": "^TestIssuersSignUnderTheContext$",
-    "why": "ResolveIssuer.Response passes the caller's context to its signer, so a KMS call behind it can be cancelled"
+    "why": "ResolveIssuer.Response passes the caller's context to its key manager, so a KMS call behind it can be cancelled"
   },
   {
     "id": "fed-historical-keys-issuer-context",
     "file": "federation/historical_keys_issue.go",
-    "old": "Signer: underContext(ctx, i.deps.Signer)",
-    "new": "Signer: underContext(context.Background(), i.deps.Signer)",
+    "old": "signer, kid, err := signingKey(ctx, i.deps.Keys, i.cfg.Algorithm)",
+    "new": "signer, kid, err := signingKey(context.Background(), i.deps.Keys, i.cfg.Algorithm)",
     "module": "root",
     "packages": [
       "./federation"
     ],
     "run": "^TestIssuersSignUnderTheContext$",
-    "why": "HistoricalKeysIssuer.Response passes the caller's context to its signer, so a KMS call behind it can be cancelled"
+    "why": "HistoricalKeysIssuer.Response passes the caller's context to its key manager, so a KMS call behind it can be cancelled"
+  },
+  {
+    "id": "fed-issuers-algorithm-required",
+    "file": "federation/issuer_keys.go",
+    "old": "if !algorithm.IsValid() {",
+    "new": "if false {",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^TestIssuersRequireAnAlgorithmAndAKeyManager$",
+    "why": "an issuer's constructor refuses a config that names no algorithm"
+  },
+  {
+    "id": "fed-issuers-algorithm-defined",
+    "file": "federation/issuer_keys.go",
+    "old": "if !algorithm.IsValid() {",
+    "new": "if algorithm == 0 {",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^TestIssuersRequireAnAlgorithmAndAKeyManager$",
+    "why": "an issuer's constructor refuses an algorithm outside the defined set"
+  },
+  {
+    "id": "fed-issuers-key-manager-required",
+    "file": "federation/issuer_keys.go",
+    "old": "if manager == nil {\n\t\treturn fmt.Errorf(\"federation: %sIssueDependencies.Keys is required\", issuer)",
+    "new": "if false {\n\t\treturn fmt.Errorf(\"federation: %sIssueDependencies.Keys is required\", issuer)",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^TestIssuersRequireAnAlgorithmAndAKeyManager$",
+    "why": "an issuer's constructor refuses dependencies with no key manager"
+  },
+  {
+    "id": "fed-issuers-refuse-key-without-key-id",
+    "file": "federation/issuer_keys.go",
+    "old": "if info.KeyID == \"\" {",
+    "new": "if false {",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^TestIssuersRefuseAKeyWithoutAKeyID$",
+    "why": "an issuer refuses, before signing, a key its key manager reports with no kid"
+  },
+  {
+    "id": "fed-issuers-refuse-signature-from-another-key",
+    "file": "federation/issuer_keys.go",
+    "old": "if sig.KeyID != \"\" && sig.KeyID != s.keyID {",
+    "new": "if false {",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^TestIssuersRefuseASignatureFromAnotherKey$",
+    "why": "an issuer refuses a signature its key manager made with a key other than the one whose kid the header names"
+  },
+  {
+    "id": "fed-issuers-accept-signature-without-key-id",
+    "file": "federation/issuer_keys.go",
+    "old": "if sig.KeyID != \"\" && sig.KeyID != s.keyID {",
+    "new": "if sig.KeyID != s.keyID {",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^TestIssuersRefuseASignatureFromAnotherKey$",
+    "why": "an issuer accepts a signature from a key manager that names no kid with it"
+  },
+  {
+    "id": "fed-issuers-sign-for-federation-purpose",
+    "file": "federation/issuer_keys.go",
+    "old": "sig, err := s.manager.Sign(s.ctx, keys.NewSigningRequest(keys.FederationEntitySigning,",
+    "new": "sig, err := s.manager.Sign(s.ctx, keys.NewSigningRequest(keys.IDTokenSigning,",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^TestIssuersSignUnderTheContext$",
+    "why": "an issuer signs with its key manager's federation signing key, and no other purpose's"
+  },
+  {
+    "id": "fed-issuers-current-key-for-federation-purpose",
+    "file": "federation/issuer_keys.go",
+    "old": "info, err := manager.PublicKey(ctx, keys.FederationEntitySigning, algorithm)",
+    "new": "info, err := manager.PublicKey(ctx, keys.IDTokenSigning, algorithm)",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^TestIssuersSignUnderTheContext$",
+    "why": "an issuer asks its key manager for the federation signing key, and no other purpose's"
+  },
+  {
+    "id": "fed-self-issuer-published-keys-context",
+    "file": "federation/self_issue.go",
+    "old": "jwks, published, err := publishedKeys(ctx, s.deps.Keys, s.cfg.Algorithm)",
+    "new": "jwks, published, err := publishedKeys(context.Background(), s.deps.Keys, s.cfg.Algorithm)",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^TestIssuersSignUnderTheContext$",
+    "why": "SelfIssuer.EntityConfiguration asks its key manager for the keys it publishes under the caller's context"
+  },
+  {
+    "id": "fed-self-issuer-publishes-its-signing-key",
+    "file": "federation/self_issue.go",
+    "old": "if !publishes(published, kid, signer.Public()) {",
+    "new": "if !publishes(published, kid, signer.Public()) && false {",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^TestSelfIssuerRefusesAPublishedSetWithoutItsSigningKey$",
+    "why": "SelfIssuer refuses to sign an Entity Configuration whose jwks, as its key manager publishes it, leaves out the signing key"
+  },
+  {
+    "id": "fed-self-issuer-published-key-is-the-signing-key",
+    "file": "federation/issuer_keys.go",
+    "old": "if k.KeyID == kid && samePublicKey(k.PublicKey, public) {",
+    "new": "if k.KeyID == kid {",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^TestSelfIssuerRefusesAPublishedSetWithoutItsSigningKey$",
+    "why": "SelfIssuer refuses a published set that holds another key under its signing key's kid"
+  },
+  {
+    "id": "fed-self-issuer-publishes-rotation-overlap",
+    "file": "federation/issuer_keys.go",
+    "old": "set, err := keys.PublicJWKS(ctx, []keys.SigningKeyUse{\n\t\t{Manager: manager, Purpose: keys.FederationEntitySigning, Algorithm: algorithm},",
+    "new": "set, err := keys.PublicJWKS(ctx, []keys.SigningKeyUse{\n\t\t{Manager: struct{ keys.KeyManager }{manager}, Purpose: keys.FederationEntitySigning, Algorithm: algorithm},",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^(TestSelfIssuerPublishesTheKeyManagersKeys|TestHistoricalKeysIssuerRefusesWhatTheKeyManagerStillPublishes)$",
+    "why": "an issuer takes the keys its entity publishes from a rotating key manager's whole set, the outgoing key included"
+  },
+  {
+    "id": "fed-historical-keys-issuer-published-keys-context",
+    "file": "federation/historical_keys_issue.go",
+    "old": "_, published, err := publishedKeys(ctx, i.deps.Keys, i.cfg.Algorithm)",
+    "new": "_, published, err := publishedKeys(context.Background(), i.deps.Keys, i.cfg.Algorithm)",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^TestIssuersSignUnderTheContext$",
+    "why": "HistoricalKeysIssuer.Response asks its key manager for the keys it publishes under the caller's context"
+  },
+  {
+    "id": "fed-historical-keys-refuse-the-signing-key",
+    "file": "federation/historical_keys_issue.go",
+    "old": "if k.KeyID == a.signingKeyID || samePublicKey(k.PublicKey, a.signingKey) {",
+    "new": "if false {",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^(TestHistoricalKeysIssuerRefusesWhatTheKeyManagerStillPublishes|TestHistoricalKeysIssuerErrorsNameTheKeysField)$",
+    "why": "HistoricalKeysIssuer refuses the key its key manager signs with as a retired key, and says that is why"
+  },
+  {
+    "id": "fed-historical-keys-refuse-a-published-kid",
+    "file": "federation/historical_keys_issue.go",
+    "old": "if k.KeyID == published.KeyID || samePublicKey(k.PublicKey, published.PublicKey) {",
+    "new": "if samePublicKey(k.PublicKey, published.PublicKey) {",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^(TestHistoricalKeysIssuerRefusesWhatTheKeyManagerStillPublishes|TestHistoricalKeysIssuerResponseRejectsInvalidKeys)$",
+    "why": "HistoricalKeysIssuer refuses a retired key under a kid its key manager still publishes"
+  },
+  {
+    "id": "fed-historical-keys-refuse-a-published-key",
+    "file": "federation/historical_keys_issue.go",
+    "old": "if k.KeyID == published.KeyID || samePublicKey(k.PublicKey, published.PublicKey) {",
+    "new": "if k.KeyID == published.KeyID {",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^(TestHistoricalKeysIssuerRefusesWhatTheKeyManagerStillPublishes|TestHistoricalKeysIssuerResponseRejectsInvalidKeys)$",
+    "why": "HistoricalKeysIssuer refuses a retired key its key manager still publishes under another kid"
   },
   {
     "id": "client-entity-configuration-trust-marks",

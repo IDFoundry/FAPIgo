@@ -13832,8 +13832,8 @@
   {
     "id": "fed-self-issuer-published-keys-context",
     "file": "federation/self_issue.go",
-    "old": "jwks, published, err := publishedKeys(ctx, s.deps.Keys, s.cfg.Algorithm)",
-    "new": "jwks, published, err := publishedKeys(context.Background(), s.deps.Keys, s.cfg.Algorithm)",
+    "old": "jwks, published, err := publishedKeys(ctx, s.deps.Keys, s.cfg.Algorithm, s.cfg.AdditionalPublishedAlgorithms)",
+    "new": "jwks, published, err := publishedKeys(context.Background(), s.deps.Keys, s.cfg.Algorithm, s.cfg.AdditionalPublishedAlgorithms)",
     "module": "root",
     "packages": [
       "./federation"
@@ -13868,8 +13868,8 @@
   {
     "id": "fed-self-issuer-publishes-rotation-overlap",
     "file": "federation/issuer_keys.go",
-    "old": "set, err := keys.PublicJWKS(ctx, []keys.SigningKeyUse{\n\t\t{Manager: manager, Purpose: keys.FederationEntitySigning, Algorithm: algorithm},",
-    "new": "set, err := keys.PublicJWKS(ctx, []keys.SigningKeyUse{\n\t\t{Manager: struct{ keys.KeyManager }{manager}, Purpose: keys.FederationEntitySigning, Algorithm: algorithm},",
+    "old": "uses := []keys.SigningKeyUse{{Manager: manager, Purpose: keys.FederationEntitySigning, Algorithm: algorithm}}",
+    "new": "uses := []keys.SigningKeyUse{{Manager: struct{ keys.KeyManager }{manager}, Purpose: keys.FederationEntitySigning, Algorithm: algorithm}}",
     "module": "root",
     "packages": [
       "./federation"
@@ -13880,8 +13880,8 @@
   {
     "id": "fed-historical-keys-issuer-published-keys-context",
     "file": "federation/historical_keys_issue.go",
-    "old": "_, published, err := publishedKeys(ctx, i.deps.Keys, i.cfg.Algorithm)",
-    "new": "_, published, err := publishedKeys(context.Background(), i.deps.Keys, i.cfg.Algorithm)",
+    "old": "_, published, err := publishedKeys(ctx, i.deps.Keys, i.cfg.Algorithm, i.cfg.AdditionalPublishedAlgorithms)",
+    "new": "_, published, err := publishedKeys(context.Background(), i.deps.Keys, i.cfg.Algorithm, i.cfg.AdditionalPublishedAlgorithms)",
     "module": "root",
     "packages": [
       "./federation"
@@ -13924,6 +13924,330 @@
     ],
     "run": "^(TestHistoricalKeysIssuerRefusesWhatTheKeyManagerStillPublishes|TestHistoricalKeysIssuerResponseRejectsInvalidKeys)$",
     "why": "HistoricalKeysIssuer refuses a retired key its key manager still publishes under another kid"
+  },
+  {
+    "id": "validation-additional-algorithm-defined",
+    "file": "internal/validation/algorithms.go",
+    "old": "case !alg.IsValid():",
+    "new": "case false:",
+    "module": "root",
+    "packages": [
+      "./internal/validation"
+    ],
+    "run": "^TestAdditionalAlgorithms$",
+    "why": "a list of further algorithms is refused for an entry that is no defined algorithm"
+  },
+  {
+    "id": "validation-additional-algorithm-not-the-signing-one",
+    "file": "internal/validation/algorithms.go",
+    "old": "case alg == signing:",
+    "new": "case false:",
+    "module": "root",
+    "packages": [
+      "./internal/validation"
+    ],
+    "run": "^TestAdditionalAlgorithms$",
+    "why": "a list of further algorithms is refused for naming the algorithm signed with"
+  },
+  {
+    "id": "validation-additional-algorithm-once",
+    "file": "internal/validation/algorithms.go",
+    "old": "case slices.Contains(additional[:i], alg):",
+    "new": "case slices.Contains(additional[:i], alg) && false:",
+    "module": "root",
+    "packages": [
+      "./internal/validation"
+    ],
+    "run": "^TestAdditionalAlgorithms$",
+    "why": "a list of further algorithms is refused for naming one twice"
+  },
+  {
+    "id": "fed-self-issuer-additional-algorithms-validated",
+    "file": "federation/self_issue.go",
+    "old": "if err := validateAdditionalPublishedAlgorithms(\"Self\", cfg.Algorithm, cfg.AdditionalPublishedAlgorithms); err != nil {",
+    "new": "if err := validateAdditionalPublishedAlgorithms(\"Self\", cfg.Algorithm, cfg.AdditionalPublishedAlgorithms); err != nil && false {",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^TestIssuersRefuseInvalidAdditionalPublishedAlgorithms$",
+    "why": "NewSelfIssuer refuses an AdditionalPublishedAlgorithms entry that is no algorithm, the signing one, or listed twice"
+  },
+  {
+    "id": "fed-historicalkeys-issuer-additional-algorithms-validated",
+    "file": "federation/historical_keys_issue.go",
+    "old": "if err := validateAdditionalPublishedAlgorithms(\"HistoricalKeys\", cfg.Algorithm, cfg.AdditionalPublishedAlgorithms); err != nil {",
+    "new": "if err := validateAdditionalPublishedAlgorithms(\"HistoricalKeys\", cfg.Algorithm, cfg.AdditionalPublishedAlgorithms); err != nil && false {",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^TestIssuersRefuseInvalidAdditionalPublishedAlgorithms$",
+    "why": "NewHistoricalKeysIssuer refuses an AdditionalPublishedAlgorithms entry that is no algorithm, the signing one, or listed twice"
+  },
+  {
+    "id": "fed-self-issuer-publishes-additional-algorithms",
+    "file": "federation/self_issue.go",
+    "old": "jwks, published, err := publishedKeys(ctx, s.deps.Keys, s.cfg.Algorithm, s.cfg.AdditionalPublishedAlgorithms)",
+    "new": "jwks, published, err := publishedKeys(ctx, s.deps.Keys, s.cfg.Algorithm, nil)",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^TestSelfIssuerPublishesAdditionalAlgorithmsKeys$",
+    "why": "an Entity Configuration's jwks holds the key manager's keys of each further algorithm its issuer's config lists"
+  },
+  {
+    "id": "fed-issuers-publish-additional-algorithms-in-order",
+    "file": "federation/issuer_keys.go",
+    "old": "for _, further := range additional {",
+    "new": "for _, further := range slices.Backward(additional) {",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^TestSelfIssuerPublishesAdditionalAlgorithmsKeys$",
+    "why": "the further algorithms' keys are published in the order the config lists the algorithms"
+  },
+  {
+    "id": "fed-issuers-publish-signing-algorithm-first",
+    "file": "federation/issuer_keys.go",
+    "old": "uses = append(uses, keys.SigningKeyUse{Manager: manager, Purpose: keys.FederationEntitySigning, Algorithm: further})",
+    "new": "uses = append([]keys.SigningKeyUse{{Manager: manager, Purpose: keys.FederationEntitySigning, Algorithm: further}}, uses...)",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^TestSelfIssuerPublishesAdditionalAlgorithmsKeys$",
+    "why": "the signing algorithm's keys are published before any further algorithm's"
+  },
+  {
+    "id": "fed-issuers-fail-without-a-key-of-a-listed-algorithm",
+    "file": "federation/issuer_keys.go",
+    "old": "if !slices.ContainsFunc(parsed, func(k jose.ParsedJWK) bool { return k.Algorithm == use.Algorithm }) {",
+    "new": "if !slices.ContainsFunc(parsed, func(k jose.ParsedJWK) bool { return k.Algorithm == use.Algorithm }) && false {",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^TestIssuersFailWithoutAKeyOfAListedAlgorithm$",
+    "why": "an issuer fails, rather than publish or count a shorter set, when its key manager answers with no key for a listed algorithm"
+  },
+  {
+    "id": "fed-historical-keys-count-additional-algorithms",
+    "file": "federation/historical_keys_issue.go",
+    "old": "_, published, err := publishedKeys(ctx, i.deps.Keys, i.cfg.Algorithm, i.cfg.AdditionalPublishedAlgorithms)",
+    "new": "_, published, err := publishedKeys(ctx, i.deps.Keys, i.cfg.Algorithm, nil)",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^(TestHistoricalKeysIssuerRefusesAKeyPublishedUnderAnAdditionalAlgorithm|TestNewHistoricalKeysIssuerCopiesItsConfig)$",
+    "why": "HistoricalKeysIssuer refuses a retired key its key manager holds for a further algorithm the config lists"
+  },
+  {
+    "id": "fed-self-issuer-additional-algorithms-copied",
+    "file": "federation/self_issue.go",
+    "old": "c.AdditionalPublishedAlgorithms = slices.Clone(c.AdditionalPublishedAlgorithms)",
+    "new": "c.AdditionalPublishedAlgorithms = c.AdditionalPublishedAlgorithms",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^(TestNewSelfIssuerCopiesItsConfig|TestConstructorConfigClonesCopyEverySlice)$",
+    "why": "NewSelfIssuer keeps its own copy of the further algorithms whose keys it publishes"
+  },
+  {
+    "id": "fed-historicalkeys-issuer-config-copied",
+    "file": "federation/historical_keys_issue.go",
+    "old": "cfg = cfg.clone()",
+    "new": "_ = cfg.clone()",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^TestNewHistoricalKeysIssuerCopiesItsConfig$",
+    "why": "NewHistoricalKeysIssuer keeps its own copy of its config's lists"
+  },
+  {
+    "id": "fed-historicalkeys-issuer-additional-algorithms-copied",
+    "file": "federation/historical_keys_issue.go",
+    "old": "c.AdditionalPublishedAlgorithms = slices.Clone(c.AdditionalPublishedAlgorithms)",
+    "new": "c.AdditionalPublishedAlgorithms = c.AdditionalPublishedAlgorithms",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^(TestNewHistoricalKeysIssuerCopiesItsConfig|TestConstructorConfigClonesCopyEverySlice)$",
+    "why": "NewHistoricalKeysIssuer keeps its own copy of the further algorithms it counts as published"
+  },
+  {
+    "id": "fed-historicalkeys-issuer-revocation-reasons-copied",
+    "file": "federation/historical_keys_issue.go",
+    "old": "c.AdditionalRevocationReasons = slices.Clone(c.AdditionalRevocationReasons)",
+    "new": "c.AdditionalRevocationReasons = c.AdditionalRevocationReasons",
+    "module": "root",
+    "packages": [
+      "./federation"
+    ],
+    "run": "^(TestNewHistoricalKeysIssuerCopiesItsConfig|TestConstructorConfigClonesCopyEverySlice)$",
+    "why": "NewHistoricalKeysIssuer keeps its own copy of the revocation reasons it accepts"
+  },
+  {
+    "id": "srv-additional-published-algorithms-validated",
+    "file": "server/server.go",
+    "old": "if err := validation.AdditionalAlgorithms(\"Config.Federation.AdditionalPublishedAlgorithms\", cfg.Federation.Algorithm, cfg.Federation.AdditionalPublishedAlgorithms); err != nil {",
+    "new": "if err := validation.AdditionalAlgorithms(\"Config.Federation.AdditionalPublishedAlgorithms\", cfg.Federation.Algorithm, cfg.Federation.AdditionalPublishedAlgorithms); err != nil && false {",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestNewRefusesInvalidAdditionalPublishedAlgorithms$",
+    "why": "the server refuses a Federation.AdditionalPublishedAlgorithms entry that is no algorithm, the signing one, or listed twice"
+  },
+  {
+    "id": "srv-additional-published-algorithms-copied",
+    "file": "server/config_clone.go",
+    "old": "c.Federation.AdditionalPublishedAlgorithms = slices.Clone(c.Federation.AdditionalPublishedAlgorithms)",
+    "new": "c.Federation.AdditionalPublishedAlgorithms = c.Federation.AdditionalPublishedAlgorithms",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^(TestConfigCloneCopiesEverySlice|TestNewCopiesConfigSlices)$",
+    "why": "the server keeps its own copy of the further federation algorithms whose keys it publishes"
+  },
+  {
+    "id": "srv-entity-configuration-publishes-additional-algorithms",
+    "file": "server/federation.go",
+    "old": "Algorithm:                     s.cfg.Federation.Algorithm,\n\t\tAdditionalPublishedAlgorithms: s.cfg.Federation.AdditionalPublishedAlgorithms,\n\t}, federation.SelfIssueDependencies{",
+    "new": "Algorithm:                     s.cfg.Federation.Algorithm,\n\t\tAdditionalPublishedAlgorithms: nil,\n\t}, federation.SelfIssueDependencies{",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestServerEntityConfigurationPublishesAdditionalAlgorithms$",
+    "why": "the server's Entity Configuration publishes its federation keys of the further algorithms its config lists"
+  },
+  {
+    "id": "srv-historical-keys-count-additional-algorithms",
+    "file": "server/federation.go",
+    "old": "Algorithm:                     s.cfg.Federation.Algorithm,\n\t\tAdditionalPublishedAlgorithms: s.cfg.Federation.AdditionalPublishedAlgorithms,\n\t}, federation.HistoricalKeysIssueDependencies{",
+    "new": "Algorithm:                     s.cfg.Federation.Algorithm,\n\t\tAdditionalPublishedAlgorithms: nil,\n\t}, federation.HistoricalKeysIssueDependencies{",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestServerHistoricalKeysRefusesAKeyOfAnAdditionalAlgorithm$",
+    "why": "the server's HistoricalKeys refuses a federation key of a further algorithm its config lists"
+  },
+  {
+    "id": "srv-startup-resolves-additional-federation-keys",
+    "file": "server/jwks.go",
+    "old": "algorithms := append([]fapi.SignatureAlgorithm{s.cfg.Federation.Algorithm}, s.cfg.Federation.AdditionalPublishedAlgorithms...)",
+    "new": "algorithms := []fapi.SignatureAlgorithm{s.cfg.Federation.Algorithm}",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^(TestNewRequiresAKeyForEachAdditionalPublishedAlgorithm|TestNewRefusesAnAdditionalFederationKeyReusedAsProtocolKey|TestNewRefusesFederationKeysSharingAKeyID)$",
+    "why": "New resolves a federation key for every further algorithm the config lists, so a key manager without one fails at startup"
+  },
+  {
+    "id": "srv-additional-federation-key-never-a-protocol-key",
+    "file": "server/jwks.go",
+    "old": "for _, entityKey := range entityKeys {\n\t\tif err := checkFederationKeyDistinct(ctx, entityKey, published); err != nil {",
+    "new": "for _, entityKey := range entityKeys[:min(1, len(entityKeys))] {\n\t\tif err := checkFederationKeyDistinct(ctx, entityKey, published); err != nil {",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^(TestNewRefusesAnAdditionalFederationKeyReusedAsProtocolKey|TestNewRefusesFederationKeyReusedAsProtocolKey)$",
+    "why": "New refuses a further algorithm's federation key that is also a protocol key, as it does the signing one"
+  },
+  {
+    "id": "srv-startup-builds-entity-configuration-jwks",
+    "file": "server/jwks.go",
+    "old": "if _, err := keys.PublicJWKS(ctx, signingKeyUses(entityKeys), nil); err != nil {",
+    "new": "if _, err := keys.PublicJWKS(ctx, signingKeyUses(entityKeys), nil); err != nil && false {",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestNewRefusesFederationKeysSharingAKeyID$",
+    "why": "New refuses two federation keys of different algorithms under one kid, which no Entity Configuration could publish"
+  },
+  {
+    "id": "srv-further-federation-key-published-not-signed-with",
+    "file": "server/jwks.go",
+    "old": "\tif !signs {\n\t\treturn nil\n\t}\n",
+    "new": "\t_ = signs\n",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestNewPublishesAFurtherFederationKeyItCannotSignWith$",
+    "why": "a further federation algorithm's key is only published, so New doesn't sign with it and the key moved from stays published once it can't sign"
+  },
+  {
+    "id": "srv-startup-signs-with-the-federation-signing-key",
+    "file": "server/jwks.go",
+    "old": "signedWith := len(published) + min(1, len(entityKeys))",
+    "new": "signedWith := len(published)",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestNewPublishesAFurtherFederationKeyItCannotSignWith$",
+    "why": "New signs a throwaway payload with the federation signing key, as with every protocol key, so one that can't sign is refused at startup"
+  },
+  {
+    "id": "client-additional-published-algorithms-validated",
+    "file": "client/client.go",
+    "old": "if err := validation.AdditionalAlgorithms(\"Config.Federation.AdditionalPublishedAlgorithms\", cfg.Federation.Algorithm, cfg.Federation.AdditionalPublishedAlgorithms); err != nil {",
+    "new": "if err := validation.AdditionalAlgorithms(\"Config.Federation.AdditionalPublishedAlgorithms\", cfg.Federation.Algorithm, cfg.Federation.AdditionalPublishedAlgorithms); err != nil && false {",
+    "module": "root",
+    "packages": [
+      "./client"
+    ],
+    "run": "^TestNewRefusesInvalidAdditionalPublishedAlgorithms$",
+    "why": "the client refuses a Federation.AdditionalPublishedAlgorithms entry that is no algorithm, the signing one, or listed twice"
+  },
+  {
+    "id": "client-additional-published-algorithms-copied",
+    "file": "client/config.go",
+    "old": "c.Federation.AdditionalPublishedAlgorithms = slices.Clone(c.Federation.AdditionalPublishedAlgorithms)",
+    "new": "c.Federation.AdditionalPublishedAlgorithms = c.Federation.AdditionalPublishedAlgorithms",
+    "module": "root",
+    "packages": [
+      "./client"
+    ],
+    "run": "^(TestConfigCloneCopiesEverySlice|TestNewCopiesConfigSlices)$",
+    "why": "the client keeps its own copy of the further federation algorithms whose keys it publishes"
+  },
+  {
+    "id": "client-entity-configuration-publishes-additional-algorithms",
+    "file": "client/federation.go",
+    "old": "AdditionalPublishedAlgorithms: c.cfg.Federation.AdditionalPublishedAlgorithms,",
+    "new": "AdditionalPublishedAlgorithms: nil,",
+    "module": "root",
+    "packages": [
+      "./client"
+    ],
+    "run": "^TestClientEntityConfigurationPublishesAdditionalAlgorithms$",
+    "why": "the client's Entity Configuration publishes its federation keys of the further algorithms its config lists"
+  },
+  {
+    "id": "client-startup-resolves-additional-federation-keys",
+    "file": "client/key_check.go",
+    "old": "for _, alg := range cfg.Federation.AdditionalPublishedAlgorithms {",
+    "new": "for _, alg := range cfg.Federation.AdditionalPublishedAlgorithms[:0] {",
+    "module": "root",
+    "packages": [
+      "./client"
+    ],
+    "run": "^TestNewRequiresAKeyForEachAdditionalPublishedAlgorithm$",
+    "why": "New resolves a federation key for every further algorithm the client's config lists, so a key manager without one fails at startup"
   },
   {
     "id": "client-entity-configuration-trust-marks",

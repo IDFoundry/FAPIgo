@@ -49,12 +49,12 @@
   },
   {
     "id": "fed-tls-client-auth-usable-key",
-    "file": "federation/automatic_registration.go",
+    "file": "internal/fedregistration/automatic_registration.go",
     "old": "if len(thumbprints) == 0 {\n\t\treturn nil, fmt.Errorf(\"the RP JWK Set has no usable key",
     "new": "if false {\n\t\treturn nil, fmt.Errorf(\"the RP JWK Set has no usable key",
     "module": "root",
     "packages": [
-      "./federation"
+      "./internal/fedregistration"
     ],
     "run": "^TestRegisteredClientConfigFromMetadataRejectsTLSClientAuthWithoutUsableKey$",
     "why": "a tls_client_auth RP must publish a signing key its certificate can carry"
@@ -367,12 +367,12 @@
   },
   {
     "id": "fed-registration-config-copied",
-    "file": "federation/automatic_registration.go",
+    "file": "internal/fedregistration/automatic_registration.go",
     "old": "cfg = cfg.clone()",
     "new": "_ = cfg",
     "module": "root",
     "packages": [
-      "./federation"
+      "./internal/fedregistration"
     ],
     "run": "^TestNewAutomaticClientRepositoryCopiesItsConfig$",
     "why": "NewAutomaticClientRepository keeps its own copy of the config's slices, so editing the caller's afterwards changes no registration"
@@ -439,12 +439,12 @@
   },
   {
     "id": "fed-omitted-grant-types-no-client-credentials",
-    "file": "federation/automatic_registration.go",
+    "file": "internal/fedregistration/automatic_registration.go",
     "old": "cfg.AllowsClientCredentialsGrant = a.cfg.AllowsClientCredentialsGrant && grantTypePermitted(m.GrantTypes, limits.grantTypes, clientCredentialsGrantType)",
     "new": "cfg.AllowsClientCredentialsGrant = a.cfg.AllowsClientCredentialsGrant && (m.GrantTypes == nil || grantTypePermitted(m.GrantTypes, limits.grantTypes, clientCredentialsGrantType))",
     "module": "root",
     "packages": [
-      "./federation",
+      "./internal/fedregistration",
       "./server"
     ],
     "run": "^TestAutomaticRegistrationOmittedGrantTypesMeansCodeFlowOnly$",
@@ -452,12 +452,12 @@
   },
   {
     "id": "fed-omitted-grant-types-no-ciba",
-    "file": "federation/automatic_registration.go",
+    "file": "internal/fedregistration/automatic_registration.go",
     "old": "!grantTypePermitted(m.GrantTypes, permittedGrants, cibaGrantType)",
     "new": "!(m.GrantTypes == nil || grantTypePermitted(m.GrantTypes, permittedGrants, cibaGrantType))",
     "module": "root",
     "packages": [
-      "./federation",
+      "./internal/fedregistration",
       "./server"
     ],
     "run": "^TestAutomaticRegistrationOmittedGrantTypesMeansCodeFlowOnly$",
@@ -465,24 +465,24 @@
   },
   {
     "id": "fed-ciba-delivery-mode-required",
-    "file": "federation/automatic_registration.go",
+    "file": "internal/fedregistration/automatic_registration.go",
     "old": "if m.BackchannelTokenDeliveryMode == \"\" {\n\t\treturn errors.New(\"backchannel_token_delivery_mode is required to register for CIBA\")\n\t}",
     "new": "if m.BackchannelTokenDeliveryMode == \"\" {\n\t\tm.BackchannelTokenDeliveryMode = \"poll\"\n\t}",
     "module": "root",
     "packages": [
-      "./federation"
+      "./internal/fedregistration"
     ],
     "run": "^(TestAutomaticRegistrationRequiresCIBADeliveryMode|TestRegisteredClientConfigFromMetadataRequiresCIBADeliveryMode)$",
     "why": "an RP registering for CIBA without a backchannel_token_delivery_mode is refused, not registered for poll"
   },
   {
     "id": "fed-grant-types-policy-bound",
-    "file": "federation/automatic_registration.go",
+    "file": "internal/fedregistration/automatic_registration.go",
     "old": "return slices.Contains(grantTypes, grant) && permitted.allows(grant)",
     "new": "return slices.Contains(grantTypes, grant)",
     "module": "root",
     "packages": [
-      "./federation"
+      "./internal/fedregistration"
     ],
     "run": "^TestGrantTypePermittedHoldsListedGrantsToPolicy$",
     "why": "a grant an RP's grant_types lists is still withheld when the Trust Chain's metadata policy on grant_types doesn't permit it, however the parameter came to list it"
@@ -2681,36 +2681,36 @@
   },
   {
     "id": "fed-resolution-panic-recovered",
-    "file": "federation/automatic_registration.go",
+    "file": "internal/fedregistration/automatic_registration.go",
     "old": "defer func() { a.finishResolution(id, call, entry, err, recover()) }()",
     "new": "defer func() { a.finishResolution(id, call, entry, err, nil) }()",
     "module": "root",
     "packages": [
-      "./federation"
+      "./internal/fedregistration"
     ],
     "run": "^TestResolutionPanicLeavesProcessAlive$",
     "why": "a panic on a Trust Chain resolution's goroutine, in OnResolutionFailure, the transport or the Clock, is recovered rather than ending the process"
   },
   {
     "id": "fed-resolution-panic-fails-waiters",
-    "file": "federation/automatic_registration.go",
+    "file": "internal/fedregistration/automatic_registration.go",
     "old": "entry, err = cachedClient{}, newResolutionPanicError(id, panicked)",
     "new": "entry, err = cachedClient{}, nil",
     "module": "root",
     "packages": [
-      "./federation"
+      "./internal/fedregistration"
     ],
     "run": "^TestResolutionPanicLeavesProcessAlive$",
     "why": "every caller waiting on a resolution that panicked gets an error, never a zero registration"
   },
   {
     "id": "fed-resolution-panic-store-unavailable",
-    "file": "federation/automatic_registration.go",
+    "file": "internal/fedregistration/automatic_registration.go",
     "old": "func (e *resolutionPanicError) Unwrap() error { return storage.ErrStoreUnavailable }",
     "new": "func (e *resolutionPanicError) Unwrap() error { return nil }",
     "module": "root",
     "packages": [
-      "./federation",
+      "./internal/fedregistration",
       "./server"
     ],
     "run": "^(TestResolutionPanicLeavesProcessAlive|TestAutomaticRegistrationHookPanicAnswersServerError)$",
@@ -2718,60 +2718,60 @@
   },
   {
     "id": "fed-resolution-failure-remembered-before-hook",
-    "file": "federation/automatic_registration.go",
+    "file": "internal/fedregistration/automatic_registration.go",
     "old": "a.rememberFailure(id, err, a.clock.Now())\n\t\ta.publishFailure(call, err)\n\t\tif a.cfg.OnResolutionFailure != nil {\n\t\t\ta.cfg.OnResolutionFailure(ctx, id, err)\n\t\t}",
     "new": "a.publishFailure(call, err)\n\t\tif a.cfg.OnResolutionFailure != nil {\n\t\t\ta.cfg.OnResolutionFailure(ctx, id, err)\n\t\t}\n\t\ta.rememberFailure(id, err, a.clock.Now())",
     "module": "root",
     "packages": [
-      "./federation"
+      "./internal/fedregistration"
     ],
     "run": "^(TestResolutionPanicLeavesProcessAlive|TestResolutionEndingWithoutResultFailsClosed)$",
     "why": "a resolution's failure is remembered before OnResolutionFailure runs, so a hook that panics still leaves it remembered"
   },
   {
     "id": "fed-resolution-unfinished-fails-closed",
-    "file": "federation/automatic_registration.go",
+    "file": "internal/fedregistration/automatic_registration.go",
     "old": "entry, err := cachedClient{}, errResolutionUnfinished",
     "new": "entry, err := cachedClient{}, error(nil)",
     "module": "root",
     "packages": [
-      "./federation"
+      "./internal/fedregistration"
     ],
     "run": "^TestResolutionEndingWithoutResultFailsClosed$",
     "why": "a resolution whose goroutine ends without a result (runtime.Goexit) fails its callers rather than handing them a zero registration"
   },
   {
     "id": "fed-resolution-cache-lock-released-on-panic",
-    "file": "federation/automatic_registration.go",
+    "file": "internal/fedregistration/automatic_registration.go",
     "old": "a.rememberRegistration(id, entry, a.clock.Now())",
     "new": "a.mu.Lock(); a.cacheRegistration(id, entry, a.clock.Now()); delete(a.failures, id); a.mu.Unlock()",
     "module": "root",
     "packages": [
-      "./federation"
+      "./internal/fedregistration"
     ],
     "run": "^TestResolutionPanicLeavesProcessAlive$",
     "why": "the Clock is read before the repository's lock is taken to cache a registration, so a panic there can't leave the lock held and every later resolution waiting on it"
   },
   {
     "id": "fed-resolution-abandoned-frees-place",
-    "file": "federation/automatic_registration.go",
+    "file": "internal/fedregistration/automatic_registration.go",
     "old": "if a.inflight[id] == call {\n\t\tdelete(a.inflight, id)\n\t}\n\ta.running--",
     "new": "if a.inflight[id] == call {\n\t\tdelete(a.inflight, id)\n\t\ta.running--\n\t}",
     "module": "root",
     "packages": [
-      "./federation"
+      "./internal/fedregistration"
     ],
     "run": "^TestAbandonedResolutionFreesItsPlace$",
     "why": "a resolution every caller abandoned still frees its place under MaxConcurrentResolutions when its goroutine ends, whether it returned or panicked, so callers cancelling their own requests can't use the places up"
   },
   {
     "id": "fed-rp-key-thumbprint-own-algorithm",
-    "file": "federation/automatic_registration.go",
+    "file": "internal/fedregistration/automatic_registration.go",
     "old": "jose.AnswersToKeyID(c.KeyID, c.PublicKey, c.Algorithm, kid)",
     "new": "jose.AnswersToKeyID(c.KeyID, c.PublicKey, fapi.ES256, kid)",
     "module": "root",
     "packages": [
-      "./federation"
+      "./internal/fedregistration"
     ],
     "run": "^TestAutomaticClientKeySourceMatchesThumbprintOfKeyWithoutKeyID$",
     "why": "an automatically registered RP's key published without a kid answers to its thumbprint whatever its algorithm, an RSA or Ed25519 key's as well as a P-256 one's"
@@ -2893,7 +2893,7 @@
     "packages": [
       "./internal/jose",
       "./server",
-      "./federation"
+      "./internal/fedregistration"
     ],
     "run": "^(TestAnswersToKeyID|TestKeyCandidatesMatchKeyIDs|TestClientKeyWithoutKeyIDMatchesItsThumbprint|TestAutomaticClientKeySourceMatchesThumbprintOfKeyWithoutKeyID)$",
     "why": "a client key registered without a kid answers to its RFC 7638 thumbprint, at the server and in a federation RP's key set"
@@ -2907,7 +2907,7 @@
     "packages": [
       "./internal/jose",
       "./server",
-      "./federation"
+      "./internal/fedregistration"
     ],
     "run": "^(TestAnswersToKeyID|TestKeyCandidatesMatchKeyIDs|TestClientKeyWithoutKeyIDMatchesItsThumbprint|TestAutomaticClientKeySourceMatchesThumbprintOfKeyWithoutKeyID)$",
     "why": "a client key answers only to its own kid or thumbprint, not to any kid a request names"
@@ -2933,7 +2933,7 @@
     "packages": [
       "./internal/jose",
       "./server",
-      "./federation"
+      "./internal/fedregistration"
     ],
     "run": "^(TestAnswersToKeyID|TestKeyCandidatesMatchKeyIDs|TestClientKeyWithoutKeyIDMatchesItsThumbprint|TestAutomaticClientKeySourceMatchesThumbprintOfKeyWithoutKeyID)$",
     "why": "a key registered with a kid answers to that kid alone, not to any other a request names"
@@ -4817,24 +4817,24 @@
   },
   {
     "id": "federation-absent-scope-held-to-policy",
-    "file": "federation/automatic_registration.go",
+    "file": "internal/fedregistration/automatic_registration.go",
     "old": "(resolved == nil || slices.Contains(listed, s)) && permitted.allows(s)",
     "new": "(resolved == nil || slices.Contains(listed, s)) && (permitted.allows(s) || true)",
     "module": "root",
     "packages": [
-      "./federation"
+      "./internal/fedregistration"
     ],
     "run": "^TestAutomaticRegistrationNarrowsGrantsByResolvedMetadata$",
     "why": "an RP leaving scope out gets only the AllowedScopes the metadata policy permits"
   },
   {
     "id": "federation-default-subject-type-held-to-policy",
-    "file": "federation/automatic_registration.go",
+    "file": "internal/fedregistration/automatic_registration.go",
     "old": "if permitted.allows(t.String()) {",
     "new": "if permitted.allows(t.String()) || true {",
     "module": "root",
     "packages": [
-      "./federation"
+      "./internal/fedregistration"
     ],
     "run": "^TestAutomaticRegistrationSubjectTypeDefaultHeldToPolicy$",
     "why": "an RP naming no subject_type gets a default the metadata policy permits"
@@ -4847,7 +4847,7 @@
     "module": "root",
     "packages": [
       "./internal/federation",
-      "./federation"
+      "./internal/fedregistration"
     ],
     "run": "^(TestPermittedSpaceDelimitedStrings|TestAutomaticRegistrationNarrowsGrantsByResolvedMetadata|TestAutomaticRegistrationRARTypesAbsentUnderEachOperator)$",
     "why": "a one_of bounds the scopes, or the authorization_details_types, an RP leaving the parameter out gets"
@@ -4890,12 +4890,12 @@
   },
   {
     "id": "federation-rp-auth-methods-quoted",
-    "file": "federation/automatic_registration.go",
+    "file": "internal/fedregistration/automatic_registration.go",
     "old": "_supported %q is supported and permitted by allowed",
     "new": "_supported %v is supported and permitted by allowed",
     "module": "root",
     "packages": [
-      "./federation"
+      "./internal/fedregistration"
     ],
     "run": "^TestAutomaticRegistrationFailureQuotesRPChoices$",
     "why": "an RP's token_endpoint_auth_methods_supported is quoted in the failure OnResolutionFailure sees"
@@ -5082,12 +5082,12 @@
   },
   {
     "id": "federation-x5c-must-hold-the-jwk-key",
-    "file": "federation/automatic_registration.go",
+    "file": "internal/fedregistration/automatic_registration.go",
     "old": "if !ok || !pub.Equal(cert.PublicKey) {",
     "new": "if !ok || !pub.Equal(cert.PublicKey) && false {",
     "module": "root",
     "packages": [
-      "./federation"
+      "./internal/fedregistration"
     ],
     "run": "^TestCertificateThumbprintsFromJWKSRequiresTheEntrysOwnKey$",
     "why": "self_signed_tls_client_auth registers only an x5c certificate holding its entry's own key (RFC 7517 §4.7)"
@@ -5232,7 +5232,7 @@
     "module": "root",
     "packages": [
       "./internal/federation",
-      "./federation"
+      "./internal/fedregistration"
     ],
     "run": "^(TestPermittedArrayStrings|TestAutomaticRegistrationRARTypesAbsentUnderEachOperator)$",
     "why": "a string one_of option on an array parameter permits that value when the parameter is left out"
@@ -5245,7 +5245,7 @@
     "module": "root",
     "packages": [
       "./internal/federation",
-      "./federation"
+      "./internal/fedregistration"
     ],
     "run": "^(TestPermittedArrayStrings|TestAutomaticRegistrationRARTypesAbsentUnderEachOperator)$",
     "why": "an array one_of option on an array parameter permits its elements when the parameter is left out"
@@ -5271,7 +5271,7 @@
     "module": "root",
     "packages": [
       "./internal/federation",
-      "./federation"
+      "./internal/fedregistration"
     ],
     "run": "^(TestPermittedArrayStrings|TestAutomaticRegistrationRARTypesAbsentUnderEachOperator)$",
     "why": "a one_of alone bounds an omitted array parameter to its listed values, not to nothing"
@@ -5799,7 +5799,8 @@
     "new": "if now.After(expiresAt) {",
     "module": "root",
     "packages": [
-      "./federation"
+      "./federation",
+      "./internal/fedregistration"
     ],
     "run": "^(TestResolveRefusesChainExpiredWhileResolving|TestAutomaticRegistrationRefusesChainExpiredWhileRegistering|TestAutomaticRegistrationRefusesChainExpiredWhileResolving)$",
     "why": "a chain still within MaxClockSkew of its exp when its resolution finishes is accepted, as each statement's exp check accepts it"
@@ -5811,43 +5812,45 @@
     "new": "if err := r.checkChainUnexpired(subjectID, resolved.expiresAt, r.deps.Clock.Now()); err != nil && false {",
     "module": "root",
     "packages": [
-      "./federation"
+      "./federation",
+      "./internal/fedregistration"
     ],
     "run": "^(TestResolveRefusesChainExpiredWhileResolving|TestAutomaticRegistrationRefusesChainExpiredWhileRegistering|TestAutomaticRegistrationRefusesChainExpiredWhileResolving)$",
     "why": "Resolve refuses a Trust Chain that expired before its resolution finished"
   },
   {
     "id": "fed-register-expiry-check",
-    "file": "federation/automatic_registration.go",
-    "old": "if err := a.resolver.checkChainUnexpired(string(id), resolved.expiresAt, now); err != nil {",
-    "new": "if err := a.resolver.checkChainUnexpired(string(id), resolved.expiresAt, now); err != nil && false {",
+    "file": "internal/fedregistration/automatic_registration.go",
+    "old": "if err := a.resolverInternals().CheckChainUnexpired(string(id), resolved.ExpiresAt(), now); err != nil {",
+    "new": "if err := a.resolverInternals().CheckChainUnexpired(string(id), resolved.ExpiresAt(), now); err != nil && false {",
     "module": "root",
     "packages": [
-      "./federation"
+      "./federation",
+      "./internal/fedregistration"
     ],
     "run": "^(TestResolveRefusesChainExpiredWhileResolving|TestAutomaticRegistrationRefusesChainExpiredWhileRegistering|TestAutomaticRegistrationRefusesChainExpiredWhileResolving)$",
     "why": "automatic registration refuses a chain that expired while the registration was built (jwks_uri fetch)"
   },
   {
     "id": "fed-reentrant-hook-published-failure",
-    "file": "federation/automatic_registration.go",
+    "file": "internal/fedregistration/automatic_registration.go",
     "old": "if ok && call.failure != nil {",
     "new": "if ok && call.failure != nil && false {",
     "module": "root",
     "packages": [
-      "./federation"
+      "./internal/fedregistration"
     ],
     "run": "^(TestReentrantResolutionFailureHookReturns|TestReentrantResolutionFailureHookReturnsWhenMemoryFull)$",
     "why": "a request for a client_id whose resolution is reporting its failure gets it at once instead of waiting on the hook"
   },
   {
     "id": "fed-reentrant-hook-publish",
-    "file": "federation/automatic_registration.go",
+    "file": "internal/fedregistration/automatic_registration.go",
     "old": "\t\ta.publishFailure(call, err)\n",
     "new": "\t\t_ = call\n",
     "module": "root",
     "packages": [
-      "./federation"
+      "./internal/fedregistration"
     ],
     "run": "^(TestReentrantResolutionFailureHookReturns|TestReentrantResolutionFailureHookReturnsWhenMemoryFull)$",
     "why": "the failure is published on the in-flight resolution before OnResolutionFailure runs"
@@ -9218,216 +9221,216 @@
   },
   {
     "id": "fed-choice-declared-in-its-list",
-    "file": "federation/automatic_registration_algorithms.go",
+    "file": "internal/fedregistration/automatic_registration_algorithms.go",
     "old": "if declared != \"\" && supported != nil && !slices.Contains(supported, declared) {",
     "new": "if false {",
     "module": "root",
     "packages": [
-      "./federation"
+      "./internal/fedregistration"
     ],
     "run": "^TestRegistrationChoosesSigningAlgorithms$",
     "why": "a declared algorithm must be among the RP's own list beside it (RP Metadata Choices 1.0 §2)"
   },
   {
     "id": "fed-choice-honours-declared",
-    "file": "federation/automatic_registration_algorithms.go",
+    "file": "internal/fedregistration/automatic_registration_algorithms.go",
     "old": "if alg, err := fapi.ParseSignatureAlgorithm(declared); err == nil && c.permits(alg) {",
     "new": "if alg, err := fapi.ParseSignatureAlgorithm(declared); false && err == nil && c.permits(alg) {",
     "module": "root",
     "packages": [
-      "./federation"
+      "./internal/fedregistration"
     ],
     "run": "^TestRegistrationChoosesSigningAlgorithms$",
     "why": "an RP's declared algorithm is registered when the OP offers and permits it"
   },
   {
     "id": "fed-choice-offered-only",
-    "file": "federation/automatic_registration_algorithms.go",
+    "file": "internal/fedregistration/automatic_registration_algorithms.go",
     "old": "return slices.Contains(c.offered, alg) &&",
     "new": "return true &&",
     "module": "root",
     "packages": [
-      "./federation"
+      "./internal/fedregistration"
     ],
     "run": "^TestRegistrationChoosesSigningAlgorithms$",
     "why": "a declared algorithm the OP doesn't offer for the purpose is never registered"
   },
   {
     "id": "fed-choice-within-requirements",
-    "file": "federation/automatic_registration_algorithms.go",
+    "file": "internal/fedregistration/automatic_registration_algorithms.go",
     "old": "(len(c.required) == 0 || slices.Contains(c.required, alg)) &&",
     "new": "true &&",
     "module": "root",
     "packages": [
-      "./federation"
+      "./internal/fedregistration"
     ],
     "run": "^TestEntityRequirementsNarrowTheChoice$",
     "why": "EntityRequirements narrows the algorithm chosen, and the RP's metadata can't widen it"
   },
   {
     "id": "fed-choice-within-policy",
-    "file": "federation/automatic_registration_algorithms.go",
+    "file": "internal/fedregistration/automatic_registration_algorithms.go",
     "old": "c.permitted.allows(alg.String())",
     "new": "true",
     "module": "root",
     "packages": [
-      "./federation"
+      "./internal/fedregistration"
     ],
     "run": "^TestMetadataPolicyBoundsSigningAlgorithmChoices$",
     "why": "the metadata policy on the singular parameter bounds an algorithm chosen from the RP's list or the OP's own"
   },
   {
     "id": "fed-choice-pins-absent",
-    "file": "federation/automatic_registration_algorithms.go",
+    "file": "internal/fedregistration/automatic_registration_algorithms.go",
     "old": "if !pinAbsent {",
     "new": "if true {",
     "module": "root",
     "packages": [
-      "./federation"
+      "./internal/fedregistration"
     ],
     "run": "^TestRegistrationChoosesSigningAlgorithms$",
     "why": "an RP naming no ID token or JARM algorithm is registered with the first one the OP permits"
   },
   {
     "id": "fed-choice-absent-none-permitted",
-    "file": "federation/automatic_registration_algorithms.go",
+    "file": "internal/fedregistration/automatic_registration_algorithms.go",
     "old": "return 0, fmt.Errorf(\"%s is absent, and no algorithm this OP %s is permitted by the entity's requirements and the metadata policy\", c.single, c.what)",
     "new": "return 0, nil",
     "module": "root",
     "packages": [
-      "./federation"
+      "./internal/fedregistration"
     ],
     "run": "^TestRegistrationRefusesWhenNothingIsPermitted$",
     "why": "an RP naming no algorithm fails to register when none the OP offers is permitted, rather than getting none"
   },
   {
     "id": "fed-choice-none-listed",
-    "file": "federation/automatic_registration_algorithms.go",
+    "file": "internal/fedregistration/automatic_registration_algorithms.go",
     "old": "return 0, fmt.Errorf(\"no algorithm %s or %s names is one this OP %s, permitted by the entity's requirements and the metadata policy\", c.single, c.plural, c.what)",
     "new": "return 0, nil",
     "module": "root",
     "packages": [
-      "./federation"
+      "./internal/fedregistration"
     ],
     "run": "^TestRegistrationChoosesSigningAlgorithms$",
     "why": "an RP whose metadata names no algorithm the OP offers and permits fails to register (RP Metadata Choices 1.0 §4)"
   },
   {
     "id": "fed-choice-unoffered-purpose-unread",
-    "file": "federation/automatic_registration_algorithms.go",
+    "file": "internal/fedregistration/automatic_registration_algorithms.go",
     "old": "if len(p.choice.offered) == 0 {",
     "new": "if false {",
     "module": "root",
     "packages": [
-      "./federation"
+      "./internal/fedregistration"
     ],
     "run": "^TestRegistrationLeavesUnofferedPurposesUnread$",
     "why": "a purpose the OP has no algorithms for leaves the RP's parameters for it unread"
   },
   {
     "id": "fed-choice-userinfo-unsigned-op",
-    "file": "federation/automatic_registration_algorithms.go",
+    "file": "internal/fedregistration/automatic_registration_algorithms.go",
     "old": "if m.UserInfoSignedResponseAlg != \"\" && len(a.cfg.UserInfoSigningAlgorithms) == 0 {",
     "new": "if false {",
     "module": "root",
     "packages": [
-      "./federation"
+      "./internal/fedregistration"
     ],
     "run": "^TestRegistrationLeavesUnofferedPurposesUnread$",
     "why": "an RP asking for signed UserInfo responses from an OP signing none fails to register"
   },
   {
     "id": "fed-requirements-hook-error",
-    "file": "federation/automatic_registration_algorithms.go",
-    "old": "return EntityRequirements{}, fmt.Errorf(\"entity requirements: %w\", err)",
-    "new": "return EntityRequirements{}, nil",
+    "file": "internal/fedregistration/automatic_registration_algorithms.go",
+    "old": "return federation.EntityRequirements{}, fmt.Errorf(\"entity requirements: %w\", err)",
+    "new": "return federation.EntityRequirements{}, nil",
     "module": "root",
     "packages": [
-      "./federation"
+      "./internal/fedregistration"
     ],
     "run": "^TestEntityRequirementsErrorsFailTheRegistration$",
     "why": "an EntityRequirements error fails the registration, with no fallback to the unnarrowed choice"
   },
   {
     "id": "fed-requirements-valid-algorithms",
-    "file": "federation/automatic_registration_algorithms.go",
+    "file": "internal/fedregistration/automatic_registration_algorithms.go",
     "old": "if !alg.IsValid() {",
     "new": "if false {",
     "module": "root",
     "packages": [
-      "./federation"
+      "./internal/fedregistration"
     ],
     "run": "^TestEntityRequirementsErrorsFailTheRegistration$",
     "why": "a requirement naming no algorithm this package implements fails the registration"
   },
   {
     "id": "fed-requirements-declared-assertion",
-    "file": "federation/automatic_registration.go",
+    "file": "internal/fedregistration/automatic_registration.go",
     "old": "if len(c.required) > 0 && !slices.Contains(c.required, alg) {",
     "new": "if false {",
     "module": "root",
     "packages": [
-      "./federation"
+      "./internal/fedregistration"
     ],
     "run": "^TestEntityRequirementsNarrowTheChoice$",
     "why": "a declared client assertion algorithm outside the entity's requirements fails registration: the RP signs with it"
   },
   {
     "id": "fed-requirements-listed-assertions",
-    "file": "federation/automatic_registration.go",
+    "file": "internal/fedregistration/automatic_registration.go",
     "old": "(len(c.required) == 0 || slices.Contains(c.required, alg)) && c.permitted.allows(alg.String())",
     "new": "c.permitted.allows(alg.String())",
     "module": "root",
     "packages": [
-      "./federation"
+      "./internal/fedregistration"
     ],
     "run": "^TestEntityRequirementsNarrowTheChoice$",
     "why": "EntityRequirements narrows the client assertion algorithms an RP lists, or the OP's defaults"
   },
   {
     "id": "fed-policy-id-token-alg",
-    "file": "federation/automatic_registration.go",
+    "file": "internal/fedregistration/automatic_registration.go",
     "old": "{\"id_token_signed_response_alg\", intfed.PermittedStrings, \"id_token_signing_alg_values_supported\", &limits.idTokenAlgs},",
     "new": "{\"id_token_signed_response_alg_unread\", intfed.PermittedStrings, \"id_token_signing_alg_values_supported\", &limits.idTokenAlgs},",
     "module": "root",
     "packages": [
-      "./federation"
+      "./internal/fedregistration"
     ],
     "run": "^TestAutomaticRegistrationHoldsSigningAlgorithmChoicesToPolicy$",
     "why": "a superior's policy on id_token_signed_response_alg is read to bound the choice"
   },
   {
     "id": "fed-remembered-failure-unavailable",
-    "file": "federation/automatic_registration.go",
+    "file": "internal/fedregistration/automatic_registration.go",
     "old": "\tif e.unavailable {\n\t\treturn storage.ErrStoreUnavailable\n\t}",
     "new": "\tif false {\n\t\treturn storage.ErrStoreUnavailable\n\t}",
     "module": "root",
     "packages": [
-      "./federation"
+      "./internal/fedregistration"
     ],
     "run": "^TestAutomaticRegistrationRequirementsOutage$",
     "why": "a remembered requirements-store outage is still answered as unavailable (server_error), not invalid_client"
   },
   {
     "id": "fed-on-registered",
-    "file": "federation/automatic_registration.go",
+    "file": "internal/fedregistration/automatic_registration.go",
     "old": "a.cfg.OnRegistered(ctx, algs)",
     "new": "_ = algs",
     "module": "root",
     "packages": [
-      "./federation"
+      "./internal/fedregistration"
     ],
     "run": "^TestAutomaticRegistrationReportsRegisteredAlgorithms$",
     "why": "OnRegistered is told each registration"
   },
   {
     "id": "fed-automatic-registration-extension-guard",
-    "file": "federation/automatic_registration.go",
-    "old": "if !resolver.cfg.ExtensionAlgorithms {",
+    "file": "internal/fedregistration/automatic_registration.go",
+    "old": "if !fedaccess.ResolverInternalsOf(resolver).ExtensionAlgorithms() {",
     "new": "if false {",
     "module": "root",
     "packages": [
-      "./federation"
+      "./internal/fedregistration"
     ],
     "run": "^TestNewAutomaticClientRepositoryGuardsExtensionAlgorithms$",
     "why": "NewAutomaticClientRepository refuses an extension algorithm unless the resolver's ExtensionAlgorithms is on"
@@ -9890,26 +9893,26 @@
   },
   {
     "id": "fed-restricted-automatic-registration",
-    "file": "federation/automatic_registration.go",
+    "file": "internal/fedregistration/automatic_registration.go",
     "old": "extalg.FindRestricted(cfg, \"ClientAssertionAlgorithms\", \"RequestObjectAlgorithms\", \"IDTokenSigningAlgorithms\"); found {",
     "new": "extalg.FindRestricted(nil); found {",
     "module": "root",
     "packages": [
-      "./federation"
+      "./internal/fedregistration"
     ],
-    "run": "^TestFederationRefusesMLDSAOutsideItsPurposes$",
+    "run": "^TestAutomaticRegistrationRefusesMLDSAOutsideItsPurposes$",
     "why": "NewAutomaticClientRepository refuses ML-DSA-65 for anything the server signs but ID tokens"
   },
   {
     "id": "fed-restricted-id-tokens",
-    "file": "federation/automatic_registration.go",
+    "file": "internal/fedregistration/automatic_registration.go",
     "old": "extalg.FindRestricted(cfg, \"ClientAssertionAlgorithms\", \"RequestObjectAlgorithms\", \"IDTokenSigningAlgorithms\"); found {",
     "new": "extalg.FindRestricted(cfg, \"ClientAssertionAlgorithms\", \"RequestObjectAlgorithms\"); found {",
     "module": "root",
     "packages": [
-      "./federation"
+      "./internal/fedregistration"
     ],
-    "run": "^TestFederationRefusesMLDSAOutsideItsPurposes$",
+    "run": "^TestAutomaticRegistrationRefusesMLDSAOutsideItsPurposes$",
     "why": "automatic registration accepts ML-DSA-65 among its ID token algorithms"
   },
   {
@@ -10166,12 +10169,12 @@
   },
   {
     "id": "fed-registration-max-resolution-duration",
-    "file": "federation/automatic_registration.go",
-    "old": "resolveCtx, cancel := a.resolver.withResolutionDeadline(context.WithoutCancel(ctx))",
+    "file": "internal/fedregistration/automatic_registration.go",
+    "old": "resolveCtx, cancel := a.resolverInternals().WithResolutionDeadline(context.WithoutCancel(ctx))",
     "new": "resolveCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))",
     "module": "root",
     "packages": [
-      "./federation"
+      "./internal/fedregistration"
     ],
     "run": "^TestAutomaticRegistrationEndsAtMaxResolutionDuration$",
     "why": "an automatic registration frees its MaxConcurrentResolutions place at Limits.MaxResolutionDuration, jwks_uri fetch included, though its caller never hangs up"
@@ -10239,24 +10242,24 @@
   },
   {
     "id": "fed-resolution-deadline-failure-remembered",
-    "file": "federation/automatic_registration.go",
+    "file": "internal/fedregistration/automatic_registration.go",
     "old": "if errors.Is(ctx.Err(), context.Canceled) {",
     "new": "if ctx.Err() != nil {",
     "module": "root",
     "packages": [
-      "./federation"
+      "./internal/fedregistration"
     ],
     "run": "^TestAutomaticRegistrationEndsAtMaxResolutionDuration$",
     "why": "a registration stopped at MaxResolutionDuration is remembered and reported, so repeated requests don't each start another"
   },
   {
     "id": "fed-non-entity-id-takes-no-place",
-    "file": "federation/automatic_registration.go",
-    "old": "if err := ValidEntityID(string(id)); err != nil {",
-    "new": "if err := ValidEntityID(string(id)); err != nil && false {",
+    "file": "internal/fedregistration/automatic_registration.go",
+    "old": "if err := federation.ValidEntityID(string(id)); err != nil {",
+    "new": "if err := federation.ValidEntityID(string(id)); err != nil && false {",
     "module": "root",
     "packages": [
-      "./federation"
+      "./internal/fedregistration"
     ],
     "run": "^(TestAutomaticRegistrationRefusesNonEntityIDWithoutAPlace|TestAutomaticClientRepositoryDoesNotReportNonFederationFailures)$",
     "why": "a client_id that isn't an Entity Identifier is refused before it takes a MaxConcurrentResolutions place"
@@ -10371,36 +10374,36 @@
   },
   {
     "id": "fed-encryption-key-management-offered",
-    "file": "federation/automatic_registration.go",
+    "file": "internal/fedregistration/automatic_registration.go",
     "old": "if !slices.Contains(o.keyManagement, alg) {",
     "new": "if false {",
     "module": "root",
     "packages": [
-      "./federation"
+      "./internal/fedregistration"
     ],
     "run": "^TestRegisteredClientConfigFromMetadataRefusesEncryptionNotOffered$",
     "why": "automatic registration refuses a Relying Party asking for encryption with a key management algorithm the OP doesn't encrypt with"
   },
   {
     "id": "fed-encryption-content-encryption-offered",
-    "file": "federation/automatic_registration.go",
+    "file": "internal/fedregistration/automatic_registration.go",
     "old": "if !slices.Contains(o.contentEncryption, enc) {",
     "new": "if false {",
     "module": "root",
     "packages": [
-      "./federation"
+      "./internal/fedregistration"
     ],
     "run": "^TestRegisteredClientConfigFromMetadataRefusesEncryptionNotOffered$",
     "why": "automatic registration refuses a Relying Party asking for encryption with a content encryption algorithm the OP doesn't encrypt with"
   },
   {
     "id": "fed-encryption-id-token-unchecked-without-id-tokens",
-    "file": "federation/automatic_registration.go",
+    "file": "internal/fedregistration/automatic_registration.go",
     "old": "checked: len(a.cfg.IDTokenSigningAlgorithms) > 0,",
     "new": "checked: true,",
     "module": "root",
     "packages": [
-      "./federation"
+      "./internal/fedregistration"
     ],
     "run": "^TestRegisteredClientConfigFromMetadataRefusesEncryptionNotOffered$",
     "why": "an OP issuing no ID tokens leaves a Relying Party's ID token encryption pair unchecked, as it does its ID token signing algorithm"
@@ -11031,36 +11034,36 @@
   },
   {
     "id": "fed-assertion-declared-offered",
-    "file": "federation/automatic_registration.go",
+    "file": "internal/fedregistration/automatic_registration.go",
     "old": "if !c.offers(alg) {",
     "new": "if false {",
     "module": "root",
     "packages": [
-      "./federation"
+      "./internal/fedregistration"
     ],
     "run": "^TestRegistrationHoldsClientAssertionsToTheOPsAlgorithms$",
     "why": "a declared token_endpoint_auth_signing_alg the OP doesn't accept client assertions signed with fails the registration, rather than registering a client whose every assertion is refused"
   },
   {
     "id": "fed-assertion-listed-offered",
-    "file": "federation/automatic_registration.go",
+    "file": "internal/fedregistration/automatic_registration.go",
     "old": "return c.offers(alg) && (len(c.required) == 0",
     "new": "return (len(c.required) == 0",
     "module": "root",
     "packages": [
-      "./federation"
+      "./internal/fedregistration"
     ],
     "run": "^TestRegistrationHoldsClientAssertionsToTheOPsAlgorithms$",
     "why": "token_endpoint_auth_signing_alg_values_supported is narrowed to the algorithms the OP accepts client assertions signed with"
   },
   {
     "id": "fed-assertion-empty-offer-unchecked",
-    "file": "federation/automatic_registration.go",
+    "file": "internal/fedregistration/automatic_registration.go",
     "old": "return len(c.defaults) == 0 || slices.Contains(c.defaults, alg)",
     "new": "return slices.Contains(c.defaults, alg)",
     "module": "root",
     "packages": [
-      "./federation"
+      "./internal/fedregistration"
     ],
     "run": "^TestRegistrationHoldsClientAssertionsToTheOPsAlgorithms$",
     "why": "an empty ClientAssertionAlgorithms leaves the algorithms an RP names unchecked, as documented"
@@ -11223,108 +11226,108 @@
   },
   {
     "id": "fed-encryption-keys-static-client-underlying",
-    "file": "federation/automatic_registration_encryption_keys.go",
+    "file": "internal/fedregistration/automatic_registration_encryption_keys.go",
     "old": "if static {",
     "new": "if static && false {",
     "module": "root",
     "packages": [
-      "./federation"
+      "./internal/fedregistration"
     ],
     "run": "^TestAutomaticClientEncryptionKeySourceStaticClientUsesUnderlyingOnly$",
     "why": "a statically registered client is encrypted to its static keys only, never to keys its federation metadata publishes"
   },
   {
     "id": "fed-encryption-keys-federated-client-metadata",
-    "file": "federation/automatic_registration_encryption_keys.go",
+    "file": "internal/fedregistration/automatic_registration_encryption_keys.go",
     "old": "return s.repo.resolveEncryptionKeys(ctx, req)",
     "new": "return s.underlying.ResolveEncryptionKeys(ctx, req)",
     "module": "root",
     "packages": [
-      "./federation"
+      "./internal/fedregistration"
     ],
     "run": "^TestAutomaticClientEncryptionKeySourceFederationClientUsesFederationKeysOnly$",
     "why": "an automatically registered Relying Party is encrypted to the keys of its own metadata, never to ones the underlying source answers for its Entity Identifier"
   },
   {
     "id": "fed-encryption-keys-store-unavailable",
-    "file": "federation/automatic_registration_encryption_keys.go",
+    "file": "internal/fedregistration/automatic_registration_encryption_keys.go",
     "old": "static, err := s.repo.staticallyRegistered(ctx, req.ClientID)",
     "new": "static, err := s.repo.staticallyRegistered(ctx, req.ClientID); err = nil",
     "module": "root",
     "packages": [
-      "./federation"
+      "./internal/fedregistration"
     ],
     "run": "^TestAutomaticClientEncryptionKeySourceDoesNotMaskAnUnavailableStore$",
     "why": "an unavailable client store isn't read as \"not statically registered\" when resolving a client's encryption keys"
   },
   {
     "id": "fed-encryption-keys-algorithm",
-    "file": "federation/automatic_registration_encryption_keys.go",
+    "file": "internal/fedregistration/automatic_registration_encryption_keys.go",
     "old": "if c.Algorithm != alg {",
     "new": "if false {",
     "module": "root",
     "packages": [
-      "./federation"
+      "./internal/fedregistration"
     ],
     "run": "^TestAutomaticClientEncryptionKeySourceResolvesFromRelyingPartyMetadata$",
     "why": "a Relying Party's keys to encrypt to are narrowed to the requested key management algorithm"
   },
   {
     "id": "fed-encryption-keys-kid",
-    "file": "federation/automatic_registration_encryption_keys.go",
+    "file": "internal/fedregistration/automatic_registration_encryption_keys.go",
     "old": "if keyID != \"\" && c.KeyID != keyID {",
     "new": "if false {",
     "module": "root",
     "packages": [
-      "./federation"
+      "./internal/fedregistration"
     ],
     "run": "^TestAutomaticClientEncryptionKeySourceResolvesFromRelyingPartyMetadata$",
     "why": "a Relying Party's keys to encrypt to are narrowed to the requested kid"
   },
   {
     "id": "fed-encryption-keys-resolution-error",
-    "file": "federation/automatic_registration_encryption_keys.go",
+    "file": "internal/fedregistration/automatic_registration_encryption_keys.go",
     "old": "entry, err := a.resolve(ctx, req.ClientID)",
     "new": "entry, err := a.resolve(ctx, req.ClientID); err = nil",
     "module": "root",
     "packages": [
-      "./federation"
+      "./internal/fedregistration"
     ],
     "run": "^TestAutomaticClientEncryptionKeySourceUnresolvableClient$",
     "why": "a client whose registration fails gets the registration's error, not one about an empty JWK Set"
   },
   {
     "id": "fed-encryption-keys-capabilities",
-    "file": "federation/automatic_registration_encryption_keys.go",
+    "file": "internal/fedregistration/automatic_registration_encryption_keys.go",
     "old": "if asserter, ok := s.underlying.(keys.KeySourceAssurance); ok {",
     "new": "if asserter, ok := s.underlying.(keys.KeySourceAssurance); ok && false {",
     "module": "root",
     "packages": [
-      "./federation"
+      "./internal/fedregistration"
     ],
     "run": "^TestAutomaticClientEncryptionKeySourceCapabilitiesForwardsUnderlying$",
     "why": "the encryption key source declares what its underlying source declares"
   },
   {
     "id": "fed-encryption-keys-nil-underlying",
-    "file": "federation/automatic_registration_encryption_keys.go",
+    "file": "internal/fedregistration/automatic_registration_encryption_keys.go",
     "old": "if underlying == nil {",
     "new": "if false {",
     "module": "root",
     "packages": [
-      "./federation"
+      "./internal/fedregistration"
     ],
     "run": "^TestNewAutomaticClientEncryptionKeySourceRejectsMissingArguments$",
     "why": "an encryption key source without an underlying source for statically registered clients is refused"
   },
   {
     "id": "fed-encryption-keys-nil-repository",
-    "file": "federation/automatic_registration_encryption_keys.go",
+    "file": "internal/fedregistration/automatic_registration_encryption_keys.go",
     "old": "if repo == nil {",
     "new": "if false {",
     "module": "root",
     "packages": [
-      "./federation"
+      "./internal/fedregistration"
     ],
     "run": "^TestNewAutomaticClientEncryptionKeySourceRejectsMissingArguments$",
     "why": "an encryption key source without its automatic client repository is refused"
@@ -11403,12 +11406,12 @@
   },
   {
     "id": "fed-client-keys-size-capped",
-    "file": "federation/automatic_registration.go",
+    "file": "internal/fedregistration/automatic_registration.go",
     "old": "candidates, err := jose.ParseJWKSet(entry.jwks)",
     "new": "candidates, err := jose.ParseTrustedJWKSet(entry.jwks)",
     "module": "root",
     "packages": [
-      "./federation"
+      "./internal/fedregistration"
     ],
     "run": "^TestFederatedClientKeysAreBoundedInSize$",
     "why": "a federated Relying Party's signatures aren't verified with an RSA key over 4096 bits, which it publishes itself"
@@ -12616,96 +12619,96 @@
   },
   {
     "id": "fed-singular-held-to-plural-policy",
-    "file": "federation/automatic_registration.go",
+    "file": "internal/fedregistration/automatic_registration.go",
     "old": "limit = limit.and(pluralLimit)",
     "new": "_ = pluralLimit",
     "module": "root",
     "packages": [
-      "./federation"
+      "./internal/fedregistration"
     ],
     "run": "^(TestAutomaticRegistrationHoldsTheSingularToSubsetOfOnThePlural|TestAutomaticRegistrationHoldsSingularChoicesToSubsetOfOnThePlural|TestChoiceLimitsHoldTheSingularToItsPlural)$",
     "why": "a superior's subset_of on an RP Metadata Choices list bounds its singular parameter and the server's defaults, though the list is absent"
   },
   {
     "id": "fed-permitted-and-intersects",
-    "file": "federation/automatic_registration.go",
+    "file": "internal/fedregistration/automatic_registration.go",
     "old": "if _, ok := in[v]; ok {",
     "new": "if true {",
     "module": "root",
     "packages": [
-      "./federation"
+      "./internal/fedregistration"
     ],
     "run": "^TestChoiceLimitsHoldTheSingularToItsPlural$",
     "why": "a singular parameter is limited to what the policy permits both it and its list"
   },
   {
     "id": "fed-permitted-and-singular-unconstrained",
-    "file": "federation/automatic_registration.go",
+    "file": "internal/fedregistration/automatic_registration.go",
     "old": "if p == nil {\n\t\treturn q\n\t}",
     "new": "if p == nil {\n\t\treturn nil\n\t}",
     "module": "root",
     "packages": [
-      "./federation"
+      "./internal/fedregistration"
     ],
     "run": "^(TestAutomaticRegistrationHoldsTheSingularToSubsetOfOnThePlural|TestChoiceLimitsHoldTheSingularToItsPlural)$",
     "why": "the policy on a list bounds its singular parameter when no policy names the singular itself"
   },
   {
     "id": "fed-permitted-and-plural-unconstrained",
-    "file": "federation/automatic_registration.go",
+    "file": "internal/fedregistration/automatic_registration.go",
     "old": "if q == nil {\n\t\treturn p\n\t}",
     "new": "if q == nil {\n\t\treturn nil\n\t}",
     "module": "root",
     "packages": [
-      "./federation"
+      "./internal/fedregistration"
     ],
     "run": "^(TestChoiceLimitsHoldTheSingularToItsPlural|TestAutomaticRegistrationHoldsAlgorithmChoicesToPolicy)$",
     "why": "the policy on a singular parameter still bounds the choice when no policy names its list"
   },
   {
     "id": "fed-declared-auth-method-held-to-policy",
-    "file": "federation/automatic_registration.go",
+    "file": "internal/fedregistration/automatic_registration.go",
     "old": "if !permitted.allows(single) {",
     "new": "if false {",
     "module": "root",
     "packages": [
-      "./federation"
+      "./internal/fedregistration"
     ],
     "run": "^TestAutomaticRegistrationHoldsTheSingularToSubsetOfOnThePlural$",
     "why": "a declared token_endpoint_auth_method outside the policy on token_endpoint_auth_methods_supported fails the registration"
   },
   {
     "id": "fed-declared-assertion-alg-held-to-policy",
-    "file": "federation/automatic_registration.go",
+    "file": "internal/fedregistration/automatic_registration.go",
     "old": "if !c.permitted.allows(single) {",
     "new": "if false {",
     "module": "root",
     "packages": [
-      "./federation"
+      "./internal/fedregistration"
     ],
     "run": "^TestAutomaticRegistrationHoldsTheSingularToSubsetOfOnThePlural$",
     "why": "a declared token_endpoint_auth_signing_alg outside the policy on token_endpoint_auth_signing_alg_values_supported fails the registration"
   },
   {
     "id": "fed-reg-metadata-parameter-named",
-    "file": "federation/automatic_registration.go",
+    "file": "internal/fedregistration/automatic_registration.go",
     "old": "fieldpath.Annotate(err, metadataParameter)",
     "new": "err",
     "module": "root",
     "packages": [
-      "./federation"
+      "./internal/fedregistration"
     ],
     "run": "^TestAutomaticRegistrationRefusalsNameTheMetadataParameter$",
     "why": "a registration storage.NewRegisteredClient refuses is reported with the RP's metadata parameter, not only the RegisteredClientConfig field"
   },
   {
     "id": "fed-reg-metadata-parameter-index",
-    "file": "federation/automatic_registration.go",
+    "file": "internal/fedregistration/automatic_registration.go",
     "old": "if name == \"\" || !indexed {",
     "new": "if name == \"\" || indexed {",
     "module": "root",
     "packages": [
-      "./federation"
+      "./internal/fedregistration"
     ],
     "run": "^TestAutomaticRegistrationRefusalsNameTheMetadataParameter$",
     "why": "a refused redirect URI is reported by its index in redirect_uris"
@@ -13228,60 +13231,60 @@
   },
   {
     "id": "fed-encryption-key-required",
-    "file": "federation/automatic_registration.go",
+    "file": "internal/fedregistration/automatic_registration.go",
     "old": "if err := o.requireKey(jwks, alg); err != nil {",
     "new": "if err := o.requireKey(jwks, alg); err != nil && false {",
     "module": "root",
     "packages": [
-      "./federation"
+      "./internal/fedregistration"
     ],
     "run": "^TestRegistrationRequiresAnEncryptionKey$",
     "why": "automatic registration refuses a Relying Party asking for encryption whose JWK Set has no key to encrypt to"
   },
   {
     "id": "fed-encryption-key-required-rsa-floor",
-    "file": "federation/automatic_registration.go",
+    "file": "internal/fedregistration/automatic_registration.go",
     "old": "jose.CheckRSAModulusFloor(k.PublicKey, o.minRSABits)",
     "new": "jose.CheckRSAModulusFloor(k.PublicKey, 0)",
     "module": "root",
     "packages": [
-      "./federation"
+      "./internal/fedregistration"
     ],
     "run": "^TestRegistrationRequiresAnEncryptionKey$",
     "why": "an RSA key under MinRSAModulusBits is not one a Relying Party can register to be encrypted to"
   },
   {
     "id": "fed-encryption-key-id-token-rsa-floor",
-    "file": "federation/automatic_registration.go",
+    "file": "internal/fedregistration/automatic_registration.go",
     "old": "contentEncryption: a.cfg.IDTokenEncryptionContentEncryptionAlgorithms,\n\t\tminRSABits:        a.cfg.MinRSAModulusBits,",
     "new": "contentEncryption: a.cfg.IDTokenEncryptionContentEncryptionAlgorithms,",
     "module": "root",
     "packages": [
-      "./federation"
+      "./internal/fedregistration"
     ],
     "run": "^TestRegistrationRequiresAnEncryptionKey$",
     "why": "the ID token encryption key check uses MinRSAModulusBits"
   },
   {
     "id": "fed-encryption-key-userinfo-rsa-floor",
-    "file": "federation/automatic_registration.go",
+    "file": "internal/fedregistration/automatic_registration.go",
     "old": "contentEncryption: a.cfg.UserInfoEncryptionContentEncryptionAlgorithms,\n\t\tminRSABits:        a.cfg.MinRSAModulusBits,",
     "new": "contentEncryption: a.cfg.UserInfoEncryptionContentEncryptionAlgorithms,",
     "module": "root",
     "packages": [
-      "./federation"
+      "./internal/fedregistration"
     ],
     "run": "^TestRegistrationRequiresAnEncryptionKey$",
     "why": "the UserInfo encryption key check uses MinRSAModulusBits"
   },
   {
     "id": "fed-min-rsa-modulus-bits-validated",
-    "file": "federation/automatic_registration.go",
+    "file": "internal/fedregistration/automatic_registration.go",
     "old": "if _, err := jose.RSAModulusFloor(c.MinRSAModulusBits); err != nil {",
     "new": "if _, err := jose.RSAModulusFloor(c.MinRSAModulusBits); err != nil && false {",
     "module": "root",
     "packages": [
-      "./federation"
+      "./internal/fedregistration"
     ],
     "run": "^TestAutomaticRegistrationConfigMinRSAModulusBits$",
     "why": "NewAutomaticClientRepository refuses a MinRSAModulusBits outside 2048 to 4096"
@@ -13744,48 +13747,48 @@
   },
   {
     "id": "fed-automatic-registration-requires-clients",
-    "file": "federation/automatic_registration.go",
+    "file": "internal/fedregistration/automatic_registration.go",
     "old": "if underlying == nil {\n\t\treturn nil, fmt.Errorf(\"federation: AutomaticRegistrationDependencies.Clients is required\")",
     "new": "if underlying == nil && false {\n\t\treturn nil, fmt.Errorf(\"federation: AutomaticRegistrationDependencies.Clients is required\")",
     "module": "root",
     "packages": [
-      "./federation"
+      "./internal/fedregistration"
     ],
     "run": "^TestNewAutomaticClientRepositoryNamesItsDependencies$",
     "why": "automatic registration refuses to be built without its Clients, and names the field"
   },
   {
     "id": "fed-automatic-registration-requires-resolver",
-    "file": "federation/automatic_registration.go",
+    "file": "internal/fedregistration/automatic_registration.go",
     "old": "if resolver == nil {\n\t\treturn nil, fmt.Errorf(\"federation: AutomaticRegistrationDependencies.Resolver is required\")",
     "new": "if resolver == nil && false {\n\t\treturn nil, fmt.Errorf(\"federation: AutomaticRegistrationDependencies.Resolver is required\")",
     "module": "root",
     "packages": [
-      "./federation"
+      "./internal/fedregistration"
     ],
     "run": "^TestNewAutomaticClientRepositoryNamesItsDependencies$",
     "why": "automatic registration refuses to be built without its Resolver, and names the field"
   },
   {
     "id": "fed-automatic-registration-requires-http",
-    "file": "federation/automatic_registration.go",
+    "file": "internal/fedregistration/automatic_registration.go",
     "old": "if fetcher == nil {\n\t\treturn nil, fmt.Errorf(\"federation: AutomaticRegistrationDependencies.HTTP is required\")",
     "new": "if fetcher == nil && false {\n\t\treturn nil, fmt.Errorf(\"federation: AutomaticRegistrationDependencies.HTTP is required\")",
     "module": "root",
     "packages": [
-      "./federation"
+      "./internal/fedregistration"
     ],
     "run": "^TestNewAutomaticClientRepositoryNamesItsDependencies$",
     "why": "automatic registration refuses to be built without its HTTP, and names the field"
   },
   {
     "id": "fed-automatic-registration-requires-clock",
-    "file": "federation/automatic_registration.go",
+    "file": "internal/fedregistration/automatic_registration.go",
     "old": "if clock == nil {\n\t\treturn nil, fmt.Errorf(\"federation: AutomaticRegistrationDependencies.Clock is required\")",
     "new": "if clock == nil && false {\n\t\treturn nil, fmt.Errorf(\"federation: AutomaticRegistrationDependencies.Clock is required\")",
     "module": "root",
     "packages": [
-      "./federation"
+      "./internal/fedregistration"
     ],
     "run": "^TestNewAutomaticClientRepositoryNamesItsDependencies$",
     "why": "automatic registration refuses to be built without its Clock, and names the field"

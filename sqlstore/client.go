@@ -90,7 +90,7 @@ func resolveRow(id fapi.ClientID, config []byte) (storage.RegisteredClient, erro
 //
 //	for client, err := range db.Clients().All(ctx) {
 //		if err == nil {
-//			err = srv.CheckClientRegistration(client)
+//			err = srv.CheckClientRegistration(ctx, client)
 //		}
 //		if err != nil {
 //			return err
@@ -227,11 +227,11 @@ func (r *ClientRepository) Capabilities() storage.Capabilities { return r.d.capa
 // fetcher, caching it as keys.ClientJWKSSource describes (opts tune
 // that). fetcher may be nil when no client registers a jwks_uri; under
 // server.AssuranceProduction, a fetcher must be
-// fapihttp.Client.HardenedForProduction (see
+// fapihttp.Fetcher.HardenedForProduction (see
 // keys.ClientJWKSSource.KeySourceCapabilities). An unknown client is an error
 // wrapping ErrNotFound; a row whose keys don't parse, one wrapping
 // ErrClientConfig and storage.ErrStoreUnavailable.
-func (d *DB) ClientKeys(fetcher *fapihttp.Client, opts ...keys.ClientJWKSOption) (*keys.ClientJWKSSource, error) {
+func (d *DB) ClientKeys(fetcher *fapihttp.Fetcher, opts ...keys.ClientJWKSOption) (*keys.ClientJWKSSource, error) {
 	r := d.Clients()
 	return keys.NewClientJWKSSource(fetcher, r.lookupKeys, opts...)
 }

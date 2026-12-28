@@ -144,20 +144,20 @@ func TestProductionServerAcceptsStores(t *testing.T) {
 
 // checkClientKeysFetcherHardened checks that AssuranceProduction's gate
 // accepts d's ClientKeys fetching jwks_uris through a hardened
-// fapihttp.Client, and refuses one fetching through any other.
+// fapihttp.Fetcher, and refuses one fetching through any other.
 func checkClientKeysFetcherHardened(t *testing.T, d *sqlstore.DB, cfg server.Config, deps server.Dependencies) {
 	t.Helper()
 	cfg.Deployment = server.DeploymentSingleInstance
-	hardened, err := fapihttp.NewClient(fapihttp.RecommendedTransportConfig())
+	hardened, err := fapihttp.NewHTTPClient(fapihttp.RecommendedTransportConfig())
 	must(t, err)
-	fetcher, err := fapihttp.New(hardened, fapihttp.RecommendedConfig())
+	fetcher, err := fapihttp.NewFetcher(hardened, fapihttp.RecommendedFetcherConfig())
 	must(t, err)
 	deps.ClientKeys, err = d.ClientKeys(fetcher)
 	must(t, err)
 	if _, err := server.New(cfg, deps); err != nil {
 		t.Fatalf("server.New(production, ClientKeys with a hardened fetcher): %v", err)
 	}
-	plain, err := fapihttp.New(http.DefaultClient, fapihttp.RecommendedConfig())
+	plain, err := fapihttp.NewFetcher(http.DefaultClient, fapihttp.RecommendedFetcherConfig())
 	must(t, err)
 	deps.ClientKeys, err = d.ClientKeys(plain)
 	must(t, err)
@@ -250,7 +250,7 @@ func productionClient(t *testing.T, d *sqlstore.DB) (client.Config, client.Depen
 	if err != nil {
 		t.Fatal(err)
 	}
-	httpClient, err := fapihttp.NewClient(fapihttp.RecommendedTransportConfig())
+	httpClient, err := fapihttp.NewHTTPClient(fapihttp.RecommendedTransportConfig())
 	if err != nil {
 		t.Fatal(err)
 	}

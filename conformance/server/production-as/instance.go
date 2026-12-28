@@ -179,7 +179,7 @@ func dependencies(in instanceConfig) (server.Dependencies, error) {
 		Transactions:           db.Transactions(),
 		PushedRequestLookup:    db.PushedRequestLookup(),
 		InteractionLookup:      db.InteractionLookup(),
-		Grants:                 db.BatchingGrants(),
+		Grants:                 db.Grants(),
 		GrantRegistry:          db.GrantRegistry(),
 		Replay:                 db.Replay(),
 		Nonces:                 db.Nonces(),

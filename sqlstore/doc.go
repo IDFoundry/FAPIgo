@@ -631,7 +631,7 @@
 // (ClientKeyRegistration) and DB.ClientKeys serves as
 // server.Dependencies.ClientKeys:
 //
-//	clientKeys, err := db.ClientKeys(fetcher) // fapihttp.Client, hardened for production; nil if no client has a jwks_uri
+//	clientKeys, err := db.ClientKeys(fetcher) // fapihttp.Fetcher, hardened for production; nil if no client has a jwks_uri
 //	deps.ClientKeys = clientKeys
 //	err = db.Clients().PutWithKeys(ctx, cfg, sqlstore.ClientKeyRegistration{JWKS: jwks})
 //
@@ -654,7 +654,7 @@
 //
 //	for client, err := range db.Clients().All(ctx) {
 //		if err == nil {
-//			err = srv.CheckClientRegistration(client)
+//			err = srv.CheckClientRegistration(ctx, client)
 //		}
 //		if err != nil {
 //			return err

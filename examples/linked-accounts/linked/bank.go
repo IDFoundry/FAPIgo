@@ -143,7 +143,7 @@ func (w *World) newBank(ctx context.Context, apps apps) (*bank, error) {
 		// Replay (docs/guides/par.md).
 		PushedRequestLookup: store.PushedRequestLookup(),
 		// Authorization codes and the 90-day refresh tokens.
-		Grants: store.BatchingGrants(),
+		Grants: store.Grants(),
 		// Each grant a customer approved, by customer, in the database:
 		// what Connected apps lists (Server.ListGrants) and revokes
 		// (Server.RevokeListedGrant), on any instance.

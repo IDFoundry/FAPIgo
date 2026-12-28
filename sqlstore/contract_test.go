@@ -7,6 +7,7 @@ import (
 
 	"go.idfoundry.dev/fapigo/sqlstore"
 	"go.idfoundry.dev/fapigo/storage"
+	"go.idfoundry.dev/fapigo/storage/storagetest"
 )
 
 // Each contract suite runs against each dialect, every factory call a
@@ -14,65 +15,65 @@ import (
 
 func TestTransactionStoreContract(t *testing.T) {
 	forEachDialect(t, func(t *testing.T, dialect sqlstore.Dialect) {
-		storage.TestTransactionStoreContract(t, func() storage.TransactionStore { return freshDB(t, dialect).Transactions() })
+		storagetest.TestTransactionStoreContract(t, func() storage.TransactionStore { return freshDB(t, dialect).Transactions() })
 	})
 }
 
 func TestGrantStoreContract(t *testing.T) {
 	forEachDialect(t, func(t *testing.T, dialect sqlstore.Dialect) {
 		t.Run("Plain", func(t *testing.T) {
-			storage.TestGrantStoreContract(t, func() storage.GrantStore { return freshDB(t, dialect).Grants() })
+			storagetest.TestGrantStoreContract(t, func() storage.GrantStore { return freshDB(t, dialect).Grants() })
 		})
 		t.Run("Batching", func(t *testing.T) {
-			storage.TestGrantStoreContract(t, func() storage.GrantStore { return freshDB(t, dialect).BatchingGrants() })
+			storagetest.TestGrantStoreContract(t, func() storage.GrantStore { return freshDB(t, dialect).BatchingGrants() })
 		})
 	})
 }
 
 func TestReplayStoreContract(t *testing.T) {
 	forEachDialect(t, func(t *testing.T, dialect sqlstore.Dialect) {
-		storage.TestReplayStoreContract(t, func() storage.ReplayStore { return freshDB(t, dialect).Replay() })
+		storagetest.TestReplayStoreContract(t, func() storage.ReplayStore { return freshDB(t, dialect).Replay() })
 	})
 }
 
 func TestNonceStoreContract(t *testing.T) {
 	forEachDialect(t, func(t *testing.T, dialect sqlstore.Dialect) {
-		storage.TestNonceStoreContract(t, func() storage.NonceStore { return freshDB(t, dialect).Nonces() })
+		storagetest.TestNonceStoreContract(t, func() storage.NonceStore { return freshDB(t, dialect).Nonces() })
 	})
 }
 
 func TestRevocationStoreContract(t *testing.T) {
 	forEachDialect(t, func(t *testing.T, dialect sqlstore.Dialect) {
 		t.Run("Plain", func(t *testing.T) {
-			storage.TestRevocationStoreContract(t, func() storage.RevocationStore { return freshDB(t, dialect).Revocation() })
+			storagetest.TestRevocationStoreContract(t, func() storage.RevocationStore { return freshDB(t, dialect).Revocation() })
 		})
 		t.Run("Batching", func(t *testing.T) {
-			storage.TestRevocationStoreContract(t, func() storage.RevocationStore { return freshDB(t, dialect).BatchingRevocation() })
+			storagetest.TestRevocationStoreContract(t, func() storage.RevocationStore { return freshDB(t, dialect).BatchingRevocation() })
 		})
 	})
 }
 
 func TestAccessTokenStoreContract(t *testing.T) {
 	forEachDialect(t, func(t *testing.T, dialect sqlstore.Dialect) {
-		storage.TestAccessTokenStoreContract(t, func() storage.AccessTokenStore { return freshDB(t, dialect).AccessTokens() })
+		storagetest.TestAccessTokenStoreContract(t, func() storage.AccessTokenStore { return freshDB(t, dialect).AccessTokens() })
 	})
 }
 
 func TestBackchannelAuthenticationStoreContract(t *testing.T) {
 	forEachDialect(t, func(t *testing.T, dialect sqlstore.Dialect) {
-		storage.TestBackchannelAuthenticationStoreContract(t, func() storage.BackchannelAuthenticationStore { return freshDB(t, dialect).Backchannel() })
+		storagetest.TestBackchannelAuthenticationStoreContract(t, func() storage.BackchannelAuthenticationStore { return freshDB(t, dialect).Backchannel() })
 	})
 }
 
 func TestPairwiseSubjectStoreContract(t *testing.T) {
 	forEachDialect(t, func(t *testing.T, dialect sqlstore.Dialect) {
-		storage.TestPairwiseSubjectStoreContract(t, func() storage.PairwiseSubjectStore { return freshDB(t, dialect).PairwiseSubjects() })
+		storagetest.TestPairwiseSubjectStoreContract(t, func() storage.PairwiseSubjectStore { return freshDB(t, dialect).PairwiseSubjects() })
 	})
 }
 
 func TestInteractionLookupContract(t *testing.T) {
 	forEachDialect(t, func(t *testing.T, dialect sqlstore.Dialect) {
-		storage.TestInteractionLookupContract(t, func() (storage.TransactionStore, storage.InteractionLookup) {
+		storagetest.TestInteractionLookupContract(t, func() (storage.TransactionStore, storage.InteractionLookup) {
 			db := freshDB(t, dialect)
 			return db.Transactions(), db.InteractionLookup()
 		})
@@ -83,7 +84,7 @@ func TestInteractionLookupContract(t *testing.T) {
 // each database, with the TransactionStore of the DB it reads.
 func TestPushedRequestLookupContract(t *testing.T) {
 	forEachDialect(t, func(t *testing.T, dialect sqlstore.Dialect) {
-		storage.TestPushedRequestLookupContract(t, func() (storage.TransactionStore, storage.PushedRequestLookup) {
+		storagetest.TestPushedRequestLookupContract(t, func() (storage.TransactionStore, storage.PushedRequestLookup) {
 			db := freshDB(t, dialect)
 			return db.Transactions(), db.PushedRequestLookup()
 		})
@@ -92,7 +93,7 @@ func TestPushedRequestLookupContract(t *testing.T) {
 
 func TestGrantRegistryContract(t *testing.T) {
 	forEachDialect(t, func(t *testing.T, dialect sqlstore.Dialect) {
-		storage.TestGrantRegistryContract(t, func() storage.GrantRegistry { return freshDB(t, dialect).GrantRegistry() })
+		storagetest.TestGrantRegistryContract(t, func() storage.GrantRegistry { return freshDB(t, dialect).GrantRegistry() })
 	})
 }
 
@@ -117,19 +118,19 @@ func TestGrantRegistryListsByKeyAlone(t *testing.T) {
 
 func TestBackchannelInboxContract(t *testing.T) {
 	forEachDialect(t, func(t *testing.T, dialect sqlstore.Dialect) {
-		storage.TestBackchannelInboxContract(t, func() storage.BackchannelInbox { return freshDB(t, dialect).BackchannelInbox() })
+		storagetest.TestBackchannelInboxContract(t, func() storage.BackchannelInbox { return freshDB(t, dialect).BackchannelInbox() })
 	})
 }
 
 func TestPairwiseSubjectEraserContract(t *testing.T) {
 	forEachDialect(t, func(t *testing.T, dialect sqlstore.Dialect) {
-		storage.TestPairwiseSubjectEraserContract(t, func() storage.PairwiseSubjectEraser { return freshDB(t, dialect).PairwiseSubjects() })
+		storagetest.TestPairwiseSubjectEraserContract(t, func() storage.PairwiseSubjectEraser { return freshDB(t, dialect).PairwiseSubjects() })
 	})
 }
 
 func TestSessionStoreContract(t *testing.T) {
 	forEachDialect(t, func(t *testing.T, dialect sqlstore.Dialect) {
-		storage.TestSessionStoreContract(t, func() storage.SessionStore { return freshDB(t, dialect).Sessions() })
+		storagetest.TestSessionStoreContract(t, func() storage.SessionStore { return freshDB(t, dialect).Sessions() })
 	})
 }
 
@@ -139,47 +140,47 @@ func TestSealedStoreContracts(t *testing.T) {
 	forEachDialect(t, func(t *testing.T, dialect sqlstore.Dialect) {
 		sealed := func() *sqlstore.DB { return newPlace(t, dialect).migratedWith(sqlstore.Options{Sealer: testSealer(t)}) }
 		t.Run("Transactions", func(t *testing.T) {
-			storage.TestTransactionStoreContract(t, func() storage.TransactionStore { return sealed().Transactions() })
+			storagetest.TestTransactionStoreContract(t, func() storage.TransactionStore { return sealed().Transactions() })
 		})
 		t.Run("GrantRegistry", func(t *testing.T) {
-			storage.TestGrantRegistryContract(t, func() storage.GrantRegistry { return sealed().GrantRegistry() })
+			storagetest.TestGrantRegistryContract(t, func() storage.GrantRegistry { return sealed().GrantRegistry() })
 		})
 		t.Run("BackchannelInbox", func(t *testing.T) {
-			storage.TestBackchannelInboxContract(t, func() storage.BackchannelInbox { return sealed().BackchannelInbox() })
+			storagetest.TestBackchannelInboxContract(t, func() storage.BackchannelInbox { return sealed().BackchannelInbox() })
 		})
 		t.Run("InteractionLookup", func(t *testing.T) {
-			storage.TestInteractionLookupContract(t, func() (storage.TransactionStore, storage.InteractionLookup) {
+			storagetest.TestInteractionLookupContract(t, func() (storage.TransactionStore, storage.InteractionLookup) {
 				db := sealed()
 				return db.Transactions(), db.InteractionLookup()
 			})
 		})
 		t.Run("PushedRequestLookup", func(t *testing.T) {
-			storage.TestPushedRequestLookupContract(t, func() (storage.TransactionStore, storage.PushedRequestLookup) {
+			storagetest.TestPushedRequestLookupContract(t, func() (storage.TransactionStore, storage.PushedRequestLookup) {
 				db := sealed()
 				return db.Transactions(), db.PushedRequestLookup()
 			})
 		})
 		t.Run("Grants", func(t *testing.T) {
-			storage.TestGrantStoreContract(t, func() storage.GrantStore { return sealed().Grants() })
+			storagetest.TestGrantStoreContract(t, func() storage.GrantStore { return sealed().Grants() })
 		})
 		t.Run("BatchingGrants", func(t *testing.T) {
-			storage.TestGrantStoreContract(t, func() storage.GrantStore { return sealed().BatchingGrants() })
+			storagetest.TestGrantStoreContract(t, func() storage.GrantStore { return sealed().BatchingGrants() })
 		})
 		t.Run("AccessTokens", func(t *testing.T) {
-			storage.TestAccessTokenStoreContract(t, func() storage.AccessTokenStore { return sealed().AccessTokens() })
+			storagetest.TestAccessTokenStoreContract(t, func() storage.AccessTokenStore { return sealed().AccessTokens() })
 		})
 		t.Run("Backchannel", func(t *testing.T) {
-			storage.TestBackchannelAuthenticationStoreContract(t, func() storage.BackchannelAuthenticationStore { return sealed().Backchannel() })
+			storagetest.TestBackchannelAuthenticationStoreContract(t, func() storage.BackchannelAuthenticationStore { return sealed().Backchannel() })
 		})
 		t.Run("Sessions", func(t *testing.T) {
-			storage.TestSessionStoreContract(t, func() storage.SessionStore { return sealed().Sessions() })
+			storagetest.TestSessionStoreContract(t, func() storage.SessionStore { return sealed().Sessions() })
 		})
 	})
 }
 
 func TestClientRepositoryContract(t *testing.T) {
 	forEachDialect(t, func(t *testing.T, dialect sqlstore.Dialect) {
-		storage.TestClientRepositoryContract(t, func(clients []storage.RegisteredClient) storage.ClientRepository {
+		storagetest.TestClientRepositoryContract(t, func(clients []storage.RegisteredClient) storage.ClientRepository {
 			repo := freshDB(t, dialect).Clients()
 			for _, c := range clients {
 				if err := repo.Put(context.Background(), configOf(c)); err != nil {

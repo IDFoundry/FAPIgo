@@ -97,7 +97,7 @@ type clientConfigV1 struct {
 // authenticates with a TLS client certificate, say, and signs nothing.
 type ClientKeyRegistration struct {
 	// JWKSURI is the https URL the client publishes its JWK Set at,
-	// fetched (and cached) by DB.ClientKeys' fapihttp.Client.
+	// fetched (and cached) by DB.ClientKeys' fapihttp.Fetcher.
 	JWKSURI fapi.URL
 
 	// JWKS is the client's JWK Set document, a JSON object with a

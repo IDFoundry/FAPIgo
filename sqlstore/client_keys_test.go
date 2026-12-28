@@ -19,6 +19,7 @@ import (
 	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/fapihttp"
 	"go.idfoundry.dev/fapigo/keys"
+	"go.idfoundry.dev/fapigo/keys/keystest"
 	"go.idfoundry.dev/fapigo/sqlstore"
 	"go.idfoundry.dev/fapigo/storage"
 )
@@ -62,7 +63,7 @@ func resolveKIDs(source keys.ClientKeySource, id fapi.ClientID) ([]string, error
 // ClientKeys keeps each client's keys to that client.
 func TestClientKeysContract(t *testing.T) {
 	forEachDialect(t, func(t *testing.T, dialect sqlstore.Dialect) {
-		keys.TestClientKeySourceContract(t, func(t *testing.T, clients map[fapi.ClientID][]byte) keys.ClientKeySource {
+		keystest.TestClientKeySourceContract(t, func(t *testing.T, clients map[fapi.ClientID][]byte) keys.ClientKeySource {
 			d := freshDB(t, dialect)
 			for id, jwks := range clients {
 				must(t, d.Clients().PutWithKeys(context.Background(), keyedClient(id), sqlstore.ClientKeyRegistration{JWKS: jwks}))
@@ -122,7 +123,7 @@ func TestClientKeysFetchJWKSURI(t *testing.T) {
 		_, _ = w.Write(jwks)
 	}))
 	defer ts.Close()
-	fetcher, err := fapihttp.New(ts.Client(), fapihttp.Config{MaxResponseBytes: 1 << 16, RequestTimeout: 5 * time.Second, AllowLoopbackHTTP: true})
+	fetcher, err := fapihttp.NewFetcher(ts.Client(), fapihttp.FetcherConfig{MaxResponseBytes: 1 << 16, RequestTimeout: 5 * time.Second, AllowLoopbackHTTP: true})
 	must(t, err)
 
 	forEachDialect(t, func(t *testing.T, dialect sqlstore.Dialect) {

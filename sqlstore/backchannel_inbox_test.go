@@ -42,7 +42,7 @@ func missingFrom(inbox storage.BackchannelInbox, want map[[32]byte]bool) (int, e
 // The CIBA inbox lists, on every instance sharing a database, each add
 // that has returned: two handles on one database, each on a *sql.DB of
 // its own as two server instances' are, list what the other added,
-// before and while both add at once. storage.TestBackchannelInboxContract
+// before and while both add at once. storagetest.TestBackchannelInboxContract
 // can't show it, with the one store its factory hands each subtest.
 func TestBackchannelInboxListsAddsMadeThroughAnotherHandle(t *testing.T) {
 	forEachDialect(t, func(t *testing.T, dialect sqlstore.Dialect) {

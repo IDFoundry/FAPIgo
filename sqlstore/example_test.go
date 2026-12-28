@@ -25,11 +25,11 @@ import (
 func ExampleNew() {
 	ctx := context.Background()
 	var (
-		cfg        server.Config    // under server.AssuranceProduction, with its Deployment
-		keyManager keys.KeyManager  // keys.NewKeyManagerFromSigners, with keys.DeclareCustody
-		auditSink  server.AuditSink // required under server.AssuranceProduction
-		fetcher    *fapihttp.Client // fapihttp.New over fapihttp.NewClient's client
-		sealingKey []byte           // 32 bytes from a secrets manager or KMS, never the database or its backups
+		cfg        server.Config     // under server.AssuranceProduction, with its Deployment
+		keyManager keys.KeyManager   // keys.NewKeyManagerFromSigners, with keys.DeclareCustody
+		auditSink  server.AuditSink  // required under server.AssuranceProduction
+		fetcher    *fapihttp.Fetcher // fapihttp.NewFetcher over fapihttp.NewHTTPClient's client
+		sealingKey []byte            // 32 bytes from a secrets manager or KMS, never the database or its backups
 	)
 
 	sqlDB, err := sql.Open("pgx", os.Getenv("DATABASE_URL"))

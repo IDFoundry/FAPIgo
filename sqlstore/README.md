@@ -383,7 +383,7 @@ between instances: use SQLite there.
   the TTL.
 
   ```go
-  deps.ClientKeys, err = db.ClientKeys(fetcher) // a hardened fapihttp.Client; nil if no client has a jwks_uri
+  deps.ClientKeys, err = db.ClientKeys(fetcher) // a hardened fapihttp.Fetcher; nil if no client has a jwks_uri
   err = db.Clients().PutWithKeys(ctx, cfg, sqlstore.ClientKeyRegistration{JWKS: jwks})
   ```
 - **Check each client against the server**: `Put` checks only what

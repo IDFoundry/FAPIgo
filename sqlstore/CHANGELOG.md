@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.19.0](https://gitlab.com/idfoundry/fapigo/-/compare/sqlstore/v0.18.0...sqlstore/v0.19.0) (2026-12-28)
+
+
+### ⚠ BREAKING CHANGES
+
+* **sqlstore:** DB.BatchingGrants is removed; wire DB.Grants, which it returned. The stores' Capabilities no longer set SerializableRedemption or EncryptedAtRest, which FAPIgo never read
+
+
+### Features
+
+* **sqlstore:** remove DB.BatchingGrants and two capabilities nothing reads ([e40abc6](https://gitlab.com/idfoundry/fapigo/-/commit/e40abc67d29a69acfa8bd9a11b34f312960737cc))
+
+
+### Bug Fixes
+
+* **sqlstore:** use the names FAPIgo v0.103.0 gave the fetcher and the contract suites ([1b9f403](https://gitlab.com/idfoundry/fapigo/-/commit/1b9f4030362c47c65ff456a7cd544c58e69a04c8))
+
 ## [0.18.0](https://gitlab.com/idfoundry/fapigo/-/compare/sqlstore/v0.17.1...sqlstore/v0.18.0) (2026-12-28)
 
 

@@ -99,8 +99,8 @@ func NewSubordinateIssuer(cfg SubordinateIssueConfig, deps SubordinateIssueDepen
 // SubordinateIssueConfig's own fixed issuer identity. Deliberately a
 // plain params struct, not a lookup against some
 // federation.SubordinateRepository interface this package doesn't
-// define: unlike a resolved client_id at PAR (AutomaticClientRepository's
-// own reason for existing), nothing here needs to happen mid-request
+// define: unlike a client_id resolved at PAR (what the server's
+// automatic registration exists for), nothing here needs to happen mid-request
 // inside package internals — an embedder's own HTTP handler already has
 // to look the subject up somehow to answer "is this actually one of my
 // subordinates" before it can even call SubordinateStatement (see

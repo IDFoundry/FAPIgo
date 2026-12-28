@@ -19,7 +19,7 @@
 # rather than being called only by the suite's own trust-all client, so
 # their own real TLS verification (net/http's ordinary certificate
 # checking, not fapihttp's separate SSRF allow-list —
-# fapihttp.Config.AllowedPrivateHosts in cmd/conformance-federation-
+# fapihttp.FetcherConfig.AllowedPrivateHosts in cmd/conformance-federation-
 # trust-anchor/main.go handles that different problem) needs an actual
 # matching SAN, not just this cert's own general "self-signed is enough
 # because the suite doesn't check" reasoning above.

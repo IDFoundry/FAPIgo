@@ -175,6 +175,29 @@ or in `Config.Federation.AdditionalPublishedAlgorithms` on a server or
 a client. The manager must hold a `keys.FederationEntitySigning` key of
 each listed algorithm.
 
+### `fapihttp`'s earlier names are removed (fapihttp)
+
+**Affects:** code that still names `fapihttp.Client`, `fapihttp.Config`,
+`fapihttp.New`, `fapihttp.NewClient` or `fapihttp.RecommendedConfig`.
+v0.103.0 deprecated them: see "`fapihttp`'s fetcher and HTTP client are
+named for what they are" under [v0.103.0](#v01030).
+
+**What fails:** the build, where one of the names is used.
+
+**What to change:** the name, as that section's table lists. Each was an
+alias of its replacement, so nothing else changes.
+
+| Removed | Use |
+|---|---|
+| `fapihttp.Client` | `fapihttp.Fetcher` |
+| `fapihttp.Config` | `fapihttp.FetcherConfig` |
+| `fapihttp.New` | `fapihttp.NewFetcher` |
+| `fapihttp.RecommendedConfig` | `fapihttp.RecommendedFetcherConfig` |
+| `fapihttp.NewClient` | `fapihttp.NewHTTPClient` |
+
+`sqlstore` v0.18.0 names `fapihttp.Client`, so it doesn't build with
+this release: take `sqlstore` v0.19.0 with it.
+
 ## sqlstore v0.18.0
 
 ### FAPIgo v0.103.0 is the minimum, and the stores follow its interfaces (sqlstore)

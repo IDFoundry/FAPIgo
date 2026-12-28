@@ -8,7 +8,7 @@ import (
 	"go.idfoundry.dev/fapigo/fapihttp"
 )
 
-func fetcher(t *testing.T, transport fapihttp.HTTPClient, cfg fapihttp.Config) *fapihttp.Client {
+func fetcher(t *testing.T, transport fapihttp.HTTPClient, cfg fapihttp.FetcherConfig) *fapihttp.Fetcher {
 	t.Helper()
 	f, err := fapihttp.NewFetcher(transport, cfg)
 	if err != nil {
@@ -32,7 +32,7 @@ func TestClientHardeningFollowsItsTransport(t *testing.T) {
 
 	tests := map[string]struct {
 		transport      fapihttp.HTTPClient
-		cfg            fapihttp.Config
+		cfg            fapihttp.FetcherConfig
 		wantHardened   bool
 		wantProduction bool
 	}{

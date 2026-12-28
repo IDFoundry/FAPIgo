@@ -134,9 +134,9 @@
 # skip here too, since this Trust Anchor didn't serve one — now actually
 # exercises federation.Resolver/federation.ResolveIssuer. Getting that
 # endpoint working across the docker-compose network needed two changes
-# beyond just adding the route: fapihttp.Client.Fetch's own SSRF
+# beyond just adding the route: fapihttp.Fetcher.Fetch's own SSRF
 # hardening unconditionally blocks this network's private IP range
-# (fapihttp.Config.AllowedPrivateHosts, a new, narrow, explicit hostname
+# (fapihttp.FetcherConfig.AllowedPrivateHosts, a new, narrow, explicit hostname
 # allow-list — see its own doc comment for why not a CIDR-based one),
 # and the shared self-signed cert (generate-server-cert.sh) needed these
 # two hostnames added to its own SAN list plus this binary's own

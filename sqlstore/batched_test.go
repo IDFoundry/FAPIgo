@@ -118,21 +118,14 @@ func TestWrapperCantHandOutInnerBatching(t *testing.T) {
 	}
 }
 
-// What DB.BatchingRevocation returns, and the deprecated
-// DB.BatchingGrants, keep every other interface the server finds on the
-// store by type assertion: StoreAssurance, with the store's own
-// Capabilities.
+// What DB.BatchingRevocation returns keeps every other interface the
+// server finds on the store by type assertion: StoreAssurance, with the
+// store's own Capabilities.
 func TestBatchingKeepsStoreAssurance(t *testing.T) {
 	for name, d := range map[string]*sqlstore.DB{"plain": freshDB(t, sqlstore.SQLite), "sealed": newPlace(t, sqlstore.SQLite).migratedWith(sqlstore.Options{Sealer: testSealer(t)})} {
-		for store, pair := range map[string][2]any{
-			"Revocation": {d.Revocation(), d.BatchingRevocation()},
-			"Grants":     {d.Grants(), d.BatchingGrants()},
-		} {
-			plain, okPlain := pair[0].(storage.StoreAssurance)
-			batching, ok := pair[1].(storage.StoreAssurance)
-			if !okPlain || !ok || batching.Capabilities() != plain.Capabilities() {
-				t.Errorf("%s Batching%s() isn't a storage.StoreAssurance with the store's Capabilities", name, store)
-			}
+		batching, ok := d.BatchingRevocation().(storage.StoreAssurance)
+		if !ok || batching.Capabilities() != d.Revocation().Capabilities() {
+			t.Errorf("%s BatchingRevocation() isn't a storage.StoreAssurance with the store's Capabilities", name)
 		}
 	}
 }

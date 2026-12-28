@@ -136,11 +136,8 @@ func newServerRace(t *testing.T, dialect sqlstore.Dialect, grants func(*sqlstore
 	return r
 }
 
-// grantStores are the GrantStores a server can have of a DB.
-var grantStores = map[string]func(*sqlstore.DB) storage.GrantStore{
-	"Grants":         func(d *sqlstore.DB) storage.GrantStore { return d.Grants() },
-	"BatchingGrants": func(d *sqlstore.DB) storage.GrantStore { return d.BatchingGrants() },
-}
+// grantsOf is the GrantStore a server has of a DB.
+func grantsOf(d *sqlstore.DB) storage.GrantStore { return d.Grants() }
 
 // exchange redeems code on r's server, returning what it issued.
 func (r *serverRace) exchange(code string) (server.TokenResult, error) {
@@ -261,20 +258,16 @@ var fapigoFromTree = func() bool {
 // (isRevokedWhileIssued).
 func TestServerConcurrentCodeExchanges(t *testing.T) {
 	forEachDialect(t, func(t *testing.T, dialect sqlstore.Dialect) {
-		for name, grants := range grantStores {
-			t.Run(name, func(t *testing.T) {
-				r := newServerRace(t, dialect, grants, false)
-				r.checkUnracedExchangeIsLive()
-				var won, withdrawn int
-				for range serverRaceIterations {
-					out := r.raceCodeExchanges()
-					won += out.won
-					withdrawn += out.withdrawn
-					r.checkCodeExchanges(out, isInvalidGrant, isRevokedWhileIssued)
-				}
-				t.Logf("%s: %d races: %d exchanges issued tokens, %d were refused as their grant was revoked while they issued", dialect, serverRaceIterations, won, withdrawn)
-			})
+		r := newServerRace(t, dialect, grantsOf, false)
+		r.checkUnracedExchangeIsLive()
+		var won, withdrawn int
+		for range serverRaceIterations {
+			out := r.raceCodeExchanges()
+			won += out.won
+			withdrawn += out.withdrawn
+			r.checkCodeExchanges(out, isInvalidGrant, isRevokedWhileIssued)
 		}
+		t.Logf("%s: %d races: %d exchanges issued tokens, %d were refused as their grant was revoked while they issued", dialect, serverRaceIterations, won, withdrawn)
 	})
 }
 
@@ -286,7 +279,7 @@ func TestServerConcurrentCodeExchanges(t *testing.T) {
 // answered server_error, isRevokedWhileIssued accepts that too.)
 func TestServerCodeReuseRacingIssuanceIsInvalidGrant(t *testing.T) {
 	forEachDialect(t, func(t *testing.T, dialect sqlstore.Dialect) {
-		r := newServerRace(t, dialect, grantStores["Grants"], false)
+		r := newServerRace(t, dialect, grantsOf, false)
 		for range serverRaceIterations {
 			r.checkCodeExchanges(r.raceCodeExchanges(), isInvalidGrant, isRevokedWhileIssued)
 		}
@@ -388,7 +381,7 @@ func TestServerRevocationRacingRefresh(t *testing.T) {
 		for _, revocation := range []string{"Revocation", "RegistryOnly"} {
 			for name, revoke := range subjectRevocations {
 				t.Run(revocation+"/"+name, func(t *testing.T) {
-					r := newServerRace(t, dialect, grantStores["Grants"], revocation == "RegistryOnly")
+					r := newServerRace(t, dialect, grantsOf, revocation == "RegistryOnly")
 					var refreshed int
 					for i := range serverRaceIterations {
 						refreshed += oneIf(r.raceRefreshAndRevocation(i, revocation == "Revocation", revoke))
@@ -458,7 +451,7 @@ func TestServerRevocationBetweenARefreshsChecksAndItsAccessToken(t *testing.T) {
 		for _, revocation := range []string{"Revocation", "RegistryOnly"} {
 			for name, revoke := range pinnedRevocations(revocation == "Revocation") {
 				t.Run(revocation+"/"+name, func(t *testing.T) {
-					r := newServerRace(t, dialect, grantStores["Grants"], revocation == "RegistryOnly")
+					r := newServerRace(t, dialect, grantsOf, revocation == "RegistryOnly")
 					grantID := ""
 					if revocation == "Revocation" {
 						grantID = pinnedGrantID
@@ -595,7 +588,7 @@ const interactionsPerRequestURI = 8
 // redeems once; and afterwards the request_uri begins nothing.
 func TestServerConcurrentInteractions(t *testing.T) {
 	forEachDialect(t, func(t *testing.T, dialect sqlstore.Dialect) {
-		r := newServerRace(t, dialect, grantStores["Grants"], false)
+		r := newServerRace(t, dialect, grantsOf, false)
 		for range serverRaceIterations {
 			r.raceInteractions()
 		}

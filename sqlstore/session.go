@@ -83,4 +83,4 @@ func (s *SessionStore) Consume(ctx context.Context, consumption storage.SessionC
 
 // Capabilities implements storage.StoreAssurance — see the package
 // documentation.
-func (s *SessionStore) Capabilities() storage.Capabilities { return s.d.sealedCapabilities() }
+func (s *SessionStore) Capabilities() storage.Capabilities { return s.d.capabilities() }

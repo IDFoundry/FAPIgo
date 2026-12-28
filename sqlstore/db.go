@@ -262,16 +262,7 @@ func (d *DB) capabilities() storage.Capabilities {
 	if d.dialect == Postgres {
 		return storage.Capabilities{Durable: true, AtomicConsume: true, CrossInstanceConsistent: true}
 	}
-	return storage.Capabilities{Durable: true, AtomicConsume: true, SerializableRedemption: true}
-}
-
-// sealedCapabilities is what a store whose records Options.Sealer seals
-// declares: capabilities, and EncryptedAtRest with a Sealer — but not
-// while ReadUnsealed lets rows written before it stay unsealed.
-func (d *DB) sealedCapabilities() storage.Capabilities {
-	c := d.capabilities()
-	c.EncryptedAtRest = d.sealer != nil && !d.readUnsealed
-	return c
+	return storage.Capabilities{Durable: true, AtomicConsume: true}
 }
 
 // querier is what a store runs its statements on: the *sql.DB itself,

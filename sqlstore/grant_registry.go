@@ -105,4 +105,4 @@ func (r grantRegistry) DeleteGrant(ctx context.Context, key string) error {
 
 // Capabilities implements storage.StoreAssurance — see the package
 // documentation.
-func (r grantRegistry) Capabilities() storage.Capabilities { return r.d.sealedCapabilities() }
+func (r grantRegistry) Capabilities() storage.Capabilities { return r.d.capabilities() }

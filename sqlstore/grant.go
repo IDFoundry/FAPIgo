@@ -143,13 +143,6 @@ func (s *GrantStore) RecordIssuedTokens(ctx context.Context, tokens storage.Issu
 	return s.recordIssued(ctx, "issued_access_token_key = ?, issued_refresh_token_hash = ?", tokens.CodeHash, until, tokens.AccessTokenKey, tokens.RefreshTokenHash[:])
 }
 
-// BatchingGrants returns d.Grants().
-//
-// Deprecated: use Grants. It existed to record both tokens of a code
-// exchange in one statement, which Grants now does itself
-// (RecordIssuedTokens).
-func (d *DB) BatchingGrants() storage.GrantStore { return d.Grants() }
-
 // recordIssued sets the columns of set (assignments of values), the
 // record of tokens issued as codeHash was redeemed, keeping the row's
 // sweep_after at least until (Unix nanoseconds).
@@ -419,4 +412,4 @@ func (s *GrantStore) writeTombstone(ctx context.Context, tokenHash [32]byte) err
 
 // Capabilities implements storage.StoreAssurance — see the package
 // documentation.
-func (s *GrantStore) Capabilities() storage.Capabilities { return s.d.sealedCapabilities() }
+func (s *GrantStore) Capabilities() storage.Capabilities { return s.d.capabilities() }

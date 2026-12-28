@@ -383,5 +383,5 @@ func (s *BackchannelAuthenticationStore) openRecord(ctx context.Context, ref blo
 // Capabilities implements storage.StoreAssurance — see the package
 // documentation.
 func (s *BackchannelAuthenticationStore) Capabilities() storage.Capabilities {
-	return s.d.sealedCapabilities()
+	return s.d.capabilities()
 }

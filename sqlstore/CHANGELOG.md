@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.18.0](https://gitlab.com/idfoundry/fapigo/-/compare/sqlstore/v0.17.1...sqlstore/v0.18.0) (2026-12-28)
+
+
+### ⚠ BREAKING CHANGES
+
+* **sqlstore:** sqlstore requires FAPIgo v0.103.0. GrantStore.RecordIssuedAccessToken and RecordIssuedRefreshToken are replaced by RecordIssuedTokens, and RevokeRefreshToken, LookupBackchannelAuthentication, PairwiseSubjectStore.Lookup and ForgetSubject take the structs storage declares. Upgrade the two modules together
+
+
+### Features
+
+* **sqlstore:** follow FAPIgo v0.103.0's storage interfaces ([966534f](https://gitlab.com/idfoundry/fapigo/-/commit/966534feb5dfd33cdca791f8218c8165da744ba4))
+
 ## [0.17.1](https://gitlab.com/idfoundry/fapigo/-/compare/sqlstore/v0.17.0...sqlstore/v0.17.1) (2026-12-27)
 
 

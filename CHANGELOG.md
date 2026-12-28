@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.104.0](https://gitlab.com/idfoundry/fapigo/-/compare/v0.103.0...v0.104.0) (2026-12-28)
+
+
+### ⚠ BREAKING CHANGES
+
+* **federation:** federation no longer exports AutomaticClientRepository, AutomaticClientKeySource, AutomaticClientEncryptionKeySource, their constructors, AutomaticRegistrationConfig, AutomaticRegistrationDependencies, DefaultFailureCacheAge, DefaultMaxConcurrentResolutions or ErrTooManyResolutions. Configure automatic registration through server.Config.AutomaticRegistration, which is unchanged
+* **federation:** the federation issuers' dependencies (SelfIssueDependencies, SubordinateIssueDependencies, TrustMarkIssueDependencies, ResolveIssueDependencies, HistoricalKeysIssueDependencies) take Keys, a keys.KeyManager holding the entity's keys.FederationEntitySigning key, in place of Signer, Algorithm, KeyID and JWKS, and each issuer's config takes the Algorithm. Build the manager with keys.NewKeyManagerFromSigners from the signer passed before; UPGRADING.md has the steps
+* **fapihttp:** fapihttp.Client, Config, New, NewClient and RecommendedConfig are removed; use Fetcher, FetcherConfig, NewFetcher, NewHTTPClient and RecommendedFetcherConfig, which they were aliases of. sqlstore v0.18.0 names fapihttp.Client, so take sqlstore v0.19.0 with this release
+* storage's 15 Test...Contract functions, keys.TestClientKeySourceContract and pairwise.TestDeriverContract are removed; call the functions of the same names in storage/storagetest, keys/keystest and pairwise/pairwisetest
+* **extension:** extension.RARSet is removed; call extension.RAREncode, which takes the same parameters and returns the same detail object
+* **storage:** storage.Capabilities.SerializableRedemption and EncryptedAtRest, BackchannelAuthenticationAlreadyRedeemedError.IssuedAccessTokenKey and IssuedRefreshTokenHash, and RegisteredClient.ClientAuthMethod, ClientAssertionAlgorithm and ExpectedCertificateThumbprint are removed. Delete the two capabilities from a store's declaration, and call AllowsClientAuthMethod, AllowsClientAssertionAlgorithm and ExpectedCertificateThumbprints. sqlstore v0.18.0 sets the two capabilities, so take sqlstore v0.19.0 with this release
+
+
+### Features
+
+* **federation:** move automatic client registration out of the public API ([a1c5e55](https://gitlab.com/idfoundry/fapigo/-/commit/a1c5e550d8ba981f13f42150ea8d5c51db116acf))
+* **federation:** sign the issuers' statements with a keys.KeyManager ([8d7259f](https://gitlab.com/idfoundry/fapigo/-/commit/8d7259fff2f7c7c24f493dbcf7b05a10642db775))
+* **federation:** publish the keys of further algorithms beside the signing one ([7cbb06d](https://gitlab.com/idfoundry/fapigo/-/commit/7cbb06d953bad551a5fbc2847a5530c9f76c837b))
+* **fapihttp:** remove the fetcher's and the HTTP client's earlier names ([fd82efd](https://gitlab.com/idfoundry/fapigo/-/commit/fd82efdcae91578b2f5a1f3a8f6888d540daa7b6))
+* remove the contract suites from storage, keys and pairwise ([777265d](https://gitlab.com/idfoundry/fapigo/-/commit/777265dcb6ed83e311fe73e799e003234eefe877))
+* **extension:** remove RARSet ([b700a08](https://gitlab.com/idfoundry/fapigo/-/commit/b700a0832d35ca7bfd44e3a061ca3b8a30ddd4e5))
+* **storage:** remove seven exports nothing read ([57f3708](https://gitlab.com/idfoundry/fapigo/-/commit/57f3708e08a937b10e9d8ab1f94f5689f2224036))
+
 ## [0.103.0](https://gitlab.com/idfoundry/fapigo/-/compare/v0.102.0...v0.103.0) (2026-12-28)
 
 

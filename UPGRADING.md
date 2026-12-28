@@ -198,6 +198,32 @@ alias of its replacement, so nothing else changes.
 `sqlstore` v0.18.0 names `fapihttp.Client`, so it doesn't build with
 this release: take `sqlstore` v0.19.0 with it.
 
+### The contract suites are only in their own packages (storage, keys, pairwise)
+
+**Affects:** tests that still call `storage.TestGrantStoreContract` or
+another of `storage`'s 15 `Test...Contract` functions,
+`keys.TestClientKeySourceContract` or `pairwise.TestDeriverContract`.
+v0.103.0 deprecated them: see "The contract test suites have packages of
+their own" under [v0.103.0](#v01030).
+
+**Why:** `storagetest`, `keystest` and `pairwisetest` now hold the
+suites themselves, and the functions that ran them from `storage`,
+`keys` and `pairwise` are removed. Those three packages no longer import
+package `testing`, so neither does a program for importing them.
+
+**What fails:** the build of a test that calls one of the removed
+functions.
+
+**What to change:** the import and the qualifier. Each suite has the
+name and the parameters it had, and checks what it checked.
+
+```go
+// Before
+storage.TestGrantStoreContract(t, func() storage.GrantStore { return newStore(t) })
+// After
+storagetest.TestGrantStoreContract(t, func() storage.GrantStore { return newStore(t) })
+```
+
 ## sqlstore v0.18.0
 
 ### FAPIgo v0.103.0 is the minimum, and the stores follow its interfaces (sqlstore)

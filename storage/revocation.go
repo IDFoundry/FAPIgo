@@ -64,7 +64,7 @@ type RevocationStore interface {
 	// revoked grant, reused code and revoked refresh token's code or
 	// CIBA grant at least that long (RevokeGrant says why). Keys must be
 	// compared exactly, and a key kept revoked until at least its
-	// expiresAt: run TestRevocationStoreContract against an
+	// expiresAt: run storagetest.TestRevocationStoreContract against an
 	// implementation.
 	Revoke(ctx context.Context, key string, expiresAt time.Time) error
 
@@ -105,7 +105,7 @@ func AccessTokenRevocationKey(issuer, key string) string {
 // as IsRevoked compares them. An error means the answer isn't known, as
 // for IsRevoked: the caller fails closed. Callers pass a few keys (at
 // most three today); a store may refuse an unreasonably long keys with an
-// error. TestRevocationStoreContract checks a store that implements it
+// error. storagetest.TestRevocationStoreContract checks a store that implements it
 // against IsRevoked.
 //
 // The server and resource.Verifier find IsAnyRevoked by type assertion,
@@ -117,7 +117,7 @@ func AccessTokenRevocationKey(issuer, key string) string {
 // overrides IsRevoked must also override IsAnyRevoked, or hold the
 // inner store in a field of the plain RevocationStore (or
 // resource.RevocationChecker) type, so nothing is promoted.
-// TestRevocationStoreContract run against the wrapper catches the
+// storagetest.TestRevocationStoreContract run against the wrapper catches the
 // mismatch whenever IsAnyRevoked's answers disagree with the override's.
 type RevocationBatchChecker interface {
 	IsAnyRevoked(ctx context.Context, keys []string) (bool, error)

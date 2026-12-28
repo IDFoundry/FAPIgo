@@ -65,7 +65,7 @@ type BackchannelInboxEntry struct {
 // listing.SubjectKey whose ExpiresAt is after listing.Now, in any order.
 // RemoveBackchannelRequest deletes the entry with handleHash, and
 // succeeds when there is none. A store that couldn't answer wraps
-// ErrStoreUnavailable. Run TestBackchannelInboxContract against an
+// ErrStoreUnavailable. Run storagetest.TestBackchannelInboxContract against an
 // implementation.
 //
 // An entry whose Record can't be read (sealed under a key the store no
@@ -80,7 +80,7 @@ type BackchannelInboxEntry struct {
 // own next one among them, on any instance sharing the store, includes
 // the entry until it expires or is removed or replaced; so concurrent
 // adds of different handles must all be kept, none lost to another add
-// or to a removal. TestBackchannelInboxContract checks this on one
+// or to a removal. storagetest.TestBackchannelInboxContract checks this on one
 // instance, with adds racing one another and removals. The server lists
 // a user's inbox right after filing a request in it, to count their
 // pending requests against

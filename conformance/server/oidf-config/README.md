@@ -821,7 +821,7 @@ exchange, not from reading the CIBA spec text alone:
   reset the interval-tracking state for `ping`-delivery records only
   (poll-mode records are untouched) — see
   `storage/memstore/backchannel_authentication_store.go`'s doc comment
-  and `storage/contract.go`'s
+  and `storage/storagetest/contract.go`'s
   `PollImmediatelyAfterPingDecisionSkipsIntervalCheck`.
 - **`cmd/conformance-as`'s outbound notifier followed a redirect from
   the notification endpoint.** `fapi-ciba-id1-ping-backchannel

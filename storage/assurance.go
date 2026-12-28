@@ -13,15 +13,15 @@ package storage
 //
 // Because these properties are self-asserted, not verified, a
 // downstream (or first-party) implementation should also run the
-// reusable contract test suite this package provides — the
-// Test*Contract function for its interface (TestGrantStoreContract,
-// TestTransactionStoreContract, TestReplayStoreContract,
-// TestSessionStoreContract, TestNonceStoreContract,
-// TestAccessTokenStoreContract, TestBackchannelAuthenticationStoreContract,
-// TestRevocationStoreContract, TestClientRepositoryContract,
-// TestPairwiseSubjectStoreContract, TestInteractionLookupContract,
-// TestPushedRequestLookupContract, TestGrantRegistryContract,
-// TestBackchannelInboxContract, TestPairwiseSubjectEraserContract)
+// reusable contract test suite package storagetest provides — the
+// Test*Contract function for its interface (storagetest.TestGrantStoreContract,
+// storagetest.TestTransactionStoreContract, storagetest.TestReplayStoreContract,
+// storagetest.TestSessionStoreContract, storagetest.TestNonceStoreContract,
+// storagetest.TestAccessTokenStoreContract, storagetest.TestBackchannelAuthenticationStoreContract,
+// storagetest.TestRevocationStoreContract, storagetest.TestClientRepositoryContract,
+// storagetest.TestPairwiseSubjectStoreContract, storagetest.TestInteractionLookupContract,
+// storagetest.TestPushedRequestLookupContract, storagetest.TestGrantRegistryContract,
+// storagetest.TestBackchannelInboxContract, storagetest.TestPairwiseSubjectEraserContract)
 // — against its own factory, rather than
 // relying on the capability declaration alone. The contract suite
 // verifies what's observable through the public interface (the

@@ -27,8 +27,8 @@ files=(
 	'*.go'
 	':!cmd/conformance-*'
 	':!conformance/'
-	':!storage/contract.go'
-	':!pairwise/contract.go'
+	':!storage/storagetest/contract.go'
+	':!pairwise/pairwisetest/contract.go'
 )
 
 cd "$(git rev-parse --show-toplevel)"

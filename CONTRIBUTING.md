@@ -185,7 +185,7 @@ such as a store's: what it was passed came from the request.
   major version however small the diff is.
 - Include tests for the behavior you're changing, not just the happy
   path — this codebase leans on tests as part of the actual
-  specification (see e.g. `storage/contract.go`'s reusable contract
+  specification (see e.g. `storage/storagetest/contract.go`'s reusable contract
   test suite).
 
 ## CI

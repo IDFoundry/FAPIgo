@@ -98,7 +98,7 @@ type VerificationKeySet struct {
 // is a lookup key within one client's set, never across clients, and
 // an unknown client is an error, not a fallback set. StaticClientKeys
 // and ClientJWKSSource are this package's production implementations;
-// TestClientKeySourceContract checks another implementation keeps the
+// keystest.TestClientKeySourceContract checks another implementation keeps the
 // same per-client isolation.
 //
 // The server answers an error from ResolveVerificationKeys as the

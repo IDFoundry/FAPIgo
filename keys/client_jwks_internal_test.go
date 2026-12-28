@@ -115,29 +115,6 @@ func newURISource(t *testing.T, documents map[fapi.ClientID][]byte, opts ...Clie
 	return src, srv, l
 }
 
-func TestClientJWKSSourceContractWithJWKSURI(t *testing.T) {
-	TestClientKeySourceContract(t, func(t *testing.T, clients map[fapi.ClientID][]byte) ClientKeySource {
-		src, _, _ := newURISource(t, clients)
-		return src
-	})
-}
-
-func TestClientJWKSSourceContractWithInlineJWKS(t *testing.T) {
-	TestClientKeySourceContract(t, func(t *testing.T, clients map[fapi.ClientID][]byte) ClientKeySource {
-		src, err := NewClientJWKSSource(nil, func(_ context.Context, id fapi.ClientID) (fapi.URL, []byte, error) {
-			doc, ok := clients[id]
-			if !ok {
-				return fapi.URL{}, nil, errors.New("unknown client")
-			}
-			return fapi.URL{}, doc, nil
-		})
-		if err != nil {
-			t.Fatalf("NewClientJWKSSource: %v", err)
-		}
-		return src
-	})
-}
-
 // es256JWKS returns a JWK Set holding one new ES256 key per kid, and the
 // keys.
 func es256JWKS(t *testing.T, kids ...string) ([]byte, map[string]*ecdsa.PublicKey) {

@@ -58,7 +58,7 @@ type PairwiseSubjectErasure struct {
 // never deleted, except by a PairwiseSubjectEraser forgetting a user
 // whose account has closed: a user's identifier for a sector must stay
 // the same for as long as relying parties may hold it. Run
-// TestPairwiseSubjectStoreContract against an implementation.
+// storagetest.TestPairwiseSubjectStoreContract against an implementation.
 type PairwiseSubjectStore interface {
 	GetOrCreate(ctx context.Context, key PairwiseSubjectKey, candidate string) (string, error)
 	Lookup(ctx context.Context, lookup PairwiseSubjectLookup) (string, error)
@@ -79,7 +79,7 @@ type PairwiseSubjectStore interface {
 // candidate with ErrPairwiseSubjectCollision, so an identifier a
 // relying party held for the forgotten user can never come to name
 // another. Mappings under other issuers are untouched. Run
-// TestPairwiseSubjectEraserContract against an implementation.
+// storagetest.TestPairwiseSubjectEraserContract against an implementation.
 type PairwiseSubjectEraser interface {
 	PairwiseSubjectStore
 	ForgetSubject(ctx context.Context, erasure PairwiseSubjectErasure) (int, error)

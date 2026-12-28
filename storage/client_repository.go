@@ -1599,7 +1599,7 @@ type ClientRepository interface {
 	// Return ErrStoreUnavailable (wrapped) for an outage, so a client
 	// isn't told its credentials are wrong. The client returned must be
 	// the one registered under exactly id, never another: run
-	// TestClientRepositoryContract against an implementation.
+	// storagetest.TestClientRepositoryContract against an implementation.
 	//
 	// id may share memory with the request it came from: a client_id
 	// cut out of a request body, which anyone may send and which can be

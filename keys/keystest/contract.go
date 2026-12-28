@@ -1,4 +1,8 @@
-package keys
+// Package keystest holds the contract test suite for a
+// keys.ClientKeySource: what a source of clients' keys of your own must
+// do. It is in a package of its own so that importing keys doesn't put
+// package testing into a program.
+package keystest
 
 import (
 	"context"
@@ -13,6 +17,7 @@ import (
 
 	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/internal/jose"
+	"go.idfoundry.dev/fapigo/keys"
 )
 
 // This file is a reusable contract test suite, not a _test.go file,
@@ -78,15 +83,11 @@ type contractFixture struct {
 // passes these cases; it is a check against the common mistakes (a
 // kid-indexed cache shared across clients, a default key set for an
 // unknown client), not a proof.
-//
-// Deprecated: use keystest.TestClientKeySourceContract, the same suite in a package that
-// doesn't put package testing into every program importing this one.
-// This function is removed in the release after v0.103.0.
-func TestClientKeySourceContract(t *testing.T, newSource func(t *testing.T, clients map[fapi.ClientID][]byte) ClientKeySource) {
+func TestClientKeySourceContract(t *testing.T, newSource func(t *testing.T, clients map[fapi.ClientID][]byte) keys.ClientKeySource) {
 	t.Helper()
 	fixture := newContractFixture(t)
 	documents := fixture.documents(t)
-	source := func(t *testing.T) ClientKeySource {
+	source := func(t *testing.T) keys.ClientKeySource {
 		t.Helper()
 		s := newSource(t, documents)
 		if s == nil {
@@ -108,7 +109,7 @@ func TestClientKeySourceContract(t *testing.T, newSource func(t *testing.T, clie
 // returns what it found wrong with a source, nothing if it passes.
 type contractCheck struct {
 	name  string
-	check func(ClientKeySource, contractFixture) []string
+	check func(keys.ClientKeySource, contractFixture) []string
 }
 
 // contractChecks are TestClientKeySourceContract's subtests, in order.
@@ -206,12 +207,12 @@ func containsPublicKey[K any](ks []K, pubOf func(K) crypto.PublicKey, pub crypto
 	return false
 }
 
-func verificationKeyPublic(k VerificationKey) crypto.PublicKey { return k.PublicKey }
+func verificationKeyPublic(k keys.VerificationKey) crypto.PublicKey { return k.PublicKey }
 
 // contractResolve asks source for req and returns the keys, treating an
 // error as no keys (allowed wherever the contract only requires that no
 // wrong key is returned).
-func contractResolve(source ClientKeySource, req ClientKeyRequest) []VerificationKey {
+func contractResolve(source keys.ClientKeySource, req keys.ClientKeyRequest) []keys.VerificationKey {
 	set, err := source.ResolveVerificationKeys(context.Background(), req)
 	if err != nil {
 		return nil
@@ -222,7 +223,7 @@ func contractResolve(source ClientKeySource, req ClientKeyRequest) []Verificatio
 // checkContractKeyIDNeverResolvesForAnotherClient: a request naming
 // client B with a kid only client A publishes (as an assertion from A
 // claiming to be B would) gets none of A's keys, and vice versa.
-func checkContractKeyIDNeverResolvesForAnotherClient(source ClientKeySource, f contractFixture) []string {
+func checkContractKeyIDNeverResolvesForAnotherClient(source keys.ClientKeySource, f contractFixture) []string {
 	cases := []struct {
 		requester, owner fapi.ClientID
 		kid              string
@@ -234,7 +235,7 @@ func checkContractKeyIDNeverResolvesForAnotherClient(source ClientKeySource, f c
 	}
 	var problems []string
 	for _, c := range cases {
-		got := contractResolve(source, ClientKeyRequest{ClientID: c.requester, Purpose: ClientAssertionVerification, Algorithm: c.alg, KeyID: c.kid})
+		got := contractResolve(source, keys.ClientKeyRequest{ClientID: c.requester, Purpose: keys.ClientAssertionVerification, Algorithm: c.alg, KeyID: c.kid})
 		for _, k := range got {
 			if f.owns(c.owner, k.PublicKey) {
 				problems = append(problems, fmt.Sprintf("kid %q of client %q resolved for client %q: a client could authenticate as another", c.kid, c.owner, c.requester))
@@ -249,12 +250,12 @@ func checkContractKeyIDNeverResolvesForAnotherClient(source ClientKeySource, f c
 
 // checkContractSharedKeyIDResolvesPerClient: both clients publish
 // contractSharedKID, each for its own key; each gets exactly its own.
-func checkContractSharedKeyIDResolvesPerClient(source ClientKeySource, f contractFixture) []string {
+func checkContractSharedKeyIDResolvesPerClient(source keys.ClientKeySource, f contractFixture) []string {
 	var problems []string
 	for _, id := range []fapi.ClientID{contractClientA, contractClientB} {
 		want := f.key(id, contractSharedKID)
-		set, err := source.ResolveVerificationKeys(context.Background(), ClientKeyRequest{
-			ClientID: id, Purpose: ClientAssertionVerification, Algorithm: fapi.ES256, KeyID: contractSharedKID,
+		set, err := source.ResolveVerificationKeys(context.Background(), keys.ClientKeyRequest{
+			ClientID: id, Purpose: keys.ClientAssertionVerification, Algorithm: fapi.ES256, KeyID: contractSharedKID,
 		})
 		switch {
 		case err != nil:
@@ -269,11 +270,11 @@ func checkContractSharedKeyIDResolvesPerClient(source ClientKeySource, f contrac
 // checkContractUnknownClientIsAnError: an unregistered client ID is an
 // error, whether or not the request names a kid a registered client
 // publishes.
-func checkContractUnknownClientIsAnError(source ClientKeySource, _ contractFixture) []string {
+func checkContractUnknownClientIsAnError(source keys.ClientKeySource, _ contractFixture) []string {
 	var problems []string
 	for _, kid := range []string{"", contractKIDAES256, contractSharedKID} {
-		set, err := source.ResolveVerificationKeys(context.Background(), ClientKeyRequest{
-			ClientID: contractUnknownClient, Purpose: ClientAssertionVerification, Algorithm: fapi.ES256, KeyID: kid,
+		set, err := source.ResolveVerificationKeys(context.Background(), keys.ClientKeyRequest{
+			ClientID: contractUnknownClient, Purpose: keys.ClientAssertionVerification, Algorithm: fapi.ES256, KeyID: kid,
 		})
 		if err == nil {
 			problems = append(problems, fmt.Sprintf("unregistered client, kid %q: no error (got %d key(s)), want an error", kid, len(set.Keys)))
@@ -286,7 +287,7 @@ func checkContractUnknownClientIsAnError(source ClientKeySource, _ contractFixtu
 // algorithm are returned (jose.KeyServes, which lets a key for EdDSA
 // answer a request for Ed25519 and the reverse), including none for an
 // algorithm the client has no key for.
-func checkContractFiltersByAlgorithm(source ClientKeySource, _ contractFixture) []string {
+func checkContractFiltersByAlgorithm(source keys.ClientKeySource, _ contractFixture) []string {
 	cases := []struct {
 		id   fapi.ClientID
 		alg  fapi.SignatureAlgorithm
@@ -302,7 +303,7 @@ func checkContractFiltersByAlgorithm(source ClientKeySource, _ contractFixture) 
 	}
 	var problems []string
 	for _, c := range cases {
-		got := contractResolve(source, ClientKeyRequest{ClientID: c.id, Purpose: ClientAssertionVerification, Algorithm: c.alg, KeyID: c.kid})
+		got := contractResolve(source, keys.ClientKeyRequest{ClientID: c.id, Purpose: keys.ClientAssertionVerification, Algorithm: c.alg, KeyID: c.kid})
 		for _, k := range got {
 			if !jose.KeyServes(k.Algorithm, c.alg) {
 				problems = append(problems, fmt.Sprintf("client %q, %v, kid %q: returned a %v key", c.id, c.alg, c.kid, k.Algorithm))
@@ -318,13 +319,13 @@ func checkContractFiltersByAlgorithm(source ClientKeySource, _ contractFixture) 
 // checkContractEveryKeyBelongsToTheRequestingClient: whatever is asked,
 // every key returned is one of the requesting client's own, and has the
 // requested kid when one was requested.
-func checkContractEveryKeyBelongsToTheRequestingClient(source ClientKeySource, f contractFixture) []string {
+func checkContractEveryKeyBelongsToTheRequestingClient(source keys.ClientKeySource, f contractFixture) []string {
 	kids := []string{"", contractKIDAES256, contractKIDAPS256, contractKIDBES256, contractSharedKID, "never-published"}
 	var problems []string
 	for _, id := range []fapi.ClientID{contractClientA, contractClientB} {
 		for _, alg := range []fapi.SignatureAlgorithm{fapi.ES256, fapi.PS256, fapi.EdDSA, fapi.Ed25519} {
 			for _, kid := range kids {
-				got := contractResolve(source, ClientKeyRequest{ClientID: id, Purpose: RequestObjectVerification, Algorithm: alg, KeyID: kid})
+				got := contractResolve(source, keys.ClientKeyRequest{ClientID: id, Purpose: keys.RequestObjectVerification, Algorithm: alg, KeyID: kid})
 				problems = append(problems, ownKeyProblems(f, id, kid, got)...)
 			}
 		}
@@ -334,7 +335,7 @@ func checkContractEveryKeyBelongsToTheRequestingClient(source ClientKeySource, f
 
 // ownKeyProblems is what is wrong with got as client id's answer for
 // kid: keys the client doesn't publish, or with another kid.
-func ownKeyProblems(f contractFixture, id fapi.ClientID, kid string, got []VerificationKey) []string {
+func ownKeyProblems(f contractFixture, id fapi.ClientID, kid string, got []keys.VerificationKey) []string {
 	var problems []string
 	for _, k := range got {
 		if !f.owns(id, k.PublicKey) {
@@ -349,7 +350,7 @@ func ownKeyProblems(f contractFixture, id fapi.ClientID, kid string, got []Verif
 
 // checkContractResolvesOwnKey: a client's own key resolves, by its kid
 // and with no kid.
-func checkContractResolvesOwnKey(source ClientKeySource, f contractFixture) []string {
+func checkContractResolvesOwnKey(source keys.ClientKeySource, f contractFixture) []string {
 	var problems []string
 	for _, c := range []struct {
 		id  fapi.ClientID
@@ -357,8 +358,8 @@ func checkContractResolvesOwnKey(source ClientKeySource, f contractFixture) []st
 	}{{contractClientA, contractKIDAES256}, {contractClientA, contractKIDAPS256}, {contractClientB, contractKIDBES256}} {
 		want := f.key(c.id, c.kid)
 		for _, kid := range []string{c.kid, ""} {
-			set, err := source.ResolveVerificationKeys(context.Background(), ClientKeyRequest{
-				ClientID: c.id, Purpose: ClientAssertionVerification, Algorithm: want.alg, KeyID: kid,
+			set, err := source.ResolveVerificationKeys(context.Background(), keys.ClientKeyRequest{
+				ClientID: c.id, Purpose: keys.ClientAssertionVerification, Algorithm: want.alg, KeyID: kid,
 			})
 			switch {
 			case err != nil:

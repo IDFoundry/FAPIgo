@@ -34,7 +34,7 @@
 # (conformance/server/scripts/README.md's own "OpenID Federation"
 # section), not by unit tests.
 #
-# storage/contract.go and pairwise/contract.go are reusable contract
+# storage/storagetest/contract.go and pairwise/pairwisetest/contract.go are reusable contract
 # test suites that a storage or Deriver implementation imports and runs
 # against its own factory: test code in all but filename (Go can't import
 # another package's _test.go files), excluded from Sonar by
@@ -45,5 +45,5 @@ ignore:
   - "cmd/conformance-client/**"
   - "cmd/conformance-as/main.go"
   - "cmd/conformance-federation-trust-anchor/**"
-  - "storage/contract.go"
-  - "pairwise/contract.go"
+  - "storage/storagetest/contract.go"
+  - "pairwise/pairwisetest/contract.go"

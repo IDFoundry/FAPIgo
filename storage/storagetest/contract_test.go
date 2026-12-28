@@ -1,4 +1,4 @@
-package storage_test
+package storagetest_test
 
 import (
 	"context"
@@ -10,12 +10,13 @@ import (
 	"time"
 
 	"go.idfoundry.dev/fapigo/storage"
+	"go.idfoundry.dev/fapigo/storage/storagetest"
 )
 
 // The reference implementations below are minimal, correct, in-memory
 // backends whose only purpose is to prove the contract suite itself
 // exercises what it claims to — every real backend (first-party or
-// downstream) should run storage.TestXxxContract against its own
+// downstream) should run storagetest.TestXxxContract against its own
 // factory the same way.
 
 type refGrantStore struct {
@@ -110,7 +111,7 @@ func (s *refGrantStore) RevokeRefreshToken(_ context.Context, revocation storage
 }
 
 func TestGrantStoreContractAgainstReference(t *testing.T) {
-	storage.TestGrantStoreContract(t, func() storage.GrantStore { return newRefGrantStore() })
+	storagetest.TestGrantStoreContract(t, func() storage.GrantStore { return newRefGrantStore() })
 }
 
 type refTransactionStore struct {
@@ -190,7 +191,7 @@ func (s *refTransactionStore) CompleteAuthorization(_ context.Context, txn stora
 }
 
 func TestTransactionStoreContractAgainstReference(t *testing.T) {
-	storage.TestTransactionStoreContract(t, func() storage.TransactionStore { return newRefTransactionStore() })
+	storagetest.TestTransactionStoreContract(t, func() storage.TransactionStore { return newRefTransactionStore() })
 }
 
 type refReplayStore struct {
@@ -218,7 +219,7 @@ func (s *refReplayStore) UseOnce(_ context.Context, use storage.ReplayUse) error
 }
 
 func TestReplayStoreContractAgainstReference(t *testing.T) {
-	storage.TestReplayStoreContract(t, func() storage.ReplayStore { return newRefReplayStore() })
+	storagetest.TestReplayStoreContract(t, func() storage.ReplayStore { return newRefReplayStore() })
 }
 
 type refSessionStore struct {
@@ -249,7 +250,7 @@ func (s *refSessionStore) Consume(_ context.Context, c storage.SessionConsumptio
 }
 
 func TestSessionStoreContractAgainstReference(t *testing.T) {
-	storage.TestSessionStoreContract(t, func() storage.SessionStore { return newRefSessionStore() })
+	storagetest.TestSessionStoreContract(t, func() storage.SessionStore { return newRefSessionStore() })
 }
 
 type refNonceStore struct {
@@ -279,7 +280,7 @@ func (s *refNonceStore) Lookup(_ context.Context, c storage.NonceLookup) (storag
 }
 
 func TestNonceStoreContractAgainstReference(t *testing.T) {
-	storage.TestNonceStoreContract(t, func() storage.NonceStore { return newRefNonceStore() })
+	storagetest.TestNonceStoreContract(t, func() storage.NonceStore { return newRefNonceStore() })
 }
 
 type refAccessTokenStore struct {
@@ -313,7 +314,7 @@ func (s *refAccessTokenStore) LookupAccessToken(_ context.Context, lookup storag
 }
 
 func TestAccessTokenStoreContractAgainstReference(t *testing.T) {
-	storage.TestAccessTokenStoreContract(t, func() storage.AccessTokenStore { return newRefAccessTokenStore() })
+	storagetest.TestAccessTokenStoreContract(t, func() storage.AccessTokenStore { return newRefAccessTokenStore() })
 }
 
 type refBackchannelAuthenticationRecord struct {
@@ -420,7 +421,7 @@ func (s *refBackchannelAuthenticationStore) PollBackchannelAuthentication(_ cont
 }
 
 func TestBackchannelAuthenticationStoreContractAgainstReference(t *testing.T) {
-	storage.TestBackchannelAuthenticationStoreContract(t, func() storage.BackchannelAuthenticationStore {
+	storagetest.TestBackchannelAuthenticationStoreContract(t, func() storage.BackchannelAuthenticationStore {
 		return newRefBackchannelAuthenticationStore()
 	})
 }

@@ -1,4 +1,4 @@
-package storage
+package storagetest
 
 import (
 	"bytes"
@@ -16,12 +16,13 @@ import (
 	"time"
 
 	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/storage"
 )
 
 // This file is a reusable contract test suite, not a _test.go file,
 // specifically so a downstream (or first-party) storage implementation
 // can import it and run it against its own factory — see
-// ARCHITECTURE.md design rule 13 and StoreAssurance's doc comment for
+// ARCHITECTURE.md design rule 13 and storage.StoreAssurance's doc comment for
 // what these functions do and don't verify.
 
 const contractConcurrentAttempts = 20
@@ -48,7 +49,7 @@ func runConcurrently(attempts int, fn func() bool) int {
 }
 
 // TestGrantStoreContract exercises factory()'s behavior against the
-// guarantees GrantStore's documentation promises: atomic single-use
+// guarantees storage.GrantStore's documentation promises: atomic single-use
 // redemption of authorization codes and refresh tokens, codes and
 // refresh tokens kept apart (neither redemption returns the other's
 // record under the same digest), faithful
@@ -57,14 +58,10 @@ func runConcurrently(attempts int, fn func() bool) int {
 // token succeeds for a hash no token is stored under, or that was
 // revoked before, and a token revoked before it's stored, or while it's
 // being stored, stays unredeemable. A store that also
-// implements GrantRefreshTokenRevoker is checked against what that
+// implements storage.GrantRefreshTokenRevoker is checked against what that
 // promises too. factory must return a fresh, empty
-// GrantStore each call — its subtests share nothing between them.
-//
-// Deprecated: use storagetest.TestGrantStoreContract, the same suite in a package that
-// doesn't put package testing into every program importing this one.
-// This function is removed in the release after v0.103.0.
-func TestGrantStoreContract(t *testing.T, factory func() GrantStore) {
+// storage.GrantStore each call — its subtests share nothing between them.
+func TestGrantStoreContract(t *testing.T, factory func() storage.GrantStore) {
 	t.Helper()
 
 	t.Run("CreateAndRedeemAuthorizationCode", func(t *testing.T) { testGrantStoreCreateAndRedeemAuthorizationCode(t, factory) })
@@ -103,7 +100,7 @@ func TestGrantStoreContract(t *testing.T, factory func() GrantStore) {
 	t.Run("RecordIssuedTokensWithoutARefreshTokenReportsNone", func(t *testing.T) {
 		testGrantStoreRecordIssuedTokensWithoutARefreshTokenReportsNone(t, factory)
 	})
-	if _, ok := factory().(GrantRefreshTokenRevoker); ok {
+	if _, ok := factory().(storage.GrantRefreshTokenRevoker); ok {
 		t.Run("RevokeGrantRefreshTokensRevokesTheGrantsTokens", func(t *testing.T) {
 			testGrantStoreRevokeGrantRefreshTokensRevokesTheGrantsTokens(t, factory)
 		})
@@ -111,19 +108,19 @@ func TestGrantStoreContract(t *testing.T, factory func() GrantStore) {
 }
 
 // testGrantStoreRevokeGrantRefreshTokensRevokesTheGrantsTokens checks a
-// GrantRefreshTokenRevoker: RevokeGrantRefreshTokens revokes, and
+// storage.GrantRefreshTokenRevoker: RevokeGrantRefreshTokens revokes, and
 // reports, every refresh token created with the grant key, whichever of
 // its GrantKeys that is, and no other token; an unknown key revokes
 // nothing; and a token created with a grant key after the key's tokens
 // were revoked is revoked by the next call.
-func testGrantStoreRevokeGrantRefreshTokensRevokesTheGrantsTokens(t *testing.T, factory func() GrantStore) {
+func testGrantStoreRevokeGrantRefreshTokensRevokesTheGrantsTokens(t *testing.T, factory func() storage.GrantStore) {
 	store := factory()
-	revoker := store.(GrantRefreshTokenRevoker)
+	revoker := store.(storage.GrantRefreshTokenRevoker)
 	ctx := context.Background()
 	create := func(name string, grantKeys ...string) [32]byte {
 		t.Helper()
 		hash := sha256.Sum256([]byte(name))
-		if err := store.CreateRefreshToken(ctx, NewRefreshToken{
+		if err := store.CreateRefreshToken(ctx, storage.NewRefreshToken{
 			TokenHash: hash, ClientID: "client-1", Grant: contractPayload,
 			ExpiresAt: time.Now().Add(time.Hour), GrantKeys: grantKeys,
 		}); err != nil {
@@ -142,7 +139,7 @@ func testGrantStoreRevokeGrantRefreshTokensRevokesTheGrantsTokens(t *testing.T, 
 	checkRedeemable := func(when string, want bool, tokens map[string][32]byte) {
 		t.Helper()
 		for name, hash := range tokens {
-			_, err := store.RedeemRefreshToken(ctx, RefreshTokenRedemption{TokenHash: hash})
+			_, err := store.RedeemRefreshToken(ctx, storage.RefreshTokenRedemption{TokenHash: hash})
 			if got := err == nil; got != want {
 				t.Errorf("%s: RedeemRefreshToken(%s) redeemable = %v, want %v (error %v)", when, name, got, want, err)
 			}
@@ -199,24 +196,24 @@ func checkRevokedRefreshTokens(t *testing.T, call string, got, want, mayRepeat [
 // token: a reuse of the code reports the access token and no refresh
 // token, not a zero hash, and recording one code leaves another's
 // records alone.
-func testGrantStoreRecordIssuedTokensWithoutARefreshTokenReportsNone(t *testing.T, factory func() GrantStore) {
+func testGrantStoreRecordIssuedTokensWithoutARefreshTokenReportsNone(t *testing.T, factory func() storage.GrantStore) {
 	store := factory()
 	ctx := context.Background()
 	redeemed := func(name string) [32]byte {
 		t.Helper()
 		hash := sha256.Sum256([]byte(name))
-		if err := store.CreateAuthorizationCode(ctx, NewAuthorizationCode{
+		if err := store.CreateAuthorizationCode(ctx, storage.NewAuthorizationCode{
 			CodeHash: hash, ClientID: "client-1", ExpiresAt: time.Now().Add(time.Minute),
 		}); err != nil {
 			t.Fatalf("CreateAuthorizationCode(%s): %v", name, err)
 		}
-		if _, err := store.RedeemAuthorizationCode(ctx, AuthorizationCodeRedemption{CodeHash: hash}); err != nil {
+		if _, err := store.RedeemAuthorizationCode(ctx, storage.AuthorizationCodeRedemption{CodeHash: hash}); err != nil {
 			t.Fatalf("first RedeemAuthorizationCode(%s): %v", name, err)
 		}
 		return hash
 	}
 	accessOnly, untouched := redeemed("record-access-only-code"), redeemed("record-untouched-code")
-	if err := store.RecordIssuedTokens(ctx, IssuedTokens{
+	if err := store.RecordIssuedTokens(ctx, storage.IssuedTokens{
 		CodeHash: accessOnly, AccessTokenKey: "jti-1", AccessTokenExpiresAt: time.Now().Add(time.Minute),
 	}); err != nil {
 		t.Fatalf("RecordIssuedTokens: %v", err)
@@ -236,21 +233,21 @@ func testGrantStoreRecordIssuedTokensWithoutARefreshTokenReportsNone(t *testing.
 
 // reusedCodeReport redeems hash again, as a reuse, and returns what the
 // store reports the first redemption issued.
-func reusedCodeReport(t *testing.T, store GrantStore, hash [32]byte) *AuthorizationCodeAlreadyRedeemedError {
+func reusedCodeReport(t *testing.T, store storage.GrantStore, hash [32]byte) *storage.AuthorizationCodeAlreadyRedeemedError {
 	t.Helper()
-	_, err := store.RedeemAuthorizationCode(context.Background(), AuthorizationCodeRedemption{CodeHash: hash})
-	var alreadyRedeemed *AuthorizationCodeAlreadyRedeemedError
+	_, err := store.RedeemAuthorizationCode(context.Background(), storage.AuthorizationCodeRedemption{CodeHash: hash})
+	var alreadyRedeemed *storage.AuthorizationCodeAlreadyRedeemedError
 	if !errors.As(err, &alreadyRedeemed) {
 		t.Fatalf("RedeemAuthorizationCode (reuse) error = %v, want errors.As into *AuthorizationCodeAlreadyRedeemedError", err)
 	}
 	return alreadyRedeemed
 }
 
-func testGrantStoreCreateAndRedeemAuthorizationCode(t *testing.T, factory func() GrantStore) {
+func testGrantStoreCreateAndRedeemAuthorizationCode(t *testing.T, factory func() storage.GrantStore) {
 	store := factory()
 	ctx := context.Background()
 	hash := sha256.Sum256([]byte("test-code"))
-	want := NewAuthorizationCode{
+	want := storage.NewAuthorizationCode{
 		CodeHash: hash, ClientID: "client-1",
 		Grant:     contractPayload,
 		ExpiresAt: time.Now().Add(time.Minute),
@@ -258,7 +255,7 @@ func testGrantStoreCreateAndRedeemAuthorizationCode(t *testing.T, factory func()
 	if err := store.CreateAuthorizationCode(ctx, want); err != nil {
 		t.Fatalf("CreateAuthorizationCode: %v", err)
 	}
-	got, err := store.RedeemAuthorizationCode(ctx, AuthorizationCodeRedemption{CodeHash: hash})
+	got, err := store.RedeemAuthorizationCode(ctx, storage.AuthorizationCodeRedemption{CodeHash: hash})
 	if err != nil {
 		t.Fatalf("RedeemAuthorizationCode: %v", err)
 	}
@@ -268,19 +265,19 @@ func testGrantStoreCreateAndRedeemAuthorizationCode(t *testing.T, factory func()
 	}
 }
 
-func testGrantStoreRedeemAuthorizationCodeIsSingleUse(t *testing.T, factory func() GrantStore) {
+func testGrantStoreRedeemAuthorizationCodeIsSingleUse(t *testing.T, factory func() storage.GrantStore) {
 	store := factory()
 	ctx := context.Background()
 	hash := sha256.Sum256([]byte("single-use-code"))
-	if err := store.CreateAuthorizationCode(ctx, NewAuthorizationCode{
+	if err := store.CreateAuthorizationCode(ctx, storage.NewAuthorizationCode{
 		CodeHash: hash, ClientID: "client-1", ExpiresAt: time.Now().Add(time.Minute),
 	}); err != nil {
 		t.Fatalf("CreateAuthorizationCode: %v", err)
 	}
-	if _, err := store.RedeemAuthorizationCode(ctx, AuthorizationCodeRedemption{CodeHash: hash}); err != nil {
+	if _, err := store.RedeemAuthorizationCode(ctx, storage.AuthorizationCodeRedemption{CodeHash: hash}); err != nil {
 		t.Fatalf("first RedeemAuthorizationCode: %v", err)
 	}
-	if _, err := store.RedeemAuthorizationCode(ctx, AuthorizationCodeRedemption{CodeHash: hash}); err == nil {
+	if _, err := store.RedeemAuthorizationCode(ctx, storage.AuthorizationCodeRedemption{CodeHash: hash}); err == nil {
 		t.Fatalf("second RedeemAuthorizationCode = nil error, want error")
 	}
 }
@@ -290,31 +287,31 @@ func testGrantStoreRedeemAuthorizationCodeIsSingleUse(t *testing.T, factory func
 // refuses another client's redemption of a fresh code without consuming
 // it, so the client the code was issued to can still redeem it, and
 // still reports a code that was already redeemed as
-// *AuthorizationCodeAlreadyRedeemedError when another client presents
+// *storage.AuthorizationCodeAlreadyRedeemedError when another client presents
 // it. A store that ignores the field (an empty ClientID's behavior)
 // skips this subtest: the server refuses another client's code after
 // redemption anyway, so ignoring it stays safe, if less protective.
-func testGrantStoreRedeemAuthorizationCodeByAnotherClientLeavesItUnredeemed(t *testing.T, factory func() GrantStore) {
+func testGrantStoreRedeemAuthorizationCodeByAnotherClientLeavesItUnredeemed(t *testing.T, factory func() storage.GrantStore) {
 	store := factory()
 	ctx := context.Background()
 	hash := sha256.Sum256([]byte("other-client-code"))
-	if err := store.CreateAuthorizationCode(ctx, NewAuthorizationCode{
+	if err := store.CreateAuthorizationCode(ctx, storage.NewAuthorizationCode{
 		CodeHash: hash, ClientID: "client-1", Grant: contractPayload, ExpiresAt: time.Now().Add(time.Minute),
 	}); err != nil {
 		t.Fatalf("CreateAuthorizationCode: %v", err)
 	}
-	if _, err := store.RedeemAuthorizationCode(ctx, AuthorizationCodeRedemption{CodeHash: hash, ClientID: "client-2"}); err == nil {
+	if _, err := store.RedeemAuthorizationCode(ctx, storage.AuthorizationCodeRedemption{CodeHash: hash, ClientID: "client-2"}); err == nil {
 		t.Skip("the store ignores AuthorizationCodeRedemption.ClientID")
 	}
-	got, err := store.RedeemAuthorizationCode(ctx, AuthorizationCodeRedemption{CodeHash: hash, ClientID: "client-1"})
+	got, err := store.RedeemAuthorizationCode(ctx, storage.AuthorizationCodeRedemption{CodeHash: hash, ClientID: "client-1"})
 	if err != nil {
 		t.Fatalf("owning client's redemption after another client's was refused: %v, want the code unspent", err)
 	}
 	if got.ClientID != "client-1" {
 		t.Fatalf("redeemed ClientID = %q, want client-1", got.ClientID)
 	}
-	_, err = store.RedeemAuthorizationCode(ctx, AuthorizationCodeRedemption{CodeHash: hash, ClientID: "client-2"})
-	var alreadyRedeemed *AuthorizationCodeAlreadyRedeemedError
+	_, err = store.RedeemAuthorizationCode(ctx, storage.AuthorizationCodeRedemption{CodeHash: hash, ClientID: "client-2"})
+	var alreadyRedeemed *storage.AuthorizationCodeAlreadyRedeemedError
 	if !errors.As(err, &alreadyRedeemed) {
 		t.Fatalf("another client presenting a redeemed code: error = %v, want *AuthorizationCodeAlreadyRedeemedError", err)
 	}
@@ -323,33 +320,33 @@ func testGrantStoreRedeemAuthorizationCodeByAnotherClientLeavesItUnredeemed(t *t
 // testGrantStoreRedeemAuthorizationCodeReuseReportsIssuedTokens covers
 // RFC 6749 §4.1.2: on a reuse, the store must report what the original
 // redemption issued (via errors.As into
-// *AuthorizationCodeAlreadyRedeemedError) so the caller can revoke it —
+// *storage.AuthorizationCodeAlreadyRedeemedError) so the caller can revoke it —
 // see RecordIssuedTokens's own doc comment.
-func testGrantStoreRedeemAuthorizationCodeReuseReportsIssuedTokens(t *testing.T, factory func() GrantStore) {
+func testGrantStoreRedeemAuthorizationCodeReuseReportsIssuedTokens(t *testing.T, factory func() storage.GrantStore) {
 	store := factory()
 	ctx := context.Background()
 	hash := sha256.Sum256([]byte("reuse-reports-code"))
-	if err := store.CreateAuthorizationCode(ctx, NewAuthorizationCode{
+	if err := store.CreateAuthorizationCode(ctx, storage.NewAuthorizationCode{
 		CodeHash: hash, ClientID: "client-1", ExpiresAt: time.Now().Add(time.Minute),
 	}); err != nil {
 		t.Fatalf("CreateAuthorizationCode: %v", err)
 	}
-	if _, err := store.RedeemAuthorizationCode(ctx, AuthorizationCodeRedemption{CodeHash: hash}); err != nil {
+	if _, err := store.RedeemAuthorizationCode(ctx, storage.AuthorizationCodeRedemption{CodeHash: hash}); err != nil {
 		t.Fatalf("first RedeemAuthorizationCode: %v", err)
 	}
 	refreshHash := sha256.Sum256([]byte("reuse-reports-refresh"))
-	if err := store.RecordIssuedTokens(ctx, IssuedTokens{
+	if err := store.RecordIssuedTokens(ctx, storage.IssuedTokens{
 		CodeHash: hash, AccessTokenKey: "jti-1", AccessTokenExpiresAt: time.Now().Add(time.Minute),
 		RefreshTokenHash: &refreshHash, RefreshTokenExpiresAt: time.Now().Add(time.Hour),
 	}); err != nil {
 		t.Fatalf("RecordIssuedTokens: %v", err)
 	}
 
-	_, err := store.RedeemAuthorizationCode(ctx, AuthorizationCodeRedemption{CodeHash: hash})
+	_, err := store.RedeemAuthorizationCode(ctx, storage.AuthorizationCodeRedemption{CodeHash: hash})
 	if err == nil {
 		t.Fatal("second RedeemAuthorizationCode = nil error, want error")
 	}
-	var alreadyRedeemed *AuthorizationCodeAlreadyRedeemedError
+	var alreadyRedeemed *storage.AuthorizationCodeAlreadyRedeemedError
 	if !errors.As(err, &alreadyRedeemed) {
 		t.Fatalf("second RedeemAuthorizationCode error = %v, want errors.As into *AuthorizationCodeAlreadyRedeemedError", err)
 	}
@@ -372,24 +369,24 @@ func testGrantStoreRedeemAuthorizationCodeReuseReportsIssuedTokens(t *testing.T,
 // RecordIssuedTokens (no-op implementation, or simply never invoked)
 // still gets a normal reuse
 // rejection — the error just carries nothing to revoke.
-func testGrantStoreRedeemAuthorizationCodeReuseWithoutRecordingReportsEmpty(t *testing.T, factory func() GrantStore) {
+func testGrantStoreRedeemAuthorizationCodeReuseWithoutRecordingReportsEmpty(t *testing.T, factory func() storage.GrantStore) {
 	store := factory()
 	ctx := context.Background()
 	hash := sha256.Sum256([]byte("reuse-no-recording-code"))
-	if err := store.CreateAuthorizationCode(ctx, NewAuthorizationCode{
+	if err := store.CreateAuthorizationCode(ctx, storage.NewAuthorizationCode{
 		CodeHash: hash, ClientID: "client-1", ExpiresAt: time.Now().Add(time.Minute),
 	}); err != nil {
 		t.Fatalf("CreateAuthorizationCode: %v", err)
 	}
-	if _, err := store.RedeemAuthorizationCode(ctx, AuthorizationCodeRedemption{CodeHash: hash}); err != nil {
+	if _, err := store.RedeemAuthorizationCode(ctx, storage.AuthorizationCodeRedemption{CodeHash: hash}); err != nil {
 		t.Fatalf("first RedeemAuthorizationCode: %v", err)
 	}
 
-	_, err := store.RedeemAuthorizationCode(ctx, AuthorizationCodeRedemption{CodeHash: hash})
+	_, err := store.RedeemAuthorizationCode(ctx, storage.AuthorizationCodeRedemption{CodeHash: hash})
 	if err == nil {
 		t.Fatal("second RedeemAuthorizationCode = nil error, want error")
 	}
-	var alreadyRedeemed *AuthorizationCodeAlreadyRedeemedError
+	var alreadyRedeemed *storage.AuthorizationCodeAlreadyRedeemedError
 	if errors.As(err, &alreadyRedeemed) {
 		if alreadyRedeemed.IssuedAccessTokenKey != "" {
 			t.Fatalf("IssuedAccessTokenKey = %q, want \"\" (never recorded)", alreadyRedeemed.IssuedAccessTokenKey)
@@ -404,25 +401,25 @@ func testGrantStoreRedeemAuthorizationCodeReuseWithoutRecordingReportsEmpty(t *t
 	// stale/wrong.
 }
 
-func testGrantStoreRedeemUnknownAuthorizationCodeFails(t *testing.T, factory func() GrantStore) {
+func testGrantStoreRedeemUnknownAuthorizationCodeFails(t *testing.T, factory func() storage.GrantStore) {
 	store := factory()
 	hash := sha256.Sum256([]byte("never-created"))
-	if _, err := store.RedeemAuthorizationCode(context.Background(), AuthorizationCodeRedemption{CodeHash: hash}); err == nil {
+	if _, err := store.RedeemAuthorizationCode(context.Background(), storage.AuthorizationCodeRedemption{CodeHash: hash}); err == nil {
 		t.Fatalf("RedeemAuthorizationCode(unknown) = nil error, want error")
 	}
 }
 
-func testGrantStoreConcurrentRedeemAuthorizationCodeHasExactlyOneWinner(t *testing.T, factory func() GrantStore) {
+func testGrantStoreConcurrentRedeemAuthorizationCodeHasExactlyOneWinner(t *testing.T, factory func() storage.GrantStore) {
 	store := factory()
 	ctx := context.Background()
 	hash := sha256.Sum256([]byte("concurrent-code"))
-	if err := store.CreateAuthorizationCode(ctx, NewAuthorizationCode{
+	if err := store.CreateAuthorizationCode(ctx, storage.NewAuthorizationCode{
 		CodeHash: hash, ClientID: "client-1", ExpiresAt: time.Now().Add(time.Minute),
 	}); err != nil {
 		t.Fatalf("CreateAuthorizationCode: %v", err)
 	}
 	successes := runConcurrently(contractConcurrentAttempts, func() bool {
-		_, err := store.RedeemAuthorizationCode(ctx, AuthorizationCodeRedemption{CodeHash: hash})
+		_, err := store.RedeemAuthorizationCode(ctx, storage.AuthorizationCodeRedemption{CodeHash: hash})
 		return err == nil
 	})
 	if successes != 1 {
@@ -430,11 +427,11 @@ func testGrantStoreConcurrentRedeemAuthorizationCodeHasExactlyOneWinner(t *testi
 	}
 }
 
-func testGrantStoreCreateAndRedeemRefreshToken(t *testing.T, factory func() GrantStore) {
+func testGrantStoreCreateAndRedeemRefreshToken(t *testing.T, factory func() storage.GrantStore) {
 	store := factory()
 	ctx := context.Background()
 	hash := sha256.Sum256([]byte("test-refresh"))
-	want := NewRefreshToken{
+	want := storage.NewRefreshToken{
 		TokenHash: hash, ClientID: "client-1",
 		Grant:     contractPayload,
 		ExpiresAt: time.Now().Add(time.Hour),
@@ -442,7 +439,7 @@ func testGrantStoreCreateAndRedeemRefreshToken(t *testing.T, factory func() Gran
 	if err := store.CreateRefreshToken(ctx, want); err != nil {
 		t.Fatalf("CreateRefreshToken: %v", err)
 	}
-	got, err := store.RedeemRefreshToken(ctx, RefreshTokenRedemption{TokenHash: hash})
+	got, err := store.RedeemRefreshToken(ctx, storage.RefreshTokenRedemption{TokenHash: hash})
 	if err != nil {
 		t.Fatalf("RedeemRefreshToken: %v", err)
 	}
@@ -453,46 +450,46 @@ func testGrantStoreCreateAndRedeemRefreshToken(t *testing.T, factory func() Gran
 }
 
 // testGrantStoreRedeemRefreshTokenIsReusable covers
-// GrantStore.RedeemRefreshToken's own doc comment (FAPI2-SP-FINAL
+// storage.GrantStore.RedeemRefreshToken's own doc comment (FAPI2-SP-FINAL
 // 5.3.2.1-9): a refresh token stays valid for repeated use until it
 // expires, unlike an authorization code — deliberately not single-use.
 // Contrast with testGrantStoreRedeemAuthorizationCodeIsSingleUse above.
-func testGrantStoreRedeemRefreshTokenIsReusable(t *testing.T, factory func() GrantStore) {
+func testGrantStoreRedeemRefreshTokenIsReusable(t *testing.T, factory func() storage.GrantStore) {
 	store := factory()
 	ctx := context.Background()
 	hash := sha256.Sum256([]byte("reusable-refresh"))
-	if err := store.CreateRefreshToken(ctx, NewRefreshToken{
+	if err := store.CreateRefreshToken(ctx, storage.NewRefreshToken{
 		TokenHash: hash, ClientID: "client-1", ExpiresAt: time.Now().Add(time.Hour),
 	}); err != nil {
 		t.Fatalf("CreateRefreshToken: %v", err)
 	}
-	if _, err := store.RedeemRefreshToken(ctx, RefreshTokenRedemption{TokenHash: hash}); err != nil {
+	if _, err := store.RedeemRefreshToken(ctx, storage.RefreshTokenRedemption{TokenHash: hash}); err != nil {
 		t.Fatalf("first RedeemRefreshToken: %v", err)
 	}
-	if _, err := store.RedeemRefreshToken(ctx, RefreshTokenRedemption{TokenHash: hash}); err != nil {
+	if _, err := store.RedeemRefreshToken(ctx, storage.RefreshTokenRedemption{TokenHash: hash}); err != nil {
 		t.Fatalf("second RedeemRefreshToken: %v, want success (refresh tokens are not single-use)", err)
 	}
 }
 
-func testGrantStoreRedeemUnknownRefreshTokenFails(t *testing.T, factory func() GrantStore) {
+func testGrantStoreRedeemUnknownRefreshTokenFails(t *testing.T, factory func() storage.GrantStore) {
 	store := factory()
 	hash := sha256.Sum256([]byte("never-created-refresh"))
-	if _, err := store.RedeemRefreshToken(context.Background(), RefreshTokenRedemption{TokenHash: hash}); err == nil {
+	if _, err := store.RedeemRefreshToken(context.Background(), storage.RefreshTokenRedemption{TokenHash: hash}); err == nil {
 		t.Fatalf("RedeemRefreshToken(unknown) = nil error, want error")
 	}
 }
 
-func testGrantStoreConcurrentRedeemRefreshTokenAllSucceed(t *testing.T, factory func() GrantStore) {
+func testGrantStoreConcurrentRedeemRefreshTokenAllSucceed(t *testing.T, factory func() storage.GrantStore) {
 	store := factory()
 	ctx := context.Background()
 	hash := sha256.Sum256([]byte("concurrent-refresh"))
-	if err := store.CreateRefreshToken(ctx, NewRefreshToken{
+	if err := store.CreateRefreshToken(ctx, storage.NewRefreshToken{
 		TokenHash: hash, ClientID: "client-1", ExpiresAt: time.Now().Add(time.Hour),
 	}); err != nil {
 		t.Fatalf("CreateRefreshToken: %v", err)
 	}
 	successes := runConcurrently(contractConcurrentAttempts, func() bool {
-		_, err := store.RedeemRefreshToken(ctx, RefreshTokenRedemption{TokenHash: hash})
+		_, err := store.RedeemRefreshToken(ctx, storage.RefreshTokenRedemption{TokenHash: hash})
 		return err == nil
 	})
 	if successes != contractConcurrentAttempts {
@@ -504,22 +501,22 @@ func testGrantStoreConcurrentRedeemRefreshTokenAllSucceed(t *testing.T, factory 
 // §4.1.2: a specific refresh token can be revoked (e.g. because its
 // originating authorization code was reused) even though refresh
 // tokens aren't single-use in the ordinary case.
-func testGrantStoreRevokeRefreshTokenPreventsRedemption(t *testing.T, factory func() GrantStore) {
+func testGrantStoreRevokeRefreshTokenPreventsRedemption(t *testing.T, factory func() storage.GrantStore) {
 	store := factory()
 	ctx := context.Background()
 	hash := sha256.Sum256([]byte("revoked-refresh"))
-	if err := store.CreateRefreshToken(ctx, NewRefreshToken{
+	if err := store.CreateRefreshToken(ctx, storage.NewRefreshToken{
 		TokenHash: hash, ClientID: "client-1", ExpiresAt: time.Now().Add(time.Hour),
 	}); err != nil {
 		t.Fatalf("CreateRefreshToken: %v", err)
 	}
-	if _, err := store.RedeemRefreshToken(ctx, RefreshTokenRedemption{TokenHash: hash}); err != nil {
+	if _, err := store.RedeemRefreshToken(ctx, storage.RefreshTokenRedemption{TokenHash: hash}); err != nil {
 		t.Fatalf("RedeemRefreshToken before revocation: %v", err)
 	}
-	if err := store.RevokeRefreshToken(ctx, RefreshTokenRevocation{TokenHash: hash}); err != nil {
+	if err := store.RevokeRefreshToken(ctx, storage.RefreshTokenRevocation{TokenHash: hash}); err != nil {
 		t.Fatalf("RevokeRefreshToken: %v", err)
 	}
-	if _, err := store.RedeemRefreshToken(ctx, RefreshTokenRedemption{TokenHash: hash}); err == nil {
+	if _, err := store.RedeemRefreshToken(ctx, storage.RefreshTokenRedemption{TokenHash: hash}); err == nil {
 		t.Fatal("RedeemRefreshToken after revocation = nil error, want error")
 	}
 }
@@ -528,9 +525,9 @@ func testGrantStoreRevokeRefreshTokenPreventsRedemption(t *testing.T, factory fu
 // RevokeRefreshToken returns nil for a hash no token is stored under,
 // and for one revoked before, and that a stored token revoked twice
 // stays unredeemable: the server revokes such hashes in the normal
-// course (see GrantStore.RevokeRefreshToken), and takes an error for a
+// course (see storage.GrantStore.RevokeRefreshToken), and takes an error for a
 // failure to revoke.
-func testGrantStoreRevokeRefreshTokenIsIdempotent(t *testing.T, factory func() GrantStore) {
+func testGrantStoreRevokeRefreshTokenIsIdempotent(t *testing.T, factory func() storage.GrantStore) {
 	store := factory()
 	ctx := context.Background()
 	unstored := sha256.Sum256([]byte("never-stored-refresh"))
@@ -539,10 +536,10 @@ func testGrantStoreRevokeRefreshTokenIsIdempotent(t *testing.T, factory func() G
 		t.Fatalf("CreateRefreshToken(a token to revoke twice): %v", err)
 	}
 	for _, attempt := range []string{"first", "second"} {
-		if err := store.RevokeRefreshToken(ctx, RefreshTokenRevocation{TokenHash: unstored}); err != nil {
+		if err := store.RevokeRefreshToken(ctx, storage.RefreshTokenRevocation{TokenHash: unstored}); err != nil {
 			t.Errorf("%s RevokeRefreshToken of a hash no token was stored under: %v, want nil", attempt, err)
 		}
-		if err := store.RevokeRefreshToken(ctx, RefreshTokenRevocation{TokenHash: stored.TokenHash}); err != nil {
+		if err := store.RevokeRefreshToken(ctx, storage.RefreshTokenRevocation{TokenHash: stored.TokenHash}); err != nil {
 			t.Errorf("%s RevokeRefreshToken of a stored token: %v, want nil", attempt, err)
 		}
 		if refreshTokenRedeems(store, stored.TokenHash) {
@@ -562,7 +559,7 @@ func testGrantStoreRevokeRefreshTokenIsIdempotent(t *testing.T, factory func() G
 // statement, say. A token with the same keys stored afterwards and
 // never revoked must still redeem, so a store that refuses every token,
 // or every one stored after a revocation, fails.
-func testGrantStoreRevokeRefreshTokenBeforeCreateKeepsItUnredeemable(t *testing.T, factory func() GrantStore) {
+func testGrantStoreRevokeRefreshTokenBeforeCreateKeepsItUnredeemable(t *testing.T, factory func() storage.GrantStore) {
 	store := factory()
 	checkRevokedBeforeCreate(t, store, "without grant keys")
 	checkRevokedBeforeCreate(t, store, "with a grant key", contractGrantKey("revoked-before-stored-grant"))
@@ -572,12 +569,12 @@ func testGrantStoreRevokeRefreshTokenBeforeCreateKeepsItUnredeemable(t *testing.
 // grantKeys, as shape describes them, then stores the token, and checks
 // that the token doesn't redeem, while a control token with the same
 // keys, stored afterwards and never revoked, does.
-func checkRevokedBeforeCreate(t *testing.T, store GrantStore, shape string, grantKeys ...string) {
+func checkRevokedBeforeCreate(t *testing.T, store storage.GrantStore, shape string, grantKeys ...string) {
 	t.Helper()
 	ctx := context.Background()
 	revoked := contractRefreshToken("revoked-before-stored-refresh "+shape, grantKeys...)
 	control := contractRefreshToken("never-revoked-refresh "+shape, grantKeys...)
-	if err := store.RevokeRefreshToken(ctx, RefreshTokenRevocation{TokenHash: revoked.TokenHash}); err != nil {
+	if err := store.RevokeRefreshToken(ctx, storage.RefreshTokenRevocation{TokenHash: revoked.TokenHash}); err != nil {
 		t.Fatalf("RevokeRefreshToken of the hash of a token %s, not stored yet: %v, want nil", shape, err)
 	}
 	createErr := store.CreateRefreshToken(ctx, revoked)
@@ -599,7 +596,7 @@ const contractRevokeCreateRaces = 32
 // its creation, with a control token created alongside and never
 // revoked, and what each of the three calls returned.
 type revokeCreateRace struct {
-	raced, control                   NewRefreshToken
+	raced, control                   storage.NewRefreshToken
 	revokeErr, createErr, controlErr error
 }
 
@@ -616,7 +613,7 @@ type revokeCreateRace struct {
 // revoked, so a store that writes those another way races both ways. A
 // race whose RevokeRefreshToken failed checks nothing (an error only
 // says the revocation wasn't recorded), but they mustn't all fail.
-func testGrantStoreConcurrentRevokeAndCreateRefreshTokenKeepItUnredeemable(t *testing.T, factory func() GrantStore) {
+func testGrantStoreConcurrentRevokeAndCreateRefreshTokenKeepItUnredeemable(t *testing.T, factory func() storage.GrantStore) {
 	store := factory()
 	checked := 0
 	for i := range contractRevokeCreateRaces {
@@ -633,7 +630,7 @@ func testGrantStoreConcurrentRevokeAndCreateRefreshTokenKeepItUnredeemable(t *te
 // hash, CreateRefreshToken of the token and CreateRefreshToken of its
 // control token, from a common start, and returns once all three have,
 // with what each returned.
-func raceRevokeAndCreate(store GrantStore, i int) revokeCreateRace {
+func raceRevokeAndCreate(store storage.GrantStore, i int) revokeCreateRace {
 	ctx := context.Background()
 	race := revokeCreateRace{
 		raced:   contractRefreshToken(fmt.Sprintf("raced-refresh-%d", i), raceGrantKeys(i)...),
@@ -641,7 +638,7 @@ func raceRevokeAndCreate(store GrantStore, i int) revokeCreateRace {
 	}
 	runFromCommonStart(
 		func() {
-			race.revokeErr = store.RevokeRefreshToken(ctx, RefreshTokenRevocation{TokenHash: race.raced.TokenHash})
+			race.revokeErr = store.RevokeRefreshToken(ctx, storage.RefreshTokenRevocation{TokenHash: race.raced.TokenHash})
 		},
 		func() { race.createErr = store.CreateRefreshToken(ctx, race.raced) },
 		func() { race.controlErr = store.CreateRefreshToken(ctx, race.control) },
@@ -662,7 +659,7 @@ func raceGrantKeys(i int) []string {
 // returned: its control token redeems, and, if its RevokeRefreshToken
 // returned nil, its token doesn't. It reports whether
 // RevokeRefreshToken returned nil, and so the token was checked.
-func checkRevokeCreateRace(t *testing.T, store GrantStore, i int, race revokeCreateRace) bool {
+func checkRevokeCreateRace(t *testing.T, store storage.GrantStore, i int, race revokeCreateRace) bool {
 	t.Helper()
 	if race.controlErr != nil {
 		t.Errorf("race %d: CreateRefreshToken of the control token: %v", i, race.controlErr)
@@ -702,8 +699,8 @@ func runFromCommonStart(calls ...func()) {
 
 // contractRefreshToken is the refresh token named name that the
 // revocation subtests store: valid for an hour, with grantKeys.
-func contractRefreshToken(name string, grantKeys ...string) NewRefreshToken {
-	return NewRefreshToken{
+func contractRefreshToken(name string, grantKeys ...string) storage.NewRefreshToken {
+	return storage.NewRefreshToken{
 		TokenHash: sha256.Sum256([]byte(name)), ClientID: "revocation-client", Grant: contractPayload,
 		ExpiresAt: time.Now().Add(time.Hour), GrantKeys: grantKeys,
 	}
@@ -711,8 +708,8 @@ func contractRefreshToken(name string, grantKeys ...string) NewRefreshToken {
 
 // refreshTokenRedeems reports whether store redeems the refresh token
 // stored under hash.
-func refreshTokenRedeems(store GrantStore, hash [32]byte) bool {
-	_, err := store.RedeemRefreshToken(context.Background(), RefreshTokenRedemption{TokenHash: hash})
+func refreshTokenRedeems(store storage.GrantStore, hash [32]byte) bool {
+	_, err := store.RedeemRefreshToken(context.Background(), storage.RefreshTokenRedemption{TokenHash: hash})
 	return err == nil
 }
 
@@ -720,23 +717,19 @@ func refreshTokenRedeems(store GrantStore, hash [32]byte) bool {
 // what, the refresh token stored under hash, which was never revoked: a
 // store refusing every token would pass each check that a revoked one
 // is refused.
-func checkRefreshTokenRedeems(t *testing.T, store GrantStore, what string, hash [32]byte) {
+func checkRefreshTokenRedeems(t *testing.T, store storage.GrantStore, what string, hash [32]byte) {
 	t.Helper()
-	if _, err := store.RedeemRefreshToken(context.Background(), RefreshTokenRedemption{TokenHash: hash}); err != nil {
+	if _, err := store.RedeemRefreshToken(context.Background(), storage.RefreshTokenRedemption{TokenHash: hash}); err != nil {
 		t.Errorf("RedeemRefreshToken(%s, never revoked): %v, want it redeemed", what, err)
 	}
 }
 
 // TestTransactionStoreContract exercises factory()'s behavior against
-// the guarantees TransactionStore's documentation promises: a pushed
+// the guarantees storage.TransactionStore's documentation promises: a pushed
 // request_uri and an interaction handle are each atomically single-use,
 // and stored fields round-trip faithfully. factory must return a fresh,
-// empty TransactionStore each call.
-//
-// Deprecated: use storagetest.TestTransactionStoreContract, the same suite in a package that
-// doesn't put package testing into every program importing this one.
-// This function is removed in the release after v0.103.0.
-func TestTransactionStoreContract(t *testing.T, factory func() TransactionStore) {
+// empty storage.TransactionStore each call.
+func TestTransactionStoreContract(t *testing.T, factory func() storage.TransactionStore) {
 	t.Helper()
 
 	t.Run("CreatePARAndBeginAuthorization", func(t *testing.T) { testTransactionStoreCreatePARAndBeginAuthorization(t, factory) })
@@ -759,16 +752,16 @@ func TestTransactionStoreContract(t *testing.T, factory func() TransactionStore)
 	})
 }
 
-func testTransactionStoreCreatePARAndBeginAuthorization(t *testing.T, factory func() TransactionStore) {
+func testTransactionStoreCreatePARAndBeginAuthorization(t *testing.T, factory func() storage.TransactionStore) {
 	store := factory()
 	ctx := context.Background()
-	if err := store.CreatePAR(ctx, NewPARRecord{
+	if err := store.CreatePAR(ctx, storage.NewPARRecord{
 		Reference: "ref-1", ClientID: "client-1", Request: contractPayload,
 		ExpiresAt: time.Now().Add(time.Minute),
 	}); err != nil {
 		t.Fatalf("CreatePAR: %v", err)
 	}
-	got, err := store.BeginAuthorization(ctx, BeginAuthorizationTransaction{
+	got, err := store.BeginAuthorization(ctx, storage.BeginAuthorizationTransaction{
 		Reference: "ref-1", Handle: "handle-1", HandleExpiresAt: time.Now().Add(time.Minute), Now: time.Now(),
 	})
 	if err != nil {
@@ -789,52 +782,52 @@ func testTransactionStoreCreatePARAndBeginAuthorization(t *testing.T, factory fu
 // endpoint before ever completing the interaction (e.g. the browser
 // reloading, or being sent back before authenticating) must be allowed
 // to mint a fresh Handle for the same Reference, not fail outright.
-func testTransactionStoreBeginAuthorizationRepeatsUntilCompleted(t *testing.T, factory func() TransactionStore) {
+func testTransactionStoreBeginAuthorizationRepeatsUntilCompleted(t *testing.T, factory func() storage.TransactionStore) {
 	store := factory()
 	ctx := context.Background()
-	if err := store.CreatePAR(ctx, NewPARRecord{
+	if err := store.CreatePAR(ctx, storage.NewPARRecord{
 		Reference: "ref-2", ClientID: "client-1", ExpiresAt: time.Now().Add(time.Minute),
 	}); err != nil {
 		t.Fatalf("CreatePAR: %v", err)
 	}
-	if _, err := store.BeginAuthorization(ctx, BeginAuthorizationTransaction{
+	if _, err := store.BeginAuthorization(ctx, storage.BeginAuthorizationTransaction{
 		Reference: "ref-2", Handle: "handle-2a", HandleExpiresAt: time.Now().Add(time.Minute), Now: time.Now(),
 	}); err != nil {
 		t.Fatalf("first BeginAuthorization: %v", err)
 	}
-	if _, err := store.BeginAuthorization(ctx, BeginAuthorizationTransaction{
+	if _, err := store.BeginAuthorization(ctx, storage.BeginAuthorizationTransaction{
 		Reference: "ref-2", Handle: "handle-2b", HandleExpiresAt: time.Now().Add(time.Minute), Now: time.Now(),
 	}); err != nil {
 		t.Fatalf("second BeginAuthorization (before completion) = %v, want success", err)
 	}
 }
 
-func testTransactionStoreBeginAuthorizationFailsAfterCompletion(t *testing.T, factory func() TransactionStore) {
+func testTransactionStoreBeginAuthorizationFailsAfterCompletion(t *testing.T, factory func() storage.TransactionStore) {
 	store := factory()
 	ctx := context.Background()
-	if err := store.CreatePAR(ctx, NewPARRecord{
+	if err := store.CreatePAR(ctx, storage.NewPARRecord{
 		Reference: "ref-2c", ClientID: "client-1", ExpiresAt: time.Now().Add(time.Minute),
 	}); err != nil {
 		t.Fatalf("CreatePAR: %v", err)
 	}
-	if _, err := store.BeginAuthorization(ctx, BeginAuthorizationTransaction{
+	if _, err := store.BeginAuthorization(ctx, storage.BeginAuthorizationTransaction{
 		Reference: "ref-2c", Handle: "handle-2c", HandleExpiresAt: time.Now().Add(time.Minute), Now: time.Now(),
 	}); err != nil {
 		t.Fatalf("BeginAuthorization: %v", err)
 	}
-	if _, err := store.CompleteAuthorization(ctx, CompleteAuthorizationTransaction{Handle: "handle-2c"}); err != nil {
+	if _, err := store.CompleteAuthorization(ctx, storage.CompleteAuthorizationTransaction{Handle: "handle-2c"}); err != nil {
 		t.Fatalf("CompleteAuthorization: %v", err)
 	}
-	if _, err := store.BeginAuthorization(ctx, BeginAuthorizationTransaction{
+	if _, err := store.BeginAuthorization(ctx, storage.BeginAuthorizationTransaction{
 		Reference: "ref-2c", Handle: "handle-2d", HandleExpiresAt: time.Now().Add(time.Minute), Now: time.Now(),
 	}); err == nil {
 		t.Fatalf("BeginAuthorization after completion = nil error, want error")
 	}
 }
 
-func testTransactionStoreBeginAuthorizationUnknownReferenceFails(t *testing.T, factory func() TransactionStore) {
+func testTransactionStoreBeginAuthorizationUnknownReferenceFails(t *testing.T, factory func() storage.TransactionStore) {
 	store := factory()
-	if _, err := store.BeginAuthorization(context.Background(), BeginAuthorizationTransaction{
+	if _, err := store.BeginAuthorization(context.Background(), storage.BeginAuthorizationTransaction{
 		Reference: "never-created", Handle: "handle-x", HandleExpiresAt: time.Now().Add(time.Minute), Now: time.Now(),
 	}); err == nil {
 		t.Fatalf("BeginAuthorization(unknown reference) = nil error, want error")
@@ -844,23 +837,23 @@ func testTransactionStoreBeginAuthorizationUnknownReferenceFails(t *testing.T, f
 // testTransactionStoreBeginAuthorizationExpiredReferenceMintsNoHandle:
 // a Reference whose ExpiresAt isn't after txn.Now fails, and the Handle
 // it named isn't minted, so CompleteAuthorization doesn't know it.
-func testTransactionStoreBeginAuthorizationExpiredReferenceMintsNoHandle(t *testing.T, factory func() TransactionStore) {
+func testTransactionStoreBeginAuthorizationExpiredReferenceMintsNoHandle(t *testing.T, factory func() storage.TransactionStore) {
 	store := factory()
 	ctx := context.Background()
 	expiresAt := time.Now().Add(time.Minute)
-	if err := store.CreatePAR(ctx, NewPARRecord{
+	if err := store.CreatePAR(ctx, storage.NewPARRecord{
 		Reference: "ref-expired", ClientID: "client-1", ExpiresAt: expiresAt,
 	}); err != nil {
 		t.Fatalf("CreatePAR: %v", err)
 	}
 	for _, now := range []time.Time{expiresAt, expiresAt.Add(time.Second)} {
-		if _, err := store.BeginAuthorization(ctx, BeginAuthorizationTransaction{
+		if _, err := store.BeginAuthorization(ctx, storage.BeginAuthorizationTransaction{
 			Reference: "ref-expired", Handle: "handle-expired", HandleExpiresAt: now.Add(time.Minute), Now: now,
 		}); err == nil {
 			t.Fatalf("BeginAuthorization at %v, the reference expiring at %v = nil error, want error", now, expiresAt)
 		}
 	}
-	if _, err := store.CompleteAuthorization(ctx, CompleteAuthorizationTransaction{Handle: "handle-expired"}); err == nil {
+	if _, err := store.CompleteAuthorization(ctx, storage.CompleteAuthorizationTransaction{Handle: "handle-expired"}); err == nil {
 		t.Fatalf("CompleteAuthorization of a handle an expired reference's BeginAuthorization named = nil error, want error")
 	}
 }
@@ -869,10 +862,10 @@ func testTransactionStoreBeginAuthorizationExpiredReferenceMintsNoHandle(t *test
 // each concurrent Begin mints its own Handle for the same Reference;
 // none of them has completed anything yet, so none should be rejected —
 // see testTransactionStoreBeginAuthorizationRepeatsUntilCompleted.
-func testTransactionStoreConcurrentBeginAuthorizationAllSucceedBeforeCompletion(t *testing.T, factory func() TransactionStore) {
+func testTransactionStoreConcurrentBeginAuthorizationAllSucceedBeforeCompletion(t *testing.T, factory func() storage.TransactionStore) {
 	store := factory()
 	ctx := context.Background()
-	if err := store.CreatePAR(ctx, NewPARRecord{
+	if err := store.CreatePAR(ctx, storage.NewPARRecord{
 		Reference: "ref-3", ClientID: "client-1", ExpiresAt: time.Now().Add(time.Minute),
 	}); err != nil {
 		t.Fatalf("CreatePAR: %v", err)
@@ -884,7 +877,7 @@ func testTransactionStoreConcurrentBeginAuthorizationAllSucceedBeforeCompletion(
 		counter++
 		handle := fmt.Sprintf("handle-3-%d", counter)
 		counterMu.Unlock()
-		_, err := store.BeginAuthorization(ctx, BeginAuthorizationTransaction{
+		_, err := store.BeginAuthorization(ctx, storage.BeginAuthorizationTransaction{
 			Reference: "ref-3", Handle: handle, HandleExpiresAt: time.Now().Add(time.Minute), Now: time.Now(),
 		})
 		return err == nil
@@ -894,53 +887,53 @@ func testTransactionStoreConcurrentBeginAuthorizationAllSucceedBeforeCompletion(
 	}
 }
 
-func testTransactionStoreCompleteAuthorizationAndIsSingleUse(t *testing.T, factory func() TransactionStore) {
+func testTransactionStoreCompleteAuthorizationAndIsSingleUse(t *testing.T, factory func() storage.TransactionStore) {
 	store := factory()
 	ctx := context.Background()
-	if err := store.CreatePAR(ctx, NewPARRecord{
+	if err := store.CreatePAR(ctx, storage.NewPARRecord{
 		Reference: "ref-4", ClientID: "client-1", ExpiresAt: time.Now().Add(time.Minute),
 	}); err != nil {
 		t.Fatalf("CreatePAR: %v", err)
 	}
-	if _, err := store.BeginAuthorization(ctx, BeginAuthorizationTransaction{
+	if _, err := store.BeginAuthorization(ctx, storage.BeginAuthorizationTransaction{
 		Reference: "ref-4", Handle: "handle-4", HandleExpiresAt: time.Now().Add(time.Minute), Now: time.Now(),
 	}); err != nil {
 		t.Fatalf("BeginAuthorization: %v", err)
 	}
-	completed, err := store.CompleteAuthorization(ctx, CompleteAuthorizationTransaction{Handle: "handle-4"})
+	completed, err := store.CompleteAuthorization(ctx, storage.CompleteAuthorizationTransaction{Handle: "handle-4"})
 	if err != nil {
 		t.Fatalf("first CompleteAuthorization: %v", err)
 	}
 	if completed.ClientID != "client-1" {
 		t.Fatalf("ClientID = %q, want client-1", completed.ClientID)
 	}
-	if _, err := store.CompleteAuthorization(ctx, CompleteAuthorizationTransaction{Handle: "handle-4"}); err == nil {
+	if _, err := store.CompleteAuthorization(ctx, storage.CompleteAuthorizationTransaction{Handle: "handle-4"}); err == nil {
 		t.Fatalf("second CompleteAuthorization = nil error, want error")
 	}
 }
 
-func testTransactionStoreCompleteAuthorizationUnknownHandleFails(t *testing.T, factory func() TransactionStore) {
+func testTransactionStoreCompleteAuthorizationUnknownHandleFails(t *testing.T, factory func() storage.TransactionStore) {
 	store := factory()
-	if _, err := store.CompleteAuthorization(context.Background(), CompleteAuthorizationTransaction{Handle: "never-began"}); err == nil {
+	if _, err := store.CompleteAuthorization(context.Background(), storage.CompleteAuthorizationTransaction{Handle: "never-began"}); err == nil {
 		t.Fatalf("CompleteAuthorization(unknown handle) = nil error, want error")
 	}
 }
 
-func testTransactionStoreConcurrentCompleteAuthorizationHasExactlyOneWinner(t *testing.T, factory func() TransactionStore) {
+func testTransactionStoreConcurrentCompleteAuthorizationHasExactlyOneWinner(t *testing.T, factory func() storage.TransactionStore) {
 	store := factory()
 	ctx := context.Background()
-	if err := store.CreatePAR(ctx, NewPARRecord{
+	if err := store.CreatePAR(ctx, storage.NewPARRecord{
 		Reference: "ref-5", ClientID: "client-1", ExpiresAt: time.Now().Add(time.Minute),
 	}); err != nil {
 		t.Fatalf("CreatePAR: %v", err)
 	}
-	if _, err := store.BeginAuthorization(ctx, BeginAuthorizationTransaction{
+	if _, err := store.BeginAuthorization(ctx, storage.BeginAuthorizationTransaction{
 		Reference: "ref-5", Handle: "handle-5", HandleExpiresAt: time.Now().Add(time.Minute), Now: time.Now(),
 	}); err != nil {
 		t.Fatalf("BeginAuthorization: %v", err)
 	}
 	successes := runConcurrently(contractConcurrentAttempts, func() bool {
-		_, err := store.CompleteAuthorization(ctx, CompleteAuthorizationTransaction{Handle: "handle-5"})
+		_, err := store.CompleteAuthorization(ctx, storage.CompleteAuthorizationTransaction{Handle: "handle-5"})
 		return err == nil
 	})
 	if successes != 1 {
@@ -953,10 +946,10 @@ func testTransactionStoreConcurrentCompleteAuthorizationHasExactlyOneWinner(t *t
 // visits before authentication) must still yield exactly one completed
 // interaction between them — the single-use guarantee is on the
 // Reference, not any individual Handle.
-func testTransactionStoreConcurrentCompleteAuthorizationAcrossHandlesForSameReferenceHasExactlyOneWinner(t *testing.T, factory func() TransactionStore) {
+func testTransactionStoreConcurrentCompleteAuthorizationAcrossHandlesForSameReferenceHasExactlyOneWinner(t *testing.T, factory func() storage.TransactionStore) {
 	store := factory()
 	ctx := context.Background()
-	if err := store.CreatePAR(ctx, NewPARRecord{
+	if err := store.CreatePAR(ctx, storage.NewPARRecord{
 		Reference: "ref-6", ClientID: "client-1", ExpiresAt: time.Now().Add(time.Minute),
 	}); err != nil {
 		t.Fatalf("CreatePAR: %v", err)
@@ -964,7 +957,7 @@ func testTransactionStoreConcurrentCompleteAuthorizationAcrossHandlesForSameRefe
 	handles := make([]string, contractConcurrentAttempts)
 	for i := range handles {
 		handles[i] = fmt.Sprintf("handle-6-%d", i)
-		if _, err := store.BeginAuthorization(ctx, BeginAuthorizationTransaction{
+		if _, err := store.BeginAuthorization(ctx, storage.BeginAuthorizationTransaction{
 			Reference: "ref-6", Handle: handles[i], HandleExpiresAt: time.Now().Add(time.Minute), Now: time.Now(),
 		}); err != nil {
 			t.Fatalf("BeginAuthorization(%s): %v", handles[i], err)
@@ -977,7 +970,7 @@ func testTransactionStoreConcurrentCompleteAuthorizationAcrossHandlesForSameRefe
 		handle := handles[next]
 		next++
 		indexMu.Unlock()
-		_, err := store.CompleteAuthorization(ctx, CompleteAuthorizationTransaction{Handle: handle})
+		_, err := store.CompleteAuthorization(ctx, storage.CompleteAuthorizationTransaction{Handle: handle})
 		return err == nil
 	})
 	if successes != 1 {
@@ -986,21 +979,17 @@ func testTransactionStoreConcurrentCompleteAuthorizationAcrossHandlesForSameRefe
 }
 
 // TestReplayStoreContract exercises factory()'s behavior against the
-// guarantees ReplayStore's documentation promises: a digest is single-use
+// guarantees storage.ReplayStore's documentation promises: a digest is single-use
 // within its namespace, the same digest in a different namespace never
 // collides, and concurrent uses of the same digest have exactly one
-// winner. factory must return a fresh, empty ReplayStore each call.
-//
-// Deprecated: use storagetest.TestReplayStoreContract, the same suite in a package that
-// doesn't put package testing into every program importing this one.
-// This function is removed in the release after v0.103.0.
-func TestReplayStoreContract(t *testing.T, factory func() ReplayStore) {
+// winner. factory must return a fresh, empty storage.ReplayStore each call.
+func TestReplayStoreContract(t *testing.T, factory func() storage.ReplayStore) {
 	t.Helper()
 
 	t.Run("FirstUseSucceeds", func(t *testing.T) {
 		store := factory()
 		digest := sha256.Sum256([]byte("jti-1"))
-		if err := store.UseOnce(context.Background(), ReplayUse{
+		if err := store.UseOnce(context.Background(), storage.ReplayUse{
 			Namespace: "test:ns", Digest: digest, ExpiresAt: time.Now().Add(time.Minute),
 		}); err != nil {
 			t.Fatalf("UseOnce: %v", err)
@@ -1011,7 +1000,7 @@ func TestReplayStoreContract(t *testing.T, factory func() ReplayStore) {
 		store := factory()
 		ctx := context.Background()
 		digest := sha256.Sum256([]byte("jti-2"))
-		use := ReplayUse{Namespace: "test:ns", Digest: digest, ExpiresAt: time.Now().Add(time.Minute)}
+		use := storage.ReplayUse{Namespace: "test:ns", Digest: digest, ExpiresAt: time.Now().Add(time.Minute)}
 		if err := store.UseOnce(ctx, use); err != nil {
 			t.Fatalf("first UseOnce: %v", err)
 		}
@@ -1024,10 +1013,10 @@ func TestReplayStoreContract(t *testing.T, factory func() ReplayStore) {
 		store := factory()
 		ctx := context.Background()
 		digest := sha256.Sum256([]byte("jti-3"))
-		if err := store.UseOnce(ctx, ReplayUse{Namespace: "test:ns-a", Digest: digest, ExpiresAt: time.Now().Add(time.Minute)}); err != nil {
+		if err := store.UseOnce(ctx, storage.ReplayUse{Namespace: "test:ns-a", Digest: digest, ExpiresAt: time.Now().Add(time.Minute)}); err != nil {
 			t.Fatalf("UseOnce(ns-a): %v", err)
 		}
-		if err := store.UseOnce(ctx, ReplayUse{Namespace: "test:ns-b", Digest: digest, ExpiresAt: time.Now().Add(time.Minute)}); err != nil {
+		if err := store.UseOnce(ctx, storage.ReplayUse{Namespace: "test:ns-b", Digest: digest, ExpiresAt: time.Now().Add(time.Minute)}); err != nil {
 			t.Fatalf("UseOnce(ns-b) = %v, want nil (different namespace must not collide)", err)
 		}
 	})
@@ -1037,7 +1026,7 @@ func TestReplayStoreContract(t *testing.T, factory func() ReplayStore) {
 		ctx := context.Background()
 		digest := sha256.Sum256([]byte("jti-4"))
 		successes := runConcurrently(contractConcurrentAttempts, func() bool {
-			err := store.UseOnce(ctx, ReplayUse{Namespace: "test:concurrent", Digest: digest, ExpiresAt: time.Now().Add(time.Minute)})
+			err := store.UseOnce(ctx, storage.ReplayUse{Namespace: "test:concurrent", Digest: digest, ExpiresAt: time.Now().Add(time.Minute)})
 			return err == nil
 		})
 		if successes != 1 {
@@ -1047,16 +1036,12 @@ func TestReplayStoreContract(t *testing.T, factory func() ReplayStore) {
 }
 
 // TestSessionStoreContract exercises factory()'s behavior against the
-// guarantees SessionStore's documentation promises: a session is
+// guarantees storage.SessionStore's documentation promises: a session is
 // atomically single-use by State, stored fields round-trip faithfully,
 // and concurrent consumption of the same State has exactly one winner.
 // Record must come back as equivalent JSON: the client refuses a session
-// without it. factory must return a fresh, empty SessionStore each call.
-//
-// Deprecated: use storagetest.TestSessionStoreContract, the same suite in a package that
-// doesn't put package testing into every program importing this one.
-// This function is removed in the release after v0.103.0.
-func TestSessionStoreContract(t *testing.T, factory func() SessionStore) {
+// without it. factory must return a fresh, empty storage.SessionStore each call.
+func TestSessionStoreContract(t *testing.T, factory func() storage.SessionStore) {
 	t.Helper()
 
 	t.Run("CreateAndConsume", func(t *testing.T) { testSessionStoreCreateAndConsume(t, factory) })
@@ -1065,10 +1050,10 @@ func TestSessionStoreContract(t *testing.T, factory func() SessionStore) {
 	t.Run("ConcurrentConsumeHasExactlyOneWinner", func(t *testing.T) { testSessionStoreConcurrentConsumeHasExactlyOneWinner(t, factory) })
 }
 
-func testSessionStoreCreateAndConsume(t *testing.T, factory func() SessionStore) {
+func testSessionStoreCreateAndConsume(t *testing.T, factory func() storage.SessionStore) {
 	store := factory()
 	ctx := context.Background()
-	want := NewSession{
+	want := storage.NewSession{
 		State:     "state-1",
 		Record:    json.RawMessage(`{"v":1,"nonce":"nonce-1","pkce_verifier":"verifier-1","issuer":"https://as.example","max_age":300}`),
 		ExpiresAt: time.Now().Add(time.Minute),
@@ -1076,7 +1061,7 @@ func testSessionStoreCreateAndConsume(t *testing.T, factory func() SessionStore)
 	if err := store.Create(ctx, want); err != nil {
 		t.Fatalf("Create: %v", err)
 	}
-	got, err := store.Consume(ctx, SessionConsumption{State: "state-1"})
+	got, err := store.Consume(ctx, storage.SessionConsumption{State: "state-1"})
 	if err != nil {
 		t.Fatalf("Consume: %v", err)
 	}
@@ -1085,35 +1070,35 @@ func testSessionStoreCreateAndConsume(t *testing.T, factory func() SessionStore)
 	}
 }
 
-func testSessionStoreConsumeIsSingleUse(t *testing.T, factory func() SessionStore) {
+func testSessionStoreConsumeIsSingleUse(t *testing.T, factory func() storage.SessionStore) {
 	store := factory()
 	ctx := context.Background()
-	if err := store.Create(ctx, NewSession{State: "state-2", ExpiresAt: time.Now().Add(time.Minute)}); err != nil {
+	if err := store.Create(ctx, storage.NewSession{State: "state-2", ExpiresAt: time.Now().Add(time.Minute)}); err != nil {
 		t.Fatalf("Create: %v", err)
 	}
-	if _, err := store.Consume(ctx, SessionConsumption{State: "state-2"}); err != nil {
+	if _, err := store.Consume(ctx, storage.SessionConsumption{State: "state-2"}); err != nil {
 		t.Fatalf("first Consume: %v", err)
 	}
-	if _, err := store.Consume(ctx, SessionConsumption{State: "state-2"}); err == nil {
+	if _, err := store.Consume(ctx, storage.SessionConsumption{State: "state-2"}); err == nil {
 		t.Fatalf("second Consume = nil error, want error")
 	}
 }
 
-func testSessionStoreConsumeUnknownStateFails(t *testing.T, factory func() SessionStore) {
+func testSessionStoreConsumeUnknownStateFails(t *testing.T, factory func() storage.SessionStore) {
 	store := factory()
-	if _, err := store.Consume(context.Background(), SessionConsumption{State: "never-created"}); err == nil {
+	if _, err := store.Consume(context.Background(), storage.SessionConsumption{State: "never-created"}); err == nil {
 		t.Fatalf("Consume(unknown state) = nil error, want error")
 	}
 }
 
-func testSessionStoreConcurrentConsumeHasExactlyOneWinner(t *testing.T, factory func() SessionStore) {
+func testSessionStoreConcurrentConsumeHasExactlyOneWinner(t *testing.T, factory func() storage.SessionStore) {
 	store := factory()
 	ctx := context.Background()
-	if err := store.Create(ctx, NewSession{State: "state-3", ExpiresAt: time.Now().Add(time.Minute)}); err != nil {
+	if err := store.Create(ctx, storage.NewSession{State: "state-3", ExpiresAt: time.Now().Add(time.Minute)}); err != nil {
 		t.Fatalf("Create: %v", err)
 	}
 	successes := runConcurrently(contractConcurrentAttempts, func() bool {
-		_, err := store.Consume(ctx, SessionConsumption{State: "state-3"})
+		_, err := store.Consume(ctx, storage.SessionConsumption{State: "state-3"})
 		return err == nil
 	})
 	if successes != 1 {
@@ -1122,15 +1107,11 @@ func testSessionStoreConcurrentConsumeHasExactlyOneWinner(t *testing.T, factory 
 }
 
 // TestNonceStoreContract exercises factory()'s behavior against the
-// guarantees NonceStore's documentation promises: an issued nonce's
+// guarantees storage.NonceStore's documentation promises: an issued nonce's
 // expiry round-trips, it can be looked up any number of times, including
 // concurrently, and an unknown nonce is rejected. factory must return a
-// fresh, empty NonceStore each call.
-//
-// Deprecated: use storagetest.TestNonceStoreContract, the same suite in a package that
-// doesn't put package testing into every program importing this one.
-// This function is removed in the release after v0.103.0.
-func TestNonceStoreContract(t *testing.T, factory func() NonceStore) {
+// fresh, empty storage.NonceStore each call.
+func TestNonceStoreContract(t *testing.T, factory func() storage.NonceStore) {
 	t.Helper()
 
 	t.Run("IssueThenLookupRoundTripsExpiry", func(t *testing.T) { testNonceStoreIssueThenLookupRoundTripsExpiry(t, factory) })
@@ -1139,14 +1120,14 @@ func TestNonceStoreContract(t *testing.T, factory func() NonceStore) {
 	t.Run("ConcurrentLookupsAllSucceed", func(t *testing.T) { testNonceStoreConcurrentLookupsAllSucceed(t, factory) })
 }
 
-func testNonceStoreIssueThenLookupRoundTripsExpiry(t *testing.T, factory func() NonceStore) {
+func testNonceStoreIssueThenLookupRoundTripsExpiry(t *testing.T, factory func() storage.NonceStore) {
 	store := factory()
 	ctx := context.Background()
 	expiresAt := time.Now().Add(time.Minute).Truncate(time.Second)
-	if err := store.Issue(ctx, NonceIssuance{Nonce: "nonce-1", ExpiresAt: expiresAt}); err != nil {
+	if err := store.Issue(ctx, storage.NonceIssuance{Nonce: "nonce-1", ExpiresAt: expiresAt}); err != nil {
 		t.Fatalf("Issue: %v", err)
 	}
-	got, err := store.Lookup(ctx, NonceLookup{Nonce: "nonce-1"})
+	got, err := store.Lookup(ctx, storage.NonceLookup{Nonce: "nonce-1"})
 	if err != nil {
 		t.Fatalf("Lookup: %v", err)
 	}
@@ -1155,34 +1136,34 @@ func testNonceStoreIssueThenLookupRoundTripsExpiry(t *testing.T, factory func() 
 	}
 }
 
-func testNonceStoreLookupIsRepeatable(t *testing.T, factory func() NonceStore) {
+func testNonceStoreLookupIsRepeatable(t *testing.T, factory func() storage.NonceStore) {
 	store := factory()
 	ctx := context.Background()
-	if err := store.Issue(ctx, NonceIssuance{Nonce: "nonce-2", ExpiresAt: time.Now().Add(time.Minute)}); err != nil {
+	if err := store.Issue(ctx, storage.NonceIssuance{Nonce: "nonce-2", ExpiresAt: time.Now().Add(time.Minute)}); err != nil {
 		t.Fatalf("Issue: %v", err)
 	}
 	for i := range 3 {
-		if _, err := store.Lookup(ctx, NonceLookup{Nonce: "nonce-2"}); err != nil {
+		if _, err := store.Lookup(ctx, storage.NonceLookup{Nonce: "nonce-2"}); err != nil {
 			t.Fatalf("Lookup #%d: %v", i+1, err)
 		}
 	}
 }
 
-func testNonceStoreLookupUnknownNonceFails(t *testing.T, factory func() NonceStore) {
+func testNonceStoreLookupUnknownNonceFails(t *testing.T, factory func() storage.NonceStore) {
 	store := factory()
-	if _, err := store.Lookup(context.Background(), NonceLookup{Nonce: "never-issued"}); err == nil {
+	if _, err := store.Lookup(context.Background(), storage.NonceLookup{Nonce: "never-issued"}); err == nil {
 		t.Fatalf("Lookup(unknown nonce) = nil error, want error")
 	}
 }
 
-func testNonceStoreConcurrentLookupsAllSucceed(t *testing.T, factory func() NonceStore) {
+func testNonceStoreConcurrentLookupsAllSucceed(t *testing.T, factory func() storage.NonceStore) {
 	store := factory()
 	ctx := context.Background()
-	if err := store.Issue(ctx, NonceIssuance{Nonce: "nonce-3", ExpiresAt: time.Now().Add(time.Minute)}); err != nil {
+	if err := store.Issue(ctx, storage.NonceIssuance{Nonce: "nonce-3", ExpiresAt: time.Now().Add(time.Minute)}); err != nil {
 		t.Fatalf("Issue: %v", err)
 	}
 	successes := runConcurrently(contractConcurrentAttempts, func() bool {
-		_, err := store.Lookup(ctx, NonceLookup{Nonce: "nonce-3"})
+		_, err := store.Lookup(ctx, storage.NonceLookup{Nonce: "nonce-3"})
 		return err == nil
 	})
 	if successes != contractConcurrentAttempts {
@@ -1191,15 +1172,11 @@ func testNonceStoreConcurrentLookupsAllSucceed(t *testing.T, factory func() Nonc
 }
 
 // TestAccessTokenStoreContract exercises factory()'s behavior against
-// the guarantees AccessTokenStore's documentation promises: a created
+// the guarantees storage.AccessTokenStore's documentation promises: a created
 // token's fields round-trip faithfully through LookupAccessToken, and
 // an unknown hash is rejected. factory must return a fresh, empty
-// AccessTokenStore each call.
-//
-// Deprecated: use storagetest.TestAccessTokenStoreContract, the same suite in a package that
-// doesn't put package testing into every program importing this one.
-// This function is removed in the release after v0.103.0.
-func TestAccessTokenStoreContract(t *testing.T, factory func() AccessTokenStore) {
+// storage.AccessTokenStore each call.
+func TestAccessTokenStoreContract(t *testing.T, factory func() storage.AccessTokenStore) {
 	t.Helper()
 
 	t.Run("CreateThenLookupRoundTripsFields", func(t *testing.T) { testAccessTokenStoreCreateThenLookupRoundTripsFields(t, factory) })
@@ -1208,26 +1185,26 @@ func TestAccessTokenStoreContract(t *testing.T, factory func() AccessTokenStore)
 	t.Run("LookupExpiredTokenStillReturnsIt", func(t *testing.T) { testAccessTokenStoreLookupExpiredTokenStillReturnsIt(t, factory) })
 }
 
-func testAccessTokenStoreCreateThenLookupRoundTripsFields(t *testing.T, factory func() AccessTokenStore) {
+func testAccessTokenStoreCreateThenLookupRoundTripsFields(t *testing.T, factory func() storage.AccessTokenStore) {
 	store := factory()
 	ctx := context.Background()
 	hash := sha256.Sum256([]byte("access-token-1"))
 	expiresAt := time.Now().Add(5 * time.Minute).Truncate(time.Second)
 	claims := map[string]json.RawMessage{"custom_claim": json.RawMessage(`"value"`)}
-	if err := store.CreateAccessToken(ctx, NewAccessToken{
+	if err := store.CreateAccessToken(ctx, storage.NewAccessToken{
 		TokenHash:       hash,
 		ClientID:        "client-1",
 		Subject:         "user-1",
 		Scope:           []string{"openid", "accounts"},
 		Thumbprint:      "thumbprint-1",
-		SenderConstrain: SenderConstrainMTLS,
+		SenderConstrain: storage.SenderConstrainMTLS,
 		Claims:          claims,
 		ExpiresAt:       expiresAt,
 	}); err != nil {
 		t.Fatalf("CreateAccessToken: %v", err)
 	}
 
-	looked, err := store.LookupAccessToken(ctx, AccessTokenLookup{TokenHash: hash})
+	looked, err := store.LookupAccessToken(ctx, storage.AccessTokenLookup{TokenHash: hash})
 	if err != nil {
 		t.Fatalf("LookupAccessToken: %v", err)
 	}
@@ -1247,7 +1224,7 @@ func testAccessTokenStoreCreateThenLookupRoundTripsFields(t *testing.T, factory 
 	// just whatever the zero value happens to be — proving a store that
 	// special-cased or ignored it (e.g. only persisting
 	// SenderConstrainDPoP) would be caught here.
-	if looked.SenderConstrain != SenderConstrainMTLS {
+	if looked.SenderConstrain != storage.SenderConstrainMTLS {
 		t.Errorf("SenderConstrain = %v, want SenderConstrainMTLS", looked.SenderConstrain)
 	}
 	if string(looked.Claims["custom_claim"]) != `"value"` {
@@ -1264,50 +1241,50 @@ func testAccessTokenStoreCreateThenLookupRoundTripsFields(t *testing.T, factory 
 // caught; this case separately confirms the zero value
 // (SenderConstrainDPoP) itself round-trips too, rather than being
 // conflated with "field absent".
-func testAccessTokenStoreSenderConstrainDPoPZeroValueRoundTrips(t *testing.T, factory func() AccessTokenStore) {
+func testAccessTokenStoreSenderConstrainDPoPZeroValueRoundTrips(t *testing.T, factory func() storage.AccessTokenStore) {
 	store := factory()
 	ctx := context.Background()
 	hash := sha256.Sum256([]byte("access-token-dpop"))
-	if err := store.CreateAccessToken(ctx, NewAccessToken{
+	if err := store.CreateAccessToken(ctx, storage.NewAccessToken{
 		TokenHash: hash, ClientID: "client-1", Subject: "user-1",
-		Thumbprint: "thumbprint-1", SenderConstrain: SenderConstrainDPoP,
+		Thumbprint: "thumbprint-1", SenderConstrain: storage.SenderConstrainDPoP,
 		ExpiresAt: time.Now().Add(5 * time.Minute),
 	}); err != nil {
 		t.Fatalf("CreateAccessToken: %v", err)
 	}
-	looked, err := store.LookupAccessToken(ctx, AccessTokenLookup{TokenHash: hash})
+	looked, err := store.LookupAccessToken(ctx, storage.AccessTokenLookup{TokenHash: hash})
 	if err != nil {
 		t.Fatalf("LookupAccessToken: %v", err)
 	}
-	if looked.SenderConstrain != SenderConstrainDPoP {
+	if looked.SenderConstrain != storage.SenderConstrainDPoP {
 		t.Errorf("SenderConstrain = %v, want SenderConstrainDPoP", looked.SenderConstrain)
 	}
 }
 
-func testAccessTokenStoreLookupUnknownTokenFails(t *testing.T, factory func() AccessTokenStore) {
+func testAccessTokenStoreLookupUnknownTokenFails(t *testing.T, factory func() storage.AccessTokenStore) {
 	store := factory()
 	hash := sha256.Sum256([]byte("never-created"))
-	if _, err := store.LookupAccessToken(context.Background(), AccessTokenLookup{TokenHash: hash}); err == nil {
+	if _, err := store.LookupAccessToken(context.Background(), storage.AccessTokenLookup{TokenHash: hash}); err == nil {
 		t.Fatalf("LookupAccessToken(unknown) = nil error, want error")
 	}
 }
 
-// testAccessTokenStoreLookupExpiredTokenStillReturnsIt: AccessTokenStore
+// testAccessTokenStoreLookupExpiredTokenStillReturnsIt: storage.AccessTokenStore
 // doesn't self-expire (see its own doc comment) — the caller checks
 // ExpiresAt itself, the same way every other *Redeemed/LookedUp* type
 // in this package is checked by its caller.
-func testAccessTokenStoreLookupExpiredTokenStillReturnsIt(t *testing.T, factory func() AccessTokenStore) {
+func testAccessTokenStoreLookupExpiredTokenStillReturnsIt(t *testing.T, factory func() storage.AccessTokenStore) {
 	store := factory()
 	ctx := context.Background()
 	hash := sha256.Sum256([]byte("expired-token"))
 	expiresAt := time.Now().Add(-time.Minute)
-	if err := store.CreateAccessToken(ctx, NewAccessToken{
+	if err := store.CreateAccessToken(ctx, storage.NewAccessToken{
 		TokenHash: hash, ClientID: "client-1", Subject: "user-1",
 		ExpiresAt: expiresAt,
 	}); err != nil {
 		t.Fatalf("CreateAccessToken: %v", err)
 	}
-	looked, err := store.LookupAccessToken(ctx, AccessTokenLookup{TokenHash: hash})
+	looked, err := store.LookupAccessToken(ctx, storage.AccessTokenLookup{TokenHash: hash})
 	if err != nil {
 		t.Fatalf("LookupAccessToken: %v", err)
 	}
@@ -1317,23 +1294,19 @@ func testAccessTokenStoreLookupExpiredTokenStillReturnsIt(t *testing.T, factory 
 }
 
 // TestBackchannelAuthenticationStoreContract exercises factory()'s
-// behavior against the guarantees BackchannelAuthenticationStore's
+// behavior against the guarantees storage.BackchannelAuthenticationStore's
 // documentation promises: DecideBackchannelAuthentication is single-use,
-// and wraps ErrBackchannelAuthenticationAlreadyDecided for a second
+// and wraps storage.ErrBackchannelAuthenticationAlreadyDecided for a second
 // decision only, if it wraps it at all; an unknown handle wraps
-// ErrBackchannelAuthenticationNotFound, if the store wraps it at all,
+// storage.ErrBackchannelAuthenticationNotFound, if the store wraps it at all,
 // and an outage or a decided request doesn't;
 // PollBackchannelAuthentication is reusable for Pending/Denied/AuthenticationFailed
 // but single-use for the first Approved observation (mirroring
 // RedeemRefreshToken's and RedeemAuthorizationCode's contracts
 // respectively, layered on one interface); expiry and slow-down are
 // enforced. factory must return a fresh, empty
-// BackchannelAuthenticationStore each call.
-//
-// Deprecated: use storagetest.TestBackchannelAuthenticationStoreContract, the same suite in a package that
-// doesn't put package testing into every program importing this one.
-// This function is removed in the release after v0.103.0.
-func TestBackchannelAuthenticationStoreContract(t *testing.T, factory func() BackchannelAuthenticationStore) {
+// storage.BackchannelAuthenticationStore each call.
+func TestBackchannelAuthenticationStoreContract(t *testing.T, factory func() storage.BackchannelAuthenticationStore) {
 	t.Helper()
 
 	t.Run("CreateThenPollReturnsPending", func(t *testing.T) { testBackchannelAuthenticationStoreCreateThenPollReturnsPending(t, factory) })
@@ -1395,8 +1368,8 @@ func TestBackchannelAuthenticationStoreContract(t *testing.T, factory func() Bac
 // newBackchannelAuthenticationRecord is TestBackchannelAuthenticationStoreContract's
 // shared subtest fixture: a fresh, minimal poll-mode record keyed by
 // authReqID/handle so each subtest can use its own without colliding.
-func newBackchannelAuthenticationRecord(authReqID, handle string) NewBackchannelAuthentication {
-	return NewBackchannelAuthentication{
+func newBackchannelAuthenticationRecord(authReqID, handle string) storage.NewBackchannelAuthentication {
+	return storage.NewBackchannelAuthentication{
 		AuthReqIDHash: sha256.Sum256([]byte(authReqID)),
 		HandleHash:    sha256.Sum256([]byte(handle)),
 		ClientID:      "client-1",
@@ -1412,7 +1385,7 @@ func newBackchannelAuthenticationRecord(authReqID, handle string) NewBackchannel
 // return the pending request's ClientID/Request without deciding or
 // otherwise consuming it — confirmed here by polling afterward and still
 // observing Status Pending, and by calling Lookup itself a second time.
-func testBackchannelAuthenticationStoreLookupReturnsClientIDAndRequestWithoutConsuming(t *testing.T, factory func() BackchannelAuthenticationStore) {
+func testBackchannelAuthenticationStoreLookupReturnsClientIDAndRequestWithoutConsuming(t *testing.T, factory func() storage.BackchannelAuthenticationStore) {
 	store := factory()
 	ctx := context.Background()
 	want := newBackchannelAuthenticationRecord("auth-req-lookup", "handle-lookup")
@@ -1420,7 +1393,7 @@ func testBackchannelAuthenticationStoreLookupReturnsClientIDAndRequestWithoutCon
 		t.Fatalf("CreateBackchannelAuthentication: %v", err)
 	}
 	for i := 0; i < 2; i++ {
-		got, err := store.LookupBackchannelAuthentication(ctx, LookupBackchannelAuthentication{HandleHash: want.HandleHash})
+		got, err := store.LookupBackchannelAuthentication(ctx, storage.LookupBackchannelAuthentication{HandleHash: want.HandleHash})
 		if err != nil {
 			t.Fatalf("LookupBackchannelAuthentication (call %d): %v", i, err)
 		}
@@ -1428,57 +1401,57 @@ func testBackchannelAuthenticationStoreLookupReturnsClientIDAndRequestWithoutCon
 			t.Fatalf("LookupBackchannelAuthentication (call %d) returned %+v, want fields matching %+v", i, got, want)
 		}
 	}
-	polled, err := store.PollBackchannelAuthentication(ctx, PollBackchannelAuthentication{
+	polled, err := store.PollBackchannelAuthentication(ctx, storage.PollBackchannelAuthentication{
 		AuthReqIDHash: want.AuthReqIDHash, Now: time.Now(),
 	})
 	if err != nil {
 		t.Fatalf("PollBackchannelAuthentication: %v", err)
 	}
-	if polled.Status != BackchannelAuthenticationPending {
+	if polled.Status != storage.BackchannelAuthenticationPending {
 		t.Fatalf("Status after Lookup = %v, want Pending — Lookup must not consume or decide the request", polled.Status)
 	}
 }
 
-func testBackchannelAuthenticationStoreLookupUnknownHandleFails(t *testing.T, factory func() BackchannelAuthenticationStore) {
+func testBackchannelAuthenticationStoreLookupUnknownHandleFails(t *testing.T, factory func() storage.BackchannelAuthenticationStore) {
 	store := factory()
 	ctx := context.Background()
-	if _, err := store.LookupBackchannelAuthentication(ctx, LookupBackchannelAuthentication{HandleHash: sha256.Sum256([]byte("no-such-handle"))}); err == nil {
+	if _, err := store.LookupBackchannelAuthentication(ctx, storage.LookupBackchannelAuthentication{HandleHash: sha256.Sum256([]byte("no-such-handle"))}); err == nil {
 		t.Fatal("LookupBackchannelAuthentication for unknown handle = nil error, want error")
 	}
 }
 
 // testBackchannelAuthenticationStoreLookupUnknownHandleWrapsNotFound: a
 // store that reports an unknown handle with
-// ErrBackchannelAuthenticationNotFound (optional) reports it that way,
+// storage.ErrBackchannelAuthenticationNotFound (optional) reports it that way,
 // not as an outage. A store that doesn't wrap it skips this subtest: the
 // lookup still fails (LookupUnknownHandleFails), and the server then
 // reports an inbox entry whose request is gone rather than leaving it
 // out.
-func testBackchannelAuthenticationStoreLookupUnknownHandleWrapsNotFound(t *testing.T, factory func() BackchannelAuthenticationStore) {
+func testBackchannelAuthenticationStoreLookupUnknownHandleWrapsNotFound(t *testing.T, factory func() storage.BackchannelAuthenticationStore) {
 	store := factory()
-	_, err := store.LookupBackchannelAuthentication(context.Background(), LookupBackchannelAuthentication{HandleHash: sha256.Sum256([]byte("handle-never-stored"))})
-	if !errors.Is(err, ErrBackchannelAuthenticationNotFound) {
+	_, err := store.LookupBackchannelAuthentication(context.Background(), storage.LookupBackchannelAuthentication{HandleHash: sha256.Sum256([]byte("handle-never-stored"))})
+	if !errors.Is(err, storage.ErrBackchannelAuthenticationNotFound) {
 		t.Skip("the store doesn't wrap ErrBackchannelAuthenticationNotFound")
 	}
-	if errors.Is(err, ErrStoreUnavailable) {
+	if errors.Is(err, storage.ErrStoreUnavailable) {
 		t.Fatalf("LookupBackchannelAuthentication(unknown handle) = %v, which also wraps ErrStoreUnavailable; an unknown request isn't an outage", err)
 	}
 }
 
-func testBackchannelAuthenticationStoreCreateThenPollReturnsPending(t *testing.T, factory func() BackchannelAuthenticationStore) {
+func testBackchannelAuthenticationStoreCreateThenPollReturnsPending(t *testing.T, factory func() storage.BackchannelAuthenticationStore) {
 	store := factory()
 	ctx := context.Background()
 	want := newBackchannelAuthenticationRecord("auth-req-1", "handle-1")
 	if err := store.CreateBackchannelAuthentication(ctx, want); err != nil {
 		t.Fatalf("CreateBackchannelAuthentication: %v", err)
 	}
-	got, err := store.PollBackchannelAuthentication(ctx, PollBackchannelAuthentication{
+	got, err := store.PollBackchannelAuthentication(ctx, storage.PollBackchannelAuthentication{
 		AuthReqIDHash: want.AuthReqIDHash, Now: time.Now(),
 	})
 	if err != nil {
 		t.Fatalf("PollBackchannelAuthentication: %v", err)
 	}
-	if got.Status != BackchannelAuthenticationPending {
+	if got.Status != storage.BackchannelAuthenticationPending {
 		t.Fatalf("Status = %v, want Pending", got.Status)
 	}
 	if got.ClientID != want.ClientID {
@@ -1486,7 +1459,7 @@ func testBackchannelAuthenticationStoreCreateThenPollReturnsPending(t *testing.T
 	}
 }
 
-func testBackchannelAuthenticationStoreDecideThenPollReturnsApprovedFieldsRoundTripped(t *testing.T, factory func() BackchannelAuthenticationStore) {
+func testBackchannelAuthenticationStoreDecideThenPollReturnsApprovedFieldsRoundTripped(t *testing.T, factory func() storage.BackchannelAuthenticationStore) {
 	store := factory()
 	ctx := context.Background()
 	record := newBackchannelAuthenticationRecord("auth-req-2", "handle-2")
@@ -1494,19 +1467,19 @@ func testBackchannelAuthenticationStoreDecideThenPollReturnsApprovedFieldsRoundT
 		t.Fatalf("CreateBackchannelAuthentication: %v", err)
 	}
 	wantGrant := json.RawMessage(`{"v":1,"sub":"user-1","scope":["openid","accounts"]}`)
-	if _, err := store.DecideBackchannelAuthentication(ctx, DecideBackchannelAuthentication{
-		HandleHash: record.HandleHash, Status: BackchannelAuthenticationApproved,
+	if _, err := store.DecideBackchannelAuthentication(ctx, storage.DecideBackchannelAuthentication{
+		HandleHash: record.HandleHash, Status: storage.BackchannelAuthenticationApproved,
 		Grant: wantGrant,
 	}); err != nil {
 		t.Fatalf("DecideBackchannelAuthentication: %v", err)
 	}
-	got, err := store.PollBackchannelAuthentication(ctx, PollBackchannelAuthentication{
+	got, err := store.PollBackchannelAuthentication(ctx, storage.PollBackchannelAuthentication{
 		AuthReqIDHash: record.AuthReqIDHash, Now: time.Now(),
 	})
 	if err != nil {
 		t.Fatalf("PollBackchannelAuthentication: %v", err)
 	}
-	if got.Status != BackchannelAuthenticationApproved || got.ClientID != record.ClientID ||
+	if got.Status != storage.BackchannelAuthenticationApproved || got.ClientID != record.ClientID ||
 		!jsonEquivalent(got.Grant, wantGrant) || !jsonEquivalent(got.Request, record.Request) {
 		t.Fatalf("PollBackchannelAuthentication returned %+v, want fields matching decision+record", got)
 	}
@@ -1518,7 +1491,7 @@ func testBackchannelAuthenticationStoreDecideThenPollReturnsApprovedFieldsRoundT
 // record CreateBackchannelAuthentication persisted — the caller needs
 // both to dispatch a CIBA §10.2 ping notification without a second
 // round trip to this store.
-func testBackchannelAuthenticationStoreDecideReturnsPingDeliveryModeAndNotificationTokenFromRecord(t *testing.T, factory func() BackchannelAuthenticationStore) {
+func testBackchannelAuthenticationStoreDecideReturnsPingDeliveryModeAndNotificationTokenFromRecord(t *testing.T, factory func() storage.BackchannelAuthenticationStore) {
 	const wantAuthReqID = "auth-req-ping-1"
 	store := factory()
 	ctx := context.Background()
@@ -1529,8 +1502,8 @@ func testBackchannelAuthenticationStoreDecideReturnsPingDeliveryModeAndNotificat
 	if err := store.CreateBackchannelAuthentication(ctx, record); err != nil {
 		t.Fatalf("CreateBackchannelAuthentication: %v", err)
 	}
-	decided, err := store.DecideBackchannelAuthentication(ctx, DecideBackchannelAuthentication{
-		HandleHash: record.HandleHash, Status: BackchannelAuthenticationDenied,
+	decided, err := store.DecideBackchannelAuthentication(ctx, storage.DecideBackchannelAuthentication{
+		HandleHash: record.HandleHash, Status: storage.BackchannelAuthenticationDenied,
 	})
 	if err != nil {
 		t.Fatalf("DecideBackchannelAuthentication: %v", err)
@@ -1553,15 +1526,15 @@ func testBackchannelAuthenticationStoreDecideReturnsPingDeliveryModeAndNotificat
 // covers the poll-mode default (newBackchannelAuthenticationRecord's
 // own shape) round-tripping too — an empty ClientNotificationToken, not
 // just a non-empty one.
-func testBackchannelAuthenticationStoreDecideReturnsPollDeliveryModeAndEmptyNotificationTokenFromRecord(t *testing.T, factory func() BackchannelAuthenticationStore) {
+func testBackchannelAuthenticationStoreDecideReturnsPollDeliveryModeAndEmptyNotificationTokenFromRecord(t *testing.T, factory func() storage.BackchannelAuthenticationStore) {
 	store := factory()
 	ctx := context.Background()
 	record := newBackchannelAuthenticationRecord("auth-req-poll-1", "handle-poll-1")
 	if err := store.CreateBackchannelAuthentication(ctx, record); err != nil {
 		t.Fatalf("CreateBackchannelAuthentication: %v", err)
 	}
-	decided, err := store.DecideBackchannelAuthentication(ctx, DecideBackchannelAuthentication{
-		HandleHash: record.HandleHash, Status: BackchannelAuthenticationDenied,
+	decided, err := store.DecideBackchannelAuthentication(ctx, storage.DecideBackchannelAuthentication{
+		HandleHash: record.HandleHash, Status: storage.BackchannelAuthenticationDenied,
 	})
 	if err != nil {
 		t.Fatalf("DecideBackchannelAuthentication: %v", err)
@@ -1577,20 +1550,20 @@ func testBackchannelAuthenticationStoreDecideReturnsPollDeliveryModeAndEmptyNoti
 	}
 }
 
-func testBackchannelAuthenticationStoreDecideBackchannelAuthenticationIsSingleUse(t *testing.T, factory func() BackchannelAuthenticationStore) {
+func testBackchannelAuthenticationStoreDecideBackchannelAuthenticationIsSingleUse(t *testing.T, factory func() storage.BackchannelAuthenticationStore) {
 	store := factory()
 	ctx := context.Background()
 	record := newBackchannelAuthenticationRecord("auth-req-3", "handle-3")
 	if err := store.CreateBackchannelAuthentication(ctx, record); err != nil {
 		t.Fatalf("CreateBackchannelAuthentication: %v", err)
 	}
-	if _, err := store.DecideBackchannelAuthentication(ctx, DecideBackchannelAuthentication{
-		HandleHash: record.HandleHash, Status: BackchannelAuthenticationDenied,
+	if _, err := store.DecideBackchannelAuthentication(ctx, storage.DecideBackchannelAuthentication{
+		HandleHash: record.HandleHash, Status: storage.BackchannelAuthenticationDenied,
 	}); err != nil {
 		t.Fatalf("first DecideBackchannelAuthentication: %v", err)
 	}
-	if _, err := store.DecideBackchannelAuthentication(ctx, DecideBackchannelAuthentication{
-		HandleHash: record.HandleHash, Status: BackchannelAuthenticationApproved, Grant: contractPayload,
+	if _, err := store.DecideBackchannelAuthentication(ctx, storage.DecideBackchannelAuthentication{
+		HandleHash: record.HandleHash, Status: storage.BackchannelAuthenticationApproved, Grant: contractPayload,
 	}); err == nil {
 		t.Fatalf("second DecideBackchannelAuthentication = nil error, want error")
 	}
@@ -1598,81 +1571,81 @@ func testBackchannelAuthenticationStoreDecideBackchannelAuthenticationIsSingleUs
 
 // testBackchannelAuthenticationStoreDecideAgainWrapsAlreadyDecided: a
 // store that reports a second decision with
-// ErrBackchannelAuthenticationAlreadyDecided (optional) reports it that
+// storage.ErrBackchannelAuthenticationAlreadyDecided (optional) reports it that
 // way, not as an outage. A store that doesn't wrap it skips this
 // subtest: the second decision is still refused
 // (DecideBackchannelAuthenticationIsSingleUse), and the server then
 // reports a stale inbox entry rather than clearing it.
-func testBackchannelAuthenticationStoreDecideAgainWrapsAlreadyDecided(t *testing.T, factory func() BackchannelAuthenticationStore) {
+func testBackchannelAuthenticationStoreDecideAgainWrapsAlreadyDecided(t *testing.T, factory func() storage.BackchannelAuthenticationStore) {
 	store := factory()
 	ctx := context.Background()
 	record := newBackchannelAuthenticationRecord("auth-req-decided", "handle-decided")
 	if err := store.CreateBackchannelAuthentication(ctx, record); err != nil {
 		t.Fatalf("CreateBackchannelAuthentication: %v", err)
 	}
-	if _, err := store.DecideBackchannelAuthentication(ctx, DecideBackchannelAuthentication{
-		HandleHash: record.HandleHash, Status: BackchannelAuthenticationApproved, Grant: contractPayload,
+	if _, err := store.DecideBackchannelAuthentication(ctx, storage.DecideBackchannelAuthentication{
+		HandleHash: record.HandleHash, Status: storage.BackchannelAuthenticationApproved, Grant: contractPayload,
 	}); err != nil {
 		t.Fatalf("first DecideBackchannelAuthentication: %v", err)
 	}
-	_, err := store.DecideBackchannelAuthentication(ctx, DecideBackchannelAuthentication{
-		HandleHash: record.HandleHash, Status: BackchannelAuthenticationDenied,
+	_, err := store.DecideBackchannelAuthentication(ctx, storage.DecideBackchannelAuthentication{
+		HandleHash: record.HandleHash, Status: storage.BackchannelAuthenticationDenied,
 	})
-	if !errors.Is(err, ErrBackchannelAuthenticationAlreadyDecided) {
+	if !errors.Is(err, storage.ErrBackchannelAuthenticationAlreadyDecided) {
 		t.Skip("the store doesn't wrap ErrBackchannelAuthenticationAlreadyDecided")
 	}
-	if errors.Is(err, ErrStoreUnavailable) {
+	if errors.Is(err, storage.ErrStoreUnavailable) {
 		t.Fatalf("second DecideBackchannelAuthentication = %v, which also wraps ErrStoreUnavailable; an already-decided request isn't an outage", err)
 	}
 }
 
 // testBackchannelAuthenticationStoreDecideUnknownHandleIsNotAlreadyDecided:
 // deciding a handle the store never stored fails without wrapping
-// ErrBackchannelAuthenticationAlreadyDecided, which would have the
+// storage.ErrBackchannelAuthenticationAlreadyDecided, which would have the
 // server take the request for a stale inbox entry and remove it.
-func testBackchannelAuthenticationStoreDecideUnknownHandleIsNotAlreadyDecided(t *testing.T, factory func() BackchannelAuthenticationStore) {
+func testBackchannelAuthenticationStoreDecideUnknownHandleIsNotAlreadyDecided(t *testing.T, factory func() storage.BackchannelAuthenticationStore) {
 	store := factory()
-	_, err := store.DecideBackchannelAuthentication(context.Background(), DecideBackchannelAuthentication{
-		HandleHash: sha256.Sum256([]byte("handle-never-stored")), Status: BackchannelAuthenticationDenied,
+	_, err := store.DecideBackchannelAuthentication(context.Background(), storage.DecideBackchannelAuthentication{
+		HandleHash: sha256.Sum256([]byte("handle-never-stored")), Status: storage.BackchannelAuthenticationDenied,
 	})
 	switch {
 	case err == nil:
 		t.Fatal("DecideBackchannelAuthentication(unknown handle) = nil error, want error")
-	case errors.Is(err, ErrBackchannelAuthenticationAlreadyDecided):
+	case errors.Is(err, storage.ErrBackchannelAuthenticationAlreadyDecided):
 		t.Fatalf("DecideBackchannelAuthentication(unknown handle) = %v, which wraps ErrBackchannelAuthenticationAlreadyDecided; an unknown request isn't a decided one", err)
 	}
 }
 
 // testBackchannelAuthenticationStoreDecideUnknownHandleWrapsNotFound: a
 // store that reports deciding an unknown handle with
-// ErrBackchannelAuthenticationNotFound (optional) reports it that way,
+// storage.ErrBackchannelAuthenticationNotFound (optional) reports it that way,
 // not as an outage or an already-decided request. A store that doesn't
 // wrap it skips this subtest.
-func testBackchannelAuthenticationStoreDecideUnknownHandleWrapsNotFound(t *testing.T, factory func() BackchannelAuthenticationStore) {
+func testBackchannelAuthenticationStoreDecideUnknownHandleWrapsNotFound(t *testing.T, factory func() storage.BackchannelAuthenticationStore) {
 	store := factory()
-	_, err := store.DecideBackchannelAuthentication(context.Background(), DecideBackchannelAuthentication{
-		HandleHash: sha256.Sum256([]byte("handle-never-stored")), Status: BackchannelAuthenticationDenied,
+	_, err := store.DecideBackchannelAuthentication(context.Background(), storage.DecideBackchannelAuthentication{
+		HandleHash: sha256.Sum256([]byte("handle-never-stored")), Status: storage.BackchannelAuthenticationDenied,
 	})
-	if !errors.Is(err, ErrBackchannelAuthenticationNotFound) {
+	if !errors.Is(err, storage.ErrBackchannelAuthenticationNotFound) {
 		t.Skip("the store doesn't wrap ErrBackchannelAuthenticationNotFound")
 	}
-	if errors.Is(err, ErrStoreUnavailable) {
+	if errors.Is(err, storage.ErrStoreUnavailable) {
 		t.Fatalf("DecideBackchannelAuthentication(unknown handle) = %v, which also wraps ErrStoreUnavailable; an unknown request isn't an outage", err)
 	}
 }
 
 // testBackchannelAuthenticationStoreDecideAgainIsNotNotFound: deciding a
 // request already decided fails without wrapping
-// ErrBackchannelAuthenticationNotFound: the request is still stored, and
+// storage.ErrBackchannelAuthenticationNotFound: the request is still stored, and
 // the server would otherwise take it for one gone.
-func testBackchannelAuthenticationStoreDecideAgainIsNotNotFound(t *testing.T, factory func() BackchannelAuthenticationStore) {
+func testBackchannelAuthenticationStoreDecideAgainIsNotNotFound(t *testing.T, factory func() storage.BackchannelAuthenticationStore) {
 	store := factory()
 	ctx := context.Background()
 	record := newBackchannelAuthenticationRecord("auth-req-decided-found", "handle-decided-found")
 	if err := store.CreateBackchannelAuthentication(ctx, record); err != nil {
 		t.Fatalf("CreateBackchannelAuthentication: %v", err)
 	}
-	decision := DecideBackchannelAuthentication{HandleHash: record.HandleHash, Status: BackchannelAuthenticationDenied}
+	decision := storage.DecideBackchannelAuthentication{HandleHash: record.HandleHash, Status: storage.BackchannelAuthenticationDenied}
 	if _, err := store.DecideBackchannelAuthentication(ctx, decision); err != nil {
 		t.Fatalf("first DecideBackchannelAuthentication: %v", err)
 	}
@@ -1680,12 +1653,12 @@ func testBackchannelAuthenticationStoreDecideAgainIsNotNotFound(t *testing.T, fa
 	switch {
 	case err == nil:
 		t.Fatal("second DecideBackchannelAuthentication = nil error, want error")
-	case errors.Is(err, ErrBackchannelAuthenticationNotFound):
+	case errors.Is(err, storage.ErrBackchannelAuthenticationNotFound):
 		t.Fatalf("second DecideBackchannelAuthentication = %v, which wraps ErrBackchannelAuthenticationNotFound; a decided request is still stored", err)
 	}
 }
 
-func testBackchannelAuthenticationStoreConcurrentDecideBackchannelAuthenticationHasExactlyOneWinner(t *testing.T, factory func() BackchannelAuthenticationStore) {
+func testBackchannelAuthenticationStoreConcurrentDecideBackchannelAuthenticationHasExactlyOneWinner(t *testing.T, factory func() storage.BackchannelAuthenticationStore) {
 	store := factory()
 	ctx := context.Background()
 	record := newBackchannelAuthenticationRecord("auth-req-4", "handle-4")
@@ -1693,8 +1666,8 @@ func testBackchannelAuthenticationStoreConcurrentDecideBackchannelAuthentication
 		t.Fatalf("CreateBackchannelAuthentication: %v", err)
 	}
 	successes := runConcurrently(contractConcurrentAttempts, func() bool {
-		_, err := store.DecideBackchannelAuthentication(ctx, DecideBackchannelAuthentication{
-			HandleHash: record.HandleHash, Status: BackchannelAuthenticationDenied,
+		_, err := store.DecideBackchannelAuthentication(ctx, storage.DecideBackchannelAuthentication{
+			HandleHash: record.HandleHash, Status: storage.BackchannelAuthenticationDenied,
 		})
 		return err == nil
 	})
@@ -1708,26 +1681,26 @@ func testBackchannelAuthenticationStoreConcurrentDecideBackchannelAuthentication
 // keeps polling and must keep observing the same terminal outcome,
 // mirroring RedeemRefreshToken's reusable contract rather than
 // RedeemAuthorizationCode's single-use one.
-func testBackchannelAuthenticationStorePollAfterDeniedIsRepeatable(t *testing.T, factory func() BackchannelAuthenticationStore) {
+func testBackchannelAuthenticationStorePollAfterDeniedIsRepeatable(t *testing.T, factory func() storage.BackchannelAuthenticationStore) {
 	store := factory()
 	ctx := context.Background()
 	record := newBackchannelAuthenticationRecord("auth-req-5", "handle-5")
 	if err := store.CreateBackchannelAuthentication(ctx, record); err != nil {
 		t.Fatalf("CreateBackchannelAuthentication: %v", err)
 	}
-	if _, err := store.DecideBackchannelAuthentication(ctx, DecideBackchannelAuthentication{
-		HandleHash: record.HandleHash, Status: BackchannelAuthenticationDenied, Reason: "user declined",
+	if _, err := store.DecideBackchannelAuthentication(ctx, storage.DecideBackchannelAuthentication{
+		HandleHash: record.HandleHash, Status: storage.BackchannelAuthenticationDenied, Reason: "user declined",
 	}); err != nil {
 		t.Fatalf("DecideBackchannelAuthentication: %v", err)
 	}
 	for i := 0; i < 2; i++ {
-		got, err := store.PollBackchannelAuthentication(ctx, PollBackchannelAuthentication{
+		got, err := store.PollBackchannelAuthentication(ctx, storage.PollBackchannelAuthentication{
 			AuthReqIDHash: record.AuthReqIDHash, Now: time.Now().Add(time.Duration(i) * time.Second),
 		})
 		if err != nil {
 			t.Fatalf("poll %d: %v", i, err)
 		}
-		if got.Status != BackchannelAuthenticationDenied || got.Reason != "user declined" {
+		if got.Status != storage.BackchannelAuthenticationDenied || got.Reason != "user declined" {
 			t.Fatalf("poll %d returned %+v, want Denied/%q", i, got, "user declined")
 		}
 	}
@@ -1741,31 +1714,31 @@ func testBackchannelAuthenticationStorePollAfterDeniedIsRepeatable(t *testing.T,
 // store that ignores the field (an empty ClientID's behavior) skips this
 // subtest: the server refuses another client's record after the poll
 // anyway, so ignoring it stays safe, if less protective.
-func testBackchannelAuthenticationStorePollByAnotherClientLeavesTheRecordUnchanged(t *testing.T, factory func() BackchannelAuthenticationStore) {
+func testBackchannelAuthenticationStorePollByAnotherClientLeavesTheRecordUnchanged(t *testing.T, factory func() storage.BackchannelAuthenticationStore) {
 	store := factory()
 	ctx := context.Background()
 	record := newBackchannelAuthenticationRecord("auth-req-other", "handle-other")
 	if err := store.CreateBackchannelAuthentication(ctx, record); err != nil {
 		t.Fatalf("CreateBackchannelAuthentication: %v", err)
 	}
-	if _, err := store.DecideBackchannelAuthentication(ctx, DecideBackchannelAuthentication{
-		HandleHash: record.HandleHash, Status: BackchannelAuthenticationApproved, Grant: contractPayload,
+	if _, err := store.DecideBackchannelAuthentication(ctx, storage.DecideBackchannelAuthentication{
+		HandleHash: record.HandleHash, Status: storage.BackchannelAuthenticationApproved, Grant: contractPayload,
 	}); err != nil {
 		t.Fatalf("DecideBackchannelAuthentication: %v", err)
 	}
 	now := time.Now()
-	if _, err := store.PollBackchannelAuthentication(ctx, PollBackchannelAuthentication{
+	if _, err := store.PollBackchannelAuthentication(ctx, storage.PollBackchannelAuthentication{
 		AuthReqIDHash: record.AuthReqIDHash, Now: now, ClientID: "client-2",
 	}); err == nil {
 		t.Skip("the store ignores PollBackchannelAuthentication.ClientID")
 	}
-	got, err := store.PollBackchannelAuthentication(ctx, PollBackchannelAuthentication{
+	got, err := store.PollBackchannelAuthentication(ctx, storage.PollBackchannelAuthentication{
 		AuthReqIDHash: record.AuthReqIDHash, Now: now, ClientID: record.ClientID,
 	})
 	if err != nil {
 		t.Fatalf("owning client's poll after another client's was refused: %v, want the approval unspent and the refused poll unrecorded", err)
 	}
-	if got.Status != BackchannelAuthenticationApproved {
+	if got.Status != storage.BackchannelAuthenticationApproved {
 		t.Fatalf("owning client's poll status = %v, want Approved", got.Status)
 	}
 }
@@ -1773,52 +1746,52 @@ func testBackchannelAuthenticationStorePollByAnotherClientLeavesTheRecordUnchang
 // testBackchannelAuthenticationStorePollAfterApprovedIsSingleUse: the
 // first poll to observe Approved consumes it — a second poll for the
 // same auth_req_id must report
-// *BackchannelAuthenticationAlreadyRedeemedError, the
+// *storage.BackchannelAuthenticationAlreadyRedeemedError, the
 // RedeemAuthorizationCode-style single-use guarantee.
-func testBackchannelAuthenticationStorePollAfterApprovedIsSingleUse(t *testing.T, factory func() BackchannelAuthenticationStore) {
+func testBackchannelAuthenticationStorePollAfterApprovedIsSingleUse(t *testing.T, factory func() storage.BackchannelAuthenticationStore) {
 	store := factory()
 	ctx := context.Background()
 	record := newBackchannelAuthenticationRecord("auth-req-6", "handle-6")
 	if err := store.CreateBackchannelAuthentication(ctx, record); err != nil {
 		t.Fatalf("CreateBackchannelAuthentication: %v", err)
 	}
-	if _, err := store.DecideBackchannelAuthentication(ctx, DecideBackchannelAuthentication{
-		HandleHash: record.HandleHash, Status: BackchannelAuthenticationApproved, Grant: contractPayload,
+	if _, err := store.DecideBackchannelAuthentication(ctx, storage.DecideBackchannelAuthentication{
+		HandleHash: record.HandleHash, Status: storage.BackchannelAuthenticationApproved, Grant: contractPayload,
 	}); err != nil {
 		t.Fatalf("DecideBackchannelAuthentication: %v", err)
 	}
-	if _, err := store.PollBackchannelAuthentication(ctx, PollBackchannelAuthentication{
+	if _, err := store.PollBackchannelAuthentication(ctx, storage.PollBackchannelAuthentication{
 		AuthReqIDHash: record.AuthReqIDHash, Now: time.Now(),
 	}); err != nil {
 		t.Fatalf("first poll: %v", err)
 	}
-	_, err := store.PollBackchannelAuthentication(ctx, PollBackchannelAuthentication{
+	_, err := store.PollBackchannelAuthentication(ctx, storage.PollBackchannelAuthentication{
 		AuthReqIDHash: record.AuthReqIDHash, Now: time.Now().Add(time.Second),
 	})
 	if err == nil {
 		t.Fatalf("second poll after Approved = nil error, want error")
 	}
-	var alreadyRedeemed *BackchannelAuthenticationAlreadyRedeemedError
+	var alreadyRedeemed *storage.BackchannelAuthenticationAlreadyRedeemedError
 	if !errors.As(err, &alreadyRedeemed) {
 		t.Fatalf("second poll error = %v, want errors.As into *BackchannelAuthenticationAlreadyRedeemedError", err)
 	}
 }
 
-func testBackchannelAuthenticationStoreConcurrentPollAfterApprovedHasExactlyOneWinner(t *testing.T, factory func() BackchannelAuthenticationStore) {
+func testBackchannelAuthenticationStoreConcurrentPollAfterApprovedHasExactlyOneWinner(t *testing.T, factory func() storage.BackchannelAuthenticationStore) {
 	store := factory()
 	ctx := context.Background()
 	record := newBackchannelAuthenticationRecord("auth-req-7", "handle-7")
 	if err := store.CreateBackchannelAuthentication(ctx, record); err != nil {
 		t.Fatalf("CreateBackchannelAuthentication: %v", err)
 	}
-	if _, err := store.DecideBackchannelAuthentication(ctx, DecideBackchannelAuthentication{
-		HandleHash: record.HandleHash, Status: BackchannelAuthenticationApproved, Grant: contractPayload,
+	if _, err := store.DecideBackchannelAuthentication(ctx, storage.DecideBackchannelAuthentication{
+		HandleHash: record.HandleHash, Status: storage.BackchannelAuthenticationApproved, Grant: contractPayload,
 	}); err != nil {
 		t.Fatalf("DecideBackchannelAuthentication: %v", err)
 	}
 	now := time.Now()
 	successes := runConcurrently(contractConcurrentAttempts, func() bool {
-		_, err := store.PollBackchannelAuthentication(ctx, PollBackchannelAuthentication{
+		_, err := store.PollBackchannelAuthentication(ctx, storage.PollBackchannelAuthentication{
 			AuthReqIDHash: record.AuthReqIDHash, Now: now,
 		})
 		return err == nil
@@ -1828,10 +1801,10 @@ func testBackchannelAuthenticationStoreConcurrentPollAfterApprovedHasExactlyOneW
 	}
 }
 
-func testBackchannelAuthenticationStorePollUnknownAuthReqIDFails(t *testing.T, factory func() BackchannelAuthenticationStore) {
+func testBackchannelAuthenticationStorePollUnknownAuthReqIDFails(t *testing.T, factory func() storage.BackchannelAuthenticationStore) {
 	store := factory()
 	hash := sha256.Sum256([]byte("never-created"))
-	if _, err := store.PollBackchannelAuthentication(context.Background(), PollBackchannelAuthentication{
+	if _, err := store.PollBackchannelAuthentication(context.Background(), storage.PollBackchannelAuthentication{
 		AuthReqIDHash: hash, Now: time.Now(),
 	}); err == nil {
 		t.Fatalf("PollBackchannelAuthentication(unknown) = nil error, want error")
@@ -1841,7 +1814,7 @@ func testBackchannelAuthenticationStorePollUnknownAuthReqIDFails(t *testing.T, f
 // testBackchannelAuthenticationStorePollAfterExpiryFailsEvenWhenApproved:
 // a poll after ExpiresAt must report expiry regardless of decision
 // status — even one that would otherwise report Approved.
-func testBackchannelAuthenticationStorePollAfterExpiryFailsEvenWhenApproved(t *testing.T, factory func() BackchannelAuthenticationStore) {
+func testBackchannelAuthenticationStorePollAfterExpiryFailsEvenWhenApproved(t *testing.T, factory func() storage.BackchannelAuthenticationStore) {
 	store := factory()
 	ctx := context.Background()
 	record := newBackchannelAuthenticationRecord("auth-req-8", "handle-8")
@@ -1849,18 +1822,18 @@ func testBackchannelAuthenticationStorePollAfterExpiryFailsEvenWhenApproved(t *t
 	if err := store.CreateBackchannelAuthentication(ctx, record); err != nil {
 		t.Fatalf("CreateBackchannelAuthentication: %v", err)
 	}
-	if _, err := store.DecideBackchannelAuthentication(ctx, DecideBackchannelAuthentication{
-		HandleHash: record.HandleHash, Status: BackchannelAuthenticationApproved, Grant: contractPayload,
+	if _, err := store.DecideBackchannelAuthentication(ctx, storage.DecideBackchannelAuthentication{
+		HandleHash: record.HandleHash, Status: storage.BackchannelAuthenticationApproved, Grant: contractPayload,
 	}); err != nil {
 		t.Fatalf("DecideBackchannelAuthentication: %v", err)
 	}
-	_, err := store.PollBackchannelAuthentication(ctx, PollBackchannelAuthentication{
+	_, err := store.PollBackchannelAuthentication(ctx, storage.PollBackchannelAuthentication{
 		AuthReqIDHash: record.AuthReqIDHash, Now: record.ExpiresAt.Add(time.Second),
 	})
 	if err == nil {
 		t.Fatalf("poll after expiry = nil error, want error")
 	}
-	var expired *BackchannelAuthenticationExpiredError
+	var expired *storage.BackchannelAuthenticationExpiredError
 	if !errors.As(err, &expired) {
 		t.Fatalf("poll after expiry error = %v, want errors.As into *BackchannelAuthenticationExpiredError", err)
 	}
@@ -1868,9 +1841,9 @@ func testBackchannelAuthenticationStorePollAfterExpiryFailsEvenWhenApproved(t *t
 
 // testBackchannelAuthenticationStorePollFasterThanIntervalFails: two
 // polls closer together than PollInterval — the second must be
-// rejected with *BackchannelAuthenticationSlowDownError, driven by
+// rejected with *storage.BackchannelAuthenticationSlowDownError, driven by
 // injected Now rather than a real sleep.
-func testBackchannelAuthenticationStorePollFasterThanIntervalFails(t *testing.T, factory func() BackchannelAuthenticationStore) {
+func testBackchannelAuthenticationStorePollFasterThanIntervalFails(t *testing.T, factory func() storage.BackchannelAuthenticationStore) {
 	store := factory()
 	ctx := context.Background()
 	record := newBackchannelAuthenticationRecord("auth-req-9", "handle-9")
@@ -1879,18 +1852,18 @@ func testBackchannelAuthenticationStorePollFasterThanIntervalFails(t *testing.T,
 		t.Fatalf("CreateBackchannelAuthentication: %v", err)
 	}
 	now := time.Now()
-	if _, err := store.PollBackchannelAuthentication(ctx, PollBackchannelAuthentication{
+	if _, err := store.PollBackchannelAuthentication(ctx, storage.PollBackchannelAuthentication{
 		AuthReqIDHash: record.AuthReqIDHash, Now: now,
 	}); err != nil {
 		t.Fatalf("first poll: %v", err)
 	}
-	_, err := store.PollBackchannelAuthentication(ctx, PollBackchannelAuthentication{
+	_, err := store.PollBackchannelAuthentication(ctx, storage.PollBackchannelAuthentication{
 		AuthReqIDHash: record.AuthReqIDHash, Now: now.Add(time.Second),
 	})
 	if err == nil {
 		t.Fatalf("poll faster than interval = nil error, want error")
 	}
-	var slowDown *BackchannelAuthenticationSlowDownError
+	var slowDown *storage.BackchannelAuthenticationSlowDownError
 	if !errors.As(err, &slowDown) {
 		t.Fatalf("poll faster than interval error = %v, want errors.As into *BackchannelAuthenticationSlowDownError", err)
 	}
@@ -1899,7 +1872,7 @@ func testBackchannelAuthenticationStorePollFasterThanIntervalFails(t *testing.T,
 // testBackchannelAuthenticationStorePollSpacedByAtLeastIntervalSucceeds:
 // a poll spaced at least PollInterval apart from the previous one
 // succeeds, unlike testBackchannelAuthenticationStorePollFasterThanIntervalFails.
-func testBackchannelAuthenticationStorePollSpacedByAtLeastIntervalSucceeds(t *testing.T, factory func() BackchannelAuthenticationStore) {
+func testBackchannelAuthenticationStorePollSpacedByAtLeastIntervalSucceeds(t *testing.T, factory func() storage.BackchannelAuthenticationStore) {
 	store := factory()
 	ctx := context.Background()
 	record := newBackchannelAuthenticationRecord("auth-req-10", "handle-10")
@@ -1908,12 +1881,12 @@ func testBackchannelAuthenticationStorePollSpacedByAtLeastIntervalSucceeds(t *te
 		t.Fatalf("CreateBackchannelAuthentication: %v", err)
 	}
 	now := time.Now()
-	if _, err := store.PollBackchannelAuthentication(ctx, PollBackchannelAuthentication{
+	if _, err := store.PollBackchannelAuthentication(ctx, storage.PollBackchannelAuthentication{
 		AuthReqIDHash: record.AuthReqIDHash, Now: now,
 	}); err != nil {
 		t.Fatalf("first poll: %v", err)
 	}
-	if _, err := store.PollBackchannelAuthentication(ctx, PollBackchannelAuthentication{
+	if _, err := store.PollBackchannelAuthentication(ctx, storage.PollBackchannelAuthentication{
 		AuthReqIDHash: record.AuthReqIDHash, Now: now.Add(record.PollInterval),
 	}); err != nil {
 		t.Fatalf("second poll (spaced by interval): %v, want success", err)
@@ -1929,7 +1902,7 @@ func testBackchannelAuthenticationStorePollSpacedByAtLeastIntervalSucceeds(t *te
 // DecideBackchannelAuthentication must therefore exempt the very next
 // poll from the interval check under ping delivery, even though an
 // earlier poll happened well within the interval.
-func testBackchannelAuthenticationStorePollImmediatelyAfterPingDecisionSkipsIntervalCheck(t *testing.T, factory func() BackchannelAuthenticationStore) {
+func testBackchannelAuthenticationStorePollImmediatelyAfterPingDecisionSkipsIntervalCheck(t *testing.T, factory func() storage.BackchannelAuthenticationStore) {
 	store := factory()
 	ctx := context.Background()
 	record := newBackchannelAuthenticationRecord("auth-req-ping-interval-1", "handle-ping-interval-1")
@@ -1941,22 +1914,22 @@ func testBackchannelAuthenticationStorePollImmediatelyAfterPingDecisionSkipsInte
 		t.Fatalf("CreateBackchannelAuthentication: %v", err)
 	}
 	now := time.Now()
-	if _, err := store.PollBackchannelAuthentication(ctx, PollBackchannelAuthentication{
+	if _, err := store.PollBackchannelAuthentication(ctx, storage.PollBackchannelAuthentication{
 		AuthReqIDHash: record.AuthReqIDHash, Now: now,
 	}); err != nil {
 		t.Fatalf("first poll (pending): %v", err)
 	}
-	if _, err := store.DecideBackchannelAuthentication(ctx, DecideBackchannelAuthentication{
-		HandleHash: record.HandleHash, Status: BackchannelAuthenticationApproved, Grant: contractPayload,
+	if _, err := store.DecideBackchannelAuthentication(ctx, storage.DecideBackchannelAuthentication{
+		HandleHash: record.HandleHash, Status: storage.BackchannelAuthenticationApproved, Grant: contractPayload,
 	}); err != nil {
 		t.Fatalf("DecideBackchannelAuthentication: %v", err)
 	}
 	// Well within PollInterval of the first poll above — would fail
-	// with *BackchannelAuthenticationSlowDownError under poll delivery
+	// with *storage.BackchannelAuthenticationSlowDownError under poll delivery
 	// (see testBackchannelAuthenticationStorePollFasterThanIntervalFails),
 	// but must succeed here since a ping notification was just
 	// dispatched.
-	if _, err := store.PollBackchannelAuthentication(ctx, PollBackchannelAuthentication{
+	if _, err := store.PollBackchannelAuthentication(ctx, storage.PollBackchannelAuthentication{
 		AuthReqIDHash: record.AuthReqIDHash, Now: now.Add(time.Second),
 	}); err != nil {
 		t.Fatalf("poll immediately after ping decision: %v, want success", err)
@@ -1980,18 +1953,14 @@ func jsonEquivalent(a, b json.RawMessage) bool {
 }
 
 // TestRevocationStoreContract exercises the security-critical behaviour
-// of a RevocationStore implementation: a revoked key reads as revoked,
+// of a storage.RevocationStore implementation: a revoked key reads as revoked,
 // keys are compared exactly (an access token's key, a grant's "grant:"
 // key and a reused code's "code-grant:" key never answer for each
 // other, and neither does one issuer's grant key for another's),
 // revoking again is harmless, and concurrent revocations all
 // land. A store failing any of these lets a revoked token or grant keep
 // working.
-//
-// Deprecated: use storagetest.TestRevocationStoreContract, the same suite in a package that
-// doesn't put package testing into every program importing this one.
-// This function is removed in the release after v0.103.0.
-func TestRevocationStoreContract(t *testing.T, factory func() RevocationStore) {
+func TestRevocationStoreContract(t *testing.T, factory func() storage.RevocationStore) {
 	t.Helper()
 	ctx := context.Background()
 	later := time.Now().Add(time.Hour)
@@ -2057,19 +2026,19 @@ func TestRevocationStoreContract(t *testing.T, factory func() RevocationStore) {
 			}
 		}
 	})
-	if _, ok := factory().(RevocationBatchChecker); ok {
+	if _, ok := factory().(storage.RevocationBatchChecker); ok {
 		t.Run("IsAnyRevokedMatchesIsRevoked", func(t *testing.T) { testRevocationStoreIsAnyRevoked(t, factory) })
 	}
 }
 
-// testRevocationStoreIsAnyRevoked checks a RevocationBatchChecker's
+// testRevocationStoreIsAnyRevoked checks a storage.RevocationBatchChecker's
 // IsAnyRevoked against IsRevoked: true exactly when some key is revoked,
 // wherever it is among keys, with keys compared exactly; false for no
 // keys.
-func testRevocationStoreIsAnyRevoked(t *testing.T, factory func() RevocationStore) {
+func testRevocationStoreIsAnyRevoked(t *testing.T, factory func() storage.RevocationStore) {
 	ctx := context.Background()
 	s := factory()
-	batch := s.(RevocationBatchChecker)
+	batch := s.(storage.RevocationBatchChecker)
 	revokedKey := "grant:g1@https://as.example.com"
 	if err := s.Revoke(ctx, revokedKey, time.Now().Add(time.Hour)); err != nil {
 		t.Fatalf("Revoke: %v", err)
@@ -2111,21 +2080,17 @@ func testRevocationStoreIsAnyRevoked(t *testing.T, factory func() RevocationStor
 }
 
 // TestClientRepositoryContract exercises the security-critical behaviour
-// of a ClientRepository implementation, given a factory returning one
+// of a storage.ClientRepository implementation, given a factory returning one
 // holding exactly the clients passed: ResolveClient returns the client
 // registered under exactly the requested ID — never another — and an
-// unknown ID is an error that isn't ErrStoreUnavailable, so the server
+// unknown ID is an error that isn't storage.ErrStoreUnavailable, so the server
 // answers it as an unknown client rather than an outage.
-//
-// Deprecated: use storagetest.TestClientRepositoryContract, the same suite in a package that
-// doesn't put package testing into every program importing this one.
-// This function is removed in the release after v0.103.0.
-func TestClientRepositoryContract(t *testing.T, factory func(clients []RegisteredClient) ClientRepository) {
+func TestClientRepositoryContract(t *testing.T, factory func(clients []storage.RegisteredClient) storage.ClientRepository) {
 	t.Helper()
 	ctx := context.Background()
-	newClient := func(t *testing.T, id fapi.ClientID) RegisteredClient {
+	newClient := func(t *testing.T, id fapi.ClientID) storage.RegisteredClient {
 		t.Helper()
-		c, err := NewRegisteredClient(RegisteredClientConfig{
+		c, err := storage.NewRegisteredClient(storage.RegisteredClientConfig{
 			ID:                       id,
 			RedirectURIs:             []fapi.RegisteredRedirectURI{"https://rp.example/callback"},
 			ClientAssertionAlgorithm: fapi.ES256,
@@ -2138,7 +2103,7 @@ func TestClientRepositoryContract(t *testing.T, factory func(clients []Registere
 	}
 
 	t.Run("ResolvesExactlyTheRequestedClient", func(t *testing.T) {
-		repo := factory([]RegisteredClient{newClient(t, "client-1"), newClient(t, "client-2")})
+		repo := factory([]storage.RegisteredClient{newClient(t, "client-1"), newClient(t, "client-2")})
 		for _, id := range []fapi.ClientID{"client-1", "client-2"} {
 			c, err := repo.ResolveClient(ctx, id)
 			if err != nil {
@@ -2150,13 +2115,13 @@ func TestClientRepositoryContract(t *testing.T, factory func(clients []Registere
 		}
 	})
 	t.Run("UnknownClientIsAnErrorNotAnOutage", func(t *testing.T) {
-		repo := factory([]RegisteredClient{newClient(t, "client-1")})
+		repo := factory([]storage.RegisteredClient{newClient(t, "client-1")})
 		for _, id := range []fapi.ClientID{"client-3", "CLIENT-1", "client-1 ", "client-", "client-10", ""} {
 			_, err := repo.ResolveClient(ctx, id)
 			if err == nil {
 				t.Fatalf("ResolveClient(%q) = nil error, want an unknown client", id)
 			}
-			if errors.Is(err, ErrStoreUnavailable) {
+			if errors.Is(err, storage.ErrStoreUnavailable) {
 				t.Fatalf("ResolveClient(%q) = %v, which wraps ErrStoreUnavailable; an unknown client isn't an outage", id, err)
 			}
 		}
@@ -2164,16 +2129,12 @@ func TestClientRepositoryContract(t *testing.T, factory func(clients []Registere
 }
 
 // TestPairwiseSubjectStoreContract exercises factory()'s behavior
-// against the PairwiseSubjectStore contract: GetOrCreate stores a body
+// against the storage.PairwiseSubjectStore contract: GetOrCreate stores a body
 // once and returns it ever after, exactly one candidate wins under
 // concurrency, a body already in use in the same issuer and sector is
 // refused as a collision without storing anything, and Lookup maps a
 // body back to its subject within exactly its issuer and sector.
-//
-// Deprecated: use storagetest.TestPairwiseSubjectStoreContract, the same suite in a package that
-// doesn't put package testing into every program importing this one.
-// This function is removed in the release after v0.103.0.
-func TestPairwiseSubjectStoreContract(t *testing.T, factory func() PairwiseSubjectStore) {
+func TestPairwiseSubjectStoreContract(t *testing.T, factory func() storage.PairwiseSubjectStore) {
 	t.Helper()
 	t.Run("GetOrCreateStoresTheCandidate", func(t *testing.T) { testPairwiseSubjectStoreGetOrCreate(t, factory) })
 	t.Run("GetOrCreateKeepsTheFirstBody", func(t *testing.T) { testPairwiseSubjectStoreKeepsFirstBody(t, factory) })
@@ -2189,13 +2150,13 @@ const (
 	contractPairwiseSector = "rp.example"
 )
 
-func contractPairwiseKey(subject string) PairwiseSubjectKey {
-	return PairwiseSubjectKey{Issuer: contractPairwiseIssuer, Sector: contractPairwiseSector, Subject: subject}
+func contractPairwiseKey(subject string) storage.PairwiseSubjectKey {
+	return storage.PairwiseSubjectKey{Issuer: contractPairwiseIssuer, Sector: contractPairwiseSector, Subject: subject}
 }
 
 // mustGetOrCreate calls GetOrCreate and fails the test on an error or
 // a body other than want.
-func mustGetOrCreate(t *testing.T, s PairwiseSubjectStore, key PairwiseSubjectKey, candidate, want string) {
+func mustGetOrCreate(t *testing.T, s storage.PairwiseSubjectStore, key storage.PairwiseSubjectKey, candidate, want string) {
 	t.Helper()
 	body, err := s.GetOrCreate(context.Background(), key, candidate)
 	if err != nil || body != want {
@@ -2205,31 +2166,31 @@ func mustGetOrCreate(t *testing.T, s PairwiseSubjectStore, key PairwiseSubjectKe
 
 // mustLookup calls Lookup and fails the test on an error or a subject
 // other than want.
-func mustLookup(t *testing.T, s PairwiseSubjectStore, issuer, sector, body, want string) {
+func mustLookup(t *testing.T, s storage.PairwiseSubjectStore, issuer, sector, body, want string) {
 	t.Helper()
-	subject, err := s.Lookup(context.Background(), PairwiseSubjectLookup{Issuer: issuer, Sector: sector, Body: body})
+	subject, err := s.Lookup(context.Background(), storage.PairwiseSubjectLookup{Issuer: issuer, Sector: sector, Body: body})
 	if err != nil || subject != want {
 		t.Fatalf("Lookup(%q, %q, %q) = %q, %v, want %q, nil", issuer, sector, body, subject, err, want)
 	}
 }
 
 // mustNotFind calls Lookup and fails the test unless it reports
-// ErrPairwiseSubjectNotFound, and not ErrStoreUnavailable.
-func mustNotFind(t *testing.T, s PairwiseSubjectStore, issuer, sector, body string) {
+// storage.ErrPairwiseSubjectNotFound, and not storage.ErrStoreUnavailable.
+func mustNotFind(t *testing.T, s storage.PairwiseSubjectStore, issuer, sector, body string) {
 	t.Helper()
-	subject, err := s.Lookup(context.Background(), PairwiseSubjectLookup{Issuer: issuer, Sector: sector, Body: body})
-	if !errors.Is(err, ErrPairwiseSubjectNotFound) || errors.Is(err, ErrStoreUnavailable) {
+	subject, err := s.Lookup(context.Background(), storage.PairwiseSubjectLookup{Issuer: issuer, Sector: sector, Body: body})
+	if !errors.Is(err, storage.ErrPairwiseSubjectNotFound) || errors.Is(err, storage.ErrStoreUnavailable) {
 		t.Fatalf("Lookup(%q, %q, %q) = %q, %v, want ErrPairwiseSubjectNotFound", issuer, sector, body, subject, err)
 	}
 }
 
-func testPairwiseSubjectStoreGetOrCreate(t *testing.T, factory func() PairwiseSubjectStore) {
+func testPairwiseSubjectStoreGetOrCreate(t *testing.T, factory func() storage.PairwiseSubjectStore) {
 	s := factory()
 	mustGetOrCreate(t, s, contractPairwiseKey("user-1"), "body-1", "body-1")
 	mustLookup(t, s, contractPairwiseIssuer, contractPairwiseSector, "body-1", "user-1")
 }
 
-func testPairwiseSubjectStoreKeepsFirstBody(t *testing.T, factory func() PairwiseSubjectStore) {
+func testPairwiseSubjectStoreKeepsFirstBody(t *testing.T, factory func() storage.PairwiseSubjectStore) {
 	s := factory()
 	mustGetOrCreate(t, s, contractPairwiseKey("user-1"), "body-1", "body-1")
 	mustGetOrCreate(t, s, contractPairwiseKey("user-1"), "body-2", "body-1")
@@ -2240,7 +2201,7 @@ func testPairwiseSubjectStoreKeepsFirstBody(t *testing.T, factory func() Pairwis
 	mustLookup(t, s, contractPairwiseIssuer, contractPairwiseSector, "body-1", "user-1")
 }
 
-func testPairwiseSubjectStoreConcurrentGetOrCreate(t *testing.T, factory func() PairwiseSubjectStore) {
+func testPairwiseSubjectStoreConcurrentGetOrCreate(t *testing.T, factory func() storage.PairwiseSubjectStore) {
 	s := factory()
 	var mu sync.Mutex
 	var next int
@@ -2274,15 +2235,15 @@ func testPairwiseSubjectStoreConcurrentGetOrCreate(t *testing.T, factory func() 
 	}
 }
 
-func testPairwiseSubjectStoreLookupUnknown(t *testing.T, factory func() PairwiseSubjectStore) {
+func testPairwiseSubjectStoreLookupUnknown(t *testing.T, factory func() storage.PairwiseSubjectStore) {
 	mustNotFind(t, factory(), contractPairwiseIssuer, contractPairwiseSector, "never-stored")
 }
 
-func testPairwiseSubjectStoreCollision(t *testing.T, factory func() PairwiseSubjectStore) {
+func testPairwiseSubjectStoreCollision(t *testing.T, factory func() storage.PairwiseSubjectStore) {
 	s := factory()
 	mustGetOrCreate(t, s, contractPairwiseKey("user-1"), "body-1", "body-1")
 	body, err := s.GetOrCreate(context.Background(), contractPairwiseKey("user-2"), "body-1")
-	if !errors.Is(err, ErrPairwiseSubjectCollision) {
+	if !errors.Is(err, storage.ErrPairwiseSubjectCollision) {
 		t.Fatalf("GetOrCreate(another subject, a body in use) = %q, %v, want ErrPairwiseSubjectCollision", body, err)
 	}
 	mustLookup(t, s, contractPairwiseIssuer, contractPairwiseSector, "body-1", "user-1")
@@ -2291,10 +2252,10 @@ func testPairwiseSubjectStoreCollision(t *testing.T, factory func() PairwiseSubj
 	mustLookup(t, s, contractPairwiseIssuer, contractPairwiseSector, "body-2", "user-2")
 }
 
-func testPairwiseSubjectStoreIsolation(t *testing.T, factory func() PairwiseSubjectStore) {
+func testPairwiseSubjectStoreIsolation(t *testing.T, factory func() storage.PairwiseSubjectStore) {
 	s := factory()
-	otherSector := PairwiseSubjectKey{Issuer: contractPairwiseIssuer, Sector: "other.example", Subject: "user-2"}
-	otherIssuer := PairwiseSubjectKey{Issuer: "https://other-as.example", Sector: contractPairwiseSector, Subject: "user-3"}
+	otherSector := storage.PairwiseSubjectKey{Issuer: contractPairwiseIssuer, Sector: "other.example", Subject: "user-2"}
+	otherIssuer := storage.PairwiseSubjectKey{Issuer: "https://other-as.example", Sector: contractPairwiseSector, Subject: "user-3"}
 	mustGetOrCreate(t, s, contractPairwiseKey("user-1"), "body-1", "body-1")
 	// The same body is free in another sector or issuer.
 	mustGetOrCreate(t, s, otherSector, "body-1", "body-1")
@@ -2303,13 +2264,13 @@ func testPairwiseSubjectStoreIsolation(t *testing.T, factory func() PairwiseSubj
 	mustLookup(t, s, contractPairwiseIssuer, "other.example", "body-1", "user-2")
 	mustLookup(t, s, "https://other-as.example", contractPairwiseSector, "body-1", "user-3")
 	// The same subject has a separate body per sector.
-	sameUserOtherSector := PairwiseSubjectKey{Issuer: contractPairwiseIssuer, Sector: "third.example", Subject: "user-1"}
+	sameUserOtherSector := storage.PairwiseSubjectKey{Issuer: contractPairwiseIssuer, Sector: "third.example", Subject: "user-1"}
 	mustGetOrCreate(t, s, sameUserOtherSector, "body-4", "body-4")
 	mustGetOrCreate(t, s, contractPairwiseKey("user-1"), "body-5", "body-1")
 	mustNotFind(t, s, contractPairwiseIssuer, contractPairwiseSector, "body-4")
 }
 
-func testPairwiseSubjectStoreExactness(t *testing.T, factory func() PairwiseSubjectStore) {
+func testPairwiseSubjectStoreExactness(t *testing.T, factory func() storage.PairwiseSubjectStore) {
 	s := factory()
 	mustGetOrCreate(t, s, contractPairwiseKey("user-1"), "Body-1", "Body-1")
 	for _, body := range []string{"body-1", "BODY-1", "Body-1 ", " Body-1", "Body-", ""} {
@@ -2324,56 +2285,52 @@ func testPairwiseSubjectStoreExactness(t *testing.T, factory func() PairwiseSubj
 
 // testGrantStoreRedeemRefreshTokenDoesNotReturnAuthorizationCode and
 // testGrantStoreRedeemAuthorizationCodeDoesNotReturnRefreshToken cover
-// GrantStore's two kinds of record staying apart: a store keeping both
+// storage.GrantStore's two kinds of record staying apart: a store keeping both
 // in one table keyed by digest alone would redeem an authorization code
 // as a refresh token (skipping the code exchange's PKCE, redirect_uri,
 // DPoP binding and single use) were the two digests ever equal.
-func testGrantStoreRedeemRefreshTokenDoesNotReturnAuthorizationCode(t *testing.T, factory func() GrantStore) {
+func testGrantStoreRedeemRefreshTokenDoesNotReturnAuthorizationCode(t *testing.T, factory func() storage.GrantStore) {
 	store := factory()
 	ctx := context.Background()
 	hash := sha256.Sum256([]byte("code-not-refresh"))
-	if err := store.CreateAuthorizationCode(ctx, NewAuthorizationCode{
+	if err := store.CreateAuthorizationCode(ctx, storage.NewAuthorizationCode{
 		CodeHash: hash, ClientID: "client-1", Grant: contractPayload, ExpiresAt: time.Now().Add(time.Minute),
 	}); err != nil {
 		t.Fatalf("CreateAuthorizationCode: %v", err)
 	}
-	if _, err := store.RedeemRefreshToken(ctx, RefreshTokenRedemption{TokenHash: hash}); err == nil {
+	if _, err := store.RedeemRefreshToken(ctx, storage.RefreshTokenRedemption{TokenHash: hash}); err == nil {
 		t.Fatalf("RedeemRefreshToken(an authorization code's digest) = nil error, want error")
 	}
-	if _, err := store.RedeemAuthorizationCode(ctx, AuthorizationCodeRedemption{CodeHash: hash}); err != nil {
+	if _, err := store.RedeemAuthorizationCode(ctx, storage.AuthorizationCodeRedemption{CodeHash: hash}); err != nil {
 		t.Fatalf("RedeemAuthorizationCode after the refused RedeemRefreshToken: %v", err)
 	}
 }
 
-func testGrantStoreRedeemAuthorizationCodeDoesNotReturnRefreshToken(t *testing.T, factory func() GrantStore) {
+func testGrantStoreRedeemAuthorizationCodeDoesNotReturnRefreshToken(t *testing.T, factory func() storage.GrantStore) {
 	store := factory()
 	ctx := context.Background()
 	hash := sha256.Sum256([]byte("refresh-not-code"))
-	if err := store.CreateRefreshToken(ctx, NewRefreshToken{
+	if err := store.CreateRefreshToken(ctx, storage.NewRefreshToken{
 		TokenHash: hash, ClientID: "client-1", Grant: contractPayload, ExpiresAt: time.Now().Add(time.Hour),
 	}); err != nil {
 		t.Fatalf("CreateRefreshToken: %v", err)
 	}
-	if _, err := store.RedeemAuthorizationCode(ctx, AuthorizationCodeRedemption{CodeHash: hash}); err == nil {
+	if _, err := store.RedeemAuthorizationCode(ctx, storage.AuthorizationCodeRedemption{CodeHash: hash}); err == nil {
 		t.Fatalf("RedeemAuthorizationCode(a refresh token's digest) = nil error, want error")
 	}
-	if _, err := store.RedeemRefreshToken(ctx, RefreshTokenRedemption{TokenHash: hash}); err != nil {
+	if _, err := store.RedeemRefreshToken(ctx, storage.RefreshTokenRedemption{TokenHash: hash}); err != nil {
 		t.Fatalf("RedeemRefreshToken after the refused RedeemAuthorizationCode: %v", err)
 	}
 }
 
-// TestInteractionLookupContract exercises factory()'s InteractionLookup
+// TestInteractionLookupContract exercises factory()'s storage.InteractionLookup
 // against the guarantees its documentation promises, together with the
-// TransactionStore it reads: a lookup returns the interaction as
+// storage.TransactionStore it reads: a lookup returns the interaction as
 // BeginAuthorization stored it and consumes nothing, and an unknown,
 // completed or expired interaction isn't returned. factory must return a
-// fresh, empty TransactionStore each call, with the InteractionLookup
+// fresh, empty storage.TransactionStore each call, with the storage.InteractionLookup
 // built on the same storage.
-//
-// Deprecated: use storagetest.TestInteractionLookupContract, the same suite in a package that
-// doesn't put package testing into every program importing this one.
-// This function is removed in the release after v0.103.0.
-func TestInteractionLookupContract(t *testing.T, factory func() (TransactionStore, InteractionLookup)) {
+func TestInteractionLookupContract(t *testing.T, factory func() (storage.TransactionStore, storage.InteractionLookup)) {
 	t.Helper()
 
 	t.Run("LookupReturnsStoredInteraction", func(t *testing.T) { testInteractionLookupReturnsStoredInteraction(t, factory) })
@@ -2385,16 +2342,16 @@ func TestInteractionLookupContract(t *testing.T, factory func() (TransactionStor
 
 // beginForLookup pushes reference for client-1 and begins each of
 // handles for it, expiring at handleExpiresAt.
-func beginForLookup(t *testing.T, store TransactionStore, reference string, handleExpiresAt time.Time, handles ...string) {
+func beginForLookup(t *testing.T, store storage.TransactionStore, reference string, handleExpiresAt time.Time, handles ...string) {
 	t.Helper()
 	ctx := context.Background()
-	if err := store.CreatePAR(ctx, NewPARRecord{
+	if err := store.CreatePAR(ctx, storage.NewPARRecord{
 		Reference: reference, ClientID: "client-1", Request: contractPayload, ExpiresAt: time.Now().Add(time.Hour),
 	}); err != nil {
 		t.Fatalf("CreatePAR: %v", err)
 	}
 	for _, handle := range handles {
-		if _, err := store.BeginAuthorization(ctx, BeginAuthorizationTransaction{
+		if _, err := store.BeginAuthorization(ctx, storage.BeginAuthorizationTransaction{
 			Reference: reference, Handle: handle, HandleExpiresAt: handleExpiresAt, Now: time.Now(),
 		}); err != nil {
 			t.Fatalf("BeginAuthorization(%q): %v", handle, err)
@@ -2402,11 +2359,11 @@ func beginForLookup(t *testing.T, store TransactionStore, reference string, hand
 	}
 }
 
-func testInteractionLookupReturnsStoredInteraction(t *testing.T, factory func() (TransactionStore, InteractionLookup)) {
+func testInteractionLookupReturnsStoredInteraction(t *testing.T, factory func() (storage.TransactionStore, storage.InteractionLookup)) {
 	store, lookup := factory()
 	expires := time.Now().Add(time.Minute).Truncate(time.Millisecond)
 	beginForLookup(t, store, "ref-l1", expires, "handle-l1")
-	got, err := lookup.LookupAuthorization(context.Background(), LookupAuthorizationTransaction{Handle: "handle-l1", Now: time.Now()})
+	got, err := lookup.LookupAuthorization(context.Background(), storage.LookupAuthorizationTransaction{Handle: "handle-l1", Now: time.Now()})
 	if err != nil {
 		t.Fatalf("LookupAuthorization: %v", err)
 	}
@@ -2421,28 +2378,28 @@ func testInteractionLookupReturnsStoredInteraction(t *testing.T, factory func() 
 	}
 }
 
-func testInteractionLookupConsumesNothing(t *testing.T, factory func() (TransactionStore, InteractionLookup)) {
+func testInteractionLookupConsumesNothing(t *testing.T, factory func() (storage.TransactionStore, storage.InteractionLookup)) {
 	store, lookup := factory()
 	ctx := context.Background()
 	beginForLookup(t, store, "ref-l2", time.Now().Add(time.Minute), "handle-l2")
 	for i := range 2 {
-		if _, err := lookup.LookupAuthorization(ctx, LookupAuthorizationTransaction{Handle: "handle-l2", Now: time.Now()}); err != nil {
+		if _, err := lookup.LookupAuthorization(ctx, storage.LookupAuthorizationTransaction{Handle: "handle-l2", Now: time.Now()}); err != nil {
 			t.Fatalf("LookupAuthorization #%d: %v", i+1, err)
 		}
 	}
-	if _, err := store.BeginAuthorization(ctx, BeginAuthorizationTransaction{
+	if _, err := store.BeginAuthorization(ctx, storage.BeginAuthorizationTransaction{
 		Reference: "ref-l2", Handle: "handle-l2b", HandleExpiresAt: time.Now().Add(time.Minute), Now: time.Now(),
 	}); err != nil {
 		t.Fatalf("BeginAuthorization after lookups: %v, want the reference still unconsumed", err)
 	}
-	if _, err := store.CompleteAuthorization(ctx, CompleteAuthorizationTransaction{Handle: "handle-l2"}); err != nil {
+	if _, err := store.CompleteAuthorization(ctx, storage.CompleteAuthorizationTransaction{Handle: "handle-l2"}); err != nil {
 		t.Fatalf("CompleteAuthorization after lookups: %v, want the handle still unconsumed", err)
 	}
 }
 
-func testInteractionLookupUnknownHandleFails(t *testing.T, factory func() (TransactionStore, InteractionLookup)) {
+func testInteractionLookupUnknownHandleFails(t *testing.T, factory func() (storage.TransactionStore, storage.InteractionLookup)) {
 	_, lookup := factory()
-	if _, err := lookup.LookupAuthorization(context.Background(), LookupAuthorizationTransaction{Handle: "never-began", Now: time.Now()}); err == nil {
+	if _, err := lookup.LookupAuthorization(context.Background(), storage.LookupAuthorizationTransaction{Handle: "never-began", Now: time.Now()}); err == nil {
 		t.Fatal("LookupAuthorization(unknown handle) = nil error, want error")
 	}
 }
@@ -2450,45 +2407,41 @@ func testInteractionLookupUnknownHandleFails(t *testing.T, factory func() (Trans
 // testInteractionLookupFailsAfterCompletion: once one interaction for a
 // reference completes, neither its handle nor another minted from the
 // same reference is returned, since neither can complete any more.
-func testInteractionLookupFailsAfterCompletion(t *testing.T, factory func() (TransactionStore, InteractionLookup)) {
+func testInteractionLookupFailsAfterCompletion(t *testing.T, factory func() (storage.TransactionStore, storage.InteractionLookup)) {
 	store, lookup := factory()
 	ctx := context.Background()
 	beginForLookup(t, store, "ref-l3", time.Now().Add(time.Minute), "handle-l3a", "handle-l3b")
-	if _, err := store.CompleteAuthorization(ctx, CompleteAuthorizationTransaction{Handle: "handle-l3a"}); err != nil {
+	if _, err := store.CompleteAuthorization(ctx, storage.CompleteAuthorizationTransaction{Handle: "handle-l3a"}); err != nil {
 		t.Fatalf("CompleteAuthorization: %v", err)
 	}
 	for _, handle := range []string{"handle-l3a", "handle-l3b"} {
-		if _, err := lookup.LookupAuthorization(ctx, LookupAuthorizationTransaction{Handle: handle, Now: time.Now()}); err == nil {
+		if _, err := lookup.LookupAuthorization(ctx, storage.LookupAuthorizationTransaction{Handle: handle, Now: time.Now()}); err == nil {
 			t.Errorf("LookupAuthorization(%q) after completion = nil error, want error", handle)
 		}
 	}
 }
 
-func testInteractionLookupFailsOnceExpired(t *testing.T, factory func() (TransactionStore, InteractionLookup)) {
+func testInteractionLookupFailsOnceExpired(t *testing.T, factory func() (storage.TransactionStore, storage.InteractionLookup)) {
 	store, lookup := factory()
 	expires := time.Now().Add(time.Minute)
 	beginForLookup(t, store, "ref-l4", expires, "handle-l4")
 	for _, now := range []time.Time{expires, expires.Add(time.Second)} {
-		if _, err := lookup.LookupAuthorization(context.Background(), LookupAuthorizationTransaction{Handle: "handle-l4", Now: now}); err == nil {
+		if _, err := lookup.LookupAuthorization(context.Background(), storage.LookupAuthorizationTransaction{Handle: "handle-l4", Now: now}); err == nil {
 			t.Errorf("LookupAuthorization at %v, handle expiring %v = nil error, want error", now, expires)
 		}
 	}
 }
 
 // TestPushedRequestLookupContract exercises factory()'s
-// PushedRequestLookup against the guarantees its documentation
-// promises, together with the TransactionStore it reads: a lookup
+// storage.PushedRequestLookup against the guarantees its documentation
+// promises, together with the storage.TransactionStore it reads: a lookup
 // returns the ClientID and expiry CreatePAR stored, consumes nothing,
 // and still finds a request begun but not completed; an unknown,
 // completed or expired request isn't returned, with an error that
-// doesn't wrap ErrStoreUnavailable. factory must return a fresh, empty
-// TransactionStore each call, with the PushedRequestLookup built on the
+// doesn't wrap storage.ErrStoreUnavailable. factory must return a fresh, empty
+// storage.TransactionStore each call, with the storage.PushedRequestLookup built on the
 // same storage.
-//
-// Deprecated: use storagetest.TestPushedRequestLookupContract, the same suite in a package that
-// doesn't put package testing into every program importing this one.
-// This function is removed in the release after v0.103.0.
-func TestPushedRequestLookupContract(t *testing.T, factory func() (TransactionStore, PushedRequestLookup)) {
+func TestPushedRequestLookupContract(t *testing.T, factory func() (storage.TransactionStore, storage.PushedRequestLookup)) {
 	t.Helper()
 
 	t.Run("LookupReturnsStoredRequest", func(t *testing.T) { testPushedRequestLookupReturnsStoredRequest(t, factory) })
@@ -2499,9 +2452,9 @@ func TestPushedRequestLookupContract(t *testing.T, factory func() (TransactionSt
 }
 
 // pushForLookup pushes reference for client-1, expiring at expiresAt.
-func pushForLookup(t *testing.T, store TransactionStore, reference string, expiresAt time.Time) {
+func pushForLookup(t *testing.T, store storage.TransactionStore, reference string, expiresAt time.Time) {
 	t.Helper()
-	if err := store.CreatePAR(context.Background(), NewPARRecord{
+	if err := store.CreatePAR(context.Background(), storage.NewPARRecord{
 		Reference: reference, ClientID: "client-1", Request: contractPayload, ExpiresAt: expiresAt,
 	}); err != nil {
 		t.Fatalf("CreatePAR: %v", err)
@@ -2510,10 +2463,10 @@ func pushForLookup(t *testing.T, store TransactionStore, reference string, expir
 
 // beginAndCompleteForLookup begins an interaction for reference under
 // handle and, when complete is set, completes it.
-func beginAndCompleteForLookup(t *testing.T, store TransactionStore, reference, handle string, complete bool) {
+func beginAndCompleteForLookup(t *testing.T, store storage.TransactionStore, reference, handle string, complete bool) {
 	t.Helper()
 	ctx := context.Background()
-	if _, err := store.BeginAuthorization(ctx, BeginAuthorizationTransaction{
+	if _, err := store.BeginAuthorization(ctx, storage.BeginAuthorizationTransaction{
 		Reference: reference, Handle: handle, HandleExpiresAt: time.Now().Add(time.Minute), Now: time.Now(),
 	}); err != nil {
 		t.Fatalf("BeginAuthorization(%q): %v", reference, err)
@@ -2521,31 +2474,31 @@ func beginAndCompleteForLookup(t *testing.T, store TransactionStore, reference, 
 	if !complete {
 		return
 	}
-	if _, err := store.CompleteAuthorization(ctx, CompleteAuthorizationTransaction{Handle: handle}); err != nil {
+	if _, err := store.CompleteAuthorization(ctx, storage.CompleteAuthorizationTransaction{Handle: handle}); err != nil {
 		t.Fatalf("CompleteAuthorization(%q): %v", handle, err)
 	}
 }
 
 // wantPushedRequestUnusable checks lookup refuses reference at now,
-// with an error that doesn't wrap ErrStoreUnavailable: the server would
+// with an error that doesn't wrap storage.ErrStoreUnavailable: the server would
 // answer that with 500 server_error, not as the unusable request_uri it
 // is. what names the case in the failure.
-func wantPushedRequestUnusable(t *testing.T, lookup PushedRequestLookup, reference string, now time.Time, what string) {
+func wantPushedRequestUnusable(t *testing.T, lookup storage.PushedRequestLookup, reference string, now time.Time, what string) {
 	t.Helper()
-	_, err := lookup.LookupPushedRequest(context.Background(), LookupPushedRequestTransaction{Reference: reference, Now: now})
+	_, err := lookup.LookupPushedRequest(context.Background(), storage.LookupPushedRequestTransaction{Reference: reference, Now: now})
 	switch {
 	case err == nil:
 		t.Errorf("LookupPushedRequest(%s) = nil error, want error", what)
-	case errors.Is(err, ErrStoreUnavailable):
+	case errors.Is(err, storage.ErrStoreUnavailable):
 		t.Errorf("LookupPushedRequest(%s) = %v, which wraps ErrStoreUnavailable; an unusable request_uri isn't an outage", what, err)
 	}
 }
 
-func testPushedRequestLookupReturnsStoredRequest(t *testing.T, factory func() (TransactionStore, PushedRequestLookup)) {
+func testPushedRequestLookupReturnsStoredRequest(t *testing.T, factory func() (storage.TransactionStore, storage.PushedRequestLookup)) {
 	store, lookup := factory()
 	expires := time.Now().Add(time.Minute).Truncate(time.Millisecond)
 	pushForLookup(t, store, "ref-p1", expires)
-	got, err := lookup.LookupPushedRequest(context.Background(), LookupPushedRequestTransaction{Reference: "ref-p1", Now: time.Now()})
+	got, err := lookup.LookupPushedRequest(context.Background(), storage.LookupPushedRequestTransaction{Reference: "ref-p1", Now: time.Now()})
 	if err != nil {
 		t.Fatalf("LookupPushedRequest: %v", err)
 	}
@@ -2561,13 +2514,13 @@ func testPushedRequestLookupReturnsStoredRequest(t *testing.T, factory func() (T
 // be begun and completed as if they hadn't happened, and a reference
 // begun but not completed is still found, since it can be begun again
 // (FAPI 2.0 Security Profile 5.3.2.2 Note 3).
-func testPushedRequestLookupConsumesNothing(t *testing.T, factory func() (TransactionStore, PushedRequestLookup)) {
+func testPushedRequestLookupConsumesNothing(t *testing.T, factory func() (storage.TransactionStore, storage.PushedRequestLookup)) {
 	store, lookup := factory()
 	ctx := context.Background()
 	pushForLookup(t, store, "ref-p2", time.Now().Add(time.Hour))
 	lookUp := func(when string) {
 		t.Helper()
-		if _, err := lookup.LookupPushedRequest(ctx, LookupPushedRequestTransaction{Reference: "ref-p2", Now: time.Now()}); err != nil {
+		if _, err := lookup.LookupPushedRequest(ctx, storage.LookupPushedRequestTransaction{Reference: "ref-p2", Now: time.Now()}); err != nil {
 			t.Fatalf("LookupPushedRequest %s: %v", when, err)
 		}
 	}
@@ -2578,7 +2531,7 @@ func testPushedRequestLookupConsumesNothing(t *testing.T, factory func() (Transa
 	beginAndCompleteForLookup(t, store, "ref-p2", "handle-p2b", true)
 }
 
-func testPushedRequestLookupUnknownReferenceFails(t *testing.T, factory func() (TransactionStore, PushedRequestLookup)) {
+func testPushedRequestLookupUnknownReferenceFails(t *testing.T, factory func() (storage.TransactionStore, storage.PushedRequestLookup)) {
 	store, lookup := factory()
 	pushForLookup(t, store, "ref-p3", time.Now().Add(time.Hour))
 	wantPushedRequestUnusable(t, lookup, "never-pushed", time.Now(), "an unknown reference")
@@ -2587,14 +2540,14 @@ func testPushedRequestLookupUnknownReferenceFails(t *testing.T, factory func() (
 // testPushedRequestLookupFailsAfterCompletion: once an interaction for a
 // reference completes, BeginAuthorization can't begin it any more, so
 // the lookup doesn't find it.
-func testPushedRequestLookupFailsAfterCompletion(t *testing.T, factory func() (TransactionStore, PushedRequestLookup)) {
+func testPushedRequestLookupFailsAfterCompletion(t *testing.T, factory func() (storage.TransactionStore, storage.PushedRequestLookup)) {
 	store, lookup := factory()
 	pushForLookup(t, store, "ref-p4", time.Now().Add(time.Hour))
 	beginAndCompleteForLookup(t, store, "ref-p4", "handle-p4", true)
 	wantPushedRequestUnusable(t, lookup, "ref-p4", time.Now(), "a reference whose interaction completed")
 }
 
-func testPushedRequestLookupFailsOnceExpired(t *testing.T, factory func() (TransactionStore, PushedRequestLookup)) {
+func testPushedRequestLookupFailsOnceExpired(t *testing.T, factory func() (storage.TransactionStore, storage.PushedRequestLookup)) {
 	store, lookup := factory()
 	expires := time.Now().Add(time.Minute)
 	pushForLookup(t, store, "ref-p5", expires)
@@ -2604,15 +2557,11 @@ func testPushedRequestLookupFailsOnceExpired(t *testing.T, factory func() (Trans
 }
 
 // TestGrantRegistryContract exercises factory()'s behavior against the
-// guarantees GrantRegistry's documentation promises: entries round-trip
+// guarantees storage.GrantRegistry's documentation promises: entries round-trip
 // unmodified, are listed only for their own subject and only until they
 // expire, are replaced by key, and are deleted by key. factory must
-// return a fresh, empty GrantRegistry each call.
-//
-// Deprecated: use storagetest.TestGrantRegistryContract, the same suite in a package that
-// doesn't put package testing into every program importing this one.
-// This function is removed in the release after v0.103.0.
-func TestGrantRegistryContract(t *testing.T, factory func() GrantRegistry) {
+// return a fresh, empty storage.GrantRegistry each call.
+func TestGrantRegistryContract(t *testing.T, factory func() storage.GrantRegistry) {
 	t.Helper()
 
 	t.Run("RecordAndList", func(t *testing.T) { testGrantRegistryRecordAndList(t, factory) })
@@ -2623,16 +2572,16 @@ func TestGrantRegistryContract(t *testing.T, factory func() GrantRegistry) {
 	t.Run("ListByKey", func(t *testing.T) { testGrantRegistryListByKey(t, factory) })
 }
 
-func recordGrantEntry(t *testing.T, registry GrantRegistry, entry NewGrantEntry) {
+func recordGrantEntry(t *testing.T, registry storage.GrantRegistry, entry storage.NewGrantEntry) {
 	t.Helper()
 	if err := registry.RecordGrant(context.Background(), entry); err != nil {
 		t.Fatalf("RecordGrant(%q): %v", entry.Key, err)
 	}
 }
 
-func listGrantKeys(t *testing.T, registry GrantRegistry, subjectKey string, now time.Time) []string {
+func listGrantKeys(t *testing.T, registry storage.GrantRegistry, subjectKey string, now time.Time) []string {
 	t.Helper()
-	entries, err := registry.ListGrants(context.Background(), GrantListing{SubjectKey: subjectKey, Now: now})
+	entries, err := registry.ListGrants(context.Background(), storage.GrantListing{SubjectKey: subjectKey, Now: now})
 	if err != nil {
 		t.Fatalf("ListGrants(%q): %v", subjectKey, err)
 	}
@@ -2644,11 +2593,11 @@ func listGrantKeys(t *testing.T, registry GrantRegistry, subjectKey string, now 
 	return keys
 }
 
-func testGrantRegistryRecordAndList(t *testing.T, factory func() GrantRegistry) {
+func testGrantRegistryRecordAndList(t *testing.T, factory func() storage.GrantRegistry) {
 	registry := factory()
 	expires := time.Now().Add(time.Hour).Truncate(time.Millisecond)
-	recordGrantEntry(t, registry, NewGrantEntry{Key: "g1", SubjectKey: "s1", ClientID: "client-1", Record: contractPayload, ExpiresAt: expires})
-	entries, err := registry.ListGrants(context.Background(), GrantListing{SubjectKey: "s1", Now: time.Now()})
+	recordGrantEntry(t, registry, storage.NewGrantEntry{Key: "g1", SubjectKey: "s1", ClientID: "client-1", Record: contractPayload, ExpiresAt: expires})
+	entries, err := registry.ListGrants(context.Background(), storage.GrantListing{SubjectKey: "s1", Now: time.Now()})
 	if err != nil {
 		t.Fatalf("ListGrants: %v", err)
 	}
@@ -2664,12 +2613,12 @@ func testGrantRegistryRecordAndList(t *testing.T, factory func() GrantRegistry) 
 	}
 }
 
-func testGrantRegistryListOnlyTheSubjects(t *testing.T, factory func() GrantRegistry) {
+func testGrantRegistryListOnlyTheSubjects(t *testing.T, factory func() storage.GrantRegistry) {
 	registry := factory()
 	expires := time.Now().Add(time.Hour)
-	recordGrantEntry(t, registry, NewGrantEntry{Key: "g1", SubjectKey: "s1", ClientID: "client-1", Record: contractPayload, ExpiresAt: expires})
-	recordGrantEntry(t, registry, NewGrantEntry{Key: "g2", SubjectKey: "s1", ClientID: "client-2", Record: contractPayload, ExpiresAt: expires})
-	recordGrantEntry(t, registry, NewGrantEntry{Key: "g3", SubjectKey: "s2", ClientID: "client-1", Record: contractPayload, ExpiresAt: expires})
+	recordGrantEntry(t, registry, storage.NewGrantEntry{Key: "g1", SubjectKey: "s1", ClientID: "client-1", Record: contractPayload, ExpiresAt: expires})
+	recordGrantEntry(t, registry, storage.NewGrantEntry{Key: "g2", SubjectKey: "s1", ClientID: "client-2", Record: contractPayload, ExpiresAt: expires})
+	recordGrantEntry(t, registry, storage.NewGrantEntry{Key: "g3", SubjectKey: "s2", ClientID: "client-1", Record: contractPayload, ExpiresAt: expires})
 	if got := listGrantKeys(t, registry, "s1", time.Now()); !slices.Equal(got, []string{"g1", "g2"}) {
 		t.Errorf("ListGrants(s1) = %v, want [g1 g2]", got)
 	}
@@ -2678,10 +2627,10 @@ func testGrantRegistryListOnlyTheSubjects(t *testing.T, factory func() GrantRegi
 	}
 }
 
-func testGrantRegistryListOnlyUnexpired(t *testing.T, factory func() GrantRegistry) {
+func testGrantRegistryListOnlyUnexpired(t *testing.T, factory func() storage.GrantRegistry) {
 	registry := factory()
 	expires := time.Now().Add(time.Hour)
-	recordGrantEntry(t, registry, NewGrantEntry{Key: "g1", SubjectKey: "s1", ClientID: "client-1", Record: contractPayload, ExpiresAt: expires})
+	recordGrantEntry(t, registry, storage.NewGrantEntry{Key: "g1", SubjectKey: "s1", ClientID: "client-1", Record: contractPayload, ExpiresAt: expires})
 	for _, now := range []time.Time{expires, expires.Add(time.Second)} {
 		if got := listGrantKeys(t, registry, "s1", now); len(got) != 0 {
 			t.Errorf("ListGrants at %v, entry expiring %v = %v, want none", now, expires, got)
@@ -2689,13 +2638,13 @@ func testGrantRegistryListOnlyUnexpired(t *testing.T, factory func() GrantRegist
 	}
 }
 
-func testGrantRegistryRecordReplacesByKey(t *testing.T, factory func() GrantRegistry) {
+func testGrantRegistryRecordReplacesByKey(t *testing.T, factory func() storage.GrantRegistry) {
 	registry := factory()
 	expires := time.Now().Add(time.Hour)
-	recordGrantEntry(t, registry, NewGrantEntry{Key: "g1", SubjectKey: "s1", ClientID: "client-1", Record: contractPayload, ExpiresAt: expires})
+	recordGrantEntry(t, registry, storage.NewGrantEntry{Key: "g1", SubjectKey: "s1", ClientID: "client-1", Record: contractPayload, ExpiresAt: expires})
 	replacement := json.RawMessage(`{"v":2}`)
-	recordGrantEntry(t, registry, NewGrantEntry{Key: "g1", SubjectKey: "s1", ClientID: "client-1", Record: replacement, ExpiresAt: expires})
-	entries, err := registry.ListGrants(context.Background(), GrantListing{SubjectKey: "s1", Now: time.Now()})
+	recordGrantEntry(t, registry, storage.NewGrantEntry{Key: "g1", SubjectKey: "s1", ClientID: "client-1", Record: replacement, ExpiresAt: expires})
+	entries, err := registry.ListGrants(context.Background(), storage.GrantListing{SubjectKey: "s1", Now: time.Now()})
 	if err != nil {
 		t.Fatalf("ListGrants: %v", err)
 	}
@@ -2704,12 +2653,12 @@ func testGrantRegistryRecordReplacesByKey(t *testing.T, factory func() GrantRegi
 	}
 }
 
-func testGrantRegistryDelete(t *testing.T, factory func() GrantRegistry) {
+func testGrantRegistryDelete(t *testing.T, factory func() storage.GrantRegistry) {
 	registry := factory()
 	ctx := context.Background()
 	expires := time.Now().Add(time.Hour)
-	recordGrantEntry(t, registry, NewGrantEntry{Key: "g1", SubjectKey: "s1", ClientID: "client-1", Record: contractPayload, ExpiresAt: expires})
-	recordGrantEntry(t, registry, NewGrantEntry{Key: "g2", SubjectKey: "s1", ClientID: "client-1", Record: contractPayload, ExpiresAt: expires})
+	recordGrantEntry(t, registry, storage.NewGrantEntry{Key: "g1", SubjectKey: "s1", ClientID: "client-1", Record: contractPayload, ExpiresAt: expires})
+	recordGrantEntry(t, registry, storage.NewGrantEntry{Key: "g2", SubjectKey: "s1", ClientID: "client-1", Record: contractPayload, ExpiresAt: expires})
 	if err := registry.DeleteGrant(ctx, "g1"); err != nil {
 		t.Fatalf("DeleteGrant(g1): %v", err)
 	}
@@ -2725,15 +2674,15 @@ func testGrantRegistryDelete(t *testing.T, factory func() GrantRegistry) {
 // that key is listed while it's the subject's and unexpired, and never
 // another subject's entry. A store may list the subject's other entries
 // too, so only their absence from another subject's listing is checked.
-func testGrantRegistryListByKey(t *testing.T, factory func() GrantRegistry) {
+func testGrantRegistryListByKey(t *testing.T, factory func() storage.GrantRegistry) {
 	registry := factory()
 	expires := time.Now().Add(time.Hour)
-	recordGrantEntry(t, registry, NewGrantEntry{Key: "g1", SubjectKey: "s1", ClientID: "client-1", Record: contractPayload, ExpiresAt: expires})
-	recordGrantEntry(t, registry, NewGrantEntry{Key: "g2", SubjectKey: "s1", ClientID: "client-2", Record: contractPayload, ExpiresAt: expires})
-	recordGrantEntry(t, registry, NewGrantEntry{Key: "g3", SubjectKey: "s2", ClientID: "client-1", Record: contractPayload, ExpiresAt: expires})
+	recordGrantEntry(t, registry, storage.NewGrantEntry{Key: "g1", SubjectKey: "s1", ClientID: "client-1", Record: contractPayload, ExpiresAt: expires})
+	recordGrantEntry(t, registry, storage.NewGrantEntry{Key: "g2", SubjectKey: "s1", ClientID: "client-2", Record: contractPayload, ExpiresAt: expires})
+	recordGrantEntry(t, registry, storage.NewGrantEntry{Key: "g3", SubjectKey: "s2", ClientID: "client-1", Record: contractPayload, ExpiresAt: expires})
 	keyed := func(subjectKey, key string, now time.Time) []string {
 		t.Helper()
-		entries, err := registry.ListGrants(context.Background(), GrantListing{SubjectKey: subjectKey, Now: now, Key: key})
+		entries, err := registry.ListGrants(context.Background(), storage.GrantListing{SubjectKey: subjectKey, Now: now, Key: key})
 		if err != nil {
 			t.Fatalf("ListGrants(%q, key %q): %v", subjectKey, key, err)
 		}
@@ -2761,7 +2710,7 @@ func testGrantRegistryListByKey(t *testing.T, factory func() GrantRegistry) {
 }
 
 // TestBackchannelInboxContract exercises factory()'s behavior against
-// the guarantees BackchannelInbox's documentation promises: entries
+// the guarantees storage.BackchannelInbox's documentation promises: entries
 // round-trip unmodified, are listed only for their own subject and only
 // until they expire, are replaced by handle hash, and are removed by it;
 // and, on one instance, an add shows at once. For that, concurrent
@@ -2769,12 +2718,8 @@ func testGrantRegistryListByKey(t *testing.T, factory func() GrantRegistry) {
 // beforehand and list, so adds race removals as well as one another: no
 // add may be lost, and each listing must include every entry whose add
 // had returned before it began.
-// factory must return a fresh, empty BackchannelInbox each call.
-//
-// Deprecated: use storagetest.TestBackchannelInboxContract, the same suite in a package that
-// doesn't put package testing into every program importing this one.
-// This function is removed in the release after v0.103.0.
-func TestBackchannelInboxContract(t *testing.T, factory func() BackchannelInbox) {
+// factory must return a fresh, empty storage.BackchannelInbox each call.
+func TestBackchannelInboxContract(t *testing.T, factory func() storage.BackchannelInbox) {
 	t.Helper()
 
 	t.Run("AddAndList", func(t *testing.T) { testBackchannelInboxAddAndList(t, factory) })
@@ -2787,16 +2732,16 @@ func TestBackchannelInboxContract(t *testing.T, factory func() BackchannelInbox)
 
 func inboxHash(name string) [32]byte { return sha256.Sum256([]byte(name)) }
 
-func addInboxEntry(t *testing.T, inbox BackchannelInbox, entry NewBackchannelInboxEntry) {
+func addInboxEntry(t *testing.T, inbox storage.BackchannelInbox, entry storage.NewBackchannelInboxEntry) {
 	t.Helper()
 	if err := inbox.AddBackchannelRequest(context.Background(), entry); err != nil {
 		t.Fatalf("AddBackchannelRequest: %v", err)
 	}
 }
 
-func listInboxHashes(t *testing.T, inbox BackchannelInbox, subjectKey string, now time.Time) [][32]byte {
+func listInboxHashes(t *testing.T, inbox storage.BackchannelInbox, subjectKey string, now time.Time) [][32]byte {
 	t.Helper()
-	entries, err := inbox.ListBackchannelRequests(context.Background(), BackchannelInboxListing{SubjectKey: subjectKey, Now: now})
+	entries, err := inbox.ListBackchannelRequests(context.Background(), storage.BackchannelInboxListing{SubjectKey: subjectKey, Now: now})
 	if err != nil {
 		t.Fatalf("ListBackchannelRequests(%q): %v", subjectKey, err)
 	}
@@ -2817,11 +2762,11 @@ func sortedHashes(names ...string) [][32]byte {
 	return hashes
 }
 
-func testBackchannelInboxAddAndList(t *testing.T, factory func() BackchannelInbox) {
+func testBackchannelInboxAddAndList(t *testing.T, factory func() storage.BackchannelInbox) {
 	inbox := factory()
 	expires := time.Now().Add(time.Hour).Truncate(time.Millisecond)
-	addInboxEntry(t, inbox, NewBackchannelInboxEntry{HandleHash: inboxHash("h1"), SubjectKey: "s1", ClientID: "client-1", Record: contractPayload, ExpiresAt: expires})
-	entries, err := inbox.ListBackchannelRequests(context.Background(), BackchannelInboxListing{SubjectKey: "s1", Now: time.Now()})
+	addInboxEntry(t, inbox, storage.NewBackchannelInboxEntry{HandleHash: inboxHash("h1"), SubjectKey: "s1", ClientID: "client-1", Record: contractPayload, ExpiresAt: expires})
+	entries, err := inbox.ListBackchannelRequests(context.Background(), storage.BackchannelInboxListing{SubjectKey: "s1", Now: time.Now()})
 	if err != nil {
 		t.Fatalf("ListBackchannelRequests: %v", err)
 	}
@@ -2837,12 +2782,12 @@ func testBackchannelInboxAddAndList(t *testing.T, factory func() BackchannelInbo
 	}
 }
 
-func testBackchannelInboxListOnlyTheSubjects(t *testing.T, factory func() BackchannelInbox) {
+func testBackchannelInboxListOnlyTheSubjects(t *testing.T, factory func() storage.BackchannelInbox) {
 	inbox := factory()
 	expires := time.Now().Add(time.Hour)
-	addInboxEntry(t, inbox, NewBackchannelInboxEntry{HandleHash: inboxHash("h1"), SubjectKey: "s1", ClientID: "client-1", Record: contractPayload, ExpiresAt: expires})
-	addInboxEntry(t, inbox, NewBackchannelInboxEntry{HandleHash: inboxHash("h2"), SubjectKey: "s1", ClientID: "client-2", Record: contractPayload, ExpiresAt: expires})
-	addInboxEntry(t, inbox, NewBackchannelInboxEntry{HandleHash: inboxHash("h3"), SubjectKey: "s2", ClientID: "client-1", Record: contractPayload, ExpiresAt: expires})
+	addInboxEntry(t, inbox, storage.NewBackchannelInboxEntry{HandleHash: inboxHash("h1"), SubjectKey: "s1", ClientID: "client-1", Record: contractPayload, ExpiresAt: expires})
+	addInboxEntry(t, inbox, storage.NewBackchannelInboxEntry{HandleHash: inboxHash("h2"), SubjectKey: "s1", ClientID: "client-2", Record: contractPayload, ExpiresAt: expires})
+	addInboxEntry(t, inbox, storage.NewBackchannelInboxEntry{HandleHash: inboxHash("h3"), SubjectKey: "s2", ClientID: "client-1", Record: contractPayload, ExpiresAt: expires})
 	if got, want := listInboxHashes(t, inbox, "s1", time.Now()), sortedHashes("h1", "h2"); !slices.Equal(got, want) {
 		t.Errorf("ListBackchannelRequests(s1) = %x, want h1 and h2", got)
 	}
@@ -2851,10 +2796,10 @@ func testBackchannelInboxListOnlyTheSubjects(t *testing.T, factory func() Backch
 	}
 }
 
-func testBackchannelInboxListOnlyUnexpired(t *testing.T, factory func() BackchannelInbox) {
+func testBackchannelInboxListOnlyUnexpired(t *testing.T, factory func() storage.BackchannelInbox) {
 	inbox := factory()
 	expires := time.Now().Add(time.Hour)
-	addInboxEntry(t, inbox, NewBackchannelInboxEntry{HandleHash: inboxHash("h1"), SubjectKey: "s1", ClientID: "client-1", Record: contractPayload, ExpiresAt: expires})
+	addInboxEntry(t, inbox, storage.NewBackchannelInboxEntry{HandleHash: inboxHash("h1"), SubjectKey: "s1", ClientID: "client-1", Record: contractPayload, ExpiresAt: expires})
 	for _, now := range []time.Time{expires, expires.Add(time.Second)} {
 		if got := listInboxHashes(t, inbox, "s1", now); len(got) != 0 {
 			t.Errorf("ListBackchannelRequests at %v, entry expiring %v = %x, want none", now, expires, got)
@@ -2862,13 +2807,13 @@ func testBackchannelInboxListOnlyUnexpired(t *testing.T, factory func() Backchan
 	}
 }
 
-func testBackchannelInboxAddReplacesByHandle(t *testing.T, factory func() BackchannelInbox) {
+func testBackchannelInboxAddReplacesByHandle(t *testing.T, factory func() storage.BackchannelInbox) {
 	inbox := factory()
 	expires := time.Now().Add(time.Hour)
-	addInboxEntry(t, inbox, NewBackchannelInboxEntry{HandleHash: inboxHash("h1"), SubjectKey: "s1", ClientID: "client-1", Record: contractPayload, ExpiresAt: expires})
+	addInboxEntry(t, inbox, storage.NewBackchannelInboxEntry{HandleHash: inboxHash("h1"), SubjectKey: "s1", ClientID: "client-1", Record: contractPayload, ExpiresAt: expires})
 	replacement := json.RawMessage(`{"v":2}`)
-	addInboxEntry(t, inbox, NewBackchannelInboxEntry{HandleHash: inboxHash("h1"), SubjectKey: "s1", ClientID: "client-1", Record: replacement, ExpiresAt: expires})
-	entries, err := inbox.ListBackchannelRequests(context.Background(), BackchannelInboxListing{SubjectKey: "s1", Now: time.Now()})
+	addInboxEntry(t, inbox, storage.NewBackchannelInboxEntry{HandleHash: inboxHash("h1"), SubjectKey: "s1", ClientID: "client-1", Record: replacement, ExpiresAt: expires})
+	entries, err := inbox.ListBackchannelRequests(context.Background(), storage.BackchannelInboxListing{SubjectKey: "s1", Now: time.Now()})
 	if err != nil {
 		t.Fatalf("ListBackchannelRequests: %v", err)
 	}
@@ -2877,12 +2822,12 @@ func testBackchannelInboxAddReplacesByHandle(t *testing.T, factory func() Backch
 	}
 }
 
-func testBackchannelInboxRemove(t *testing.T, factory func() BackchannelInbox) {
+func testBackchannelInboxRemove(t *testing.T, factory func() storage.BackchannelInbox) {
 	inbox := factory()
 	ctx := context.Background()
 	expires := time.Now().Add(time.Hour)
-	addInboxEntry(t, inbox, NewBackchannelInboxEntry{HandleHash: inboxHash("h1"), SubjectKey: "s1", ClientID: "client-1", Record: contractPayload, ExpiresAt: expires})
-	addInboxEntry(t, inbox, NewBackchannelInboxEntry{HandleHash: inboxHash("h2"), SubjectKey: "s1", ClientID: "client-1", Record: contractPayload, ExpiresAt: expires})
+	addInboxEntry(t, inbox, storage.NewBackchannelInboxEntry{HandleHash: inboxHash("h1"), SubjectKey: "s1", ClientID: "client-1", Record: contractPayload, ExpiresAt: expires})
+	addInboxEntry(t, inbox, storage.NewBackchannelInboxEntry{HandleHash: inboxHash("h2"), SubjectKey: "s1", ClientID: "client-1", Record: contractPayload, ExpiresAt: expires})
 	if err := inbox.RemoveBackchannelRequest(ctx, inboxHash("h1")); err != nil {
 		t.Fatalf("RemoveBackchannelRequest(h1): %v", err)
 	}
@@ -2914,15 +2859,15 @@ const contractInboxConcurrentAdds = 65
 // its add rather than before it, so the removals don't spread the adds
 // out: fewer of them would race, and an inbox that loses concurrent adds
 // would pass more often.
-func testBackchannelInboxConcurrentAddsAreAllListed(t *testing.T, factory func() BackchannelInbox) {
+func testBackchannelInboxConcurrentAddsAreAllListed(t *testing.T, factory func() storage.BackchannelInbox) {
 	inbox := factory()
 	expires := time.Now().Add(time.Hour)
 	names := make([]string, contractInboxConcurrentAdds)
-	entries := make([]NewBackchannelInboxEntry, len(names))
+	entries := make([]storage.NewBackchannelInboxEntry, len(names))
 	for i := range names {
 		names[i] = fmt.Sprintf("h%d", i)
-		entries[i] = NewBackchannelInboxEntry{HandleHash: inboxHash(names[i]), SubjectKey: "s1", ClientID: fapi.ClientID(fmt.Sprintf("client-%d", i%3)), Record: contractPayload, ExpiresAt: expires}
-		addInboxEntry(t, inbox, NewBackchannelInboxEntry{HandleHash: inboxHash("r" + names[i]), SubjectKey: "s1", ClientID: "client-r", Record: contractPayload, ExpiresAt: expires})
+		entries[i] = storage.NewBackchannelInboxEntry{HandleHash: inboxHash(names[i]), SubjectKey: "s1", ClientID: fapi.ClientID(fmt.Sprintf("client-%d", i%3)), Record: contractPayload, ExpiresAt: expires}
+		addInboxEntry(t, inbox, storage.NewBackchannelInboxEntry{HandleHash: inboxHash("r" + names[i]), SubjectKey: "s1", ClientID: "client-r", Record: contractPayload, ExpiresAt: expires})
 	}
 	var mu sync.Mutex
 	next := 0
@@ -2957,7 +2902,7 @@ func testBackchannelInboxConcurrentAddsAreAllListed(t *testing.T, factory func()
 // had returned by then, entry itself among them. It reports a failed
 // call with t.Errorf rather than t.Fatalf, so a goroutine other than the
 // test's can call it.
-func addRemoveAndListInboxEntries(t *testing.T, inbox BackchannelInbox, entry NewBackchannelInboxEntry, remove [32]byte, mu *sync.Mutex, added map[[32]byte]fapi.ClientID) bool {
+func addRemoveAndListInboxEntries(t *testing.T, inbox storage.BackchannelInbox, entry storage.NewBackchannelInboxEntry, remove [32]byte, mu *sync.Mutex, added map[[32]byte]fapi.ClientID) bool {
 	t.Helper()
 	ctx := context.Background()
 	if err := inbox.AddBackchannelRequest(ctx, entry); err != nil {
@@ -2973,7 +2918,7 @@ func addRemoveAndListInboxEntries(t *testing.T, inbox BackchannelInbox, entry Ne
 	mu.Lock()
 	want := maps.Clone(added)
 	mu.Unlock()
-	listed, err := inbox.ListBackchannelRequests(ctx, BackchannelInboxListing{SubjectKey: entry.SubjectKey, Now: time.Now()})
+	listed, err := inbox.ListBackchannelRequests(ctx, storage.BackchannelInboxListing{SubjectKey: entry.SubjectKey, Now: time.Now()})
 	if err != nil {
 		t.Errorf("ListBackchannelRequests(%q): %v", entry.SubjectKey, err)
 		return false
@@ -2987,16 +2932,12 @@ func addRemoveAndListInboxEntries(t *testing.T, inbox BackchannelInbox, entry Ne
 }
 
 // TestPairwiseSubjectEraserContract exercises factory()'s ForgetSubject
-// against the guarantees PairwiseSubjectEraser's documentation promises:
+// against the guarantees storage.PairwiseSubjectEraser's documentation promises:
 // a forgotten user's bodies stop resolving in every sector, stay retired
 // for everyone, and a later GetOrCreate for them stores a new body,
 // while other users and issuers keep theirs. factory must return a
 // fresh, empty store each call.
-//
-// Deprecated: use storagetest.TestPairwiseSubjectEraserContract, the same suite in a package that
-// doesn't put package testing into every program importing this one.
-// This function is removed in the release after v0.103.0.
-func TestPairwiseSubjectEraserContract(t *testing.T, factory func() PairwiseSubjectEraser) {
+func TestPairwiseSubjectEraserContract(t *testing.T, factory func() storage.PairwiseSubjectEraser) {
 	t.Helper()
 	t.Run("ForgetSubjectStopsEveryBodyResolving", func(t *testing.T) { testPairwiseEraserForgets(t, factory) })
 	t.Run("ForgottenBodiesStayRetired", func(t *testing.T) { testPairwiseEraserRetires(t, factory) })
@@ -3007,9 +2948,9 @@ const contractOtherPairwiseIssuer = "https://other-as.example"
 
 // eraserGetOrCreate checks GetOrCreate(issuer, sector, subject, body)
 // returns want, or an error wrapping wantErr when it's set.
-func eraserGetOrCreate(t *testing.T, store PairwiseSubjectEraser, issuer, sector, subject, body, want string, wantErr error) {
+func eraserGetOrCreate(t *testing.T, store storage.PairwiseSubjectEraser, issuer, sector, subject, body, want string, wantErr error) {
 	t.Helper()
-	got, err := store.GetOrCreate(context.Background(), PairwiseSubjectKey{Issuer: issuer, Sector: sector, Subject: subject}, body)
+	got, err := store.GetOrCreate(context.Background(), storage.PairwiseSubjectKey{Issuer: issuer, Sector: sector, Subject: subject}, body)
 	if (wantErr == nil && (err != nil || got != want)) || (wantErr != nil && !errors.Is(err, wantErr)) {
 		t.Fatalf("GetOrCreate(%s, %s, %s, %s) = %q, %v, want %q, %v", issuer, sector, subject, body, got, err, want, wantErr)
 	}
@@ -3017,24 +2958,24 @@ func eraserGetOrCreate(t *testing.T, store PairwiseSubjectEraser, issuer, sector
 
 // eraserLookup checks Lookup(issuer, sector, body) finds want, or none
 // when want is empty.
-func eraserLookup(t *testing.T, store PairwiseSubjectEraser, issuer, sector, body, want string) {
+func eraserLookup(t *testing.T, store storage.PairwiseSubjectEraser, issuer, sector, body, want string) {
 	t.Helper()
-	got, err := store.Lookup(context.Background(), PairwiseSubjectLookup{Issuer: issuer, Sector: sector, Body: body})
-	if (want == "" && !errors.Is(err, ErrPairwiseSubjectNotFound)) || (want != "" && (err != nil || got != want)) {
+	got, err := store.Lookup(context.Background(), storage.PairwiseSubjectLookup{Issuer: issuer, Sector: sector, Body: body})
+	if (want == "" && !errors.Is(err, storage.ErrPairwiseSubjectNotFound)) || (want != "" && (err != nil || got != want)) {
 		t.Fatalf("Lookup(%s, %s, %s) = %q, %v, want %q", issuer, sector, body, got, err, want)
 	}
 }
 
 // eraserForget checks ForgetSubject(issuer, subject) forgets want
 // mappings.
-func eraserForget(t *testing.T, store PairwiseSubjectEraser, issuer, subject string, want int) {
+func eraserForget(t *testing.T, store storage.PairwiseSubjectEraser, issuer, subject string, want int) {
 	t.Helper()
-	if n, err := store.ForgetSubject(context.Background(), PairwiseSubjectErasure{Issuer: issuer, Subject: subject}); err != nil || n != want {
+	if n, err := store.ForgetSubject(context.Background(), storage.PairwiseSubjectErasure{Issuer: issuer, Subject: subject}); err != nil || n != want {
 		t.Fatalf("ForgetSubject(%s, %s) = %d, %v, want %d", issuer, subject, n, err, want)
 	}
 }
 
-func testPairwiseEraserForgets(t *testing.T, factory func() PairwiseSubjectEraser) {
+func testPairwiseEraserForgets(t *testing.T, factory func() storage.PairwiseSubjectEraser) {
 	store := factory()
 	eraserGetOrCreate(t, store, contractPairwiseIssuer, "sector-a", "user-1", "body-a", "body-a", nil)
 	eraserGetOrCreate(t, store, contractPairwiseIssuer, "sector-b", "user-1", "body-b", "body-b", nil)
@@ -3046,15 +2987,15 @@ func testPairwiseEraserForgets(t *testing.T, factory func() PairwiseSubjectErase
 	eraserForget(t, store, contractPairwiseIssuer, "nobody", 0)
 }
 
-func testPairwiseEraserRetires(t *testing.T, factory func() PairwiseSubjectEraser) {
+func testPairwiseEraserRetires(t *testing.T, factory func() storage.PairwiseSubjectEraser) {
 	store := factory()
 	eraserGetOrCreate(t, store, contractPairwiseIssuer, "sector-a", "user-1", "body-a", "body-a", nil)
 	eraserForget(t, store, contractPairwiseIssuer, "user-1", 1)
-	eraserGetOrCreate(t, store, contractPairwiseIssuer, "sector-a", "user-2", "body-a", "", ErrPairwiseSubjectCollision)
-	eraserGetOrCreate(t, store, contractPairwiseIssuer, "sector-a", "user-1", "body-a", "", ErrPairwiseSubjectCollision)
+	eraserGetOrCreate(t, store, contractPairwiseIssuer, "sector-a", "user-2", "body-a", "", storage.ErrPairwiseSubjectCollision)
+	eraserGetOrCreate(t, store, contractPairwiseIssuer, "sector-a", "user-1", "body-a", "", storage.ErrPairwiseSubjectCollision)
 }
 
-func testPairwiseEraserLeavesOthers(t *testing.T, factory func() PairwiseSubjectEraser) {
+func testPairwiseEraserLeavesOthers(t *testing.T, factory func() storage.PairwiseSubjectEraser) {
 	store := factory()
 	eraserGetOrCreate(t, store, contractPairwiseIssuer, "sector-a", "user-1", "body-1", "body-1", nil)
 	eraserGetOrCreate(t, store, contractPairwiseIssuer, "sector-a", "user-2", "body-2", "body-2", nil)

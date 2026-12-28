@@ -295,7 +295,7 @@ func (e *BackchannelAuthenticationSlowDownError) Error() string {
 // Wrapping it is optional. A store that doesn't keeps working: a
 // second decision is still refused, but DenyBackchannelInteractions
 // reports such a stale entry as a failure, and it stays listed until
-// its request expires. TestBackchannelAuthenticationStoreContract
+// its request expires. storagetest.TestBackchannelAuthenticationStoreContract
 // checks a store that wraps it wraps it only for an already-decided
 // request.
 var ErrBackchannelAuthenticationAlreadyDecided = errors.New("storage: backchannel authentication request already decided")
@@ -317,7 +317,7 @@ var ErrBackchannelAuthenticationAlreadyDecided = errors.New("storage: backchanne
 // Wrapping it is optional. A store that doesn't keeps working: an
 // unknown handle is still refused, but ListBackchannelInteractions
 // reports an entry whose request is gone as one it couldn't read, until
-// the entry expires. TestBackchannelAuthenticationStoreContract checks
+// the entry expires. storagetest.TestBackchannelAuthenticationStoreContract checks
 // a store that wraps it wraps it only for an unknown handle.
 var ErrBackchannelAuthenticationNotFound = errors.New("storage: backchannel authentication request not found")
 

@@ -16,6 +16,7 @@ import (
 	"go.idfoundry.dev/fapigo/fapihttp"
 	"go.idfoundry.dev/fapigo/fapitest"
 	"go.idfoundry.dev/fapigo/federation"
+	"go.idfoundry.dev/fapigo/internal/fedregistration"
 	"go.idfoundry.dev/fapigo/keys"
 	"go.idfoundry.dev/fapigo/keys/ephemeral"
 	"go.idfoundry.dev/fapigo/pairwise"
@@ -307,7 +308,7 @@ func newServerMux(resolved ResolvedConfig, allowLoopbackHTTP, dpopNonceChallenge
 	// exist to use as its own Underlying. See
 	// dynamicFederationClients' own doc comment for why.
 	var autoRegLimits federation.Limits
-	var autoRegCfg federation.AutomaticRegistrationConfig
+	var autoRegCfg fedregistration.AutomaticRegistrationConfig
 	if resolved.Federation != nil {
 		srvCfg.Federation = server.FederationConfig{
 			EntityID:       resolved.Federation.EntityID,
@@ -321,7 +322,7 @@ func newServerMux(resolved ResolvedConfig, allowLoopbackHTTP, dpopNonceChallenge
 			MaxStatementLifetime: federationMaxStatementLifetime,
 			MaxClockSkew:         resolved.Limits.MaxClockSkew,
 		}
-		autoRegCfg = federation.AutomaticRegistrationConfig{
+		autoRegCfg = fedregistration.AutomaticRegistrationConfig{
 			AllowedScopes:             resolved.Federation.AllowedScopes,
 			MaxCacheAge:               federationMaxCacheAge,
 			ClientAssertionAlgorithms: srvCfg.Algorithms.ClientAssertion,

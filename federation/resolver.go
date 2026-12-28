@@ -14,6 +14,7 @@ import (
 	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/fapihttp"
 	"go.idfoundry.dev/fapigo/internal/extalg"
+	"go.idfoundry.dev/fapigo/internal/fedaccess"
 	intfed "go.idfoundry.dev/fapigo/internal/federation"
 	"go.idfoundry.dev/fapigo/internal/fieldpath"
 	"go.idfoundry.dev/fapigo/internal/jose"
@@ -142,7 +143,7 @@ type Limits struct {
 	// VerifyTrustMark, CheckTrustMarkStatus, FetchHistoricalKeys and
 	// ResolveViaEndpoint make, and automatic registration holds a
 	// client's whole registration to it (see
-	// AutomaticRegistrationConfig.MaxConcurrentResolutions). Zero means
+	// server.AutomaticRegistrationConfig.MaxConcurrentResolutions). Zero means
 	// DefaultMaxResolutionDuration; negative is refused.
 	MaxResolutionDuration time.Duration
 }
@@ -194,8 +195,7 @@ func (r *Resolver) withResolutionDeadline(ctx context.Context) (context.Context,
 //
 // NewResolver's errors name a field by its Go path from the struct it's
 // in: Config.Limits.MaxPathLength, Dependencies.HTTP. This package's
-// other constructors do the same from theirs:
-// AutomaticRegistrationConfig.AllowedScopes, SelfIssueConfig.EntityID.
+// other constructors do the same from theirs: SelfIssueConfig.EntityID.
 type Config struct {
 	// TrustAnchors is every Trust Anchor Resolve is willing to root a
 	// Trust Chain at. Required — at least one.
@@ -698,7 +698,7 @@ func (r *Resolver) resolutionError(ctx context.Context, subjectID string, err er
 		return err
 	}
 	return fmt.Errorf("federation: resolving %s took longer than the max resolution duration (%s): %w: %w",
-		quoteEntityID(subjectID), r.maxResolutionDuration(), context.DeadlineExceeded, err)
+		fedaccess.QuoteEntityID(subjectID), r.maxResolutionDuration(), context.DeadlineExceeded, err)
 }
 
 // checkChainUnexpired refuses subjectID's Trust Chain, expiring at

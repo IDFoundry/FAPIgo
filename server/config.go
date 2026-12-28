@@ -883,18 +883,80 @@ type Config struct {
 // AutomaticRegistrationConfig configures this server to accept OpenID
 // Federation 1.0 §12.1 "Automatic Registration": a Relying Party that
 // presents its own Entity Identifier as client_id, with no prior
-// registration step, is resolved on demand via
-// federation.AutomaticClientRepository/AutomaticClientKeySource — see
-// their own doc comments for exactly which registration shapes are (and
-// are not) supported. New wraps Dependencies.Clients and
-// Dependencies.ClientKeys with these when TrustAnchors is non-empty, and
-// Dependencies.ClientEncryptionKeys, when set, with
-// federation.AutomaticClientEncryptionKeySource; every other server
-// internal (PAR, the token endpoint, CIBA) keeps calling those same
-// Dependencies fields exactly as before, unaware of the wrapping —
-// statically registered clients (the original
-// Dependencies.Clients/ClientKeys/ClientEncryptionKeys) always take
-// priority over a federation-resolved one.
+// registration step, is registered on demand. Its Trust Chain is
+// resolved to one of TrustAnchors, and the openid_relying_party object
+// of its resolved metadata (its own, after every superior's metadata
+// and metadata policy) becomes the client's registration, as if an
+// operator had built it with storage.NewRegisteredClient.
+//
+// New turns it on when TrustAnchors is non-empty, by putting it in
+// front of Dependencies.Clients and Dependencies.ClientKeys, and of
+// Dependencies.ClientEncryptionKeys when that is set. Every other part
+// of the server (PAR, the token endpoint, CIBA, UserInfo) keeps calling
+// those as before. Static registration always wins: Dependencies.Clients
+// is asked first, and a client it knows is authenticated with, and
+// encrypted to, its static keys only, never ones its federation metadata
+// publishes. Only a client_id it doesn't know, and that is a well-formed
+// https Entity Identifier of at most 2 KiB, is resolved: any other is an
+// unknown client, with nothing fetched. A failure of
+// Dependencies.Clients that wraps storage.ErrStoreUnavailable is
+// returned as it is, and any other is read as "not statically
+// registered".
+//
+// A client_id is resolved before its client is authenticated, since
+// that is how the keys to authenticate it with are found. So any caller
+// can name one, and the server then fetches the URLs that Entity
+// Identifier's statements name, before any of them is trusted (see
+// federation.Resolver.Resolve). Dependencies.FederationHTTP bounds which
+// hosts that reaches: a host in its
+// fapihttp.FetcherConfig.AllowedPrivateHosts is reachable by
+// unauthenticated callers this way. MaxResolutionDuration,
+// MaxConcurrentResolutions and FailureCacheAge bound the work such
+// callers can cause. Each resolution runs on a goroutine of the
+// library's own, which the requests naming that client_id wait on. A
+// panic there (in a hook below, the fetcher's transport or the Clock) is
+// recovered: those requests get 500 server_error, and no registration
+// is cached.
+//
+// A Relying Party's metadata is its own claim about itself, so what it
+// decides is limited:
+//
+//   - What it may do is the operator's to grant: AllowedScopes,
+//     AuthorizationDetailsTypes, AllowedResources,
+//     AllowsClientCredentialsGrant and AllowsCIBA. Its metadata, and its
+//     superiors' metadata policy, can narrow these and never widen them.
+//   - How it authenticates is its own choice among the methods
+//     AllowedClientAuthMethods permits: private_key_jwt and every RFC
+//     8705 mTLS method. Every permitted method its
+//     token_endpoint_auth_method and
+//     token_endpoint_auth_methods_supported declare is registered, and
+//     the server accepts whichever it uses. For
+//     self_signed_tls_client_auth its certificates are read from the
+//     "x5c" members of its jwks or jwks_uri entries (RFC 8705 §2.2), and
+//     one is accepted only if it holds its entry's own key (RFC 7517
+//     §4.7). tls_client_auth and its SAN siblings read their own
+//     parameter (RFC 8705 §2.1.2), and the certificate presented must
+//     also carry one of the keys of the Relying Party's JWK Set: OpenID
+//     Federation 1.0 §12.1.1.2 requires proof of possession of a key in
+//     that set, and a matching subject or SAN under a trusted CA proves
+//     possession only of whatever key that CA certified. Attestation-based
+//     client authentication is never registered this way.
+//   - Its algorithms are chosen from its metadata among the server's
+//     own (Config.Algorithms), as OpenID Connect RP Metadata Choices 1.0
+//     describes, within EntityRequirements and its superiors' metadata
+//     policy. For its request objects and for what the server signs for
+//     it, that is the algorithm it names when the server offers it, and
+//     otherwise the first the server offers that it lists. Its client
+//     assertions may use the algorithm it names, which the server must
+//     accept, or those it lists that the server accepts. It fails to
+//     register rather than being given an algorithm it didn't name, a
+//     response encryption the server doesn't offer, or a subject type
+//     outside SubjectTypes. docs/guides/openid-federation.md has the
+//     parameters, purpose by purpose.
+//
+// A Relying Party that fails to register is answered invalid_client,
+// like any unknown client: OnResolutionFailure is how the operator
+// learns why.
 type AutomaticRegistrationConfig struct {
 	// TrustAnchors is every Trust Anchor this server is willing to
 	// accept an automatically-registered Relying Party's Trust Chain
@@ -903,27 +965,36 @@ type AutomaticRegistrationConfig struct {
 	TrustAnchors []federation.TrustAnchor
 
 	// AllowedScopes is the scope allowlist granted to every
-	// automatically-registered client, uniformly — see
-	// federation.AutomaticRegistrationConfig.AllowedScopes for why this
-	// deliberately never comes from an RP's own self-published
-	// metadata. Required when TrustAnchors is set.
+	// automatically-registered client, uniformly. It deliberately never
+	// comes from the Relying Party's own metadata: any federation member
+	// publishes its own, so trusting a self-asserted list of scopes would
+	// let an RP grant itself any scope. The federation can still narrow
+	// it: when the RP's resolved metadata has a scope parameter, the
+	// client gets only the AllowedScopes that also lists, and one leaving
+	// scope out gets only those a superior's subset_of, one_of or value
+	// on scope permits. It fails to register if that leaves none.
+	// Required when TrustAnchors is set.
 	AllowedScopes []string
 
 	// AuthorizationDetailsTypes are the Rich Authorization Request types
-	// every automatically-registered client may request — see
-	// federation.AutomaticRegistrationConfig.AuthorizationDetailsTypes.
-	// The federation can narrow them, never widen them: by the RP's
-	// resolved authorization_details_types, and by a superior's metadata
-	// policy on it even when the RP leaves it out. Empty means none. Each
-	// must be registered in Config.RAR: New refuses one that isn't.
+	// every automatically-registered client may request, for the same
+	// reason as AllowedScopes never a type only the RP's own metadata
+	// names. The federation can narrow them, never widen them: by the
+	// RP's resolved authorization_details_types (none, when it lists
+	// none of them), and by a superior's metadata policy on it (subset_of,
+	// one_of or a value) even when the RP leaves it out. A value null
+	// removes the parameter rather than bounding it, so a superior
+	// meaning to restrict the types uses subset_of or one_of. Empty means
+	// none. Each must be registered in Config.RAR: New refuses one that
+	// isn't.
 	AuthorizationDetailsTypes []string
 
 	// AllowedResources confines every automatically-registered client to
 	// these RFC 8707 resource indicators, as
 	// storage.RegisteredClientConfig.AllowedResources confines a
-	// statically registered one — see
-	// federation.AutomaticRegistrationConfig.AllowedResources for why
-	// this never comes from an RP's own metadata. Each an absolute URI
+	// statically registered one. For the same reason as AllowedScopes it
+	// never comes from an RP's own metadata: which resource servers a
+	// client may get tokens for is the operator's decision. Each an absolute URI
 	// without a fragment, none repeated. Empty (the default) leaves them
 	// unconfined: any resource Config.Resources or the ResourcePolicy
 	// accepts, and the issuer as audience when they name none. Set, it
@@ -954,33 +1025,63 @@ type AutomaticRegistrationConfig struct {
 	// default) means ES256, PS256 and EdDSA.
 	FederationAlgorithms AlgorithmSet
 
-	// MaxCacheAge bounds how long a resolved client's Trust Chain is
-	// reused before it is resolved again — see
-	// federation.AutomaticRegistrationConfig.MaxCacheAge. Required when
-	// TrustAnchors is set.
+	// MaxCacheAge bounds how long a resolved client's registration is
+	// reused before its Trust Chain is resolved again: for the shorter
+	// of MaxCacheAge and the time until the Trust Chain itself expires.
+	// Required when TrustAnchors is set, and positive.
+	//
+	// At most 4096 registrations are cached at once, and no one
+	// federation member can fill that: the Relying Parties under any one
+	// immediate superior share at most 512 places (that superior's
+	// oldest is evicted for its newest), and those in any one branch of
+	// a Trust Anchor (everything under one of its subordinates) at most
+	// 2048. Relying Parties directly under a Trust Anchor count only
+	// against the 4096. Past a branch's or the whole cache's limit,
+	// expired registrations are dropped first; if none has expired, a
+	// new registration is used but not cached, so it is resolved again
+	// on its next use, rather than evicting another superior's
+	// still-valid one.
 	MaxCacheAge time.Duration
 
 	// FailureCacheAge is how long a failed automatic registration is
-	// remembered for the same client_id, so repeated requests naming it
-	// don't each repeat the Trust Chain resolution — see
-	// federation.AutomaticRegistrationConfig.FailureCacheAge. Zero means
-	// federation.DefaultFailureCacheAge.
+	// remembered for the same client_id: until it lapses, another request
+	// naming that client_id gets the same error without a new Trust
+	// Chain resolution, so a client_id whose resolution fails can't make
+	// every request repeat the outbound fetches. Zero means 10 seconds;
+	// negative is invalid. It can be shortened but not turned off. Keep
+	// it short: a failure can be transient (OpenID Federation 1.0
+	// §10.5), and a client whose Trust Chain starts resolving waits up
+	// to this long. At most 4096 failures are remembered at once.
 	FailureCacheAge time.Duration
 
 	// MaxConcurrentResolutions bounds how many Trust Chain resolutions
-	// for distinct client_ids run at once; past it a request needing a new
-	// one is answered with 500 server_error — see
-	// federation.AutomaticRegistrationConfig.MaxConcurrentResolutions.
-	// It is a count: each resolution holds its place until it ends, at
-	// the latest after MaxResolutionDuration. Zero means
-	// federation.DefaultMaxConcurrentResolutions; negative is invalid.
+	// for distinct client_ids run at once. A client_id is resolved before
+	// its client is authenticated, so any caller can start one by naming
+	// an Entity Identifier, each costing outbound fetches: past this
+	// bound a request needing a new one is answered with 500
+	// server_error at once, and that failure isn't remembered against
+	// the client_id. Cached registrations, requests joining a resolution
+	// already running for their client_id, and client_ids that aren't
+	// Entity Identifiers don't count.
+	//
+	// It is a count, not a time: each resolution holds its place until
+	// it ends. Its fetches, at most 2 × MaxPathLength × MaxAuthorityHints
+	// + 1 for the Trust Chain and one for the RP's jwks_uri, run one
+	// after another, each taking up to the fetcher's
+	// fapihttp.FetcherConfig.RequestTimeout. A resolution stops, and
+	// frees its place, once every request waiting on it has gone, and at
+	// the latest after MaxResolutionDuration, whether or not requests
+	// still wait on it. Zero means 128; negative is invalid.
 	MaxConcurrentResolutions int
 
 	// AllowsClientCredentialsGrant permits automatically-registered
-	// clients to use the client_credentials grant — see
-	// federation.AutomaticRegistrationConfig.AllowsClientCredentialsGrant
-	// for why this is a config-level switch, never inferred from an RP's
-	// own metadata. A client gets it only when its resolved metadata lists
+	// clients to use the client_credentials grant. It is a switch here,
+	// never inferred from an RP's own metadata: whether a client may mint
+	// a token representing itself, with no end user or authorization
+	// code involved, is a capability the operator grants, and an RP's
+	// metadata and the federation can withhold it, never add it. False
+	// (the default) means no automatically-registered client may use it,
+	// whatever it publishes. A client gets it only when its resolved metadata lists
 	// client_credentials in grant_types and no superior's metadata policy
 	// on grant_types (subset_of, or value) leaves it out: one leaving
 	// grant_types out is registered for the authorization code flow alone,
@@ -989,9 +1090,16 @@ type AutomaticRegistrationConfig struct {
 	// Config.ClientCredentialsGrant to be enabled server-wide.
 	AllowsClientCredentialsGrant bool
 
-	// AllowsCIBA permits automatically-registered clients to use CIBA —
-	// see federation.AutomaticRegistrationConfig.AllowsCIBA for why this
-	// is a config-level switch, never inferred from an RP's own metadata.
+	// AllowsCIBA permits automatically-registered clients to use CIBA.
+	// Like AllowsClientCredentialsGrant it is a switch here, never
+	// inferred from an RP's own metadata: whether an RP may request
+	// authentication of an end user out of band, with no browser
+	// redirect to anchor consent to, is a capability the operator
+	// grants. When false (the default) an RP's CIBA metadata is ignored.
+	// When true, its backchannel_authentication_request_signing_alg,
+	// backchannel_token_delivery_mode and
+	// backchannel_client_notification_endpoint are read as it publishes
+	// them: which algorithm and delivery mode it uses is its own choice.
 	// A client gets it only when its grant_types lists
 	// urn:openid:params:grant-type:ciba, exactly as for
 	// AllowsClientCredentialsGrant, and it must name its
@@ -1000,9 +1108,14 @@ type AutomaticRegistrationConfig struct {
 	// request from it gets invalid_client.
 	AllowsCIBA bool
 
-	// AllowedClientAuthMethods restricts which token_endpoint_auth_method
-	// an automatically-registered client may declare — see
-	// federation.AutomaticRegistrationConfig.AllowedClientAuthMethods.
+	// AllowedClientAuthMethods restricts which client authentication
+	// methods an automatically-registered client may register. An RP
+	// whose token_endpoint_auth_method is outside it fails to register,
+	// like one with malformed metadata; a method outside it that the RP
+	// only lists in token_endpoint_auth_methods_supported is skipped, and
+	// the RP fails only if none of its listed methods remains. Set it to
+	// hold federation RPs to fewer methods than statically registered
+	// clients use.
 	// Empty (the default) permits every method under
 	// Dependencies.ClientCertificateTrust TrustedClientCAs, which
 	// verifies every certificate's chain. Under any other trust, empty
@@ -1046,15 +1159,37 @@ type AutomaticRegistrationConfig struct {
 	SubjectTypes []fapi.SubjectType
 
 	// OnResolutionFailure, if set, is told why a would-be
-	// automatically-registered client was refused — the client itself
-	// only sees invalid_client. See
-	// federation.AutomaticRegistrationConfig.OnResolutionFailure: it
-	// runs on a goroutine of the library's own, not the request's, and
-	// can run after the request that triggered the resolution has
-	// returned. Log err, never return it to the client, and don't block
-	// or panic in it; resolving the same client_id from it gets this
-	// failure at once. A panic is recovered, and the requests waiting on
-	// that resolution get server_error. Optional.
+	// automatically-registered client was refused: its Trust Chain
+	// doesn't resolve to one of TrustAnchors, it has no
+	// openid_relying_party metadata, or that metadata can't be used. The
+	// client itself only sees invalid_client, so this is how an operator
+	// finds out why. Where err names a storage.RegisteredClientConfig
+	// field, the metadata parameter it was read from follows in
+	// parentheses. It is called only for a client_id that is a
+	// well-formed Entity Identifier and not statically registered.
+	//
+	// err can carry text from the RP's own statements and metadata: log
+	// it, never return it to the client. It runs on the goroutine the
+	// library resolves the client_id on, not on a request's: the
+	// requests for that client_id made while it resolves share that one
+	// resolution and this one call, which can come after the request
+	// that started the resolution has returned. ctx keeps that first
+	// request's values but not its cancellation, and is cancelled once
+	// no request waits on the resolution any more, or once
+	// MaxResolutionDuration has passed since it started: for a failure
+	// that deadline caused, it has already ended. So don't block or
+	// panic in it. A panic is recovered, and the requests waiting on
+	// that resolution get 500 server_error.
+	//
+	// The failure is remembered, as FailureCacheAge sets out, before the
+	// hook is called, so an RP that keeps retrying is reported once per
+	// resolution attempted, not once per request, and resolving the same
+	// client_id from the hook gets this failure at once. The requests
+	// answered from that memory get the failure's message only, cut to
+	// its first KiB. A resolution abandoned because every request
+	// waiting on it went away isn't reported: it says nothing about the
+	// client_id. One stopped by MaxResolutionDuration is reported and
+	// remembered as any other failure. Optional.
 	OnResolutionFailure func(ctx context.Context, clientID fapi.ClientID, err error)
 
 	// EntityRequirements, if set, returns the algorithms an automatically
@@ -1064,19 +1199,25 @@ type AutomaticRegistrationConfig struct {
 	// can't widen it, and a Relying Party left with none fails to
 	// register. Keep the requirements in a store of your own, so they
 	// survive re-registration and expired trust. An error fails the
-	// registration; wrap storage.ErrStoreUnavailable in one for an outage
-	// of your store, so the client gets server_error rather than
-	// invalid_client. See federation.AutomaticRegistrationConfig.EntityRequirements.
-	// Optional.
+	// registration, with no fallback to the unnarrowed choice, and like
+	// every registration failure is remembered for FailureCacheAge and
+	// reported to OnResolutionFailure; wrap storage.ErrStoreUnavailable
+	// in one for an outage of your store, so the client gets
+	// server_error rather than invalid_client for as long as it is
+	// remembered. It is called after the Trust Chain resolves and before
+	// the metadata is read, on the resolution's goroutine (see
+	// OnResolutionFailure), so it must not block for long. Optional.
 	EntityRequirements func(ctx context.Context, entityID string) (federation.EntityRequirements, error)
 
 	// OnRegistered, if set, is told the algorithms each automatically
 	// registered Relying Party's metadata names and those it was
 	// registered with, each time it is registered: evidence of which
-	// algorithms the federation is ready for. Like OnResolutionFailure,
-	// it runs on a goroutine of the library's own and must not block or
-	// panic. See federation.AutomaticRegistrationConfig.OnRegistered.
-	// Optional.
+	// algorithms the federation is ready for. It changes no requirement
+	// by itself. Like OnResolutionFailure, it runs on the resolution's
+	// goroutine, once the registration is cached: the requests waiting on
+	// the resolution wait for it too, so it must not block, and a panic
+	// in it is recovered, answering those requests with server_error
+	// while the registration stays cached. Optional.
 	OnRegistered func(ctx context.Context, algorithms federation.RegisteredAlgorithms)
 }
 

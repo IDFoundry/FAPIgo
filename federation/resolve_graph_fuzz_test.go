@@ -20,6 +20,7 @@ import (
 	"go.idfoundry.dev/fapigo/fapihttp"
 	"go.idfoundry.dev/fapigo/federation"
 	intfed "go.idfoundry.dev/fapigo/internal/federation"
+	"go.idfoundry.dev/fapigo/internal/fedregistration"
 	"go.idfoundry.dev/fapigo/internal/jose"
 	"go.idfoundry.dev/fapigo/storage"
 )
@@ -1002,6 +1003,14 @@ func FuzzResolveFederationGraph(f *testing.F) {
 	})
 }
 
+// gfNoStaticClients is a storage.ClientRepository with no client, so
+// every client_id goes to automatic registration.
+type gfNoStaticClients struct{}
+
+func (gfNoStaticClients) ResolveClient(context.Context, fapi.ClientID) (storage.RegisteredClient, error) {
+	return storage.RegisteredClient{}, fmt.Errorf("gfNoStaticClients: no such client")
+}
+
 // FuzzAutomaticRegistrationFederationGraph registers the leaf of each
 // decoded graph through AutomaticClientRepository, whose Trust Chains
 // carry policies on token_endpoint_auth_method,
@@ -1009,18 +1018,23 @@ func FuzzResolveFederationGraph(f *testing.F) {
 // are not empty), and checks that it registers only an entity Resolve
 // trusts, and never with a value the chain's merged policy — the
 // oracle's — forbids, however the leaf declares its choices.
+//
+// Automatic registration lives in internal/fedregistration, with its
+// other tests. This target stays here because it runs on the graphs,
+// keys and oracle of this file, which FuzzResolveFederationGraph shares:
+// an external test package may import both.
 func FuzzAutomaticRegistrationFederationGraph(f *testing.F) {
 	for _, seed := range gfSeeds() {
 		f.Add(seed)
 	}
 	keys := newGFKeys(f)
-	cfg := federation.AutomaticRegistrationConfig{
+	cfg := fedregistration.AutomaticRegistrationConfig{
 		AllowedScopes: []string{"openid"}, MaxCacheAge: time.Hour, AllowsClientCredentialsGrant: true,
 		ClientAssertionAlgorithms: []fapi.SignatureAlgorithm{fapi.ES256, fapi.PS256},
 	}
 	f.Fuzz(func(t *testing.T, data []byte) {
 		g, s, r, fetcher := gfResolve(t, keys, data)
-		repo, err := federation.NewAutomaticClientRepository(cfg, federation.AutomaticRegistrationDependencies{Clients: alwaysFailsRepository{}, Resolver: r, HTTP: fetcher, Clock: fixedClock{now: keys.now}})
+		repo, err := fedregistration.NewAutomaticClientRepository(cfg, fedregistration.AutomaticRegistrationDependencies{Clients: gfNoStaticClients{}, Resolver: r, HTTP: fetcher, Clock: fixedClock{now: keys.now}})
 		if err != nil {
 			t.Fatalf("NewAutomaticClientRepository: %v", err)
 		}

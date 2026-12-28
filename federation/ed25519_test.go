@@ -2,7 +2,6 @@ package federation_test
 
 import (
 	"context"
-	"crypto/ecdsa"
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/base64"
@@ -17,7 +16,6 @@ import (
 	"go.idfoundry.dev/fapigo/fapihttp"
 	"go.idfoundry.dev/fapigo/federation"
 	intfed "go.idfoundry.dev/fapigo/internal/federation"
-	"go.idfoundry.dev/fapigo/keys"
 )
 
 // okpJWKSFor is a JWK Set holding key's public half under kid, with
@@ -154,50 +152,5 @@ func TestResolveEd25519Chain(t *testing.T) {
 				t.Fatalf("Resolve = %v, want the %v statements refused", err, tc.statementAlg)
 			}
 		})
-	}
-}
-
-// TestAutomaticClientKeySourceServesEd25519KeyUnderEitherName: an RP
-// registering for Ed25519 client assertions (RFC 9864) whose
-// openid_relying_party JWK Set publishes its Ed25519 key as "EdDSA" has
-// that key resolved for an Ed25519 request, and not for an ES256 one.
-func TestAutomaticClientKeySourceServesEd25519KeyUnderEitherName(t *testing.T) {
-	_, rpKey, err := ed25519.GenerateKey(rand.Reader)
-	if err != nil {
-		t.Fatal(err)
-	}
-	f := setupAutomaticRegistrationFixture(t, func(rpID string, _ *ecdsa.PrivateKey) json.RawMessage {
-		raw, err := json.Marshal(map[string]any{
-			"redirect_uris":                   []string{rpID + "/cb"},
-			"token_endpoint_auth_method":      "private_key_jwt",
-			"token_endpoint_auth_signing_alg": "Ed25519",
-			"jwks":                            okpJWKSFor(t, "rp-ed", rpKey, "EdDSA"),
-		})
-		if err != nil {
-			t.Fatalf("marshal openid_relying_party metadata: %v", err)
-		}
-		return raw
-	})
-	repo, err := federation.NewAutomaticClientRepository(validAutomaticRegistrationConfig(), federation.AutomaticRegistrationDependencies{Clients: alwaysFailsRepository{}, Resolver: f.newResolver(t), HTTP: f.fetcher, Clock: fixedClock{now: f.now}})
-	if err != nil {
-		t.Fatalf("NewAutomaticClientRepository: %v", err)
-	}
-	src, err := federation.NewAutomaticClientKeySource(alwaysFailsKeySource{}, repo)
-	if err != nil {
-		t.Fatalf("NewAutomaticClientKeySource: %v", err)
-	}
-	for alg, want := range map[fapi.SignatureAlgorithm]int{fapi.Ed25519: 1, fapi.EdDSA: 1, fapi.ES256: 0} {
-		set, err := src.ResolveVerificationKeys(context.Background(), keys.ClientKeyRequest{
-			ClientID: fapi.ClientID(f.rpID), Purpose: keys.ClientAssertionVerification, Algorithm: alg, KeyID: "rp-ed",
-		})
-		if err != nil {
-			t.Fatalf("ResolveVerificationKeys(%v): %v", alg, err)
-		}
-		if len(set.Keys) != want {
-			t.Fatalf("ResolveVerificationKeys(%v) returned %d keys, want %d", alg, len(set.Keys), want)
-		}
-		if want == 1 && !rpKey.Public().(ed25519.PublicKey).Equal(set.Keys[0].PublicKey) {
-			t.Fatalf("ResolveVerificationKeys(%v) returned another key than the RP's", alg)
-		}
 	}
 }

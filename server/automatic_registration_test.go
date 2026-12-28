@@ -80,7 +80,7 @@ func withJWKs(t *testing.T, set json.RawMessage, jwks []json.RawMessage) json.Ra
 // setupAutomaticRegistrationFixture builds a real TA -> RP federation
 // over HTTPS test servers, with RP's own openid_relying_party metadata
 // declaring redirectURI/private_key_jwt/rpOIDCKey — the same shape
-// federation.AutomaticClientRepository already extensively tests on its
+// internal/fedregistration already extensively tests on its
 // own; this fixture exists only to prove server.New actually wires that
 // mechanism in, not to re-prove the mechanism itself.
 // setupAutomaticRegistrationFixture builds a Trust Anchor and an RP

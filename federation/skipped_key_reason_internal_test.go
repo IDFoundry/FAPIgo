@@ -46,16 +46,3 @@ func TestNoCandidateKeySaysWhyTheEntryWasSkipped(t *testing.T) {
 		t.Fatalf("verifyAgainstCandidateKeys(another kid) = %v, want no note about the skipped entry", err)
 	}
 }
-
-// TestNoUsableRPKeySaysWhyEntriesWereSkipped: an RP JWK Set left with no
-// usable key says which entries were skipped and why, for the
-// certificate checks of both mTLS client authentication methods.
-func TestNoUsableRPKeySaysWhyEntriesWereSkipped(t *testing.T) {
-	jwks := shortCoordinateJWKS(t)
-	if _, err := keyThumbprintsFromJWKS(jwks); err == nil || !strings.Contains(err.Error(), `1 JWK Set entries were skipped (kid "k":`) {
-		t.Errorf("keyThumbprintsFromJWKS = %v, want the skipped entry named", err)
-	}
-	if _, err := certificateThumbprintsFromJWKS(jwks); err == nil || !strings.Contains(err.Error(), `1 JWK Set entries were skipped (kid "k":`) {
-		t.Errorf("certificateThumbprintsFromJWKS = %v, want the skipped entry named", err)
-	}
-}

@@ -83,6 +83,8 @@ fapigo/                    // package fapi: shared value types only
 │   ├── clientassertion/       // client assertion create (client) / verify (server)
 │   ├── clientattestation/      // OAuth 2.0 attestation-based client authentication
 │   ├── federation/             // OpenID Federation 1.0 Entity Statement wire primitives
+│   ├── fedregistration/        // OpenID Federation 1.0 §12.1 automatic client registration, which server wires in
+│   ├── fedaccess/              // how fedregistration reaches a federation.Resolver's limits and resolved policy
 │   ├── token/                 // token issue (server) / validate (client, resource)
 │   ├── metadata/               // AS metadata document parsing (the client's discovery)
 │   ├── httperror/               // shared error-type (server/resource/federation) mechanical bookkeeping

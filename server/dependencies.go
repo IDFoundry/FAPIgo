@@ -119,7 +119,7 @@ type Dependencies struct {
 	//
 	// It resolves the statically registered clients' keys. With
 	// automatic registration configured (Config.AutomaticRegistration),
-	// New wraps it in a federation.AutomaticClientEncryptionKeySource:
+	// New puts automatic registration in front of it:
 	// an automatically registered (federated) Relying Party is encrypted
 	// to a key of its own Trust Chain-resolved metadata (its jwks or
 	// jwks_uri), and this source is never asked for one, while every

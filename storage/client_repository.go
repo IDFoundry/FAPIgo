@@ -336,7 +336,8 @@ type RegisteredClientConfig struct {
 	// and chaining to a trusted CA, the certificate must carry one of
 	// these public keys, each the base64url SHA-256 of a DER
 	// SubjectPublicKeyInfo (internal/mtls.PublicKeyThumbprint's shape).
-	// federation.AutomaticClientRepository sets it to the keys of a
+	// The server's automatic registration
+	// (server.Config.AutomaticRegistration) sets it to the keys of a
 	// Relying Party's JWK Set, since OpenID Federation 1.0 §12.1.1.2
 	// requires the key an automatically registered RP authenticates with
 	// to be one of them. Optional.
@@ -578,9 +579,9 @@ type RegisteredClientConfig struct {
 
 	// AutomaticFederationRegistration marks this client as resolved via
 	// OpenID Federation 1.0 §12.1 ("Automatic Registration") rather than
-	// statically configured — set only by
-	// federation.AutomaticClientRepository, never by a caller
-	// configuring a static client by hand. When true, server-side
+	// statically configured — set only by the server's automatic
+	// registration (server.Config.AutomaticRegistration), never by a
+	// caller configuring a static client by hand. When true, server-side
 	// request object handling applies §12.1.1's stricter Request Object
 	// rules instead of the generic RFC 9101 ones: see
 	// requestobject.VerifyPolicy.AutomaticFederationRegistration's own

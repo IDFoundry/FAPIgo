@@ -18,6 +18,77 @@ Most production-assurance changes only affect `Config.Assurance =
 AssuranceProduction`. A development-assurance setup built on `memstore`
 and `keys/ephemeral` needs only the steps not marked *production only*.
 
+## v0.104.0
+
+### Automatic client registration is configured through `server` only (federation)
+
+**Affects:** code that builds automatic registration itself, with
+`federation.NewAutomaticClientRepository`,
+`federation.NewAutomaticClientKeySource` or
+`federation.NewAutomaticClientEncryptionKeySource`: to put it in front of
+`server.Dependencies.Clients` by hand, or for an authorization server
+not built on `server`. A server that turns it on with
+`server.Config.AutomaticRegistration` changes nothing.
+
+**Why:** `federation` exported the whole mechanism: the repository, its
+two key sources, and a configuration of 24 fields, 12 of which
+`server.New` filled from the server's own algorithms and limits. A v1
+release would have frozen all of it, and two configurations of one name
+(`federation.AutomaticRegistrationConfig` and
+`server.AutomaticRegistrationConfig`) with it, where every new algorithm
+family adds a field to both.
+
+**What changes:** these leave `federation`'s API, for a package inside
+the module:
+
+- `AutomaticClientRepository` and `NewAutomaticClientRepository`
+- `AutomaticClientKeySource` and `NewAutomaticClientKeySource`
+- `AutomaticClientEncryptionKeySource` and
+  `NewAutomaticClientEncryptionKeySource`
+- `AutomaticRegistrationConfig` and `AutomaticRegistrationDependencies`
+- `DefaultFailureCacheAge` (10 seconds), `DefaultMaxConcurrentResolutions`
+  (128) and `ErrTooManyResolutions`
+
+`federation.EntityRequirements`, `RegisteredAlgorithms` and
+`AlgorithmChoice`, which `server.AutomaticRegistrationConfig` names,
+stay, as does `OpenIDRelyingPartyMetadata`. What automatic registration
+does is unchanged, and is now documented on
+`server.AutomaticRegistrationConfig`. A resolution refused under
+`MaxConcurrentResolutions` still wraps `storage.ErrStoreUnavailable`.
+
+**What fails:** the build, where one of the names is used.
+
+**What to change:** configure it on the server, and pass the server the
+statically registered clients and their keys, which it wraps itself.
+The fields have the same names.
+
+```go
+// Before
+repo, err := federation.NewAutomaticClientRepository(federation.AutomaticRegistrationConfig{
+	AllowedScopes: []string{"openid"},
+	MaxCacheAge:   time.Hour,
+	// ...and the server's algorithms, repeated
+}, federation.AutomaticRegistrationDependencies{Clients: clients, Resolver: resolver, HTTP: fetcher, Clock: clock})
+clientKeys, err := federation.NewAutomaticClientKeySource(staticKeys, repo)
+srv, err := server.New(cfg, server.Dependencies{Clients: repo, ClientKeys: clientKeys /* ... */})
+
+// After
+cfg.AutomaticRegistration = server.AutomaticRegistrationConfig{
+	TrustAnchors:         anchors,
+	AllowedScopes:        []string{"openid"},
+	MaxCacheAge:          time.Hour,
+	MaxPathLength:        5,
+	MaxAuthorityHints:    5,
+	MaxStatementLifetime: 24 * time.Hour,
+}
+srv, err := server.New(cfg, server.Dependencies{Clients: clients, ClientKeys: staticKeys, FederationHTTP: fetcher /* ... */})
+```
+
+The Trust Anchors are then fixed when the server is built: to change
+them, build a new `Server`. A `Metadata.ClientRegistrationTypesSupported`
+you set by hand is set for you. There is no replacement for an
+authorization server that isn't built on `server`.
+
 ## sqlstore v0.18.0
 
 ### FAPIgo v0.103.0 is the minimum, and the stores follow its interfaces (sqlstore)

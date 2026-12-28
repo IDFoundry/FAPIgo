@@ -9,7 +9,6 @@ import (
 
 	"go.idfoundry.dev/fapigo/fapihttp"
 	"go.idfoundry.dev/fapigo/internal/fedaccess"
-	intfed "go.idfoundry.dev/fapigo/internal/federation"
 )
 
 // ResolveResponseContentType is the content type every successful
@@ -142,7 +141,7 @@ func (r *Resolver) ResolveViaEndpoint(ctx context.Context, req ResolveRequest) (
 	if err != nil {
 		return ResolveResponseClaims{}, fmt.Errorf("federation: fetch resolve response for %q: %w", req.Subject, err)
 	}
-	resp, err := intfed.ParseResolveResponse(string(res.Body))
+	resp, err := parseResolveResponse(string(res.Body))
 	if err != nil {
 		return ResolveResponseClaims{}, fmt.Errorf("federation: parse resolve response: %w", err)
 	}
@@ -161,7 +160,7 @@ func (r *Resolver) ResolveViaEndpoint(ctx context.Context, req ResolveRequest) (
 
 	now := r.deps.Clock.Now()
 	claims, err := verifyAgainstCandidateKeys(r.algorithms, issuer.jwks, resp.KeyID(), resp.Algorithm(), func(pub crypto.PublicKey) (ResolveResponseClaims, error) {
-		return resp.Verify(pub, intfed.ResolveResponseVerifyPolicy{
+		return resp.Verify(pub, resolveResponseVerifyPolicy{
 			ExpectedIssuer: req.ExpectedIssuer, ExpectedSubject: req.Subject,
 			Algorithm: resp.Algorithm(), Now: now, MaxClockSkew: r.cfg.Limits.MaxClockSkew,
 		})
@@ -190,7 +189,7 @@ func resolveResponseTrustAnchor(trustChain []string, requested string) (string, 
 	if len(trustChain) == 0 {
 		return "", fmt.Errorf("federation: resolve response's trust_chain is empty")
 	}
-	last, err := intfed.Parse(trustChain[len(trustChain)-1])
+	last, err := parseStatement(trustChain[len(trustChain)-1])
 	if err != nil {
 		return "", fmt.Errorf("federation: resolve response's trust_chain does not end with an Entity Statement: %w", err)
 	}

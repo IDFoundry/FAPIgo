@@ -12,7 +12,6 @@ import (
 
 	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/federation"
-	intfed "go.idfoundry.dev/fapigo/internal/federation"
 )
 
 // twoFederations is two Trust Anchors, X and Y, configured on one
@@ -55,16 +54,16 @@ func setupTwoFederations(t *testing.T, issuerHints, xAccredits, yAccredits []str
 		}
 		return out
 	}
-	sign := func(p intfed.CreateParams) string {
+	sign := func(p federation.CreateParams) string {
 		t.Helper()
-		token, err := intfed.Create(p)
+		token, err := federation.Create(p)
 		if err != nil {
-			t.Fatalf("intfed.Create: %v", err)
+			t.Fatalf("federation.Create: %v", err)
 		}
 		return token
 	}
 	subordinate := func(sup, sub string) string {
-		return sign(intfed.CreateParams{
+		return sign(federation.CreateParams{
 			Signer: ents[sup].key, Algorithm: fapi.ES256, KeyID: sup,
 			Issuer: ents[sup].id, Subject: ents[sub].id, Now: now, Lifetime: time.Hour, JWKS: ents[sub].jwks,
 		})
@@ -79,7 +78,7 @@ func setupTwoFederations(t *testing.T, issuerHints, xAccredits, yAccredits []str
 	fetchBy["y"][ents["s"].id] = subordinate("y", "s")
 	for name, accredits := range map[string][]string{"x": xAccredits, "y": yAccredits} {
 		e := ents[name]
-		e.mux.HandleFunc("/.well-known/openid-federation", serveStatement(sign(intfed.CreateParams{
+		e.mux.HandleFunc("/.well-known/openid-federation", serveStatement(sign(federation.CreateParams{
 			Signer: e.key, Algorithm: fapi.ES256, KeyID: name,
 			Issuer: e.id, Subject: e.id, Now: now, Lifetime: time.Hour, JWKS: e.jwks,
 			Metadata:         federationEntityMetadata(t, e.id+"/fetch"),
@@ -90,7 +89,7 @@ func setupTwoFederations(t *testing.T, issuerHints, xAccredits, yAccredits []str
 
 	// The issuer, a member of whichever federations issuerHints names.
 	i := ents["i"]
-	i.mux.HandleFunc("/.well-known/openid-federation", serveStatement(sign(intfed.CreateParams{
+	i.mux.HandleFunc("/.well-known/openid-federation", serveStatement(sign(federation.CreateParams{
 		Signer: i.key, Algorithm: fapi.ES256, KeyID: "i",
 		Issuer: i.id, Subject: i.id, Now: now, Lifetime: time.Hour, JWKS: i.jwks,
 		AuthorityHints: ids(issuerHints),
@@ -102,11 +101,11 @@ func setupTwoFederations(t *testing.T, issuerHints, xAccredits, yAccredits []str
 		"iss": i.id, "sub": s.id, "trust_mark_type": testTrustMarkType,
 		"iat": now.Unix(), "exp": now.Add(time.Hour).Unix(),
 	})
-	s.mux.HandleFunc("/.well-known/openid-federation", serveStatement(sign(intfed.CreateParams{
+	s.mux.HandleFunc("/.well-known/openid-federation", serveStatement(sign(federation.CreateParams{
 		Signer: s.key, Algorithm: fapi.ES256, KeyID: "s",
 		Issuer: s.id, Subject: s.id, Now: now, Lifetime: time.Hour, JWKS: s.jwks,
 		AuthorityHints: []string{ents["y"].id},
-		TrustMarks:     []intfed.RawTrustMark{{TrustMarkType: testTrustMarkType, TrustMark: mark}},
+		TrustMarks:     []federation.RawTrustMark{{TrustMarkType: testTrustMarkType, TrustMark: mark}},
 	})))
 
 	resolver, err := federation.NewResolver(federation.Config{

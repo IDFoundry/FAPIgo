@@ -15,7 +15,6 @@ import (
 
 	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/federation"
-	intfed "go.idfoundry.dev/fapigo/internal/federation"
 	"go.idfoundry.dev/fapigo/internal/jose"
 )
 
@@ -62,34 +61,34 @@ func newTwoAnchorResolveFixture(t *testing.T) *twoAnchorResolveFixture {
 	t.Cleanup(ts.Close)
 	f := &twoAnchorResolveFixture{anchorID: ts.URL, subjectID: ts.URL + "/op", anchorKey: anchorKey}
 
-	sign := func(p intfed.CreateParams) string {
+	sign := func(p federation.CreateParams) string {
 		t.Helper()
 		p.Algorithm, p.Now, p.Lifetime = fapi.ES256, now, time.Hour
-		token, err := intfed.Create(p)
+		token, err := federation.Create(p)
 		if err != nil {
-			t.Fatalf("intfed.Create(%s about %s): %v", p.Issuer, p.Subject, err)
+			t.Fatalf("federation.Create(%s about %s): %v", p.Issuer, p.Subject, err)
 		}
 		return token
 	}
-	f.anchorConfig = sign(intfed.CreateParams{
+	f.anchorConfig = sign(federation.CreateParams{
 		Signer: anchorKey, KeyID: "ta", Issuer: f.anchorID, Subject: f.anchorID, JWKS: anchorJWKS,
 		Metadata: federationEntityMetadata(t, f.anchorID+"/fetch"),
 	})
-	f.anchorAboutSubject = sign(intfed.CreateParams{
+	f.anchorAboutSubject = sign(federation.CreateParams{
 		Signer: anchorKey, KeyID: "ta", Issuer: f.anchorID, Subject: f.subjectID, JWKS: subjectJWKS,
 	})
-	f.subjectConfig = sign(intfed.CreateParams{
+	f.subjectConfig = sign(federation.CreateParams{
 		Signer: subjectKey, KeyID: "op", Issuer: f.subjectID, Subject: f.subjectID, JWKS: subjectJWKS,
 		AuthorityHints: []string{f.anchorID},
 		Metadata: map[string]json.RawMessage{
 			"openid_provider": json.RawMessage(`{"issuer":"` + f.subjectID + `","token_endpoint":"` + f.subjectID + `/token"}`),
 		},
 	})
-	f.unconfiguredConfig = sign(intfed.CreateParams{
+	f.unconfiguredConfig = sign(federation.CreateParams{
 		Signer: unconfiguredKey, KeyID: "u", Issuer: unconfiguredEntityID, Subject: unconfiguredEntityID,
 		JWKS: jwksFor(t, "u", unconfiguredKey),
 	})
-	f.unconfiguredAboutAnchor = sign(intfed.CreateParams{
+	f.unconfiguredAboutAnchor = sign(federation.CreateParams{
 		Signer: unconfiguredKey, KeyID: "u", Issuer: unconfiguredEntityID, Subject: f.anchorID, JWKS: anchorJWKS,
 	})
 
@@ -129,7 +128,7 @@ func (f *twoAnchorResolveFixture) serve(token string) {
 // anchor, carrying trustChain.
 func (f *twoAnchorResolveFixture) signResponse(t *testing.T, trustChain []string) string {
 	t.Helper()
-	token, err := intfed.CreateResolveResponse(intfed.CreateResolveResponseParams{
+	token, err := federation.CreateResolveResponse(federation.CreateResolveResponseParams{
 		Signer: f.anchorKey, Algorithm: fapi.ES256, KeyID: "ta",
 		Issuer: f.anchorID, Subject: f.subjectID,
 		Now: time.Now(), Lifetime: time.Hour,
@@ -137,7 +136,7 @@ func (f *twoAnchorResolveFixture) signResponse(t *testing.T, trustChain []string
 		TrustChain: trustChain,
 	})
 	if err != nil {
-		t.Fatalf("intfed.CreateResolveResponse: %v", err)
+		t.Fatalf("federation.CreateResolveResponse: %v", err)
 	}
 	return token
 }

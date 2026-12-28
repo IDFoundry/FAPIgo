@@ -14,7 +14,6 @@ import (
 	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/fapihttp"
 	"go.idfoundry.dev/fapigo/federation"
-	intfed "go.idfoundry.dev/fapigo/internal/federation"
 )
 
 // loopbackHost is every entity's own host in this file's fixture:
@@ -46,7 +45,7 @@ type constrainedFederation struct {
 // non-nil, overrides LE's own declared metadata (default: a minimal
 // openid_relying_party object) — used by the allowed_entity_types tests
 // to give LE more than one metadata Entity Type to filter between.
-func setupConstrainedFederation(t *testing.T, constraints *intfed.Constraints, leMetadata map[string]json.RawMessage) *constrainedFederation {
+func setupConstrainedFederation(t *testing.T, constraints *federation.Constraints, leMetadata map[string]json.RawMessage) *constrainedFederation {
 	t.Helper()
 	return setupConstrainedFederationWith(t, constrainedFederationParams{constraints: constraints, leMetadata: leMetadata})
 }
@@ -56,8 +55,8 @@ func setupConstrainedFederation(t *testing.T, constraints *intfed.Constraints, l
 // which lasts aboutLELifetime (an hour when zero); leMetadata is as for
 // setupConstrainedFederation.
 type constrainedFederationParams struct {
-	constraints     *intfed.Constraints
-	policy          intfed.MetadataPolicy
+	constraints     *federation.Constraints
+	policy          federation.MetadataPolicy
 	leMetadata      map[string]json.RawMessage
 	aboutLELifetime time.Duration
 }
@@ -83,21 +82,21 @@ func setupConstrainedFederationWith(t *testing.T, p constrainedFederationParams)
 
 	taID, leID := taServer.URL, leServer.URL
 
-	sign := func(p intfed.CreateParams) string {
+	sign := func(p federation.CreateParams) string {
 		t.Helper()
-		token, err := intfed.Create(p)
+		token, err := federation.Create(p)
 		if err != nil {
-			t.Fatalf("intfed.Create: %v", err)
+			t.Fatalf("federation.Create: %v", err)
 		}
 		return token
 	}
 
-	taConfig := sign(intfed.CreateParams{
+	taConfig := sign(federation.CreateParams{
 		Signer: taKey, Algorithm: fapi.ES256, KeyID: "ta",
 		Issuer: taID, Subject: taID, Now: now, Lifetime: time.Hour, JWKS: taJWKS,
 		Metadata: federationEntityMetadata(t, taID+"/fetch"),
 	})
-	taAboutLE := sign(intfed.CreateParams{
+	taAboutLE := sign(federation.CreateParams{
 		Signer: taKey, Algorithm: fapi.ES256, KeyID: "ta",
 		Issuer: taID, Subject: leID, Now: now, Lifetime: aboutLELifetime, JWKS: leJWKS,
 		Constraints: constraints, MetadataPolicy: p.policy,
@@ -107,7 +106,7 @@ func setupConstrainedFederationWith(t *testing.T, p constrainedFederationParams)
 			"openid_relying_party": json.RawMessage(`{"redirect_uris":["` + leID + `/cb"],"response_types":["code"]}`),
 		}
 	}
-	leConfig := sign(intfed.CreateParams{
+	leConfig := sign(federation.CreateParams{
 		Signer: leKey, Algorithm: fapi.ES256, KeyID: "le",
 		Issuer: leID, Subject: leID, Now: now, Lifetime: time.Hour, JWKS: leJWKS,
 		AuthorityHints: []string{taID},
@@ -148,8 +147,8 @@ func (f *constrainedFederation) newResolver(t *testing.T) *federation.Resolver {
 }
 
 func TestResolveEnforcesNamingConstraintsExcluded(t *testing.T) {
-	f := setupConstrainedFederation(t, &intfed.Constraints{
-		NamingConstraints: &intfed.NamingConstraints{Excluded: []string{loopbackHost}},
+	f := setupConstrainedFederation(t, &federation.Constraints{
+		NamingConstraints: &federation.NamingConstraints{Excluded: []string{loopbackHost}},
 	}, nil)
 	r := f.newResolver(t)
 	if _, err := r.Resolve(context.Background(), f.leID); err == nil {
@@ -158,8 +157,8 @@ func TestResolveEnforcesNamingConstraintsExcluded(t *testing.T) {
 }
 
 func TestResolveEnforcesNamingConstraintsPermittedMismatch(t *testing.T) {
-	f := setupConstrainedFederation(t, &intfed.Constraints{
-		NamingConstraints: &intfed.NamingConstraints{Permitted: []string{"not-this-host.example.org"}},
+	f := setupConstrainedFederation(t, &federation.Constraints{
+		NamingConstraints: &federation.NamingConstraints{Permitted: []string{"not-this-host.example.org"}},
 	}, nil)
 	r := f.newResolver(t)
 	if _, err := r.Resolve(context.Background(), f.leID); err == nil {
@@ -171,8 +170,8 @@ func TestResolveEnforcesNamingConstraintsPermittedMismatch(t *testing.T) {
 // naming_constraints with "permitted": [] permits no Subordinate, so the
 // chain is refused, after a round trip through the signed statement.
 func TestResolveEnforcesAnEmptyNamingConstraintsPermitted(t *testing.T) {
-	f := setupConstrainedFederation(t, &intfed.Constraints{
-		NamingConstraints: &intfed.NamingConstraints{Permitted: []string{}},
+	f := setupConstrainedFederation(t, &federation.Constraints{
+		NamingConstraints: &federation.NamingConstraints{Permitted: []string{}},
 	}, nil)
 	r := f.newResolver(t)
 	if _, err := r.Resolve(context.Background(), f.leID); err == nil || !strings.Contains(err.Error(), "not within any permitted naming_constraints namespace") {
@@ -181,8 +180,8 @@ func TestResolveEnforcesAnEmptyNamingConstraintsPermitted(t *testing.T) {
 }
 
 func TestResolveAcceptsNamingConstraintsPermittedMatch(t *testing.T) {
-	f := setupConstrainedFederation(t, &intfed.Constraints{
-		NamingConstraints: &intfed.NamingConstraints{Permitted: []string{loopbackHost}},
+	f := setupConstrainedFederation(t, &federation.Constraints{
+		NamingConstraints: &federation.NamingConstraints{Permitted: []string{loopbackHost}},
 	}, nil)
 	r := f.newResolver(t)
 	if _, err := r.Resolve(context.Background(), f.leID); err != nil {
@@ -195,8 +194,8 @@ func TestResolveAcceptsNamingConstraintsPermittedMatch(t *testing.T) {
 // excluded list is invalid, regardless of the information appearing in
 // the permitted list."
 func TestResolveNamingConstraintsExcludedOverridesPermitted(t *testing.T) {
-	f := setupConstrainedFederation(t, &intfed.Constraints{
-		NamingConstraints: &intfed.NamingConstraints{
+	f := setupConstrainedFederation(t, &federation.Constraints{
+		NamingConstraints: &federation.NamingConstraints{
 			Permitted: []string{loopbackHost},
 			Excluded:  []string{loopbackHost},
 		},
@@ -220,7 +219,7 @@ func TestResolveFiltersDisallowedEntityTypes(t *testing.T) {
 		"openid_relying_party": json.RawMessage(`{"redirect_uris":["https://rp.example/cb"],"response_types":["code"]}`),
 		"openid_provider":      json.RawMessage(`{"authorization_endpoint":"https://op.example/authorize"}`),
 	}
-	f := setupConstrainedFederation(t, &intfed.Constraints{AllowedEntityTypes: []string{"openid_relying_party"}}, leMetadata)
+	f := setupConstrainedFederation(t, &federation.Constraints{AllowedEntityTypes: []string{"openid_relying_party"}}, leMetadata)
 	r := f.newResolver(t)
 	result, err := r.Resolve(context.Background(), f.leID)
 	if err != nil {
@@ -239,7 +238,7 @@ func TestResolveKeepsFederationEntityMetadataDespiteAllowedEntityTypes(t *testin
 		"openid_relying_party": json.RawMessage(`{"redirect_uris":["https://rp.example/cb"],"response_types":["code"]}`),
 		"federation_entity":    json.RawMessage(`{"organization_name":"Example RP"}`),
 	}
-	f := setupConstrainedFederation(t, &intfed.Constraints{AllowedEntityTypes: []string{"openid_relying_party"}}, leMetadata)
+	f := setupConstrainedFederation(t, &federation.Constraints{AllowedEntityTypes: []string{"openid_relying_party"}}, leMetadata)
 	r := f.newResolver(t)
 	result, err := r.Resolve(context.Background(), f.leID)
 	if err != nil {
@@ -270,12 +269,12 @@ func TestResolveAllowsAnyEntityTypeWithoutAllowedEntityTypesConstraint(t *testin
 // but with an Intermediate (I1) between TA and LE, and intermediateConstraints
 // embedded in I1's own Subordinate Statement about LE — exercising
 // Resolve's constraint collection in the "superior is an Intermediate,
-// not yet a Trust Anchor" branch (intfed.Statement.ClaimedConstraints,
+// not yet a Trust Anchor" branch (federation.Statement.ClaimedConstraints,
 // an unverified read deferred until the whole chain is proven valid),
 // which setupConstrainedFederation's own two-level TA -> LE topology
 // never reaches (there, the constraint always comes from the
 // TrustAnchor-terminal branch's already-verified aboveClaims instead).
-func setupThreeLevelConstrainedFederation(t *testing.T, taConstraints, intermediateConstraints *intfed.Constraints) *constrainedFederation {
+func setupThreeLevelConstrainedFederation(t *testing.T, taConstraints, intermediateConstraints *federation.Constraints) *constrainedFederation {
 	t.Helper()
 	now := time.Now()
 
@@ -294,37 +293,37 @@ func setupThreeLevelConstrainedFederation(t *testing.T, taConstraints, intermedi
 
 	taID, i1ID, leID := taServer.URL, i1Server.URL, leServer.URL
 
-	sign := func(p intfed.CreateParams) string {
+	sign := func(p federation.CreateParams) string {
 		t.Helper()
-		token, err := intfed.Create(p)
+		token, err := federation.Create(p)
 		if err != nil {
-			t.Fatalf("intfed.Create: %v", err)
+			t.Fatalf("federation.Create: %v", err)
 		}
 		return token
 	}
 
-	taConfig := sign(intfed.CreateParams{
+	taConfig := sign(federation.CreateParams{
 		Signer: taKey, Algorithm: fapi.ES256, KeyID: "ta",
 		Issuer: taID, Subject: taID, Now: now, Lifetime: time.Hour, JWKS: taJWKS,
 		Metadata: federationEntityMetadata(t, taID+"/fetch"),
 	})
-	taAboutI1 := sign(intfed.CreateParams{
+	taAboutI1 := sign(federation.CreateParams{
 		Signer: taKey, Algorithm: fapi.ES256, KeyID: "ta",
 		Issuer: taID, Subject: i1ID, Now: now, Lifetime: time.Hour, JWKS: i1JWKS,
 		Constraints: taConstraints,
 	})
-	i1Config := sign(intfed.CreateParams{
+	i1Config := sign(federation.CreateParams{
 		Signer: i1Key, Algorithm: fapi.ES256, KeyID: "i1",
 		Issuer: i1ID, Subject: i1ID, Now: now, Lifetime: time.Hour, JWKS: i1JWKS,
 		AuthorityHints: []string{taID},
 		Metadata:       federationEntityMetadata(t, i1ID+"/fetch"),
 	})
-	i1AboutLE := sign(intfed.CreateParams{
+	i1AboutLE := sign(federation.CreateParams{
 		Signer: i1Key, Algorithm: fapi.ES256, KeyID: "i1",
 		Issuer: i1ID, Subject: leID, Now: now, Lifetime: time.Hour, JWKS: leJWKS,
 		Constraints: intermediateConstraints,
 	})
-	leConfig := sign(intfed.CreateParams{
+	leConfig := sign(federation.CreateParams{
 		Signer: leKey, Algorithm: fapi.ES256, KeyID: "le",
 		Issuer: leID, Subject: leID, Now: now, Lifetime: time.Hour, JWKS: leJWKS,
 		AuthorityHints: []string{i1ID},
@@ -356,8 +355,8 @@ func setupThreeLevelConstrainedFederation(t *testing.T, taConstraints, intermedi
 }
 
 func TestResolveEnforcesIntermediateNamingConstraints(t *testing.T) {
-	f := setupThreeLevelConstrainedFederation(t, nil, &intfed.Constraints{
-		NamingConstraints: &intfed.NamingConstraints{Excluded: []string{loopbackHost}},
+	f := setupThreeLevelConstrainedFederation(t, nil, &federation.Constraints{
+		NamingConstraints: &federation.NamingConstraints{Excluded: []string{loopbackHost}},
 	})
 	r := f.newResolver(t)
 	if _, err := r.Resolve(context.Background(), f.leID); err == nil {
@@ -378,7 +377,7 @@ func TestResolveAcceptsIntermediateWithNoConstraints(t *testing.T) {
 // max_path_length=0 forbids any Intermediate between TA and LE, but
 // this fixture's chain (TA -> I1 -> LE) has exactly one (I1).
 func TestResolveEnforcesMaxPathLengthConstraint(t *testing.T) {
-	f := setupThreeLevelConstrainedFederation(t, &intfed.Constraints{MaxPathLength: 0, HasMaxPathLength: true}, nil)
+	f := setupThreeLevelConstrainedFederation(t, &federation.Constraints{MaxPathLength: 0, HasMaxPathLength: true}, nil)
 	r := f.newResolver(t)
 	if _, err := r.Resolve(context.Background(), f.leID); err == nil {
 		t.Fatalf("Resolve(TA max_path_length=0, 1 actual intermediate) = nil error, want error")
@@ -386,7 +385,7 @@ func TestResolveEnforcesMaxPathLengthConstraint(t *testing.T) {
 }
 
 func TestResolveAcceptsSatisfiedMaxPathLengthConstraint(t *testing.T) {
-	f := setupThreeLevelConstrainedFederation(t, &intfed.Constraints{MaxPathLength: 1, HasMaxPathLength: true}, nil)
+	f := setupThreeLevelConstrainedFederation(t, &federation.Constraints{MaxPathLength: 1, HasMaxPathLength: true}, nil)
 	r := f.newResolver(t)
 	if _, err := r.Resolve(context.Background(), f.leID); err != nil {
 		t.Fatalf("Resolve(TA max_path_length=1, 1 actual intermediate): %v, want nil error", err)

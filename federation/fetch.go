@@ -10,7 +10,6 @@ import (
 
 	"go.idfoundry.dev/fapigo/fapihttp"
 	"go.idfoundry.dev/fapigo/internal/fedaccess"
-	intfed "go.idfoundry.dev/fapigo/internal/federation"
 )
 
 // EntityStatementContentType is the content type every successful
@@ -145,19 +144,19 @@ func ValidEntityID(id string) error {
 // not a re-serialization of the parsed claims, which is not guaranteed
 // to be byte-identical (canonicalization, member order) and would
 // break the signature a verifier checks it against.
-func fetchEntityConfiguration(ctx context.Context, fetcher *fapihttp.Fetcher, entityID string) (intfed.Statement, string, error) {
+func fetchEntityConfiguration(ctx context.Context, fetcher *fapihttp.Fetcher, entityID string) (parsedStatement, string, error) {
 	target, err := wellKnownURL(entityID)
 	if err != nil {
-		return intfed.Statement{}, "", err
+		return parsedStatement{}, "", err
 	}
 	res, err := fetcher.Fetch(ctx, fapihttp.FetchRequest{URL: target, ExpectedContentType: EntityStatementContentType})
 	if err != nil {
-		return intfed.Statement{}, "", fmt.Errorf("federation: fetch entity configuration for %s: %w", fedaccess.QuoteEntityID(entityID), err)
+		return parsedStatement{}, "", fmt.Errorf("federation: fetch entity configuration for %s: %w", fedaccess.QuoteEntityID(entityID), err)
 	}
 	token := string(res.Body)
-	stmt, err := intfed.Parse(token)
+	stmt, err := parseStatement(token)
 	if err != nil {
-		return intfed.Statement{}, "", fmt.Errorf("federation: parse entity configuration for %s: %w", fedaccess.QuoteEntityID(entityID), err)
+		return parsedStatement{}, "", fmt.Errorf("federation: parse entity configuration for %s: %w", fedaccess.QuoteEntityID(entityID), err)
 	}
 	return stmt, token, nil
 }
@@ -168,13 +167,13 @@ func fetchEntityConfiguration(ctx context.Context, fetcher *fapihttp.Fetcher, en
 // compact-serialized token alongside the parsed Statement — see
 // fetchEntityConfiguration's own doc comment for why the raw token,
 // specifically, is needed.
-func fetchSubordinateStatement(ctx context.Context, fetcher *fapihttp.Fetcher, issuerFetchEndpoint, subjectID string) (intfed.Statement, string, error) {
+func fetchSubordinateStatement(ctx context.Context, fetcher *fapihttp.Fetcher, issuerFetchEndpoint, subjectID string) (parsedStatement, string, error) {
 	target, err := url.Parse(issuerFetchEndpoint)
 	if err != nil {
-		return intfed.Statement{}, "", fmt.Errorf("federation: invalid federation_fetch_endpoint %q: %w", issuerFetchEndpoint, err)
+		return parsedStatement{}, "", fmt.Errorf("federation: invalid federation_fetch_endpoint %q: %w", issuerFetchEndpoint, err)
 	}
 	if target.Scheme != "https" {
-		return intfed.Statement{}, "", fmt.Errorf("federation: federation_fetch_endpoint %q must use https", issuerFetchEndpoint)
+		return parsedStatement{}, "", fmt.Errorf("federation: federation_fetch_endpoint %q must use https", issuerFetchEndpoint)
 	}
 	q := target.Query()
 	q.Set("sub", subjectID)
@@ -182,12 +181,12 @@ func fetchSubordinateStatement(ctx context.Context, fetcher *fapihttp.Fetcher, i
 
 	res, err := fetcher.Fetch(ctx, fapihttp.FetchRequest{URL: target, ExpectedContentType: EntityStatementContentType})
 	if err != nil {
-		return intfed.Statement{}, "", fmt.Errorf("federation: fetch subordinate statement for %q from %q: %w", subjectID, issuerFetchEndpoint, err)
+		return parsedStatement{}, "", fmt.Errorf("federation: fetch subordinate statement for %q from %q: %w", subjectID, issuerFetchEndpoint, err)
 	}
 	token := string(res.Body)
-	stmt, err := intfed.Parse(token)
+	stmt, err := parseStatement(token)
 	if err != nil {
-		return intfed.Statement{}, "", fmt.Errorf("federation: parse subordinate statement for %q from %q: %w", subjectID, issuerFetchEndpoint, err)
+		return parsedStatement{}, "", fmt.Errorf("federation: parse subordinate statement for %q from %q: %w", subjectID, issuerFetchEndpoint, err)
 	}
 	return stmt, token, nil
 }

@@ -81,11 +81,11 @@ jobs:
             name: FuzzSignVerifyTamper
           - pkg: ./internal/canonical
             name: FuzzURI
-          - pkg: ./internal/federation
+          - pkg: ./federation
             name: FuzzParseEntityStatement
-          - pkg: ./internal/federation
+          - pkg: ./federation
             name: FuzzParseTrustMark
-          - pkg: ./internal/federation
+          - pkg: ./federation
             name: FuzzMetadataPolicy
           - pkg: ./internal/fedregistration
             name: FuzzRegisteredClientConfigFromMetadata
@@ -95,13 +95,13 @@ jobs:
             name: FuzzApplySuperiorMetadata
           - pkg: ./federation
             name: FuzzValidEntityID
-          - pkg: ./internal/federation
+          - pkg: ./federation
             name: FuzzParseTrustMarkDelegation
-          - pkg: ./internal/federation
+          - pkg: ./federation
             name: FuzzParseResolveResponse
-          - pkg: ./internal/federation
+          - pkg: ./federation
             name: FuzzParseHistoricalKeysResponse
-          - pkg: ./internal/federation
+          - pkg: ./federation
             name: FuzzParseTrustMarkStatusResponse
           - pkg: ./internal/jwe
             name: FuzzDecrypt

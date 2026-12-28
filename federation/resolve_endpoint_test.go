@@ -13,7 +13,6 @@ import (
 
 	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/federation"
-	intfed "go.idfoundry.dev/fapigo/internal/federation"
 )
 
 // selfAnchoredResolveEndpoint starts an httptest.TLSServer that is its
@@ -42,17 +41,17 @@ func selfAnchoredResolveEndpointRecording(t *testing.T, subject string, metadata
 	entityID = ts.URL
 	resolveEndpoint = entityID + "/resolve"
 
-	ecToken, err := intfed.Create(intfed.CreateParams{
+	ecToken, err := federation.Create(federation.CreateParams{
 		Signer: key, Algorithm: fapi.ES256, KeyID: "resolver-key",
 		Issuer: entityID, Subject: entityID,
 		Now: time.Now(), Lifetime: time.Hour, JWKS: jwks,
 	})
 	if err != nil {
-		t.Fatalf("intfed.Create: %v", err)
+		t.Fatalf("federation.Create: %v", err)
 	}
 	mux.HandleFunc("/.well-known/openid-federation", serveStatement(ecToken))
 
-	responseToken, err := intfed.CreateResolveResponse(intfed.CreateResolveResponseParams{
+	responseToken, err := federation.CreateResolveResponse(federation.CreateResolveResponseParams{
 		Signer: key, Algorithm: fapi.ES256, KeyID: "resolver-key",
 		Issuer: entityID, Subject: subject,
 		Now: time.Now(), Lifetime: time.Hour,
@@ -61,7 +60,7 @@ func selfAnchoredResolveEndpointRecording(t *testing.T, subject string, metadata
 		Metadata: metadata, TrustChain: []string{ecToken},
 	})
 	if err != nil {
-		t.Fatalf("intfed.CreateResolveResponse: %v", err)
+		t.Fatalf("federation.CreateResolveResponse: %v", err)
 	}
 	mux.HandleFunc("/resolve", func(w http.ResponseWriter, r *http.Request) {
 		if queries != nil {
@@ -183,13 +182,13 @@ func TestResolveViaEndpointRejectsMalformedResponseBody(t *testing.T) {
 	entityID := ts.URL
 	key := generateKey(t)
 	jwks := jwksFor(t, "k", key)
-	ecToken, err := intfed.Create(intfed.CreateParams{
+	ecToken, err := federation.Create(federation.CreateParams{
 		Signer: key, Algorithm: fapi.ES256, KeyID: "k",
 		Issuer: entityID, Subject: entityID,
 		Now: time.Now(), Lifetime: time.Hour, JWKS: jwks,
 	})
 	if err != nil {
-		t.Fatalf("intfed.Create: %v", err)
+		t.Fatalf("federation.Create: %v", err)
 	}
 	mux.HandleFunc("/.well-known/openid-federation", serveStatement(ecToken))
 	mux.HandleFunc("/resolve", func(w http.ResponseWriter, r *http.Request) {
@@ -224,17 +223,17 @@ func TestResolveViaEndpointRejectsSignatureMismatch(t *testing.T) {
 	key := generateKey(t)
 	otherKey := generateKey(t)
 	jwks := jwksFor(t, "k", key)
-	ecToken, err := intfed.Create(intfed.CreateParams{
+	ecToken, err := federation.Create(federation.CreateParams{
 		Signer: key, Algorithm: fapi.ES256, KeyID: "k",
 		Issuer: entityID, Subject: entityID,
 		Now: time.Now(), Lifetime: time.Hour, JWKS: jwks,
 	})
 	if err != nil {
-		t.Fatalf("intfed.Create: %v", err)
+		t.Fatalf("federation.Create: %v", err)
 	}
 	mux.HandleFunc("/.well-known/openid-federation", serveStatement(ecToken))
 
-	responseToken, err := intfed.CreateResolveResponse(intfed.CreateResolveResponseParams{
+	responseToken, err := federation.CreateResolveResponse(federation.CreateResolveResponseParams{
 		Signer: otherKey, Algorithm: fapi.ES256, KeyID: "k",
 		Issuer: entityID, Subject: "https://op.example.org",
 		Now: time.Now(), Lifetime: time.Hour,
@@ -242,7 +241,7 @@ func TestResolveViaEndpointRejectsSignatureMismatch(t *testing.T) {
 		TrustChain: []string{ecToken},
 	})
 	if err != nil {
-		t.Fatalf("intfed.CreateResolveResponse: %v", err)
+		t.Fatalf("federation.CreateResolveResponse: %v", err)
 	}
 	mux.HandleFunc("/resolve", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", federation.ResolveResponseContentType)

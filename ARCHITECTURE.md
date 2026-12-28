@@ -82,9 +82,9 @@ fapigo/                    // package fapi: shared value types only
 │   ├── requestobject/         // request object sign (client) / verify (server)
 │   ├── clientassertion/       // client assertion create (client) / verify (server)
 │   ├── clientattestation/      // OAuth 2.0 attestation-based client authentication
-│   ├── federation/             // OpenID Federation 1.0 Entity Statement wire primitives
 │   ├── fedregistration/        // OpenID Federation 1.0 §12.1 automatic client registration, which server wires in
-│   ├── fedaccess/              // how fedregistration reaches a federation.Resolver's limits and resolved policy
+│   ├── fedaccess/              // how fedregistration reaches a federation.Resolver's limits, resolved policy and policy helpers
+│   ├── fedtest/                // federation JWTs for the tests of the packages around federation (test-only)
 │   ├── token/                 // token issue (server) / validate (client, resource)
 │   ├── metadata/               // AS metadata document parsing (the client's discovery)
 │   ├── httperror/               // shared error-type (server/resource/federation) mechanical bookkeeping
@@ -1776,7 +1776,8 @@ check. Everything JOSE-shaped stays under `internal/jose` (plus
 `internal/jwe` for encryption) and its asymmetric callers
 (`internal/dpop`, `internal/jarm`,
 `internal/requestobject`, `internal/clientassertion`,
-`internal/clientattestation`, `internal/federation`, `internal/token`);
+`internal/clientattestation`, `internal/token`, and the unexported
+wire-level files of `federation`);
 the public surface is limited to `keys.KeyManager`, registered public
 key types, the closed `SignatureAlgorithm` enum, and each role's own
 signed protocol outputs. The one narrow exception is

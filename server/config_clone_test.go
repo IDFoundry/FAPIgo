@@ -10,7 +10,7 @@ import (
 
 	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/federation"
-	intfed "go.idfoundry.dev/fapigo/internal/federation"
+	"go.idfoundry.dev/fapigo/internal/fedtest"
 	"go.idfoundry.dev/fapigo/internal/jose"
 	"go.idfoundry.dev/fapigo/keys"
 	"go.idfoundry.dev/fapigo/server"
@@ -246,17 +246,14 @@ func viewOfServer(t *testing.T, srv *server.Server, f *automaticRegistrationFixt
 	if err != nil {
 		t.Fatalf("EntityConfiguration: %v", err)
 	}
-	parsed, err := intfed.Parse(statement)
-	if err != nil {
-		t.Fatalf("intfed.Parse: %v", err)
-	}
-	published, err := jose.ParseJWKSet(parsed.ClaimedJWKS())
+	parsed := fedtest.ReadStatement(t, statement)
+	published, err := jose.ParseJWKSet(parsed.Claims["jwks"])
 	if err != nil {
 		t.Fatalf("jose.ParseJWKSet(the Entity Configuration's jwks): %v", err)
 	}
 	view := serverView{
 		Metadata:              srv.Metadata(ctx),
-		AuthorityHints:        parsed.ClaimedAuthorityHints(),
+		AuthorityHints:        parsed.Strings(t, "authority_hints"),
 		PublishedKeyIDs:       publishedKeyIDs(published),
 		AutomaticSubjectTypes: srv.AutomaticRegistrationSubjectTypes(),
 		FederatedPush:         "pushed",

@@ -2,13 +2,15 @@ package server_test
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"testing"
 	"time"
 
 	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/federation"
-	intfed "go.idfoundry.dev/fapigo/internal/federation"
+	"go.idfoundry.dev/fapigo/internal/fedtest"
+	"go.idfoundry.dev/fapigo/internal/jose"
 	"go.idfoundry.dev/fapigo/server"
 )
 
@@ -31,21 +33,29 @@ func TestServerHistoricalKeys(t *testing.T) {
 		t.Fatalf("HistoricalKeys: %v", err)
 	}
 
-	resp, err := intfed.ParseHistoricalKeysResponse(token)
-	if err != nil {
-		t.Fatalf("ParseHistoricalKeysResponse: %v", err)
+	// Read as a signed JSON object, not with the code that wrote it: a
+	// jwk-set+jwt from this server, signed with its federation key, no
+	// later than now, listing the one retired key with its revocation.
+	resp := fedtest.Verified(t, token, &federationKey.PublicKey, fapi.ES256)
+	if !jose.TypeIs(resp.Header.Type, fedtest.HistoricalKeysType) {
+		t.Errorf("typ = %q, want %s", resp.Header.Type, fedtest.HistoricalKeysType)
 	}
-	if resp.KeyID() != "fed-as-kid" {
-		t.Errorf("kid = %q, want the federation signing key's", resp.KeyID())
+	if resp.Header.KeyID != "fed-as-kid" {
+		t.Errorf("kid = %q, want the federation signing key's", resp.Header.KeyID)
 	}
-	claims, err := resp.Verify(&federationKey.PublicKey, intfed.HistoricalKeysVerifyPolicy{
-		ExpectedIssuer: testIssuer, Algorithm: fapi.ES256, Now: time.Now(), MaxClockSkew: time.Minute,
-	})
-	if err != nil {
-		t.Fatalf("Verify(against the federation key): %v", err)
+	if iss := resp.String(t, "iss"); iss != testIssuer {
+		t.Errorf("iss = %q, want %q", iss, testIssuer)
 	}
-	if len(claims.Keys) != 1 || claims.Keys[0].KeyID != "retired-fed-kid" || claims.Keys[0].Revoked == nil {
-		t.Errorf("Keys = %+v", claims.Keys)
+	if iat := resp.Time(t, "iat"); iat.After(time.Now().Add(time.Minute)) {
+		t.Errorf("iat = %v, want it no later than now", iat)
+	}
+	var listed []struct {
+		KeyID   string          `json:"kid"`
+		Revoked json.RawMessage `json:"revoked"`
+	}
+	resp.Decode(t, "keys", &listed)
+	if len(listed) != 1 || listed[0].KeyID != "retired-fed-kid" || listed[0].Revoked == nil {
+		t.Errorf("keys = %+v", listed)
 	}
 }
 

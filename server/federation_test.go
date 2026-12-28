@@ -10,7 +10,7 @@ import (
 
 	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/federation"
-	intfed "go.idfoundry.dev/fapigo/internal/federation"
+	"go.idfoundry.dev/fapigo/internal/fedtest"
 	"go.idfoundry.dev/fapigo/internal/jose"
 	"go.idfoundry.dev/fapigo/keys"
 	"go.idfoundry.dev/fapigo/server"
@@ -77,34 +77,28 @@ func TestServerEntityConfiguration(t *testing.T) {
 		t.Fatalf("EntityConfiguration: %v", err)
 	}
 
-	stmt, err := intfed.Parse(token)
-	if err != nil {
-		t.Fatalf("intfed.Parse: %v", err)
+	stmt := fedtest.ReadStatement(t, token)
+	if stmt.String(t, "iss") != testIssuer || stmt.String(t, "sub") != testIssuer {
+		t.Errorf("iss/sub = %q/%q, want both equal to the configured entity ID", stmt.String(t, "iss"), stmt.String(t, "sub"))
 	}
-	if stmt.ClaimedIssuer() != testIssuer || stmt.ClaimedSubject() != testIssuer {
-		t.Errorf("iss/sub = %q/%q, want both equal to the configured entity ID", stmt.ClaimedIssuer(), stmt.ClaimedSubject())
-	}
-	if got := stmt.ClaimedAuthorityHints(); len(got) != 1 || got[0] != "https://ta.example.org" {
+	if got := stmt.Strings(t, "authority_hints"); len(got) != 1 || got[0] != "https://ta.example.org" {
 		t.Errorf("ClaimedAuthorityHints = %v, want [https://ta.example.org]", got)
 	}
 
-	candidates, err := jose.ParseJWKSet(stmt.ClaimedJWKS())
+	candidates, err := jose.ParseJWKSet(stmt.Claims["jwks"])
 	if err != nil {
 		t.Fatalf("jose.ParseJWKSet(ClaimedJWKS): %v", err)
 	}
 	if len(candidates) != 1 {
 		t.Fatalf("ParseJWKSet returned %d keys, want 1", len(candidates))
 	}
-	claims, err := stmt.Verify(candidates[0].PublicKey, intfed.VerifyPolicy{
-		ExpectedIssuer: testIssuer, ExpectedSubject: testIssuer,
+	verified := fedtest.VerifiedStatement(t, token, candidates[0].PublicKey, fedtest.StatementPolicy{
+		Issuer: testIssuer, Subject: testIssuer,
 		Algorithm: fapi.ES256, Now: time.Now(), MaxLifetime: 2 * time.Hour,
 	})
-	if err != nil {
-		t.Fatalf("Verify(self-issued statement against its own claimed key): %v", err)
-	}
-	op, ok := claims.Metadata["openid_provider"]
+	op, ok := verified.Metadata(t)["openid_provider"]
 	if !ok {
-		t.Fatalf("Metadata missing openid_provider: %v", claims.Metadata)
+		t.Fatalf("Metadata missing openid_provider: %v", verified.Metadata(t))
 	}
 	var opMeta struct {
 		Issuer string `json:"issuer"`
@@ -172,14 +166,11 @@ func TestServerEntityConfigurationPublishesTrustMarks(t *testing.T) {
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
-	markJWT, err := intfed.CreateTrustMark(intfed.CreateTrustMarkParams{
+	markJWT := fedtest.IssueTrustMark(t, fedtest.TrustMark{
 		Signer: generateKey(t), Algorithm: fapi.ES256, KeyID: "tmi",
 		Issuer: "https://tmi.example.org", Subject: testIssuer,
 		TrustMarkType: "https://federation.example.org/marks/loa-high", Now: time.Now(),
 	})
-	if err != nil {
-		t.Fatalf("CreateTrustMark: %v", err)
-	}
 	mark := federation.RawTrustMark{TrustMarkType: "https://federation.example.org/marks/loa-high", TrustMark: markJWT}
 	token, err := srv.EntityConfiguration(context.Background(), federation.EntityConfigurationParams{
 		Metadata:   map[string]json.RawMessage{"openid_provider": json.RawMessage(`{"issuer":"` + testIssuer + `"}`)},
@@ -188,19 +179,12 @@ func TestServerEntityConfigurationPublishesTrustMarks(t *testing.T) {
 	if err != nil {
 		t.Fatalf("EntityConfiguration: %v", err)
 	}
-	stmt, err := intfed.Parse(token)
-	if err != nil {
-		t.Fatalf("intfed.Parse: %v", err)
-	}
-	claims, err := stmt.Verify(&key.PublicKey, intfed.VerifyPolicy{
-		ExpectedIssuer: testIssuer, ExpectedSubject: testIssuer,
+	verified := fedtest.VerifiedStatement(t, token, &key.PublicKey, fedtest.StatementPolicy{
+		Issuer: testIssuer, Subject: testIssuer,
 		Algorithm: fapi.ES256, Now: time.Now(), MaxLifetime: 2 * time.Hour,
 	})
-	if err != nil {
-		t.Fatalf("Verify: %v", err)
-	}
-	if len(claims.TrustMarks) != 1 || claims.TrustMarks[0] != mark {
-		t.Fatalf("TrustMarks = %v, want [%v]", claims.TrustMarks, mark)
+	if marks := verified.TrustMarks(t); len(marks) != 1 || marks[0] != mark {
+		t.Fatalf("TrustMarks = %v, want [%v]", marks, mark)
 	}
 }
 

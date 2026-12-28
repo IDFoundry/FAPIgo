@@ -12,7 +12,6 @@ import (
 
 	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/federation"
-	intfed "go.idfoundry.dev/fapigo/internal/federation"
 )
 
 // statusIssuerUnderSuperior is a Trust Mark Issuer below a Trust Anchor
@@ -35,27 +34,27 @@ func setupStatusIssuerUnderSuperior(t *testing.T, statusIssuedAt func(now time.T
 	t.Cleanup(taServer.Close)
 	t.Cleanup(issuerServer.Close)
 	taID, issuerID := taServer.URL, issuerServer.URL
-	create := func(p intfed.CreateParams) string {
+	create := func(p federation.CreateParams) string {
 		t.Helper()
 		p.Algorithm, p.Now, p.Lifetime = fapi.ES256, now, time.Hour
-		token, err := intfed.Create(p)
+		token, err := federation.Create(p)
 		if err != nil {
-			t.Fatalf("intfed.Create: %v", err)
+			t.Fatalf("federation.Create: %v", err)
 		}
 		return token
 	}
 	entityMetadata := func(members map[string]string) map[string]json.RawMessage {
 		return map[string]json.RawMessage{"federation_entity": mustJSON(t, members)}
 	}
-	taMux.HandleFunc("/.well-known/openid-federation", serveStatement(create(intfed.CreateParams{
+	taMux.HandleFunc("/.well-known/openid-federation", serveStatement(create(federation.CreateParams{
 		Signer: taKey, KeyID: "ta", Issuer: taID, Subject: taID, JWKS: jwksFor(t, "ta", taKey),
 		Metadata: entityMetadata(map[string]string{"federation_fetch_endpoint": taID + "/fetch"}),
 	})))
-	taMux.HandleFunc("/fetch", serveStatement(create(intfed.CreateParams{
+	taMux.HandleFunc("/fetch", serveStatement(create(federation.CreateParams{
 		Signer: taKey, KeyID: "ta", Issuer: taID, Subject: issuerID, JWKS: jwksFor(t, "issuer", issuerKey),
 		Metadata: entityMetadata(map[string]string{"federation_trust_mark_status_endpoint": taID + "/status"}),
 	})))
-	issuerMux.HandleFunc("/.well-known/openid-federation", serveStatement(create(intfed.CreateParams{
+	issuerMux.HandleFunc("/.well-known/openid-federation", serveStatement(create(federation.CreateParams{
 		Signer: issuerKey, KeyID: "issuer", Issuer: issuerID, Subject: issuerID, JWKS: jwksFor(t, "issuer", issuerKey),
 		AuthorityHints: []string{taID},
 		Metadata:       entityMetadata(map[string]string{"federation_trust_mark_status_endpoint": issuerID + "/status"}),
@@ -69,9 +68,9 @@ func setupStatusIssuerUnderSuperior(t *testing.T, statusIssuedAt func(now time.T
 	answer := func(queries *atomic.Int32) http.HandlerFunc {
 		return func(w http.ResponseWriter, _ *http.Request) {
 			queries.Add(1)
-			response, err := intfed.CreateTrustMarkStatusResponse(intfed.CreateTrustMarkStatusResponseParams{
+			response, err := federation.CreateTrustMarkStatusResponse(federation.CreateTrustMarkStatusResponseParams{
 				Signer: issuerKey, Algorithm: fapi.ES256, KeyID: "issuer",
-				Issuer: issuerID, TrustMark: f.trustMark, Status: intfed.TrustMarkStatusActive, Now: statusIssuedAt(now),
+				Issuer: issuerID, TrustMark: f.trustMark, Status: federation.TrustMarkStatusActive, Now: statusIssuedAt(now),
 			})
 			if err != nil {
 				t.Errorf("CreateTrustMarkStatusResponse: %v", err)
@@ -124,7 +123,7 @@ func TestCheckTrustMarkStatusUsesTheIssuersOwnEndpoint(t *testing.T) {
 func TestCheckTrustMarkStatusRefusesAnOldResponse(t *testing.T) {
 	issuedAt := func(now time.Time) time.Time { return now.Add(-federation.DefaultMaxTrustMarkStatusAge - time.Minute) }
 	f := setupStatusIssuerUnderSuperior(t, issuedAt, 0)
-	if _, err := f.resolver.CheckTrustMarkStatus(context.Background(), f.trustMark); !errors.Is(err, intfed.ErrTrustMarkStatusResponseTooOld) {
+	if _, err := f.resolver.CheckTrustMarkStatus(context.Background(), f.trustMark); !errors.Is(err, federation.ErrTrustMarkStatusResponseTooOld) {
 		t.Fatalf("CheckTrustMarkStatus(old response) = %v, want ErrTrustMarkStatusResponseTooOld", err)
 	}
 	// A federation whose issuers cache their answers raises the bound.

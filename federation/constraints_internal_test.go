@@ -3,8 +3,6 @@ package federation
 import (
 	"encoding/json"
 	"testing"
-
-	intfed "go.idfoundry.dev/fapigo/internal/federation"
 )
 
 func TestDomainNameConstraintMatchesExactHost(t *testing.T) {
@@ -71,21 +69,21 @@ func TestEntityIDHostRejectsUnparseableEntityID(t *testing.T) {
 }
 
 func TestCheckNamingConstraintPropagatesUnparseableEntityID(t *testing.T) {
-	nc := intfed.NamingConstraints{Excluded: []string{"example.com"}}
+	nc := NamingConstraints{Excluded: []string{"example.com"}}
 	if err := checkNamingConstraint(nc, "http://[::1"); err == nil {
 		t.Fatalf("checkNamingConstraint(unparseable entity ID) = nil error, want error")
 	}
 }
 
 func TestCheckNamingConstraintExcludedRejects(t *testing.T) {
-	nc := intfed.NamingConstraints{Excluded: []string{".excluded.example.com"}}
+	nc := NamingConstraints{Excluded: []string{".excluded.example.com"}}
 	if err := checkNamingConstraint(nc, "https://rp.excluded.example.com"); err == nil {
 		t.Fatalf("checkNamingConstraint(excluded) = nil error, want error")
 	}
 }
 
 func TestCheckNamingConstraintPermittedRequiresMatch(t *testing.T) {
-	nc := intfed.NamingConstraints{Permitted: []string{".permitted.example.com"}}
+	nc := NamingConstraints{Permitted: []string{".permitted.example.com"}}
 	if err := checkNamingConstraint(nc, "https://rp.other.example.com"); err == nil {
 		t.Fatalf("checkNamingConstraint(not in permitted namespace) = nil error, want error")
 	}
@@ -95,7 +93,7 @@ func TestCheckNamingConstraintPermittedRequiresMatch(t *testing.T) {
 }
 
 func TestCheckNamingConstraintNoPermittedAllowsAnything(t *testing.T) {
-	nc := intfed.NamingConstraints{}
+	nc := NamingConstraints{}
 	if err := checkNamingConstraint(nc, "https://rp.anything.example.org"); err != nil {
 		t.Fatalf("checkNamingConstraint(empty constraint): %v, want nil error", err)
 	}
@@ -105,14 +103,14 @@ func TestCheckNamingConstraintNoPermittedAllowsAnything(t *testing.T) {
 // list present but empty permits no name, rather than being read as
 // absent.
 func TestCheckNamingConstraintEmptyPermittedAllowsNothing(t *testing.T) {
-	nc := intfed.NamingConstraints{Permitted: []string{}}
+	nc := NamingConstraints{Permitted: []string{}}
 	if err := checkNamingConstraint(nc, "https://rp.anything.example.org"); err == nil {
 		t.Fatal("checkNamingConstraint(empty permitted) = nil error, want error")
 	}
 }
 
 func TestCheckNamingConstraintsExcludedOverridesPermitted(t *testing.T) {
-	nc := intfed.NamingConstraints{
+	nc := NamingConstraints{
 		Permitted: []string{".example.com"},
 		Excluded:  []string{"east.example.com"},
 	}
@@ -127,7 +125,7 @@ func TestCheckNamingConstraintsExcludedOverridesPermitted(t *testing.T) {
 func TestCheckNamingConstraintsAppliesToEveryEntryInAppliesTo(t *testing.T) {
 	constraints := []subordinateConstraint{
 		{
-			constraints: intfed.Constraints{NamingConstraints: &intfed.NamingConstraints{Excluded: []string{"bad.example.com"}}},
+			constraints: Constraints{NamingConstraints: &NamingConstraints{Excluded: []string{"bad.example.com"}}},
 			appliesTo:   []string{"https://good.example.com", "https://bad.example.com"},
 		},
 	}
@@ -151,7 +149,7 @@ func TestCheckMaxPathLengthConstraintsAcceptsTASpecifyingAtLeastTwo(t *testing.T
 	// to 2."
 	constraints := []subordinateConstraint{
 		{
-			constraints: intfed.Constraints{MaxPathLength: 2, HasMaxPathLength: true},
+			constraints: Constraints{MaxPathLength: 2, HasMaxPathLength: true},
 			appliesTo:   maxPathLengthWorkedExampleAppliesTo("https://i1.example.org", "https://i2.example.org"),
 		},
 	}
@@ -166,11 +164,11 @@ func TestCheckMaxPathLengthConstraintsAcceptsTAAndI2Combination(t *testing.T) {
 	// constraint."
 	constraints := []subordinateConstraint{
 		{
-			constraints: intfed.Constraints{MaxPathLength: 1, HasMaxPathLength: true},
+			constraints: Constraints{MaxPathLength: 1, HasMaxPathLength: true},
 			appliesTo:   maxPathLengthWorkedExampleAppliesTo("https://i1.example.org"),
 		},
 		{
-			constraints: intfed.Constraints{MaxPathLength: 2, HasMaxPathLength: true},
+			constraints: Constraints{MaxPathLength: 2, HasMaxPathLength: true},
 			appliesTo:   maxPathLengthWorkedExampleAppliesTo("https://i1.example.org", "https://i2.example.org"),
 		},
 	}
@@ -184,7 +182,7 @@ func TestCheckMaxPathLengthConstraintsAcceptsI1SpecifyingZero(t *testing.T) {
 	// I1 sets max_path_length to 0."
 	constraints := []subordinateConstraint{
 		{
-			constraints: intfed.Constraints{MaxPathLength: 0, HasMaxPathLength: true},
+			constraints: Constraints{MaxPathLength: 0, HasMaxPathLength: true},
 			appliesTo:   maxPathLengthWorkedExampleAppliesTo(),
 		},
 	}
@@ -199,7 +197,7 @@ func TestCheckMaxPathLengthConstraintsRejectsTASpecifyingOne(t *testing.T) {
 	// exceed it.
 	constraints := []subordinateConstraint{
 		{
-			constraints: intfed.Constraints{MaxPathLength: 1, HasMaxPathLength: true},
+			constraints: Constraints{MaxPathLength: 1, HasMaxPathLength: true},
 			appliesTo:   maxPathLengthWorkedExampleAppliesTo("https://i1.example.org", "https://i2.example.org"),
 		},
 	}
@@ -210,7 +208,7 @@ func TestCheckMaxPathLengthConstraintsRejectsTASpecifyingOne(t *testing.T) {
 
 func TestCheckMaxPathLengthConstraintsIgnoresAbsentConstraint(t *testing.T) {
 	constraints := []subordinateConstraint{
-		{constraints: intfed.Constraints{HasMaxPathLength: false}, appliesTo: maxPathLengthWorkedExampleAppliesTo("https://i1.example.org", "https://i2.example.org", "https://i3.example.org")},
+		{constraints: Constraints{HasMaxPathLength: false}, appliesTo: maxPathLengthWorkedExampleAppliesTo("https://i1.example.org", "https://i2.example.org", "https://i3.example.org")},
 	}
 	if err := checkMaxPathLengthConstraints(constraints); err != nil {
 		t.Fatalf("checkMaxPathLengthConstraints(no max_path_length constraint): %v, want nil error", err)
@@ -231,8 +229,8 @@ func TestFilterAllowedEntityTypesIntersectsMultipleConstraints(t *testing.T) {
 		"openid_provider":      json.RawMessage(`{}`),
 	}
 	constraints := []subordinateConstraint{
-		{constraints: intfed.Constraints{AllowedEntityTypes: []string{"openid_relying_party", "openid_provider"}}},
-		{constraints: intfed.Constraints{AllowedEntityTypes: []string{"openid_relying_party"}}},
+		{constraints: Constraints{AllowedEntityTypes: []string{"openid_relying_party", "openid_provider"}}},
+		{constraints: Constraints{AllowedEntityTypes: []string{"openid_relying_party"}}},
 	}
 	got := filterAllowedEntityTypes(constraints, metadata)
 	if _, ok := got["openid_relying_party"]; !ok {
@@ -249,7 +247,7 @@ func TestFilterAllowedEntityTypesAlwaysKeepsFederationEntity(t *testing.T) {
 		"federation_entity":    json.RawMessage(`{}`),
 	}
 	constraints := []subordinateConstraint{
-		{constraints: intfed.Constraints{AllowedEntityTypes: []string{}}},
+		{constraints: Constraints{AllowedEntityTypes: []string{}}},
 	}
 	got := filterAllowedEntityTypes(constraints, metadata)
 	if _, ok := got["federation_entity"]; !ok {
@@ -264,7 +262,7 @@ func TestFilterAllowedEntityTypesAlwaysKeepsFederationEntity(t *testing.T) {
 // ending in "." reaching the check: it names the same host, so an
 // excluded constraint still refuses it.
 func TestCheckNamingConstraintExcludedCatchesTrailingDot(t *testing.T) {
-	nc := intfed.NamingConstraints{Excluded: []string{"bad.example.com", ".evil.example.com"}}
+	nc := NamingConstraints{Excluded: []string{"bad.example.com", ".evil.example.com"}}
 	for _, id := range []string{"https://bad.example.com.", "https://x.evil.example.com."} {
 		if err := checkNamingConstraint(nc, id); err == nil {
 			t.Errorf("checkNamingConstraint(%q) = nil error, want it excluded", id)

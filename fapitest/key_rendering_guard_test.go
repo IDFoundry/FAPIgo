@@ -194,7 +194,21 @@ var keyHolders = map[string]keyHolder{
 // would take for key material that aren't, with the reason.
 var notKeyMaterial = map[string]string{
 	"keys.UnwrapRequest.EncryptedKey": "the content encryption key wrapped to the recipient's key: ciphertext",
+
+	"federation.createStatementParams.Signer":               wirePrimitiveSigner,
+	"federation.createHistoricalKeysResponseParams.Signer":  wirePrimitiveSigner,
+	"federation.createResolveResponseParams.Signer":         wirePrimitiveSigner,
+	"federation.createTrustMarkParams.Signer":               wirePrimitiveSigner,
+	"federation.createTrustMarkDelegationParams.Signer":     wirePrimitiveSigner,
+	"federation.createTrustMarkStatusResponseParams.Signer": wirePrimitiveSigner,
+	"federation.trustMarkLikeParams.Signer":                 wirePrimitiveSigner,
 }
+
+// wirePrimitiveSigner is why the Signer of federation's unexported
+// wire-level parameters isn't a key this matrix can cover: no value this
+// module hands out holds one, so there is nothing to render.
+const wirePrimitiveSigner = "the parameters of an unexported wire-level primitive, built for one signing call and never returned, stored or logged: " +
+	"an issuer fills Signer with its key manager's adapter, which holds no key"
 
 // TestKeyHoldersDontPrintTheirKeys renders each keyHolders case through
 // rendertest's matrix and fails for a rendering that carries its key.

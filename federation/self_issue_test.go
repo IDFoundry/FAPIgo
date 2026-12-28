@@ -8,7 +8,6 @@ import (
 
 	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/federation"
-	intfed "go.idfoundry.dev/fapigo/internal/federation"
 )
 
 func validSelfIssueConfig() federation.SelfIssueConfig {
@@ -77,9 +76,9 @@ func TestSelfIssuerEntityConfigurationRoundTrips(t *testing.T) {
 		t.Fatalf("EntityConfiguration: %v", err)
 	}
 
-	stmt, err := intfed.Parse(token)
+	stmt, err := federation.Parse(token)
 	if err != nil {
-		t.Fatalf("intfed.Parse: %v", err)
+		t.Fatalf("federation.Parse: %v", err)
 	}
 	if stmt.ClaimedIssuer() != "https://rp.example.org" || stmt.ClaimedSubject() != "https://rp.example.org" {
 		t.Errorf("iss/sub = %q/%q, want both equal to the entity ID", stmt.ClaimedIssuer(), stmt.ClaimedSubject())
@@ -88,7 +87,7 @@ func TestSelfIssuerEntityConfigurationRoundTrips(t *testing.T) {
 		t.Errorf("ClaimedAuthorityHints = %v, want [https://ta.example.org]", got)
 	}
 
-	claims, err := stmt.Verify(&key.PublicKey, intfed.VerifyPolicy{
+	claims, err := stmt.Verify(&key.PublicKey, federation.VerifyPolicy{
 		ExpectedIssuer: "https://rp.example.org", ExpectedSubject: "https://rp.example.org",
 		Algorithm: fapi.ES256, Now: now, MaxLifetime: 2 * time.Hour,
 	})
@@ -111,7 +110,7 @@ func TestSelfIssuerEntityConfigurationIsAcceptedBySelfVerification(t *testing.T)
 	// A SelfIssuer's own output must satisfy the exact self-consistency
 	// check Resolver.verifySelfSigned performs on every Entity
 	// Configuration it encounters — the round trip a peer resolving this
-	// entity actually relies on, not merely that intfed.Parse succeeds.
+	// entity actually relies on, not merely that federation.Parse succeeds.
 	key := generateKey(t)
 	now := time.Now()
 
@@ -128,14 +127,14 @@ func TestSelfIssuerEntityConfigurationIsAcceptedBySelfVerification(t *testing.T)
 		t.Fatalf("EntityConfiguration: %v", err)
 	}
 
-	stmt, err := intfed.Parse(token)
+	stmt, err := federation.Parse(token)
 	if err != nil {
-		t.Fatalf("intfed.Parse: %v", err)
+		t.Fatalf("federation.Parse: %v", err)
 	}
 	if stmt.KeyID() != "le" {
 		t.Errorf("KeyID = %q, want \"le\"", stmt.KeyID())
 	}
-	if _, err := stmt.Verify(&key.PublicKey, intfed.VerifyPolicy{
+	if _, err := stmt.Verify(&key.PublicKey, federation.VerifyPolicy{
 		ExpectedIssuer: "https://le.example.org", ExpectedSubject: "https://le.example.org",
 		Algorithm: fapi.ES256, Now: now, MaxLifetime: 2 * time.Hour,
 	}); err != nil {
@@ -169,11 +168,11 @@ func TestSelfIssuerPublishesTrustMarkIssuers(t *testing.T) {
 	if err != nil {
 		t.Fatalf("EntityConfiguration: %v", err)
 	}
-	stmt, err := intfed.Parse(token)
+	stmt, err := federation.Parse(token)
 	if err != nil {
-		t.Fatalf("intfed.Parse: %v", err)
+		t.Fatalf("federation.Parse: %v", err)
 	}
-	claims, err := stmt.Verify(&key.PublicKey, intfed.VerifyPolicy{
+	claims, err := stmt.Verify(&key.PublicKey, federation.VerifyPolicy{
 		ExpectedIssuer: "https://ta.example.org", ExpectedSubject: "https://ta.example.org",
 		Algorithm: fapi.ES256, Now: now, MaxLifetime: 2 * time.Hour,
 	})

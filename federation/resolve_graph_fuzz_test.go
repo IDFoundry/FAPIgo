@@ -19,7 +19,6 @@ import (
 	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/fapihttp"
 	"go.idfoundry.dev/fapigo/federation"
-	intfed "go.idfoundry.dev/fapigo/internal/federation"
 	"go.idfoundry.dev/fapigo/internal/fedregistration"
 	"go.idfoundry.dev/fapigo/internal/jose"
 	"go.idfoundry.dev/fapigo/storage"
@@ -107,7 +106,7 @@ type gfEdge struct {
 	wrongKey bool // names a key the subject doesn't hold
 	// maxPathLength is the max_path_length constraint, -1 for none.
 	maxPathLength int
-	naming        *intfed.NamingConstraints
+	naming        *federation.NamingConstraints
 	allowedTypes  []string // nil: no allowed_entity_types constraint
 	policy        gfPolicy
 	// override is the token_endpoint_auth_method the statement's own
@@ -233,11 +232,11 @@ func decodeGFEdge(src *gfBytes, aboutLeaf bool) gfEdge {
 	host := gfHost(int(b4) % gfEntities)
 	switch b0 >> 4 & 3 {
 	case 1:
-		e.naming = &intfed.NamingConstraints{Permitted: []string{host}}
+		e.naming = &federation.NamingConstraints{Permitted: []string{host}}
 	case 2:
-		e.naming = &intfed.NamingConstraints{Excluded: []string{host}}
+		e.naming = &federation.NamingConstraints{Excluded: []string{host}}
 	case 3:
-		e.naming = &intfed.NamingConstraints{Permitted: []string{}}
+		e.naming = &federation.NamingConstraints{Permitted: []string{}}
 	}
 	e.allowedTypes = [][]string{nil, {gfRPType}, {"openid_provider"}, {}}[b0>>6]
 	e.policy = gfPolicy{
@@ -398,7 +397,7 @@ func (g gfGraph) constraintFault(chain []int) string {
 	return ""
 }
 
-func gfNamePermitted(nc intfed.NamingConstraints, host string) bool {
+func gfNamePermitted(nc federation.NamingConstraints, host string) bool {
 	if slices.Contains(nc.Excluded, host) {
 		return false
 	}
@@ -672,7 +671,7 @@ func (k *gfKeys) entityConfiguration(tb testing.TB, g gfGraph, e int) string {
 	case !g.noFetch[e]:
 		metadata["federation_entity"] = gfJSON(tb, map[string]string{"federation_fetch_endpoint": gfEntityID(e) + "/fetch"})
 	}
-	token, err := intfed.Create(intfed.CreateParams{
+	token, err := federation.Create(federation.CreateParams{
 		Signer: k.keys[e], Algorithm: fapi.ES256, KeyID: gfKeyID(e),
 		Issuer: gfEntityID(e), Subject: gfEntityID(e), Now: k.now, Lifetime: time.Hour,
 		JWKS: k.jwks[e], AuthorityHints: hints, Metadata: metadata,
@@ -721,7 +720,7 @@ func gfJSON(tb testing.TB, v any) json.RawMessage {
 
 func (k *gfKeys) subordinateStatement(tb testing.TB, sup, sub int, e gfEdge) string {
 	tb.Helper()
-	p := intfed.CreateParams{
+	p := federation.CreateParams{
 		Signer: k.keys[sup], Algorithm: fapi.ES256, KeyID: gfKeyID(sup),
 		Issuer: gfEntityID(sup), Subject: gfEntityID(sub), Now: k.now, Lifetime: time.Hour,
 		JWKS: k.jwks[sub], MetadataPolicy: e.policy.wire(tb),
@@ -733,12 +732,12 @@ func (k *gfKeys) subordinateStatement(tb testing.TB, sup, sub int, e gfEdge) str
 		p.Metadata = map[string]json.RawMessage{gfRPType: gfJSON(tb, map[string]string{"token_endpoint_auth_method": e.override})}
 	}
 	if e.maxPathLength >= 0 || e.naming != nil || e.allowedTypes != nil {
-		p.Constraints = &intfed.Constraints{
+		p.Constraints = &federation.Constraints{
 			MaxPathLength: max(e.maxPathLength, 0), HasMaxPathLength: e.maxPathLength >= 0,
 			NamingConstraints: e.naming, AllowedEntityTypes: e.allowedTypes,
 		}
 	}
-	token, err := intfed.CreateUncheckedForTesting(p)
+	token, err := federation.CreateUncheckedForTesting(p)
 	if err != nil {
 		tb.Fatalf("subordinate statement %d→%d: %v", sup, sub, err)
 	}
@@ -746,12 +745,12 @@ func (k *gfKeys) subordinateStatement(tb testing.TB, sup, sub int, e gfEdge) str
 }
 
 // wire is p as a metadata_policy claim, nil when it has no operator.
-func (p gfPolicy) wire(tb testing.TB) intfed.MetadataPolicy {
+func (p gfPolicy) wire(tb testing.TB) federation.MetadataPolicy {
 	tb.Helper()
-	params := map[string]intfed.PolicyOperators{}
+	params := map[string]federation.PolicyOperators{}
 	add := func(param, op string, v any) {
 		if params[param] == nil {
-			params[param] = intfed.PolicyOperators{}
+			params[param] = federation.PolicyOperators{}
 		}
 		params[param][op] = gfJSON(tb, v)
 	}
@@ -779,7 +778,7 @@ func (p gfPolicy) wire(tb testing.TB) intfed.MetadataPolicy {
 	if len(params) == 0 {
 		return nil
 	}
-	return intfed.MetadataPolicy{gfRPType: params}
+	return federation.MetadataPolicy{gfRPType: params}
 }
 
 // resolver builds a Resolver over s, trusting g's configured anchors,

@@ -19,14 +19,14 @@ const federationEntityType = "federation_entity"
 // enough to walk a Trust Chain and query a Trust Mark Status endpoint,
 // not a general-purpose federation_entity metadata type. A caller that
 // needs the rest (organization_name, contacts, ...) reads
-// Claims.Metadata["federation_entity"] directly.
+// statementClaims.Metadata["federation_entity"] directly.
 type entityMetadata struct {
 	FetchEndpoint           string `json:"federation_fetch_endpoint"`
 	TrustMarkStatusEndpoint string `json:"federation_trust_mark_status_endpoint"`
 }
 
 // parseEntityMetadata extracts federation_entity metadata from
-// metadata (an Entity Statement's own Claims.Metadata), returning the
+// metadata (an Entity Statement's own statementClaims.Metadata), returning the
 // zero value if the entity declared no federation_entity metadata at
 // all — an Entity Configuration with no Subordinates has no fetch
 // endpoint to publish, which is a normal shape, not an error; Resolve

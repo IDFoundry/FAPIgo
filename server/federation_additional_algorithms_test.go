@@ -14,7 +14,7 @@ import (
 
 	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/federation"
-	intfed "go.idfoundry.dev/fapigo/internal/federation"
+	"go.idfoundry.dev/fapigo/internal/fedtest"
 	"go.idfoundry.dev/fapigo/internal/jose"
 	"go.idfoundry.dev/fapigo/keys"
 	"go.idfoundry.dev/fapigo/server"
@@ -175,22 +175,19 @@ func entityConfigurationKeys(t *testing.T, srv *server.Server) (kids []string, b
 	if err != nil {
 		t.Fatalf("EntityConfiguration: %v", err)
 	}
-	stmt, err := intfed.Parse(token)
-	if err != nil {
-		t.Fatalf("intfed.Parse: %v", err)
-	}
+	stmt := fedtest.ReadStatement(t, token)
 	var set struct {
 		Keys []struct {
 			KeyID string `json:"kid"`
 		} `json:"keys"`
 	}
-	if err := json.Unmarshal(stmt.ClaimedJWKS(), &set); err != nil {
+	if err := json.Unmarshal(stmt.Claims["jwks"], &set); err != nil {
 		t.Fatalf("the statement's jwks: %v", err)
 	}
 	for _, k := range set.Keys {
 		kids = append(kids, k.KeyID)
 	}
-	parsed, err := jose.ParseJWKSet(stmt.ClaimedJWKS())
+	parsed, err := jose.ParseJWKSet(stmt.Claims["jwks"])
 	if err != nil {
 		t.Fatalf("jose.ParseJWKSet(the statement's jwks): %v", err)
 	}

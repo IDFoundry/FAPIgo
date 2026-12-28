@@ -16,17 +16,15 @@ import (
 	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/fapihttp"
 	"go.idfoundry.dev/fapigo/federation"
-	intfed "go.idfoundry.dev/fapigo/internal/federation"
 	"go.idfoundry.dev/fapigo/internal/jose"
 )
 
 const testTrustMarkType = "https://federation.example.org/marks/certified"
 
-// signTrustMark hand-signs a Trust Mark JWT directly via jose.Sign —
-// internal/federation exports no Trust Mark creation API (it only ever
-// verifies one someone else issued; see its own doc.go), so a test
-// acting as the issuer must build one itself, exactly like a real
-// Trust Mark Issuer (an entity outside this module entirely) would.
+// signTrustMark hand-signs a Trust Mark JWT directly via jose.Sign, so
+// a test acting as the issuer can build one this package's own
+// TrustMarkIssuer wouldn't, exactly as a Trust Mark Issuer outside this
+// module entirely could.
 func signTrustMark(t *testing.T, key *ecdsa.PrivateKey, kid string, claims map[string]any) string {
 	t.Helper()
 	payload, err := json.Marshal(claims)
@@ -61,7 +59,7 @@ type trustMarkFederation struct {
 // tests (which need taID to build a delegation JWT's own "sub" claim).
 // taTrustMarkOwners, if non-nil, becomes TA's own "trust_mark_owners"
 // claim.
-func setupTrustMarkFederation(t *testing.T, buildOverrides func(taID, leID string) map[string]any, taTrustMarkOwners map[string]intfed.TrustMarkOwner) *trustMarkFederation {
+func setupTrustMarkFederation(t *testing.T, buildOverrides func(taID, leID string) map[string]any, taTrustMarkOwners map[string]federation.TrustMarkOwner) *trustMarkFederation {
 	t.Helper()
 	now := time.Now()
 
@@ -77,22 +75,22 @@ func setupTrustMarkFederation(t *testing.T, buildOverrides func(taID, leID strin
 
 	taID, leID := taServer.URL, leServer.URL
 
-	sign := func(p intfed.CreateParams) string {
+	sign := func(p federation.CreateParams) string {
 		t.Helper()
-		token, err := intfed.Create(p)
+		token, err := federation.Create(p)
 		if err != nil {
-			t.Fatalf("intfed.Create: %v", err)
+			t.Fatalf("federation.Create: %v", err)
 		}
 		return token
 	}
 
-	taConfig := sign(intfed.CreateParams{
+	taConfig := sign(federation.CreateParams{
 		Signer: taKey, Algorithm: fapi.ES256, KeyID: "ta",
 		Issuer: taID, Subject: taID, Now: now, Lifetime: time.Hour, JWKS: taJWKS,
 		Metadata:        federationEntityMetadata(t, taID+"/fetch"),
 		TrustMarkOwners: taTrustMarkOwners,
 	})
-	taAboutLE := sign(intfed.CreateParams{
+	taAboutLE := sign(federation.CreateParams{
 		Signer: taKey, Algorithm: fapi.ES256, KeyID: "ta",
 		Issuer: taID, Subject: leID, Now: now, Lifetime: time.Hour, JWKS: leJWKS,
 	})
@@ -108,11 +106,11 @@ func setupTrustMarkFederation(t *testing.T, buildOverrides func(taID, leID strin
 	}
 	trustMarkJWT := signTrustMark(t, taKey, "ta", trustMarkClaims)
 
-	leConfig := sign(intfed.CreateParams{
+	leConfig := sign(federation.CreateParams{
 		Signer: leKey, Algorithm: fapi.ES256, KeyID: "le",
 		Issuer: leID, Subject: leID, Now: now, Lifetime: time.Hour, JWKS: leJWKS,
 		AuthorityHints: []string{taID},
-		TrustMarks: []intfed.RawTrustMark{
+		TrustMarks: []federation.RawTrustMark{
 			{TrustMarkType: testTrustMarkType, TrustMark: trustMarkJWT},
 		},
 	})
@@ -274,7 +272,7 @@ func TestVerifyTrustMarkRejectsMalformedTrustMarkJWT(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Resolve: %v", err)
 	}
-	malformed := intfed.RawTrustMark{TrustMarkType: testTrustMarkType, TrustMark: "not-a-jwt"}
+	malformed := federation.RawTrustMark{TrustMarkType: testTrustMarkType, TrustMark: "not-a-jwt"}
 	if _, err := r.VerifyTrustMark(context.Background(), resolved, malformed, federation.AcceptAnyFederationIssuer); err == nil {
 		t.Fatalf("VerifyTrustMark(malformed trust mark JWT, federation.AcceptAnyFederationIssuer) = nil error, want error")
 	}
@@ -304,7 +302,7 @@ func signTrustMarkDelegation(t *testing.T, key *ecdsa.PrivateKey, kid string, cl
 
 func TestVerifyTrustMarkRequiresDelegationWhenOwnerNamesType(t *testing.T) {
 	ownerKey := generateKey(t)
-	owners := map[string]intfed.TrustMarkOwner{testTrustMarkType: {Subject: testOwnerID, JWKS: jwksFor(t, "owner", ownerKey)}}
+	owners := map[string]federation.TrustMarkOwner{testTrustMarkType: {Subject: testOwnerID, JWKS: jwksFor(t, "owner", ownerKey)}}
 
 	// No delegation claim on the trust mark, even though TA's own
 	// trust_mark_owners names this type.
@@ -322,7 +320,7 @@ func TestVerifyTrustMarkRequiresDelegationWhenOwnerNamesType(t *testing.T) {
 
 func TestVerifyTrustMarkSucceedsWithValidDelegation(t *testing.T) {
 	ownerKey := generateKey(t)
-	owners := map[string]intfed.TrustMarkOwner{testTrustMarkType: {Subject: testOwnerID, JWKS: jwksFor(t, "owner", ownerKey)}}
+	owners := map[string]federation.TrustMarkOwner{testTrustMarkType: {Subject: testOwnerID, JWKS: jwksFor(t, "owner", ownerKey)}}
 	now := time.Now()
 
 	f := setupTrustMarkFederation(t, func(taID, leID string) map[string]any {
@@ -349,7 +347,7 @@ func TestVerifyTrustMarkSucceedsWithValidDelegation(t *testing.T) {
 
 func TestVerifyTrustMarkRejectsDelegationWrongSubject(t *testing.T) {
 	ownerKey := generateKey(t)
-	owners := map[string]intfed.TrustMarkOwner{testTrustMarkType: {Subject: testOwnerID, JWKS: jwksFor(t, "owner", ownerKey)}}
+	owners := map[string]federation.TrustMarkOwner{testTrustMarkType: {Subject: testOwnerID, JWKS: jwksFor(t, "owner", ownerKey)}}
 	now := time.Now()
 
 	f := setupTrustMarkFederation(t, func(taID, leID string) map[string]any {
@@ -374,7 +372,7 @@ func TestVerifyTrustMarkRejectsDelegationWrongSubject(t *testing.T) {
 
 func TestVerifyTrustMarkRejectsDelegationWrongIssuer(t *testing.T) {
 	ownerKey := generateKey(t)
-	owners := map[string]intfed.TrustMarkOwner{testTrustMarkType: {Subject: testOwnerID, JWKS: jwksFor(t, "owner", ownerKey)}}
+	owners := map[string]federation.TrustMarkOwner{testTrustMarkType: {Subject: testOwnerID, JWKS: jwksFor(t, "owner", ownerKey)}}
 	now := time.Now()
 
 	f := setupTrustMarkFederation(t, func(taID, leID string) map[string]any {
@@ -399,7 +397,7 @@ func TestVerifyTrustMarkRejectsDelegationWrongIssuer(t *testing.T) {
 func TestVerifyTrustMarkRejectsDelegationSignedByWrongKey(t *testing.T) {
 	ownerKey := generateKey(t)
 	wrongKey := generateKey(t)
-	owners := map[string]intfed.TrustMarkOwner{testTrustMarkType: {Subject: testOwnerID, JWKS: jwksFor(t, "owner", ownerKey)}}
+	owners := map[string]federation.TrustMarkOwner{testTrustMarkType: {Subject: testOwnerID, JWKS: jwksFor(t, "owner", ownerKey)}}
 	now := time.Now()
 
 	f := setupTrustMarkFederation(t, func(taID, leID string) map[string]any {
@@ -421,7 +419,7 @@ func TestVerifyTrustMarkRejectsDelegationSignedByWrongKey(t *testing.T) {
 }
 
 func TestVerifyTrustMarkRejectsMalformedDelegationJWT(t *testing.T) {
-	owners := map[string]intfed.TrustMarkOwner{testTrustMarkType: {Subject: testOwnerID, JWKS: jwksFor(t, "owner", generateKey(t))}}
+	owners := map[string]federation.TrustMarkOwner{testTrustMarkType: {Subject: testOwnerID, JWKS: jwksFor(t, "owner", generateKey(t))}}
 
 	f := setupTrustMarkFederation(t, func(taID, leID string) map[string]any {
 		return map[string]any{"delegation": "not-a-jwt"}
@@ -498,13 +496,13 @@ func setupTrustMarkStatusFederation(t *testing.T, statusHandler http.HandlerFunc
 	}
 	metadata["federation_entity"] = entityMeta
 
-	issuerConfig, err := intfed.Create(intfed.CreateParams{
+	issuerConfig, err := federation.Create(federation.CreateParams{
 		Signer: issuerKey, Algorithm: fapi.ES256, KeyID: "issuer",
 		Issuer: issuerID, Subject: issuerID, Now: now, Lifetime: time.Hour,
 		JWKS: issuerJWKS, Metadata: metadata,
 	})
 	if err != nil {
-		t.Fatalf("intfed.Create: %v", err)
+		t.Fatalf("federation.Create: %v", err)
 	}
 	mux.HandleFunc("/.well-known/openid-federation", serveStatement(issuerConfig))
 	if statusHandler != nil {
@@ -551,12 +549,12 @@ func TestCheckTrustMarkStatusSucceeds(t *testing.T) {
 			w.WriteHeader(http.StatusBadRequest)
 			return
 		}
-		response, err := intfed.CreateTrustMarkStatusResponse(intfed.CreateTrustMarkStatusResponseParams{
+		response, err := federation.CreateTrustMarkStatusResponse(federation.CreateTrustMarkStatusResponseParams{
 			Signer: f.issuerKey, Algorithm: fapi.ES256, KeyID: "issuer",
-			Issuer: f.issuerID, TrustMark: trustMark, Status: intfed.TrustMarkStatusActive, Now: f.now,
+			Issuer: f.issuerID, TrustMark: trustMark, Status: federation.TrustMarkStatusActive, Now: f.now,
 		})
 		if err != nil {
-			t.Fatalf("intfed.CreateTrustMarkStatusResponse: %v", err)
+			t.Fatalf("federation.CreateTrustMarkStatusResponse: %v", err)
 		}
 		w.Header().Set("Content-Type", "application/trust-mark-status-response+jwt")
 		w.Write([]byte(response))
@@ -567,7 +565,7 @@ func TestCheckTrustMarkStatusSucceeds(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CheckTrustMarkStatus: %v", err)
 	}
-	if claims.Status != intfed.TrustMarkStatusActive {
+	if claims.Status != federation.TrustMarkStatusActive {
 		t.Errorf("claims.Status = %q, want active", claims.Status)
 	}
 	if claims.TrustMark != trustMark {
@@ -617,13 +615,13 @@ func TestCheckTrustMarkStatusRejectsMalformedIssuerMetadata(t *testing.T) {
 	t.Cleanup(server.Close)
 	issuerID := server.URL
 
-	issuerConfig, err := intfed.CreateUncheckedForTesting(intfed.CreateParams{
+	issuerConfig, err := federation.CreateUncheckedForTesting(federation.CreateParams{
 		Signer: issuerKey, Algorithm: fapi.ES256, KeyID: "issuer",
 		Issuer: issuerID, Subject: issuerID, Now: now, Lifetime: time.Hour, JWKS: issuerJWKS,
 		Metadata: map[string]json.RawMessage{"federation_entity": json.RawMessage(`"not an object"`)},
 	})
 	if err != nil {
-		t.Fatalf("intfed.Create: %v", err)
+		t.Fatalf("federation.Create: %v", err)
 	}
 	mux.HandleFunc("/.well-known/openid-federation", serveStatement(issuerConfig))
 
@@ -683,13 +681,13 @@ func TestCheckTrustMarkStatusRejectsMissingStatusEndpoint(t *testing.T) {
 	t.Cleanup(server.Close)
 	issuerID := server.URL
 
-	issuerConfig, err := intfed.Create(intfed.CreateParams{
+	issuerConfig, err := federation.Create(federation.CreateParams{
 		Signer: issuerKey, Algorithm: fapi.ES256, KeyID: "issuer",
 		Issuer: issuerID, Subject: issuerID, Now: now, Lifetime: time.Hour,
 		JWKS: issuerJWKS, Metadata: federationEntityMetadata(t, issuerID+"/fetch"),
 	})
 	if err != nil {
-		t.Fatalf("intfed.Create: %v", err)
+		t.Fatalf("federation.Create: %v", err)
 	}
 	mux.HandleFunc("/.well-known/openid-federation", serveStatement(issuerConfig))
 
@@ -743,12 +741,12 @@ func TestCheckTrustMarkStatusRejectsWrongTrustMarkInResponse(t *testing.T) {
 		"iat": f.now.Unix(), "exp": f.now.Add(time.Hour).Unix(),
 	})
 	f.mux.HandleFunc("/status", func(w http.ResponseWriter, r *http.Request) {
-		response, err := intfed.CreateTrustMarkStatusResponse(intfed.CreateTrustMarkStatusResponseParams{
+		response, err := federation.CreateTrustMarkStatusResponse(federation.CreateTrustMarkStatusResponseParams{
 			Signer: f.issuerKey, Algorithm: fapi.ES256, KeyID: "issuer",
-			Issuer: f.issuerID, TrustMark: "a-different-trust-mark", Status: intfed.TrustMarkStatusActive, Now: f.now,
+			Issuer: f.issuerID, TrustMark: "a-different-trust-mark", Status: federation.TrustMarkStatusActive, Now: f.now,
 		})
 		if err != nil {
-			t.Fatalf("intfed.CreateTrustMarkStatusResponse: %v", err)
+			t.Fatalf("federation.CreateTrustMarkStatusResponse: %v", err)
 		}
 		w.Header().Set("Content-Type", "application/trust-mark-status-response+jwt")
 		w.Write([]byte(response))

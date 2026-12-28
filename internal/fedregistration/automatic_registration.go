@@ -22,7 +22,6 @@ import (
 	"go.idfoundry.dev/fapigo/internal/canonical"
 	"go.idfoundry.dev/fapigo/internal/extalg"
 	"go.idfoundry.dev/fapigo/internal/fedaccess"
-	intfed "go.idfoundry.dev/fapigo/internal/federation"
 	"go.idfoundry.dev/fapigo/internal/fieldpath"
 	"go.idfoundry.dev/fapigo/internal/jose"
 	"go.idfoundry.dev/fapigo/internal/mtls"
@@ -1254,7 +1253,7 @@ func (a *AutomaticClientRepository) register(ctx context.Context, id fapi.Client
 	if !ok {
 		return cachedClient{}, federation.RegisteredAlgorithms{}, fmt.Errorf("federation: %q has no %s metadata", id, relyingPartyEntityType)
 	}
-	limits, err := choiceLimitsFromPolicy(fedaccess.ResolvedPolicy(resolved)[relyingPartyEntityType])
+	limits, err := choiceLimitsFromPolicy(fedaccess.ResolvedParameterPolicies(resolved, relyingPartyEntityType))
 	if err != nil {
 		return cachedClient{}, federation.RegisteredAlgorithms{}, fmt.Errorf("federation: %q: %w", id, err)
 	}
@@ -2260,31 +2259,31 @@ func (p *permittedValues) and(q *permittedValues) *permittedValues {
 // (its subset_of, value and one_of, read as for an array parameter)
 // bounds the singular too, though those operators act only on a plural
 // that is present.
-func choiceLimitsFromPolicy(policy map[string]intfed.PolicyOperators) (choiceLimits, error) {
+func choiceLimitsFromPolicy(policy map[string]map[string]json.RawMessage) (choiceLimits, error) {
 	var limits choiceLimits
 	for _, field := range []struct {
 		param     string
-		permitted func(intfed.PolicyOperators) ([]string, bool, error)
+		permitted func(map[string]json.RawMessage) ([]string, bool, error)
 		plural    string // param's RP Metadata Choices sibling, if any
 		dst       **permittedValues
 	}{
-		{"token_endpoint_auth_method", intfed.PermittedStrings, "token_endpoint_auth_methods_supported", &limits.authMethods},
-		{"token_endpoint_auth_signing_alg", intfed.PermittedStrings, "token_endpoint_auth_signing_alg_values_supported", &limits.signingAlgs},
-		{"grant_types", intfed.PermittedArrayStrings, "", &limits.grantTypes},
-		{"authorization_details_types", intfed.PermittedArrayStrings, "", &limits.authorizationDetailsTypes},
-		{"scope", intfed.PermittedSpaceDelimitedStrings, "", &limits.scopes},
-		{"subject_type", intfed.PermittedStrings, "", &limits.subjectTypes},
-		{"request_object_signing_alg", intfed.PermittedStrings, "request_object_signing_alg_values_supported", &limits.requestObjectAlgs},
-		{"id_token_signed_response_alg", intfed.PermittedStrings, "id_token_signing_alg_values_supported", &limits.idTokenAlgs},
-		{"authorization_signed_response_alg", intfed.PermittedStrings, "authorization_signing_alg_values_supported", &limits.jarmAlgs},
-		{"userinfo_signed_response_alg", intfed.PermittedStrings, "userinfo_signing_alg_values_supported", &limits.userInfoAlgs},
+		{"token_endpoint_auth_method", fedaccess.PermittedStrings, "token_endpoint_auth_methods_supported", &limits.authMethods},
+		{"token_endpoint_auth_signing_alg", fedaccess.PermittedStrings, "token_endpoint_auth_signing_alg_values_supported", &limits.signingAlgs},
+		{"grant_types", fedaccess.PermittedArrayStrings, "", &limits.grantTypes},
+		{"authorization_details_types", fedaccess.PermittedArrayStrings, "", &limits.authorizationDetailsTypes},
+		{"scope", fedaccess.PermittedSpaceDelimitedStrings, "", &limits.scopes},
+		{"subject_type", fedaccess.PermittedStrings, "", &limits.subjectTypes},
+		{"request_object_signing_alg", fedaccess.PermittedStrings, "request_object_signing_alg_values_supported", &limits.requestObjectAlgs},
+		{"id_token_signed_response_alg", fedaccess.PermittedStrings, "id_token_signing_alg_values_supported", &limits.idTokenAlgs},
+		{"authorization_signed_response_alg", fedaccess.PermittedStrings, "authorization_signing_alg_values_supported", &limits.jarmAlgs},
+		{"userinfo_signed_response_alg", fedaccess.PermittedStrings, "userinfo_signing_alg_values_supported", &limits.userInfoAlgs},
 	} {
 		limit, err := permittedByPolicy(policy, field.param, field.permitted)
 		if err != nil {
 			return choiceLimits{}, err
 		}
 		if field.plural != "" {
-			pluralLimit, err := permittedByPolicy(policy, field.plural, intfed.PermittedArrayStrings)
+			pluralLimit, err := permittedByPolicy(policy, field.plural, fedaccess.PermittedArrayStrings)
 			if err != nil {
 				return choiceLimits{}, err
 			}
@@ -2297,7 +2296,7 @@ func choiceLimitsFromPolicy(policy map[string]intfed.PolicyOperators) (choiceLim
 
 // permittedByPolicy is what policy's operators on param permit, read
 // with permitted: nil when they don't constrain it.
-func permittedByPolicy(policy map[string]intfed.PolicyOperators, param string, permitted func(intfed.PolicyOperators) ([]string, bool, error)) (*permittedValues, error) {
+func permittedByPolicy(policy map[string]map[string]json.RawMessage, param string, permitted func(map[string]json.RawMessage) ([]string, bool, error)) (*permittedValues, error) {
 	values, constrained, err := permitted(policy[param])
 	if err != nil {
 		return nil, fmt.Errorf("metadata policy for %s: %w", param, err)

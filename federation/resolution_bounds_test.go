@@ -13,7 +13,6 @@ import (
 
 	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/federation"
-	intfed "go.idfoundry.dev/fapigo/internal/federation"
 )
 
 // slowSuperiorsFederation serves a leaf Entity Configuration listing
@@ -46,7 +45,7 @@ func slowSuperiorsFederation(t *testing.T, hints int, delay time.Duration) (leaf
 	for i := range superiors {
 		superiors[i] = fmt.Sprintf("%s/sup%d", ts.URL, i)
 		key := generateKey(t)
-		config, err := intfed.Create(intfed.CreateParams{
+		config, err := federation.Create(federation.CreateParams{
 			Signer: key, Algorithm: fapi.ES256, KeyID: "sup",
 			Issuer: superiors[i], Subject: superiors[i], Now: now, Lifetime: time.Hour,
 			JWKS: jwksFor(t, "sup", key), Metadata: federationEntityMetadata(t, superiors[i]+"/fetch"),
@@ -58,7 +57,7 @@ func slowSuperiorsFederation(t *testing.T, hints int, delay time.Duration) (leaf
 		mux.HandleFunc(fmt.Sprintf("/sup%d/fetch", i), slow(http.NotFound))
 	}
 	leafKey := generateKey(t)
-	leaf, err := intfed.Create(intfed.CreateParams{
+	leaf, err := federation.Create(federation.CreateParams{
 		Signer: leafKey, Algorithm: fapi.ES256, KeyID: "leaf",
 		Issuer: ts.URL, Subject: ts.URL, Now: now, Lifetime: time.Hour,
 		JWKS: jwksFor(t, "leaf", leafKey), AuthorityHints: superiors,

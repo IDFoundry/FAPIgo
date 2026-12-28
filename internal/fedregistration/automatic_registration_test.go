@@ -20,8 +20,8 @@ import (
 	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/fapihttp"
 	"go.idfoundry.dev/fapigo/federation"
-	intfed "go.idfoundry.dev/fapigo/internal/federation"
 	"go.idfoundry.dev/fapigo/internal/fedregistration"
+	"go.idfoundry.dev/fapigo/internal/fedtest"
 	"go.idfoundry.dev/fapigo/keys"
 	"go.idfoundry.dev/fapigo/storage"
 )
@@ -52,7 +52,7 @@ type automaticRegistrationFixture struct {
 	// setTAPolicy, set by setupAutomaticRegistrationFixtureUnderIntermediate
 	// only, has the Trust Anchor sign and serve its Subordinate Statement
 	// about the Intermediate with another metadata policy from then on.
-	setTAPolicy func(intfed.MetadataPolicy)
+	setTAPolicy func(federation.MetadataPolicy)
 }
 
 // setupAutomaticRegistrationFixture builds the fixture. metadataFn, if
@@ -68,7 +68,7 @@ func setupAutomaticRegistrationFixture(t *testing.T, metadataFn func(rpID string
 
 // setupAutomaticRegistrationFixtureWithPolicy is setupAutomaticRegistrationFixture
 // with the Trust Anchor's Subordinate Statement about the RP carrying policy.
-func setupAutomaticRegistrationFixtureWithPolicy(t *testing.T, metadataFn func(rpID string, rpOIDCKey *ecdsa.PrivateKey) json.RawMessage, policy intfed.MetadataPolicy) *automaticRegistrationFixture {
+func setupAutomaticRegistrationFixtureWithPolicy(t *testing.T, metadataFn func(rpID string, rpOIDCKey *ecdsa.PrivateKey) json.RawMessage, policy federation.MetadataPolicy) *automaticRegistrationFixture {
 	t.Helper()
 	now := time.Now()
 
@@ -84,22 +84,18 @@ func setupAutomaticRegistrationFixtureWithPolicy(t *testing.T, metadataFn func(r
 
 	taID, rpID := taServer.URL, rpServer.URL
 
-	sign := func(p intfed.CreateParams) string {
+	sign := func(p fedtest.Statement) string {
 		t.Helper()
-		token, err := intfed.Create(p)
-		if err != nil {
-			t.Fatalf("intfed.Create: %v", err)
-		}
-		return token
+		return fedtest.Issue(t, p)
 	}
 
-	taConfig := sign(intfed.CreateParams{
+	taConfig := sign(fedtest.Statement{
 		Signer: taKey, Algorithm: fapi.ES256, KeyID: "ta",
 		Issuer: taID, Subject: taID, Now: now, Lifetime: time.Hour, JWKS: taJWKS,
 		Metadata: federationEntityMetadata(t, taID+"/fetch"),
 	})
 	rpFedJWKS := jwksFor(t, "rp-fed", rpFedKey)
-	taAboutRP := sign(intfed.CreateParams{
+	taAboutRP := sign(fedtest.Statement{
 		Signer: taKey, Algorithm: fapi.ES256, KeyID: "ta",
 		Issuer: taID, Subject: rpID, Now: now, Lifetime: time.Hour, JWKS: rpFedJWKS,
 		MetadataPolicy: policy,
@@ -109,17 +105,18 @@ func setupAutomaticRegistrationFixtureWithPolicy(t *testing.T, metadataFn func(r
 		metadata = map[string]json.RawMessage{"openid_relying_party": metadataFn(rpID, rpOIDCKey)}
 	}
 	// The RP is the peer under test, so its Entity Configuration is
-	// signed without Create's content checks: tests publish metadata a
+	// signed as a plain JWT, with none of the checks federation's
+	// issuers make on what they sign: tests publish metadata a
 	// non-conformant RP would, such as member names differing only in
-	// case, which Create refuses to sign.
-	rpConfig, err := intfed.CreateUncheckedForTesting(intfed.CreateParams{
-		Signer: rpFedKey, Algorithm: fapi.ES256, KeyID: "rp-fed",
-		Issuer: rpID, Subject: rpID, Now: now, Lifetime: time.Hour, JWKS: rpFedJWKS,
-		AuthorityHints: []string{taID}, Metadata: metadata,
-	})
-	if err != nil {
-		t.Fatalf("intfed.CreateUncheckedForTesting: %v", err)
+	// case, which an issuer refuses to sign.
+	rpClaims := map[string]any{
+		"iss": rpID, "sub": rpID, "iat": now.Unix(), "exp": now.Add(time.Hour).Unix(),
+		"jwks": rpFedJWKS, "authority_hints": []string{taID},
 	}
+	if metadata != nil {
+		rpClaims["metadata"] = metadata
+	}
+	rpConfig := fedtest.SignStatement(t, rpFedKey, fapi.ES256, "rp-fed", rpClaims)
 
 	taMux.HandleFunc("/.well-known/openid-federation", serveStatement(taConfig))
 	taMux.HandleFunc("/fetch", serveFetch(map[string]string{rpID: taAboutRP}))
@@ -1403,7 +1400,7 @@ func rpMetadataMembers(t *testing.T, members map[string]any) func(rpID string, r
 // so if such a member were read as the parameter, an RP could publish a
 // value its superiors' policy never saw. It must be refused, not read.
 func TestAutomaticRegistrationRejectsCaseVariantMemberNames(t *testing.T) {
-	policy := intfed.MetadataPolicy{"openid_relying_party": {
+	policy := federation.MetadataPolicy{"openid_relying_party": {
 		"token_endpoint_auth_method": {"one_of": json.RawMessage(`["private_key_jwt"]`)},
 	}}
 	const cb = "https://rp.example/cb"

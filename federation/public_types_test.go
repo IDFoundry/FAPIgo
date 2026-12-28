@@ -1,8 +1,8 @@
 package federation_test
 
-// This file deliberately doesn't import internal/federation: it builds
-// and resolves a federation through the federation package's own names
-// only, the way code outside this module has to.
+// This file deliberately uses none of export_test.go's test-only names:
+// it builds and resolves a federation through the federation package's
+// exported API only, the way code outside this module has to.
 
 import (
 	"context"

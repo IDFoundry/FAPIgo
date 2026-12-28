@@ -9,7 +9,6 @@ import (
 
 	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/federation"
-	intfed "go.idfoundry.dev/fapigo/internal/federation"
 )
 
 func validTrustMarkIssueConfig() federation.TrustMarkIssueConfig {
@@ -77,9 +76,9 @@ func TestTrustMarkRoundTrips(t *testing.T) {
 		t.Fatalf("TrustMark: %v", err)
 	}
 
-	tm, err := intfed.ParseTrustMark(token)
+	tm, err := federation.ParseTrustMark(token)
 	if err != nil {
-		t.Fatalf("intfed.ParseTrustMark: %v", err)
+		t.Fatalf("federation.ParseTrustMark: %v", err)
 	}
 	if tm.ClaimedIssuer() != "https://issuer.example.org" || tm.ClaimedSubject() != "https://rp.example.org" {
 		t.Errorf("iss/sub = %q/%q, want issuer/rp", tm.ClaimedIssuer(), tm.ClaimedSubject())
@@ -87,7 +86,7 @@ func TestTrustMarkRoundTrips(t *testing.T) {
 	if tm.KeyID() != "issuer-kid" {
 		t.Errorf("KeyID = %q, want \"issuer-kid\"", tm.KeyID())
 	}
-	claims, err := tm.Verify(&key.PublicKey, intfed.TrustMarkVerifyPolicy{
+	claims, err := tm.Verify(&key.PublicKey, federation.TrustMarkVerifyPolicy{
 		ExpectedSubject: "https://rp.example.org", ExpectedTrustMarkType: "https://federation.example.org/marks/certified",
 		Algorithm: fapi.ES256, Now: now,
 	})
@@ -130,9 +129,9 @@ func TestTrustMarkIncludesDelegation(t *testing.T) {
 	if err != nil {
 		t.Fatalf("TrustMark: %v", err)
 	}
-	tm, err := intfed.ParseTrustMark(token)
+	tm, err := federation.ParseTrustMark(token)
 	if err != nil {
-		t.Fatalf("intfed.ParseTrustMark: %v", err)
+		t.Fatalf("federation.ParseTrustMark: %v", err)
 	}
 	if tm.ClaimedDelegation() != "a.b.c" {
 		t.Errorf("ClaimedDelegation = %q, want \"a.b.c\"", tm.ClaimedDelegation())
@@ -160,9 +159,9 @@ func TestDelegationRoundTrips(t *testing.T) {
 		t.Fatalf("Delegation: %v", err)
 	}
 
-	d, err := intfed.ParseTrustMarkDelegation(token)
+	d, err := federation.ParseTrustMarkDelegation(token)
 	if err != nil {
-		t.Fatalf("intfed.ParseTrustMarkDelegation: %v", err)
+		t.Fatalf("federation.ParseTrustMarkDelegation: %v", err)
 	}
 	if d.ClaimedIssuer() != "https://owner.example.org" || d.ClaimedSubject() != "https://issuer.example.org" {
 		t.Errorf("iss/sub = %q/%q, want owner/issuer", d.ClaimedIssuer(), d.ClaimedSubject())
@@ -170,7 +169,7 @@ func TestDelegationRoundTrips(t *testing.T) {
 	if d.KeyID() != "owner-kid" {
 		t.Errorf("KeyID = %q, want \"owner-kid\"", d.KeyID())
 	}
-	claims, err := d.Verify(&key.PublicKey, intfed.TrustMarkDelegationVerifyPolicy{
+	claims, err := d.Verify(&key.PublicKey, federation.TrustMarkDelegationVerifyPolicy{
 		ExpectedIssuer: "https://owner.example.org", ExpectedSubject: "https://issuer.example.org",
 		ExpectedTrustMarkType: "https://federation.example.org/marks/certified",
 		Algorithm:             fapi.ES256, Now: now,
@@ -205,7 +204,7 @@ func TestDelegationRejectsInvalidParams(t *testing.T) {
 
 func TestTrustMarkAndDelegationWrapCreateFailure(t *testing.T) {
 	// Every input TrustMark/Delegation themselves check is validated
-	// before intfed.Create{TrustMark,TrustMarkDelegation} is ever
+	// before federation.Create{TrustMark,TrustMarkDelegation} is ever
 	// called — the way to reach either's own failure path is a key
 	// manager that fails to sign (see the identical reasoning in
 	// TestSubordinateStatementWrapsCreateFailure).
@@ -230,7 +229,7 @@ func TestTrustMarkAndDelegationWrapCreateFailure(t *testing.T) {
 		t.Fatalf("Delegation(a key manager that can't sign) = %v, want its error, wrapped with the subject", err)
 	}
 	_, err = i.StatusResponse(context.Background(), federation.StatusResponseParams{
-		TrustMark: "a.b.c", Status: intfed.TrustMarkStatusActive,
+		TrustMark: "a.b.c", Status: federation.TrustMarkStatusActive,
 	})
 	if !errors.Is(err, failing) || !strings.Contains(err.Error(), "federation: issue trust mark status response") {
 		t.Fatalf("StatusResponse(a key manager that can't sign) = %v, want its error, wrapped", err)
@@ -249,15 +248,15 @@ func TestStatusResponseRoundTrips(t *testing.T) {
 	}
 
 	token, err := i.StatusResponse(context.Background(), federation.StatusResponseParams{
-		TrustMark: "a.b.c", Status: intfed.TrustMarkStatusRevoked,
+		TrustMark: "a.b.c", Status: federation.TrustMarkStatusRevoked,
 	})
 	if err != nil {
 		t.Fatalf("StatusResponse: %v", err)
 	}
 
-	r, err := intfed.ParseTrustMarkStatusResponse(token)
+	r, err := federation.ParseTrustMarkStatusResponse(token)
 	if err != nil {
-		t.Fatalf("intfed.ParseTrustMarkStatusResponse: %v", err)
+		t.Fatalf("federation.ParseTrustMarkStatusResponse: %v", err)
 	}
 	if r.ClaimedIssuer() != "https://issuer.example.org" || r.ClaimedTrustMark() != "a.b.c" {
 		t.Errorf("iss/trust_mark = %q/%q", r.ClaimedIssuer(), r.ClaimedTrustMark())
@@ -265,14 +264,14 @@ func TestStatusResponseRoundTrips(t *testing.T) {
 	if r.KeyID() != "issuer-kid" {
 		t.Errorf("KeyID = %q, want \"issuer-kid\"", r.KeyID())
 	}
-	claims, err := r.Verify(&key.PublicKey, intfed.TrustMarkStatusResponseVerifyPolicy{
+	claims, err := r.Verify(&key.PublicKey, federation.TrustMarkStatusResponseVerifyPolicy{
 		ExpectedIssuer: "https://issuer.example.org", ExpectedTrustMark: "a.b.c",
 		Algorithm: fapi.ES256, Now: now, MaxAge: time.Minute,
 	})
 	if err != nil {
 		t.Fatalf("Verify: %v", err)
 	}
-	if claims.Status != intfed.TrustMarkStatusRevoked {
+	if claims.Status != federation.TrustMarkStatusRevoked {
 		t.Errorf("claims.Status = %q, want revoked", claims.Status)
 	}
 }
@@ -283,7 +282,7 @@ func TestStatusResponseRejectsInvalidParams(t *testing.T) {
 		t.Fatalf("NewTrustMarkIssuer: %v", err)
 	}
 	cases := map[string]federation.StatusResponseParams{
-		"empty trust mark": {Status: intfed.TrustMarkStatusActive},
+		"empty trust mark": {Status: federation.TrustMarkStatusActive},
 		"empty status":     {TrustMark: "a.b.c"},
 	}
 	for name, p := range cases {

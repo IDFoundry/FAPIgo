@@ -10,7 +10,7 @@ import (
 	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/client"
 	"go.idfoundry.dev/fapigo/federation"
-	intfed "go.idfoundry.dev/fapigo/internal/federation"
+	"go.idfoundry.dev/fapigo/internal/fedtest"
 	"go.idfoundry.dev/fapigo/keys"
 )
 
@@ -150,11 +150,8 @@ func viewOfClient(t *testing.T, c *client.Client, as *fakeAS) clientView {
 	if err != nil {
 		t.Fatalf("EntityConfiguration: %v", err)
 	}
-	parsed, err := intfed.Parse(statement)
-	if err != nil {
-		t.Fatalf("intfed.Parse: %v", err)
-	}
-	view.AuthorityHints = parsed.ClaimedAuthorityHints()
+	parsed := fedtest.ReadStatement(t, statement)
+	view.AuthorityHints = parsed.Strings(t, "authority_hints")
 	kids, _ := statementKeys(t, statement)
 	view.PublishedKeys = len(kids)
 	return view

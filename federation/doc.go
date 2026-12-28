@@ -3,10 +3,11 @@
 // up to a pre-configured Trust Anchor, applying the metadata its
 // Immediate Superior sets for it and then every metadata_policy
 // encountered along the way, and returning the subject's Resolved
-// Metadata (OpenID Federation 1.0 §10). It wraps internal/federation's
-// Entity Statement create/verify/policy primitives with the network
-// fetching (over fapihttp, per ARCHITECTURE.md design rule 6) that
-// package deliberately leaves out.
+// Metadata (OpenID Federation 1.0 §10). Its own Entity Statement
+// create, verify and policy primitives (the wire_*.go files, which
+// handle one JWT at a time and fetch nothing) are wrapped with the
+// network fetching (over fapihttp, per ARCHITECTURE.md design rule 6)
+// a Trust Chain needs.
 //
 // Like keys and storage, this is a shared subsystem package, not a
 // fourth role alongside client/server/resource — both an authorization

@@ -24,30 +24,27 @@ type TrustMarkIssueConfig struct {
 	// fixed identity, matching SelfIssuer/SubordinateIssuer's own
 	// shape. Required.
 	EntityID string
+
+	// Algorithm is the algorithm this entity's federation signing key
+	// signs with: each method asks Dependencies.Keys for its
+	// keys.FederationEntitySigning key of this algorithm. Required.
+	Algorithm fapi.SignatureAlgorithm
 }
 
 // TrustMarkIssueDependencies are a TrustMarkIssuer's injected
-// collaborators. NewTrustMarkIssuer rejects a nil/zero value for every
-// field — there is no implicit default signer or clock.
+// collaborators. NewTrustMarkIssuer rejects a nil value for either
+// field — there is no implicit default key manager or clock.
 type TrustMarkIssueDependencies struct {
-	// Signer produces every Trust Mark/Delegation's signature — this
-	// entity's own federation signing key.
+	// Keys holds this entity's federation signing key, under
+	// keys.FederationEntitySigning and Config.Algorithm. Each method
+	// asks it for the current key each time it signs, and names the
+	// key's kid in the header — OpenID Federation 1.0 §7.1/§7.2 both
+	// say a Trust Mark/Delegation JWT "MUST include the kid header
+	// parameter."
 	//
-	// Wrap the key, or the HSM or KMS signer that holds it, with
-	// keys.HoldSigner. The dependencies print [REDACTED] for Signer and
-	// refuse to be encoded: see ErrIssueDependenciesSerialization.
-	Signer keys.SignerHandle
-
-	// Algorithm Signer signs with.
-	Algorithm fapi.SignatureAlgorithm
-
-	// KeyID identifies Signer's key within this entity's own published
-	// jwks — recorded in every Trust Mark/Delegation's "kid" header.
-	// Required (unlike SelfIssueDependencies/SubordinateIssueDependencies'
-	// own KeyID, which are optional there): OpenID Federation 1.0
-	// §7.1/§7.2 both say a Trust Mark/Delegation JWT "MUST include the
-	// kid header parameter."
-	KeyID string
+	// The dependencies print [REDACTED] for Keys and refuse to be
+	// encoded: see ErrIssueDependenciesSerialization.
+	Keys keys.KeyManager
 
 	Clock Clock
 }
@@ -91,11 +88,8 @@ func NewTrustMarkIssuer(cfg TrustMarkIssueConfig, deps TrustMarkIssueDependencie
 	if err := ValidEntityID(cfg.EntityID); err != nil {
 		return nil, fmt.Errorf("federation: TrustMarkIssueConfig.EntityID: %w", err)
 	}
-	if deps.Signer == (keys.SignerHandle{}) {
-		return nil, fmt.Errorf("federation: TrustMarkIssueDependencies.Signer is required")
-	}
-	if deps.KeyID == "" {
-		return nil, fmt.Errorf("federation: TrustMarkIssueDependencies.KeyID is required")
+	if err := validateIssuerKeys("TrustMark", cfg.Algorithm, deps.Keys); err != nil {
+		return nil, err
 	}
 	if deps.Clock == nil {
 		return nil, fmt.Errorf("federation: TrustMarkIssueDependencies.Clock is required")
@@ -149,8 +143,12 @@ func (i *TrustMarkIssuer) TrustMark(ctx context.Context, p TrustMarkParams) (str
 		return "", fmt.Errorf("federation: TrustMarkParams.TrustMarkType is required")
 	}
 
+	signer, kid, err := signingKey(ctx, i.deps.Keys, i.cfg.Algorithm)
+	if err != nil {
+		return "", err
+	}
 	token, err := intfed.CreateTrustMark(intfed.CreateTrustMarkParams{
-		Signer: underContext(ctx, i.deps.Signer), Algorithm: i.deps.Algorithm, KeyID: i.deps.KeyID,
+		Signer: signer, Algorithm: i.cfg.Algorithm, KeyID: kid,
 		Issuer: i.cfg.EntityID, Subject: p.Subject, TrustMarkType: p.TrustMarkType,
 		Now: i.deps.Clock.Now(), Lifetime: p.Lifetime, Delegation: p.Delegation,
 	})
@@ -199,8 +197,12 @@ func (i *TrustMarkIssuer) Delegation(ctx context.Context, p DelegationParams) (s
 		return "", fmt.Errorf("federation: DelegationParams.TrustMarkType is required")
 	}
 
+	signer, kid, err := signingKey(ctx, i.deps.Keys, i.cfg.Algorithm)
+	if err != nil {
+		return "", err
+	}
 	token, err := intfed.CreateTrustMarkDelegation(intfed.CreateTrustMarkDelegationParams{
-		Signer: underContext(ctx, i.deps.Signer), Algorithm: i.deps.Algorithm, KeyID: i.deps.KeyID,
+		Signer: signer, Algorithm: i.cfg.Algorithm, KeyID: kid,
 		Issuer: i.cfg.EntityID, Subject: p.Subject, TrustMarkType: p.TrustMarkType,
 		Now: i.deps.Clock.Now(), Lifetime: p.Lifetime,
 	})
@@ -243,8 +245,12 @@ func (i *TrustMarkIssuer) StatusResponse(ctx context.Context, p StatusResponsePa
 		return "", fmt.Errorf("federation: StatusResponseParams.Status is required")
 	}
 
+	signer, kid, err := signingKey(ctx, i.deps.Keys, i.cfg.Algorithm)
+	if err != nil {
+		return "", err
+	}
 	token, err := intfed.CreateTrustMarkStatusResponse(intfed.CreateTrustMarkStatusResponseParams{
-		Signer: underContext(ctx, i.deps.Signer), Algorithm: i.deps.Algorithm, KeyID: i.deps.KeyID,
+		Signer: signer, Algorithm: i.cfg.Algorithm, KeyID: kid,
 		Issuer: i.cfg.EntityID, TrustMark: p.TrustMark, Status: p.Status,
 		Now: i.deps.Clock.Now(),
 	})

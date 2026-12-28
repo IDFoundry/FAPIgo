@@ -251,26 +251,30 @@ func main() {
 	if err != nil {
 		log.Fatalf("conformance-federation-trust-anchor: build resolver: %v", err)
 	}
-	resolveIssuer, err := federation.NewResolveIssuer(federation.ResolveIssueConfig{EntityID: *entityID}, federation.ResolveIssueDependencies{
-		Signer: keys.HoldSigner(priv), Algorithm: fapi.ES256, KeyID: "ta-key1", Clock: federation.SystemClock{},
+	// One key manager serves all three issuers: each asks it for the
+	// federation signing key when it signs, and the Entity
+	// Configuration publishes the same key, so its "jwks" is ownJWKS.
+	federationKeys, err := keys.NewKeyManagerFromSigners([]keys.SignerSpec{
+		{Purpose: keys.FederationEntitySigning, Algorithm: fapi.ES256, Signer: keys.HoldSigner(priv), KeyID: "ta-key1"},
 	})
+	if err != nil {
+		log.Fatalf("conformance-federation-trust-anchor: build federation key manager: %v", err)
+	}
+	resolveIssuer, err := federation.NewResolveIssuer(federation.ResolveIssueConfig{EntityID: *entityID, Algorithm: fapi.ES256},
+		federation.ResolveIssueDependencies{Keys: federationKeys, Clock: federation.SystemClock{}})
 	if err != nil {
 		log.Fatalf("conformance-federation-trust-anchor: build resolve issuer: %v", err)
 	}
 
 	selfIssuer, err := federation.NewSelfIssuer(federation.SelfIssueConfig{
-		EntityID: *entityID, Lifetime: entityConfigurationLifetime,
-	}, federation.SelfIssueDependencies{
-		Signer: keys.HoldSigner(priv), Algorithm: fapi.ES256, KeyID: "ta-key1", JWKS: ownJWKS, Clock: federation.SystemClock{},
-	})
+		EntityID: *entityID, Lifetime: entityConfigurationLifetime, Algorithm: fapi.ES256,
+	}, federation.SelfIssueDependencies{Keys: federationKeys, Clock: federation.SystemClock{}})
 	if err != nil {
 		log.Fatalf("conformance-federation-trust-anchor: build self issuer: %v", err)
 	}
 	subordinateIssuer, err := federation.NewSubordinateIssuer(federation.SubordinateIssueConfig{
-		EntityID: *entityID, Lifetime: subordinateStatementLifetime,
-	}, federation.SubordinateIssueDependencies{
-		Signer: keys.HoldSigner(priv), Algorithm: fapi.ES256, KeyID: "ta-key1", Clock: federation.SystemClock{},
-	})
+		EntityID: *entityID, Lifetime: subordinateStatementLifetime, Algorithm: fapi.ES256,
+	}, federation.SubordinateIssueDependencies{Keys: federationKeys, Clock: federation.SystemClock{}})
 	if err != nil {
 		log.Fatalf("conformance-federation-trust-anchor: build subordinate issuer: %v", err)
 	}

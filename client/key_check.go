@@ -42,6 +42,9 @@ func signingKeysNeeded(cfg Config) []signingKeyCheck {
 	}
 	if cfg.Federation.EntityID != "" {
 		needed = append(needed, signingKeyCheck{keys.FederationEntitySigning, cfg.Federation.Algorithm})
+		for _, alg := range cfg.Federation.AdditionalPublishedAlgorithms {
+			needed = append(needed, signingKeyCheck{keys.FederationEntitySigning, alg})
+		}
 	}
 	return needed
 }

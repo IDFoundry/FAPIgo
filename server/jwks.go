@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto"
 	"fmt"
+	"slices"
 	"time"
 
 	fapi "go.idfoundry.dev/fapigo"
@@ -171,42 +172,94 @@ func (s *Server) appendResponseSigningKeys(active []namedSigningKeyUse, kind res
 const keyCheckTimeout = 10 * time.Second
 
 // checkSigningKeys resolves, at New, every signing key the server will
-// use — each key PublicJWKS publishes, and the federation signing key
-// when Config.Federation.EntityID is set — so a KeyManager missing a
+// use — each key PublicJWKS publishes, and when
+// Config.Federation.EntityID is set the federation signing key and the
+// federation key of each of
+// Config.Federation.AdditionalPublishedAlgorithms — so a KeyManager missing a
 // purpose, holding a key that doesn't suit the configured algorithm, or
 // reporting an empty kid fails at startup, naming the purpose and
 // algorithm, instead of as a server_error at the first token request or
-// a failing /jwks. Each key also signs a throwaway payload that is
-// verified against its public key, so a signer that answers with the
-// wrong key or a malformed signature (a misconfigured KMS) fails here
-// too. It then builds the whole published JWK Set once, so a kid naming
-// two different keys across purposes or managers is refused too.
+// a failing /jwks. Each key the server signs with also signs a throwaway
+// payload that is verified against its public key, so a signer that
+// answers with the wrong key or a malformed signature (a misconfigured
+// KMS) fails here too, and is held to Limits.MinRSAModulusBits. A
+// further federation algorithm's key is only published, like a
+// rotation's previous key: it is the key the entity will sign with next
+// or the one it signed with before, whose private half may be gone
+// already, so it is neither signed with here nor held to that floor. It
+// then builds the whole published JWK Set once, and the Entity
+// Configuration's, so a kid naming two different keys across purposes,
+// managers or federation algorithms is refused too.
 func (s *Server) checkSigningKeys() error {
 	ctx, cancel := context.WithTimeout(context.Background(), keyCheckTimeout)
 	defer cancel()
 	published := s.publishedSigningKeys()
-	uses := published
-	if s.cfg.Federation.EntityID != "" {
-		uses = append(uses[:len(uses):len(uses)], namedSigningKeyUse{keys.SigningKeyUse{Manager: s.deps.Keys, Purpose: keys.FederationEntitySigning, Algorithm: s.cfg.Federation.Algorithm}, "Dependencies.Keys"})
-	}
-	for _, use := range uses {
-		if _, err := keys.PublicJWKS(ctx, []keys.SigningKeyUse{use.SigningKeyUse}, nil); err != nil {
-			return fmt.Errorf("server: %s has no usable %v key for %v: %w", use.field, use.Purpose, use.Algorithm, err)
-		}
-		if err := probeSigningKey(ctx, use.SigningKeyUse); err != nil {
-			return fmt.Errorf("server: %s can't sign with its %v key for %v: %w", use.field, use.Purpose, use.Algorithm, err)
-		}
-		if err := s.checkSigningKeyFloor(ctx, use.SigningKeyUse); err != nil {
-			return fmt.Errorf("server: %s: its %v key for %v is under Config.Limits.MinRSAModulusBits: %w", use.field, use.Purpose, use.Algorithm, err)
+	entityKeys := s.federationSigningKeys()
+	// The server signs with every published protocol key and with the
+	// first federation key, the one of Config.Federation.Algorithm.
+	signedWith := len(published) + min(1, len(entityKeys))
+	for i, use := range slices.Concat(published, entityKeys) {
+		if err := s.checkSigningKey(ctx, use, i < signedWith); err != nil {
+			return err
 		}
 	}
 	if _, err := s.PublicJWKS(ctx); err != nil {
 		return fmt.Errorf("server: the JWK Set at Config.Endpoints.JWKS can't be built: %w", err)
 	}
-	if s.cfg.Federation.EntityID != "" {
-		return checkFederationKeyDistinct(ctx, uses[len(published)], published)
+	if _, err := keys.PublicJWKS(ctx, signingKeyUses(entityKeys), nil); err != nil {
+		return fmt.Errorf("server: the Entity Configuration's jwks can't be built: %w", err)
+	}
+	for _, entityKey := range entityKeys {
+		if err := checkFederationKeyDistinct(ctx, entityKey, published); err != nil {
+			return err
+		}
 	}
 	return nil
+}
+
+// checkSigningKey resolves use's key, as checkSigningKeys describes. For
+// a key the server signs with, it also signs a throwaway payload with
+// it and holds it to Limits.MinRSAModulusBits.
+func (s *Server) checkSigningKey(ctx context.Context, use namedSigningKeyUse, signs bool) error {
+	if _, err := keys.PublicJWKS(ctx, []keys.SigningKeyUse{use.SigningKeyUse}, nil); err != nil {
+		return fmt.Errorf("server: %s has no usable %v key for %v: %w", use.field, use.Purpose, use.Algorithm, err)
+	}
+	if !signs {
+		return nil
+	}
+	if err := probeSigningKey(ctx, use.SigningKeyUse); err != nil {
+		return fmt.Errorf("server: %s can't sign with its %v key for %v: %w", use.field, use.Purpose, use.Algorithm, err)
+	}
+	if err := s.checkSigningKeyFloor(ctx, use.SigningKeyUse); err != nil {
+		return fmt.Errorf("server: %s: its %v key for %v is under Config.Limits.MinRSAModulusBits: %w", use.field, use.Purpose, use.Algorithm, err)
+	}
+	return nil
+}
+
+// signingKeyUses is each of named's key uses, without its field name.
+func signingKeyUses(named []namedSigningKeyUse) []keys.SigningKeyUse {
+	uses := make([]keys.SigningKeyUse, len(named))
+	for i, use := range named {
+		uses[i] = use.SigningKeyUse
+	}
+	return uses
+}
+
+// federationSigningKeys is a Dependencies.Keys key use for each
+// federation entity key this server's Entity Configuration publishes:
+// the one it signs with, at Config.Federation.Algorithm, then one for
+// each of Config.Federation.AdditionalPublishedAlgorithms. Empty when
+// federation self-issuance isn't configured.
+func (s *Server) federationSigningKeys() []namedSigningKeyUse {
+	if s.cfg.Federation.EntityID == "" {
+		return nil
+	}
+	algorithms := append([]fapi.SignatureAlgorithm{s.cfg.Federation.Algorithm}, s.cfg.Federation.AdditionalPublishedAlgorithms...)
+	uses := make([]namedSigningKeyUse, len(algorithms))
+	for i, alg := range algorithms {
+		uses[i] = namedSigningKeyUse{keys.SigningKeyUse{Manager: s.deps.Keys, Purpose: keys.FederationEntitySigning, Algorithm: alg}, "Dependencies.Keys"}
+	}
+	return uses
 }
 
 // checkFederationKeyDistinct refuses a federation entity signing key that

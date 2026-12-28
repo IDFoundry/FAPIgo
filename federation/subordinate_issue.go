@@ -31,28 +31,28 @@ type SubordinateIssueConfig struct {
 	// own "exp" claim is set, relative to Dependencies.Clock. Required —
 	// there is no implicit default.
 	Lifetime time.Duration
+
+	// Algorithm is the algorithm this entity's federation signing key
+	// signs with: SubordinateStatement asks Dependencies.Keys for its
+	// keys.FederationEntitySigning key of this algorithm. Required.
+	Algorithm fapi.SignatureAlgorithm
 }
 
 // SubordinateIssueDependencies are a SubordinateIssuer's injected
-// collaborators. NewSubordinateIssuer rejects a nil/zero value for every
-// field — there is no implicit default signer or clock.
+// collaborators. NewSubordinateIssuer rejects a nil value for either
+// field — there is no implicit default key manager or clock.
 type SubordinateIssueDependencies struct {
-	// Signer produces every Subordinate Statement's signature — this
-	// entity's own federation signing key, the same one
-	// SelfIssueDependencies.Signer would use for its own Entity
-	// Configuration when this entity also self-issues one.
+	// Keys holds this entity's federation signing key, under
+	// keys.FederationEntitySigning and Config.Algorithm: the same
+	// manager SelfIssueDependencies.Keys is when this entity also
+	// self-issues an Entity Configuration, so every Subordinate
+	// Statement is signed with a key that configuration publishes.
+	// SubordinateStatement asks it for the current key each time it
+	// signs, and names the key's kid in the statement's header.
 	//
-	// Wrap the key, or the HSM or KMS signer that holds it, with
-	// keys.HoldSigner. The dependencies print [REDACTED] for Signer and
-	// refuse to be encoded: see ErrIssueDependenciesSerialization.
-	Signer keys.SignerHandle
-
-	// Algorithm Signer signs with.
-	Algorithm fapi.SignatureAlgorithm
-
-	// KeyID identifies Signer's key within this entity's own published
-	// jwks — recorded in every Subordinate Statement's "kid" header.
-	KeyID string
+	// The dependencies print [REDACTED] for Keys and refuse to be
+	// encoded: see ErrIssueDependenciesSerialization.
+	Keys keys.KeyManager
 
 	Clock Clock
 }
@@ -85,8 +85,8 @@ func NewSubordinateIssuer(cfg SubordinateIssueConfig, deps SubordinateIssueDepen
 	if cfg.Lifetime <= 0 {
 		return nil, fmt.Errorf("federation: SubordinateIssueConfig.Lifetime must be positive")
 	}
-	if deps.Signer == (keys.SignerHandle{}) {
-		return nil, fmt.Errorf("federation: SubordinateIssueDependencies.Signer is required")
+	if err := validateIssuerKeys("Subordinate", cfg.Algorithm, deps.Keys); err != nil {
+		return nil, err
 	}
 	if deps.Clock == nil {
 		return nil, fmt.Errorf("federation: SubordinateIssueDependencies.Clock is required")
@@ -99,8 +99,8 @@ func NewSubordinateIssuer(cfg SubordinateIssueConfig, deps SubordinateIssueDepen
 // SubordinateIssueConfig's own fixed issuer identity. Deliberately a
 // plain params struct, not a lookup against some
 // federation.SubordinateRepository interface this package doesn't
-// define: unlike a resolved client_id at PAR (AutomaticClientRepository's
-// own reason for existing), nothing here needs to happen mid-request
+// define: unlike a client_id resolved at PAR (what the server's
+// automatic registration exists for), nothing here needs to happen mid-request
 // inside package internals — an embedder's own HTTP handler already has
 // to look the subject up somehow to answer "is this actually one of my
 // subordinates" before it can even call SubordinateStatement (see
@@ -191,8 +191,12 @@ func (s *SubordinateIssuer) SubordinateStatement(ctx context.Context, p Subordin
 		return "", fmt.Errorf("federation: SubordinateStatementParams.JWKS is required")
 	}
 
+	signer, kid, err := signingKey(ctx, s.deps.Keys, s.cfg.Algorithm)
+	if err != nil {
+		return "", err
+	}
 	token, err := intfed.Create(intfed.CreateParams{
-		Signer: underContext(ctx, s.deps.Signer), Algorithm: s.deps.Algorithm, KeyID: s.deps.KeyID,
+		Signer: signer, Algorithm: s.cfg.Algorithm, KeyID: kid,
 		Issuer: s.cfg.EntityID, Subject: p.Subject,
 		Now: s.deps.Clock.Now(), Lifetime: s.cfg.Lifetime,
 		JWKS: p.JWKS, Metadata: p.Metadata, MetadataPolicy: p.MetadataPolicy, MetadataPolicyCritical: p.MetadataPolicyCritical,

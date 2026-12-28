@@ -15,6 +15,7 @@ import (
 	"go.idfoundry.dev/fapigo/internal/fieldpath"
 	"go.idfoundry.dev/fapigo/internal/issuerurl"
 	"go.idfoundry.dev/fapigo/internal/jose"
+	"go.idfoundry.dev/fapigo/internal/validation"
 	"go.idfoundry.dev/fapigo/keys"
 	"go.idfoundry.dev/fapigo/storage"
 )
@@ -45,7 +46,8 @@ type Server struct {
 //
 // New copies cfg before validating it, every slice it holds included:
 // each AlgorithmPolicy set, AdditionalGrantTypes, Resources,
-// Federation.AuthorityHints, and AutomaticRegistration's lists with each
+// Federation.AuthorityHints and AdditionalPublishedAlgorithms, and
+// AutomaticRegistration's lists with each
 // Trust Anchor's JWKS. The Server keeps only that copy, so changing cfg
 // or the contents of its slices afterwards, even while the Server
 // serves requests, changes nothing it does.
@@ -921,6 +923,9 @@ func validateFederationConfig(cfg Config) error {
 	}
 	if !cfg.Federation.Algorithm.IsValid() {
 		return fmt.Errorf("server: Config.Federation.Algorithm is required when Config.Federation.EntityID is set")
+	}
+	if err := validation.AdditionalAlgorithms("Config.Federation.AdditionalPublishedAlgorithms", cfg.Federation.Algorithm, cfg.Federation.AdditionalPublishedAlgorithms); err != nil {
+		return fmt.Errorf("server: %w", err)
 	}
 	return nil
 }

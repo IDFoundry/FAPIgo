@@ -17,6 +17,7 @@ func (c Config) clone() Config {
 	c.AdditionalGrantTypes = slices.Clone(c.AdditionalGrantTypes)
 	c.Resources = slices.Clone(c.Resources)
 	c.Federation.AuthorityHints = slices.Clone(c.Federation.AuthorityHints)
+	c.Federation.AdditionalPublishedAlgorithms = slices.Clone(c.Federation.AdditionalPublishedAlgorithms)
 	c.AutomaticRegistration = c.AutomaticRegistration.clone()
 	return c
 }

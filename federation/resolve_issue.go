@@ -23,28 +23,26 @@ type ResolveIssueConfig struct {
 	// MAY publish a federation_resolve_endpoint" applies identically
 	// here (§8.3). Required.
 	EntityID string
+
+	// Algorithm is the algorithm this entity's federation signing key
+	// signs with: Response asks Dependencies.Keys for its
+	// keys.FederationEntitySigning key of this algorithm. Required.
+	Algorithm fapi.SignatureAlgorithm
 }
 
 // ResolveIssueDependencies are a ResolveIssuer's injected collaborators.
-// NewResolveIssuer rejects a nil/zero value for every field — there is
-// no implicit default signer or clock.
+// NewResolveIssuer rejects a nil value for either field — there is no
+// implicit default key manager or clock.
 type ResolveIssueDependencies struct {
-	// Signer produces every Resolve Response's signature — this
-	// entity's own federation key.
+	// Keys holds this entity's federation signing key, under
+	// keys.FederationEntitySigning and Config.Algorithm. Response asks
+	// it for the current key each time it signs, and names the key's
+	// kid in the header — OpenID Federation 1.0 §8.3.2: "The resolve
+	// response JWT MUST include the kid (Key ID) header parameter."
 	//
-	// Wrap the key, or the HSM or KMS signer that holds it, with
-	// keys.HoldSigner. The dependencies print [REDACTED] for Signer and
-	// refuse to be encoded: see ErrIssueDependenciesSerialization.
-	Signer keys.SignerHandle
-
-	// Algorithm Signer signs with.
-	Algorithm fapi.SignatureAlgorithm
-
-	// KeyID identifies Signer's key within this entity's own published
-	// jwks — recorded in every Resolve Response's "kid" header. Required
-	// — OpenID Federation 1.0 §8.3.2: "The resolve response JWT MUST
-	// include the kid (Key ID) header parameter."
-	KeyID string
+	// The dependencies print [REDACTED] for Keys and refuse to be
+	// encoded: see ErrIssueDependenciesSerialization.
+	Keys keys.KeyManager
 
 	Clock Clock
 }
@@ -77,11 +75,8 @@ func NewResolveIssuer(cfg ResolveIssueConfig, deps ResolveIssueDependencies) (*R
 	if err := ValidEntityID(cfg.EntityID); err != nil {
 		return nil, fmt.Errorf("federation: ResolveIssueConfig.EntityID: %w", err)
 	}
-	if deps.Signer == (keys.SignerHandle{}) {
-		return nil, fmt.Errorf("federation: ResolveIssueDependencies.Signer is required")
-	}
-	if deps.KeyID == "" {
-		return nil, fmt.Errorf("federation: ResolveIssueDependencies.KeyID is required")
+	if err := validateIssuerKeys("Resolve", cfg.Algorithm, deps.Keys); err != nil {
+		return nil, err
 	}
 	if deps.Clock == nil {
 		return nil, fmt.Errorf("federation: ResolveIssueDependencies.Clock is required")
@@ -199,8 +194,12 @@ func (i *ResolveIssuer) Response(ctx context.Context, p ResolveResponseParams) (
 		}
 	}
 
+	signer, kid, err := signingKey(ctx, i.deps.Keys, i.cfg.Algorithm)
+	if err != nil {
+		return "", err
+	}
 	return intfed.CreateResolveResponse(intfed.CreateResolveResponseParams{
-		Signer: underContext(ctx, i.deps.Signer), Algorithm: i.deps.Algorithm, KeyID: i.deps.KeyID,
+		Signer: signer, Algorithm: i.cfg.Algorithm, KeyID: kid,
 		Issuer: i.cfg.EntityID, Subject: resolved.entityID,
 		Now: now, Lifetime: lifetime,
 		Metadata: metadata, TrustChain: resolved.tokens, TrustMarks: rawTrustMarks,

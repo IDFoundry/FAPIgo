@@ -55,9 +55,7 @@ type SignerSpec struct {
 }
 
 // SignerHandle holds a signing key for a field that takes one:
-// SignerSpec.Signer, and the Signer of each federation issuer's
-// Dependencies (federation.SelfIssueDependencies, say). HoldSigner
-// makes one. Its zero value holds no key.
+// SignerSpec.Signer. HoldSigner makes one. Its zero value holds no key.
 //
 // It is itself a crypto.Signer that signs with the key it holds, so it
 // goes wherever one is wanted, and a ContextSigner: see SignContext.
@@ -71,9 +69,9 @@ type SignerHandle struct {
 // an HSM or KMS signer whose call can then be cancelled, or given a
 // deadline. crypto.Signer's own Sign takes no context.
 //
-// A KeyManager made by NewKeyManagerFromSigners, and each federation
-// issuer, signs under its caller's context with a held signer that
-// implements this, and with Sign for one that doesn't.
+// A KeyManager made by NewKeyManagerFromSigners signs under its
+// caller's context with a held signer that implements this, and with
+// Sign for one that doesn't.
 type ContextSigner interface {
 	crypto.Signer
 
@@ -87,10 +85,10 @@ type heldSigner struct{ signer crypto.Signer }
 
 var _ ContextSigner = SignerHandle{}
 
-// HoldSigner wraps a software or hardware signer for use in SignerSpec
-// and the federation issuers' Dependencies. A nil signer, or one
-// holding a nil pointer, gives the zero SignerHandle, which those
-// refuse; a SignerHandle is returned as it is.
+// HoldSigner wraps a software or hardware signer for use in SignerSpec.
+// A nil signer, or one holding a nil pointer, gives the zero
+// SignerHandle, which NewKeyManagerFromSigners refuses; a SignerHandle
+// is returned as it is.
 //
 // Two levels of indirection protect the key even when fmt retries an unsupported
 // verb on an individual pointer during reflective formatting.

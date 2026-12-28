@@ -682,12 +682,14 @@ type Config struct {
 
 // clone returns c with a copy of each of its slices
 // (TrustedIDTokenAudiences, Federation.AuthorityHints,
+// Federation.AdditionalPublishedAlgorithms,
 // Algorithms.IDTokenAlgorithms and Algorithms.JARMAlgorithms), nil
 // staying nil, so the Client New builds from it shares no backing array
 // with the caller's Config.
 func (c Config) clone() Config {
 	c.TrustedIDTokenAudiences = slices.Clone(c.TrustedIDTokenAudiences)
 	c.Federation.AuthorityHints = slices.Clone(c.Federation.AuthorityHints)
+	c.Federation.AdditionalPublishedAlgorithms = slices.Clone(c.Federation.AdditionalPublishedAlgorithms)
 	c.Algorithms.IDTokenAlgorithms = slices.Clone(c.Algorithms.IDTokenAlgorithms)
 	c.Algorithms.JARMAlgorithms = slices.Clone(c.Algorithms.JARMAlgorithms)
 	return c
@@ -725,6 +727,20 @@ type FederationConfig struct {
 	// since a federation identity key is never reused as a protocol
 	// key. Required when EntityID is set.
 	Algorithm fapi.SignatureAlgorithm
+
+	// AdditionalPublishedAlgorithms are further algorithms whose
+	// keys.FederationEntitySigning keys EntityConfiguration also
+	// publishes in its "jwks", after Algorithm's and in this order —
+	// see federation.SelfIssueConfig.AdditionalPublishedAlgorithms. It
+	// is for a change of Algorithm: list the algorithm to move to
+	// before signing with it, and the one moved from afterwards. This
+	// client signs with Algorithm only. Empty (the default) publishes
+	// Algorithm's keys alone.
+	//
+	// New refuses an entry that isn't a defined algorithm, is Algorithm
+	// itself, or is listed twice, and checks Dependencies.Keys has a
+	// key for each, as for Algorithm.
+	AdditionalPublishedAlgorithms []fapi.SignatureAlgorithm
 }
 
 // CallbackBinding is how HandleAuthorizationResponse ties a callback to

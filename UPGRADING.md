@@ -89,6 +89,92 @@ them, build a new `Server`. A `Metadata.ClientRegistrationTypesSupported`
 you set by hand is set for you. There is no replacement for an
 authorization server that isn't built on `server`.
 
+### The federation issuers sign with a `keys.KeyManager` (federation)
+
+**Affects:** code that builds a `federation.SelfIssuer`,
+`SubordinateIssuer`, `TrustMarkIssuer`, `ResolveIssuer` or
+`HistoricalKeysIssuer` itself. `Server.EntityConfiguration`,
+`Server.HistoricalKeys` and `Client.EntityConfiguration` need nothing:
+they already signed with the server's or client's own key manager.
+
+**Why:** each issuer was given a signer, its algorithm and its key ID as
+three separate values, and `SelfIssuer` and `HistoricalKeysIssuer` a JWK
+Set as raw JSON beside them. Nothing tied the four together: an Entity
+Configuration could publish a `jwks` its own signature didn't verify
+against, or name a `kid` that wasn't the signing key's. And since the
+values were fixed when the issuer was built, rotating the federation key
+meant building every issuer again. The server and the client sign with a
+`keys.KeyManager`, which answers for all of it; the issuers now do too.
+
+**What fails:** the build: `Signer`, `Algorithm`, `KeyID` and `JWKS` are
+no longer fields of the `...IssueDependencies` types.
+
+**What to change:** give each issuer's dependencies one `Keys`, a
+`keys.KeyManager` that holds the entity's federation key under
+`keys.FederationEntitySigning`, and name the algorithm in the issuer's
+config. `keys.NewKeyManagerFromSigners` makes a manager from the signer
+you passed before. Give every issuer of one entity the same manager.
+
+```go
+// Before
+deps := federation.SelfIssueDependencies{
+	Signer: keys.HoldSigner(signer), Algorithm: fapi.ES256, KeyID: "fed-2026",
+	JWKS: jwks, Clock: clock,
+}
+self, err := federation.NewSelfIssuer(federation.SelfIssueConfig{EntityID: id, Lifetime: lifetime}, deps)
+// After
+federationKeys, err := keys.NewKeyManagerFromSigners([]keys.SignerSpec{{
+	Purpose: keys.FederationEntitySigning, Algorithm: fapi.ES256,
+	Signer: keys.HoldSigner(signer), KeyID: "fed-2026",
+}})
+// ...
+self, err := federation.NewSelfIssuer(
+	federation.SelfIssueConfig{EntityID: id, Lifetime: lifetime, Algorithm: fapi.ES256},
+	federation.SelfIssueDependencies{Keys: federationKeys, Clock: clock},
+)
+```
+
+The other four issuers change the same way: `Algorithm` moves to
+`SubordinateIssueConfig`, `TrustMarkIssueConfig`, `ResolveIssueConfig`
+and `HistoricalKeysIssueConfig`, and `Keys` replaces the rest.
+
+What an issuer does with the manager:
+
+- It asks for the current key each time it signs, and names that key's
+  `kid` in the header. Rotate the key in the manager and the next
+  statement uses it: no issuer is rebuilt.
+- `SelfIssuer` publishes the keys the manager reports as the Entity
+  Configuration's `jwks`, in place of the JWK Set you passed. A key you
+  still publish through a rotation's overlap goes in
+  `SignerSpec.Previous`, or comes from your own
+  `keys.RotatingKeyManager`. Compare the `jwks` of an Entity
+  Configuration issued after the upgrade with the one you published
+  before: a superior that vouches for your keys has the earlier set.
+- `HistoricalKeysIssuer` refuses a retired key the manager still signs
+  with or publishes, in place of the optional `JWKS` it compared with.
+  It asks at each `Response`, so a key becomes reportable as soon as the
+  manager stops publishing it.
+- A `SignContext` method on your signer still receives the context each
+  issuing method is given, through the manager.
+
+New refusals, each when a statement is issued:
+
+- a key the manager reports with no `kid`;
+- a signature the manager reports as made by a key other than the one it
+  just reported, as during a rotation between the two calls: issue again;
+- from `SelfIssuer`, published keys that leave out the signing key, or
+  hold another key under its `kid`.
+
+A JWK Set of your own could also publish a federation key of a second
+algorithm beside the signing key's, as during a change of algorithm. An
+Entity Configuration publishes the keys of its issuer's `Algorithm`; to
+publish another algorithm's too, list it in
+`SelfIssueConfig.AdditionalPublishedAlgorithms` (and in
+`HistoricalKeysIssueConfig`'s, so that key isn't reported as retired),
+or in `Config.Federation.AdditionalPublishedAlgorithms` on a server or
+a client. The manager must hold a `keys.FederationEntitySigning` key of
+each listed algorithm.
+
 ## sqlstore v0.18.0
 
 ### FAPIgo v0.103.0 is the minimum, and the stores follow its interfaces (sqlstore)

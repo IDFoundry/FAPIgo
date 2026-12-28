@@ -18,12 +18,14 @@ import (
 	"go.idfoundry.dev/fapigo/keys"
 )
 
+func validHistoricalKeysIssueConfig() federation.HistoricalKeysIssueConfig {
+	return federation.HistoricalKeysIssueConfig{EntityID: "https://entity.example.org", Algorithm: fapi.ES256}
+}
+
 func validHistoricalKeysIssueDeps(t *testing.T) federation.HistoricalKeysIssueDependencies {
 	t.Helper()
-	key := generateKey(t)
 	return federation.HistoricalKeysIssueDependencies{
-		Signer: keys.HoldSigner(key), Algorithm: fapi.ES256, KeyID: "current-key",
-		JWKS: jwksFor(t, "current-key", key), Clock: federation.SystemClock{},
+		Keys: issuerKeys(t, generateKey(t), fapi.ES256, "current-key"), Clock: federation.SystemClock{},
 	}
 }
 
@@ -38,22 +40,19 @@ func TestNewHistoricalKeysIssuerRejectsInvalidConfig(t *testing.T) {
 		"empty additional reason": func(c *federation.HistoricalKeysIssueConfig, _ *federation.HistoricalKeysIssueDependencies) {
 			c.AdditionalRevocationReasons = []federation.KeyRevocationReason{""}
 		},
-		"nil signer": func(_ *federation.HistoricalKeysIssueConfig, d *federation.HistoricalKeysIssueDependencies) {
-			d.Signer = keys.SignerHandle{}
+		"no algorithm": func(c *federation.HistoricalKeysIssueConfig, _ *federation.HistoricalKeysIssueDependencies) {
+			c.Algorithm = 0
 		},
-		"empty key id": func(_ *federation.HistoricalKeysIssueConfig, d *federation.HistoricalKeysIssueDependencies) {
-			d.KeyID = ""
+		"nil key manager": func(_ *federation.HistoricalKeysIssueConfig, d *federation.HistoricalKeysIssueDependencies) {
+			d.Keys = nil
 		},
 		"nil clock": func(_ *federation.HistoricalKeysIssueConfig, d *federation.HistoricalKeysIssueDependencies) {
 			d.Clock = nil
 		},
-		"malformed jwks": func(_ *federation.HistoricalKeysIssueConfig, d *federation.HistoricalKeysIssueDependencies) {
-			d.JWKS = json.RawMessage(`{"keys":`)
-		},
 	}
 	for name, mutate := range cases {
 		t.Run(name, func(t *testing.T) {
-			cfg := federation.HistoricalKeysIssueConfig{EntityID: "https://entity.example.org"}
+			cfg := validHistoricalKeysIssueConfig()
 			deps := validHistoricalKeysIssueDeps(t)
 			mutate(&cfg, &deps)
 			if _, err := federation.NewHistoricalKeysIssuer(cfg, deps); err == nil {
@@ -64,14 +63,17 @@ func TestNewHistoricalKeysIssuerRejectsInvalidConfig(t *testing.T) {
 }
 
 func TestHistoricalKeysIssuerResponseRejectsInvalidKeys(t *testing.T) {
-	deps := validHistoricalKeysIssueDeps(t)
-	currentKey := deps.Signer
-	overlapKey := generateKey(t)
-	// The entity still publishes overlapKey alongside its signing key, as
-	// during a rotation's overlap window.
-	deps.JWKS = jwksWith(t, map[string]crypto.PublicKey{"current-key": currentKey.Public(), "overlap-key": &overlapKey.PublicKey})
+	currentKey, overlapKey := generateKey(t), generateKey(t)
+	// The key manager still publishes overlapKey alongside its signing
+	// key, as during a rotation's overlap window.
+	deps := federation.HistoricalKeysIssueDependencies{
+		Keys: issuerKeys(t, currentKey, fapi.ES256, "current-key",
+			keys.PublicKeyInfo{KeyID: "overlap-key", PublicKey: &overlapKey.PublicKey}),
+		Clock: federation.SystemClock{},
+	}
 	issuer, err := federation.NewHistoricalKeysIssuer(federation.HistoricalKeysIssueConfig{
 		EntityID:                    "https://entity.example.org",
+		Algorithm:                   fapi.ES256,
 		AdditionalRevocationReasons: []federation.KeyRevocationReason{"ceremony-aborted"},
 	}, deps)
 	if err != nil {
@@ -138,11 +140,11 @@ func TestHistoricalKeysIssuerResponseRejectsInvalidKeys(t *testing.T) {
 			k.PublicKey = currentKey.Public()
 			return nil
 		},
-		"kid still published in jwks": func(k *federation.HistoricalKeyParams) []federation.HistoricalKeyParams {
+		"kid still published by the key manager": func(k *federation.HistoricalKeyParams) []federation.HistoricalKeyParams {
 			k.KeyID = "overlap-key"
 			return nil
 		},
-		"key still published in jwks": func(k *federation.HistoricalKeyParams) []federation.HistoricalKeyParams {
+		"key still published by the key manager": func(k *federation.HistoricalKeyParams) []federation.HistoricalKeyParams {
 			k.PublicKey = &overlapKey.PublicKey
 			return nil
 		},
@@ -167,20 +169,46 @@ func TestHistoricalKeysIssuerResponseRejectsInvalidKeys(t *testing.T) {
 	}
 }
 
-// TestHistoricalKeysIssuerRefusesSignerKeyWithoutJWKS covers the active
-// signing key being refused even when Dependencies.JWKS is unset.
-func TestHistoricalKeysIssuerRefusesSignerKeyWithoutJWKS(t *testing.T) {
-	deps := validHistoricalKeysIssueDeps(t)
-	deps.JWKS = nil
-	issuer, err := federation.NewHistoricalKeysIssuer(federation.HistoricalKeysIssueConfig{EntityID: "https://entity.example.org"}, deps)
+// TestHistoricalKeysIssuerRefusesWhatTheKeyManagerStillPublishes: which
+// keys are still active is the key manager's answer at each Response,
+// with nothing fixed when the issuer was built. The signing key is
+// refused under another kid, and a key the manager publishes during a
+// rotation's overlap is refused by kid and by key, each with its own
+// reason; a key the manager has stopped publishing is then accepted.
+func TestHistoricalKeysIssuerRefusesWhatTheKeyManagerStillPublishes(t *testing.T) {
+	currentKey, outgoingKey := generateKey(t), generateKey(t)
+	rotating := rotatingKeys{
+		scriptedKeys: &scriptedKeys{KeyManager: issuerKeys(t, currentKey, fapi.ES256, "current-key")},
+		published: []keys.PublicKeyInfo{
+			{KeyID: "current-key", PublicKey: &currentKey.PublicKey},
+			{KeyID: "outgoing-key", PublicKey: &outgoingKey.PublicKey},
+		},
+	}
+	deps := federation.HistoricalKeysIssueDependencies{Keys: &rotating, Clock: federation.SystemClock{}}
+	issuer, err := federation.NewHistoricalKeysIssuer(validHistoricalKeysIssueConfig(), deps)
 	if err != nil {
 		t.Fatalf("NewHistoricalKeysIssuer: %v", err)
 	}
-	_, err = issuer.Response(context.Background(), []federation.HistoricalKeyParams{{
-		KeyID: "renamed", Algorithm: fapi.ES256, PublicKey: deps.Signer.Public(), ExpiresAt: time.Now(),
-	}})
-	if err == nil || !strings.Contains(err.Error(), "active signing key") {
-		t.Fatalf("Response(signer's key) = %v, want an active signing key error", err)
+	retired := func(kid string, pub crypto.PublicKey) []federation.HistoricalKeyParams {
+		return []federation.HistoricalKeyParams{{KeyID: kid, Algorithm: fapi.ES256, PublicKey: pub, ExpiresAt: time.Now()}}
+	}
+	for name, tc := range map[string]struct {
+		keys []federation.HistoricalKeyParams
+		want string
+	}{
+		"the signing key under another kid":  {retired("renamed", &currentKey.PublicKey), "active signing key"},
+		"the outgoing key's kid":             {retired("outgoing-key", &generateKey(t).PublicKey), "still published in the entity's jwks"},
+		"the outgoing key under another kid": {retired("renamed", &outgoingKey.PublicKey), "still published in the entity's jwks"},
+	} {
+		if _, err := issuer.Response(context.Background(), tc.keys); err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("Response(%s) = %v, want an error holding %q", name, err, tc.want)
+		}
+	}
+
+	// The rotation's overlap ends: the same issuer now accepts the key.
+	rotating.published = rotating.published[:1]
+	if _, err := issuer.Response(context.Background(), retired("outgoing-key", &outgoingKey.PublicKey)); err != nil {
+		t.Errorf("Response(the outgoing key, no longer published) = %v, want it accepted", err)
 	}
 }
 
@@ -208,8 +236,8 @@ func TestHistoricalKeysIssuerRoundTripsThroughFetchHistoricalKeys(t *testing.T) 
 	entityID := ts.URL
 	now := time.Now().Truncate(time.Second)
 
-	self, err := federation.NewSelfIssuer(federation.SelfIssueConfig{EntityID: entityID, Lifetime: time.Hour}, federation.SelfIssueDependencies{
-		Signer: keys.HoldSigner(currentKey), Algorithm: fapi.ES256, KeyID: "current-key", JWKS: jwks, Clock: federation.SystemClock{},
+	self, err := federation.NewSelfIssuer(federation.SelfIssueConfig{EntityID: entityID, Lifetime: time.Hour, Algorithm: fapi.ES256}, federation.SelfIssueDependencies{
+		Keys: issuerKeys(t, currentKey, fapi.ES256, "current-key"), Clock: federation.SystemClock{},
 	})
 	if err != nil {
 		t.Fatalf("NewSelfIssuer: %v", err)
@@ -225,8 +253,8 @@ func TestHistoricalKeysIssuerRoundTripsThroughFetchHistoricalKeys(t *testing.T) 
 		federation.WriteEntityStatement(w, ecToken)
 	})
 
-	issuer, err := federation.NewHistoricalKeysIssuer(federation.HistoricalKeysIssueConfig{EntityID: entityID}, federation.HistoricalKeysIssueDependencies{
-		Signer: keys.HoldSigner(currentKey), Algorithm: fapi.ES256, KeyID: "current-key", JWKS: jwks, Clock: fixedClock{now},
+	issuer, err := federation.NewHistoricalKeysIssuer(federation.HistoricalKeysIssueConfig{EntityID: entityID, Algorithm: fapi.ES256}, federation.HistoricalKeysIssueDependencies{
+		Keys: issuerKeys(t, currentKey, fapi.ES256, "current-key"), Clock: fixedClock{now},
 	})
 	if err != nil {
 		t.Fatalf("NewHistoricalKeysIssuer: %v", err)
@@ -320,26 +348,4 @@ func TestWriteHistoricalKeys(t *testing.T) {
 	if rec.Code != http.StatusOK || rec.Body.String() != "a.b.c" {
 		t.Errorf("response = %d %q", rec.Code, rec.Body.String())
 	}
-}
-
-// jwksWith builds a JWK Set JSON object of ES256 keys, one per kid.
-func jwksWith(t *testing.T, keys map[string]crypto.PublicKey) json.RawMessage {
-	t.Helper()
-	entries := make([]json.RawMessage, 0, len(keys))
-	for kid, pub := range keys {
-		jwk, err := jose.NewJWK(pub, fapi.ES256)
-		if err != nil {
-			t.Fatalf("NewJWK: %v", err)
-		}
-		raw, err := jwk.WithKeyID(kid).MarshalJSON()
-		if err != nil {
-			t.Fatalf("MarshalJSON: %v", err)
-		}
-		entries = append(entries, raw)
-	}
-	out, err := json.Marshal(map[string][]json.RawMessage{"keys": entries})
-	if err != nil {
-		t.Fatalf("marshal jwks: %v", err)
-	}
-	return out
 }

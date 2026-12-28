@@ -357,6 +357,21 @@ type fakeKeyManager struct {
 	// under the kid "fed-" + keyID: New refuses a federation entity key
 	// that is also a protocol key.
 	federationKey *ecdsa.PrivateKey
+	// furtherFederationKeys, when set, serves the
+	// keys.FederationEntitySigning key of each algorithm it is keyed by,
+	// in place of key and federationKey: another federation algorithm's
+	// key, as Config.Federation.AdditionalPublishedAlgorithms publishes.
+	furtherFederationKeys map[fapi.SignatureAlgorithm]keys.KeyManager
+}
+
+// furtherFederationKey is the manager f holds for the federation
+// signing key of algorithm, when purpose is that one.
+func (f *fakeKeyManager) furtherFederationKey(purpose keys.SigningPurpose, algorithm fapi.SignatureAlgorithm) (keys.KeyManager, bool) {
+	if purpose != keys.FederationEntitySigning {
+		return nil, false
+	}
+	manager, ok := f.furtherFederationKeys[algorithm]
+	return manager, ok
 }
 
 // keyFor is the key f holds for purpose.
@@ -367,7 +382,10 @@ func (f *fakeKeyManager) keyFor(purpose keys.SigningPurpose) (*ecdsa.PrivateKey,
 	return f.key, f.keyID
 }
 
-func (f *fakeKeyManager) Sign(_ context.Context, req keys.SigningRequest) (keys.Signature, error) {
+func (f *fakeKeyManager) Sign(ctx context.Context, req keys.SigningRequest) (keys.Signature, error) {
+	if further, ok := f.furtherFederationKey(req.Purpose, req.Algorithm); ok {
+		return further.Sign(ctx, req)
+	}
 	key, keyID := f.keyFor(req.Purpose)
 	// keys.Signature.Value must match crypto.Signer's contract for the
 	// key type — ASN.1 DER for ECDSA, exactly what *ecdsa.PrivateKey.Sign
@@ -384,7 +402,10 @@ func (f *fakeKeyManager) KeyCustody() keys.KeyCustody {
 	return keys.KeyCustody{Durable: true, CrossInstanceConsistent: true}
 }
 
-func (f *fakeKeyManager) PublicKey(_ context.Context, purpose keys.SigningPurpose, _ fapi.SignatureAlgorithm) (keys.PublicKeyInfo, error) {
+func (f *fakeKeyManager) PublicKey(ctx context.Context, purpose keys.SigningPurpose, algorithm fapi.SignatureAlgorithm) (keys.PublicKeyInfo, error) {
+	if further, ok := f.furtherFederationKey(purpose, algorithm); ok {
+		return further.PublicKey(ctx, purpose, algorithm)
+	}
 	key, keyID := f.keyFor(purpose)
 	return keys.PublicKeyInfo{KeyID: keyID, PublicKey: &key.PublicKey}, nil
 }

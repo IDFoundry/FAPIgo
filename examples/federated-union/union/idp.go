@@ -213,8 +213,8 @@ func (w *World) newIdentityProvider(c country, ta *entity) (*identityProvider, e
 	if idp.interaction, err = interactioncookie.New([][]byte{cookieKey}, interactioncookie.Options{Lookup: idp.srv.LookupInteraction}); err != nil {
 		return nil, err
 	}
-	idp.forgedBy, err = federation.NewTrustMarkIssuer(federation.TrustMarkIssueConfig{EntityID: id},
-		federation.TrustMarkIssueDependencies{Signer: keys.HoldSigner(fedKey.signer), Algorithm: fapi.ES256, KeyID: fedKey.kid, Clock: federation.SystemClock{}})
+	idp.forgedBy, err = federation.NewTrustMarkIssuer(federation.TrustMarkIssueConfig{EntityID: id, Algorithm: fapi.ES256},
+		federation.TrustMarkIssueDependencies{Keys: fedKey.manager, Clock: federation.SystemClock{}})
 	if err != nil {
 		return nil, err
 	}

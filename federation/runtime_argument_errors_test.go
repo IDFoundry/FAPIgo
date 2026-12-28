@@ -11,6 +11,7 @@ import (
 	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/federation"
 	intfed "go.idfoundry.dev/fapigo/internal/federation"
+	"go.idfoundry.dev/fapigo/keys"
 )
 
 // runtimeArgumentError is a method call refused for something its caller
@@ -129,10 +130,12 @@ func TestIssuerErrorsNameTheArgument(t *testing.T) {
 // TestHistoricalKeysIssuerErrorsNameTheKeysField: Response names the
 // field at fault of the key at fault, by its index in keys.
 func TestHistoricalKeysIssuerErrorsNameTheKeysField(t *testing.T) {
-	deps := validHistoricalKeysIssueDeps(t)
-	overlap := generateKey(t)
-	deps.JWKS = jwksWith(t, map[string]crypto.PublicKey{"overlap-key": &overlap.PublicKey})
-	issuer, err := federation.NewHistoricalKeysIssuer(federation.HistoricalKeysIssueConfig{EntityID: "https://entity.example.org"}, deps)
+	current, overlap := generateKey(t), generateKey(t)
+	deps := federation.HistoricalKeysIssueDependencies{
+		Keys:  issuerKeys(t, current, fapi.ES256, "current-key", keys.PublicKeyInfo{KeyID: "overlap-key", PublicKey: &overlap.PublicKey}),
+		Clock: federation.SystemClock{},
+	}
+	issuer, err := federation.NewHistoricalKeysIssuer(validHistoricalKeysIssueConfig(), deps)
 	if err != nil {
 		t.Fatalf("NewHistoricalKeysIssuer: %v", err)
 	}
@@ -146,7 +149,7 @@ func TestHistoricalKeysIssuerErrorsNameTheKeysField(t *testing.T) {
 		`.KeyID "first" repeats an earlier key's`:                          func(k *federation.HistoricalKeyParams) { k.KeyID = "first" },
 		`.PublicKey is required, for kid "old"`:                            func(k *federation.HistoricalKeyParams) { k.PublicKey = nil },
 		`.ExpiresAt is required, for kid "old"`:                            func(k *federation.HistoricalKeyParams) { k.ExpiresAt = time.Time{} },
-		`, kid "old", is the active signing key`:                           func(k *federation.HistoricalKeyParams) { k.PublicKey = deps.Signer.Public() },
+		`, kid "old", is the active signing key`:                           func(k *federation.HistoricalKeyParams) { k.PublicKey = &current.PublicKey },
 		`.PublicKey, for kid "old", is a private key: pass the public key`: func(k *federation.HistoricalKeyParams) { k.PublicKey = retired },
 		`.ExpiresAt, for kid "old", is before its IssuedAt or NotBefore`:   func(k *federation.HistoricalKeyParams) { k.ExpiresAt = k.IssuedAt.Add(-time.Second) },
 		`, kid "overlap-key", is still published in the entity's jwks`:     func(k *federation.HistoricalKeyParams) { k.KeyID = "overlap-key" },

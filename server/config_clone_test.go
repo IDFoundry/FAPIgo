@@ -11,6 +11,7 @@ import (
 	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/federation"
 	intfed "go.idfoundry.dev/fapigo/internal/federation"
+	"go.idfoundry.dev/fapigo/internal/jose"
 	"go.idfoundry.dev/fapigo/keys"
 	"go.idfoundry.dev/fapigo/server"
 	"go.idfoundry.dev/fapigo/storage"
@@ -54,6 +55,11 @@ func TestNewCopiesConfigSlices(t *testing.T) {
 		"Resources":                       func(c *server.Config) { c.Resources[0] = resourceC },
 		"Federation.AuthorityHints": func(c *server.Config) {
 			c.Federation.AuthorityHints[0] = "https://other-ta.example.org"
+		},
+		// The key manager has no PS256 federation key: shared, this
+		// would fail the Entity Configuration.
+		"Federation.AdditionalPublishedAlgorithms": func(c *server.Config) {
+			c.Federation.AdditionalPublishedAlgorithms[0] = fapi.PS256
 		},
 		"AutomaticRegistration.TrustAnchors JWKS": func(c *server.Config) {
 			copy(c.AutomaticRegistration.TrustAnchors[0].JWKS, otherTrustAnchorJWKS)
@@ -134,6 +140,7 @@ func everySliceConfig(t *testing.T, f *automaticRegistrationFixture) (server.Con
 		t.Fatalf("ParseEndpointURL: %v", err)
 	}
 	federationKey := generateKey(t)
+	edKeys, _ := edFederationKey(t, "ed-kid")
 	return automaticRegistrationTestConfig(t, f, func(cfg *server.Config, deps *server.Dependencies) {
 		cfg.Endpoints.BackchannelAuthentication = backchannel
 		cfg.Algorithms.BackchannelAuthenticationRequest = server.AlgorithmSet{fapi.ES256}
@@ -163,8 +170,10 @@ func everySliceConfig(t *testing.T, f *automaticRegistrationFixture) (server.Con
 		cfg.Federation = server.FederationConfig{
 			EntityID: testIssuer, AuthorityHints: []string{"https://ta.example.org"},
 			Lifetime: time.Hour, Algorithm: fapi.ES256,
+			AdditionalPublishedAlgorithms: []fapi.SignatureAlgorithm{fapi.EdDSA},
 		}
 		deps.Keys.(*fakeKeyManager).federationKey = federationKey
+		deps.Keys.(*fakeKeyManager).furtherFederationKeys = map[fapi.SignatureAlgorithm]keys.KeyManager{fapi.EdDSA: edKeys}
 
 		cfg.RAR = newTestRARRegistry(t)
 		deps.AuthorizationCodeRARPolicy = server.AllowRequestedAuthorizationDetails{}
@@ -195,6 +204,7 @@ func rewriteEverySlice(cfg *server.Config) {
 	rewrite(cfg.AdditionalGrantTypes)
 	rewrite(cfg.Resources)
 	rewrite(cfg.Federation.AuthorityHints)
+	rewrite(cfg.Federation.AdditionalPublishedAlgorithms)
 	rewrite(cfg.AutomaticRegistration.TrustAnchors)
 	rewrite(cfg.AutomaticRegistration.TrustAnchors[0].JWKS)
 	rewrite(cfg.AutomaticRegistration.AllowedScopes)
@@ -216,6 +226,9 @@ type serverView struct {
 	Metadata server.Metadata
 	// AuthorityHints is the authority_hints of its Entity Configuration.
 	AuthorityHints []string
+	// PublishedKeyIDs are the kids of its Entity Configuration's jwks,
+	// in order.
+	PublishedKeyIDs []string
 	// AutomaticSubjectTypes is AutomaticRegistrationSubjectTypes.
 	AutomaticSubjectTypes []string
 	// FederatedPush is how it answers f's Relying Party pushing an
@@ -237,9 +250,14 @@ func viewOfServer(t *testing.T, srv *server.Server, f *automaticRegistrationFixt
 	if err != nil {
 		t.Fatalf("intfed.Parse: %v", err)
 	}
+	published, err := jose.ParseJWKSet(parsed.ClaimedJWKS())
+	if err != nil {
+		t.Fatalf("jose.ParseJWKSet(the Entity Configuration's jwks): %v", err)
+	}
 	view := serverView{
 		Metadata:              srv.Metadata(ctx),
 		AuthorityHints:        parsed.ClaimedAuthorityHints(),
+		PublishedKeyIDs:       publishedKeyIDs(published),
 		AutomaticSubjectTypes: srv.AutomaticRegistrationSubjectTypes(),
 		FederatedPush:         "pushed",
 	}
@@ -252,4 +270,13 @@ func viewOfServer(t *testing.T, srv *server.Server, f *automaticRegistrationFixt
 		view.FederatedPush = string(serverErrorCode(t, err))
 	}
 	return view
+}
+
+// publishedKeyIDs is the kid of each of keys, in order.
+func publishedKeyIDs(keys []jose.ParsedJWK) []string {
+	kids := make([]string, len(keys))
+	for i, k := range keys {
+		kids[i] = k.KeyID
+	}
+	return kids
 }

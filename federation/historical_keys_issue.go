@@ -3,7 +3,6 @@ package federation
 import (
 	"context"
 	"crypto"
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"slices"
@@ -70,48 +69,62 @@ type HistoricalKeysIssueConfig struct {
 	// isn't published as though it were a reason. NewHistoricalKeysIssuer
 	// refuses an empty entry.
 	AdditionalRevocationReasons []KeyRevocationReason
+
+	// Algorithm is the algorithm this entity's federation signing key
+	// signs with: Response asks Dependencies.Keys for its
+	// keys.FederationEntitySigning key of this algorithm. Required.
+	Algorithm fapi.SignatureAlgorithm
+
+	// AdditionalPublishedAlgorithms are the further algorithms whose
+	// keys this entity's Entity Configuration publishes: give it what
+	// SelfIssueConfig.AdditionalPublishedAlgorithms is. Response counts
+	// Dependencies.Keys' keys.FederationEntitySigning keys of each as
+	// still published too, and refuses one as a retired key. Empty (the
+	// default) counts Algorithm's keys alone.
+	//
+	// NewHistoricalKeysIssuer refuses an entry that isn't a defined
+	// algorithm, is Algorithm itself, or is listed twice. Response
+	// fails when Dependencies.Keys has no key of a listed algorithm.
+	AdditionalPublishedAlgorithms []fapi.SignatureAlgorithm
+}
+
+// clone returns c with a copy of AdditionalRevocationReasons and of
+// AdditionalPublishedAlgorithms, nil staying nil.
+func (c HistoricalKeysIssueConfig) clone() HistoricalKeysIssueConfig {
+	c.AdditionalRevocationReasons = slices.Clone(c.AdditionalRevocationReasons)
+	c.AdditionalPublishedAlgorithms = slices.Clone(c.AdditionalPublishedAlgorithms)
+	return c
 }
 
 // HistoricalKeysIssueDependencies are a HistoricalKeysIssuer's injected
-// collaborators. NewHistoricalKeysIssuer rejects a nil/zero value for
-// every field except JWKS — there is no implicit default signer, key or
-// clock.
+// collaborators. NewHistoricalKeysIssuer rejects a nil value for either
+// field — there is no implicit default key manager or clock.
 type HistoricalKeysIssueDependencies struct {
-	// Signer produces every response's signature — this entity's
-	// currently active federation key (§8.7.2: "It is signed with a
-	// Federation Entity Key"), the one a peer's
-	// Resolver.FetchHistoricalKeys verifies against after resolving this
-	// entity's Trust Chain. Never one of the retired keys the response
-	// reports on: Response refuses to publish Signer's own key.
+	// Keys holds this entity's federation signing key, under
+	// keys.FederationEntitySigning and Config.Algorithm: the same
+	// manager SelfIssueDependencies.Keys is, so what it reports is what
+	// this entity's Entity Configuration publishes. Response asks it
+	// each time it signs:
 	//
-	// Wrap the key, or the HSM or KMS signer that holds it, with
-	// keys.HoldSigner. The dependencies print [REDACTED] for Signer and
-	// refuse to be encoded: see ErrIssueDependenciesSerialization.
-	Signer keys.SignerHandle
-
-	// Algorithm Signer signs with.
-	Algorithm fapi.SignatureAlgorithm
-
-	// KeyID identifies Signer's key within this entity's own published
-	// jwks — recorded in every response's "kid" header. Required —
-	// §8.7.2: "Historical keys JWTs MUST include the kid (Key ID) header
-	// parameter with its value being the Key ID of the signing key used."
-	KeyID string
-
-	// JWKS is this entity's currently published federation keys — the
-	// "jwks" claim of its own Entity Configuration (see
-	// SelfIssueDependencies.JWKS), including any key still published
-	// alongside Signer's during a rotation's overlap. Optional: when set,
-	// Response also refuses a retired key whose kid or public key appears
-	// here, since a key still in the Entity Configuration isn't
-	// historical yet (§8.7.4: historical keys are those "no longer
-	// published in the Entity's Entity Configuration"). Signer's own key
-	// is refused whether or not JWKS is set. An entry this module can't
-	// use (an unsupported algorithm or key type, malformed key material,
-	// or an EC key whose "x" or "y" isn't its curve's full size, as for
-	// TrustAnchor.JWKS) is skipped, so a retired key that only such an
-	// entry names isn't refused.
-	JWKS json.RawMessage
+	//   - for the current key, which signs the response (§8.7.2: "It is
+	//     signed with a Federation Entity Key") and whose kid its header
+	//     names (§8.7.2: "Historical keys JWTs MUST include the kid (Key
+	//     ID) header parameter with its value being the Key ID of the
+	//     signing key used") — the key a peer's
+	//     Resolver.FetchHistoricalKeys verifies against after resolving
+	//     this entity's Trust Chain;
+	//   - for every key it currently publishes, of Config.Algorithm and
+	//     of each algorithm in Config.AdditionalPublishedAlgorithms, a
+	//     keys.RotatingKeyManager's outgoing key during a rotation's
+	//     overlap included, since a key still in the Entity
+	//     Configuration isn't historical yet (§8.7.4: historical keys
+	//     are those "no longer published in the Entity's Entity
+	//     Configuration"). Response refuses a retired key whose kid or
+	//     public key is among them.
+	//
+	// The dependencies print [REDACTED] for Keys and refuse to be
+	// encoded: see ErrIssueDependenciesSerialization.
+	Keys keys.KeyManager
 
 	Clock Clock
 }
@@ -133,14 +146,16 @@ type HistoricalKeysIssueDependencies struct {
 // an entity has retired, or when — the caller's own key management
 // supplies Response's input.
 type HistoricalKeysIssuer struct {
-	cfg    HistoricalKeysIssueConfig
-	deps   *HistoricalKeysIssueDependencies
-	active []jose.ParsedJWK
+	cfg  HistoricalKeysIssueConfig
+	deps *HistoricalKeysIssueDependencies
 }
 
 // NewHistoricalKeysIssuer validates cfg and deps and returns a
 // HistoricalKeysIssuer.
 func NewHistoricalKeysIssuer(cfg HistoricalKeysIssueConfig, deps HistoricalKeysIssueDependencies) (*HistoricalKeysIssuer, error) {
+	// Copied before anything reads it, so what's validated is what's
+	// kept.
+	cfg = cfg.clone()
 	if cfg.EntityID == "" {
 		return nil, fmt.Errorf("federation: HistoricalKeysIssueConfig.EntityID is required")
 	}
@@ -150,25 +165,16 @@ func NewHistoricalKeysIssuer(cfg HistoricalKeysIssueConfig, deps HistoricalKeysI
 	if slices.Contains(cfg.AdditionalRevocationReasons, "") {
 		return nil, fmt.Errorf("federation: HistoricalKeysIssueConfig.AdditionalRevocationReasons must not hold an empty reason")
 	}
-	if deps.Signer == (keys.SignerHandle{}) {
-		return nil, fmt.Errorf("federation: HistoricalKeysIssueDependencies.Signer is required")
+	if err := validateIssuerKeys("HistoricalKeys", cfg.Algorithm, deps.Keys); err != nil {
+		return nil, err
 	}
-	if deps.KeyID == "" {
-		return nil, fmt.Errorf("federation: HistoricalKeysIssueDependencies.KeyID is required")
+	if err := validateAdditionalPublishedAlgorithms("HistoricalKeys", cfg.Algorithm, cfg.AdditionalPublishedAlgorithms); err != nil {
+		return nil, err
 	}
 	if deps.Clock == nil {
 		return nil, fmt.Errorf("federation: HistoricalKeysIssueDependencies.Clock is required")
 	}
-	var active []jose.ParsedJWK
-	if len(deps.JWKS) > 0 {
-		parsed, err := jose.ParseTrustedJWKSet(deps.JWKS)
-		if err != nil {
-			return nil, fmt.Errorf("federation: HistoricalKeysIssueDependencies.JWKS: %w", err)
-		}
-		active = parsed
-	}
-	cfg.AdditionalRevocationReasons = slices.Clone(cfg.AdditionalRevocationReasons)
-	return &HistoricalKeysIssuer{cfg: cfg, deps: &deps, active: active}, nil
+	return &HistoricalKeysIssuer{cfg: cfg, deps: &deps}, nil
 }
 
 // Response signs and returns a Federation Historical Keys response
@@ -185,16 +191,26 @@ func NewHistoricalKeysIssuer(cfg HistoricalKeysIssueConfig, deps HistoricalKeysI
 // non-zero RevokedAt, and a Reason that is empty (§8.7.3: "The reason
 // MAY be omitted"), one of §8.7.3's own, or one of
 // Config.AdditionalRevocationReasons. Response refuses an entry that is
-// still an active key — Dependencies.Signer's own key or KeyID, or
-// (when Dependencies.JWKS is set) any key or kid published there — so a
+// still an active key — the key Dependencies.Keys currently signs with,
+// or any key it currently publishes, by kid or by public key — so a
 // key's lifecycle can't be misreported by a caller passing the wrong
 // slice. An expired key can later be reissued here with Revoked set
 // (§8.7: "an expired key can be later additionally marked as revoked").
 // It signs under ctx, as SelfIssuer.EntityConfiguration describes.
 func (i *HistoricalKeysIssuer) Response(ctx context.Context, keys []HistoricalKeyParams) (string, error) {
+	signer, kid, err := signingKey(ctx, i.deps.Keys, i.cfg.Algorithm)
+	if err != nil {
+		return "", err
+	}
+	_, published, err := publishedKeys(ctx, i.deps.Keys, i.cfg.Algorithm, i.cfg.AdditionalPublishedAlgorithms)
+	if err != nil {
+		return "", err
+	}
+	active := activeKeys{signingKeyID: kid, signingKey: signer.Public(), published: published}
+
 	seen := make(map[string]bool, len(keys))
 	for n, k := range keys {
-		if err := i.checkRetiredKey(fmt.Sprintf("keys[%d]", n), k); err != nil {
+		if err := i.checkRetiredKey(fmt.Sprintf("keys[%d]", n), k, active); err != nil {
 			return "", fmt.Errorf("federation: HistoricalKeysIssuer.Response: %w", err)
 		}
 		if seen[k.KeyID] {
@@ -204,7 +220,7 @@ func (i *HistoricalKeysIssuer) Response(ctx context.Context, keys []HistoricalKe
 	}
 
 	token, err := intfed.CreateHistoricalKeysResponse(intfed.CreateHistoricalKeysResponseParams{
-		Signer: underContext(ctx, i.deps.Signer), Algorithm: i.deps.Algorithm, KeyID: i.deps.KeyID,
+		Signer: signer, Algorithm: i.cfg.Algorithm, KeyID: kid,
 		Issuer: i.cfg.EntityID, Now: i.deps.Clock.Now(), Keys: keys,
 	})
 	if err != nil {
@@ -217,14 +233,14 @@ func (i *HistoricalKeysIssuer) Response(ctx context.Context, keys []HistoricalKe
 // checks intfed.CreateHistoricalKeysResponse already makes (kid,
 // algorithm, key-type-for-algorithm, exp, revoked_at). at names k in an
 // error, as an element of Response's keys ("keys[0]").
-func (i *HistoricalKeysIssuer) checkRetiredKey(at string, k HistoricalKeyParams) error {
+func (i *HistoricalKeysIssuer) checkRetiredKey(at string, k HistoricalKeyParams, active activeKeys) error {
 	if err := checkRetiredKeyShape(at, k); err != nil {
 		return err
 	}
 	if err := i.checkRevocation(at, k); err != nil {
 		return err
 	}
-	return i.checkNotActive(at, k)
+	return active.checkNotActive(at, k)
 }
 
 // checkRetiredKeyShape checks k's own members: a kid, a public (never
@@ -263,14 +279,23 @@ func (i *HistoricalKeysIssuer) checkRevocation(at string, k HistoricalKeyParams)
 	return nil
 }
 
-// checkNotActive refuses k when it is still an active key: Signer's own
-// key or KeyID, or one published in Dependencies.JWKS.
-func (i *HistoricalKeysIssuer) checkNotActive(at string, k HistoricalKeyParams) error {
-	if k.KeyID == i.deps.KeyID || samePublicKey(k.PublicKey, i.deps.Signer.Public()) {
+// activeKeys are the entity's federation keys that aren't historical
+// yet, as its key manager reported them for one Response: the key it
+// signs with, and every key it publishes.
+type activeKeys struct {
+	signingKeyID string
+	signingKey   crypto.PublicKey
+	published    []jose.ParsedJWK
+}
+
+// checkNotActive refuses k when it is still an active key: the signing
+// key, or one the key manager publishes, by kid or by public key.
+func (a activeKeys) checkNotActive(at string, k HistoricalKeyParams) error {
+	if k.KeyID == a.signingKeyID || samePublicKey(k.PublicKey, a.signingKey) {
 		return fmt.Errorf("%s, kid %q, is the active signing key", at, k.KeyID)
 	}
-	for _, active := range i.active {
-		if k.KeyID == active.KeyID || samePublicKey(k.PublicKey, active.PublicKey) {
+	for _, published := range a.published {
+		if k.KeyID == published.KeyID || samePublicKey(k.PublicKey, published.PublicKey) {
 			return fmt.Errorf("%s, kid %q, is still published in the entity's jwks", at, k.KeyID)
 		}
 	}

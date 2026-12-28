@@ -38,13 +38,18 @@ type KeyManager struct {
 // signingKey holds one purpose's signer behind a pointer, so fmt's
 // reflection fallback, which calls no Format method (%w outside Errorf,
 // say), prints an address where the key is, not the bytes of an
-// ed25519.PrivateKey.
+// ed25519.PrivateKey. algorithm is the one the key was generated for,
+// and the only one it answers for.
 type signingKey struct {
-	signer crypto.Signer
+	signer    crypto.Signer
+	algorithm fapi.SignatureAlgorithm
 }
 
 // NewKeyManager generates one key per purpose in purposes, sized for
-// the paired algorithm (see GenerateSigner).
+// the paired algorithm (see GenerateSigner). Sign and PublicKey answer
+// for a purpose under that algorithm only: asked for another, they
+// return an error, as a manager from keys.NewKeyManagerFromSigners
+// does, and never the key of the algorithm the purpose was given.
 func NewKeyManager(purposes map[keys.SigningPurpose]fapi.SignatureAlgorithm) (*KeyManager, error) {
 	return newKeyManager("NewKeyManager", "purposes", purposes)
 }
@@ -61,7 +66,7 @@ func newKeyManager(fn, param string, purposes map[keys.SigningPurpose]fapi.Signa
 		if err != nil {
 			return nil, err
 		}
-		m.keys[purpose] = &signingKey{signer: signer}
+		m.keys[purpose] = &signingKey{signer: signer, algorithm: alg}
 		m.kid[purpose] = fmt.Sprintf("ephemeral-%d-%s", purpose, alg.String())
 	}
 	return m, nil
@@ -103,16 +108,30 @@ func generateSigner(fn, name string, alg fapi.SignatureAlgorithm) (crypto.Signer
 	}
 }
 
-// Sign implements keys.KeyManager.
-func (m *KeyManager) Sign(_ context.Context, req keys.SigningRequest) (keys.Signature, error) {
+// held is the signer m generated for purpose, and its kid. It is an
+// error when m has no key for purpose, and when that key isn't for
+// algorithm: a caller asking for ES384 must not be answered with, or
+// have its ES384 token signed by, the purpose's ES256 key.
+func (m *KeyManager) held(purpose keys.SigningPurpose, algorithm fapi.SignatureAlgorithm) (crypto.Signer, string, error) {
 	m.mu.Lock()
-	held, ok := m.keys[req.Purpose]
-	kid := m.kid[req.Purpose]
+	key, ok := m.keys[purpose]
+	kid := m.kid[purpose]
 	m.mu.Unlock()
 	if !ok {
-		return keys.Signature{}, fmt.Errorf("ephemeral: no key for purpose %v", req.Purpose)
+		return nil, "", fmt.Errorf("ephemeral: no key for purpose %v", purpose)
 	}
-	signer := held.signer
+	if key.algorithm != algorithm {
+		return nil, "", fmt.Errorf("ephemeral: the key for purpose %v is for %v, not %v", purpose, key.algorithm, algorithm)
+	}
+	return key.signer, kid, nil
+}
+
+// Sign implements keys.KeyManager.
+func (m *KeyManager) Sign(_ context.Context, req keys.SigningRequest) (keys.Signature, error) {
+	signer, kid, err := m.held(req.Purpose, req.Algorithm)
+	if err != nil {
+		return keys.Signature{}, err
+	}
 
 	switch key := signer.(type) {
 	case *ecdsa.PrivateKey:
@@ -149,13 +168,10 @@ func (m *KeyManager) Sign(_ context.Context, req keys.SigningRequest) (keys.Sign
 }
 
 // PublicKey implements keys.KeyManager.
-func (m *KeyManager) PublicKey(_ context.Context, purpose keys.SigningPurpose, _ fapi.SignatureAlgorithm) (keys.PublicKeyInfo, error) {
-	m.mu.Lock()
-	held, ok := m.keys[purpose]
-	kid := m.kid[purpose]
-	m.mu.Unlock()
-	if !ok {
-		return keys.PublicKeyInfo{}, fmt.Errorf("ephemeral: no key for purpose %v", purpose)
+func (m *KeyManager) PublicKey(_ context.Context, purpose keys.SigningPurpose, algorithm fapi.SignatureAlgorithm) (keys.PublicKeyInfo, error) {
+	signer, kid, err := m.held(purpose, algorithm)
+	if err != nil {
+		return keys.PublicKeyInfo{}, err
 	}
-	return keys.PublicKeyInfo{KeyID: kid, PublicKey: held.signer.Public()}, nil
+	return keys.PublicKeyInfo{KeyID: kid, PublicKey: signer.Public()}, nil
 }

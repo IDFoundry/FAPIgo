@@ -5480,6 +5480,30 @@
     "why": "an ephemeral KeyManager prints [REDACTED] for each decryption key"
   },
   {
+    "id": "ephemeral-km-signing-key-own-algorithm",
+    "file": "keys/ephemeral/keymanager.go",
+    "old": "if key.algorithm != algorithm {",
+    "new": "if key.algorithm != algorithm && false {",
+    "module": "root",
+    "packages": [
+      "./keys/ephemeral"
+    ],
+    "run": "^TestKeyManagerRefusesAnotherAlgorithm$",
+    "why": "an ephemeral KeyManager reports and signs with a purpose's key under the algorithm it was generated for only, never as the key of another algorithm"
+  },
+  {
+    "id": "ephemeral-km-decryption-key-own-algorithm",
+    "file": "keys/ephemeral/decrypter.go",
+    "old": "if held != algorithm {",
+    "new": "if held != algorithm && false {",
+    "module": "root",
+    "packages": [
+      "./keys/ephemeral"
+    ],
+    "run": "^TestKeyManagerDecryptionRefusesAnotherAlgorithm$",
+    "why": "an ephemeral KeyManager reports and unwraps with a decryption key under the algorithm it was generated for only"
+  },
+  {
     "id": "ephemeral-km-format",
     "file": "keys/ephemeral/render.go",
     "old": "func (m *KeyManager) Format(f fmt.State, verb rune) {",

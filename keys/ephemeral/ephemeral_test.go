@@ -184,6 +184,72 @@ func TestKeyManagerRejectsUnknownPurpose(t *testing.T) {
 	}
 }
 
+// A manager answers for a purpose under the algorithm it was given
+// only. Asked for another, PublicKey and Sign refuse: the purpose's
+// ES256 key handed back for ES384 would be published, or would sign a
+// token, under an algorithm it isn't a key of.
+func TestKeyManagerRefusesAnotherAlgorithm(t *testing.T) {
+	ctx := context.Background()
+	m, err := NewKeyManager(map[keys.SigningPurpose]fapi.SignatureAlgorithm{
+		keys.AccessTokenSigning: fapi.ES256,
+		keys.IDTokenSigning:     fapi.EdDSA,
+	})
+	if err != nil {
+		t.Fatalf("NewKeyManager: %v", err)
+	}
+
+	const want = "ephemeral: the key for purpose access_token_signing is for ES256, not ES384"
+	if info, err := m.PublicKey(ctx, keys.AccessTokenSigning, fapi.ES384); err == nil || err.Error() != want {
+		t.Errorf("PublicKey(ES384) = kid %q, %v, want the error %q", info.KeyID, err, want)
+	}
+	sig, err := m.Sign(ctx, keys.NewSigningRequest(keys.AccessTokenSigning, fapi.ES384, []byte("header.payload")))
+	if err == nil || err.Error() != want {
+		t.Errorf("Sign(ES384) = %d bytes from %q, %v, want the error %q", len(sig.Value), sig.KeyID, err, want)
+	}
+
+	// The unset algorithm names no key.
+	if _, err := m.PublicKey(ctx, keys.AccessTokenSigning, fapi.SignatureAlgorithm(0)); err == nil {
+		t.Error("PublicKey(no algorithm) = nil error, want one")
+	}
+
+	// EdDSA and Ed25519 are signed by the same kind of key, but the
+	// manager publishes and names its key under the one it was given,
+	// as one from keys.NewKeyManagerFromSigners does.
+	if _, err := m.PublicKey(ctx, keys.IDTokenSigning, fapi.Ed25519); err == nil {
+		t.Error("PublicKey(Ed25519) for an EdDSA key = nil error, want one")
+	}
+	if _, err := m.Sign(ctx, keys.NewSigningRequest(keys.IDTokenSigning, fapi.Ed25519, []byte("header.payload"))); err == nil {
+		t.Error("Sign(Ed25519) with an EdDSA key = nil error, want one")
+	}
+}
+
+// Under the algorithm it was given, each purpose's key answers, and
+// signs under the kid PublicKey reports.
+func TestKeyManagerAnswersUnderItsOwnAlgorithm(t *testing.T) {
+	ctx := context.Background()
+	purposes := map[keys.SigningPurpose]fapi.SignatureAlgorithm{
+		keys.AccessTokenSigning: fapi.ES256,
+		keys.IDTokenSigning:     fapi.EdDSA,
+	}
+	m, err := NewKeyManager(purposes)
+	if err != nil {
+		t.Fatalf("NewKeyManager: %v", err)
+	}
+	for purpose, alg := range purposes {
+		info, err := m.PublicKey(ctx, purpose, alg)
+		if err != nil {
+			t.Fatalf("PublicKey(%v, %v): %v", purpose, alg, err)
+		}
+		sig, err := m.Sign(ctx, keys.NewSigningRequest(purpose, alg, []byte("header.payload")))
+		if err != nil {
+			t.Fatalf("Sign(%v, %v): %v", purpose, alg, err)
+		}
+		if sig.KeyID != info.KeyID || len(sig.Value) == 0 {
+			t.Errorf("Sign(%v, %v) = %d bytes from %q, want a signature from %q", purpose, alg, len(sig.Value), sig.KeyID, info.KeyID)
+		}
+	}
+}
+
 func p256JWKJSON(t *testing.T, pub *ecdsa.PublicKey, kid, alg string) string {
 	t.Helper()
 	size := 32

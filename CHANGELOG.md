@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.105.0](https://gitlab.com/idfoundry/fapigo/-/compare/v0.104.1...v0.105.0) (2026-12-29)
+
+
+### Features
+
+* **server:** accept Ed25519 in the recommended algorithm set ([c2325b2](https://gitlab.com/idfoundry/fapigo/-/commit/c2325b2aa3f48838b2230fc42887ea429d3101d9))
+* accept Ed25519 where a DPoP proof or federation algorithm list is left empty ([4af21ae](https://gitlab.com/idfoundry/fapigo/-/commit/4af21ae7c783a99e6c597a80513b30398d6bb3f6))
+
+
+### Bug Fixes
+
+* **server:** a scope ignored whole no longer refuses a request with authorization details ([0688a68](https://gitlab.com/idfoundry/fapigo/-/commit/0688a68670a07cd6cb6c2b70b95f34452680406c))
+
 ## [0.104.1](https://gitlab.com/idfoundry/fapigo/-/compare/v0.104.0...v0.104.1) (2026-12-28)
 
 

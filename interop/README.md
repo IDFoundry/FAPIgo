@@ -107,7 +107,7 @@ the top-level README.
 | Package | Version |
 |---------|---------|
 | `openid-client` | 6.9.1 (with `oauth4webapi` 3.8.9 and `jose` 6.2.18) |
-| `undici` | 8.14.0 (TLS options for the client's `customFetch`) |
+| `undici` | 8.14.1 (TLS options for the client's `customFetch`) |
 
 ## Running it
 
@@ -323,7 +323,7 @@ table below and the version named in the top-level README.
 
 | Package | Version |
 |---------|---------|
-| `oidc-provider` | 9.15.1 (with `jose` 6.2.17 and `koa` 3.3.0) |
+| `oidc-provider` | 9.16.4 (with `jose` 6.3.1 and `koa` 3.3.1) |
 
 ### Running it
 
@@ -399,7 +399,7 @@ tokens instead, beyond FAPI 2.0, which the profiles' executors accept.
 | 6 | `ciba-ping` | Runs. Keycloak sends the ping to the driver's endpoint as `host.docker.internal`. |
 | 7 | `code-pkjwt-dpop-es384` | Runs. As leg 1, with the client registered for ES384 ID tokens (`id.token.signed.response.alg`), signed with the realm's P-384 key. |
 | 8 | `code-pkjwt-dpop-es512` | Runs. As leg 7, with ES512 and the realm's P-521 key. |
-| 9 | `code-pkjwt-dpop-mldsa65` | Skipped: Keycloak 26.8.2 implements no ML-DSA. Its nightly builds add an ML-DSA key provider. |
+| 9 | `code-pkjwt-dpop-mldsa65` | Skipped: Keycloak 26.8.4 implements no ML-DSA. Its nightly builds add an ML-DSA key provider. |
 | 10 | `message-signing-mldsa65` | Skipped, for the same reason. |
 | 11 | `code-pkjwt-dpop-mldsa87` | Skipped, for the same reason. |
 | 12 | `message-signing-mldsa87` | Skipped, for the same reason. |
@@ -438,7 +438,7 @@ below and the version named in the top-level README. `setup.mjs` and
 
 | Image | Version |
 |-------|---------|
-| `quay.io/keycloak/keycloak` | 26.8.2 |
+| `quay.io/keycloak/keycloak` | 26.8.4 |
 
 ### Running it
 

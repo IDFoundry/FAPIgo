@@ -535,6 +535,25 @@ pub async fn id_token_es384(run: &Run) -> Result<()> {
     sign_in_and_refresh(run, &run.urls.extension, "fapigo-sp-pkjwt-dpop-es384").await
 }
 
+/// Leg 8: an ID token signed with ES512, from the same instance. It runs
+/// as an expected failure (see EXPECTED_FAILURES in main.rs):
+/// huskarl-crypto-native has no P-521 keys, so huskarl finds no key to
+/// verify the ID token with.
+pub async fn id_token_es512(run: &Run) -> Result<()> {
+    sign_in_and_refresh(run, &run.urls.extension, "fapigo-sp-pkjwt-dpop-es512").await
+}
+
+/// Leg 10: an ID token signed with ML-DSA-65, from the same instance.
+/// An expected failure too: huskarl-crypto-native implements no ML-DSA.
+pub async fn id_token_mldsa65(run: &Run) -> Result<()> {
+    sign_in_and_refresh(run, &run.urls.extension, "fapigo-sp-pkjwt-dpop-mldsa65").await
+}
+
+/// Leg 12: as leg 10, with ML-DSA-87.
+pub async fn id_token_mldsa87(run: &Run) -> Result<()> {
+    sign_in_and_refresh(run, &run.urls.extension, "fapigo-sp-pkjwt-dpop-mldsa87").await
+}
+
 /// Leg 9: the crypto-agility design's phase 3 gate. The instance's JWKS
 /// holds an ML-DSA-65 key (an AKP JWK, RFC 9964) that nothing is signed
 /// with, beside its ES256 key; the leg passes when huskarl still
@@ -559,12 +578,7 @@ pub async fn id_token_eddsa(run: &Run) -> Result<()> {
 /// Leg 16: as leg 15, under the name Ed25519, RFC 9864's for the same
 /// signature.
 pub async fn id_token_ed25519(run: &Run) -> Result<()> {
-    sign_in_and_refresh(
-        run,
-        &run.urls.algorithms,
-        "fapigo-sp-pkjwt-dpop-ed25519",
-    )
-    .await
+    sign_in_and_refresh(run, &run.urls.algorithms, "fapigo-sp-pkjwt-dpop-ed25519").await
 }
 
 /// One authorization-code flow in which `client_id` signs with the

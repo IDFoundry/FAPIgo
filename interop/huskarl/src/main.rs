@@ -71,46 +71,65 @@ const LEGS: [(&str, Leg); 17] = [
         "19 token revocation + self_signed_tls_client_auth (mTLS alias): the refresh token and the grant's access token are then refused",
         |run| Box::pin(legs::revocation_mtls(run)),
     ),
-    (
-        "20 authorization code: the user denies consent",
-        |run| Box::pin(legs::consent_denied(run)),
-    ),
+    ("20 authorization code: the user denies consent", |run| {
+        Box::pin(legs::consent_denied(run))
+    }),
     (
         "21 message signing: the user denies consent, the error in a JARM response",
         |run| Box::pin(legs::consent_denied_jarm(run)),
     ),
-    (
-        "22 CIBA poll: the user denies the request",
-        |run| Box::pin(legs::ciba_poll_denied(run)),
-    ),
+    ("22 CIBA poll: the user denies the request", |run| {
+        Box::pin(legs::ciba_poll_denied(run))
+    }),
     (
         "24 authorization code + JAR via PAR + private_key_jwt + DPoP, the client signing with an Ed25519 key as EdDSA",
         |run| Box::pin(legs::client_signs_eddsa(run)),
     ),
 ];
 
+/// What huskarl reports for an ID token it has no key to verify with: the
+/// end of that error's chain, as `chain` writes it.
+const NO_KEY_FOR_ID_TOKEN: &str = "verifying the token signature\n    caused by: no matching key";
+
+/// Legs huskarl is known to fail: each with text its error carries, and
+/// the reason. They run all the same, and one that passes, or fails
+/// another way, fails the run: the difference it records is then gone or
+/// changed, the leg belongs in LEGS, and interop/README.md's table is out
+/// of date. That is how a new huskarl release that verifies one of these
+/// is noticed.
+const EXPECTED_FAILURES: [(&str, Leg, &str, &str); 3] = [
+    (
+        "8 authorization code + private_key_jwt + DPoP, ES512 ID tokens",
+        |run| Box::pin(legs::id_token_es512(run)),
+        NO_KEY_FOR_ID_TOKEN,
+        "huskarl-crypto-native verifies ES256 and ES384 but not ES512 (no P-521 keys)",
+    ),
+    (
+        "10 authorization code + private_key_jwt + DPoP, ML-DSA-65 ID tokens",
+        |run| Box::pin(legs::id_token_mldsa65(run)),
+        NO_KEY_FOR_ID_TOKEN,
+        "huskarl-crypto-native implements no ML-DSA",
+    ),
+    (
+        "12 authorization code + private_key_jwt + DPoP, ML-DSA-87 ID tokens",
+        |run| Box::pin(legs::id_token_mldsa87(run)),
+        NO_KEY_FOR_ID_TOKEN,
+        "huskarl-crypto-native implements no ML-DSA",
+    ),
+];
+
 /// Legs interop/openid-client runs that this harness doesn't, since
-/// huskarl's released API can't.
-const SKIPPED: [(&str, &str); 7] = [
+/// huskarl's released API has nothing to write them with. Unlike an
+/// expected failure, nothing here can be tried: a release that adds the
+/// API is found in its release notes.
+const SKIPPED: [(&str, &str); 4] = [
     ("6 CIBA ping", "huskarl implements no CIBA ping mode"),
     (
         "23 CIBA ping: the user denies the request",
         "huskarl implements no CIBA ping mode",
     ),
     (
-        "8 ES512 ID tokens",
-        "huskarl-crypto-native verifies ES256 and ES384 but not ES512 (no P-521 keys)",
-    ),
-    (
-        "10 ML-DSA-65 ID tokens",
-        "huskarl-crypto-native implements no ML-DSA",
-    ),
-    (
         "11 ML-DSA-65 client assertions and request object",
-        "huskarl-crypto-native implements no ML-DSA",
-    ),
-    (
-        "12 ML-DSA-87 ID tokens",
         "huskarl-crypto-native implements no ML-DSA",
     ),
     (
@@ -118,6 +137,18 @@ const SKIPPED: [(&str, &str); 7] = [
         "huskarl-crypto-native implements no ML-DSA",
     ),
 ];
+
+/// The message of `error` and of every error it wraps.
+fn chain(error: &dyn std::error::Error) -> String {
+    let mut text = error.to_string();
+    let mut source = error.source();
+    while let Some(cause) = source {
+        text.push_str("\n    caused by: ");
+        text.push_str(&cause.to_string());
+        source = cause.source();
+    }
+    text
+}
 
 /// The work directory setup.mjs wrote into: the runner's `mktemp -d`
 /// directory, passed as the first argument. Anything that doesn't resolve
@@ -154,21 +185,44 @@ async fn main() -> ExitCode {
         }
     };
 
-    let mut failed = 0;
+    let (mut passed, mut failed, mut expected_failures) = (0, 0, 0);
     for (name, leg) in LEGS {
         let started = Instant::now();
         let outcome = leg(&run).await;
         let elapsed = started.elapsed().as_millis();
         match outcome {
-            Ok(()) => println!("ok - {name} ({elapsed} ms)"),
+            Ok(()) => {
+                passed += 1;
+                println!("ok - {name} ({elapsed} ms)");
+            }
             Err(error) => {
                 failed += 1;
                 println!("not ok - {name} ({elapsed} ms)");
-                println!("    {error}");
-                let mut source = error.source();
-                while let Some(cause) = source {
-                    println!("    caused by: {cause}");
-                    source = cause.source();
+                println!("    {}", chain(&*error));
+            }
+        }
+    }
+    for (name, leg, expected, reason) in EXPECTED_FAILURES {
+        match leg(&run).await {
+            Ok(()) => {
+                failed += 1;
+                println!("not ok - {name}");
+                println!("    passed, where huskarl was expected to fail: {reason}");
+                println!(
+                    "    The difference is gone: move the leg to LEGS and update interop/README.md."
+                );
+            }
+            Err(error) => {
+                let text = chain(&*error);
+                if text.contains(expected) {
+                    expected_failures += 1;
+                    println!("xfail - {name}: {reason}");
+                    println!("    {text}");
+                } else {
+                    failed += 1;
+                    println!("not ok - {name}");
+                    println!("    {text}");
+                    println!("    want a failure carrying {expected:?}: {reason}");
                 }
             }
         }
@@ -177,8 +231,7 @@ async fn main() -> ExitCode {
         println!("skip - {name}: {reason}");
     }
     println!(
-        "huskarl interop: {} passed, {failed} failed, {} skipped",
-        LEGS.len() - failed,
+        "huskarl interop: {passed} passed, {failed} failed, {expected_failures} expected failures, {} skipped",
         SKIPPED.len()
     );
     if failed == 0 {

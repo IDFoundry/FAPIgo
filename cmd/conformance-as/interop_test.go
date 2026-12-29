@@ -68,14 +68,14 @@ type publishedKey struct {
 // extension_client_signatures accepts ES384, ES512, ML-DSA-65 and
 // ML-DSA-87 client assertions and request objects; fapi2_id_tokens
 // offers PS256, EdDSA and Ed25519 ID tokens beside ES256, publishing an
-// RSA and two Ed25519 keys; and ed25519_client_signatures accepts
-// Ed25519 client assertions, request objects and DPoP proofs. Without
-// them, none of this appears: the conformance runs see the recommended
-// algorithms alone.
+// RSA and two Ed25519 keys; and ed25519_dpop_proofs accepts Ed25519 DPoP
+// proofs. Without them, none of this appears: the conformance runs see
+// the recommended algorithms alone, which accept client assertions and
+// request objects under EdDSA's two names and DPoP proofs under one.
 func TestInteropOptions(t *testing.T) {
-	fapi2 := []string{"ES256", "PS256", "EdDSA"}
-	extended := append(slices.Clone(fapi2), "ES384", "ES512", "ML-DSA-65", "ML-DSA-87")
-	withEd25519 := append(slices.Clone(fapi2), "Ed25519")
+	recommended := []string{"ES256", "PS256", "EdDSA", "Ed25519"}
+	extended := append(slices.Clone(recommended), "ES384", "ES512", "ML-DSA-65", "ML-DSA-87")
+	dpopDefault := []string{"ES256", "PS256", "EdDSA"}
 	for _, tc := range []struct {
 		name          string
 		interop       InteropConfig
@@ -85,13 +85,13 @@ func TestInteropOptions(t *testing.T) {
 		wantCurves    []string
 		wantAKP       bool
 	}{
-		{"none", InteropConfig{}, []string{"ES256"}, fapi2, fapi2, nil, false},
-		{"extension_id_tokens", InteropConfig{ExtensionIDTokens: true}, []string{"ES256", "ES384", "ES512", "ML-DSA-65", "ML-DSA-87"}, fapi2, fapi2, []string{"P-384", "P-521"}, false},
-		{"unused_akp_key", InteropConfig{UnusedAKPKey: true}, []string{"ES256"}, fapi2, fapi2, nil, true},
-		{"extension_client_signatures", InteropConfig{ExtensionClientSignatures: true}, []string{"ES256"}, extended, fapi2, nil, false},
-		{"fapi2_id_tokens", InteropConfig{FAPI2IDTokens: true}, []string{"ES256", "PS256", "EdDSA", "Ed25519"}, fapi2, fapi2, []string{"Ed25519", "Ed25519", "RSA"}, false},
-		{"ed25519_client_signatures", InteropConfig{Ed25519ClientSignatures: true}, []string{"ES256"}, withEd25519, withEd25519, nil, false},
-		{"issuer_audience_only", InteropConfig{IssuerAudienceOnly: true}, []string{"ES256"}, fapi2, fapi2, nil, false},
+		{"none", InteropConfig{}, []string{"ES256"}, recommended, dpopDefault, nil, false},
+		{"extension_id_tokens", InteropConfig{ExtensionIDTokens: true}, []string{"ES256", "ES384", "ES512", "ML-DSA-65", "ML-DSA-87"}, recommended, dpopDefault, []string{"P-384", "P-521"}, false},
+		{"unused_akp_key", InteropConfig{UnusedAKPKey: true}, []string{"ES256"}, recommended, dpopDefault, nil, true},
+		{"extension_client_signatures", InteropConfig{ExtensionClientSignatures: true}, []string{"ES256"}, extended, dpopDefault, nil, false},
+		{"fapi2_id_tokens", InteropConfig{FAPI2IDTokens: true}, []string{"ES256", "PS256", "EdDSA", "Ed25519"}, recommended, dpopDefault, []string{"Ed25519", "Ed25519", "RSA"}, false},
+		{"ed25519_dpop_proofs", InteropConfig{Ed25519DPoPProofs: true}, []string{"ES256"}, recommended, recommended, nil, false},
+		{"issuer_audience_only", InteropConfig{IssuerAudienceOnly: true}, []string{"ES256"}, recommended, dpopDefault, nil, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			mux := interopServer(t, tc.interop)

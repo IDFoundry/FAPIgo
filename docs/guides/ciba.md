@@ -346,9 +346,9 @@ The signed request and client assertions are verified against
 `Config.Algorithms.ClientAssertion`. `server.RecommendedAlgorithmSet()`
 includes EdDSA (using Ed25519) alongside PS256 and ES256, and FAPIgo
 deliberately allows it for CIBA too: FAPI 2.0 permits it, and FAPI-CIBA
-ID1 §7.10, which names only PS256 and ES256, predates it. (`fapi.Ed25519`,
-RFC 9864's name for the same algorithm, isn't in that set: list it to
-accept it.) A deployment
+ID1 §7.10, which names only PS256 and ES256, predates it. (The set
+lists it under both of its names, `fapi.EdDSA` and RFC 9864's
+`fapi.Ed25519`.) A deployment
 that must match §7.10 exactly sets both allow-lists to
 `server.FAPICIBAAlgorithmSet()`, PS256 and ES256; the metadata then
 advertises only those. §7.10 binds what the server signs too, and a

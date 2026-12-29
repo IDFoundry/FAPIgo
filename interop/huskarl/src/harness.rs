@@ -43,8 +43,8 @@ pub struct Urls {
     /// The instance publishing an unused ML-DSA-65 (AKP) key in its JWKS.
     pub akp: String,
     /// The instance signing ID tokens with ES256, PS256, EdDSA or
-    /// Ed25519, each client naming its own, and accepting client
-    /// signatures under the name Ed25519.
+    /// Ed25519, each client naming its own, and accepting DPoP proofs
+    /// under the name Ed25519.
     pub algorithms: String,
 }
 

@@ -7335,16 +7335,16 @@
     "why": "an empty federation Config.Algorithms stays ES256, PS256 and EdDSA: Ed25519, added to the type later, is accepted only once listed"
   },
   {
-    "id": "srv-recommended-set-without-ed25519",
+    "id": "srv-recommended-set-with-ed25519",
     "file": "server/presets.go",
-    "old": "return AlgorithmSet{fapi.ES256, fapi.PS256, fapi.EdDSA}",
-    "new": "return AlgorithmSet{fapi.ES256, fapi.PS256, fapi.EdDSA, fapi.Ed25519}",
+    "old": "return AlgorithmSet{fapi.ES256, fapi.PS256, fapi.EdDSA, fapi.Ed25519}",
+    "new": "return AlgorithmSet{fapi.ES256, fapi.PS256, fapi.EdDSA}",
     "module": "root",
     "packages": [
       "./server"
     ],
-    "run": "^(TestRecommendedAlgorithmSetIsFAPI2sThreeNames|TestEd25519ClientAssertionNeedsTheServersPolicy)$",
-    "why": "RecommendedAlgorithmSet, and every preset built from it, stays ES256, PS256 and EdDSA: a client's Ed25519 assertion needs a policy listing Ed25519"
+    "run": "^(TestRecommendedAlgorithmSetListsFAPI2sAlgorithms|TestRecommendedAlgorithmSetAcceptsBothEdDSANames)$",
+    "why": "RecommendedAlgorithmSet lists Ed25519 beside EdDSA: a client registered for RFC 9864's name authenticates to a server on the recommended set"
   },
   {
     "id": "srv-serverresource-dpop-algorithms",

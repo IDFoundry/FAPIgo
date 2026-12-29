@@ -174,10 +174,15 @@ func RecommendedLimits() Limits {
 // RecommendedAlgorithms returns an AlgorithmPolicy using ES256 — a
 // mature, widely-interoperable choice, not a narrower one than this
 // module can offer — for every signing purpose this server does
-// itself, while accepting any of ES256, PS256 or EdDSA from clients
-// (RecommendedAlgorithmSet; not Ed25519, which a deployment lists to
-// accept). As with RecommendedLimits, this is a starting point to call
-// and override, not something New applies on its own.
+// itself, while accepting any of ES256, PS256 or EdDSA from clients,
+// EdDSA under either of its names (RecommendedAlgorithmSet). As with
+// RecommendedLimits, this is a starting point to call and override, not
+// something New applies on its own.
+//
+// It leaves DPoPProof empty, which means ES256, PS256 and EdDSA (see
+// AlgorithmPolicy.DPoPProof): a resource server checks DPoP proofs
+// against a list of its own, and a proof one of the two accepts must be
+// one the other accepts.
 //
 // JARM and IDToken each hold ES256 alone: a client that names no
 // algorithm of its own is signed for with it, and one naming another is
@@ -202,22 +207,24 @@ func RecommendedAlgorithms() AlgorithmPolicy {
 	}
 }
 
-// RecommendedAlgorithmSet returns {ES256, PS256, EdDSA}: the three
-// names FAPI 2.0 Security Profile Final §5.4.1 item 1.b lists ("use
-// PS256, ES256, or EdDSA (using the Ed25519 variant) algorithms"). This
-// is a client-verification allow-list (ClientAssertion/RequestObject,
-// not this server's own signing choice — see RecommendedAlgorithms), so
-// including all three only widens what a client may present; it never
-// weakens anything this server itself signs with.
+// RecommendedAlgorithmSet returns {ES256, PS256, EdDSA, Ed25519}: the
+// three algorithms FAPI 2.0 Security Profile Final §5.4.1 item 1.b lists
+// ("use PS256, ES256, or EdDSA (using the Ed25519 variant) algorithms"),
+// the third under both of its names. This is a client-verification
+// allow-list (ClientAssertion/RequestObject, not this server's own
+// signing choice — see RecommendedAlgorithms), so including them all
+// only widens what a client may present; it never weakens anything this
+// server itself signs with.
 //
-// It leaves out fapi.Ed25519, RFC 9864's fully-specified name for that
-// same EdDSA variant, which this module also implements, so the set —
-// and every preset and server built from it — stays what it was before
-// Ed25519 was added. A client signing under that name is accepted only
-// where an allow-list lists it explicitly, e.g.
-// append(RecommendedAlgorithmSet(), fapi.Ed25519).
+// fapi.Ed25519 is RFC 9864's fully-specified name for that EdDSA
+// variant: the same signature with the same key. RFC 9864 deprecates
+// "EdDSA" for it, and some client libraries sign with an Ed25519 key
+// under the new name only, while others still send the old one, so the
+// set lists both. Each client still signs under the one name it
+// registered (storage.RegisteredClientConfig): the set is what a
+// registration may choose from.
 func RecommendedAlgorithmSet() AlgorithmSet {
-	return AlgorithmSet{fapi.ES256, fapi.PS256, fapi.EdDSA}
+	return AlgorithmSet{fapi.ES256, fapi.PS256, fapi.EdDSA, fapi.Ed25519}
 }
 
 // FAPICIBAAlgorithmSet returns {PS256, ES256}: the two algorithms

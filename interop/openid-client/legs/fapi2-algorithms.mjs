@@ -12,9 +12,10 @@
 // Leg 17: the client signs with an Ed25519 key: its client assertions,
 // a request object pushed via PAR, and its DPoP proofs. openid-client
 // names those signatures Ed25519, never EdDSA, so the client registers
-// that name and the instance accepts it
-// (interop.ed25519_client_signatures): FAPIgo's recommended algorithm
-// set has EdDSA alone.
+// that name. FAPIgo's recommended algorithm set accepts both names for
+// client assertions and request objects; for DPoP proofs, whose default
+// list has EdDSA alone, the instance lists Ed25519
+// (interop.ed25519_dpop_proofs).
 import { urls } from '../lib/harness.mjs'
 import { clientSignsWith, idTokenSignedWith } from './signing-common.mjs'
 

@@ -229,13 +229,11 @@ func newServerMux(resolved ResolvedConfig, allowLoopbackHTTP, dpopNonceChallenge
 		algorithms.ClientAssertion = append(slices.Clone(algorithms.ClientAssertion), extensionClientSignatureAlgorithms...)
 		algorithms.RequestObject = append(slices.Clone(algorithms.RequestObject), extensionClientSignatureAlgorithms...)
 	}
-	// Interop runs only (InteropConfig.Ed25519ClientSignatures): RFC
-	// 9864's name for EdDSA's Ed25519 variant, for client assertions,
-	// request objects and DPoP proofs, beside the recommended three.
-	if resolved.Interop.Ed25519ClientSignatures {
-		algorithms.ClientAssertion = append(slices.Clone(algorithms.ClientAssertion), fapi.Ed25519)
-		algorithms.RequestObject = append(slices.Clone(algorithms.RequestObject), fapi.Ed25519)
-		algorithms.DPoPProof = append(server.RecommendedAlgorithmSet(), fapi.Ed25519)
+	// Interop runs only (InteropConfig.Ed25519DPoPProofs): DPoP proofs
+	// under RFC 9864's name for EdDSA's Ed25519 variant too, as the
+	// recommended set accepts client assertions and request objects.
+	if resolved.Interop.Ed25519DPoPProofs {
+		algorithms.DPoPProof = server.RecommendedAlgorithmSet()
 	}
 	// Off by default (main.go's -userinfo-signing flag): the FAPI 2.0
 	// Security Profile doesn't require signed UserInfo responses, so
@@ -254,7 +252,8 @@ func newServerMux(resolved ResolvedConfig, allowLoopbackHTTP, dpopNonceChallenge
 	// reason.
 	if ciba {
 		endpoints.BackchannelAuthentication = backchannelAuthenticationURL
-		// The full recommended set (ES256/PS256/EdDSA), not just
+		// The full recommended set (ES256, PS256 and EdDSA under both
+		// its names), not just
 		// IDToken's single value: unlike UserInfo signing (this
 		// server's own choice), this is a client-verification
 		// allow-list — the same role ClientAssertion/RequestObject's

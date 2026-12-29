@@ -4,18 +4,19 @@
 //   node setup.mjs <work-dir>
 //
 // Every private_key_jwt client gets a fresh ES256 key pair, generated
-// here, or an ML-DSA-65 or ML-DSA-87 one for the clients that sign with
-// them: the public half is registered with the provider, the private
-// half goes to the driver as a PKCS #8 PEM file. The four ML-DSA legs
-// are skipped on a Node.js without ML-DSA, whose provider has none. The mTLS clients'
-// certificates come from the runner's openssl step (<work-dir>/certs).
+// here, or a PS256, Ed25519, ML-DSA-65 or ML-DSA-87 one for the clients
+// that sign with them: the public half is registered with the provider,
+// the private half goes to the driver as a PKCS #8 PEM file. The four
+// ML-DSA legs are skipped on a Node.js without ML-DSA, whose provider
+// has none. The mTLS clients' certificates come from the runner's
+// openssl step (<work-dir>/certs).
 // Nothing written here is committed: the work directory is a mktemp
 // directory the runner deletes on exit.
 import { generateKeyPairSync, X509Certificate } from 'node:crypto'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { mldsaUnsupported, ports, urls, ACCOUNT_ID, ACCOUNTS_RESOURCE, ACCOUNTS_SCOPE } from './lib/env.mjs'
+import { mldsaUnsupported, ports, urls, ACCOUNT_ID, ACCOUNTS_RESOURCE, ACCOUNTS_SCOPE, DENIED_CLIENTS } from './lib/env.mjs'
 import { workDirFromArgs } from './lib/workdir.mjs'
 
 const workDir = workDirFromArgs('node setup.mjs <work-dir>')
@@ -39,6 +40,16 @@ const spPkjwtDpopMLDSA65 = 'fapigo-sp-pkjwt-dpop-mldsa65'
 const msPkjwtDpopMLDSA65 = 'fapigo-ms-pkjwt-dpop-mldsa65'
 const spPkjwtDpopMLDSA87 = 'fapigo-sp-pkjwt-dpop-mldsa87'
 const msPkjwtDpopMLDSA87 = 'fapigo-ms-pkjwt-dpop-mldsa87'
+// Within FAPI 2.0: ID tokens signed with EdDSA, under that name or RFC
+// 9864's Ed25519, and Message Signing clients signing with PS256 or an
+// Ed25519 key under either name.
+const spPkjwtDpopEdDSA = 'fapigo-sp-pkjwt-dpop-eddsa'
+const spPkjwtDpopEd25519 = 'fapigo-sp-pkjwt-dpop-ed25519'
+const msPkjwtDpopPS256 = 'fapigo-ms-pkjwt-dpop-ps256'
+const msPkjwtDpopEdDSA = 'fapigo-ms-pkjwt-dpop-eddsa'
+const msPkjwtDpopEd25519 = 'fapigo-ms-pkjwt-dpop-ed25519'
+// The clients the test user refuses.
+const [spPkjwtDpopDenied, msPkjwtDpopDenied] = DENIED_CLIENTS
 const mldsaSkip = await mldsaUnsupported()
 
 // The redirect URI is never served: the driver stops following
@@ -47,13 +58,27 @@ const redirectURI = `${urls.driver}/cb`
 const notificationEndpoint = `${urls.driver}/ciba-notify`
 const cibaGrant = 'urn:openid:params:grant-type:ciba'
 
-// signingKey writes a fresh private key for alg, ES256, ML-DSA-65 or
-// ML-DSA-87, for the driver and returns the client's JWKS for the
-// provider.
+// keyPairFor generates a key pair for alg: P-256 for ES256, 2048-bit
+// RSA for PS256, Ed25519 for EdDSA and Ed25519, the two names of its
+// signatures, or ML-DSA-65 or ML-DSA-87.
+function keyPairFor(alg) {
+  switch (alg) {
+    case 'ES256':
+      return generateKeyPairSync('ec', { namedCurve: 'P-256' })
+    case 'PS256':
+      return generateKeyPairSync('rsa', { modulusLength: 2048 })
+    case 'EdDSA':
+    case 'Ed25519':
+      return generateKeyPairSync('ed25519')
+    default:
+      return generateKeyPairSync(alg.toLowerCase())
+  }
+}
+
+// signingKey writes a fresh private key for alg for the driver and
+// returns the client's JWKS for the provider.
 function signingKey(clientId, alg = 'ES256') {
-  const { publicKey, privateKey } = alg.startsWith('ML-DSA-')
-    ? generateKeyPairSync(alg.toLowerCase())
-    : generateKeyPairSync('ec', { namedCurve: 'P-256' })
+  const { publicKey, privateKey } = keyPairFor(alg)
   const file = join(keysDir, `${clientId}.key`)
   writeFileSync(file, privateKey.export({ format: 'pem', type: 'pkcs8' }), { mode: 0o600 })
   const kid = `${clientId}-key1`
@@ -83,10 +108,17 @@ const idTokenAlg = {
   [spPkjwtDpopES512]: 'ES512',
   [spPkjwtDpopMLDSA65]: 'ML-DSA-65',
   [spPkjwtDpopMLDSA87]: 'ML-DSA-87',
+  [spPkjwtDpopEdDSA]: 'EdDSA',
+  [spPkjwtDpopEd25519]: 'Ed25519',
+  [spPkjwtDpopDenied]: 'ES256',
   [spMtlsMtls]: 'PS256',
   [msPkjwtDpop]: 'ES256',
   [msPkjwtDpopMLDSA65]: 'ES256',
   [msPkjwtDpopMLDSA87]: 'ES256',
+  [msPkjwtDpopPS256]: 'ES256',
+  [msPkjwtDpopEdDSA]: 'ES256',
+  [msPkjwtDpopEd25519]: 'ES256',
+  [msPkjwtDpopDenied]: 'ES256',
   [cibaPollPkjwt]: 'ES256',
   [cibaPingPkjwt]: 'PS256',
 }
@@ -95,6 +127,8 @@ const tls = (name) => ({ cert_file: join(certs, `${name}.crt`), key_file: join(c
 
 const codeDpopKey = signingKey(spPkjwtDpop)
 const extensionKeys = {
+  [spPkjwtDpopEdDSA]: signingKey(spPkjwtDpopEdDSA),
+  [spPkjwtDpopEd25519]: signingKey(spPkjwtDpopEd25519),
   [spPkjwtDpopES384]: signingKey(spPkjwtDpopES384),
   [spPkjwtDpopES512]: signingKey(spPkjwtDpopES512),
   ...(!mldsaSkip && {
@@ -105,6 +139,15 @@ const extensionKeys = {
 const msKey = signingKey(msPkjwtDpop)
 const msMLDSA65Key = mldsaSkip ? undefined : signingKey(msPkjwtDpopMLDSA65, 'ML-DSA-65')
 const msMLDSA87Key = mldsaSkip ? undefined : signingKey(msPkjwtDpopMLDSA87, 'ML-DSA-87')
+// The Message Signing clients that sign with FAPI 2.0's other
+// algorithms, by leg name.
+const msSigningKeys = {
+  'message-signing-ps256': [msPkjwtDpopPS256, signingKey(msPkjwtDpopPS256, 'PS256')],
+  'message-signing-eddsa': [msPkjwtDpopEdDSA, signingKey(msPkjwtDpopEdDSA, 'EdDSA')],
+  'message-signing-ed25519': [msPkjwtDpopEd25519, signingKey(msPkjwtDpopEd25519, 'Ed25519')],
+}
+const codeDeniedKey = signingKey(spPkjwtDpopDenied)
+const msDeniedKey = signingKey(msPkjwtDpopDenied)
 const ccKey = signingKey(spCcPkjwtDpop)
 const cibaPollKey = signingKey(cibaPollPkjwt)
 const cibaPingKey = signingKey(cibaPingPkjwt)
@@ -157,6 +200,9 @@ const providerClients = [
   messageSigningClient(msPkjwtDpop, msKey),
   ...(msMLDSA65Key ? [messageSigningClient(msPkjwtDpopMLDSA65, msMLDSA65Key)] : []),
   ...(msMLDSA87Key ? [messageSigningClient(msPkjwtDpopMLDSA87, msMLDSA87Key)] : []),
+  ...Object.values(msSigningKeys).map(([clientId, key]) => messageSigningClient(clientId, key)),
+  codeDpopClient(spPkjwtDpopDenied, codeDeniedKey),
+  messageSigningClient(msPkjwtDpopDenied, msDeniedKey),
   {
     client_id: spCcPkjwtDpop,
     grant_types: ['client_credentials'],
@@ -201,6 +247,7 @@ const driver = {
   subject: ACCOUNT_ID,
   ciba_login_hint: ACCOUNT_ID,
   ciba_approval_url: `${urls.op}/harness/ciba-approve`,
+  ciba_denial_url: `${urls.op}/harness/ciba-deny`,
   notification: {
     listen_addr: `127.0.0.1:${ports.driver}`,
     ...tls('server'),
@@ -272,6 +319,47 @@ const driver = {
       'code-pkjwt-dpop-mldsa65': { skip: mldsaSkip },
       'code-pkjwt-dpop-mldsa87': { skip: mldsaSkip },
     }),
+    // The client signs its client assertions, request object and DPoP
+    // proofs with its key's algorithm.
+    ...Object.fromEntries(Object.entries(msSigningKeys).map(([leg, [clientId, key]]) => [leg, {
+      client_id: clientId,
+      id_token_signed_response_alg: idTokenAlg[clientId],
+      redirect_uri: redirectURI,
+      signing_key_file: key.file,
+      signing_key_id: key.kid,
+      signing_alg: key.alg,
+      dpop_signing_alg: key.alg,
+      scope: ['openid', 'offline_access'],
+      prompt: ['consent'],
+    }])),
+    // Leg 1's client, which then revokes its refresh token.
+    revocation: {
+      client_id: spPkjwtDpop,
+      id_token_signed_response_alg: idTokenAlg[spPkjwtDpop],
+      redirect_uri: redirectURI,
+      signing_key_file: codeDpopKey.file,
+      signing_key_id: codeDpopKey.kid,
+      scope: ['openid', 'offline_access'],
+      prompt: ['consent'],
+    },
+    'consent-denied': {
+      client_id: spPkjwtDpopDenied,
+      id_token_signed_response_alg: idTokenAlg[spPkjwtDpopDenied],
+      redirect_uri: redirectURI,
+      signing_key_file: codeDeniedKey.file,
+      signing_key_id: codeDeniedKey.kid,
+      scope: ['openid', 'offline_access'],
+      prompt: ['consent'],
+    },
+    'message-signing-denied': {
+      client_id: msPkjwtDpopDenied,
+      id_token_signed_response_alg: idTokenAlg[msPkjwtDpopDenied],
+      redirect_uri: redirectURI,
+      signing_key_file: msDeniedKey.file,
+      signing_key_id: msDeniedKey.kid,
+      scope: ['openid', 'offline_access'],
+      prompt: ['consent'],
+    },
     'client-credentials': {
       client_id: spCcPkjwtDpop,
       signing_key_file: ccKey.file,
@@ -297,6 +385,9 @@ const driver = {
     },
   },
 }
+// The CIBA clients again, for the legs where the user refuses.
+driver.legs['ciba-poll-denied'] = driver.legs['ciba-poll']
+driver.legs['ciba-ping-denied'] = driver.legs['ciba-ping']
 
 writeFileSync(join(workDir, 'op-clients.json'), JSON.stringify(providerClients, null, 2))
 writeFileSync(join(workDir, 'driver.json'), JSON.stringify(driver, null, 2))

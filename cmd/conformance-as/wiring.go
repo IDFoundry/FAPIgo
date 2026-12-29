@@ -189,8 +189,9 @@ func newServerMux(resolved ResolvedConfig, allowLoopbackHTTP, dpopNonceChallenge
 		return nil, err
 	}
 	var keyManager keys.KeyManager = ephemeralKeys
-	if resolved.Interop.ExtensionIDTokens {
-		if keyManager, err = withExtensionIDTokenKeys(ephemeralKeys); err != nil {
+	interopIDTokenAlgorithms := resolved.Interop.idTokenAlgorithms()
+	if len(interopIDTokenAlgorithms) > 0 {
+		if keyManager, err = withIDTokenKeys(ephemeralKeys, interopIDTokenAlgorithms); err != nil {
 			return nil, err
 		}
 	}
@@ -215,11 +216,11 @@ func newServerMux(resolved ResolvedConfig, allowLoopbackHTTP, dpopNonceChallenge
 	}
 
 	algorithms := resolved.Algorithms
-	// Interop runs only (InteropConfig.ExtensionIDTokens): ES384, ES512,
-	// ML-DSA-65 and ML-DSA-87 beside the recommended algorithm, each
-	// client naming its own.
-	if resolved.Interop.ExtensionIDTokens {
-		algorithms.IDToken = append(server.AlgorithmSet{idTokenAlgorithm}, extensionIDTokenAlgorithms...)
+	// Interop runs only (InteropConfig.FAPI2IDTokens, ExtensionIDTokens):
+	// PS256, EdDSA and Ed25519, or ES384, ES512, ML-DSA-65 and ML-DSA-87,
+	// beside the recommended algorithm, each client naming its own.
+	if len(interopIDTokenAlgorithms) > 0 {
+		algorithms.IDToken = append(server.AlgorithmSet{idTokenAlgorithm}, interopIDTokenAlgorithms...)
 	}
 	// Interop runs only (InteropConfig.ExtensionClientSignatures): ES384,
 	// ES512, ML-DSA-65 and ML-DSA-87 client assertions and request objects
@@ -227,6 +228,14 @@ func newServerMux(resolved ResolvedConfig, allowLoopbackHTTP, dpopNonceChallenge
 	if resolved.Interop.ExtensionClientSignatures {
 		algorithms.ClientAssertion = append(slices.Clone(algorithms.ClientAssertion), extensionClientSignatureAlgorithms...)
 		algorithms.RequestObject = append(slices.Clone(algorithms.RequestObject), extensionClientSignatureAlgorithms...)
+	}
+	// Interop runs only (InteropConfig.Ed25519ClientSignatures): RFC
+	// 9864's name for EdDSA's Ed25519 variant, for client assertions,
+	// request objects and DPoP proofs, beside the recommended three.
+	if resolved.Interop.Ed25519ClientSignatures {
+		algorithms.ClientAssertion = append(slices.Clone(algorithms.ClientAssertion), fapi.Ed25519)
+		algorithms.RequestObject = append(slices.Clone(algorithms.RequestObject), fapi.Ed25519)
+		algorithms.DPoPProof = append(server.RecommendedAlgorithmSet(), fapi.Ed25519)
 	}
 	// Off by default (main.go's -userinfo-signing flag): the FAPI 2.0
 	// Security Profile doesn't require signed UserInfo responses, so
@@ -256,6 +265,21 @@ func newServerMux(resolved ResolvedConfig, allowLoopbackHTTP, dpopNonceChallenge
 		limits.MaxBackchannelAuthenticationRequestLifetime = maxBackchannelAuthenticationRequestLifetime
 		limits.BackchannelAuthenticationPollInterval = backchannelAuthenticationPollInterval
 	}
+	// Off by default (main.go's -token-revocation flag): RFC 7009 isn't
+	// part of the FAPI 2.0 Security Profile itself, so this stays an
+	// opt-in like -ciba above. The mTLS alias, when there is an mTLS
+	// listener, is on it at the same path.
+	mtlsEndpoints := resolved.MTLSEndpoints
+	if resolved.TokenRevocation {
+		if endpoints.Revocation, err = buildRevocationURL(resolved.Issuer, allowLoopbackHTTP); err != nil {
+			return nil, err
+		}
+		if mtlsUserInfoURL != nil {
+			if mtlsEndpoints.Revocation, err = fapi.ParseEndpointURL(strings.TrimSuffix(mtlsUserInfoURL.String(), "/userinfo") + "/revoke"); err != nil {
+				return nil, err
+			}
+		}
+	}
 	rarRegistry, err := newSampleRARRegistry()
 	if err != nil {
 		return nil, err
@@ -268,7 +292,7 @@ func newServerMux(resolved ResolvedConfig, allowLoopbackHTTP, dpopNonceChallenge
 		Subjects:      subjects,
 		Issuer:        resolved.Issuer,
 		Endpoints:     endpoints,
-		MTLSEndpoints: resolved.MTLSEndpoints,
+		MTLSEndpoints: mtlsEndpoints,
 		Profile:       resolved.Profile,
 		Algorithms:    algorithms,
 		Limits:        limits,
@@ -295,8 +319,8 @@ func newServerMux(resolved ResolvedConfig, allowLoopbackHTTP, dpopNonceChallenge
 		// alias, or its URL where none is published, in every token
 		// request, refresh included, which §7.1 doesn't cover. Every
 		// other assertion must still name the issuer alone (RFC 10070
-		// §4).
-		CIBAEndpointURLAudiences: ciba,
+		// §4), and so must these under InteropConfig.IssuerAudienceOnly.
+		CIBAEndpointURLAudiences: ciba && !resolved.Interop.IssuerAudienceOnly,
 	}
 	// autoRegLimits/autoRegCfg carry the values that would normally go
 	// straight into srvCfg.AutomaticRegistration (letting server.New

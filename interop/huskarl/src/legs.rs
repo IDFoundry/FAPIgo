@@ -4,6 +4,7 @@ use std::{sync::Arc, time::Duration};
 
 use huskarl::{
     core::{
+        Error, OAuthErrorCode,
         client_auth::{ClientAuthentication, NoAuth},
         crypto::verifier::JwsVerifierFactory,
         dpop::{AuthorizationServerDPoP, DPoP, NoDPoP},
@@ -15,11 +16,12 @@ use huskarl::{
             AuthorizationCodeGrant, CompleteInput, CompleteOutput, Jar, NoJar, ResponseMode,
             StartInput,
         },
-        ciba::{CibaHint, CibaPollGrant, PollResult, StartInput as CibaStartInput},
+        ciba::{CibaHint, CibaPollGrant, PollError, PollResult, StartInput as CibaStartInput},
         client_credentials::{ClientCredentialsGrant, ClientCredentialsGrantParameters},
-        core::OAuth2ExchangeGrant,
+        core::{OAuth2ExchangeGrant, TokenResponse},
         refresh::RefreshGrantParameters,
     },
+    revocation::TokenRevocation,
     token::AccessToken,
     userinfo::UserInfoClient,
 };
@@ -73,18 +75,7 @@ impl Flow {
         D: AuthorizationServerDPoP + 'static,
         J: Jar + 'static,
     {
-        let metadata = discover(http_client, issuer).await?;
-        let grant: AuthorizationCodeGrant =
-            AuthorizationCodeGrant::builder_from_metadata(&metadata)?
-                .client_id(client_id)
-                .http_client(http_client.clone())
-                .client_auth(setup.client_auth)
-                .redirect_uri(&run.redirect_uri)
-                .maybe_response_mode(setup.response_mode)
-                .dpop(setup.dpop)
-                .jar(setup.jar)
-                .build()
-                .await?;
+        let grant = build_grant(run, http_client, issuer, client_id, setup).await?;
         let start = grant.start(StartInput::scope(scopes())).await?;
         let authorization_url = start.authorization_url.to_string();
         let callback = run.approve_consent(issuer, &authorization_url).await?;
@@ -126,6 +117,72 @@ impl Flow {
             &self.sub()?,
         )
         .await
+    }
+}
+
+/// The authorization-code grant for `client_id` at `issuer`, built from
+/// the server's metadata.
+async fn build_grant<Auth, D, J>(
+    run: &Run,
+    http_client: &ReqwestClient,
+    issuer: &str,
+    client_id: &str,
+    setup: FlowSetup<Auth, D, J>,
+) -> Result<AuthorizationCodeGrant>
+where
+    Auth: ClientAuthentication + 'static,
+    D: AuthorizationServerDPoP + 'static,
+    J: Jar + 'static,
+{
+    let metadata = discover(http_client, issuer).await?;
+    let grant: AuthorizationCodeGrant = AuthorizationCodeGrant::builder_from_metadata(&metadata)?
+        .client_id(client_id)
+        .http_client(http_client.clone())
+        .client_auth(setup.client_auth)
+        .redirect_uri(&run.redirect_uri)
+        .maybe_response_mode(setup.response_mode)
+        .dpop(setup.dpop)
+        .jar(setup.jar)
+        .build()
+        .await?;
+    Ok(grant)
+}
+
+/// As [`Flow::run`] with the user refusing consent: the callback
+/// conformance-as redirects with, and the error huskarl's `complete`
+/// reports for it.
+async fn denied_flow<Auth, D, J>(
+    run: &Run,
+    http_client: &ReqwestClient,
+    issuer: &str,
+    client_id: &str,
+    setup: FlowSetup<Auth, D, J>,
+) -> Result<(String, Error)>
+where
+    Auth: ClientAuthentication + 'static,
+    D: AuthorizationServerDPoP + 'static,
+    J: Jar + 'static,
+{
+    let grant = build_grant(run, http_client, issuer, client_id, setup).await?;
+    let start = grant.start(StartInput::scope(scopes())).await?;
+    let callback = run
+        .deny_consent(issuer, &start.authorization_url.to_string())
+        .await?;
+    match grant
+        .complete(&start.pending_state, callback.parse::<CompleteInput>()?)
+        .await
+    {
+        Ok(_) => Err("huskarl completed an authorization the user denied".into()),
+        Err(error) => Ok((callback, error)),
+    }
+}
+
+/// Fails the leg unless `error` is the authorization server's rejection
+/// with `code`, which huskarl reports as the error's verdict.
+fn ensure_rejected(error: &Error, code: &OAuthErrorCode, what: &str) -> Result<()> {
+    match error.verdict() {
+        Some(verdict) if verdict.code() == code => Ok(()),
+        _ => Err(format!("{what}: {error}, want the server's {}", code.as_str()).into()),
     }
 }
 
@@ -484,4 +541,305 @@ pub async fn id_token_es384(run: &Run) -> Result<()> {
 /// validates the ES256 ID token.
 pub async fn unused_akp_key(run: &Run) -> Result<()> {
     sign_in_and_refresh(run, &run.urls.akp, "fapigo-sp-pkjwt-dpop-akp").await
+}
+
+/// Leg 14: an ID token signed with PS256, from the instance offering
+/// FAPI 2.0's three algorithms, each client naming its own. Then a
+/// refresh.
+pub async fn id_token_ps256(run: &Run) -> Result<()> {
+    sign_in_and_refresh(run, &run.urls.algorithms, "fapigo-sp-pkjwt-dpop-ps256").await
+}
+
+/// Leg 15: as leg 14, with EdDSA: an Ed25519 signature under the name
+/// FAPI 2.0 gives it.
+pub async fn id_token_eddsa(run: &Run) -> Result<()> {
+    sign_in_and_refresh(run, &run.urls.algorithms, "fapigo-sp-pkjwt-dpop-eddsa").await
+}
+
+/// Leg 16: as leg 15, under the name Ed25519, RFC 9864's for the same
+/// signature.
+pub async fn id_token_ed25519(run: &Run) -> Result<()> {
+    sign_in_and_refresh(
+        run,
+        &run.urls.algorithms,
+        "fapigo-sp-pkjwt-dpop-ed25519",
+    )
+    .await
+}
+
+/// One authorization-code flow in which `client_id` signs with the
+/// Ed25519 keys setup.mjs gave it: its client assertions and a request
+/// object (JAR) pushed via PAR with one, its DPoP proofs with the other.
+/// huskarl names the signatures as the keys' JWKs do, and the server
+/// accepts only the algorithm the client registered. It requires a signed
+/// request object of the client, so the flow completes only if it
+/// accepted one. Then a refresh.
+async fn client_signs_with_ed25519(run: &Run, client_id: &str) -> Result<()> {
+    let issuer = &run.urls.algorithms;
+    let http_client = run.http_client().await?;
+    let flow = Flow::run(
+        run,
+        &http_client,
+        issuer,
+        client_id,
+        FlowSetup {
+            client_auth: run.private_key_jwt(client_id)?,
+            dpop: dpop_with(run.dpop_key(client_id)?),
+            jar: run.signing_key(client_id)?,
+            response_mode: None,
+        },
+    )
+    .await?;
+    ensure(
+        Flow::query_has(&flow.authorization_url, "request_uri"),
+        "the signed request object went via PAR",
+    )?;
+    flow.sub()?;
+    let tokens = &flow.output.token_response;
+    ensure(
+        matches!(tokens.access_token(), AccessToken::DPoP(_)),
+        "access token is DPoP-bound",
+    )?;
+    let refresh_token = tokens
+        .refresh_token()
+        .ok_or("offline_access granted no refresh token")?
+        .clone();
+    flow.grant
+        .to_refresh_grant()
+        .exchange(RefreshGrantParameters::refresh_token(refresh_token))
+        .await?;
+    Ok(())
+}
+
+/// Leg 17: the client signs with an Ed25519 key under the name Ed25519
+/// (RFC 9864): client assertions, a request object and DPoP proofs.
+pub async fn client_signs_ed25519(run: &Run) -> Result<()> {
+    client_signs_with_ed25519(run, "fapigo-sp-pkjwt-dpop-ed25519-signing").await
+}
+
+/// Leg 24: as leg 17, under the name EdDSA, the one FAPI 2.0 gives the
+/// signature. openid-client has no such leg: it names an Ed25519 key's
+/// signatures Ed25519 alone.
+pub async fn client_signs_eddsa(run: &Run) -> Result<()> {
+    client_signs_with_ed25519(run, "fapigo-sp-pkjwt-dpop-eddsa-signing").await
+}
+
+/// Revokes `tokens`' refresh token through huskarl's `TokenRevocation`
+/// (RFC 7009), then checks what a client whose tokens were revoked meets:
+/// the refresh is refused with `invalid_grant`, and the resource at
+/// `accounts`, which took the access token before, refuses it, since
+/// revoking a refresh token ends the grant it came from (RFC 7009 §2.1).
+async fn revoke_and_check(
+    http_client: &ReqwestClient,
+    issuer: &str,
+    client_id: &str,
+    client_auth: impl ClientAuthentication + 'static,
+    grant: &AuthorizationCodeGrant,
+    tokens: &TokenResponse,
+    accounts: &str,
+) -> Result<()> {
+    let status = get_resource(http_client, grant.to_refresh_grant(), tokens, accounts).await?;
+    ensure(
+        status == 200,
+        format!("resource call before the revocation: HTTP {status}"),
+    )?;
+
+    let metadata = discover(http_client, issuer).await?;
+    let revocation = TokenRevocation::builder_from_metadata(&metadata)?
+        .client_id(client_id.to_owned())
+        .client_auth(client_auth)
+        .build();
+    let refresh_token = tokens
+        .refresh_token()
+        .ok_or("offline_access granted no refresh token")?
+        .clone();
+    revocation.revoke(http_client, &refresh_token).await?;
+
+    match grant
+        .to_refresh_grant()
+        .exchange(RefreshGrantParameters::refresh_token(refresh_token.clone()))
+        .await
+    {
+        Ok(_) => return Err("a refresh with the revoked token succeeded".into()),
+        Err(error) => ensure_rejected(
+            &error,
+            &OAuthErrorCode::InvalidGrant,
+            "a refresh with the revoked token",
+        )?,
+    }
+    let status = get_resource(http_client, grant.to_refresh_grant(), tokens, accounts).await?;
+    ensure(
+        status == 401,
+        format!("resource call with the revoked grant's access token: HTTP {status}"),
+    )?;
+    // Revoking it again is answered the same way (RFC 7009 §2.2).
+    revocation.revoke(http_client, &refresh_token).await?;
+    Ok(())
+}
+
+/// Leg 18: token revocation with `private_key_jwt`, at the revocation
+/// endpoint the server advertises.
+pub async fn revocation(run: &Run) -> Result<()> {
+    const CLIENT_ID: &str = "fapigo-sp-pkjwt-dpop";
+    let issuer = &run.urls.authorization_server;
+    let http_client = run.http_client().await?;
+    let flow = Flow::run(
+        run,
+        &http_client,
+        issuer,
+        CLIENT_ID,
+        FlowSetup {
+            client_auth: run.private_key_jwt(CLIENT_ID)?,
+            dpop: dpop()?,
+            jar: NoJar,
+            response_mode: None,
+        },
+    )
+    .await?;
+    revoke_and_check(
+        &http_client,
+        issuer,
+        CLIENT_ID,
+        run.private_key_jwt(CLIENT_ID)?,
+        &flow.grant,
+        &flow.output.token_response,
+        &format!("{issuer}/accounts"),
+    )
+    .await
+}
+
+/// Leg 19: token revocation with `self_signed_tls_client_auth`: the
+/// client presents a certificate, so huskarl calls the revocation
+/// endpoint's `mtls_endpoint_aliases` entry.
+pub async fn revocation_mtls(run: &Run) -> Result<()> {
+    const CLIENT_ID: &str = "fapigo-sp-mtls-mtls";
+    let issuer = &run.urls.authorization_server;
+    let http_client = run.mtls_http_client("client-mtls").await?;
+    let flow = Flow::run(
+        run,
+        &http_client,
+        issuer,
+        CLIENT_ID,
+        FlowSetup {
+            client_auth: NoAuth,
+            dpop: NoDPoP,
+            jar: NoJar,
+            response_mode: None,
+        },
+    )
+    .await?;
+    revoke_and_check(
+        &http_client,
+        issuer,
+        CLIENT_ID,
+        NoAuth,
+        &flow.grant,
+        &flow.output.token_response,
+        &format!("{}/accounts", run.urls.authorization_server_mtls),
+    )
+    .await
+}
+
+/// Leg 20: the user denies consent in the authorization code flow. The
+/// redirect back carries `error=access_denied` with the issuer (RFC
+/// 9207), and huskarl's `complete` reports the server's rejection.
+pub async fn consent_denied(run: &Run) -> Result<()> {
+    const CLIENT_ID: &str = "fapigo-sp-pkjwt-dpop";
+    let issuer = &run.urls.authorization_server;
+    let http_client = run.http_client().await?;
+    let (callback, error) = denied_flow(
+        run,
+        &http_client,
+        issuer,
+        CLIENT_ID,
+        FlowSetup {
+            client_auth: run.private_key_jwt(CLIENT_ID)?,
+            dpop: dpop()?,
+            jar: NoJar,
+            response_mode: None,
+        },
+    )
+    .await?;
+    ensure(
+        Flow::query_has(&callback, "error")
+            && Flow::query_has(&callback, "iss")
+            && !Flow::query_has(&callback, "code"),
+        "the redirect carries an error and the issuer, and no code",
+    )?;
+    ensure_rejected(
+        &error,
+        &OAuthErrorCode::AccessDenied,
+        "completing the denied authorization",
+    )
+}
+
+/// Leg 21: as leg 20 under Message Signing: the error comes inside the
+/// signed JARM response, which huskarl verifies first.
+pub async fn consent_denied_jarm(run: &Run) -> Result<()> {
+    const CLIENT_ID: &str = "fapigo-ms-pkjwt-dpop";
+    let issuer = &run.urls.message_signing;
+    let http_client = run.http_client().await?;
+    let (callback, error) = denied_flow(
+        run,
+        &http_client,
+        issuer,
+        CLIENT_ID,
+        FlowSetup {
+            client_auth: run.private_key_jwt(CLIENT_ID)?,
+            dpop: dpop_with(run.dpop_key(CLIENT_ID)?),
+            jar: run.signing_key(CLIENT_ID)?,
+            response_mode: Some(ResponseMode::Jwt),
+        },
+    )
+    .await?;
+    ensure(
+        Flow::query_has(&callback, "response") && !Flow::query_has(&callback, "error"),
+        "the denial is a JARM JWT with no bare error",
+    )?;
+    ensure_rejected(
+        &error,
+        &OAuthErrorCode::AccessDenied,
+        "completing the denied authorization",
+    )
+}
+
+/// Leg 22: the user denies a CIBA request on their device
+/// (conformance-as's /backchannel-approve with action=deny), and the poll
+/// that follows is answered `access_denied` (CIBA Core §11).
+pub async fn ciba_poll_denied(run: &Run) -> Result<()> {
+    const CLIENT_ID: &str = "fapigo-ciba-poll-pkjwt";
+    let issuer = &run.urls.authorization_server;
+    let http_client = run.mtls_http_client("client-ciba").await?;
+    let metadata = discover(&http_client, issuer).await?;
+    let id_token_keys = JwksSource::builder()
+        .http_client(http_client.clone())
+        .build()
+        .build(metadata.jwks_uri.as_ref(), Arc::new(NativeVerifierPlatform))
+        .await?;
+    let grant = CibaPollGrant::builder_from_metadata(&metadata)?
+        .client_id(CLIENT_ID)
+        .http_client(http_client.clone())
+        .client_auth(run.private_key_jwt(CLIENT_ID)?)
+        .request_signer(run.signing_key(CLIENT_ID)?)
+        .jws_verifier(id_token_keys)
+        .build()?;
+
+    let started = grant
+        .start(
+            CibaStartInput::builder()
+                .hint(CibaHint::login_hint(SUBJECT))
+                .expected_sub(SUBJECT)
+                .scope(scopes())
+                .binding_message("interop test")
+                .build(),
+        )
+        .await?;
+    let mut pending = started.pending_state;
+    run.deny_backchannel(&pending.auth_req_id).await?;
+    tokio::time::sleep(Duration::from_secs(pending.interval_secs.into())).await;
+    match grant.poll(&mut pending, None).await {
+        Err(PollError::AccessDenied) => Ok(()),
+        Err(error) => Err(format!("a poll after the denial: {error}, want access_denied").into()),
+        Ok(_) => Err("a poll after the denial was not refused".into()),
+    }
 }

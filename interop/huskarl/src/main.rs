@@ -18,7 +18,7 @@ use harness::{Result, Run};
 
 type Leg = for<'a> fn(&'a Run) -> Pin<Box<dyn Future<Output = Result<()>> + 'a>>;
 
-const LEGS: [(&str, Leg); 7] = [
+const LEGS: [(&str, Leg); 17] = [
     (
         "1 authorization code + PAR + PKCE + private_key_jwt + DPoP, UserInfo, resource, refresh",
         |run| Box::pin(legs::authorization_code_dpop(run)),
@@ -47,12 +47,56 @@ const LEGS: [(&str, Leg); 7] = [
         "9 authorization code + private_key_jwt + DPoP, an unused ML-DSA-65 (AKP) key in the JWKS",
         |run| Box::pin(legs::unused_akp_key(run)),
     ),
+    (
+        "14 authorization code + private_key_jwt + DPoP, PS256 ID tokens (code and refresh)",
+        |run| Box::pin(legs::id_token_ps256(run)),
+    ),
+    (
+        "15 authorization code + private_key_jwt + DPoP, EdDSA ID tokens (code and refresh)",
+        |run| Box::pin(legs::id_token_eddsa(run)),
+    ),
+    (
+        "16 authorization code + private_key_jwt + DPoP, Ed25519 ID tokens (code and refresh)",
+        |run| Box::pin(legs::id_token_ed25519(run)),
+    ),
+    (
+        "17 authorization code + JAR via PAR + private_key_jwt + DPoP, the client signing with an Ed25519 key as Ed25519",
+        |run| Box::pin(legs::client_signs_ed25519(run)),
+    ),
+    (
+        "18 token revocation + private_key_jwt: the refresh token and the grant's access token are then refused",
+        |run| Box::pin(legs::revocation(run)),
+    ),
+    (
+        "19 token revocation + self_signed_tls_client_auth (mTLS alias): the refresh token and the grant's access token are then refused",
+        |run| Box::pin(legs::revocation_mtls(run)),
+    ),
+    (
+        "20 authorization code: the user denies consent",
+        |run| Box::pin(legs::consent_denied(run)),
+    ),
+    (
+        "21 message signing: the user denies consent, the error in a JARM response",
+        |run| Box::pin(legs::consent_denied_jarm(run)),
+    ),
+    (
+        "22 CIBA poll: the user denies the request",
+        |run| Box::pin(legs::ciba_poll_denied(run)),
+    ),
+    (
+        "24 authorization code + JAR via PAR + private_key_jwt + DPoP, the client signing with an Ed25519 key as EdDSA",
+        |run| Box::pin(legs::client_signs_eddsa(run)),
+    ),
 ];
 
 /// Legs interop/openid-client runs that this harness doesn't, since
 /// huskarl's released API can't.
-const SKIPPED: [(&str, &str); 6] = [
+const SKIPPED: [(&str, &str); 7] = [
     ("6 CIBA ping", "huskarl implements no CIBA ping mode"),
+    (
+        "23 CIBA ping: the user denies the request",
+        "huskarl implements no CIBA ping mode",
+    ),
     (
         "8 ES512 ID tokens",
         "huskarl-crypto-native verifies ES256 and ES384 but not ES512 (no P-521 keys)",

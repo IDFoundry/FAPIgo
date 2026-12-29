@@ -16,17 +16,22 @@ import (
 // InteropConfig.ExtensionIDTokens offers beside the recommended one.
 var extensionIDTokenAlgorithms = []fapi.SignatureAlgorithm{fapi.ES384, fapi.ES512, fapi.MLDSA65, fapi.MLDSA87}
 
+// fapi2IDTokenAlgorithms are the ID token algorithms
+// InteropConfig.FAPI2IDTokens offers beside the recommended one: FAPI
+// 2.0's other two, EdDSA under both of its names.
+var fapi2IDTokenAlgorithms = []fapi.SignatureAlgorithm{fapi.PS256, fapi.EdDSA, fapi.Ed25519}
+
 // extensionClientSignatureAlgorithms are the client assertion and
 // request object algorithms InteropConfig.ExtensionClientSignatures
 // accepts beside FAPI 2.0's.
 var extensionClientSignatureAlgorithms = []fapi.SignatureAlgorithm{fapi.ES384, fapi.ES512, fapi.MLDSA65, fapi.MLDSA87}
 
-// withExtensionIDTokenKeys returns base with a fresh ID token signing
-// key for each of extensionIDTokenAlgorithms: ephemeral.KeyManager
-// holds one algorithm's key per purpose.
-func withExtensionIDTokenKeys(base keys.KeyManager) (keys.KeyManager, error) {
+// withIDTokenKeys returns base with a fresh ID token signing key for
+// each of algs: ephemeral.KeyManager holds one algorithm's key per
+// purpose.
+func withIDTokenKeys(base keys.KeyManager, algs []fapi.SignatureAlgorithm) (keys.KeyManager, error) {
 	extra := map[fapi.SignatureAlgorithm]keys.KeyManager{}
-	for _, alg := range extensionIDTokenAlgorithms {
+	for _, alg := range algs {
 		signer, err := ephemeral.GenerateSigner(alg)
 		if err != nil {
 			return nil, err

@@ -30,8 +30,12 @@ import (
 // legTimeout bounds one leg, CIBA polling included.
 const legTimeout = 60 * time.Second
 
-// cibaPingLeg is the leg that needs the notification endpoint served.
-const cibaPingLeg = "ciba-ping"
+// cibaPingLeg and cibaPingDeniedLeg are the legs that need the
+// notification endpoint served.
+const (
+	cibaPingLeg       = "ciba-ping"
+	cibaPingDeniedLeg = "ciba-ping-denied"
+)
 
 type leg struct {
 	name        string
@@ -52,6 +56,28 @@ var legs = []leg{
 	{"message-signing-mldsa65", "as message-signing, with the client signing its client assertions and request object with ML-DSA-65", messageSigning},
 	{"code-pkjwt-dpop-mldsa87", "as code-pkjwt-dpop, with a client registered for ML-DSA-87 ID tokens", codeDPoP},
 	{"message-signing-mldsa87", "as message-signing, with the client signing its client assertions and request object with ML-DSA-87", messageSigning},
+	{"code-pkjwt-dpop-eddsa", "as code-pkjwt-dpop, with a client registered for EdDSA ID tokens", codeDPoP},
+	{"code-pkjwt-dpop-ed25519", "as code-pkjwt-dpop, with a client registered for Ed25519 ID tokens", codeDPoP},
+	{"message-signing-ps256", "as message-signing, with the client signing its client assertions, request object and DPoP proofs with PS256", messageSigning},
+	{"message-signing-eddsa", "as message-signing, with the client signing its client assertions, request object and DPoP proofs with EdDSA", messageSigning},
+	{"message-signing-ed25519", "as message-signing, with the client signing its client assertions, request object and DPoP proofs with Ed25519", messageSigning},
+	{"revocation", "authorization code, then token revocation: a refresh with the revoked token is refused", revocation},
+	{"consent-denied", "authorization code + private_key_jwt + DPoP: the user denies consent", consentDenied},
+	{"message-signing-denied", "JAR via PAR + JARM: the user denies consent, the error in a JARM response", messageSigningDenied},
+	{"ciba-poll-denied", "CIBA poll: the user denies the request", cibaPollDenied},
+	{cibaPingDeniedLeg, "CIBA ping: the user denies the request, and the server pings", cibaPingDenied},
+}
+
+// needsNotifications reports whether a run of only, or of every leg
+// when only is empty, has a ping leg to serve the notification endpoint
+// for.
+func needsNotifications(cfg runConfig, only string) bool {
+	for _, name := range []string{cibaPingLeg, cibaPingDeniedLeg} {
+		if _, ok := cfg.Legs[name]; ok && (only == "" || only == name) {
+			return true
+		}
+	}
+	return false
 }
 
 func main() {
@@ -73,7 +99,7 @@ func main() {
 
 func runLegs(cfg runConfig, only string) bool {
 	notifications := make(chan client.BackchannelNotification, 1)
-	if _, ok := cfg.Legs[cibaPingLeg]; ok && (only == "" || only == cibaPingLeg) {
+	if needsNotifications(cfg, only) {
 		stop, err := serveNotifications(cfg.Notification, notifications)
 		if err != nil {
 			log.Printf("FAIL %s: notification endpoint: %v", cibaPingLeg, err)

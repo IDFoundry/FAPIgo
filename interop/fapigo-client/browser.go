@@ -39,6 +39,30 @@ const maxPageBytes = 1 << 20
 type userAgent struct {
 	http      *http.Client
 	loginForm map[string]string
+
+	// denialForm is the run's denial_form: once refuse is called, the
+	// fields to submit, in place of loginForm's, on a form offering an
+	// input with one of their names.
+	denialForm map[string]string
+	refusing   bool
+}
+
+// refuse makes the user agent refuse where the server's pages let the
+// user: see runConfig.DenialForm.
+func (u *userAgent) refuse() { u.refusing = true }
+
+// fieldsFor is what the user agent fills in on a form with these
+// inputs: the denial form's fields where it is refusing and the form
+// offers one of them, or else the login form's.
+func (u *userAgent) fieldsFor(inputs map[string]bool) map[string]string {
+	if u.refusing {
+		for name := range u.denialForm {
+			if inputs[name] {
+				return u.denialForm
+			}
+		}
+	}
+	return u.loginForm
 }
 
 func newUserAgent(rc runConfig) (*userAgent, error) {
@@ -56,7 +80,8 @@ func newUserAgent(rc runConfig) (*userAgent, error) {
 			Timeout:   10 * time.Second,
 			Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12}},
 		},
-		loginForm: rc.LoginForm,
+		loginForm:  rc.LoginForm,
+		denialForm: rc.DenialForm,
 	}, nil
 }
 
@@ -106,7 +131,7 @@ func (u *userAgent) loginFormOn(res *http.Response, submitted int) (string, url.
 	if err != nil {
 		return "", nil, err
 	}
-	action, fields, found := parseForm(string(page))
+	action, fields, inputs, found := parseForm(string(page))
 	if !found || u.loginForm == nil || submitted == maxFormSubmissions || res.StatusCode != http.StatusOK {
 		return "", nil, errors.New(snippet(page))
 	}
@@ -114,7 +139,7 @@ func (u *userAgent) loginFormOn(res *http.Response, submitted int) (string, url.
 	if err != nil {
 		return "", nil, fmt.Errorf("form action %q: %w", action, err)
 	}
-	for name, value := range u.loginForm {
+	for name, value := range u.fieldsFor(inputs) {
 		fields.Set(name, value)
 	}
 	return target.String(), fields, nil
@@ -122,31 +147,36 @@ func (u *userAgent) loginFormOn(res *http.Response, submitted int) (string, url.
 
 var (
 	formPattern   = regexp.MustCompile(`(?is)<form\b([^>]*)>(.*?)</form>`)
-	inputPattern  = regexp.MustCompile(`(?is)<input\b([^>]*)>`)
+	inputPattern  = regexp.MustCompile(`(?is)<(?:input|button)\b([^>]*)>`)
 	attrPattern   = regexp.MustCompile(`(?is)([a-z_:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')`)
 	spacesPattern = regexp.MustCompile(`\s+`)
 )
 
-// parseForm finds the first form on page: its action and its hidden
-// inputs' values. A test helper reading the server's own pages, not a
-// general HTML parser.
-func parseForm(page string) (string, url.Values, bool) {
+// parseForm finds the first form on page: its action, its hidden
+// inputs' values, and the names of all its inputs and buttons. A test
+// helper reading the server's own pages, not a general HTML parser.
+func parseForm(page string) (string, url.Values, map[string]bool, bool) {
 	form := formPattern.FindStringSubmatch(page)
 	if form == nil {
-		return "", nil, false
+		return "", nil, nil, false
 	}
 	action, ok := attrs(form[1])["action"]
 	if !ok {
-		return "", nil, false
+		return "", nil, nil, false
 	}
 	fields := url.Values{}
+	inputs := map[string]bool{}
 	for _, input := range inputPattern.FindAllStringSubmatch(form[2], -1) {
 		a := attrs(input[1])
-		if strings.EqualFold(a["type"], "hidden") && a["name"] != "" {
+		if a["name"] == "" {
+			continue
+		}
+		inputs[a["name"]] = true
+		if strings.EqualFold(a["type"], "hidden") {
 			fields.Add(a["name"], a["value"])
 		}
 	}
-	return action, fields, true
+	return action, fields, inputs, true
 }
 
 func attrs(tag string) map[string]string {

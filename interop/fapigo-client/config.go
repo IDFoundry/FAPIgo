@@ -32,6 +32,9 @@ type runConfig struct {
 	// auth_req_id approves that request.
 	CIBAApprovalURL string `json:"ciba_approval_url"`
 
+	// CIBADenialURL is the same hook refusing the request.
+	CIBADenialURL string `json:"ciba_denial_url"`
+
 	// LoginForm, if set, signs the test user in through the server's
 	// own HTML pages: when the authorization request lands on a page
 	// with a form instead of a redirect, the user agent fills in these
@@ -39,6 +42,13 @@ type runConfig struct {
 	// it (see userAgent.authorize). Unset for a server whose test
 	// fixture signs the user in without a form.
 	LoginForm map[string]string `json:"login_form,omitempty"`
+
+	// DenialForm, if set, is how the test user refuses on the server's
+	// own pages, in the legs where they do: a form offering an input
+	// with one of these names is submitted with these fields (name to
+	// value) in place of LoginForm's. Unset for a server whose test
+	// fixture refuses for the leg's client without a page.
+	DenialForm map[string]string `json:"denial_form,omitempty"`
 
 	// Notification is the HTTPS listener the CIBA ping leg serves its
 	// client_notification_endpoint on.
@@ -71,9 +81,16 @@ type legConfig struct {
 	SigningKeyID string `json:"signing_key_id,omitempty"`
 
 	// SigningAlg is the algorithm this client signs with that key:
-	// "ES256" (the default, a P-256 key), or "ML-DSA-65" or "ML-DSA-87"
-	// (a key of that parameter set, beyond FAPI 2.0).
+	// "ES256" (the default, a P-256 key), "PS256" (an RSA key), "EdDSA"
+	// or "Ed25519" (an Ed25519 key, under either name of its
+	// signatures), or "ML-DSA-65" or "ML-DSA-87" (a key of that
+	// parameter set, beyond FAPI 2.0).
 	SigningAlg string `json:"signing_alg,omitempty"`
+
+	// DPoPSigningAlg is the algorithm of this client's DPoP proofs,
+	// signed with a key generated for the leg: "ES256" (the default),
+	// "PS256", "EdDSA" or "Ed25519".
+	DPoPSigningAlg string `json:"dpop_signing_alg,omitempty"`
 
 	// TLSClient is the client certificate this client presents, for
 	// mutual-TLS client authentication or certificate-bound tokens.

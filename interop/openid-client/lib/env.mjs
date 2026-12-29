@@ -15,6 +15,7 @@ export const ports = {
   harness: port('INTEROP_HARNESS_PORT', 28446),
   asExtension: port('INTEROP_AS_EXT_PORT', 28447),
   asAKP: port('INTEROP_AS_AKP_PORT', 28448),
+  asAlgorithms: port('INTEROP_AS_ALG_PORT', 28449),
 }
 
 export const urls = {
@@ -24,6 +25,7 @@ export const urls = {
   harness: `https://localhost:${ports.harness}`,
   asExtension: `https://localhost:${ports.asExtension}`,
   asAKP: `https://localhost:${ports.asAKP}`,
+  asAlgorithms: `https://localhost:${ports.asAlgorithms}`,
 }
 
 // The subject conformance-as authenticates every consent and CIBA

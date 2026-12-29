@@ -6,13 +6,14 @@
 // Keycloak hands each CIBA request to an "authentication channel": with
 // its HTTP channel provider, it POSTs the request to POST /channel here
 // with a bearer token naming that request. The driver then approves it
-// through POST /approve (form parameter auth_req_id), in place of the
-// user's device, and the harness completes it through Keycloak's
-// channel callback endpoint with that bearer token.
+// through POST /approve, or refuses it through POST /deny (form
+// parameter auth_req_id), in place of the user's device, and the
+// harness completes it through Keycloak's channel callback endpoint
+// with that bearer token.
 //
 // Keycloak doesn't pass the auth_req_id to the channel, and the driver
-// runs one leg at a time, so /approve completes the oldest request still
-// waiting. A test fixture: nothing here authenticates anyone.
+// runs one leg at a time, so either route completes the oldest request
+// still waiting. A test fixture: nothing here authenticates anyone.
 import { createServer } from 'node:http'
 
 import { hostAddr, ports, urls, USERNAME } from './lib/env.mjs'
@@ -56,7 +57,10 @@ async function channel(req, res) {
   return reply(res, 201)
 }
 
-async function approve(req, res) {
+// decide completes the oldest waiting request with status, one of the
+// channel callback's results: SUCCEED, or UNAUTHORIZED when the user
+// refuses.
+const decide = (status) => async function decision(req, res) {
   const authReqID = new URLSearchParams(await readBody(req)).get('auth_req_id')
   const channelToken = pending.shift()
   if (!authReqID || !channelToken) {
@@ -65,16 +69,18 @@ async function approve(req, res) {
   const result = await fetch(callback, {
     method: 'POST',
     headers: { authorization: `Bearer ${channelToken}`, 'content-type': 'application/json' },
-    body: JSON.stringify({ status: 'SUCCEED' }),
+    body: JSON.stringify({ status }),
   })
   if (!result.ok) {
     return reply(res, 502, `callback returned ${result.status}: ${await result.text()}`)
   }
-  console.log('harness: approved the waiting request')
+  console.log(`harness: completed the waiting request as ${status}`)
   return reply(res, 204)
 }
+const approve = decide('SUCCEED')
+const deny = decide('UNAUTHORIZED')
 
-// route picks the handler for a request: only the two POST routes.
+// route picks the handler for a request: only the three POST routes.
 function route(req) {
   if (req.method !== 'POST') {
     return undefined
@@ -84,6 +90,8 @@ function route(req) {
       return channel
     case '/approve':
       return approve
+    case '/deny':
+      return deny
     default:
       return undefined
   }

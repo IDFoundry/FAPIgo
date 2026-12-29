@@ -221,9 +221,9 @@ header comment describes the runners. A merge request's pipeline runs:
 - `badges`, as a dry run, when the merge request changes
   `.gitlab/scripts/badges/`.
 
-`codecov` and the interop jobs are allowed to fail: a failure shows as
-a warning and doesn't block the merge. Anything else failing does, as
-a merge request can only be merged once its pipeline passes. A push to
+`codecov` is allowed to fail: a failure shows as a warning and doesn't
+block the merge. Anything else failing does, an interop job included,
+as a merge request can only be merged once its pipeline passes. A push to
 `main` runs the same jobs except `mutation` and the interop jobs, plus
 `sonar` (the SonarCloud analysis), `release` (see
 [Releasing](#releasing)) and `badges` (which publishes the README's
@@ -236,7 +236,7 @@ jobs that value selects, and then `badges` to publish their results:
 | `SCHEDULE` | Jobs | When |
 | --- | --- | --- |
 | `conformance` | `conformance` (the OIDF suite, see [conformance/README.md](conformance/README.md)) and `conformance-newer-suite` | nightly |
-| `interop` | `interop-openid-client`, `interop-huskarl`, `interop-oidc-provider`, `interop-keycloak` | nightly |
+| `interop` | `interop-openid-client`, `interop-huskarl`, `interop-oidc-provider`, `interop-keycloak`, and `peer-versions`, which warns when a suite's pinned peer has a newer release | nightly |
 | `nightly` | `govulncheck`, `govulncheck-sqlstore`, `govulncheck-examples` | nightly |
 | `fuzz` | `fuzz`: every `FuzzXxx` target outside `examples/`, five minutes each, in five shards | nightly |
 | `weekly` | `mutation` | Sundays |

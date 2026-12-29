@@ -22,13 +22,19 @@ export const urls = {
 
 // mldsaUnsupported is why this Node.js can't sign or verify ML-DSA, or
 // undefined when it can: WebCrypto has ML-DSA from Node.js 24.7, and
-// oidc-provider's JOSE library uses WebCrypto.
+// oidc-provider's JOSE library uses WebCrypto. The ML-DSA legs are then
+// skipped, unless INTEROP_REQUIRE_MLDSA=1 says they must run, as CI
+// does: then this throws, and the run fails.
 export async function mldsaUnsupported() {
   try {
     await globalThis.crypto.subtle.generateKey({ name: 'ML-DSA-65' }, false, ['sign', 'verify'])
     return undefined
   } catch {
-    return `Node.js ${process.version} has no ML-DSA in WebCrypto (24.7 or later does)`
+    const reason = `Node.js ${process.version} has no ML-DSA in WebCrypto (24.7 or later does)`
+    if (process.env.INTEROP_REQUIRE_MLDSA === '1') {
+      throw new Error(`${reason}, and INTEROP_REQUIRE_MLDSA=1 requires the ML-DSA legs to run`)
+    }
+    return reason
   }
 }
 

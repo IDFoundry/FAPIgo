@@ -19,7 +19,7 @@
 #   SCHEDULE=nightly      the govulncheck jobs
 #   SCHEDULE=fuzz         the fuzz shards
 #   SCHEDULE=weekly       the mutation check
-#   SCHEDULE=interop      the four interop suites
+#   SCHEDULE=interop      the four interop suites, and peer-versions
 #   SCHEDULE=conformance  the OIDF conformance matrix
 #
 # Every other job runs on merge requests and branch pushes (and a manual
@@ -591,14 +591,16 @@ fuzz:
 # The interop suites (interop/README.md): independent client and server
 # implementations driven through complete FAPI flows against FAPIgo.
 # Nightly (SCHEDULE=interop), and on a merge request changing the suite
-# or the FAPIgo packages it exercises. Informational, as on GitHub:
-# allow_failure, so a failure shows as a warning and doesn't block a
-# merge.
+# or the FAPIgo packages it exercises. A failing leg fails the job: it
+# blocks the merge request, and fails the nightly pipeline. The image's
+# Node.js has ML-DSA; INTEROP_REQUIRE_MLDSA makes the suites fail on
+# one that doesn't, where they would skip their ML-DSA legs.
 .interop:
   extends: .dind
   stage: test
   timeout: 30m
-  allow_failure: true
+  variables:
+    INTEROP_REQUIRE_MLDSA: "1"
 
 # openid-client (Node.js) against cmd/conformance-as.
 interop-openid-client:
@@ -726,6 +728,24 @@ interop-keycloak:
         - storage/**/*
   script:
     - ./interop/run-keycloak.sh
+
+# Compares the releases the interop suites pin with the newest each
+# peer has published (.gitlab/scripts/peer-versions), nightly with the
+# suites. Nothing proposes those updates on GitLab, so this job is where
+# one shows: it ends with a warning (exit status 2, allowed) when a pin
+# is behind, listing what to bump, and fails only when a pin or a
+# registry couldn't be read. Not named interop-*: it has no badge.
+peer-versions:
+  extends: .min-go
+  stage: test
+  timeout: 10m
+  rules:
+    - if: $SCHEDULE == "interop"
+  allow_failure:
+    exit_codes: 2
+  script:
+    - go build -o /tmp/peer-versions ./.gitlab/scripts/peer-versions
+    - /tmp/peer-versions
 
 # The OIDF conformance suite: every FAPI2 / FAPI-CIBA / OpenID Federation
 # configuration conformance/scripts/run-all.sh drives, against a

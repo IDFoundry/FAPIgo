@@ -16,10 +16,11 @@
 // Keycloak signs is left to those profiles, which choose PS256 with the
 // realm's RSA key, as a FAPI 2.0 deployment of Keycloak would, except
 // the ID tokens of two clients, which name ES384 and ES512. Every
-// private_key_jwt client gets a fresh ES256 key pair, generated here:
-// the public half is registered with Keycloak, the private half goes to
-// the driver as a PKCS #8 PEM file. Nothing written here is committed:
-// the work directory is a mktemp directory the runner deletes on exit.
+// private_key_jwt client gets a fresh key pair, generated here, ES256
+// except for the one that signs with PS256: the public half is
+// registered with Keycloak, the private half goes to the driver as a
+// PKCS #8 PEM file. Nothing written here is committed: the work
+// directory is a mktemp directory the runner deletes on exit.
 import { generateKeyPairSync, randomBytes } from 'node:crypto'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -43,6 +44,13 @@ const cibaPingPkjwt = 'fapigo-ciba-ping-pkjwt'
 // (AGENTS.md): ID tokens signed with ES384 or ES512, beyond FAPI 2.0.
 const spPkjwtDpopES384 = 'fapigo-sp-pkjwt-dpop-es384'
 const spPkjwtDpopES512 = 'fapigo-sp-pkjwt-dpop-es512'
+// A Message Signing client signing with PS256, within FAPI 2.0.
+const msPkjwtDpopPS256 = 'fapigo-ms-pkjwt-dpop-ps256'
+// The clients the test user refuses, on Keycloak's consent page. They
+// are clients of their own because Keycloak remembers a consent: a
+// client the user has consented to gets no consent page again.
+const spPkjwtDpopDenied = 'fapigo-sp-pkjwt-dpop-denied'
+const msPkjwtDpopDenied = 'fapigo-ms-pkjwt-dpop-denied'
 
 // The redirect URI is never served: the driver stops following
 // redirects when one reaches it and hands its query to the client.
@@ -120,15 +128,18 @@ const profileAttribute = 'interop.profile'
 
 // --- the clients ----------------------------------------------------------
 
-// signingKey writes a fresh ES256 private key for the driver and
-// returns the client's JWKS for Keycloak.
-function signingKey(clientId) {
-  const { publicKey, privateKey } = generateKeyPairSync('ec', { namedCurve: 'P-256' })
+// signingKey writes a fresh private key for alg, ES256 (P-256) or
+// PS256 (2048-bit RSA), for the driver and returns the client's JWKS
+// for Keycloak.
+function signingKey(clientId, alg = 'ES256') {
+  const { publicKey, privateKey } = alg === 'PS256'
+    ? generateKeyPairSync('rsa', { modulusLength: 2048 })
+    : generateKeyPairSync('ec', { namedCurve: 'P-256' })
   const file = join(keysDir, `${clientId}.key`)
   writeFileSync(file, privateKey.export({ format: 'pem', type: 'pkcs8' }), { mode: 0o600 })
   const kid = `${clientId}-key1`
-  const jwk = { ...publicKey.export({ format: 'jwk' }), kid, alg: 'ES256', use: 'sig' }
-  return { file, kid, jwks: { keys: [jwk] } }
+  const jwk = { ...publicKey.export({ format: 'jwk' }), kid, alg, use: 'sig' }
+  return { file, kid, alg, jwks: { keys: [jwk] } }
 }
 
 const tls = (name) => ({ cert_file: join(certs, `${name}.crt`), key_file: join(certs, `${name}.key`) })
@@ -139,6 +150,9 @@ const extensionKeys = {
   [spPkjwtDpopES512]: signingKey(spPkjwtDpopES512),
 }
 const msKey = signingKey(msPkjwtDpop)
+const msPS256Key = signingKey(msPkjwtDpopPS256, 'PS256')
+const codeDeniedKey = signingKey(spPkjwtDpopDenied)
+const msDeniedKey = signingKey(msPkjwtDpopDenied)
 const ccKey = signingKey(spCcPkjwtDpop)
 const cibaPollKey = signingKey(cibaPollPkjwt)
 const cibaPingKey = signingKey(cibaPingPkjwt)
@@ -153,20 +167,24 @@ const base = (clientId, profile) => ({
   serviceAccountsEnabled: false,
   attributes: {
     [profileAttribute]: profile,
-    // What the client signs is ES256. What Keycloak signs (ID tokens,
-    // access tokens, UserInfo responses) is left unset: the FAPI 2.0
-    // profiles' secure-signature-algorithm executor fills it in with
-    // PS256, and turns signed UserInfo responses on.
+    // What the client signs is ES256, unless its key says otherwise
+    // (privateKeyJWT). What Keycloak signs (ID tokens, access tokens,
+    // UserInfo responses) is left unset: the FAPI 2.0 profiles'
+    // secure-signature-algorithm executor fills it in with PS256, and
+    // turns signed UserInfo responses on.
     'request.object.signature.alg': 'ES256',
   },
 })
 
+// privateKeyJWT registers key for client assertions and request
+// objects, signed with its algorithm.
 const privateKeyJWT = (key) => ({
   clientAuthenticatorType: 'client-jwt',
   attributes: {
     'use.jwks.string': 'true',
     'jwks.string': JSON.stringify(key.jwks),
-    'token.endpoint.auth.signing.alg': 'ES256',
+    'token.endpoint.auth.signing.alg': key.alg,
+    'request.object.signature.alg': key.alg,
   },
 })
 
@@ -212,8 +230,23 @@ const extensionIDTokenClient = (clientId, alg) => merge(
   { attributes: { 'id.token.signed.response.alg': alg } },
 )
 
+// messageSigningClient is the Message Signing client clientId, signing
+// its client assertions and request objects with key's algorithm.
+const messageSigningClient = (clientId, key) => merge(
+  base(clientId, 'fapi2-ms-dpop'), privateKeyJWT(key), codeFlow, dpopBound, {
+    attributes: {
+      'request.object.required': 'request or request_uri',
+      // The one response algorithm the profiles leave alone: unset,
+      // Keycloak signs JARM responses with the realm's default (RS256),
+      // which FAPI 2.0 doesn't allow. PS256, matching the rest.
+      'authorization.signed.response.alg': 'PS256',
+    },
+  },
+)
+
 const clients = [
   merge(base(spPkjwtDpop, 'fapi2-dpop'), privateKeyJWT(codeDpopKey), codeFlow, dpopBound),
+  merge(base(spPkjwtDpopDenied, 'fapi2-dpop'), privateKeyJWT(codeDeniedKey), codeFlow, dpopBound),
   extensionIDTokenClient(spPkjwtDpopES384, 'ES384'),
   extensionIDTokenClient(spPkjwtDpopES512, 'ES512'),
   // Keycloak's X.509 client authenticator is RFC 8705 §2.1's PKI method
@@ -223,15 +256,9 @@ const clients = [
     clientAuthenticatorType: 'client-x509',
     attributes: { 'x509.subjectdn': 'CN=client-mtls', 'x509.allow.regex.pattern.comparison': 'false' },
   }),
-  merge(base(msPkjwtDpop, 'fapi2-ms-dpop'), privateKeyJWT(msKey), codeFlow, dpopBound, {
-    attributes: {
-      'request.object.required': 'request or request_uri',
-      // The one response algorithm the profiles leave alone: unset,
-      // Keycloak signs JARM responses with the realm's default (RS256),
-      // which FAPI 2.0 doesn't allow. PS256, matching the rest.
-      'authorization.signed.response.alg': 'PS256',
-    },
-  }),
+  messageSigningClient(msPkjwtDpop, msKey),
+  messageSigningClient(msPkjwtDpopDenied, msDeniedKey),
+  messageSigningClient(msPkjwtDpopPS256, msPS256Key),
   merge(base(spCcPkjwtDpop, 'fapi2-dpop'), privateKeyJWT(ccKey), dpopBound, {
     serviceAccountsEnabled: true,
     // Only the scope the leg asks for, so the token response's scope is
@@ -287,7 +314,11 @@ await admin('PUT', `/${REALM}/client-policies/policies`, {
 
 async function saveUnderPolicy({ clientId }) {
   const [registered] = await admin('GET', `/${REALM}/clients?clientId=${clientId}`)
-  await admin('PUT', `/${REALM}/clients/${registered.id}`, registered)
+  try {
+    await admin('PUT', `/${REALM}/clients/${registered.id}`, registered)
+  } catch (err) {
+    throw new Error(`${clientId}: its FAPI 2.0 client profile refuses it`, { cause: err })
+  }
   const [updated] = await admin('GET', `/${REALM}/clients?clientId=${clientId}`)
   // full-scope-disabled is in every FAPI 2.0 profile: proof the policy
   // matched this client.
@@ -319,6 +350,9 @@ function responseAlgs(clientId, { jarm = false } = {}) {
   }
 }
 
+// Why the legs that need an Ed25519 signature are skipped.
+const noEdDSA = "Keycloak's FAPI 2.0 client profiles refuse EdDSA"
+
 // The test user's sub is the ID Keycloak gave it.
 const [user] = await admin('GET', `/${REALM}/users?exact=true&username=${USERNAME}`)
 
@@ -333,10 +367,14 @@ const driver = {
   subject: user.id,
   ciba_login_hint: USERNAME,
   ciba_approval_url: `${urls.harness}/approve`,
+  ciba_denial_url: `${urls.harness}/deny`,
   // Keycloak's login page, and its consent page should one appear
   // (the FAPI 2.0 profiles set consent required on each client they
   // register): accept is the consent form's submit button.
   login_form: { username: USERNAME, password, accept: 'Yes' },
+  // cancel is the consent form's other button: where a form offers it,
+  // the user refuses in the legs where they do.
+  denial_form: { cancel: 'No' },
   notification: {
     listen_addr: `${hostAddr}:${ports.driver}`,
     ...tls('server'),
@@ -377,6 +415,47 @@ const driver = {
       ...responseAlgs(msPkjwtDpop, { jarm: true }),
       scope: ['openid'],
     },
+    // The client signs its client assertions, request object and DPoP
+    // proofs with PS256.
+    'message-signing-ps256': {
+      client_id: msPkjwtDpopPS256,
+      redirect_uri: redirectURI,
+      signing_key_file: msPS256Key.file,
+      signing_key_id: msPS256Key.kid,
+      signing_alg: msPS256Key.alg,
+      dpop_signing_alg: msPS256Key.alg,
+      ...responseAlgs(msPkjwtDpopPS256, { jarm: true }),
+      scope: ['openid'],
+    },
+    // Leg 2's client, which then revokes its refresh token. Not leg
+    // 1's: Keycloak's revocation endpoint requires a DPoP proof of a
+    // client whose tokens are DPoP-bound (it answers invalid_dpop_proof,
+    // "DPoP proof is missing"), which neither RFC 7009 nor RFC 9449
+    // defines, and FAPIgo's client sends none there.
+    revocation: {
+      client_id: spMtlsMtls,
+      redirect_uri: redirectURI,
+      tls_client: tls('client-mtls'),
+      tls_client_auth: 'tls_client_auth',
+      ...responseAlgs(spMtlsMtls),
+      scope: ['openid'],
+    },
+    'consent-denied': {
+      client_id: spPkjwtDpopDenied,
+      redirect_uri: redirectURI,
+      signing_key_file: codeDeniedKey.file,
+      signing_key_id: codeDeniedKey.kid,
+      ...responseAlgs(spPkjwtDpopDenied),
+      scope: ['openid'],
+    },
+    'message-signing-denied': {
+      client_id: msPkjwtDpopDenied,
+      redirect_uri: redirectURI,
+      signing_key_file: msDeniedKey.file,
+      signing_key_id: msDeniedKey.kid,
+      ...responseAlgs(msPkjwtDpopDenied, { jarm: true }),
+      scope: ['openid'],
+    },
     'client-credentials': {
       client_id: spCcPkjwtDpop,
       signing_key_file: ccKey.file,
@@ -405,8 +484,20 @@ const driver = {
     'message-signing-mldsa65': { skip: 'Keycloak 26.8.4 implements no ML-DSA' },
     'code-pkjwt-dpop-mldsa87': { skip: 'Keycloak 26.8.4 implements no ML-DSA' },
     'message-signing-mldsa87': { skip: 'Keycloak 26.8.4 implements no ML-DSA' },
+    // Keycloak has Ed25519 keys and EdDSA signatures, but its FAPI 2.0
+    // client profiles refuse a client that registers EdDSA for what it
+    // signs or for its ID tokens ("not allowed signature algorithm"):
+    // their secure-signature-algorithm executor allows ES256, ES384,
+    // ES512, PS256, PS384 and PS512.
+    'code-pkjwt-dpop-eddsa': { skip: noEdDSA },
+    'code-pkjwt-dpop-ed25519': { skip: noEdDSA },
+    'message-signing-eddsa': { skip: noEdDSA },
+    'message-signing-ed25519': { skip: noEdDSA },
   },
 }
+// The CIBA clients again, for the legs where the user refuses.
+driver.legs['ciba-poll-denied'] = driver.legs['ciba-poll']
+driver.legs['ciba-ping-denied'] = driver.legs['ciba-ping']
 
 writeFileSync(join(workDir, 'driver.json'), JSON.stringify(driver, null, 2), { mode: 0o600 })
 console.log(`setup: configured realm ${REALM} with ${clients.length} clients and wrote the driver configuration to ${workDir}`)

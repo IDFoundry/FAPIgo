@@ -4,9 +4,11 @@ import (
 	"context"
 	"crypto"
 	"crypto/ecdsa"
+	"crypto/ed25519"
 	"crypto/elliptic"
 	"crypto/mldsa"
 	"crypto/rand"
+	"crypto/rsa"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/pem"
@@ -19,6 +21,7 @@ import (
 	"go.idfoundry.dev/fapigo/client"
 	"go.idfoundry.dev/fapigo/fapihttp"
 	"go.idfoundry.dev/fapigo/keys"
+	"go.idfoundry.dev/fapigo/keys/ephemeral"
 	"go.idfoundry.dev/fapigo/storage"
 	"go.idfoundry.dev/fapigo/storage/memstore"
 )
@@ -73,11 +76,11 @@ func newClient(ctx context.Context, rc runConfig, leg legConfig, shape clientSha
 		return nil, fmt.Errorf("issuer key source: %w", err)
 	}
 
-	signingAlg, err := legSigningAlgorithm(leg)
+	signingAlg, dpopAlg, err := legSigningAlgorithms(leg)
 	if err != nil {
 		return nil, err
 	}
-	keyManager, err := newKeyManager(leg, shape, signingAlg)
+	keyManager, err := newKeyManager(leg, shape, signingAlg, dpopAlg)
 	if err != nil {
 		return nil, err
 	}
@@ -86,7 +89,7 @@ func newClient(ctx context.Context, rc runConfig, leg legConfig, shape clientSha
 		ClientID:                       fapi.ClientID(leg.ClientID),
 		RedirectURI:                    leg.RedirectURI,
 		Profile:                        shape.profile,
-		Algorithms:                     algorithmsFor(shape, signingAlg),
+		Algorithms:                     algorithmsFor(shape, signingAlg, dpopAlg),
 		Limits:                         client.RecommendedLimits(),
 		Assurance:                      client.AssuranceDevelopment,
 		AuthorizationResponseIssPolicy: client.TolerateAbsentAuthorizationResponseIss, // NewFromDiscovery raises this when the server advertises iss
@@ -176,28 +179,42 @@ func tlsClientAuthMethod(name string) (storage.ClientAuthMethod, error) {
 	}
 }
 
-// legSigningAlgorithm is the algorithm the leg's client signs with its
-// registered key: ES256 unless the leg names ML-DSA-65 or ML-DSA-87.
-func legSigningAlgorithm(leg legConfig) (fapi.SignatureAlgorithm, error) {
-	if leg.SigningAlg == "" {
+// legSigningAlgorithms are the algorithms the leg's client signs with:
+// its registered key's, and its DPoP proofs'.
+func legSigningAlgorithms(leg legConfig) (signing, dpop fapi.SignatureAlgorithm, err error) {
+	if signing, err = legSigningAlgorithm("signing_alg", leg.SigningAlg, true); err != nil {
+		return 0, 0, err
+	}
+	dpop, err = legSigningAlgorithm("dpop_signing_alg", leg.DPoPSigningAlg, false)
+	return signing, dpop, err
+}
+
+// legSigningAlgorithm is the algorithm the leg's setting name gives as
+// value: ES256 when it gives none, or PS256, EdDSA or Ed25519, FAPI
+// 2.0's other algorithms, the last two the same signature under two
+// names; and, where extension allows them, ML-DSA-65 or ML-DSA-87.
+func legSigningAlgorithm(name, value string, extension bool) (fapi.SignatureAlgorithm, error) {
+	if value == "" {
 		return fapi.ES256, nil
 	}
-	alg, err := fapi.ParseSignatureAlgorithm(leg.SigningAlg)
+	alg, err := fapi.ParseSignatureAlgorithm(value)
 	if err != nil {
-		return 0, fmt.Errorf("signing_alg: %w", err)
+		return 0, fmt.Errorf("%s: %w", name, err)
 	}
-	if alg != fapi.ES256 && alg != fapi.MLDSA65 && alg != fapi.MLDSA87 {
-		return 0, fmt.Errorf("signing_alg %v: the driver signs with ES256, ML-DSA-65 or ML-DSA-87", alg)
+	if alg.InFAPIProfile() || (extension && (alg == fapi.MLDSA65 || alg == fapi.MLDSA87)) {
+		return alg, nil
 	}
-	return alg, nil
+	return 0, fmt.Errorf("%s %v: the driver doesn't sign with it", name, alg)
 }
 
 // algorithmsFor is the client's algorithms for shape, signing its client
-// assertions and request objects with signingAlg.
-func algorithmsFor(shape clientShape, signingAlg fapi.SignatureAlgorithm) client.Algorithms {
+// assertions and request objects with signingAlg and its DPoP proofs
+// with dpopAlg.
+func algorithmsFor(shape clientShape, signingAlg, dpopAlg fapi.SignatureAlgorithm) client.Algorithms {
 	var unused fapi.SignatureAlgorithm
 	algs := client.RecommendedAlgorithms()
 	algs.ClientAuthentication = signingAlg
+	algs.DPoP = dpopAlg
 	if shape.authMTLS {
 		algs.ClientAuthentication = unused
 	}
@@ -251,10 +268,10 @@ func loadCAPool(file string) (*x509.CertPool, error) {
 }
 
 // newKeyManager holds the leg's registered signing key, for signingAlg,
-// for every purpose it signs for, and a fresh DPoP key for a DPoP
-// client. A client that signs nothing (certificate authentication and
-// certificate-bound tokens) gets none.
-func newKeyManager(leg legConfig, shape clientShape, signingAlg fapi.SignatureAlgorithm) (keys.KeyManager, error) {
+// for every purpose it signs for, and a fresh DPoP key for dpopAlg for a
+// DPoP client. A client that signs nothing (certificate authentication
+// and certificate-bound tokens) gets none.
+func newKeyManager(leg legConfig, shape clientShape, signingAlg, dpopAlg fapi.SignatureAlgorithm) (keys.KeyManager, error) {
 	var specs []keys.SignerSpec
 	if leg.SigningKeyFile != "" {
 		signer, err := loadSigningKey(leg.SigningKeyFile, signingAlg)
@@ -280,11 +297,11 @@ func newKeyManager(leg legConfig, shape clientShape, signingAlg fapi.SignatureAl
 		}
 	}
 	if !shape.senderMTLS {
-		dpopKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+		dpopKey, err := ephemeral.GenerateSigner(dpopAlg)
 		if err != nil {
 			return nil, fmt.Errorf("generate DPoP key: %w", err)
 		}
-		specs = append(specs, keys.SignerSpec{Purpose: keys.DPoPProofSigning, Algorithm: fapi.ES256, Signer: keys.HoldSigner(dpopKey)})
+		specs = append(specs, keys.SignerSpec{Purpose: keys.DPoPProofSigning, Algorithm: dpopAlg, Signer: keys.HoldSigner(dpopKey)})
 	}
 	if len(specs) == 0 {
 		return nil, nil
@@ -293,8 +310,7 @@ func newKeyManager(leg legConfig, shape clientShape, signingAlg fapi.SignatureAl
 }
 
 // loadSigningKey is the PKCS #8 PEM private key in file, which must be
-// a P-256 key for ES256, or an ML-DSA-65 or ML-DSA-87 key for that
-// algorithm.
+// a key for alg (keyIsFor).
 func loadSigningKey(file string, alg fapi.SignatureAlgorithm) (crypto.Signer, error) {
 	pemBytes, err := os.ReadFile(file) // #nosec G304 -- the runner's own key file
 	if err != nil {
@@ -308,16 +324,27 @@ func loadSigningKey(file string, alg fapi.SignatureAlgorithm) (crypto.Signer, er
 	if err != nil {
 		return nil, fmt.Errorf("parse signing key: %w", err)
 	}
+	signer, ok := key.(crypto.Signer)
+	if !ok || !keyIsFor(key, alg) {
+		return nil, fmt.Errorf("signing key %T is not a key for %v", key, alg)
+	}
+	return signer, nil
+}
+
+// keyIsFor reports whether key is one alg signs with: a P-256 key for
+// ES256, an RSA key for PS256, an Ed25519 key for EdDSA or Ed25519, or
+// an ML-DSA-65 or ML-DSA-87 key for that algorithm.
+func keyIsFor(key any, alg fapi.SignatureAlgorithm) bool {
 	switch key := key.(type) {
 	case *ecdsa.PrivateKey:
-		if alg == fapi.ES256 && key.Curve == elliptic.P256() {
-			return key, nil
-		}
+		return alg == fapi.ES256 && key.Curve == elliptic.P256()
+	case *rsa.PrivateKey:
+		return alg == fapi.PS256
+	case ed25519.PrivateKey:
+		return alg == fapi.EdDSA || alg == fapi.Ed25519
 	case *mldsa.PrivateKey:
-		if (alg == fapi.MLDSA65 && key.PublicKey().Parameters() == mldsa.MLDSA65()) ||
-			(alg == fapi.MLDSA87 && key.PublicKey().Parameters() == mldsa.MLDSA87()) {
-			return key, nil
-		}
+		parameters := key.PublicKey().Parameters()
+		return (alg == fapi.MLDSA65 && parameters == mldsa.MLDSA65()) || (alg == fapi.MLDSA87 && parameters == mldsa.MLDSA87())
 	}
-	return nil, fmt.Errorf("signing key %T is not a key for %v", key, alg)
+	return false
 }

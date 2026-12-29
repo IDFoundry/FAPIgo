@@ -42,6 +42,10 @@ export async function mldsaUnsupported() {
 // their behalf, and CIBA's login_hint names them.
 export const ACCOUNT_ID = 'interop-user'
 
+// The clients the test user refuses: the interaction routes deny their
+// authorization requests at the consent prompt.
+export const DENIED_CLIENTS = ['fapigo-sp-pkjwt-dpop-denied', 'fapigo-ms-pkjwt-dpop-denied']
+
 // The resource indicator (RFC 8707) the client_credentials leg asks
 // for, and the scope the provider issues for it.
 export const ACCOUNTS_RESOURCE = `${urls.op}/accounts`

@@ -41,42 +41,62 @@ func messageSigning(ctx context.Context, r run) error {
 	return codeFlow(ctx, r, clientShape{profile: client.ProfileFAPISecurityWithMessageSigning}, "DPoP")
 }
 
-func codeFlow(ctx context.Context, r run, shape clientShape, wantTokenType string) error {
+// authorize runs the authorization request for the leg's client up to
+// the client's completion of the callback: PAR, the user at the server
+// (refusing, when the user agent is one that refuses), and
+// CompleteAuthorization.
+func authorize(ctx context.Context, r run, shape clientShape, browser *userAgent) (*client.Client, client.CompletionResult, error) {
 	cl, err := newClient(ctx, r.cfg, r.leg, shape)
 	if err != nil {
-		return err
+		return nil, nil, err
 	}
-	browser, err := newUserAgent(r.cfg)
-	if err != nil {
-		return err
-	}
-
 	session, err := cl.BeginAuthorization(ctx, client.BeginAuthorizationRequest{Scope: r.leg.Scope, Resource: r.leg.Resource, Prompt: r.leg.Prompt})
 	if err != nil {
-		return fmt.Errorf("begin authorization: %w", err)
+		return nil, nil, fmt.Errorf("begin authorization: %w", err)
 	}
 	rawQuery, err := browser.authorize(session.URL().String(), r.leg.RedirectURI)
 	if err != nil {
-		return fmt.Errorf("user agent: %w", err)
+		return nil, nil, fmt.Errorf("user agent: %w", err)
 	}
 	completion, err := cl.CompleteAuthorization(ctx, client.AuthorizationCallback{RawQuery: rawQuery, Session: session.Handle()})
 	if err != nil {
-		return fmt.Errorf("complete authorization: %w", err)
+		return nil, nil, fmt.Errorf("complete authorization: %w", err)
+	}
+	return cl, completion, nil
+}
+
+// signIn is authorize with the user consenting: the tokens of the
+// code exchange, checked, with a refresh token among them.
+func signIn(ctx context.Context, r run, shape clientShape, wantTokenType string) (*client.Client, client.TokenSet, error) {
+	browser, err := newUserAgent(r.cfg)
+	if err != nil {
+		return nil, client.TokenSet{}, err
+	}
+	cl, completion, err := authorize(ctx, r, shape, browser)
+	if err != nil {
+		return nil, client.TokenSet{}, err
 	}
 	success, ok := completion.(client.CompletionSuccess)
 	if !ok {
-		return fmt.Errorf("authorization was not granted: %+v", completion)
+		return nil, client.TokenSet{}, fmt.Errorf("authorization was not granted: %+v", completion)
 	}
 	tokens := success.Tokens
 	if err := checkTokens(r, tokens, wantTokenType); err != nil {
+		return nil, client.TokenSet{}, err
+	}
+	if !tokens.HasRefreshToken {
+		return nil, client.TokenSet{}, errors.New("token response carried no refresh token")
+	}
+	return cl, tokens, nil
+}
+
+func codeFlow(ctx context.Context, r run, shape clientShape, wantTokenType string) error {
+	cl, tokens, err := signIn(ctx, r, shape, wantTokenType)
+	if err != nil {
 		return err
 	}
 	if err := checkUserInfo(ctx, r, cl, tokens); err != nil {
 		return err
-	}
-
-	if !tokens.HasRefreshToken {
-		return errors.New("token response carried no refresh token")
 	}
 	refreshed, err := cl.RefreshTokens(ctx, client.RefreshTokenRequest{Tokens: tokens})
 	if err != nil {
@@ -93,6 +113,79 @@ func codeFlow(ctx context.Context, r run, shape clientShape, wantTokenType strin
 	}
 	return nil
 }
+
+// revocation is the token revocation leg (RFC 7009): the client signs
+// in, revokes its refresh token at the server's revocation endpoint,
+// which NewFromDiscovery took from the metadata, and then meets what a
+// client whose token was revoked meets: the refresh is refused with
+// invalid_grant, which RefreshTokens reports as the server's response.
+//
+// The client authenticates with private_key_jwt and holds DPoP-bound
+// tokens, or, where the leg gives it a certificate and no signing key,
+// authenticates with the certificate and holds certificate-bound ones.
+func revocation(ctx context.Context, r run) error {
+	shape, tokenType := clientShape{profile: client.ProfileFAPISecurity}, "DPoP"
+	if r.leg.TLSClient != nil && r.leg.SigningKeyFile == "" {
+		shape.authMTLS, shape.senderMTLS, tokenType = true, true, "Bearer"
+	}
+	cl, tokens, err := signIn(ctx, r, shape, tokenType)
+	if err != nil {
+		return err
+	}
+	if err := cl.RevokeToken(ctx, tokens); err != nil {
+		return fmt.Errorf("revoke: %w", err)
+	}
+	_, err = cl.RefreshTokens(ctx, client.RefreshTokenRequest{Tokens: tokens})
+	var refused *client.Error
+	if !errors.As(err, &refused) {
+		return fmt.Errorf("refresh with the revoked token: %v, want the server's refusal", err)
+	}
+	if response, ok := refused.ServerResponse(); !ok || response.Code != "invalid_grant" {
+		return fmt.Errorf("refresh with the revoked token: %w, want the server's invalid_grant", err)
+	}
+	// A second revocation is answered like the first (RFC 7009 §2.2).
+	if err := cl.RevokeToken(ctx, tokens); err != nil {
+		return fmt.Errorf("revoke again: %w", err)
+	}
+	return nil
+}
+
+// consentDenied is the leg where the user denies consent in the
+// authorization code flow: the server's error response reaches
+// CompleteAuthorization, which reports it as a denial.
+func consentDenied(ctx context.Context, r run) error {
+	return denied(ctx, r, clientShape{profile: client.ProfileFAPISecurity})
+}
+
+// messageSigningDenied is consentDenied under Message Signing: the
+// error arrives in a JARM response, which the client verifies first.
+func messageSigningDenied(ctx context.Context, r run) error {
+	return denied(ctx, r, clientShape{profile: client.ProfileFAPISecurityWithMessageSigning})
+}
+
+func denied(ctx context.Context, r run, shape clientShape) error {
+	browser, err := newUserAgent(r.cfg)
+	if err != nil {
+		return err
+	}
+	browser.refuse()
+	_, completion, err := authorize(ctx, r, shape, browser)
+	if err != nil {
+		return err
+	}
+	denial, ok := completion.(client.CompletionDenied)
+	if !ok {
+		return fmt.Errorf("the denied authorization completed as %T, want client.CompletionDenied", completion)
+	}
+	if denial.Code != accessDenied {
+		return fmt.Errorf("denial code %q, want %s", denial.Code, accessDenied)
+	}
+	return nil
+}
+
+// accessDenied is the error code of a user's refusal (RFC 6749
+// §4.1.2.1, CIBA Core §11).
+const accessDenied = "access_denied"
 
 // clientCredentials is leg 4: client_credentials + private_key_jwt +
 // DPoP, with a resource indicator (RFC 8707) where the leg names one.

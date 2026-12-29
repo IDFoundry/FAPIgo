@@ -7,9 +7,10 @@
 // mTLS port that requires a client certificate and is advertised as
 // mtls_endpoint_aliases (RFC 8705 §5). The issuer's port also serves
 // the interaction routes, which sign the one test user in and consent
-// to what was asked for without a page, and the CIBA approval hook the
-// driver calls in place of an authentication device. Both are test
-// fixtures: nothing here authenticates anyone.
+// to what was asked for without a page (or refuse, for the clients the
+// user refuses), and the CIBA approval and denial hooks the driver
+// calls in place of an authentication device. All are test fixtures:
+// nothing here authenticates anyone.
 import { randomBytes, generateKeyPairSync, X509Certificate } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { createServer } from 'node:https'
@@ -17,7 +18,7 @@ import { join } from 'node:path'
 
 import Provider, { errors } from 'oidc-provider'
 
-import { mldsaUnsupported, ports, urls, ACCOUNT_ID, ACCOUNTS_RESOURCE, ACCOUNTS_SCOPE } from './lib/env.mjs'
+import { mldsaUnsupported, ports, urls, ACCOUNT_ID, ACCOUNTS_RESOURCE, ACCOUNTS_SCOPE, DENIED_CLIENTS } from './lib/env.mjs'
 import { workDirFromArgs } from './lib/workdir.mjs'
 
 const workDir = workDirFromArgs('node server.mjs <work-dir>')
@@ -25,9 +26,12 @@ const certs = join(workDir, 'certs')
 const clients = JSON.parse(readFileSync(join(workDir, 'op-clients.json'), 'utf8'))
 
 // The provider's own signing keys: ES256 and PS256, the algorithms it
-// advertises for everything it signs, and ES384 and ES512 for ID tokens
-// only, beyond FAPI 2.0 (ML-DSA-65 and ML-DSA-87 are added below). Each client's registration picks one for its ID
-// tokens (id_token_signed_response_alg), as it would at a real provider
+// advertises for everything it signs; an Ed25519 key for ID tokens
+// signed with EdDSA, FAPI 2.0's third algorithm, under that name or RFC
+// 9864's Ed25519; and ES384 and ES512 for ID tokens only, beyond FAPI
+// 2.0 (ML-DSA-65 and ML-DSA-87 are added below). Each client's
+// registration picks one for its ID tokens
+// (id_token_signed_response_alg), as it would at a real provider
 // advertising several.
 const signingKeys = [
   {
@@ -40,6 +44,11 @@ const signingKeys = [
     ...generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey.export({ format: 'jwk' }),
     kid: 'op-ps256',
     alg: 'PS256',
+    use: 'sig',
+  },
+  {
+    ...generateKeyPairSync('ed25519').privateKey.export({ format: 'jwk' }),
+    kid: 'op-ed25519',
     use: 'sig',
   },
   {
@@ -67,8 +76,10 @@ for (const alg of mldsa) {
 }
 
 const algorithms = ['ES256', 'PS256']
-const idTokenAlgorithms = [...algorithms, 'ES384', 'ES512', ...mldsa]
-const clientSigningAlgorithms = [...algorithms, ...mldsa]
+// EdDSA with an Ed25519 key, under both of its names.
+const ed25519 = ['EdDSA', 'Ed25519']
+const idTokenAlgorithms = [...algorithms, ...ed25519, 'ES384', 'ES512', ...mldsa]
+const clientSigningAlgorithms = [...algorithms, ...ed25519, ...mldsa]
 
 // The certificate the client presented on this connection, if any. Only
 // the mTLS listener requires one.
@@ -109,7 +120,7 @@ const provider = new Provider(urls.op, {
   enabledJWA: {
     authorizationSigningAlgValues: algorithms,
     clientAuthSigningAlgValues: clientSigningAlgorithms,
-    dPoPSigningAlgValues: algorithms,
+    dPoPSigningAlgValues: [...algorithms, ...ed25519],
     idTokenSigningAlgValues: idTokenAlgorithms,
     requestObjectSigningAlgValues: clientSigningAlgorithms,
     userinfoSigningAlgValues: algorithms,
@@ -136,6 +147,7 @@ const provider = new Provider(urls.op, {
     requestObjects: { enabled: true },
     jwtResponseModes: { enabled: true },
     clientCredentials: { enabled: true },
+    revocation: { enabled: true },
     resourceIndicators: {
       enabled: true,
       async getResourceServerInfo(_ctx, resourceIndicator) {
@@ -194,7 +206,8 @@ async function consent(details) {
 }
 
 // GET /interaction/:uid resolves whichever prompt the provider raised
-// (login, then consent) and redirects back to the provider.
+// (login, then consent) and redirects back to the provider. The user
+// refuses the clients in DENIED_CLIENTS at the consent prompt.
 async function interaction(req, res) {
   const details = await provider.interactionDetails(req, res)
   let result
@@ -203,7 +216,9 @@ async function interaction(req, res) {
       result = { login: { accountId: ACCOUNT_ID } }
       break
     case 'consent':
-      result = await consent(details)
+      result = DENIED_CLIENTS.includes(details.params.client_id)
+        ? { error: 'access_denied', error_description: 'the user denied the request' }
+        : await consent(details)
       break
     default:
       result = { error: 'access_denied', error_description: `unhandled prompt ${details.prompt.name}` }
@@ -241,6 +256,20 @@ async function approveBackchannel(req, res) {
   res.writeHead(204).end()
 }
 
+// POST /harness/ciba-deny (form: auth_req_id) refuses a pending CIBA
+// request, as the user would on their device. backchannelResult sends a
+// ping-mode client its notification for a refusal too.
+async function denyBackchannel(req, res) {
+  const authReqID = (await readForm(req)).get('auth_req_id')
+  const request = authReqID && await provider.BackchannelAuthenticationRequest.find(authReqID)
+  if (!request) {
+    res.writeHead(404).end('unknown auth_req_id\n')
+    return
+  }
+  await provider.backchannelResult(request, new errors.AccessDenied('the user denied the request'))
+  res.writeHead(204).end()
+}
+
 const handle = provider.callback()
 
 function issuerListener(req, res) {
@@ -250,6 +279,8 @@ function issuerListener(req, res) {
     route = interaction
   } else if (req.method === 'POST' && pathname === '/harness/ciba-approve') {
     route = approveBackchannel
+  } else if (req.method === 'POST' && pathname === '/harness/ciba-deny') {
+    route = denyBackchannel
   } else {
     handle(req, res)
     return

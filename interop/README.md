@@ -72,13 +72,21 @@ the algorithm the server signs ID tokens with, and `-mldsa65-signing`,
 clients, which sign with those themselves (`-eddsa-signing` is the
 huskarl suite's). Legs 18 to 23 use the clients of legs 1 to 6.
 
-The first instance runs with two things the conformance runs don't
-set: `-token-revocation`, for legs 18 and 19, and
-`"interop": {"issuer_audience_only": true}`. Under `-ciba` the server
-otherwise also accepts a CIBA client's assertion naming an endpoint URL,
-as the OIDF FAPI-CIBA suite signs its own; with the option, the CIBA
-legs pass only if the clients name the issuer alone (RFC 10070 §4),
-which both do.
+The first instance runs with three things the conformance runs don't
+set: `-token-revocation`, for legs 18 and 19, and two `interop`
+options.
+
+- **`issuer_audience_only`:** under `-ciba` the server otherwise also
+  accepts a CIBA client's assertion naming an endpoint URL, as the OIDF
+  FAPI-CIBA suite signs its own. With the option, the CIBA legs pass
+  only if the clients name the issuer alone (RFC 10070 §4), which both
+  do.
+- **`backchannel_notifier_ca_pem`:** the pings of legs 6 and 23 are sent
+  by [`backchannelhttp`](../backchannelhttp), the notifier FAPIgo ships
+  and a deployment would use, trusting the run's test CA alone. The
+  conformance runs send theirs with `cmd/conformance-as`'s own
+  notifier, which trusts any certificate, because the OIDF suite's
+  notification endpoint presents a self-signed one.
 
 Legs 7 to 17 run against three more `cmd/conformance-as` instances, set
 up through the `interop` block of its config file, which only these
@@ -272,21 +280,39 @@ A bump is a merge request changing the pin, its lock file and the
 versions this file and the top-level README name. Its pipeline runs the
 suite against the new release. A bump is also when to try a skipped leg
 again: the new release may implement what the skip records as missing.
+The Keycloak suite does that itself: its setup checks each skip's
+reason against the running server, and the driver runs the one leg
+Keycloak is known to refuse, so a release that removes a reason fails
+the bump's pipeline until the leg is written (see
+[its legs](#legs-2)). huskarl's skips are for things its API doesn't
+have, which only a reader of its release notes can find.
 
 ## Known disagreements
 
-None open.
+None open in FAPIgo.
 
-Two differences are worked around in the suites. Each is within what
-the specifications allow, so neither is reported upstream:
+Two differences in Keycloak are recorded in the suites. Neither is
+reported upstream:
 
 - **Keycloak's FAPI 2.0 client profiles refuse EdDSA**, for what a
-  client signs and for its ID tokens, though FAPI 2.0 allows it. The
-  Keycloak suite skips those legs; oidc-provider runs them.
-- **Keycloak requires a DPoP proof at its revocation endpoint** of a
-  client whose tokens are DPoP-bound. Neither RFC 7009 nor RFC 9449
-  defines one there, and FAPIgo's client sends none, so the Keycloak
-  suite's revocation leg uses the certificate-bound client.
+  client signs and for its ID tokens, though FAPI 2.0 allows it. That
+  is within what the specifications allow. The Keycloak suite skips
+  those legs; oidc-provider runs them.
+- **A confidential client can't revoke its refresh token under
+  Keycloak's FAPI 2.0 DPoP profiles.** Their revocation endpoint
+  requires a DPoP proof, which neither RFC 7009 nor RFC 9449 defines
+  there and FAPIgo's client doesn't send, and answers
+  `invalid_dpop_proof` without one. A proof isn't enough either:
+  Keycloak then requires the token being revoked to carry the proof
+  key's thumbprint (`cnf.jkt`), and, following RFC 9449 §5, binds a
+  refresh token to a DPoP key only for a public client. A confidential
+  client's refresh token has no `cnf`, so the revocation is refused
+  with `invalid_token` whatever the client sends (checked with a proof
+  against 26.8.4; Keycloak's main branch had the same check on
+  2026-12-29). The
+  suite's `revocation` leg runs with that client as an expected
+  failure, and `revocation-mtls` revokes with the certificate-bound
+  client, which Keycloak accepts.
 
 One more difference needed a change to FAPIgo's defaults, not to its
 behaviour. FAPI 2.0 names an Ed25519 key's signature `EdDSA`; RFC 9864
@@ -349,8 +375,19 @@ reading of OIDC Core §11: one only for `offline_access` requested with
 ### Legs
 
 The driver runs each leg on its own and prints `PASS`, `FAIL` or `SKIP`
-per leg. Every leg with an ID token also checks that it was signed with
-the client's registered algorithm.
+per leg, or `XFAIL` for a leg the run's configuration says the server
+refuses (`expected_failure`, with the error and the reason): that leg
+runs all the same, and fails the run if it passes or fails another way.
+Every leg with an ID token also checks that it was signed with the
+client's registered algorithm.
+
+Every leg with a plain authorization response first hands the client
+that response with its `iss` taken out, which the client must refuse
+(RFC 9207), and then the response as the server sent it. The driver's
+own configuration tolerates a missing `iss`, so this passes only if
+`NewFromDiscovery` made the client require it from the server's
+metadata. A JARM response carries its issuer inside the signed
+response and has no parameter to take out.
 
 | # | Leg | Client |
 |---|-----|--------|
@@ -376,6 +413,7 @@ the client's registered algorithm.
 | 20 | `message-signing-denied`: as leg 19 in leg 3's flow: the error comes inside the JARM response, which FAPIgo verifies first. | `fapigo-ms-pkjwt-dpop-denied` |
 | 21 | `ciba-poll-denied`: the user denies leg 5's request, and `PollBackchannelAuthentication` returns `BackchannelAuthenticationDenied`. | `fapigo-ciba-poll-pkjwt` |
 | 22 | `ciba-ping-denied`: the user denies leg 6's request. The provider pings the client about the denial, and the poll that follows returns `BackchannelAuthenticationDenied`. | `fapigo-ciba-ping-pkjwt` |
+| 23 | `revocation-mtls`: as leg 18 with leg 2's client, which revokes with its certificate at the revocation endpoint's `mtls_endpoint_aliases` entry. | `fapigo-sp-mtls-mtls` |
 
 The user is a fixture. `server.mjs` serves oidc-provider's interaction
 routes: `GET /interaction/:uid` signs in the one test user
@@ -468,8 +506,8 @@ through the admin REST API: a CIBA setup (poll by
 default, `login_hint` as the username), the test user, the eleven
 clients, a P-384 and a P-521 realm key, and one client policy per kind
 of client applying Keycloak's own global client profiles:
-`fapi-2-dpop-security-profile` (legs 1, 4, 7, 8 and 19),
-`fapi-2-security-profile` (legs 2 and 18), `fapi-2-dpop-message-signing`
+`fapi-2-dpop-security-profile` (legs 1, 4, 7, 8, 18 and 19),
+`fapi-2-security-profile` (legs 2 and 23), `fapi-2-dpop-message-signing`
 (legs 3, 15 and 20), and `fapi-2-security-profile` with `fapi-ciba`
 (legs 5, 6, 21 and 22).
 Each client is saved once more after the policies are in place, so the
@@ -509,11 +547,24 @@ tokens instead, beyond FAPI 2.0, which the profiles' executors accept.
 | 15 | `message-signing-ps256` | Runs. The client registers PS256 for its client assertions and request object, and signs its DPoP proofs with PS256 too. |
 | 16 | `message-signing-eddsa` | Skipped, as leg 13: the profiles refuse EdDSA for what the client signs too. |
 | 17 | `message-signing-ed25519` | Skipped, for the same reason. |
-| 18 | `revocation` | Runs, with leg 2's certificate-bound client, not leg 1's. Keycloak's revocation endpoint requires a DPoP proof of a client whose tokens are DPoP-bound (`invalid_dpop_proof`, "DPoP proof is missing"), which neither RFC 7009 nor RFC 9449 defines, and FAPIgo's `RevokeToken` sends none. |
+| 18 | `revocation` | Runs as an expected failure. Under the FAPI 2.0 DPoP profiles Keycloak's revocation endpoint requires a DPoP proof (`invalid_dpop_proof`, "DPoP proof is missing"), and a token bound to the proof's key, which a confidential client's refresh token never is: see [Known disagreements](#known-disagreements). The run fails if Keycloak accepts the revocation or refuses it another way. |
 | 19 | `consent-denied` | Runs. The user signs in, then presses the consent page's other button. |
 | 20 | `message-signing-denied` | Runs. As leg 19: Keycloak puts the error in a JARM response. |
 | 21 | `ciba-poll-denied` | Runs. |
 | 22 | `ciba-ping-denied` | Runs. Keycloak pings the client about the denial. |
+| 23 | `revocation-mtls` | Runs, with leg 2's client and `tls_client_auth`. Keycloak binds that client's refresh token to its certificate, and takes the revocation. |
+
+`setup.mjs` checks the reason for each skipped leg against the running
+Keycloak before it writes the driver's configuration, and stops the run
+if one no longer holds, naming the legs to write:
+
+- **ML-DSA (legs 9 to 12):** Keycloak's server information lists no
+  ML-DSA signature provider.
+- **EdDSA (legs 13, 14, 16 and 17):** a client like leg 1's that
+  registers EdDSA, or `Ed25519`, for its ID tokens or for what it signs
+  is refused by the FAPI 2.0 DPoP profile for its signature algorithm.
+  The same client registering ES256 is accepted, so the refusal is
+  about the algorithm.
 
 The user signs in through Keycloak's own login page: the driver's
 configuration names the login form's fields (`login_form`), and its user
@@ -550,9 +601,9 @@ the ID token's only when one is advertised.
 line is the image the runner pulls and runs, pinned by tag and digest,
 and updates are made by hand, when the
 [`peer-versions`](#newer-peer-releases) job says a newer release is
-out, with its digest. A bump also updates the table below, the version
-`setup.mjs` names in its skip reasons, and the version named in the
-top-level README. `setup.mjs` and `harness.mjs` use Node.js's standard
+out, with its digest. A bump also updates the table below and the
+version named in the top-level README; `setup.mjs` reads the version
+its skip reasons name from the server. `setup.mjs` and `harness.mjs` use Node.js's standard
 library only.
 
 | Image | Version |

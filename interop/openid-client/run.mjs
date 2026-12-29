@@ -14,6 +14,9 @@ import clientCredentials from './legs/client-credentials.mjs'
 import cibaPoll from './legs/ciba-poll.mjs'
 import cibaPing from './legs/ciba-ping.mjs'
 import { clientSignsMLDSA65, clientSignsMLDSA87, idTokenES384, idTokenES512, idTokenMLDSA65, idTokenMLDSA87, mldsaUnsupported, unusedAKPKey } from './legs/extension-algorithms.mjs'
+import { clientSignsEd25519, idTokenEd25519, idTokenEdDSA, idTokenPS256 } from './legs/fapi2-algorithms.mjs'
+import { revocation, revocationMTLS } from './legs/revocation.mjs'
+import { cibaPingDenied, cibaPollDenied, consentDenied, consentDeniedJARM } from './legs/denied.mjs'
 
 const run = loadRun(workDirFromArgs('node run.mjs <work-dir>'))
 
@@ -24,13 +27,23 @@ const legs = [
   ['4 client_credentials + private_key_jwt + DPoP, resource', clientCredentials],
   ['5 CIBA poll + private_key_jwt + certificate-bound tokens', cibaPoll],
   ['6 CIBA ping + private_key_jwt + certificate-bound tokens', cibaPing],
-  ['7 authorization code + private_key_jwt + DPoP, ES384 ID tokens (code and refresh)', idTokenES384],
-  ['8 authorization code + private_key_jwt + DPoP, ES512 ID tokens (code and refresh)', idTokenES512],
+  ['7 authorization code + private_key_jwt + DPoP, ES384 ID tokens (code and refresh) with their at_hash', idTokenES384],
+  ['8 authorization code + private_key_jwt + DPoP, ES512 ID tokens (code and refresh) with their at_hash', idTokenES512],
   ['9 authorization code + private_key_jwt + DPoP, an unused ML-DSA-65 (AKP) key in the JWKS', unusedAKPKey],
   ['10 authorization code + private_key_jwt + DPoP, ML-DSA-65 ID tokens (code and refresh) with their at_hash', idTokenMLDSA65, await mldsaUnsupported()],
   ['11 authorization code + JAR via PAR + private_key_jwt + DPoP, the client signing with ML-DSA-65 (client assertions and request object)', clientSignsMLDSA65, await mldsaUnsupported()],
   ['12 authorization code + private_key_jwt + DPoP, ML-DSA-87 ID tokens (code and refresh) with their at_hash', idTokenMLDSA87, await mldsaUnsupported('ML-DSA-87')],
   ['13 authorization code + JAR via PAR + private_key_jwt + DPoP, the client signing with ML-DSA-87 (client assertions and request object)', clientSignsMLDSA87, await mldsaUnsupported('ML-DSA-87')],
+  ['14 authorization code + private_key_jwt + DPoP, PS256 ID tokens (code and refresh) with their at_hash', idTokenPS256],
+  ['15 authorization code + private_key_jwt + DPoP, EdDSA ID tokens (code and refresh) with their at_hash', idTokenEdDSA],
+  ['16 authorization code + private_key_jwt + DPoP, Ed25519 ID tokens (code and refresh) with their at_hash', idTokenEd25519],
+  ['17 authorization code + JAR via PAR + private_key_jwt + DPoP, the client signing with an Ed25519 key (client assertions, request object and DPoP proofs)', clientSignsEd25519],
+  ['18 token revocation + private_key_jwt: the refresh token and the grant\'s access token are then refused', revocation],
+  ['19 token revocation + self_signed_tls_client_auth (mTLS alias): the refresh token and the grant\'s access token are then refused', revocationMTLS],
+  ['20 authorization code: the user denies consent', consentDenied],
+  ['21 message signing: the user denies consent, the error in a JARM response', consentDeniedJARM],
+  ['22 CIBA poll: the user denies the request', cibaPollDenied],
+  ['23 CIBA ping: the user denies the request, and the server pings', cibaPingDenied],
 ]
 
 for (const [name, leg, skip] of legs) {

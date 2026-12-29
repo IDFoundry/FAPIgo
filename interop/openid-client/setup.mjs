@@ -6,16 +6,20 @@
 // Every private_key_jwt client gets a fresh key pair, generated here:
 // ES256, except the Message Signing client's RSA PS256 key, so PS256
 // client authentication, request objects and DPoP proofs are exercised
-// too. Two more server instances try relying parties beyond FAPI 2.0's
-// algorithms (conformance-as's interop config): one signs ID tokens with
-// ES384, ES512, ML-DSA-65 or ML-DSA-87, each client naming its
-// algorithm, and one publishes an ML-DSA-65 (AKP) key it never signs
-// with beside its own. The first also accepts ML-DSA-65 and ML-DSA-87
-// client assertions and request objects, from clients whose keys are
-// generated only on a Node.js whose WebCrypto has ML-DSA (24.7 or
-// later). The mTLS clients' certificates come from the
-// runner's openssl step (<work-dir>/certs). Nothing written here is committed: the work
-// directory is a mktemp directory the runner deletes on exit.
+// too, and the Ed25519 keys of the clients that sign with one. Three
+// more server instances go beyond the first's recommended algorithms
+// (conformance-as's interop config). One signs ID tokens with PS256 or
+// EdDSA, FAPI 2.0's other two algorithms, EdDSA under either of its
+// names, each client naming its algorithm, and accepts client
+// signatures under the name Ed25519. Two try relying parties beyond
+// FAPI 2.0: one signs ID tokens with ES384, ES512, ML-DSA-65 or
+// ML-DSA-87, and one publishes an ML-DSA-65 (AKP) key it never signs
+// with beside its own. The first of those also accepts ML-DSA-65 and
+// ML-DSA-87 client assertions and request objects, from clients whose
+// keys are generated only on a Node.js whose WebCrypto has ML-DSA (24.7
+// or later). The mTLS clients' certificates come from the runner's
+// openssl step (<work-dir>/certs). Nothing written here is committed:
+// the work directory is a mktemp directory the runner deletes on exit.
 import { generateKeyPairSync, X509Certificate, createHash, webcrypto } from 'node:crypto'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -25,12 +29,25 @@ import { workDirFromArgs } from './lib/workdir.mjs'
 
 const workDir = workDirFromArgs('node setup.mjs <work-dir>')
 
-// newSigningKey generates a P-256 key for ES256, or a 2048-bit RSA key,
-// the shortest FAPI 2.0 Security Profile allows, for PS256.
+// keyPairFor generates a P-256 key for ES256, a 2048-bit RSA key, the
+// shortest FAPI 2.0 Security Profile allows, for PS256, or an Ed25519
+// key for EdDSA and Ed25519, the two names of its signatures.
+function keyPairFor(alg) {
+  switch (alg) {
+    case 'PS256':
+      return generateKeyPairSync('rsa', { modulusLength: 2048 })
+    case 'EdDSA':
+    case 'Ed25519':
+      return generateKeyPairSync('ed25519')
+    default:
+      return generateKeyPairSync('ec', { namedCurve: 'P-256' })
+  }
+}
+
+// newSigningKey generates a key pair for alg, as public and private
+// JWKs naming it.
 function newSigningKey(kid, alg = 'ES256') {
-  const { publicKey, privateKey } = alg === 'PS256'
-    ? generateKeyPairSync('rsa', { modulusLength: 2048 })
-    : generateKeyPairSync('ec', { namedCurve: 'P-256' })
+  const { publicKey, privateKey } = keyPairFor(alg)
   const pub = { ...publicKey.export({ format: 'jwk' }), kid, alg, use: 'sig' }
   const priv = { ...privateKey.export({ format: 'jwk' }), kid, alg }
   return { pub, priv }
@@ -86,6 +103,11 @@ const spPkjwtDpopMLDSA87 = 'fapigo-sp-pkjwt-dpop-mldsa87'
 const spPkjwtDpopAKP = 'fapigo-sp-pkjwt-dpop-akp'
 const spPkjwtDpopMLDSA65Signing = 'fapigo-sp-pkjwt-dpop-mldsa65-signing'
 const spPkjwtDpopMLDSA87Signing = 'fapigo-sp-pkjwt-dpop-mldsa87-signing'
+const spPkjwtDpopPS256 = 'fapigo-sp-pkjwt-dpop-ps256'
+const spPkjwtDpopEdDSA = 'fapigo-sp-pkjwt-dpop-eddsa'
+const spPkjwtDpopEd25519 = 'fapigo-sp-pkjwt-dpop-ed25519'
+const spPkjwtDpopEdDSASigning = 'fapigo-sp-pkjwt-dpop-eddsa-signing'
+const spPkjwtDpopEd25519Signing = 'fapigo-sp-pkjwt-dpop-ed25519-signing'
 
 const baseline = {
   listen_addr: `127.0.0.1:${ports.as}`,
@@ -93,6 +115,10 @@ const baseline = {
   issuer: urls.as,
   profile: 'fapi2-security',
   default_subject: SUBJECT,
+  // A CIBA client's assertions name the issuer alone (RFC 10070 §4), as
+  // every other client's must: without this, -ciba also accepts the
+  // endpoint URLs the OIDF FAPI-CIBA suite signs with.
+  interop: { issuer_audience_only: true },
   ciba_approval_certificate_thumbprints: [certificateThumbprint(join(certs, 'client-approval.crt'))],
   tls: { cert_file: join(certs, 'server.crt'), key_file: join(certs, 'server.key') },
   clients: [
@@ -214,6 +240,46 @@ const extension = {
   ],
 }
 
+// A client signing its client assertions, a request object, which the
+// server requires of it, and its DPoP proofs with an Ed25519 key, under
+// alg: EdDSA, or Ed25519, RFC 9864's name for the same signature. Its
+// ID tokens are ES256.
+function ed25519SigningClient(id, alg) {
+  const client = {
+    id,
+    redirect_uris: [redirectURI],
+    client_assertion_algorithm: alg,
+    request_object_algorithm: alg,
+    require_signed_request_object: true,
+    id_token_signing_algorithm: 'ES256',
+    allowed_scopes: scopes,
+    jwks: keyed(id, alg),
+  }
+  // openid-client generates its own DPoP key; huskarl loads this one.
+  clients[id].dpopPrivateJwk = newSigningKey(`${id}-dpop`, alg).priv
+  return client
+}
+
+// FAPI 2.0's three algorithms where the first instance uses ES256
+// alone: PS256, EdDSA and Ed25519 ID tokens beside ES256, each client
+// naming one, and client assertions, request objects and DPoP proofs
+// under the name Ed25519 beside ES256, PS256 and EdDSA.
+const algorithms = {
+  listen_addr: `127.0.0.1:${ports.asAlgorithms}`,
+  issuer: urls.asAlgorithms,
+  profile: 'fapi2-security',
+  default_subject: SUBJECT,
+  tls: baseline.tls,
+  interop: { fapi2_id_tokens: true, ed25519_client_signatures: true },
+  clients: [
+    pkjwtDpopClient(spPkjwtDpopPS256, 'PS256'),
+    pkjwtDpopClient(spPkjwtDpopEdDSA, 'EdDSA'),
+    pkjwtDpopClient(spPkjwtDpopEd25519, 'Ed25519'),
+    ed25519SigningClient(spPkjwtDpopEdDSASigning, 'EdDSA'),
+    ed25519SigningClient(spPkjwtDpopEd25519Signing, 'Ed25519'),
+  ],
+}
+
 // An ML-DSA-65 key in the JWKS that nothing is signed with: the
 // crypto-agility design's phase 3 gate.
 const akp = {
@@ -230,5 +296,6 @@ writeFileSync(join(workDir, 'as-baseline.json'), JSON.stringify(baseline, null, 
 writeFileSync(join(workDir, 'as-message-signing.json'), JSON.stringify(messageSigning, null, 2))
 writeFileSync(join(workDir, 'as-extension.json'), JSON.stringify(extension, null, 2))
 writeFileSync(join(workDir, 'as-akp.json'), JSON.stringify(akp, null, 2))
+writeFileSync(join(workDir, 'as-algorithms.json'), JSON.stringify(algorithms, null, 2))
 writeFileSync(join(workDir, 'clients.json'), JSON.stringify({ redirectURI, clients }, null, 2), { mode: 0o600 })
 console.log(`setup: wrote conformance-as configs and ${Object.keys(clients).length} client keys to ${workDir}`)

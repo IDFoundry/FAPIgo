@@ -42,6 +42,10 @@ pub struct Urls {
     pub extension: String,
     /// The instance publishing an unused ML-DSA-65 (AKP) key in its JWKS.
     pub akp: String,
+    /// The instance signing ID tokens with ES256, PS256, EdDSA or
+    /// Ed25519, each client naming its own, and accepting client
+    /// signatures under the name Ed25519.
+    pub algorithms: String,
 }
 
 fn port(name: &str, fallback: u16) -> Result<u16> {
@@ -63,6 +67,7 @@ impl Urls {
             message_signing: url(port("INTEROP_AS_MS_PORT", 28445)?),
             extension: url(port("INTEROP_AS_EXT_PORT", 28447)?),
             akp: url(port("INTEROP_AS_AKP_PORT", 28448)?),
+            algorithms: url(port("INTEROP_AS_ALG_PORT", 28449)?),
         })
     }
 }
@@ -149,7 +154,8 @@ impl Run {
     }
 
     /// The client's DPoP key from clients.json, for a client setup.mjs
-    /// gave one (the Message Signing client's PS256 key).
+    /// gave one (the Message Signing client's PS256 key, and the Ed25519
+    /// keys of the clients that sign with one).
     pub fn dpop_key(&self, client_id: &str) -> Result<PrivateKey> {
         self.private_key(client_id, "dpopPrivateJwk")
     }
@@ -173,6 +179,22 @@ impl Run {
     /// with `decision=approve` and returns the redirect back to the client
     /// (the callback huskarl then completes).
     pub async fn approve_consent(&self, issuer: &str, authorization_url: &str) -> Result<String> {
+        self.decide_consent(issuer, authorization_url, "approve")
+            .await
+    }
+
+    /// As [`Run::approve_consent`] with the user refusing: the redirect back
+    /// to the client then carries the error.
+    pub async fn deny_consent(&self, issuer: &str, authorization_url: &str) -> Result<String> {
+        self.decide_consent(issuer, authorization_url, "deny").await
+    }
+
+    async fn decide_consent(
+        &self,
+        issuer: &str,
+        authorization_url: &str,
+        user_decision: &str,
+    ) -> Result<String> {
         let page = self.browser.get(authorization_url).send().await?;
         let status = page.status();
         let html = page.text().await?;
@@ -182,7 +204,7 @@ impl Run {
         let mut form = vec![
             ("handle", form_value(&html, "handle")?),
             ("subject", form_value(&html, "subject")?),
-            ("decision", "approve".to_owned()),
+            ("decision", user_decision.to_owned()),
         ];
         for scope in form_values(&html, "scope") {
             form.push(("scope", scope));
@@ -213,6 +235,15 @@ impl Run {
     /// conformance-as's POST /backchannel-approve, which takes only the
     /// approval certificate its configuration pins.
     pub async fn approve_backchannel(&self, auth_req_id: &str) -> Result<()> {
+        self.decide_backchannel(auth_req_id, "allow").await
+    }
+
+    /// As [`Run::approve_backchannel`] with the user refusing.
+    pub async fn deny_backchannel(&self, auth_req_id: &str) -> Result<()> {
+        self.decide_backchannel(auth_req_id, "deny").await
+    }
+
+    async fn decide_backchannel(&self, auth_req_id: &str, action: &str) -> Result<()> {
         let identity = self.client_identity("client-approval")?;
         let device = reqwest::Client::builder()
             .tls_certs_only([self.ca.clone()])
@@ -224,7 +255,7 @@ impl Run {
         // letters, digits, ".", "-" and "_" (CIBA Core §7.3).
         let response = device
             .post(format!(
-                "{}/backchannel-approve?auth_req_id={auth_req_id}&action=allow",
+                "{}/backchannel-approve?auth_req_id={auth_req_id}&action={action}",
                 self.urls.authorization_server_mtls
             ))
             .send()
@@ -233,7 +264,7 @@ impl Run {
         ensure(
             status == reqwest::StatusCode::OK,
             format!(
-                "backchannel approval: HTTP {status}: {}",
+                "backchannel decision: HTTP {status}: {}",
                 head(&response.text().await?)
             ),
         )

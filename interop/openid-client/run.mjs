@@ -17,6 +17,7 @@ import { clientSignsMLDSA65, clientSignsMLDSA87, idTokenES384, idTokenES512, idT
 import { clientSignsEd25519, idTokenEd25519, idTokenEdDSA, idTokenPS256 } from './legs/fapi2-algorithms.mjs'
 import { revocation, revocationMTLS } from './legs/revocation.mjs'
 import { cibaPingDenied, cibaPollDenied, consentDenied, consentDeniedJARM } from './legs/denied.mjs'
+import { richAuthorization, richAuthorizationJAR } from './legs/rich-authorization.mjs'
 
 const run = loadRun(workDirFromArgs('node run.mjs <work-dir>'))
 
@@ -44,6 +45,9 @@ const legs = [
   ['21 message signing: the user denies consent, the error in a JARM response', consentDeniedJARM],
   ['22 CIBA poll: the user denies the request', cibaPollDenied],
   ['23 CIBA ping: the user denies the request, and the server pings', cibaPingDenied],
+  // 24 is the huskarl suite's alone.
+  ['25 authorization code + PAR with authorization_details (RFC 9396): granted, narrowed by a refresh, an unknown type refused', richAuthorization],
+  ['26 message signing: authorization_details in a signed request object', richAuthorizationJAR],
 ]
 
 for (const [name, leg, skip] of legs) {

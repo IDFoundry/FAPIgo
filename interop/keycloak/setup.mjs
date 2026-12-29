@@ -418,11 +418,11 @@ if (control !== undefined) {
 // Why the legs that need an Ed25519 signature are skipped, each with
 // the registration its client would make.
 const noEdDSA = "Keycloak's FAPI 2.0 client profiles refuse EdDSA"
-for (const [leg, attributes] of [
-  ['code-pkjwt-dpop-eddsa', { 'id.token.signed.response.alg': 'EdDSA' }],
-  ['code-pkjwt-dpop-ed25519', { 'id.token.signed.response.alg': 'Ed25519' }],
-  ['message-signing-eddsa', { 'token.endpoint.auth.signing.alg': 'EdDSA', 'request.object.signature.alg': 'EdDSA' }],
-  ['message-signing-ed25519', { 'token.endpoint.auth.signing.alg': 'Ed25519', 'request.object.signature.alg': 'Ed25519' }],
+for (const { leg, attributes } of [
+  { leg: 'code-pkjwt-dpop-eddsa', attributes: { 'id.token.signed.response.alg': 'EdDSA' } },
+  { leg: 'code-pkjwt-dpop-ed25519', attributes: { 'id.token.signed.response.alg': 'Ed25519' } },
+  { leg: 'message-signing-eddsa', attributes: { 'token.endpoint.auth.signing.alg': 'EdDSA', 'request.object.signature.alg': 'EdDSA' } },
+  { leg: 'message-signing-ed25519', attributes: { 'token.endpoint.auth.signing.alg': 'Ed25519', 'request.object.signature.alg': 'Ed25519' } },
 ]) {
   const refusal = await profileRefuses(attributes)
   if (refusal === undefined) {

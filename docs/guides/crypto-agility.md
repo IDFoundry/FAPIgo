@@ -57,9 +57,15 @@ unaffected.
 
 ```go
 cfg.Algorithms = server.RecommendedAlgorithms()
-// ClientAssertion and RequestObject: ES256, PS256 and EdDSA.
+// ClientAssertion and RequestObject: ES256, PS256 and EdDSA, the last
+// under both of its names (EdDSA and Ed25519).
 // IDToken and JARM: ES256 only, so no client needs to choose.
+// DPoPProof: left empty, which means ES256, PS256 and EdDSA.
 ```
+
+A client library may sign with an Ed25519 key under one name only, so the set lists both
+for what the client registers. DPoP proofs are different: the resource server checks them
+against a list of its own, so `Ed25519` is accepted for them only once both lists name it.
 
 With one algorithm per signing set, client records needn't name any. Before you add a
 second algorithm to `IDToken`, `JARM` or `UserInfo`, give every client an explicit choice.

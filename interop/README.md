@@ -37,7 +37,7 @@ Each leg is a separate `node:test` case and passes or fails on its own.
 | 14 | As leg 7, with PS256 ID tokens: FAPI 2.0's own algorithm, where the first instance signs with ES256 alone. | FAPI 2.0 Security Profile, FAPI 2.0 algorithms |
 | 15 | As leg 14, with EdDSA ID tokens, signed with an Ed25519 key (`at_hash` with SHA-512). | FAPI 2.0 Security Profile, FAPI 2.0 algorithms |
 | 16 | As leg 15, with the client registered for `Ed25519`, [RFC 9864](https://www.rfc-editor.org/rfc/rfc9864)'s name for the same signature, which the ID tokens' `alg` then is. | FAPI 2.0 Security Profile, FAPI 2.0 algorithms |
-| 17 | As leg 11, with the client signing with an Ed25519 key: its client assertions, its request object and its DPoP proofs. openid-client names those signatures `Ed25519` and never `EdDSA`, so the client registers that name and the instance accepts it. The leg checks every assertion and proof carried it. | FAPI 2.0 Security Profile, FAPI 2.0 algorithms |
+| 17 | As leg 11, with the client signing with an Ed25519 key: its client assertions, its request object and its DPoP proofs. openid-client names those signatures `Ed25519` and never `EdDSA`, so the client registers that name, which the recommended algorithm set accepts, and the instance lists it for DPoP proofs. The leg checks every assertion and proof carried it. | FAPI 2.0 Security Profile, FAPI 2.0 algorithms |
 | 18 | Token revocation (RFC 7009) with `private_key_jwt`: after leg 1's flow, openid-client revokes the refresh token at the advertised `revocation_endpoint`. A refresh is then refused with `invalid_grant`, and `/accounts`, which took the access token before, answers 401, since revoking a refresh token ends its grant. A second revocation is answered like the first. | FAPI 2.0 Security Profile, `-token-revocation` |
 | 19 | As leg 18 with `self_signed_tls_client_auth`: openid-client calls the revocation endpoint's `mtls_endpoint_aliases` entry. | FAPI 2.0 Security Profile, `-mtls -token-revocation` |
 | 20 | The user denies consent in leg 1's flow. The redirect carries `error=access_denied`, the `state` and `iss` (RFC 9207), and openid-client reports the authorization response's error. | FAPI 2.0 Security Profile |
@@ -86,14 +86,16 @@ suites use. The conformance runs leave it out, so they test the
 recommended algorithms alone:
 
 - **FAPI 2.0 algorithms**
-  (`"interop": {"fapi2_id_tokens": true, "ed25519_client_signatures": true}`):
+  (`"interop": {"fapi2_id_tokens": true, "ed25519_dpop_proofs": true}`):
   ES256, PS256, EdDSA and Ed25519 ID tokens, with an RSA and two Ed25519
   keys in the JWKS beside the P-256 one, each client naming its
-  algorithm; and client assertions, request objects and DPoP proofs
-  accepted under the name `Ed25519` beside ES256, PS256 and EdDSA.
-  FAPIgo's recommended algorithm set has `EdDSA` but not `Ed25519`, the
-  one name openid-client signs an Ed25519 key's signatures with: against
-  a server on that set alone, leg 17 is refused with `invalid_client`.
+  algorithm; and DPoP proofs accepted under the name `Ed25519` beside
+  ES256, PS256 and EdDSA. Every instance accepts client assertions and
+  request objects under both names, as FAPIgo's recommended algorithm
+  set lists them. A server's DPoP proof list has `EdDSA` alone unless
+  it names `Ed25519`, the one name openid-client signs an Ed25519 key's
+  signatures with: without the option, leg 17's proofs are refused with
+  `invalid_dpop_proof`.
 - **Extension ID tokens** (`"interop": {"extension_id_tokens": true}`):
   ES256, ES384, ES512, ML-DSA-65 and ML-DSA-87 ID tokens, with a P-256,
   P-384, P-521 and two AKP keys in the JWKS and `ExtensionAlgorithms`
@@ -202,7 +204,7 @@ leg fails.
 | 15 | EdDSA ID tokens, code and refresh | Runs. |
 | 16 | Ed25519 ID tokens, code and refresh | Runs. |
 | 17 | The client signing with an Ed25519 key, named `Ed25519` | Runs. huskarl names an Ed25519 key's signatures as the key's JWK does, so this client's keys say `Ed25519`: its signing key as the grant's `jar` and for `private_key_jwt`, and a second key setup.mjs generated for `DPoP`. |
-| 24 | As leg 17, named `EdDSA` | Runs, in this suite only: openid-client has no name but `Ed25519` for these signatures. The client's keys say `EdDSA`, the name FAPI 2.0 uses and the one in FAPIgo's recommended algorithm set. |
+| 24 | As leg 17, named `EdDSA` | Runs, in this suite only: openid-client has no name but `Ed25519` for these signatures. The client's keys say `EdDSA`, the name FAPI 2.0 uses. |
 | 18 | Token revocation, `private_key_jwt` | Runs. `TokenRevocation` built from the metadata, with the refresh token; then `RefreshGrant` is refused with `invalid_grant` and `/accounts` answers 401. |
 | 19 | Token revocation, `self_signed_tls_client_auth` | Runs. As leg 18 over the mTLS `ReqwestClient`, which makes huskarl use the revocation endpoint's alias. |
 | 20 | The user denies consent | Runs. `complete` reports the server's `access_denied`. |
@@ -284,10 +286,12 @@ Three differences are worked around in the suites. Each is within what
 the specifications allow, so none is reported upstream:
 
 - **The name of an Ed25519 signature.** FAPI 2.0 names it `EdDSA`. RFC
-  9864 deprecates that name for `Ed25519`, which openid-client signs
-  with and FAPIgo's `server.RecommendedAlgorithmSet` leaves out, so a
-  FAPIgo server accepts openid-client's Ed25519 signatures only where
-  its algorithm sets list `fapi.Ed25519` (leg 17 above). huskarl and
+  9864 deprecates that name for `Ed25519`, the only one openid-client
+  signs with. FAPIgo's `server.RecommendedAlgorithmSet` lists both for
+  client assertions and request objects, but a DPoP proof list left
+  empty has `EdDSA` alone, at the authorization server and the resource
+  server: a deployment whose clients sign DPoP proofs with an Ed25519
+  key lists `fapi.Ed25519` in both (leg 17 above). huskarl and
   oidc-provider use both names, and Keycloak `EdDSA` alone.
 - **Keycloak's FAPI 2.0 client profiles refuse EdDSA**, for what a
   client signs and for its ID tokens, though FAPI 2.0 allows it. The

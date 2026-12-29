@@ -50,11 +50,13 @@ const (
 	// It signs and verifies exactly as EdDSA does, but is a distinct
 	// value wherever an algorithm is policy: an allow-list or a
 	// client's registered algorithm that lists one of the two doesn't
-	// admit the other, and none of this module's default allow-lists
-	// (nor server.RecommendedAlgorithmSet) include Ed25519 — list it to
-	// accept it. Only when choosing candidate keys for a token whose
-	// algorithm has already been allowed is a key for either name
-	// treated as one for both, since it is the same kind of key.
+	// admit the other. server.RecommendedAlgorithmSet lists both, for
+	// client assertions and request objects. The allow-lists that apply
+	// when a field is left empty (DPoP proofs, federation statements)
+	// have EdDSA alone: list Ed25519 there to accept it. Only when
+	// choosing candidate keys for a token whose algorithm has already
+	// been allowed is a key for either name treated as one for both,
+	// since it is the same kind of key.
 	Ed25519
 
 	// ES384 is ECDSA using the P-384 curve and SHA-384 (RFC 7518 §3.4),

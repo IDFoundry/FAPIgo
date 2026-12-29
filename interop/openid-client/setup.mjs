@@ -10,8 +10,8 @@
 // more server instances go beyond the first's recommended algorithms
 // (conformance-as's interop config). One signs ID tokens with PS256 or
 // EdDSA, FAPI 2.0's other two algorithms, EdDSA under either of its
-// names, each client naming its algorithm, and accepts client
-// signatures under the name Ed25519. Two try relying parties beyond
+// names, each client naming its algorithm, and accepts DPoP proofs
+// under the name Ed25519. Two try relying parties beyond
 // FAPI 2.0: one signs ID tokens with ES384, ES512, ML-DSA-65 or
 // ML-DSA-87, and one publishes an ML-DSA-65 (AKP) key it never signs
 // with beside its own. The first of those also accepts ML-DSA-65 and
@@ -262,15 +262,16 @@ function ed25519SigningClient(id, alg) {
 
 // FAPI 2.0's three algorithms where the first instance uses ES256
 // alone: PS256, EdDSA and Ed25519 ID tokens beside ES256, each client
-// naming one, and client assertions, request objects and DPoP proofs
-// under the name Ed25519 beside ES256, PS256 and EdDSA.
+// naming one, and DPoP proofs under the name Ed25519 beside ES256,
+// PS256 and EdDSA, as every instance accepts client assertions and
+// request objects.
 const algorithms = {
   listen_addr: `127.0.0.1:${ports.asAlgorithms}`,
   issuer: urls.asAlgorithms,
   profile: 'fapi2-security',
   default_subject: SUBJECT,
   tls: baseline.tls,
-  interop: { fapi2_id_tokens: true, ed25519_client_signatures: true },
+  interop: { fapi2_id_tokens: true, ed25519_dpop_proofs: true },
   clients: [
     pkjwtDpopClient(spPkjwtDpopPS256, 'PS256'),
     pkjwtDpopClient(spPkjwtDpopEdDSA, 'EdDSA'),

@@ -233,12 +233,37 @@ func TestEd25519ClientAssertionNeedsTheServersPolicy(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, allowed := range map[string]server.AlgorithmSet{
-		"RecommendedAlgorithmSet": server.RecommendedAlgorithmSet(),
-		"EdDSA only":              {fapi.EdDSA},
+		"ES256, PS256 and EdDSA": {fapi.ES256, fapi.PS256, fapi.EdDSA},
+		"EdDSA only":             {fapi.EdDSA},
 	} {
 		t.Run(name, func(t *testing.T) {
 			h := newRegisteredAlgorithmServer(t, fapi.Ed25519, allowed, okpKeySources()["StaticClientKeys JWKS"](t, pub, "ed-key", "Ed25519"))
 			wantInvalidClient(t, pushWithOKPAssertion(t, h, key, fapi.Ed25519, "ed-key"))
+		})
+	}
+}
+
+// TestRecommendedAlgorithmSetAcceptsBothEdDSANames: a server on
+// RecommendedAlgorithmSet authenticates a client registered for Ed25519,
+// the one name some client libraries sign an Ed25519 key's assertions
+// under, and one registered for EdDSA, each under its own name and
+// neither under the other's.
+func TestRecommendedAlgorithmSetAcceptsBothEdDSANames(t *testing.T) {
+	pub, key, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ registered, other fapi.SignatureAlgorithm }{
+		{fapi.Ed25519, fapi.EdDSA},
+		{fapi.EdDSA, fapi.Ed25519},
+	} {
+		t.Run(tc.registered.String(), func(t *testing.T) {
+			source := okpKeySources()["StaticClientKeys JWKS"](t, pub, "ed-key", tc.registered.String())
+			h := newRegisteredAlgorithmServer(t, tc.registered, server.RecommendedAlgorithmSet(), source)
+			if err := pushWithOKPAssertion(t, h, key, tc.registered, "ed-key"); err != nil {
+				t.Fatalf("%v assertion from a client registered for it: %v", tc.registered, err)
+			}
+			wantInvalidClient(t, pushWithOKPAssertion(t, h, key, tc.other, "ed-key"))
 		})
 	}
 }

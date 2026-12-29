@@ -135,19 +135,22 @@ func TestRecommendedAlgorithmsWorksUnderMessageSigning(t *testing.T) {
 	}
 }
 
-// TestRecommendedAlgorithmSetIsFAPI2sThreeNames: the set is the three
-// names FAPI 2.0 §5.4.1 lists, and stays so now that the module also
-// implements Ed25519, which a deployment lists to accept.
-func TestRecommendedAlgorithmSetIsFAPI2sThreeNames(t *testing.T) {
-	set := server.RecommendedAlgorithmSet()
-	if len(set) != 3 || !set.Contains(fapi.ES256) || !set.Contains(fapi.PS256) || !set.Contains(fapi.EdDSA) {
-		t.Fatalf("RecommendedAlgorithmSet() = %v, want exactly {ES256, PS256, EdDSA}", set)
+// TestRecommendedAlgorithmSetListsFAPI2sAlgorithms: the set is the three
+// algorithms FAPI 2.0 §5.4.1 lists, EdDSA under both of its names (RFC
+// 9864's Ed25519 too), and RecommendedAlgorithms takes it for client
+// assertions and request objects. It leaves DPoPProof to its default,
+// which a resource server's own list has to match.
+func TestRecommendedAlgorithmSetListsFAPI2sAlgorithms(t *testing.T) {
+	want := server.AlgorithmSet{fapi.ES256, fapi.PS256, fapi.EdDSA, fapi.Ed25519}
+	if set := server.RecommendedAlgorithmSet(); !slices.Equal(set, want) {
+		t.Fatalf("RecommendedAlgorithmSet() = %v, want %v", set, want)
 	}
-	if set.Contains(fapi.Ed25519) {
-		t.Fatalf("RecommendedAlgorithmSet() = %v, want Ed25519 left out", set)
+	policy := server.RecommendedAlgorithms()
+	if !slices.Equal(policy.ClientAssertion, want) || !slices.Equal(policy.RequestObject, want) {
+		t.Fatalf("RecommendedAlgorithms() = %+v, want %v for client assertions and request objects", policy, want)
 	}
-	if policy := server.RecommendedAlgorithms(); policy.ClientAssertion.Contains(fapi.Ed25519) || policy.RequestObject.Contains(fapi.Ed25519) {
-		t.Fatalf("RecommendedAlgorithms() = %+v, want Ed25519 left out", policy)
+	if len(policy.DPoPProof) != 0 {
+		t.Fatalf("RecommendedAlgorithms().DPoPProof = %v, want it left empty for the default", policy.DPoPProof)
 	}
 }
 

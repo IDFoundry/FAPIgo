@@ -44,6 +44,10 @@ Each leg is a separate `node:test` case and passes or fails on its own.
 | 21 | The user denies consent in leg 3's flow. The error comes inside the JARM response, which openid-client verifies before reporting it. | FAPI 2.0 Message Signing |
 | 22 | The user denies leg 5's CIBA request on their device, and the poll is answered `access_denied`. | FAPI 2.0 Security Profile, `-mtls -ciba` |
 | 23 | The user denies leg 6's CIBA request. The server pings the client about a denial as about an approval (CIBA Core §10.2), and the token request that follows is answered `access_denied`. | FAPI 2.0 Security Profile, `-mtls -ciba` |
+| 25 | Rich Authorization Requests ([RFC 9396](https://www.rfc-editor.org/rfc/rfc9396)): leg 1's flow with two `authorization_details` pushed beside the scope, as the JSON text of a form parameter. The token response of the code exchange carries the details granted, and so does the JWT access token. A refresh returns them again; one asking for the first alone gets an access token narrowed to it (§6.1), and one asking for a detail outside the grant is refused. A type the server doesn't know is refused with `invalid_authorization_details` when it is pushed. | FAPI 2.0 Security Profile |
+| 26 | As leg 25's flow under Message Signing: the details are a JSON array claim of the signed request object, which the leg checks openid-client produced. | FAPI 2.0 Message Signing |
+
+There is no leg 24 here: it is the huskarl suite's.
 
 Users interact the way the conformance suite drives them: the harness
 submits `cmd/conformance-as`'s consent form (`POST /authorize/decision`)
@@ -70,7 +74,10 @@ the Message Signing family. Legs 7 to 17 append what differs from leg 1's
 the algorithm the server signs ID tokens with, and `-mldsa65-signing`,
 `-mldsa87-signing` and `-ed25519-signing` for legs 11, 13 and 17's
 clients, which sign with those themselves (`-eddsa-signing` is the
-huskarl suite's). Legs 18 to 23 use the clients of legs 1 to 6.
+huskarl suite's). Legs 18 to 23 use the clients of legs 1 to 6, and
+legs 25 and 26 those of legs 1 and 3, asking for the one authorization
+details type `cmd/conformance-as` registers for every client
+(`transaction_approval`), whose consent form grants what was asked.
 
 The first instance runs with three things the conformance runs don't
 set: `-token-revocation`, for legs 18 and 19, and two `interop`
@@ -185,8 +192,10 @@ only on huskarl's public API. The runner reuses
 `openid-client/setup.mjs` to write the server configurations and client
 keys (it needs only Node.js, no npm packages), so both suites drive
 identically configured servers with the same client IDs. Each leg
-prints `ok` or `not ok` on its own; the binary exits non-zero if any
-leg fails.
+prints `ok` or `not ok` on its own, or `xfail` for a leg huskarl is
+known to fail: that leg runs all the same, and counts as a failure if
+it passes or fails another way. The binary exits non-zero if any leg
+fails.
 
 | # | Leg | huskarl |
 |---|-----|---------|
@@ -196,12 +205,12 @@ leg fails.
 | 4 | `client_credentials` + `private_key_jwt` + DPoP | Runs. `ClientCredentialsGrant`. |
 | 5 | CIBA poll | Runs. `CibaPollGrant` (new in huskarl 0.11.11) with a `request_signer`, whose signed request huskarl gives `typ` `oauth-authz-req+jwt`, `private_key_jwt`, and an mTLS `ReqwestClient`, as in leg 2. The leg polls once itself, for `authorization_pending`, approves, and leaves the rest to `poll_to_completion`; UserInfo, `/accounts` and `RefreshGrant` follow over mTLS. |
 | 7 | ES384 ID tokens, code and refresh | Runs. As leg 1, against the extension ID token instance: the server signs the client's ID tokens with ES384 and never another algorithm, so huskarl validating one is huskarl validating ES384. |
-| 8 | ES512 ID tokens, code and refresh | Skipped: huskarl-crypto-native 0.11.4 verifies ES256 and ES384 but not ES512. It has no P-521 support, and skips a JWK Set's P-521 key, so an ES512 ID token finds no key to verify with. ES512 is outside FAPI 2.0; the leg can be added when a release supports it. |
+| 8 | ES512 ID tokens, code and refresh | Runs as an expected failure: huskarl-crypto-native 0.11.4 verifies ES256 and ES384 but not ES512. It has no P-521 support, and skips a JWK Set's P-521 key, so an ES512 ID token finds no key to verify with. ES512 is outside FAPI 2.0. A release that verifies it fails the run until the leg is moved to the ones that must pass. |
 | 9 | An unused ML-DSA-65 (AKP) key in the JWKS | Runs. As leg 7, against the unused AKP key instance, with an ES256 ID token. |
-| 10 | ML-DSA-65 ID tokens | Skipped: huskarl-crypto-native 0.11.4 implements no ML-DSA. |
-| 11 | ML-DSA-65 client assertions and request object | Skipped: huskarl-crypto-native 0.11.4 implements no ML-DSA. |
-| 12 | ML-DSA-87 ID tokens | Skipped, for the same reason. |
-| 13 | ML-DSA-87 client assertions and request object | Skipped, for the same reason. |
+| 10 | ML-DSA-65 ID tokens | Runs as an expected failure: huskarl-crypto-native 0.11.4 implements no ML-DSA, so huskarl can't verify the ID token. |
+| 11 | ML-DSA-65 client assertions and request object | Skipped: huskarl-crypto-native 0.11.4 has no ML-DSA key for the client to sign with. |
+| 12 | ML-DSA-87 ID tokens | Runs as an expected failure, as leg 10. |
+| 13 | ML-DSA-87 client assertions and request object | Skipped, as leg 11. |
 | 6 | CIBA ping | Skipped: huskarl implements no CIBA ping (or push) mode. |
 | 14 | PS256 ID tokens, code and refresh | Runs. As leg 7, against the FAPI 2.0 algorithms instance. |
 | 15 | EdDSA ID tokens, code and refresh | Runs. |
@@ -214,6 +223,8 @@ leg fails.
 | 21 | The user denies consent, JARM | Runs. As leg 20, the error inside the JARM response huskarl verifies. |
 | 22 | The user denies a CIBA poll request | Runs. `poll` returns `PollError::AccessDenied`. |
 | 23 | The user denies a CIBA ping request | Skipped: huskarl implements no CIBA ping mode. |
+| 25 | Rich Authorization Requests, code and refresh | Runs. `StartInput`'s `authorization_details`, built with `AuthorizationDetail::builder`; `TokenResponse::authorization_details()` from the code exchange and from a refresh, and from one whose `RefreshGrantParameters` ask for the first detail alone. |
+| 26 | Rich Authorization Requests in a signed request object | Runs. As leg 25 with the grant's `jar`, as in leg 3. |
 
 The consent form is submitted the same way as in the openid-client
 suite. The harness trusts only the run's test CA
@@ -284,8 +295,10 @@ The Keycloak suite does that itself: its setup checks each skip's
 reason against the running server, and the driver runs the one leg
 Keycloak is known to refuse, so a release that removes a reason fails
 the bump's pipeline until the leg is written (see
-[its legs](#legs-2)). huskarl's skips are for things its API doesn't
-have, which only a reader of its release notes can find.
+[its legs](#legs-2)). The huskarl suite runs the three legs whose ID
+tokens huskarl can't verify as expected failures, to the same end. Its
+four skips are for things its API doesn't have, which only a reader of
+its release notes can find.
 
 ## Known disagreements
 
@@ -349,8 +362,9 @@ required, PKCE (S256), DPoP with a server nonce required on every
 request, mTLS (`self_signed_tls_client_auth` and certificate-bound
 tokens) with `mtls_endpoint_aliases` on a second listener that requires
 a client certificate, request objects and JARM, `client_credentials`,
-CIBA poll and ping, resource indicators, token revocation, and ES256
-and PS256 signing. EdDSA, FAPI 2.0's third algorithm, is advertised for
+CIBA poll and ping, resource indicators, token revocation, Rich
+Authorization Requests (RFC 9396) with one type, `payment_initiation`,
+and ES256 and PS256 signing. EdDSA, FAPI 2.0's third algorithm, is advertised for
 ID tokens too, under that name and as `Ed25519`, and ES384, ES512,
 ML-DSA-65 and ML-DSA-87 beyond FAPI 2.0, so `NewFromDiscovery` doesn't
 pick the ID token algorithm on its own. Each client registers one
@@ -414,6 +428,8 @@ response and has no parameter to take out.
 | 21 | `ciba-poll-denied`: the user denies leg 5's request, and `PollBackchannelAuthentication` returns `BackchannelAuthenticationDenied`. | `fapigo-ciba-poll-pkjwt` |
 | 22 | `ciba-ping-denied`: the user denies leg 6's request. The provider pings the client about the denial, and the poll that follows returns `BackchannelAuthenticationDenied`. | `fapigo-ciba-ping-pkjwt` |
 | 23 | `revocation-mtls`: as leg 18 with leg 2's client, which revokes with its certificate at the revocation endpoint's `mtls_endpoint_aliases` entry. | `fapigo-sp-mtls-mtls` |
+| 24 | `code-pkjwt-dpop-rar`: Rich Authorization Requests (RFC 9396). As leg 1's flow, with `BeginAuthorizationRequest.AuthorizationDetails` asking for two payments, pushed as the JSON text of a form parameter, and a resource indicator, which the provider wants beside them. The user approves one payment and not the other, and `TokenSet.AuthorizationDetails` must be the one granted, from the code exchange and from the refresh: what the provider's token response says, not what the client asked for. UserInfo isn't called: the access token is for the resource. | `fapigo-sp-pkjwt-dpop-rar` |
+| 25 | `message-signing-rar`: as leg 24 under Message Signing, where FAPIgo's client puts the details in its signed request object as a JSON array claim. | `fapigo-ms-pkjwt-dpop-rar` |
 
 The user is a fixture. `server.mjs` serves oidc-provider's interaction
 routes: `GET /interaction/:uid` signs in the one test user
@@ -426,7 +442,8 @@ request through `provider.backchannelResult`, which also sends a
 ping-mode client its notification, and `POST /harness/ciba-deny` denies
 it the same way. The user refuses two clients of their own, legs 19 and
 20's: for those the interaction route answers the consent prompt with
-`access_denied`. oidc-provider refuses to send
+`access_denied`. Of the payments legs 24 and 25 ask for, the user
+approves one up to 100 and leaves a larger one out of the grant. oidc-provider refuses to send
 anything to a loopback address (SSRF protection); `server.mjs` lifts
 that for the driver's notification endpoint only.
 
@@ -553,6 +570,8 @@ tokens instead, beyond FAPI 2.0, which the profiles' executors accept.
 | 21 | `ciba-poll-denied` | Runs. |
 | 22 | `ciba-ping-denied` | Runs. Keycloak pings the client about the denial. |
 | 23 | `revocation-mtls` | Runs, with leg 2's client and `tls_client_auth`. Keycloak binds that client's refresh token to its certificate, and takes the revocation. |
+| 24 | `code-pkjwt-dpop-rar` | Skipped: Keycloak 26.8.4 advertises no authorization details types (RFC 9396) for a client to ask for. |
+| 25 | `message-signing-rar` | Skipped, for the same reason. |
 
 `setup.mjs` checks the reason for each skipped leg against the running
 Keycloak before it writes the driver's configuration, and stops the run
@@ -560,6 +579,8 @@ if one no longer holds, naming the legs to write:
 
 - **ML-DSA (legs 9 to 12):** Keycloak's server information lists no
   ML-DSA signature provider.
+- **Rich Authorization Requests (legs 24 and 25):** the realm's
+  metadata has no `authorization_details_types_supported`.
 - **EdDSA (legs 13, 14, 16 and 17):** a client like leg 1's that
   registers EdDSA, or `Ed25519`, for its ID tokens or for what it signs
   is refused by the FAPI 2.0 DPoP profile for its signature algorithm.

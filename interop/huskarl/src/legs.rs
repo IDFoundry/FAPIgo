@@ -4,7 +4,7 @@ use std::{sync::Arc, time::Duration};
 
 use huskarl::{
     core::{
-        Error, OAuthErrorCode,
+        AuthorizationDetail, Error, OAuthErrorCode,
         client_auth::{ClientAuthentication, NoAuth},
         crypto::verifier::JwsVerifierFactory,
         dpop::{AuthorizationServerDPoP, DPoP, NoDPoP},
@@ -75,8 +75,33 @@ impl Flow {
         D: AuthorizationServerDPoP + 'static,
         J: Jar + 'static,
     {
+        Self::run_with(
+            run,
+            http_client,
+            issuer,
+            client_id,
+            setup,
+            StartInput::scope(scopes()),
+        )
+        .await
+    }
+
+    /// As [`Flow::run`], asking for `input` in place of the scopes alone.
+    async fn run_with<Auth, D, J>(
+        run: &Run,
+        http_client: &ReqwestClient,
+        issuer: &str,
+        client_id: &str,
+        setup: FlowSetup<Auth, D, J>,
+        input: StartInput,
+    ) -> Result<Self>
+    where
+        Auth: ClientAuthentication + 'static,
+        D: AuthorizationServerDPoP + 'static,
+        J: Jar + 'static,
+    {
         let grant = build_grant(run, http_client, issuer, client_id, setup).await?;
-        let start = grant.start(StartInput::scope(scopes())).await?;
+        let start = grant.start(input).await?;
         let authorization_url = start.authorization_url.to_string();
         let callback = run.approve_consent(issuer, &authorization_url).await?;
         let output = grant
@@ -535,6 +560,25 @@ pub async fn id_token_es384(run: &Run) -> Result<()> {
     sign_in_and_refresh(run, &run.urls.extension, "fapigo-sp-pkjwt-dpop-es384").await
 }
 
+/// Leg 8: an ID token signed with ES512, from the same instance. It runs
+/// as an expected failure (see EXPECTED_FAILURES in main.rs):
+/// huskarl-crypto-native has no P-521 keys, so huskarl finds no key to
+/// verify the ID token with.
+pub async fn id_token_es512(run: &Run) -> Result<()> {
+    sign_in_and_refresh(run, &run.urls.extension, "fapigo-sp-pkjwt-dpop-es512").await
+}
+
+/// Leg 10: an ID token signed with ML-DSA-65, from the same instance.
+/// An expected failure too: huskarl-crypto-native implements no ML-DSA.
+pub async fn id_token_mldsa65(run: &Run) -> Result<()> {
+    sign_in_and_refresh(run, &run.urls.extension, "fapigo-sp-pkjwt-dpop-mldsa65").await
+}
+
+/// Leg 12: as leg 10, with ML-DSA-87.
+pub async fn id_token_mldsa87(run: &Run) -> Result<()> {
+    sign_in_and_refresh(run, &run.urls.extension, "fapigo-sp-pkjwt-dpop-mldsa87").await
+}
+
 /// Leg 9: the crypto-agility design's phase 3 gate. The instance's JWKS
 /// holds an ML-DSA-65 key (an AKP JWK, RFC 9964) that nothing is signed
 /// with, beside its ES256 key; the leg passes when huskarl still
@@ -559,12 +603,7 @@ pub async fn id_token_eddsa(run: &Run) -> Result<()> {
 /// Leg 16: as leg 15, under the name Ed25519, RFC 9864's for the same
 /// signature.
 pub async fn id_token_ed25519(run: &Run) -> Result<()> {
-    sign_in_and_refresh(
-        run,
-        &run.urls.algorithms,
-        "fapigo-sp-pkjwt-dpop-ed25519",
-    )
-    .await
+    sign_in_and_refresh(run, &run.urls.algorithms, "fapigo-sp-pkjwt-dpop-ed25519").await
 }
 
 /// One authorization-code flow in which `client_id` signs with the
@@ -842,4 +881,131 @@ pub async fn ciba_poll_denied(run: &Run) -> Result<()> {
         Err(error) => Err(format!("a poll after the denial: {error}, want access_denied").into()),
         Ok(_) => Err("a poll after the denial was not refused".into()),
     }
+}
+
+/// What legs 25 and 26 ask for: two authorization details (RFC 9396) of
+/// cmd/conformance-as's one type, whose consent form grants what was
+/// asked.
+fn transaction_approvals() -> Vec<AuthorizationDetail> {
+    vec![
+        AuthorizationDetail::builder("transaction_approval")
+            .with("actions", serde_json::json!(["approve"]))
+            .with("amount", "SGD 10.00")
+            .build(),
+        AuthorizationDetail::builder("transaction_approval")
+            .with("actions", serde_json::json!(["approve", "schedule"]))
+            .with("amount", "SGD 250.00")
+            .build(),
+    ]
+}
+
+/// Fails the leg unless `tokens`, a token response, says `details` were
+/// granted (RFC 9396 §7), as huskarl read them from it.
+fn ensure_granted(
+    tokens: &TokenResponse,
+    details: &[AuthorizationDetail],
+    what: &str,
+) -> Result<()> {
+    match tokens.authorization_details() {
+        Some(granted) if granted == details => Ok(()),
+        granted => Err(format!(
+            "{what}: the token response's authorization_details are {granted:?}, want {details:?}"
+        )
+        .into()),
+    }
+}
+
+/// Leg 25: Rich Authorization Requests (RFC 9396). Leg 1's flow, with
+/// two authorization details pushed beside the scope as a form
+/// parameter. The token response of the code exchange carries the details
+/// granted; a refresh returns them again, and one asking for the first
+/// alone is answered with it alone (§6.1).
+pub async fn rich_authorization(run: &Run) -> Result<()> {
+    const CLIENT_ID: &str = "fapigo-sp-pkjwt-dpop";
+    let issuer = &run.urls.authorization_server;
+    let http_client = run.http_client().await?;
+    let details = transaction_approvals();
+    let flow = Flow::run_with(
+        run,
+        &http_client,
+        issuer,
+        CLIENT_ID,
+        FlowSetup {
+            client_auth: run.private_key_jwt(CLIENT_ID)?,
+            dpop: dpop()?,
+            jar: NoJar,
+            response_mode: None,
+        },
+        StartInput::builder()
+            .scope(scopes())
+            .authorization_details(details.clone())
+            .build(),
+    )
+    .await?;
+    ensure_granted(&flow.output.token_response, &details, "code exchange")?;
+
+    let refresh_token = flow
+        .output
+        .token_response
+        .refresh_token()
+        .ok_or("offline_access granted no refresh token")?
+        .clone();
+    let refreshed = flow
+        .grant
+        .to_refresh_grant()
+        .exchange(RefreshGrantParameters::refresh_token(refresh_token.clone()))
+        .await?;
+    ensure_granted(&refreshed, &details, "refresh")?;
+
+    let narrowed = flow
+        .grant
+        .to_refresh_grant()
+        .exchange(
+            RefreshGrantParameters::builder()
+                .refresh_token(refresh_token)
+                .authorization_details(details[..1].to_vec())
+                .build(),
+        )
+        .await?;
+    ensure_granted(&narrowed, &details[..1], "narrowing refresh")
+}
+
+/// Leg 26: as leg 25's flow under Message Signing, where huskarl puts the
+/// details in the signed request object it pushes.
+pub async fn rich_authorization_jar(run: &Run) -> Result<()> {
+    const CLIENT_ID: &str = "fapigo-ms-pkjwt-dpop";
+    let issuer = &run.urls.message_signing;
+    let http_client = run.http_client().await?;
+    let details = transaction_approvals();
+    let flow = Flow::run_with(
+        run,
+        &http_client,
+        issuer,
+        CLIENT_ID,
+        FlowSetup {
+            client_auth: run.private_key_jwt(CLIENT_ID)?,
+            dpop: dpop_with(run.dpop_key(CLIENT_ID)?),
+            jar: run.signing_key(CLIENT_ID)?,
+            response_mode: Some(ResponseMode::Jwt),
+        },
+        StartInput::builder()
+            .scope(scopes())
+            .authorization_details(details.clone())
+            .build(),
+    )
+    .await?;
+    ensure_granted(&flow.output.token_response, &details, "code exchange")?;
+
+    let refresh_token = flow
+        .output
+        .token_response
+        .refresh_token()
+        .ok_or("offline_access granted no refresh token")?
+        .clone();
+    let refreshed = flow
+        .grant
+        .to_refresh_grant()
+        .exchange(RefreshGrantParameters::refresh_token(refresh_token))
+        .await?;
+    ensure_granted(&refreshed, &details, "refresh")
 }

@@ -18,7 +18,10 @@ import { join } from 'node:path'
 
 import Provider, { errors } from 'oidc-provider'
 
-import { mldsaUnsupported, ports, urls, ACCOUNT_ID, ACCOUNTS_RESOURCE, ACCOUNTS_SCOPE, DENIED_CLIENTS } from './lib/env.mjs'
+import {
+  mldsaUnsupported, ports, urls, userApproves,
+  ACCOUNT_ID, ACCOUNTS_RESOURCE, ACCOUNTS_SCOPE, DENIED_CLIENTS, PAYMENT_TYPE,
+} from './lib/env.mjs'
 import { workDirFromArgs } from './lib/workdir.mjs'
 
 const workDir = workDirFromArgs('node server.mjs <work-dir>')
@@ -158,6 +161,28 @@ const provider = new Provider(urls.op, {
         return { scope: ACCOUNTS_SCOPE, accessTokenFormat: 'opaque' }
       },
     },
+    // Rich Authorization Requests (RFC 9396), with one type. A grant
+    // holds the details the user approved (see consent below), and an
+    // authorization code, a refresh token and each access token carry
+    // the grant's.
+    richAuthorizationRequests: {
+      enabled: true,
+      types: {
+        [PAYMENT_TYPE]: {
+          async validate(_ctx, detail) {
+            if (!Array.isArray(detail.actions) || typeof detail.instructedAmount?.amount !== 'string') {
+              throw new errors.InvalidAuthorizationDetails(`a ${PAYMENT_TYPE} detail needs actions and an instructedAmount`)
+            }
+          },
+        },
+      },
+      async authorizationDetailsForGrantSource(ctx) {
+        return ctx.oidc.grant.rar
+      },
+      async authorizationDetailsForAccessToken(_ctx, _token, source) {
+        return source?.rar
+      },
+    },
     ciba: {
       enabled: true,
       deliveryModes: ['poll', 'ping'],
@@ -187,7 +212,9 @@ for (const event of ['authorization.error', 'grant.error', 'pushed_authorization
 }
 
 // Grants what the interaction asks for: the requested OIDC scopes and
-// claims, and the scopes of any requested resource server.
+// claims, the scopes of any requested resource server, and the
+// authorization details the user approves (userApproves), which may be
+// fewer than the client asked for.
 async function consent(details) {
   const { prompt, params, session, grantId } = details
   const grant = grantId
@@ -202,6 +229,9 @@ async function consent(details) {
   }
   for (const [indicator, scopes] of Object.entries(missing.missingResourceScopes ?? {})) {
     grant.addResourceScope(indicator, scopes.join(' '))
+  }
+  for (const detail of (missing.rar ?? []).filter(userApproves)) {
+    grant.addRar(detail)
   }
   return { consent: { grantId: await grant.save() } }
 }

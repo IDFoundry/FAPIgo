@@ -16,7 +16,10 @@ import { generateKeyPairSync, X509Certificate } from 'node:crypto'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { mldsaUnsupported, ports, urls, ACCOUNT_ID, ACCOUNTS_RESOURCE, ACCOUNTS_SCOPE, DENIED_CLIENTS } from './lib/env.mjs'
+import {
+  mldsaUnsupported, ports, urls, userApproves,
+  ACCOUNT_ID, ACCOUNTS_RESOURCE, ACCOUNTS_SCOPE, DENIED_CLIENTS, PAYMENT_TYPE,
+} from './lib/env.mjs'
 import { workDirFromArgs } from './lib/workdir.mjs'
 
 const workDir = workDirFromArgs('node setup.mjs <work-dir>')
@@ -50,6 +53,9 @@ const msPkjwtDpopEdDSA = 'fapigo-ms-pkjwt-dpop-eddsa'
 const msPkjwtDpopEd25519 = 'fapigo-ms-pkjwt-dpop-ed25519'
 // The clients the test user refuses.
 const [spPkjwtDpopDenied, msPkjwtDpopDenied] = DENIED_CLIENTS
+// The clients that ask for authorization details (RFC 9396).
+const spPkjwtDpopRAR = 'fapigo-sp-pkjwt-dpop-rar'
+const msPkjwtDpopRAR = 'fapigo-ms-pkjwt-dpop-rar'
 const mldsaSkip = await mldsaUnsupported()
 
 // The redirect URI is never served: the driver stops following
@@ -119,6 +125,8 @@ const idTokenAlg = {
   [msPkjwtDpopEdDSA]: 'ES256',
   [msPkjwtDpopEd25519]: 'ES256',
   [msPkjwtDpopDenied]: 'ES256',
+  [spPkjwtDpopRAR]: 'ES256',
+  [msPkjwtDpopRAR]: 'ES256',
   [cibaPollPkjwt]: 'ES256',
   [cibaPingPkjwt]: 'PS256',
 }
@@ -148,6 +156,27 @@ const msSigningKeys = {
 }
 const codeDeniedKey = signingKey(spPkjwtDpopDenied)
 const msDeniedKey = signingKey(msPkjwtDpopDenied)
+const codeRARKey = signingKey(spPkjwtDpopRAR)
+const msRARKey = signingKey(msPkjwtDpopRAR)
+
+// What the Rich Authorization Requests legs ask for: two payments, one
+// the test user approves and one above their limit, which they leave
+// out. The token responses must carry the first alone. The provider
+// wants a resource indicator beside authorization details.
+const payments = ['25.00', '500.00'].map((amount) => ({
+  type: PAYMENT_TYPE,
+  actions: ['initiate'],
+  instructedAmount: { currency: 'EUR', amount },
+}))
+const approvedPayments = payments.filter(userApproves)
+if (approvedPayments.length === 0 || approvedPayments.length === payments.length) {
+  throw new Error('the test user must approve some of the requested payments and not others')
+}
+const richAuthorization = {
+  authorization_details: payments,
+  granted_authorization_details: approvedPayments,
+  resource: [ACCOUNTS_RESOURCE],
+}
 const ccKey = signingKey(spCcPkjwtDpop)
 const cibaPollKey = signingKey(cibaPollPkjwt)
 const cibaPingKey = signingKey(cibaPingPkjwt)
@@ -203,6 +232,8 @@ const providerClients = [
   ...Object.values(msSigningKeys).map(([clientId, key]) => messageSigningClient(clientId, key)),
   codeDpopClient(spPkjwtDpopDenied, codeDeniedKey),
   messageSigningClient(msPkjwtDpopDenied, msDeniedKey),
+  { ...codeDpopClient(spPkjwtDpopRAR, codeRARKey), authorization_details_types: [PAYMENT_TYPE] },
+  { ...messageSigningClient(msPkjwtDpopRAR, msRARKey), authorization_details_types: [PAYMENT_TYPE] },
   {
     client_id: spCcPkjwtDpop,
     grant_types: ['client_credentials'],
@@ -369,6 +400,26 @@ const driver = {
       signing_key_id: msDeniedKey.kid,
       scope: ['openid', 'offline_access'],
       prompt: ['consent'],
+    },
+    'code-pkjwt-dpop-rar': {
+      client_id: spPkjwtDpopRAR,
+      id_token_signed_response_alg: idTokenAlg[spPkjwtDpopRAR],
+      redirect_uri: redirectURI,
+      signing_key_file: codeRARKey.file,
+      signing_key_id: codeRARKey.kid,
+      scope: ['openid', 'offline_access'],
+      prompt: ['consent'],
+      ...richAuthorization,
+    },
+    'message-signing-rar': {
+      client_id: msPkjwtDpopRAR,
+      id_token_signed_response_alg: idTokenAlg[msPkjwtDpopRAR],
+      redirect_uri: redirectURI,
+      signing_key_file: msRARKey.file,
+      signing_key_id: msRARKey.kid,
+      scope: ['openid', 'offline_access'],
+      prompt: ['consent'],
+      ...richAuthorization,
     },
     'client-credentials': {
       client_id: spCcPkjwtDpop,

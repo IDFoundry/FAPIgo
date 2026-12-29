@@ -433,6 +433,26 @@ for (const { leg, attributes } of [
   }
 }
 
+// Rich Authorization Requests (RFC 9396): the realm's metadata names no
+// authorization details type for a client to ask for, where the legs
+// need one of the client's own choosing.
+const rarLegs = ['code-pkjwt-dpop-rar', 'message-signing-rar']
+const metadataResponse = await fetch(`${urls.issuer}/.well-known/openid-configuration`)
+if (!metadataResponse.ok) {
+  throw new Error(`GET the realm's metadata: ${metadataResponse.status} ${await metadataResponse.text()}`)
+}
+const metadata = await metadataResponse.json()
+// What the check reads: a document naming another issuer, or no PAR
+// endpoint, isn't this realm's metadata, and would name no type either.
+if (metadata.issuer !== urls.issuer || !metadata.pushed_authorization_request_endpoint) {
+  throw new Error(`the realm's metadata names issuer ${metadata.issuer} and no PAR endpoint, or another issuer than ${urls.issuer}`)
+}
+const detailTypes = metadata.authorization_details_types_supported ?? []
+if (detailTypes.length > 0) {
+  throw staleSkip(`Keycloak ${keycloakVersion} advertises authorization details types (${detailTypes.join(', ')})`, rarLegs)
+}
+const noRAR = `Keycloak ${keycloakVersion} advertises no authorization details types (RFC 9396)`
+
 // The test user's sub is the ID Keycloak gave it.
 const [user] = await admin('GET', `/${REALM}/users?exact=true&username=${USERNAME}`)
 
@@ -580,6 +600,7 @@ const driver = {
     'code-pkjwt-dpop-ed25519': { skip: noEdDSA },
     'message-signing-eddsa': { skip: noEdDSA },
     'message-signing-ed25519': { skip: noEdDSA },
+    ...Object.fromEntries(rarLegs.map((leg) => [leg, { skip: noRAR }])),
   },
 }
 // The CIBA clients again, for the legs where the user refuses.

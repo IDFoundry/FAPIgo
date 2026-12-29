@@ -231,8 +231,8 @@ The authorization server is also interop-tested daily against
 openid-client 6.9.1 (JavaScript) and huskarl 0.11.11 (Rust) — see
 [interop/](interop/README.md).
 The client is likewise interop-tested daily against oidc-provider
-9.15.1 (JavaScript).
-The client is also interop-tested daily against Keycloak 26.8.2 (Java).
+9.16.4 (JavaScript).
+The client is also interop-tested daily against Keycloak 26.8.4 (Java).
 
 <details>
 <summary><strong>Full conformance and capability status</strong> (the detail behind the certification and checklist above)</summary>

@@ -179,10 +179,8 @@ func RecommendedLimits() Limits {
 // RecommendedLimits, this is a starting point to call and override, not
 // something New applies on its own.
 //
-// It leaves DPoPProof empty, which means ES256, PS256 and EdDSA (see
-// AlgorithmPolicy.DPoPProof): a resource server checks DPoP proofs
-// against a list of its own, and a proof one of the two accepts must be
-// one the other accepts.
+// It leaves DPoPProof empty, which means the same algorithms and
+// names (see AlgorithmPolicy.DPoPProof).
 //
 // JARM and IDToken each hold ES256 alone: a client that names no
 // algorithm of its own is signed for with it, and one naming another is

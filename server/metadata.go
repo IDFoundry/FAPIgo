@@ -179,8 +179,8 @@ type Metadata struct {
 
 	// DPoPSigningAlgValuesSupported (RFC 9449 §5.1) is every algorithm
 	// this server accepts a DPoP proof signed with:
-	// Config.Algorithms.DPoPProof, or ES256, PS256 and EdDSA when that's
-	// empty.
+	// Config.Algorithms.DPoPProof, or ES256, PS256, EdDSA and Ed25519
+	// when that's empty.
 	DPoPSigningAlgValuesSupported []string `json:"dpop_signing_alg_values_supported,omitempty"`
 
 	// AuthorizationDetailsTypesSupported (RFC 9396 §10) is set only when

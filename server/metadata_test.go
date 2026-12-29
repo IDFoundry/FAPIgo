@@ -84,12 +84,13 @@ func TestMetadataSecurityProfile(t *testing.T) {
 		t.Fatalf("ResponseModesSupported = %v, want to contain query", md.ResponseModesSupported)
 	}
 	// RFC 9449 §5.1: present even with Config.Algorithms.DPoPProof
-	// empty, which stands for these three (see
+	// empty, which stands for these (see
 	// TestMetadataListsDPoPProofAlgorithms).
 	if !containsString(md.DPoPSigningAlgValuesSupported, "ES256") ||
 		!containsString(md.DPoPSigningAlgValuesSupported, "PS256") ||
-		!containsString(md.DPoPSigningAlgValuesSupported, "EdDSA") {
-		t.Fatalf("DPoPSigningAlgValuesSupported = %v, want to contain ES256, PS256 and EdDSA", md.DPoPSigningAlgValuesSupported)
+		!containsString(md.DPoPSigningAlgValuesSupported, "EdDSA") ||
+		!containsString(md.DPoPSigningAlgValuesSupported, "Ed25519") {
+		t.Fatalf("DPoPSigningAlgValuesSupported = %v, want to contain ES256, PS256, EdDSA and Ed25519", md.DPoPSigningAlgValuesSupported)
 	}
 }
 

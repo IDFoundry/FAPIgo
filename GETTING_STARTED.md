@@ -1556,8 +1556,8 @@ check `VerifyTokenRequestDPoP` makes, with the same results and errors,
 except that it has no mTLS alias, so a request routed to one always
 gets a 500. No `Server.Metadata` describes that endpoint, so publish
 `dpop_signing_alg_values_supported` (RFC 9449 §5.1) in your own
-metadata, listing `DPoPProofAlgorithms`, or ES256, PS256 and EdDSA
-when you leave it empty. Where a `server.Server` serves the token
+metadata, listing `DPoPProofAlgorithms`, or ES256, PS256, EdDSA and
+Ed25519 when you leave it empty. Where a `server.Server` serves the token
 endpoint, call its `VerifyTokenRequestDPoP` rather than building a
 verifier beside it.
 

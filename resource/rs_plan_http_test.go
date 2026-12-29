@@ -44,7 +44,7 @@ const rsPlanTarget = "https://rs.example.com/accounts"
 
 // rsPlanAlgs is the algs parameter of the plan's DPoP challenges: the
 // default DPoPProofAlgorithms, which validConfig leaves empty.
-const rsPlanAlgs = `algs="ES256 PS256 EdDSA"`
+const rsPlanAlgs = `algs="ES256 PS256 EdDSA Ed25519"`
 
 // rsPlan is a resource server under test and a client of it: an
 // access token bound to the client's DPoP key, and the issuer key the

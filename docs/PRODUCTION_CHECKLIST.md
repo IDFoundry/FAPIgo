@@ -183,8 +183,8 @@ are things no constructor can check.
   endpoint URL, and nothing else.
   [Serving a grant this package doesn't](../GETTING_STARTED.md#6-the-rest-of-the-http-surface)
 - [ ] *(yours)* **Publish `dpop_signing_alg_values_supported`** in your
-  own metadata, matching `DPoPProofAlgorithms` (ES256, PS256 and EdDSA
-  when empty): no `Server.Metadata` describes this endpoint.
+  own metadata, matching `DPoPProofAlgorithms` (ES256, PS256, EdDSA
+  and Ed25519 when empty): no `Server.Metadata` describes this endpoint.
 - [ ] *(yours)* **Never run one beside a `Server`** at the same token
   endpoint: use that `Server`'s `VerifyTokenRequestDPoP`.
 

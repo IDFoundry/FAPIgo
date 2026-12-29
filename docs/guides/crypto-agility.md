@@ -37,9 +37,16 @@ takes them from `server.TokenRequestDPoPConfig.DPoPProofAlgorithms`. Federation 
 `AutomaticRegistrationConfig.FederationAlgorithms`.
 
 Every verifier checks a token's `alg` against its own list before it checks the signature.
-A DPoP or federation list left empty means ES256, PS256 and EdDSA, and stays that way when
-FAPIgo adds an algorithm; the other lists have no default, and `New` refuses an empty
-`ClientAssertion` or `RequestObject`. A new algorithm is accepted only where you list it.
+A DPoP or federation list left empty means ES256, PS256 and EdDSA, the last under both of
+its names (EdDSA and Ed25519), and stays that way when FAPIgo adds an algorithm; the other
+lists have no default, and `New` refuses an empty `ClientAssertion` or `RequestObject`. A
+new algorithm is accepted only where you list it.
+
+The authorization server and each resource server check DPoP proofs against lists of their
+own, so keep them the same: a proof the first accepts and the second refuses leaves the
+client with a token it can't use. The default gained Ed25519 in v0.105.0. If a resource
+server is built with an earlier release, upgrade it first, or set the authorization
+server's `DPoPProof` to ES256, PS256 and EdDSA until it is.
 
 For what the server signs (ID tokens, JARM responses, UserInfo responses), each client gets
 one algorithm:
@@ -60,12 +67,11 @@ cfg.Algorithms = server.RecommendedAlgorithms()
 // ClientAssertion and RequestObject: ES256, PS256 and EdDSA, the last
 // under both of its names (EdDSA and Ed25519).
 // IDToken and JARM: ES256 only, so no client needs to choose.
-// DPoPProof: left empty, which means ES256, PS256 and EdDSA.
+// DPoPProof: left empty, which means the same algorithms and names.
 ```
 
-A client library may sign with an Ed25519 key under one name only, so the set lists both
-for what the client registers. DPoP proofs are different: the resource server checks them
-against a list of its own, so `Ed25519` is accepted for them only once both lists name it.
+A client library may sign with an Ed25519 key under one name only, so the sets list both.
+Each client's record still names the one it signs under.
 
 With one algorithm per signing set, client records needn't name any. Before you add a
 second algorithm to `IDToken`, `JARM` or `UserInfo`, give every client an explicit choice.

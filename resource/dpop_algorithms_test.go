@@ -159,11 +159,10 @@ func ed25519BoundFixture(t *testing.T, f fixture) (fixture, map[fapi.SignatureAl
 }
 
 // TestDPoPProofAlgorithmsGuardEd25519: an Ed25519-signed proof (RFC
-// 9864) is refused by a verifier whose DPoPProofAlgorithms is empty —
-// the default stayed ES256, PS256 and EdDSA when the type gained
-// Ed25519 — or names EdDSA but not Ed25519, and accepted once Ed25519
-// is listed. An EdDSA proof with the same key binds to the same token,
-// under EdDSA only.
+// 9864) is accepted by a verifier whose DPoPProofAlgorithms is empty,
+// as an EdDSA one is: the default lists both names of the signature. A
+// verifier whose list names one of the two refuses a proof under the
+// other, though the same key binds the same token.
 func TestDPoPProofAlgorithmsGuardEd25519(t *testing.T) {
 	f, proofs := ed25519BoundFixture(t, newFixture(t))
 	for name, tc := range map[string]struct {
@@ -171,7 +170,7 @@ func TestDPoPProofAlgorithmsGuardEd25519(t *testing.T) {
 		proof    fapi.SignatureAlgorithm
 		accepted bool
 	}{
-		"default refuses Ed25519":    {nil, fapi.Ed25519, false},
+		"default accepts Ed25519":    {nil, fapi.Ed25519, true},
 		"EdDSA listed, Ed25519 sent": {[]fapi.SignatureAlgorithm{fapi.ES256, fapi.EdDSA}, fapi.Ed25519, false},
 		"Ed25519 listed":             {[]fapi.SignatureAlgorithm{fapi.ES256, fapi.Ed25519}, fapi.Ed25519, true},
 		"Ed25519 listed, EdDSA sent": {[]fapi.SignatureAlgorithm{fapi.ES256, fapi.Ed25519}, fapi.EdDSA, false},

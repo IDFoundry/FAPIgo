@@ -160,16 +160,15 @@ func TestVerifyRequiresAlgorithms(t *testing.T) {
 }
 
 // TestVerifyEd25519ProofOptIn: a proof signed under Ed25519 (RFC 9864)
-// verifies only where Algorithms lists Ed25519 — not under the three
-// algorithms resource and server accept when theirs is empty, which
-// include EdDSA, the same signature under its RFC 8037 name — and binds
-// to the same RFC 7638 thumbprint an EdDSA proof with that key does.
+// verifies only where Algorithms lists Ed25519 — not under a list with
+// EdDSA alone, the same signature under its RFC 8037 name — and binds to
+// the same RFC 7638 thumbprint an EdDSA proof with that key does.
 func TestVerifyEd25519ProofOptIn(t *testing.T) {
 	now := time.Now()
 	proof := proofSignedWith(t, fapi.Ed25519, now)
-	defaults := []fapi.SignatureAlgorithm{fapi.ES256, fapi.PS256, fapi.EdDSA}
-	if err := verifyWithAlgorithms(t, proof, now, defaults); !errors.Is(err, ErrAlgorithmNotAllowed) {
-		t.Fatalf("Ed25519 proof, Algorithms %v: err = %v, want ErrAlgorithmNotAllowed", defaults, err)
+	withoutEd25519 := []fapi.SignatureAlgorithm{fapi.ES256, fapi.PS256, fapi.EdDSA}
+	if err := verifyWithAlgorithms(t, proof, now, withoutEd25519); !errors.Is(err, ErrAlgorithmNotAllowed) {
+		t.Fatalf("Ed25519 proof, Algorithms %v: err = %v, want ErrAlgorithmNotAllowed", withoutEd25519, err)
 	}
 	if err := verifyWithAlgorithms(t, proof, now, []fapi.SignatureAlgorithm{fapi.ES256, fapi.Ed25519}); err != nil {
 		t.Fatalf("Ed25519 proof, Ed25519 listed: %v", err)

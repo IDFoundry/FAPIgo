@@ -44,7 +44,7 @@ func TestInsufficientScopeChallengeFollowsTokenScheme(t *testing.T) {
 		authz resource.AuthorizationContext
 		want  string
 	}{
-		{"DPoP-bound", dpopAuthz, `DPoP error="insufficient_scope", algs="ES256 PS256 EdDSA"`},
+		{"DPoP-bound", dpopAuthz, `DPoP error="insufficient_scope", algs="ES256 PS256 EdDSA Ed25519"`},
 		{"mTLS-bound", mtlsAuthz, `Bearer error="insufficient_scope"`},
 		{"not from Verify", resource.AuthorizationContext{}, `Bearer error="insufficient_scope"`},
 	} {
@@ -95,7 +95,7 @@ func TestNewErrorNormalizesInvalidInput(t *testing.T) {
 		{"status out of range", resource.ErrorInvalidRequest, 1000, "", resource.ErrorServerError, 500, "", `Bearer error="server_error"`},
 		{"success status", resource.ErrorInvalidRequest, 200, "", resource.ErrorServerError, 500, "", `Bearer error="server_error"`},
 		{"description outside the character set", resource.ErrorInvalidRequest, 400, "costs €5", resource.ErrorInvalidRequest, 400, "", `Bearer error="invalid_request"`},
-		{"no credentials", "", 401, "", "", 401, "", `Bearer, DPoP algs="ES256 PS256 EdDSA"`},
+		{"no credentials", "", 401, "", "", 401, "", `Bearer, DPoP algs="ES256 PS256 EdDSA Ed25519"`},
 		{"no code with another status", "", 403, "", resource.ErrorServerError, 500, "", `Bearer error="server_error"`},
 		{"no code with a 500", "", 500, "", resource.ErrorServerError, 500, "", `Bearer error="server_error"`},
 	} {

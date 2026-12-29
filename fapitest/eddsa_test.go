@@ -86,7 +86,7 @@ func TestAuthorizationCodeFlowEdDSA(t *testing.T) {
 // client's Algorithms all name fapi.Ed25519, so the ID token the server
 // issues carries "alg":"Ed25519" and the client verifies it under that
 // name, and the resource verifier, built from the server's config,
-// accepts the Ed25519 DPoP proof no default allow-list would.
+// accepts the Ed25519 DPoP proof.
 func TestAuthorizationCodeFlowEd25519(t *testing.T) {
 	h := fapitest.New(t, fapitest.Config{
 		Profile: server.ProfileFAPISecurityWithMessageSigning, SignatureAlgorithm: fapi.Ed25519,

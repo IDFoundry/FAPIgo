@@ -81,7 +81,7 @@ func noCredentials(reason string) *Error {
 
 // defaultDPoPProofAlgorithms is the set an empty
 // Config.DPoPProofAlgorithms stands for.
-var defaultDPoPProofAlgorithms = []fapi.SignatureAlgorithm{fapi.ES256, fapi.PS256, fapi.EdDSA}
+var defaultDPoPProofAlgorithms = []fapi.SignatureAlgorithm{fapi.ES256, fapi.PS256, fapi.EdDSA, fapi.Ed25519}
 
 // defaultDPoPAlgs is defaultDPoPProofAlgorithms as a DPoP challenge's
 // algs parameter, for an Error no Verifier has set dpopAlgs on.

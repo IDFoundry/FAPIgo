@@ -7299,40 +7299,40 @@
     "why": "only EdDSA and Ed25519 are names for the same key type; no other algorithm's key serves either"
   },
   {
-    "id": "srv-dpop-default-without-ed25519",
+    "id": "srv-dpop-default-with-ed25519",
     "file": "server/endpoint_route.go",
-    "old": "var defaultDPoPProofAlgorithms = AlgorithmSet{fapi.ES256, fapi.PS256, fapi.EdDSA}",
-    "new": "var defaultDPoPProofAlgorithms = AlgorithmSet{fapi.ES256, fapi.PS256, fapi.EdDSA, fapi.Ed25519}",
+    "old": "var defaultDPoPProofAlgorithms = AlgorithmSet{fapi.ES256, fapi.PS256, fapi.EdDSA, fapi.Ed25519}",
+    "new": "var defaultDPoPProofAlgorithms = AlgorithmSet{fapi.ES256, fapi.PS256, fapi.EdDSA}",
     "module": "root",
     "packages": [
       "./server"
     ],
     "run": "^(TestDPoPProofAlgorithmsAtBackchannelAuthentication|TestDPoPProofAlgorithmsAtTokenEndpoint|TestMetadataListsDPoPProofAlgorithms)$",
-    "why": "an empty AlgorithmPolicy.DPoPProof stays ES256, PS256 and EdDSA: Ed25519, added to the type later, is accepted only once listed"
+    "why": "an empty AlgorithmPolicy.DPoPProof accepts EdDSA under both of its names: a proof named Ed25519 (RFC 9864) is accepted as one named EdDSA is"
   },
   {
-    "id": "rs-dpop-default-without-ed25519",
+    "id": "rs-dpop-default-with-ed25519",
     "file": "resource/errors.go",
-    "old": "var defaultDPoPProofAlgorithms = []fapi.SignatureAlgorithm{fapi.ES256, fapi.PS256, fapi.EdDSA}",
-    "new": "var defaultDPoPProofAlgorithms = []fapi.SignatureAlgorithm{fapi.ES256, fapi.PS256, fapi.EdDSA, fapi.Ed25519}",
+    "old": "var defaultDPoPProofAlgorithms = []fapi.SignatureAlgorithm{fapi.ES256, fapi.PS256, fapi.EdDSA, fapi.Ed25519}",
+    "new": "var defaultDPoPProofAlgorithms = []fapi.SignatureAlgorithm{fapi.ES256, fapi.PS256, fapi.EdDSA}",
     "module": "root",
     "packages": [
       "./resource"
     ],
     "run": "^TestDPoPProofAlgorithmsGuardEd25519$",
-    "why": "an empty resource Config.DPoPProofAlgorithms stays ES256, PS256 and EdDSA: Ed25519, added to the type later, is accepted only once listed"
+    "why": "an empty resource Config.DPoPProofAlgorithms accepts EdDSA under both of its names, as the authorization server's default does: a token bound with a proof named Ed25519 is usable at the resource"
   },
   {
-    "id": "fed-default-without-ed25519",
+    "id": "fed-default-with-ed25519",
     "file": "federation/resolver.go",
-    "old": "var defaultAlgorithms = []fapi.SignatureAlgorithm{fapi.ES256, fapi.PS256, fapi.EdDSA}",
-    "new": "var defaultAlgorithms = []fapi.SignatureAlgorithm{fapi.ES256, fapi.PS256, fapi.EdDSA, fapi.Ed25519}",
+    "old": "var defaultAlgorithms = []fapi.SignatureAlgorithm{fapi.ES256, fapi.PS256, fapi.EdDSA, fapi.Ed25519}",
+    "new": "var defaultAlgorithms = []fapi.SignatureAlgorithm{fapi.ES256, fapi.PS256, fapi.EdDSA}",
     "module": "root",
     "packages": [
       "./federation"
     ],
     "run": "^TestResolveEd25519Chain$",
-    "why": "an empty federation Config.Algorithms stays ES256, PS256 and EdDSA: Ed25519, added to the type later, is accepted only once listed"
+    "why": "an empty federation Config.Algorithms accepts EdDSA under both of its names: a Trust Chain signed as Ed25519 (RFC 9864) resolves as one signed as EdDSA does"
   },
   {
     "id": "srv-recommended-set-with-ed25519",

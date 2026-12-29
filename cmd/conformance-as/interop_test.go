@@ -66,16 +66,16 @@ type publishedKey struct {
 // publishing a P-384, a P-521 and two AKP keys; unused_akp_key publishes
 // an ML-DSA-65 AKP key nothing is signed with beside the server's own;
 // extension_client_signatures accepts ES384, ES512, ML-DSA-65 and
-// ML-DSA-87 client assertions and request objects; fapi2_id_tokens
+// ML-DSA-87 client assertions and request objects; and fapi2_id_tokens
 // offers PS256, EdDSA and Ed25519 ID tokens beside ES256, publishing an
-// RSA and two Ed25519 keys; and ed25519_dpop_proofs accepts Ed25519 DPoP
-// proofs. Without them, none of this appears: the conformance runs see
-// the recommended algorithms alone, which accept client assertions and
-// request objects under EdDSA's two names and DPoP proofs under one.
+// RSA and two Ed25519 keys. Without them, none of this appears: the
+// conformance runs see the recommended algorithms alone, which accept
+// client assertions, request objects and DPoP proofs under ES256, PS256
+// and EdDSA's two names.
 func TestInteropOptions(t *testing.T) {
 	recommended := []string{"ES256", "PS256", "EdDSA", "Ed25519"}
 	extended := append(slices.Clone(recommended), "ES384", "ES512", "ML-DSA-65", "ML-DSA-87")
-	dpopDefault := []string{"ES256", "PS256", "EdDSA"}
+	dpopDefault := recommended
 	for _, tc := range []struct {
 		name          string
 		interop       InteropConfig
@@ -90,7 +90,6 @@ func TestInteropOptions(t *testing.T) {
 		{"unused_akp_key", InteropConfig{UnusedAKPKey: true}, []string{"ES256"}, recommended, dpopDefault, nil, true},
 		{"extension_client_signatures", InteropConfig{ExtensionClientSignatures: true}, []string{"ES256"}, extended, dpopDefault, nil, false},
 		{"fapi2_id_tokens", InteropConfig{FAPI2IDTokens: true}, []string{"ES256", "PS256", "EdDSA", "Ed25519"}, recommended, dpopDefault, []string{"Ed25519", "Ed25519", "RSA"}, false},
-		{"ed25519_dpop_proofs", InteropConfig{Ed25519DPoPProofs: true}, []string{"ES256"}, recommended, recommended, nil, false},
 		{"issuer_audience_only", InteropConfig{IssuerAudienceOnly: true}, []string{"ES256"}, recommended, dpopDefault, nil, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

@@ -301,13 +301,6 @@ type InteropConfig struct {
 	// within FAPI 2.0, so this needs no ExtensionAlgorithms.
 	FAPI2IDTokens bool `json:"fapi2_id_tokens,omitempty"`
 
-	// Ed25519DPoPProofs accepts DPoP proofs under RFC 9864's name
-	// Ed25519, beside ES256, PS256 and EdDSA: the name some clients sign
-	// with an Ed25519 key under. server.RecommendedAlgorithms accepts it
-	// for client assertions and request objects, and leaves DPoP proofs
-	// to AlgorithmPolicy.DPoPProof's default, which has EdDSA alone.
-	Ed25519DPoPProofs bool `json:"ed25519_dpop_proofs,omitempty"`
-
 	// IssuerAudienceOnly leaves server.Config.CIBAEndpointURLAudiences
 	// off under -ciba, so a CIBA client's assertions must name the
 	// issuer alone (RFC 10070 §4), as every other client's must. The

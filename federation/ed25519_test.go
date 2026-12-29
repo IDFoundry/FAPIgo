@@ -117,13 +117,14 @@ func (f *okpFederation) resolve(t *testing.T, algorithms []fapi.SignatureAlgorit
 }
 
 // TestResolveEd25519Chain: a Trust Chain signed under Ed25519 (RFC
-// 9864) is refused by a Resolver whose Config.Algorithms is empty — the
-// default stayed ES256, PS256 and EdDSA when the type gained Ed25519 —
-// or lists EdDSA but not Ed25519, and resolves once Ed25519 is listed.
-// The keys verifying it are Ed25519 keys published under either name or
-// none: the Trust Anchor's as "EdDSA", the Leaf's as "Ed25519". A chain
-// signed under EdDSA with keys published as "Ed25519" resolves under
-// the default, and not where only Ed25519 is listed.
+// 9864) resolves with a Resolver whose Config.Algorithms is empty, as
+// one signed under EdDSA does: the default lists both names of the
+// signature. It is refused where the list names EdDSA but not Ed25519,
+// and resolves once Ed25519 is listed. The keys verifying it are
+// Ed25519 keys published under either name or none: the Trust Anchor's
+// as "EdDSA", the Leaf's as "Ed25519". A chain signed under EdDSA with
+// keys published as "Ed25519" resolves under the default, and not where
+// only Ed25519 is listed.
 func TestResolveEd25519Chain(t *testing.T) {
 	for name, tc := range map[string]struct {
 		statementAlg fapi.SignatureAlgorithm
@@ -131,7 +132,7 @@ func TestResolveEd25519Chain(t *testing.T) {
 		algorithms   []fapi.SignatureAlgorithm
 		resolves     bool
 	}{
-		"Ed25519, default":                    {fapi.Ed25519, "EdDSA", "Ed25519", nil, false},
+		"Ed25519, default":                    {fapi.Ed25519, "EdDSA", "Ed25519", nil, true},
 		"Ed25519, EdDSA listed":               {fapi.Ed25519, "EdDSA", "Ed25519", []fapi.SignatureAlgorithm{fapi.ES256, fapi.EdDSA}, false},
 		"Ed25519, Ed25519 listed":             {fapi.Ed25519, "EdDSA", "Ed25519", []fapi.SignatureAlgorithm{fapi.Ed25519}, true},
 		"Ed25519, keys with no alg":           {fapi.Ed25519, "", "", []fapi.SignatureAlgorithm{fapi.ES256, fapi.Ed25519}, true},

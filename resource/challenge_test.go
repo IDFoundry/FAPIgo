@@ -40,7 +40,7 @@ func TestNoCredentialsChallenge(t *testing.T) {
 			if rerr.Code() != "" || rec.Code != 401 {
 				t.Errorf("Code, status = %q, %d; want none, 401", rerr.Code(), rec.Code)
 			}
-			if got, want := rec.Header().Get("WWW-Authenticate"), `Bearer, DPoP algs="ES256 PS256 EdDSA"`; got != want {
+			if got, want := rec.Header().Get("WWW-Authenticate"), `Bearer, DPoP algs="ES256 PS256 EdDSA Ed25519"`; got != want {
 				t.Errorf("WWW-Authenticate = %q, want %q", got, want)
 			}
 			if rec.Body.Len() != 0 || rec.Header().Get("Content-Type") != "" {
@@ -61,21 +61,21 @@ func TestChallengeFollowsScheme(t *testing.T) {
 	}{
 		"DPoP without a token": {
 			resource.VerifyRequest{Authorization: "DPoP", DPoPProofs: []string{f.dpopProof}},
-			400, `DPoP error="invalid_request", algs="ES256 PS256 EdDSA"`,
+			400, `DPoP error="invalid_request", algs="ES256 PS256 EdDSA Ed25519"`,
 		},
 		"DPoP without a proof": {
 			resource.VerifyRequest{Authorization: "DPoP " + f.accessToken},
-			400, `DPoP error="invalid_request", algs="ES256 PS256 EdDSA"`,
+			400, `DPoP error="invalid_request", algs="ES256 PS256 EdDSA Ed25519"`,
 		},
 		// The proof's ath is bound to the real token, so the proof itself
 		// is invalid for any other (RFC 9449 §4.3).
 		"DPoP with another token": {
 			resource.VerifyRequest{Authorization: "DPoP not-a-token", DPoPProofs: []string{f.dpopProof}},
-			401, `DPoP error="invalid_dpop_proof", algs="ES256 PS256 EdDSA"`,
+			401, `DPoP error="invalid_dpop_proof", algs="ES256 PS256 EdDSA Ed25519"`,
 		},
 		"two DPoP proofs": {
 			resource.VerifyRequest{Authorization: "DPoP " + f.accessToken, DPoPProofs: []string{f.dpopProof, f.dpopProof}},
-			401, `DPoP error="invalid_dpop_proof", algs="ES256 PS256 EdDSA"`,
+			401, `DPoP error="invalid_dpop_proof", algs="ES256 PS256 EdDSA Ed25519"`,
 		},
 		"Bearer without a token": {
 			resource.VerifyRequest{Authorization: "Bearer "},
@@ -119,7 +119,7 @@ func TestDPoPChallengeDoesNotModifyResolverError(t *testing.T) {
 	}
 	f.verifier = verifier
 	_, rec := challengeFor(t, f, resource.VerifyRequest{Authorization: "DPoP " + f.accessToken, DPoPProofs: []string{f.dpopProof}})
-	if want := `DPoP error="invalid_token", algs="ES256 PS256 EdDSA"`; rec.Header().Get("WWW-Authenticate") != want {
+	if want := `DPoP error="invalid_token", algs="ES256 PS256 EdDSA Ed25519"`; rec.Header().Get("WWW-Authenticate") != want {
 		t.Errorf("WWW-Authenticate = %q, want %q", rec.Header().Get("WWW-Authenticate"), want)
 	}
 	direct := httptest.NewRecorder()

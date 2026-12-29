@@ -2,8 +2,10 @@
 
 This page covers every breaking change from v0.30.0 onward; from
 v0.79.0, each tightened storage contract that a store of your own
-must now meet; and, from v0.81.0, each fix that can refuse something
-a deployment relies on: who each one affects and what to change.
+must now meet; from v0.81.0, each fix that can refuse something
+a deployment relies on; and, from v0.105.0, each default that accepts
+more than it did where the parts of a deployment have to agree on it:
+who each one affects and what to change.
 Releases with none of these aren't listed. [CHANGELOG.md](CHANGELOG.md)
 has the full history.
 
@@ -17,6 +19,52 @@ from oldest to newest.
 Most production-assurance changes only affect `Config.Assurance =
 AssuranceProduction`. A development-assurance setup built on `memstore`
 and `keys/ephemeral` needs only the steps not marked *production only*.
+
+## v0.105.0
+
+### `Ed25519` is accepted wherever a default accepted `EdDSA`
+
+**Affects:** nothing that worked before. Read on if your authorization
+server and resource servers are upgraded separately, or if you rely on
+the defaults accepting exactly ES256, PS256 and EdDSA.
+
+**Why:** `Ed25519` is RFC 9864's name for the signature FAPI 2.0 calls
+`EdDSA`, made with the same key. RFC 9864 deprecates the older name, and
+some client libraries sign under the new one only. FAPIgo accepted it
+only where a list named it, so a server built from
+`server.RecommendedAlgorithms()` refused such a client's assertions
+with `invalid_client`.
+
+**What changes:**
+
+- `server.RecommendedAlgorithmSet()` is ES256, PS256, EdDSA and
+  Ed25519, and so are the `ClientAssertion` and `RequestObject` lists of
+  `server.RecommendedAlgorithms()`.
+- A list left empty means the same four: `Algorithms.DPoPProof` in
+  `server.Config`, `DPoPProofAlgorithms` in `resource.Config` and in
+  `server.TokenRequestDPoPConfig`, `Algorithms` in `federation.Config`,
+  and `FederationAlgorithms` in `server.AutomaticRegistrationConfig`.
+- The server's metadata and a resource server's DPoP challenges list
+  `Ed25519` where those lists apply.
+
+A client still signs under the one name its registration gives it, and
+a list that names its algorithms means what it did.
+
+**What to change:** usually nothing.
+
+- **Resource servers upgraded after the authorization server.** An
+  authorization server on v0.105.0 accepts a DPoP proof named `Ed25519`,
+  and a resource server built with an earlier release refuses it, so a
+  client signing its proofs that way would be issued a token it can't
+  use. Upgrade the resource servers first, or set the authorization
+  server's `Algorithms.DPoPProof` to
+  `server.AlgorithmSet{fapi.ES256, fapi.PS256, fapi.EdDSA}` until they
+  are. The same holds for a resource server that isn't FAPIgo's and
+  doesn't accept the name.
+- **To keep the earlier lists,** name them: those three algorithms for
+  `ClientAssertion`, `RequestObject` and `DPoPProof`, and for
+  `resource.Config.DPoPProofAlgorithms` and
+  `federation.Config.Algorithms`.
 
 ## sqlstore v0.19.0
 

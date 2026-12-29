@@ -68,6 +68,8 @@ var legs = []leg{
 	{"ciba-poll-denied", "CIBA poll: the user denies the request", cibaPollDenied},
 	{cibaPingDeniedLeg, "CIBA ping: the user denies the request, and the server pings", cibaPingDenied},
 	{"revocation-mtls", "as revocation, with mutual-TLS client authentication and certificate-bound tokens", revocation},
+	{"code-pkjwt-dpop-rar", "authorization code + PAR with authorization_details (RFC 9396): the details granted, from the code exchange and a refresh", richAuthorization},
+	{"message-signing-rar", "as code-pkjwt-dpop-rar, with the authorization_details in a signed request object", richAuthorizationSigned},
 }
 
 // needsNotifications reports whether a run of only, or of every leg

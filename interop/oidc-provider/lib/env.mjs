@@ -50,3 +50,14 @@ export const DENIED_CLIENTS = ['fapigo-sp-pkjwt-dpop-denied', 'fapigo-ms-pkjwt-d
 // for, and the scope the provider issues for it.
 export const ACCOUNTS_RESOURCE = `${urls.op}/accounts`
 export const ACCOUNTS_SCOPE = 'accounts'
+
+// Rich Authorization Requests (RFC 9396): the one authorization details
+// type the provider knows, the RFC's own example, and the test user's
+// rule for it. They approve a payment up to the limit and leave a
+// larger one out of what they grant, so a client asking for both is
+// granted less than it asked for.
+export const PAYMENT_TYPE = 'payment_initiation'
+export const PAYMENT_APPROVAL_LIMIT = 100
+export function userApproves(detail) {
+  return Number(detail.instructedAmount?.amount) <= PAYMENT_APPROVAL_LIMIT
+}

@@ -126,6 +126,16 @@ type legConfig struct {
 	Scope    []string `json:"scope"`
 	Resource []string `json:"resource,omitempty"`
 
+	// AuthorizationDetails, for a Rich Authorization Requests leg (RFC
+	// 9396), is the detail objects the client asks for.
+	AuthorizationDetails []json.RawMessage `json:"authorization_details,omitempty"`
+
+	// GrantedAuthorizationDetails is the array of them the server
+	// grants, which each token response must carry: what the test user
+	// approves, which is fewer than the client asked for where the
+	// server lets its user choose.
+	GrantedAuthorizationDetails json.RawMessage `json:"granted_authorization_details,omitempty"`
+
 	// Prompt, if set, is sent as the authorization request's prompt
 	// (OIDC Core §3.1.2.1): "consent" for a server that, following OIDC
 	// Core §11, issues a refresh token for offline_access only with it.

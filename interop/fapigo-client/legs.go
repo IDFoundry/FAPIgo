@@ -51,7 +51,9 @@ func authorize(ctx context.Context, r run, shape clientShape, browser *userAgent
 	if err != nil {
 		return nil, nil, err
 	}
-	session, err := cl.BeginAuthorization(ctx, client.BeginAuthorizationRequest{Scope: r.leg.Scope, Resource: r.leg.Resource, Prompt: r.leg.Prompt})
+	session, err := cl.BeginAuthorization(ctx, client.BeginAuthorizationRequest{
+		Scope: r.leg.Scope, Resource: r.leg.Resource, Prompt: r.leg.Prompt, AuthorizationDetails: r.leg.AuthorizationDetails,
+	})
 	if err != nil {
 		return nil, nil, fmt.Errorf("begin authorization: %w", err)
 	}

@@ -865,9 +865,17 @@ type Config struct {
 
 	// IgnoreUnregisteredPARScopes narrows a pushed authorization request to
 	// scopes permitted for its client, for OpenID4VCI 1.0 §5.1.2. Under
-	// OAuthOnly it also drops openid. An explicit scope with no permitted
-	// values is refused. Consent and token issuance use the narrowed scope.
-	// Other grants and subsequent checks of a stored grant remain strict.
+	// OAuthOnly it also drops openid. Consent and token issuance use the
+	// narrowed scope. Other grants and subsequent checks of a stored grant
+	// remain strict. A malformed scope value is still refused.
+	//
+	// A scope with no permitted value is refused with invalid_scope, unless
+	// the request also carries authorization_details. Then the scope is
+	// ignored whole, and the request goes on as one that sent no scope: the
+	// details alone say what it asks for. The token response of such a
+	// request has no scope member. RFC 6749 §5.1 has a client read that as
+	// the scope it asked for, though none of it was granted; what was
+	// granted is in the response's authorization_details (RFC 9396 §7).
 	IgnoreUnregisteredPARScopes bool
 
 	// Federation configures this server's OpenID Federation 1.0

@@ -1075,11 +1075,27 @@ func (s *Server) checkPARScope(params map[string]json.RawMessage, client storage
 			allowed = append(allowed, value)
 		}
 	}
-	if len(allowed) == 0 {
+	switch {
+	case len(allowed) > 0:
+		params["scope"], _ = json.Marshal(strings.Join(allowed, " "))
+	case requestsAuthorizationDetails(params):
+		// Nothing of the scope is left, but the request still asks for
+		// something: the scope is ignored whole, and the request goes on
+		// as one that sent none (OpenID4VCI 1.0 §5.1.2).
+		delete(params, "scope")
+	default:
 		return newError(ErrorInvalidScope, 400, "scope contains no permitted value", nil)
 	}
-	params["scope"], _ = json.Marshal(strings.Join(allowed, " "))
 	return nil
+}
+
+// requestsAuthorizationDetails reports whether params carries at least
+// one authorization detail. By the time a request's scope is checked,
+// checkExtensions has refused details that are malformed, of a type the
+// client may not use, or none of which the policy grants.
+func requestsAuthorizationDetails(params map[string]json.RawMessage) bool {
+	var details []json.RawMessage
+	return json.Unmarshal(params[authorizationDetailsParameter], &details) == nil && len(details) > 0
 }
 
 func (s *Server) validateScope(scope string, client storage.RegisteredClient) error {

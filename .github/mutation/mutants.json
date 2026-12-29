@@ -14798,5 +14798,53 @@
     ],
     "run": "^TestUserInfoClaimsReturnsOnlyWhatWasRequested$",
     "why": "the identity claims source is told the client a UserInfo response's claims are released to"
+  },
+  {
+    "id": "srv-par-ignored-scope-details-go-on",
+    "file": "server/par.go",
+    "old": "case requestsAuthorizationDetails(params):",
+    "new": "case false:",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestIgnoredPARScopeWithAuthorizationDetails$",
+    "why": "with Config.IgnoreUnregisteredPARScopes, a pushed request whose scope holds no permitted value goes on without it when it carries authorization details (OpenID4VCI 1.0 §5.1.2)"
+  },
+  {
+    "id": "srv-par-ignored-scope-needs-details",
+    "file": "server/par.go",
+    "old": "case requestsAuthorizationDetails(params):",
+    "new": "case true:",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^(TestIgnoredPARScopeWithAuthorizationDetails|TestNarrowPARScopes)$",
+    "why": "a pushed request whose scope holds no permitted value is refused with invalid_scope when it carries no authorization details"
+  },
+  {
+    "id": "srv-par-ignored-scope-is-dropped",
+    "file": "server/par.go",
+    "old": "\t\tdelete(params, \"scope\")\n\tdefault:",
+    "new": "\tdefault:",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestIgnoredPARScopeWithAuthorizationDetails$",
+    "why": "a scope ignored whole is removed from the stored request, so consent and the tokens never see a value the client isn't registered for"
+  },
+  {
+    "id": "srv-par-details-at-least-one",
+    "file": "server/par.go",
+    "old": "return json.Unmarshal(params[authorizationDetailsParameter], &details) == nil && len(details) > 0",
+    "new": "return json.Unmarshal(params[authorizationDetailsParameter], &details) == nil",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestRequestsAuthorizationDetails$",
+    "why": "an empty or null authorization_details doesn't count as a request for authorization details"
   }
 ]

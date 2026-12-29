@@ -22,6 +22,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"strings"
 	"time"
 
 	"go.idfoundry.dev/fapigo/client"
@@ -66,6 +67,7 @@ var legs = []leg{
 	{"message-signing-denied", "JAR via PAR + JARM: the user denies consent, the error in a JARM response", messageSigningDenied},
 	{"ciba-poll-denied", "CIBA poll: the user denies the request", cibaPollDenied},
 	{cibaPingDeniedLeg, "CIBA ping: the user denies the request, and the server pings", cibaPingDenied},
+	{"revocation-mtls", "as revocation, with mutual-TLS client authentication and certificate-bound tokens", revocation},
 }
 
 // needsNotifications reports whether a run of only, or of every leg
@@ -115,24 +117,8 @@ func runLegs(cfg runConfig, only string) bool {
 		}
 		ran++
 		label := fmt.Sprintf("%d %s (%s)", i+1, l.name, l.description)
-		legCfg, ok := cfg.Legs[l.name]
-		switch {
-		case !ok:
-			log.Printf("FAIL %s: no client configured for this leg", label)
+		if !runLeg(l, label, cfg, notifications) {
 			passed = false
-		case legCfg.Skip != "":
-			log.Printf("SKIP %s: %s", label, legCfg.Skip)
-		default:
-			ctx, cancel := context.WithTimeout(context.Background(), legTimeout)
-			start := time.Now()
-			err := l.run(ctx, run{cfg: cfg, leg: legCfg, notifications: notifications})
-			cancel()
-			if err != nil {
-				log.Printf("FAIL %s: %v", label, err)
-				passed = false
-			} else {
-				log.Printf("PASS %s [%s]", label, time.Since(start).Round(time.Millisecond))
-			}
 		}
 	}
 	if ran == 0 {
@@ -140,6 +126,53 @@ func runLegs(cfg runConfig, only string) bool {
 		return false
 	}
 	return passed
+}
+
+// runLeg runs one leg and reports it: PASS, FAIL, SKIP for a leg the
+// configuration says this server can't run, or XFAIL for one it says
+// this server refuses, which failed as it said. It returns whether the
+// run still stands.
+func runLeg(l leg, label string, cfg runConfig, notifications <-chan client.BackchannelNotification) bool {
+	legCfg, ok := cfg.Legs[l.name]
+	switch {
+	case !ok:
+		log.Printf("FAIL %s: no client configured for this leg", label)
+		return false
+	case legCfg.Skip != "":
+		log.Printf("SKIP %s: %s", label, legCfg.Skip)
+		return true
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), legTimeout)
+	start := time.Now()
+	err := l.run(ctx, run{cfg: cfg, leg: legCfg, notifications: notifications})
+	cancel()
+	switch expected := legCfg.ExpectedFailure; {
+	case expected != nil:
+		return reportExpectedFailure(label, *expected, err)
+	case err != nil:
+		log.Printf("FAIL %s: %v", label, err)
+		return false
+	}
+	log.Printf("PASS %s [%s]", label, time.Since(start).Round(time.Millisecond))
+	return true
+}
+
+// reportExpectedFailure reports a leg the configuration expected this
+// server to refuse, which ended with err. Only the failure it expected
+// leaves the run standing: a pass means the server no longer refuses
+// the leg, and another failure that it refuses it differently, and
+// either way what the suite records about the server no longer holds.
+func reportExpectedFailure(label string, expected expectedFailure, err error) bool {
+	switch {
+	case err == nil:
+		log.Printf("FAIL %s: passed, where this server was expected to refuse it (%s). The difference is gone: run this as an ordinary leg", label, expected.Reason)
+		return false
+	case !strings.Contains(err.Error(), expected.Error):
+		log.Printf("FAIL %s: %v, where a failure naming %q was expected (%s)", label, err, expected.Error, expected.Reason)
+		return false
+	}
+	log.Printf("XFAIL %s: %s [%v]", label, expected.Reason, err)
+	return true
 }
 
 // serveNotifications serves the CIBA ping leg's

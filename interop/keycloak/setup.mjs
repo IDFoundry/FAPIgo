@@ -350,8 +350,88 @@ function responseAlgs(clientId, { jarm = false } = {}) {
   }
 }
 
-// Why the legs that need an Ed25519 signature are skipped.
+// --- the skipped legs' reasons, checked -------------------------------------
+
+// A skipped leg is one this release of Keycloak can't run. Each reason
+// is checked here against the running server, so a release that removes
+// one fails the run where the leg would have stayed skipped: the bump
+// to that release is when the leg gets written.
+
+// staleSkip is the error of a reason that no longer holds.
+const staleSkip = (what, legs) => new Error(
+  `${what}, so the skip of ${legs.join(', ')} is out of date: configure those legs here as ` +
+  'the oidc-provider suite does, and update the table in interop/README.md')
+
+const serverInfoResponse = await fetch(`${urls.keycloak}/admin/serverinfo`, { headers: { authorization: `Bearer ${token}` } })
+if (!serverInfoResponse.ok) {
+  throw new Error(`GET serverinfo: ${serverInfoResponse.status} ${await serverInfoResponse.text()}`)
+}
+const serverInfo = await serverInfoResponse.json()
+const keycloakVersion = serverInfo.systemInfo?.version
+const signatureAlgorithms = Object.keys(serverInfo.providers?.signature?.providers ?? {})
+// What the two checks below read: without these, a check would find
+// nothing and call every reason good.
+if (!keycloakVersion || !signatureAlgorithms.includes('ES256') || !signatureAlgorithms.includes('EdDSA')) {
+  throw new Error(`serverinfo names no version, or its signature providers (${signatureAlgorithms}) lack ES256 or EdDSA`)
+}
+
+// ML-DSA: the pinned release has no signature provider for it. Its
+// nightly builds add one.
+const mldsaLegs = ['code-pkjwt-dpop-mldsa65', 'message-signing-mldsa65', 'code-pkjwt-dpop-mldsa87', 'message-signing-mldsa87']
+if (signatureAlgorithms.some((alg) => /^ML-?DSA/i.test(alg))) {
+  throw staleSkip(`Keycloak ${keycloakVersion} has an ML-DSA signature provider`, mldsaLegs)
+}
+const noMLDSA = `Keycloak ${keycloakVersion} implements no ML-DSA`
+
+// EdDSA: Keycloak has Ed25519 keys and EdDSA signatures, but its FAPI
+// 2.0 client profiles refuse a client that registers EdDSA for what it
+// signs or for its ID tokens ("not allowed signature algorithm"): their
+// secure-signature-algorithm executor allows ES256, ES384, ES512, PS256,
+// PS384 and PS512. The check registers a client like leg 1's under the
+// profile, naming the algorithm, and wants Keycloak's refusal. The same
+// client naming ES256 is the control: the profile takes it, so a
+// refusal is about the algorithm.
+const probeKey = signingKey('fapigo-probe')
+async function profileRefuses(attributes) {
+  const clientId = `fapigo-probe-${randomBytes(6).toString('hex')}`
+  let registered
+  try {
+    // Refused here, or when it is saved under the policy, as
+    // saveUnderPolicy saves the legs' clients.
+    await admin('POST', `/${REALM}/clients`, merge(
+      base(clientId, 'fapi2-dpop'), privateKeyJWT(probeKey), codeFlow, dpopBound, { attributes }))
+    ;[registered] = await admin('GET', `/${REALM}/clients?clientId=${clientId}`)
+    await admin('PUT', `/${REALM}/clients/${registered.id}`, registered)
+    return undefined
+  } catch (err) {
+    return err.message
+  } finally {
+    if (registered) {
+      await admin('DELETE', `/${REALM}/clients/${registered.id}`)
+    }
+  }
+}
+const control = await profileRefuses({ 'id.token.signed.response.alg': 'ES256' })
+if (control !== undefined) {
+  throw new Error(`the EdDSA check's control, a client naming ES256, was refused: ${control}`)
+}
+// Why the legs that need an Ed25519 signature are skipped, each with
+// the registration its client would make.
 const noEdDSA = "Keycloak's FAPI 2.0 client profiles refuse EdDSA"
+for (const [leg, attributes] of [
+  ['code-pkjwt-dpop-eddsa', { 'id.token.signed.response.alg': 'EdDSA' }],
+  ['code-pkjwt-dpop-ed25519', { 'id.token.signed.response.alg': 'Ed25519' }],
+  ['message-signing-eddsa', { 'token.endpoint.auth.signing.alg': 'EdDSA', 'request.object.signature.alg': 'EdDSA' }],
+  ['message-signing-ed25519', { 'token.endpoint.auth.signing.alg': 'Ed25519', 'request.object.signature.alg': 'Ed25519' }],
+]) {
+  const refusal = await profileRefuses(attributes)
+  if (refusal === undefined) {
+    throw staleSkip(`Keycloak ${keycloakVersion}'s FAPI 2.0 DPoP profile accepts a client registering ${JSON.stringify(attributes)}`, [leg])
+  }
+  if (!/signature algorithm/i.test(refusal)) {
+    throw new Error(`${leg}: the profile refused its registration, but not for the algorithm: ${refusal}`)
+  }
+}
 
 // The test user's sub is the ID Keycloak gave it.
 const [user] = await admin('GET', `/${REALM}/users?exact=true&username=${USERNAME}`)
@@ -427,12 +507,28 @@ const driver = {
       ...responseAlgs(msPkjwtDpopPS256, { jarm: true }),
       scope: ['openid'],
     },
-    // Leg 2's client, which then revokes its refresh token. Not leg
-    // 1's: Keycloak's revocation endpoint requires a DPoP proof of a
-    // client whose tokens are DPoP-bound (it answers invalid_dpop_proof,
-    // "DPoP proof is missing"), which neither RFC 7009 nor RFC 9449
-    // defines, and FAPIgo's client sends none there.
+    // Leg 1's client, which then revokes its refresh token, and which
+    // Keycloak refuses. Under the FAPI 2.0 DPoP profiles its revocation
+    // endpoint requires a DPoP proof ("DPoP proof is missing"), which
+    // neither RFC 7009 nor RFC 9449 defines and FAPIgo's client doesn't
+    // send. A proof wouldn't be enough: Keycloak then requires the
+    // token being revoked to be bound to the proof's key, and binds no
+    // confidential client's refresh token to one. The leg runs, and
+    // fails the run if Keycloak stops refusing it this way.
     revocation: {
+      client_id: spPkjwtDpop,
+      redirect_uri: redirectURI,
+      signing_key_file: codeDpopKey.file,
+      signing_key_id: codeDpopKey.kid,
+      ...responseAlgs(spPkjwtDpop),
+      scope: ['openid'],
+      expected_failure: {
+        error: 'invalid_dpop_proof',
+        reason: "Keycloak's FAPI 2.0 DPoP profiles require a DPoP proof to revoke a token, bound to that token, and bind no confidential client's refresh token",
+      },
+    },
+    // Leg 2's client, which revokes with its certificate.
+    'revocation-mtls': {
       client_id: spMtlsMtls,
       redirect_uri: redirectURI,
       tls_client: tls('client-mtls'),
@@ -478,17 +574,8 @@ const driver = {
       ...responseAlgs(cibaPingPkjwt),
       scope: ['openid'],
     },
-    // Keycloak's nightly builds add an ML-DSA key provider; the pinned
-    // release has none.
-    'code-pkjwt-dpop-mldsa65': { skip: 'Keycloak 26.8.4 implements no ML-DSA' },
-    'message-signing-mldsa65': { skip: 'Keycloak 26.8.4 implements no ML-DSA' },
-    'code-pkjwt-dpop-mldsa87': { skip: 'Keycloak 26.8.4 implements no ML-DSA' },
-    'message-signing-mldsa87': { skip: 'Keycloak 26.8.4 implements no ML-DSA' },
-    // Keycloak has Ed25519 keys and EdDSA signatures, but its FAPI 2.0
-    // client profiles refuse a client that registers EdDSA for what it
-    // signs or for its ID tokens ("not allowed signature algorithm"):
-    // their secure-signature-algorithm executor allows ES256, ES384,
-    // ES512, PS256, PS384 and PS512.
+    // The legs Keycloak can't run, for the reasons checked above.
+    ...Object.fromEntries(mldsaLegs.map((leg) => [leg, { skip: noMLDSA }])),
     'code-pkjwt-dpop-eddsa': { skip: noEdDSA },
     'code-pkjwt-dpop-ed25519': { skip: noEdDSA },
     'message-signing-eddsa': { skip: noEdDSA },

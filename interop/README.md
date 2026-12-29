@@ -99,10 +99,10 @@ use) each validate the ES256 ID token beside the ML-DSA-65 key.
 
 `openid-client/package.json` pins every direct dependency to an exact
 version and `package-lock.json` pins the whole tree; the runner installs
-with `npm ci`. Updates are made by hand: Dependabot proposed them
-weekly on GitHub, and nothing does on GitLab. A bump of
-`openid-client` also updates the table below and the version named in
-the top-level README.
+with `npm ci`. Updates are made by hand, when the
+[`peer-versions`](#newer-peer-releases) job says a newer release is
+out. A bump of `openid-client` also updates the table below and the
+version named in the top-level README.
 
 | Package | Version |
 |---------|---------|
@@ -126,15 +126,17 @@ the legs, and always stops the servers and deletes the directory. Set
 `INTEROP_AS_PORT`, `INTEROP_AS_MTLS_PORT`, `INTEROP_AS_MS_PORT`,
 `INTEROP_HARNESS_PORT`, `INTEROP_AS_EXT_PORT` or `INTEROP_AS_AKP_PORT`
 to move a port, and `INTEROP_KEEP_WORK_DIR=1` to keep the directory
-(configurations, keys, server logs) after the run.
+(configurations, keys, server logs) after the run. Set
+`INTEROP_REQUIRE_MLDSA=1`, as CI does, to fail on a Node.js without
+ML-DSA where legs 10 to 13 would be skipped.
 
 The `interop-openid-client` job in
 [`../.gitlab-ci.yml`](../.gitlab-ci.yml) runs it nightly (a pipeline
 with `SCHEDULE=interop`), on demand (a pipeline started with that
 variable, see [CONTRIBUTING.md](../CONTRIBUTING.md#ci)), and on a merge
 request that changes this suite or `cmd/conformance-as` and the
-packages it builds from. It is allowed to fail: a failure shows as a
-warning and doesn't block a merge.
+packages it builds from. A failing leg fails the job: it blocks the
+merge request, and fails the nightly pipeline.
 
 ## huskarl (Rust)
 
@@ -174,11 +176,11 @@ suite. The harness trusts only the run's test CA
 builds with `cargo build --locked`, and the `interop-huskarl` job in
 [`../.gitlab-ci.yml`](../.gitlab-ci.yml) pins the Rust toolchain
 (`RUSTUP_TOOLCHAIN`); it runs the suite nightly, on demand, and on a
-merge request that changes the suite or the server it drives, and is
-allowed to fail like the job above. Crate updates are made by hand:
-Dependabot proposed them weekly on GitHub, and nothing does on GitLab.
-A bump of `huskarl` also updates this table and the version named in
-the top-level README.
+merge request that changes the suite or the server it drives, and
+fails on a failing leg like the job above. Crate updates are made by
+hand, when the [`peer-versions`](#newer-peer-releases) job says a newer
+release is out. A bump of `huskarl` also updates this table and the
+version named in the top-level README.
 
 | Crate | Version |
 |-------|---------|
@@ -211,6 +213,25 @@ the one at fault.
   terms (the request, the response, the specification text), and note it
   below with a link, so the workaround in this suite is removed when the
   fix ships.
+
+## Newer peer releases
+
+Every suite pins its peer, so a run tests a change to FAPIgo and never
+one to the peer. Nothing proposes updates on GitLab, as Dependabot did
+on GitHub; the `peer-versions` job (`.gitlab/scripts/peer-versions`)
+stands in for it. It runs nightly with the suites, compares each pin
+with the newest release on npm, crates.io and quay.io, and ends with a
+warning when one is behind, listing the pins to move (for Keycloak,
+with the new image's digest):
+
+```sh
+go run ./.gitlab/scripts/peer-versions
+```
+
+A bump is a merge request changing the pin, its lock file and the
+versions this file and the top-level README name. Its pipeline runs the
+suite against the new release. A bump is also when to try a skipped leg
+again: the new release may implement what the skip records as missing.
 
 ## Known disagreements
 
@@ -317,9 +338,10 @@ leg can be marked skipped there with a reason.
 `oidc-provider/package.json` pins `oidc-provider` exactly and
 `package-lock.json` pins the whole tree; the runner installs with
 `npm ci --ignore-scripts`. The driver has no dependency besides FAPIgo.
-Updates are made by hand: Dependabot proposed them weekly on GitHub,
-and nothing does on GitLab. A bump of `oidc-provider` also updates the
-table below and the version named in the top-level README.
+Updates are made by hand, when the
+[`peer-versions`](#newer-peer-releases) job says a newer release is
+out. A bump of `oidc-provider` also updates the table below and the
+version named in the top-level README.
 
 | Package | Version |
 |---------|---------|
@@ -343,14 +365,15 @@ legs (the driver's notification endpoint uses 29446), and always stops
 the provider and deletes the directory. Set `INTEROP_OP_PORT`,
 `INTEROP_OP_MTLS_PORT` or `INTEROP_DRIVER_PORT` to move a port, and
 `INTEROP_KEEP_WORK_DIR=1` to keep the directory (configuration, keys,
-the provider's log) after the run. `fapigo-client -leg <name>` runs one
-leg.
+the provider's log) after the run. Set `INTEROP_REQUIRE_MLDSA=1`, as CI
+does, to fail on a Node.js without ML-DSA where legs 9 to 12 would be
+skipped. `fapigo-client -leg <name>` runs one leg.
 
 The `interop-oidc-provider` job in
 [`../.gitlab-ci.yml`](../.gitlab-ci.yml) runs it nightly, on demand,
 and on a merge request that changes this directory, the driver, or the
-packages FAPIgo's client builds from. It is allowed to fail: a failure
-shows as a warning and doesn't block a merge.
+packages FAPIgo's client builds from. A failing leg fails the job, as
+in the suites above.
 
 ## Keycloak: FAPIgo's client against a second independent server
 
@@ -431,10 +454,12 @@ the ID token's only when one is advertised.
 
 [`keycloak/Dockerfile`](keycloak/Dockerfile) is never built: its `FROM`
 line is the image the runner pulls and runs, pinned by tag and digest,
-and updates are made by hand: Dependabot proposed them weekly on
-GitHub, and nothing does on GitLab. A bump also updates the table
-below and the version named in the top-level README. `setup.mjs` and
-`harness.mjs` use Node.js's standard library only.
+and updates are made by hand, when the
+[`peer-versions`](#newer-peer-releases) job says a newer release is
+out, with its digest. A bump also updates the table below, the version
+`setup.mjs` names in its skip reasons, and the version named in the
+top-level README. `setup.mjs` and `harness.mjs` use Node.js's standard
+library only.
 
 | Image | Version |
 |-------|---------|
@@ -464,6 +489,5 @@ Keycloak's and the harness's logs) after the run.
 
 The `interop-keycloak` job in [`../.gitlab-ci.yml`](../.gitlab-ci.yml)
 runs it nightly, on demand, and on a merge request that changes this
-directory, the driver, or the packages FAPIgo's client builds from. It
-is allowed to fail: a failure shows as a warning and doesn't block a
-merge.
+directory, the driver, or the packages FAPIgo's client builds from. A
+failing leg fails the job, as in the suites above.

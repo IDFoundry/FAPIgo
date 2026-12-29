@@ -97,13 +97,19 @@ function mldsaATHash(accessToken) {
 }
 
 // mldsaUnsupported is why this Node.js can't verify alg (ML-DSA-65 or
-// ML-DSA-87), or undefined when it can.
+// ML-DSA-87), or undefined when it can. The legs that need it are then
+// skipped, unless INTEROP_REQUIRE_MLDSA=1 says they must run, as CI
+// does: then this throws, and the run fails.
 export async function mldsaUnsupported(alg = 'ML-DSA-65') {
   try {
     await webcrypto.subtle.generateKey({ name: alg }, false, ['sign', 'verify'])
     return undefined
   } catch {
-    return `Node.js ${process.version} has no ${alg} in WebCrypto (24.7 or later does)`
+    const reason = `Node.js ${process.version} has no ${alg} in WebCrypto (24.7 or later does)`
+    if (process.env.INTEROP_REQUIRE_MLDSA === '1') {
+      throw new Error(`${reason}, and INTEROP_REQUIRE_MLDSA=1 requires the ML-DSA legs to run`)
+    }
+    return reason
   }
 }
 

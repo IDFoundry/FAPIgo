@@ -304,13 +304,13 @@ its release notes can find.
 
 None open in FAPIgo.
 
-Two differences in Keycloak are recorded in the suites. Neither is
-reported upstream:
+Two differences in Keycloak are recorded in the suites:
 
 - **Keycloak's FAPI 2.0 client profiles refuse EdDSA**, for what a
   client signs and for its ID tokens, though FAPI 2.0 allows it. That
-  is within what the specifications allow. The Keycloak suite skips
-  those legs; oidc-provider runs them.
+  is within what the specifications allow, so it isn't reported
+  upstream. The Keycloak suite skips those legs; oidc-provider runs
+  them.
 - **A confidential client can't revoke its refresh token under
   Keycloak's FAPI 2.0 DPoP profiles.** Their revocation endpoint
   requires a DPoP proof, which neither RFC 7009 nor RFC 9449 defines
@@ -325,7 +325,10 @@ reported upstream:
   2026-12-29). The
   suite's `revocation` leg runs with that client as an expected
   failure, and `revocation-mtls` revokes with the certificate-bound
-  client, which Keycloak accepts.
+  client, which Keycloak accepts. Reported upstream as
+  [keycloak/keycloak#56647](https://github.com/keycloak/keycloak/issues/56647).
+  A release that fixes it fails the leg as an expected failure that
+  passed: it then becomes an ordinary leg.
 
 One more difference needed a change to FAPIgo's defaults, not to its
 behaviour. FAPI 2.0 names an Ed25519 key's signature `EdDSA`; RFC 9864

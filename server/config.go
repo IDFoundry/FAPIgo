@@ -236,9 +236,18 @@ type AlgorithmPolicy struct {
 	// under any other algorithm is refused with invalid_dpop_proof before
 	// its signature is checked, and Metadata's
 	// DPoPSigningAlgValuesSupported lists this set. Empty (the default)
-	// means ES256, PS256 and EdDSA, the set every server accepted before
-	// this field existed. That default stays fixed when this module adds
-	// an algorithm: a new one is accepted only once it's listed here.
+	// means FAPI 2.0's three algorithms: ES256, PS256 and EdDSA, the last
+	// under both of its names (EdDSA, and RFC 9864's Ed25519). That
+	// default stays fixed when this module adds an algorithm: a new one
+	// is accepted only once it's listed here.
+	//
+	// A resource server checks proofs against a list of its own
+	// (resource.Config.DPoPProofAlgorithms, with the same default). Keep
+	// the two the same: a proof this server accepts and a resource
+	// server refuses leaves the client with a token it can't use. A
+	// resource server built with a release before v0.105.0 has no
+	// Ed25519 in its default, so upgrade it first, or list ES256, PS256
+	// and EdDSA here until it is.
 	DPoPProof AlgorithmSet
 }
 
@@ -1022,7 +1031,8 @@ type AutomaticRegistrationConfig struct {
 	// FederationAlgorithms is federation.Config.Algorithms for the Trust
 	// Chains this server resolves: the algorithms an Entity Statement, a
 	// Trust Mark or another signed federation JWT may use. Empty (the
-	// default) means ES256, PS256 and EdDSA.
+	// default) means ES256, PS256 and EdDSA, the last under both of its
+	// names (EdDSA and Ed25519).
 	FederationAlgorithms AlgorithmSet
 
 	// MaxCacheAge bounds how long a resolved client's registration is

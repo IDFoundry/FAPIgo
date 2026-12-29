@@ -229,12 +229,6 @@ func newServerMux(resolved ResolvedConfig, allowLoopbackHTTP, dpopNonceChallenge
 		algorithms.ClientAssertion = append(slices.Clone(algorithms.ClientAssertion), extensionClientSignatureAlgorithms...)
 		algorithms.RequestObject = append(slices.Clone(algorithms.RequestObject), extensionClientSignatureAlgorithms...)
 	}
-	// Interop runs only (InteropConfig.Ed25519DPoPProofs): DPoP proofs
-	// under RFC 9864's name for EdDSA's Ed25519 variant too, as the
-	// recommended set accepts client assertions and request objects.
-	if resolved.Interop.Ed25519DPoPProofs {
-		algorithms.DPoPProof = server.RecommendedAlgorithmSet()
-	}
 	// Off by default (main.go's -userinfo-signing flag): the FAPI 2.0
 	// Security Profile doesn't require signed UserInfo responses, so
 	// this stays a worked-example opt-in rather than part of

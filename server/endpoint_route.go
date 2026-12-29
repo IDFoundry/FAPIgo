@@ -230,7 +230,7 @@ func unroutedMismatch(err error, primary, alias fapi.URL, route EndpointRoute) e
 
 // defaultDPoPProofAlgorithms is the set an empty
 // AlgorithmPolicy.DPoPProof stands for.
-var defaultDPoPProofAlgorithms = AlgorithmSet{fapi.ES256, fapi.PS256, fapi.EdDSA}
+var defaultDPoPProofAlgorithms = AlgorithmSet{fapi.ES256, fapi.PS256, fapi.EdDSA, fapi.Ed25519}
 
 // dpopProofAlgorithms is every algorithm this server accepts a DPoP
 // proof signed with: AlgorithmPolicy.DPoPProof, or

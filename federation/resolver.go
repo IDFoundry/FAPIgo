@@ -207,9 +207,10 @@ type Config struct {
 	// historical keys, resolve or Trust Mark status response. One signed
 	// with any other algorithm is refused before its signature is
 	// checked, on every candidate Trust Chain. Empty (the default) means
-	// ES256, PS256 and EdDSA, the set every Resolver accepted before this
-	// field existed. That default stays fixed when this module adds an
-	// algorithm: a new one is accepted only once it's listed here.
+	// FAPI 2.0's three algorithms: ES256, PS256 and EdDSA, the last under
+	// both of its names (EdDSA, and RFC 9864's Ed25519). That default
+	// stays fixed when this module adds an algorithm: a new one is
+	// accepted only once it's listed here.
 	Algorithms []fapi.SignatureAlgorithm
 
 	// ExtensionAlgorithms permits signature algorithms outside FAPI 2.0
@@ -268,7 +269,7 @@ type Resolver struct {
 }
 
 // defaultAlgorithms is the set an empty Config.Algorithms stands for.
-var defaultAlgorithms = []fapi.SignatureAlgorithm{fapi.ES256, fapi.PS256, fapi.EdDSA}
+var defaultAlgorithms = []fapi.SignatureAlgorithm{fapi.ES256, fapi.PS256, fapi.EdDSA, fapi.Ed25519}
 
 // NewResolver validates cfg and deps and returns a Resolver.
 //

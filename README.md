@@ -366,10 +366,9 @@ Not implemented, by design:
   §2.1, OpenID Connect Core §15.1 and Discovery §3 make it the default
   or require support for it. FAPIgo also implements `Ed25519`, RFC
   9864's fully-specified name for that EdDSA variant, as an algorithm
-  of its own. `server.RecommendedAlgorithmSet()` lists both names, for
-  client assertions and request objects; a DPoP proof or federation
-  list left empty has `EdDSA` alone, and accepts `Ed25519` only where
-  configuration names it;
+  of its own. `server.RecommendedAlgorithmSet()` lists both names, and
+  so does a DPoP proof or federation list left empty; a list that
+  names one of the two doesn't admit the other;
 - token introspection (RFC 7662), and so Message Signing's signed
   introspection responses;
 - JARM's `fragment.jwt` and `form_post.jwt` response modes: under Message

@@ -132,7 +132,7 @@ type Options struct {
 //     resource.Config.DPoPProofAlgorithms: the protected endpoints
 //     accept a DPoP proof signed with exactly the algorithms the
 //     server's own endpoints do (with it empty, both take their
-//     default, ES256, PS256 and EdDSA).
+//     default: ES256, PS256, and EdDSA under both of its names).
 //   - cfg.ExtensionAlgorithms, as the verifier's own: the protected
 //     endpoints accept an algorithm outside FAPI 2.0 only where the
 //     server does.

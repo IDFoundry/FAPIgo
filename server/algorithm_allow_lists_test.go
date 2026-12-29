@@ -61,9 +61,9 @@ func dpopProofSignedWith(t *testing.T, alg fapi.SignatureAlgorithm, endpoint str
 }
 
 // dpopAlgorithmCases are the guard cases every DPoP verifier must meet:
-// the empty policy accepts ES256, PS256 and EdDSA but not Ed25519, ES384
-// or ES512, which the type gained after that default was fixed, and a
-// set policy refuses whatever it leaves out — EdDSA and Ed25519
+// the empty policy accepts ES256, PS256 and EdDSA, the last under both
+// of its names, but not ES384 or ES512, which are outside FAPI 2.0, and
+// a set policy refuses whatever it leaves out — EdDSA and Ed25519
 // included, though they name the same signature. ES384 and ES512 are
 // refused with the config's ExtensionAlgorithms off, and with it on
 // unless the policy lists them; extensions is that switch, and is on
@@ -83,7 +83,7 @@ var dpopAlgorithmCases = []struct {
 	{"unlisted ES256", []fapi.SignatureAlgorithm{fapi.EdDSA}, fapi.ES256, false, false},
 	{"unlisted PS256", []fapi.SignatureAlgorithm{fapi.ES256, fapi.EdDSA}, fapi.PS256, false, false},
 	{"unlisted EdDSA", []fapi.SignatureAlgorithm{fapi.ES256}, fapi.EdDSA, false, false},
-	{"default refuses Ed25519", nil, fapi.Ed25519, false, false},
+	{"default accepts Ed25519", nil, fapi.Ed25519, false, true},
 	{"listed Ed25519", []fapi.SignatureAlgorithm{fapi.Ed25519}, fapi.Ed25519, false, true},
 	{"Ed25519 with only EdDSA listed", []fapi.SignatureAlgorithm{fapi.ES256, fapi.EdDSA}, fapi.Ed25519, false, false},
 	{"EdDSA with only Ed25519 listed", []fapi.SignatureAlgorithm{fapi.ES256, fapi.Ed25519}, fapi.EdDSA, false, false},
@@ -167,7 +167,7 @@ func TestMetadataListsDPoPProofAlgorithms(t *testing.T) {
 		policy server.AlgorithmSet
 		want   []string
 	}{
-		"default":    {nil, []string{"ES256", "PS256", "EdDSA"}},
+		"default":    {nil, []string{"ES256", "PS256", "EdDSA", "Ed25519"}},
 		"configured": {server.AlgorithmSet{fapi.EdDSA, fapi.ES256}, []string{"EdDSA", "ES256"}},
 		"Ed25519":    {server.AlgorithmSet{fapi.Ed25519, fapi.ES256}, []string{"Ed25519", "ES256"}},
 	} {

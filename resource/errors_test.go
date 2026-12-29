@@ -71,7 +71,7 @@ func TestErrorWriteJSONUsesDPoPSchemeForUseDPoPNonce(t *testing.T) {
 	rec := httptest.NewRecorder()
 	err.WriteJSON(rec)
 
-	if want := `DPoP error="use_dpop_nonce", algs="ES256 PS256 EdDSA"`; rec.Header().Get("WWW-Authenticate") != want {
+	if want := `DPoP error="use_dpop_nonce", algs="ES256 PS256 EdDSA Ed25519"`; rec.Header().Get("WWW-Authenticate") != want {
 		t.Fatalf("WWW-Authenticate = %q, want %q", rec.Header().Get("WWW-Authenticate"), want)
 	}
 }

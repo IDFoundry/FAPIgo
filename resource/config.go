@@ -86,10 +86,17 @@ type Config struct {
 	// §4.2) may be signed with. A proof under any other algorithm is
 	// refused with invalid_dpop_proof before its signature is checked,
 	// and the algs parameter of every DPoP challenge lists this set
-	// (§7.1). Empty (the default) means ES256, PS256 and EdDSA, the set
-	// every verifier accepted before this field existed. That default
-	// stays fixed when this module adds an algorithm: a new one is
-	// accepted only once it's listed here.
+	// (§7.1). Empty (the default) means FAPI 2.0's three algorithms:
+	// ES256, PS256 and EdDSA, the last under both of its names (EdDSA,
+	// and RFC 9864's Ed25519). That default stays fixed when this module
+	// adds an algorithm: a new one is accepted only once it's listed
+	// here.
+	//
+	// The authorization server checks the proofs of its token requests
+	// against a list of its own (server.Config.Algorithms.DPoPProof,
+	// with the same default). Keep the two the same: a proof it accepts
+	// and this verifier refuses leaves the client with a token it can't
+	// use here.
 	DPoPProofAlgorithms []fapi.SignatureAlgorithm
 
 	// ExtensionAlgorithms permits signature algorithms outside FAPI 2.0

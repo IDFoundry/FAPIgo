@@ -9,6 +9,7 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math/big"
 	"net"
@@ -345,6 +346,11 @@ func newSmokeHarnessWithOptions(t *testing.T, format AccessTokenFormat, dpopNonc
 			MaxHTTPResponseBytes: 1 << 16,
 			MaxJOSECompactBytes:  16 * 1024,
 		},
+	}
+	if resolved.TokenRevocation {
+		if clientCfg.Endpoints.Revocation, err = buildRevocationURL(issuer, false); err != nil {
+			t.Fatalf("build revocation url: %v", err)
+		}
 	}
 	var backchannelApprove, backchannelAuthenticate string
 	if ciba {
@@ -846,6 +852,40 @@ func TestSmokeAuthorizationDenied(t *testing.T) {
 	}
 	if denied.Code != "access_denied" {
 		t.Fatalf("denied.Code = %q, want %q", denied.Code, "access_denied")
+	}
+}
+
+// TestSmokeTokenRevocation: under -token-revocation, the client revokes
+// its refresh token at /revoke (RFC 7009), and a refresh with it is then
+// refused with invalid_grant.
+func TestSmokeTokenRevocation(t *testing.T) {
+	h := newSmokeHarnessWithOptions(t, AccessTokenFormatJWT, false, false, false, "", func(r *ResolvedConfig) {
+		r.TokenRevocation = true
+	})
+	ctx := context.Background()
+	scope := []string{"openid", "accounts", "offline_access"}
+
+	handle := h.runToConsent(ctx, scope)
+	rawQuery := h.submitDecision(ctx, handle, "approve", scope)
+	result, err := h.client.CompleteAuthorization(ctx, client.AuthorizationCallback{RawQuery: rawQuery, Session: h.session})
+	if err != nil {
+		t.Fatalf("CompleteAuthorization: %v", err)
+	}
+	success, ok := result.(client.CompletionSuccess)
+	if !ok {
+		t.Fatalf("CompleteAuthorization result = %T, want client.CompletionSuccess", result)
+	}
+
+	if err := h.client.RevokeToken(ctx, success.Tokens); err != nil {
+		t.Fatalf("RevokeToken: %v", err)
+	}
+	_, err = h.client.RefreshTokens(ctx, client.RefreshTokenRequest{Tokens: success.Tokens})
+	var clientErr *client.Error
+	if !errors.As(err, &clientErr) {
+		t.Fatalf("RefreshTokens after revocation: %v, want a *client.Error", err)
+	}
+	if response, ok := clientErr.ServerResponse(); !ok || response.Code != "invalid_grant" {
+		t.Fatalf("RefreshTokens after revocation: %v, want the server's invalid_grant", err)
 	}
 }
 

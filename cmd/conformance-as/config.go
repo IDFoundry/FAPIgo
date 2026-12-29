@@ -145,8 +145,8 @@ type ClientConfig struct {
 	// IDTokenSigningAlgorithm is the client's id_token_signed_response_alg
 	// (storage.RegisteredClientConfig.IDTokenSigningAlgorithm). Optional
 	// with the server's one ID token algorithm; under
-	// interop.extension_id_tokens, which offers three, each client names
-	// the one it's signed for.
+	// interop.extension_id_tokens or interop.fapi2_id_tokens, which
+	// offer several, each client names the one it's signed for.
 	IDTokenSigningAlgorithm string `json:"id_token_signing_algorithm,omitempty"`
 
 	// SenderConstrain selects how this client's access tokens are
@@ -240,6 +240,12 @@ type ResolvedConfig struct {
 	// pairwiseSubjects in wiring.go.
 	PairwiseSubjects bool
 
+	// TokenRevocation is not populated by Resolve either: main.go sets
+	// it from -token-revocation. When true, the server serves token
+	// revocation (RFC 7009) at /revoke and advertises it, with an mTLS
+	// alias under -mtls.
+	TokenRevocation bool
+
 	// Clients and ClientKeys are two parallel slices, joined by
 	// ClientID: Clients feeds memstore.NewClientRepository (is this
 	// client registered at all), ClientKeys feeds
@@ -287,6 +293,40 @@ type InteropConfig struct {
 	// (client_assertion_algorithm, request_object_algorithm) and
 	// registers its key, an AKP JWK for ML-DSA.
 	ExtensionClientSignatures bool `json:"extension_client_signatures,omitempty"`
+
+	// FAPI2IDTokens offers PS256 and EdDSA ID tokens beside ES256, FAPI
+	// 2.0's other two algorithms, and EdDSA under RFC 9864's name
+	// Ed25519 too, with a key for each. Each client names the algorithm
+	// it's signed for, as under ExtensionIDTokens. All of them are
+	// within FAPI 2.0, so this needs no ExtensionAlgorithms.
+	FAPI2IDTokens bool `json:"fapi2_id_tokens,omitempty"`
+
+	// Ed25519ClientSignatures accepts client assertions, request objects
+	// and DPoP proofs under RFC 9864's name Ed25519, beside ES256, PS256
+	// and EdDSA. It is the name some clients sign with an Ed25519 key
+	// under, and no default allow-list includes it
+	// (server.RecommendedAlgorithmSet).
+	Ed25519ClientSignatures bool `json:"ed25519_client_signatures,omitempty"`
+
+	// IssuerAudienceOnly leaves server.Config.CIBAEndpointURLAudiences
+	// off under -ciba, so a CIBA client's assertions must name the
+	// issuer alone (RFC 10070 §4), as every other client's must. The
+	// conformance runs leave it out: the OIDF FAPI-CIBA suite's
+	// assertions name endpoint URLs.
+	IssuerAudienceOnly bool `json:"issuer_audience_only,omitempty"`
+}
+
+// idTokenAlgorithms are the ID token algorithms c offers beside the
+// recommended one.
+func (c InteropConfig) idTokenAlgorithms() []fapi.SignatureAlgorithm {
+	var algs []fapi.SignatureAlgorithm
+	if c.FAPI2IDTokens {
+		algs = append(algs, fapi2IDTokenAlgorithms...)
+	}
+	if c.ExtensionIDTokens {
+		algs = append(algs, extensionIDTokenAlgorithms...)
+	}
+	return algs
 }
 
 // extensionAlgorithms reports whether any option needs

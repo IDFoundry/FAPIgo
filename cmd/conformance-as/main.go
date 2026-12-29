@@ -55,6 +55,7 @@ func main() {
 	cibaApprovalUIToken := flag.String("ciba-approval-ui-token", "", "if set, serve a token-gated manual approve/deny page at GET/POST /ciba-approve?token=<value> for driving pending CIBA backchannel authentication requests by hand — off by default")
 	mtls := flag.Bool("mtls", false, "enable a second TLS listener (mtls_listen_addr in the config file, or -mtls-listen) that requests but does not require a client certificate, advertised via mtls_endpoint_aliases (RFC 8705 §5) for a client registered sender_constrain=mtls — off by default; requires real TLS, incompatible with -insecure-http")
 	mtlsListenOverride := flag.String("mtls-listen", "", "override mtls_listen_addr from the config file")
+	tokenRevocation := flag.Bool("token-revocation", false, "serve token revocation (RFC 7009) at /revoke, advertised as revocation_endpoint and, under -mtls, among mtls_endpoint_aliases — off by default; not part of the FAPI 2.0 Security Profile itself")
 	pairwiseSubjects := flag.Bool("pairwise-subjects", false, "give every client pairwise subject identifiers (OpenID Connect Core §8) instead of public ones, derived by pairwise.NewReversible under keys generated at startup — off by default; the OIDF suite's FAPI plans run the same against either, which is what this leg checks")
 	federationTrustAnchorAdmin := flag.Bool("federation-trust-anchor-admin", false, "serve POST /internal/federation/trust-anchors, letting a caller add a Trust Anchor to this binary's own federation.Resolver at runtime without restarting — off by default; see dynamicFederationClients' own doc comment (federation_trust_anchor_admin.go) for why this exists and its security posture. Requires -config to set federation, and -federation-trust-anchor-admin-token")
 	federationTrustAnchorAdminToken := flag.String("federation-trust-anchor-admin-token", "", "the bearer token POST /internal/federation/trust-anchors requires (\"Authorization: Bearer <token>\"); required with -federation-trust-anchor-admin, which is refused without it")
@@ -96,6 +97,7 @@ func main() {
 	}
 
 	resolved.PairwiseSubjects = *pairwiseSubjects
+	resolved.TokenRevocation = *tokenRevocation
 
 	if *federationTrustAnchorAdmin && resolved.Federation == nil {
 		log.Fatal("conformance-as: -federation-trust-anchor-admin requires the config file to set federation")
@@ -323,6 +325,17 @@ func buildBackchannelAuthenticationURL(issuer fapi.URL, allowLoopbackHTTP bool) 
 		opts = append(opts, fapi.AllowLoopbackHTTP())
 	}
 	return fapi.ParseEndpointURL(issuer.String()+"/backchannel-authenticate", opts...)
+}
+
+// buildRevocationURL derives this binary's token revocation endpoint
+// URL ("/revoke") from issuer, the same way buildUserInfoURL derives
+// "/userinfo".
+func buildRevocationURL(issuer fapi.URL, allowLoopbackHTTP bool) (fapi.URL, error) {
+	var opts []fapi.URLOption
+	if allowLoopbackHTTP {
+		opts = append(opts, fapi.AllowLoopbackHTTP())
+	}
+	return fapi.ParseEndpointURL(issuer.String()+"/revoke", opts...)
 }
 
 // isLoopbackAddr reports whether addr's host (net.Listen-style

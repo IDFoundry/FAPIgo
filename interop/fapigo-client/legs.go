@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"slices"
 	"strings"
 
@@ -58,11 +59,47 @@ func authorize(ctx context.Context, r run, shape clientShape, browser *userAgent
 	if err != nil {
 		return nil, nil, fmt.Errorf("user agent: %w", err)
 	}
-	completion, err := cl.CompleteAuthorization(ctx, client.AuthorizationCallback{RawQuery: rawQuery, Session: session.Handle()})
+	callback := client.AuthorizationCallback{RawQuery: rawQuery, Session: session.Handle()}
+	if err := refusedWithoutIss(ctx, cl, callback); err != nil {
+		return nil, nil, err
+	}
+	completion, err := cl.CompleteAuthorization(ctx, callback)
 	if err != nil {
 		return nil, nil, fmt.Errorf("complete authorization: %w", err)
 	}
 	return cl, completion, nil
+}
+
+// refusedWithoutIss checks that cl requires the authorization
+// response's iss (RFC 9207), which a FAPI 2.0 server sends and says it
+// sends. The driver's own configuration tolerates a response without
+// one, so only NewFromDiscovery, reading the server's metadata, can
+// have made cl require it. The check hands cl the server's response
+// with the iss taken out, as a response mixed in from another server
+// would arrive, and wants it refused. cl refuses it before it consumes
+// the session, so the response as the server sent it then completes.
+//
+// A JARM response has no iss parameter to take out: the client checks
+// the issuer inside the signed response.
+func refusedWithoutIss(ctx context.Context, cl *client.Client, callback client.AuthorizationCallback) error {
+	params, err := url.ParseQuery(callback.RawQuery)
+	if err != nil {
+		return fmt.Errorf("authorization response: %w", err)
+	}
+	if params.Has("response") {
+		return nil
+	}
+	if !params.Has("iss") {
+		return errors.New("authorization response carries no iss (RFC 9207), which FAPI 2.0 requires of the server")
+	}
+	params.Del("iss")
+	callback.RawQuery = params.Encode()
+	_, err = cl.CompleteAuthorization(ctx, callback)
+	var refused *client.Error
+	if !errors.As(err, &refused) || refused.Code() != client.ErrorInvalidResponse {
+		return fmt.Errorf("authorization response without iss: %v, want it refused as an invalid response: the client doesn't require iss, though the server says it sends it", err)
+	}
+	return nil
 }
 
 // signIn is authorize with the user consenting: the tokens of the

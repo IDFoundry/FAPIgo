@@ -115,9 +115,15 @@ const baseline = {
   profile: 'fapi2-security',
   default_subject: SUBJECT,
   // A CIBA client's assertions name the issuer alone (RFC 10070 §4), as
-  // every other client's must: without this, -ciba also accepts the
-  // endpoint URLs the OIDF FAPI-CIBA suite signs with.
-  interop: { issuer_audience_only: true },
+  // every other client's must: without the first option, -ciba also
+  // accepts the endpoint URLs the OIDF FAPI-CIBA suite signs with. The
+  // second has ping notifications sent by the notifier FAPIgo ships
+  // (backchannelhttp), trusting the run's test CA alone, in place of
+  // cmd/conformance-as's own, which trusts any certificate.
+  interop: {
+    issuer_audience_only: true,
+    backchannel_notifier_ca_pem: readFileSync(join(certs, 'ca.crt'), 'utf8'),
+  },
   ciba_approval_certificate_thumbprints: [certificateThumbprint(join(certs, 'client-approval.crt'))],
   tls: { cert_file: join(certs, 'server.crt'), key_file: join(certs, 'server.key') },
   clients: [

@@ -69,6 +69,12 @@ type legConfig struct {
 	// Skip, if set, is why this leg can't run against this server.
 	Skip string `json:"skip,omitempty"`
 
+	// ExpectedFailure, if set, is a leg this server is known to refuse.
+	// It runs all the same, and counts against the run when it passes
+	// or fails another way: the difference it records is then gone or
+	// changed, and the suite's account of it is out of date.
+	ExpectedFailure *expectedFailure `json:"expected_failure,omitempty"`
+
 	ClientID    string `json:"client_id"`
 	RedirectURI string `json:"redirect_uri,omitempty"`
 
@@ -126,6 +132,16 @@ type legConfig struct {
 	Prompt []string `json:"prompt,omitempty"`
 }
 
+// expectedFailure is how a leg is known to fail against a server.
+type expectedFailure struct {
+	// Error is text the leg's error contains, such as the server's
+	// error code.
+	Error string `json:"error"`
+
+	// Reason is why the server refuses the leg.
+	Reason string `json:"reason"`
+}
+
 type tlsFiles struct {
 	CertFile string `json:"cert_file"`
 	KeyFile  string `json:"key_file"`
@@ -142,6 +158,11 @@ func loadConfig(path string) (runConfig, error) {
 	}
 	if cfg.Issuer == "" || cfg.CAFile == "" || cfg.Subject == "" {
 		return runConfig{}, fmt.Errorf("%s: issuer, ca_file and subject are required", path)
+	}
+	for name, leg := range cfg.Legs {
+		if expected := leg.ExpectedFailure; expected != nil && (expected.Error == "" || expected.Reason == "") {
+			return runConfig{}, fmt.Errorf("%s: leg %s: expected_failure needs an error and a reason", path, name)
+		}
 	}
 	return cfg, nil
 }

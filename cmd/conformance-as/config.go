@@ -307,6 +307,17 @@ type InteropConfig struct {
 	// conformance runs leave it out: the OIDF FAPI-CIBA suite's
 	// assertions name endpoint URLs.
 	IssuerAudienceOnly bool `json:"issuer_audience_only,omitempty"`
+
+	// BackchannelNotifierCAPEM makes a -ciba server send its ping
+	// notifications with backchannelhttp.Notifier, the notifier this
+	// module ships, in place of this binary's own. It is the PEM of the
+	// certificate authority the clients' notification endpoints'
+	// certificates chain to, and the only one that notifier trusts; it
+	// may reach loopback hosts, where an interop suite's client runs.
+	// The conformance runs leave it out: the OIDF suite's notification
+	// endpoint presents a self-signed certificate, which this binary's
+	// notifier accepts and the shipped one refuses.
+	BackchannelNotifierCAPEM string `json:"backchannel_notifier_ca_pem,omitempty"`
 }
 
 // idTokenAlgorithms are the ID token algorithms c offers beside the

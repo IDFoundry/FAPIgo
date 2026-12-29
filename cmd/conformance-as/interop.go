@@ -3,13 +3,17 @@ package main
 import (
 	"context"
 	"crypto/mldsa"
+	"crypto/x509"
 	"encoding/json"
 	"fmt"
 
 	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/backchannelhttp"
+	"go.idfoundry.dev/fapigo/fapihttp"
 	"go.idfoundry.dev/fapigo/internal/jose"
 	"go.idfoundry.dev/fapigo/keys"
 	"go.idfoundry.dev/fapigo/keys/ephemeral"
+	"go.idfoundry.dev/fapigo/server"
 )
 
 // extensionIDTokenAlgorithms are the ID token algorithms
@@ -69,6 +73,26 @@ func (k idTokenKeys) Sign(ctx context.Context, req keys.SigningRequest) (keys.Si
 // PublicKey implements keys.KeyManager.
 func (k idTokenKeys) PublicKey(ctx context.Context, purpose keys.SigningPurpose, alg fapi.SignatureAlgorithm) (keys.PublicKeyInfo, error) {
 	return k.manager(purpose, alg).PublicKey(ctx, purpose, alg)
+}
+
+// backchannelNotifier is what a -ciba server sends CIBA ping
+// notifications with: this binary's own notifier, which trusts any
+// certificate, or, under BackchannelNotifierCAPEM, the notifier this
+// module ships, as a deployment would configure it for clients behind
+// that certificate authority. The loopback exception is the one thing
+// a deployment wouldn't set.
+func (c InteropConfig) backchannelNotifier() (server.BackchannelNotifier, error) {
+	if c.BackchannelNotifierCAPEM == "" {
+		return newHTTPBackchannelNotifier(), nil
+	}
+	roots := x509.NewCertPool()
+	if !roots.AppendCertsFromPEM([]byte(c.BackchannelNotifierCAPEM)) {
+		return nil, fmt.Errorf("interop.backchannel_notifier_ca_pem contains no certificate")
+	}
+	transport := fapihttp.RecommendedTransportConfig()
+	transport.AllowLoopbackHosts = true
+	transport.RootCAs = roots
+	return backchannelhttp.New(backchannelhttp.Config{Transport: transport, Timeout: backchannelNotificationTimeout})
 }
 
 // unusedAKPKeyID is the kid of the key InteropConfig.UnusedAKPKey

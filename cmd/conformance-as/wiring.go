@@ -487,8 +487,13 @@ func newServerMux(resolved ResolvedConfig, allowLoopbackHTTP, dpopNonceChallenge
 		// (config.go's own default) never triggers a Notify call at
 		// all, so wiring the real notifier unconditionally here is safe
 		// regardless of which delivery mode any given registered client
-		// actually uses.
-		srvDeps.BackchannelNotifier = newHTTPBackchannelNotifier()
+		// actually uses. An interop suite has the module's own notifier
+		// send them (InteropConfig.BackchannelNotifierCAPEM).
+		notifier, err := resolved.Interop.backchannelNotifier()
+		if err != nil {
+			return nil, err
+		}
+		srvDeps.BackchannelNotifier = notifier
 	}
 	srv, err := server.New(srvCfg, srvDeps)
 	if err != nil {

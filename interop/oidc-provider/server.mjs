@@ -131,6 +131,7 @@ const provider = new Provider(urls.op, {
       pushed_authorization_request_endpoint: `${urls.opMTLS}/request`,
       userinfo_endpoint: `${urls.opMTLS}/me`,
       backchannel_authentication_endpoint: `${urls.opMTLS}/backchannel`,
+      revocation_endpoint: `${urls.opMTLS}/token/revocation`,
     },
   },
   features: {

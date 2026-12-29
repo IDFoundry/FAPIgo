@@ -342,6 +342,16 @@ const driver = {
       scope: ['openid', 'offline_access'],
       prompt: ['consent'],
     },
+    // Leg 2's client, which revokes with its certificate, at the
+    // revocation endpoint's mTLS alias.
+    'revocation-mtls': {
+      client_id: spMtlsMtls,
+      id_token_signed_response_alg: idTokenAlg[spMtlsMtls],
+      redirect_uri: redirectURI,
+      tls_client: tls('client-mtls'),
+      scope: ['openid', 'offline_access'],
+      prompt: ['consent'],
+    },
     'consent-denied': {
       client_id: spPkjwtDpopDenied,
       id_token_signed_response_alg: idTokenAlg[spPkjwtDpopDenied],

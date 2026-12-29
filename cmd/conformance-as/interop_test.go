@@ -22,11 +22,23 @@ func interopServer(t *testing.T, interop InteropConfig) http.Handler {
 // mutate leaves it.
 func serverWith(t *testing.T, mutate func(*ResolvedConfig)) http.Handler {
 	t.Helper()
+	resolved := minimalConfig(t)
+	mutate(&resolved)
+	mux, err := newServerMux(resolved, false, false, false, false, false, "", "")
+	if err != nil {
+		t.Fatalf("newServerMux: %v", err)
+	}
+	return mux
+}
+
+// minimalConfig is the least configuration a server is built from.
+func minimalConfig(t *testing.T) ResolvedConfig {
+	t.Helper()
 	issuer, err := fapi.ParseIssuerURL("https://as.interop.test")
 	if err != nil {
 		t.Fatal(err)
 	}
-	resolved := ResolvedConfig{
+	return ResolvedConfig{
 		ListenAddr:        "127.0.0.1:0",
 		Issuer:            issuer,
 		Profile:           server.ProfileFAPISecurity,
@@ -36,12 +48,6 @@ func serverWith(t *testing.T, mutate func(*ResolvedConfig)) http.Handler {
 		AccessTokenFormat: AccessTokenFormatJWT,
 		AdvertisedScopes:  []string{"openid"},
 	}
-	mutate(&resolved)
-	mux, err := newServerMux(resolved, false, false, false, false, false, "", "")
-	if err != nil {
-		t.Fatalf("newServerMux: %v", err)
-	}
-	return mux
 }
 
 // get decodes the JSON mux serves at path into v.

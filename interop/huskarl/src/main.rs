@@ -18,7 +18,7 @@ use harness::{Result, Run};
 
 type Leg = for<'a> fn(&'a Run) -> Pin<Box<dyn Future<Output = Result<()>> + 'a>>;
 
-const LEGS: [(&str, Leg); 17] = [
+const LEGS: [(&str, Leg); 19] = [
     (
         "1 authorization code + PAR + PKCE + private_key_jwt + DPoP, UserInfo, resource, refresh",
         |run| Box::pin(legs::authorization_code_dpop(run)),
@@ -84,6 +84,14 @@ const LEGS: [(&str, Leg); 17] = [
     (
         "24 authorization code + JAR via PAR + private_key_jwt + DPoP, the client signing with an Ed25519 key as EdDSA",
         |run| Box::pin(legs::client_signs_eddsa(run)),
+    ),
+    (
+        "25 authorization code + PAR with authorization_details (RFC 9396): granted, and narrowed by a refresh",
+        |run| Box::pin(legs::rich_authorization(run)),
+    ),
+    (
+        "26 message signing: authorization_details in a signed request object",
+        |run| Box::pin(legs::rich_authorization_jar(run)),
     ),
 ];
 

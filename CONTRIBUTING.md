@@ -350,8 +350,8 @@ remote tip again immediately before creation. If it moved during
 verification, retry the job to check the updated manifest.
 
 Run `go run .gitlab/scripts/release.go -dry-run` to preview the same
-decision and the release notes. It needs the remote default branch
-(`main` locally) and full history. It makes no GitLab API requests.
+decision and the release notes. It reads the default branch advertised
+by `origin` and needs full history. It makes no GitLab API requests.
 
 If the release job fails, check the reported commit and the protected
 tag before retrying. Retry the job in the pipeline for the commit that

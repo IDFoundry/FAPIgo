@@ -37,6 +37,7 @@ func newReleaseCheckout(t *testing.T, r manifestRepo) (releaseCheckout, string) 
 	first := r.merge(`{"fapigo":"0.1.0","sqlstore":"1.0.0"}`)
 	// Use a nonstandard default branch so a hardcoded main cannot pass.
 	r.git("branch", "-m", "stable")
+	r.git("branch", "archived/HEAD", base)
 	dir := filepath.Join(t.TempDir(), "job")
 	r.git("clone", "-q", r.dir, dir)
 	t.Setenv("CI_DEFAULT_BRANCH", "stable")
@@ -134,13 +135,18 @@ func TestReleaseJobUsesRemoteDefaultBranch(t *testing.T) {
 		body := commitBody(replacement)
 		job.publish(t, first, "", job.afterLibrary(releaseGet(200, body), tagGet(200, body))...)
 	})
+	t.Run("default branch changed and the old branch still exists", func(t *testing.T) {
+		r.git("checkout", "-qb", "new-default")
+		r.commit(`{"fapigo":"0.1.0","sqlstore":"0.9.0"}`)
+		job.publish(t, replacement, "origin/new-default", job.afterLibrary(noRelease, noTag)...)
+	})
 	t.Run("unreadable current manifest", func(t *testing.T) {
 		r.commit(`{"fapigo":`)
 		job.publish(t, replacement, "cannot read the current release manifest")
 	})
 	t.Run("unavailable origin with a cached branch", func(t *testing.T) {
 		r.git("-C", job.dir, "remote", "set-url", "origin", filepath.Join(t.TempDir(), "absent"))
-		job.preview(t, replacement, "cannot create a missing release (reading origin/stable", true)
+		job.preview(t, replacement, "cannot create a missing release (reading the default branch from origin", true)
 		job.publish(t, replacement, "origin")
 	})
 }
@@ -155,5 +161,12 @@ func TestReleaseJobRechecksBranchBeforePost(t *testing.T) {
 			r.git("-C", r.dir, "revert", "--no-edit", "-m", "1", first)
 		}
 	}
-	job.publish(t, first, "origin/stable moved from "+first, job.afterLibrary(noRelease, noTag)...)
+	job.publish(t, first, "moved from origin/stable at "+first, job.afterLibrary(noRelease, noTag)...)
+}
+
+func TestReleaseJobRequiresAnAdvertisedDefaultBranch(t *testing.T) {
+	r := newManifestRepo(t)
+	job, first := newReleaseCheckout(t, r)
+	r.git("checkout", "-q", "--detach", first)
+	job.publish(t, first, "origin did not report a default branch")
 }

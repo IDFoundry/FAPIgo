@@ -90,14 +90,10 @@ func run(dryRun bool) error {
 		client:  &http.Client{Timeout: 30 * time.Second},
 	}
 	ref := os.Getenv("CI_COMMIT_SHA")
-	branch := os.Getenv("CI_DEFAULT_BRANCH")
-	if !dryRun && (api.base == "" || api.project == "" || api.token == "" || ref == "" || branch == "") {
-		return errors.New("CI_API_V4_URL, CI_PROJECT_ID, CI_JOB_TOKEN, CI_COMMIT_SHA and CI_DEFAULT_BRANCH must be set (run in CI, or pass -dry-run)")
+	if !dryRun && (api.base == "" || api.project == "" || api.token == "" || ref == "") {
+		return errors.New("CI_API_V4_URL, CI_PROJECT_ID, CI_JOB_TOKEN and CI_COMMIT_SHA must be set (run in CI, or pass -dry-run)")
 	}
-	if branch == "" {
-		branch = "main" // local dry run
-	}
-	history, err := currentReleaseHistory(branch)
+	history, err := currentReleaseHistory()
 	if dryRun {
 		return previewReleases(manifest, ref, history, err)
 	}
@@ -217,23 +213,35 @@ type releaseHistory struct {
 	revisions   []manifestRevision
 }
 
-func remoteHead(branch string) (string, error) {
-	ref := "refs/heads/" + branch
+// Read the symbolic HEAD and its commit together. Even the default branch's
+// name recorded by an old pipeline may no longer be current.
+func remoteHead() (branch, tip string, err error) {
 	// A transport error can mention an authenticated origin URL. Report the
-	// branch and exit status without copying Git's transport diagnostics.
-	out, err := exec.Command("git", "ls-remote", "--exit-code", "--refs", "origin", ref).Output()
+	// exit status without copying Git's transport diagnostics.
+	out, err := exec.Command("git", "ls-remote", "--exit-code", "--symref", "origin", "HEAD").Output()
 	if err != nil {
-		return "", fmt.Errorf("reading origin/%s: %w", branch, err)
+		return "", "", fmt.Errorf("reading the default branch from origin: %w", err)
 	}
-	fields := strings.Fields(string(out))
-	if len(fields) != 2 || fields[1] != ref {
-		return "", fmt.Errorf("origin did not report an exact tip for %s", ref)
+	// Git's pattern can also match branch names ending in /HEAD.
+	for line := range strings.Lines(string(out)) {
+		value, ok := strings.CutSuffix(strings.TrimSpace(line), "\tHEAD")
+		if !ok {
+			continue
+		}
+		if symref, ok := strings.CutPrefix(value, "ref: "); ok {
+			branch, _ = strings.CutPrefix(symref, "refs/heads/")
+		} else {
+			tip = value
+		}
 	}
-	return fields[0], nil
+	if branch == "" || tip == "" {
+		return "", "", errors.New("origin did not report a default branch and its commit")
+	}
+	return branch, tip, nil
 }
 
-func currentReleaseHistory(branch string) (releaseHistory, error) {
-	tip, err := remoteHead(branch)
+func currentReleaseHistory() (releaseHistory, error) {
+	branch, tip, err := remoteHead()
 	if err != nil {
 		return releaseHistory{}, err
 	}
@@ -251,12 +259,12 @@ func currentReleaseHistory(branch string) (releaseHistory, error) {
 // confirmHead is the last check before a release POST. If the branch
 // moved during verification, a retry makes a fresh per-component decision.
 func (h releaseHistory) confirmHead() error {
-	tip, err := remoteHead(h.branch)
+	branch, tip, err := remoteHead()
 	if err != nil {
 		return err
 	}
-	if tip != h.tip {
-		return fmt.Errorf("origin/%s moved from %s to %s during release verification. Retry the job to check the updated manifest", h.branch, h.tip, tip)
+	if branch != h.branch || tip != h.tip {
+		return fmt.Errorf("default branch moved from origin/%s at %s to origin/%s at %s during release verification. Retry the job to check the updated manifest", h.branch, h.tip, branch, tip)
 	}
 	return nil
 }
@@ -325,7 +333,7 @@ func release(api gitlabAPI, c component, version, library, ref string, target re
 		return fmt.Errorf("%s: %w", tag, err)
 	}
 	if len(target.introduced) == 0 {
-		return fmt.Errorf("%s: %w", tag, target.inactive)
+		return fmt.Errorf("%s: version has no introduction on the default branch", tag)
 	}
 	released, err := api.alreadyReleased(tag, target.introduced)
 	if err != nil {

@@ -16,7 +16,7 @@ values, credentials and raw store errors out of it.
 | Operation | Target | What to record |
 | --- | --- | --- |
 | `RevokeGrant` | Application grant reference | Record success when the call returns nil. The method can mark an unknown grant ID revoked. An error can also follow a durable state change. |
-| `RevokeListedGrant` | Authorized subject and listed grant reference | Distinguish success, `errors.Is(err, server.ErrGrantNotListed)`, and an incomplete withdrawal. An absent entry does not establish prior ownership. |
+| `RevokeListedGrant` | Authorized subject and listed grant reference | Distinguish success, `errors.Is(err, server.ErrGrantNotListed)`, and an incomplete withdrawal. Retain the selected ID for a retry. An absent entry does not establish prior ownership. |
 | `RevokeSubjectGrants` | Authorized subject | Record the returned count on every outcome. A positive count with an error is partial success. A zero count with an error leaves the outcome incomplete. |
 
 ## Account closure example

@@ -104,8 +104,9 @@ func unrevokedDescription(code ErrorCode, failed []unrevoked) string {
 // CIBA grant goes first: once it's revoked, every token issued from it
 // is refused, and its GrantRegistry entry is no longer listed, whatever
 // fails next. A refresh token's entry is deleted only once the token is
-// revoked, so one that couldn't be stays listed for RevokeListedGrant or
-// RevokeSubjectGrants to revoke, as withdrawRefreshToken leaves it.
+// revoked, so one that couldn't be stays recorded for
+// RevokeSubjectGrants to revoke, or RevokeListedGrant given the entry's
+// ID, as withdrawRefreshToken leaves it.
 func (s *Server) revokeIssued(ctx context.Context, issued issuedTokens) []unrevoked {
 	var failed []unrevoked
 	if issued.codeGrantID != "" {

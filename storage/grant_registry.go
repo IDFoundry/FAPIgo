@@ -44,12 +44,16 @@ type GrantListing struct {
 	// entry whose ExpiresAt isn't after it is not listed.
 	Now time.Time
 
-	// Key, when set, asks only whether the entry with that Key is
-	// listed: the server sets it to confirm a grant it just recorded is
-	// still there, on each refresh token it issues. A store should then
-	// return at most that entry, found by its key, so the cost doesn't
+	// Key selects one entry within the subject's grants when set. The
+	// server sets it when withdrawing one listed grant and when confirming
+	// a grant it just recorded is still there. A store should return at
+	// most that entry, found by its key, so the cost doesn't
 	// grow with the subject's other grants. A store that ignores Key and
 	// lists all of the subject's entries is still correct, only slower.
+	//
+	// The entry is returned whole, as a listing without Key returns it:
+	// the server withdraws the grant from its Record, and can't from a
+	// GrantEntry holding the key alone.
 	Key string
 }
 
@@ -74,10 +78,10 @@ type GrantEntry struct {
 // RecordGrant stores entry, replacing any entry with the same Key.
 // ListGrants returns every entry with listing.SubjectKey whose ExpiresAt
 // is after listing.Now, in any order; with listing.Key set, it may return
-// only the entry with that Key. DeleteGrant deletes the entry with
-// key, and succeeds when there is none. A store that couldn't answer
-// wraps ErrStoreUnavailable. Run storagetest.TestGrantRegistryContract against an
-// implementation.
+// only the entry with that Key, whole all the same (GrantListing.Key).
+// DeleteGrant deletes the entry with key, and succeeds when there is
+// none. A store that couldn't answer wraps ErrStoreUnavailable. Run
+// storagetest.TestGrantRegistryContract against an implementation.
 //
 // An entry whose Record can't be read (sealed under a key the store no
 // longer has, say) is listed with a nil Record when others can be: the

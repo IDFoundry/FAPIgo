@@ -154,7 +154,9 @@ func (g pinnedGrants) CreateRefreshToken(ctx context.Context, token storage.NewR
 
 func (g pinnedGrants) RevokeRefreshToken(ctx context.Context, revocation storage.RefreshTokenRevocation) error {
 	err := g.deletingGrantStore.RevokeRefreshToken(ctx, revocation)
-	g.race.revoked.reach()
+	if isRevocation(ctx) {
+		g.race.revoked.reach()
+	}
 	return err
 }
 
@@ -173,15 +175,14 @@ func (r pinnedRegistry) RecordGrant(ctx context.Context, entry storage.NewGrantE
 
 func (r pinnedRegistry) ListGrants(ctx context.Context, listing storage.GrantListing) ([]storage.GrantEntry, error) {
 	entries, err := r.GrantRegistry.ListGrants(ctx, listing)
-	if listing.Key != "" {
-		// Only an issuance confirming its own entry lists by key.
+	if !isRevocation(ctx) && listing.Key != "" {
 		r.race.confirmed.reach()
 	}
 	return entries, err
 }
 
 func (r pinnedRegistry) DeleteGrant(ctx context.Context, key string) error {
-	if r.race.order == confirmedBeforeDeleted {
+	if isRevocation(ctx) && r.race.order == confirmedBeforeDeleted {
 		r.race.confirmed.await(r.race.issued)
 	}
 	return r.GrantRegistry.DeleteGrant(ctx, key)
@@ -301,23 +302,24 @@ func TestRevocationRacingIssuanceEndsItsRefreshToken(t *testing.T) {
 		"CIBA":               cibaIssuance,
 		"embedder grant":     embedderIssuance,
 	}
+	revocationCtx := context.WithValue(t.Context(), revocationOrderKey{}, true)
 	revocations := map[string]func(harness, server.SubjectID) error{
 		"RevokeSubjectGrants": func(h harness, subject server.SubjectID) error {
-			n, err := h.server.RevokeSubjectGrants(context.Background(), subject)
+			n, err := h.server.RevokeSubjectGrants(revocationCtx, subject)
 			if err == nil && n != 1 {
 				return fmt.Errorf("revoked %d grants, want 1", n)
 			}
 			return err
 		},
 		"RevokeListedGrant": func(h harness, subject server.SubjectID) error {
-			grants, err := h.server.ListGrants(context.Background(), subject)
+			grants, err := h.server.ListGrants(revocationCtx, subject)
 			if err != nil {
 				return err
 			}
 			if len(grants) != 1 {
 				return fmt.Errorf("ListGrants = %d grants, want 1", len(grants))
 			}
-			return h.server.RevokeListedGrant(context.Background(), subject, grants[0].ID)
+			return h.server.RevokeListedGrant(revocationCtx, subject, grants[0].ID)
 		},
 	}
 	orders := map[string]raceOrder{"confirmed before deleted": confirmedBeforeDeleted, "deleted before stored": deletedBeforeStored}

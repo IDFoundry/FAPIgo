@@ -79,7 +79,8 @@ func (s *Server) revokesGrants() bool {
 // has already revoked, but ListGrants doesn't list the entry while the
 // grant's record lasts, the entry expires with its refresh token (with
 // refresh token lifetimes of up to 400 days, it's never listed again),
-// and RevokeListedGrant and RevokeSubjectGrants remove it.
+// and RevokeSubjectGrants removes it, as RevokeListedGrant does when
+// given that entry's ID, which ListGrants no longer returns.
 //
 // The record lasts at least 400 days, or as long as anything issued
 // from the grant can still be used under the current Limits, if that's

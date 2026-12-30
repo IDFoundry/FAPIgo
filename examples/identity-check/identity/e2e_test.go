@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -25,6 +26,9 @@ type demo struct {
 	http  *http.Client
 	// interaction is the last consent form's interactioncookie tag.
 	interaction string
+	// userInfo is what the bank's successful UserInfo responses were
+	// seen to be on their way out.
+	userInfo *userInfoChecks
 }
 
 func start(t *testing.T) *demo {
@@ -41,19 +45,68 @@ func start(t *testing.T) *demo {
 	if err != nil {
 		t.Fatalf("identity.New: %v", err)
 	}
-	srv := &http.Server{Handler: checkUserInfoCaching(t, world.Handler()), TLSConfig: n.ServerTLS(), ReadHeaderTimeout: 5 * time.Second}
+	checks := &userInfoChecks{}
+	// Registered before the server's own cleanup, so that it runs after
+	// it: a response that could be cached fails the test from the test's
+	// goroutine, once no handler is left to see another.
+	t.Cleanup(func() { checks.report(t) })
+	srv := &http.Server{Handler: checkUserInfoCaching(checks, world.Handler()), TLSConfig: n.ServerTLS(), ReadHeaderTimeout: 5 * time.Second}
 	go func() { _ = srv.ServeTLS(listener, "", "") }()
 	t.Cleanup(func() { _ = srv.Close() })
 	jar, err := cookiejar.New(nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &demo{t: t, world: world, http: n.Browser(jar)}
+	return &demo{t: t, world: world, http: n.Browser(jar), userInfo: checks}
 }
 
-// Inspect the headers committed by the bank for both the signed and the
-// encrypted response exercised by the sign-in tests.
-func checkUserInfoCaching(t *testing.T, next http.Handler) http.Handler {
+// userInfoChecks is what checkUserInfoCaching saw of the bank's
+// successful UserInfo responses: how many of each form, and the
+// Cache-Control of any a cache could keep. A test that reaches UserInfo
+// asks for the count of the form it expects, since a check that never
+// ran, the route renamed or the flow stopping short of it, would pass
+// as one that found nothing wrong.
+type userInfoChecks struct {
+	mu        sync.Mutex
+	signed    int // compact JWS: three parts
+	encrypted int // compact JWE: five parts
+	cacheable []string
+}
+
+func (c *userInfoChecks) record(body, cacheControl string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	switch strings.Count(body, ".") {
+	case 2:
+		c.signed++
+	case 4:
+		c.encrypted++
+	}
+	if cacheControl != "no-store" {
+		c.cacheable = append(c.cacheable, cacheControl)
+	}
+}
+
+func (c *userInfoChecks) report(t *testing.T) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for _, cacheControl := range c.cacheable {
+		t.Errorf("UserInfo returned Cache-Control %q, want no-store", cacheControl)
+	}
+}
+
+// counts returns how many signed and how many encrypted UserInfo
+// responses have been checked so far.
+func (c *userInfoChecks) counts() (signed, encrypted int) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.signed, c.encrypted
+}
+
+// checkUserInfoCaching records, in checks, the headers the bank commits
+// for each successful UserInfo response, signed or encrypted, which the
+// sign-in tests cause it to send.
+func checkUserInfoCaching(checks *userInfoChecks, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/userinfo" {
 			next.ServeHTTP(w, r)
@@ -63,8 +116,8 @@ func checkUserInfoCaching(t *testing.T, next http.Handler) http.Handler {
 		next.ServeHTTP(rec, r)
 		res := rec.Result()
 		defer func() { _ = res.Body.Close() }()
-		if res.StatusCode == http.StatusOK && res.Header.Get("Cache-Control") != "no-store" {
-			t.Errorf("UserInfo returned Cache-Control %q, want no-store", res.Header.Get("Cache-Control"))
+		if res.StatusCode == http.StatusOK {
+			checks.record(rec.Body.String(), res.Header.Get("Cache-Control"))
 		}
 		maps.Copy(w.Header(), res.Header)
 		w.WriteHeader(res.StatusCode)
@@ -167,6 +220,9 @@ func TestVerifyWithFernway(t *testing.T) {
 		// DPoP server nonces: the bank and its UserInfo endpoint each
 		// challenge the first proof, and the retry carries the nonce.
 		"use_dpop_nonce", "DPoP-Nonce: ")
+	if _, encrypted := d.userInfo.counts(); encrypted == 0 {
+		t.Error("no encrypted UserInfo response was checked for Cache-Control: no-store")
+	}
 }
 
 func TestWithheldClaimsStayWithheld(t *testing.T) {
@@ -236,6 +292,9 @@ func TestVerifyWithBrightline(t *testing.T) {
 	mustContain(t, "Brightline's check", page, `pill ok">verified`, "Rivera", "signed (JWS)")
 	if strings.Contains(page, "Quay Street") {
 		t.Error("Brightline shows the address Sam withheld")
+	}
+	if signed, _ := d.userInfo.counts(); signed == 0 {
+		t.Error("no signed UserInfo response was checked for Cache-Control: no-store")
 	}
 }
 

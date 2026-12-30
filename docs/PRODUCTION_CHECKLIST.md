@@ -238,6 +238,11 @@ are things no constructor can check.
 - [ ] *(yours)* **`PeerCertificate` behind a proxy:** the same rule as
   the authorization server's, with `fapihttp.ForwardedClientCertificate`.
   [Verify a request](../GETTING_STARTED.md#verify-a-request)
+- [ ] *(yours)* **A UserInfo response no cache keeps.** Your handler
+  writes the response `serverresource.UserInfoClaims` builds, so it sets
+  `Cache-Control: no-store` on a successful one, whether JSON, signed
+  or encrypted.
+  [Verify a request](../GETTING_STARTED.md#verify-a-request)
 
 ## Client (`client`)
 

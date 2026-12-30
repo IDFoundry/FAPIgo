@@ -196,7 +196,7 @@ func testSweepWithTheGrantStoreFailing(t *testing.T) {
 	if err := h.server.RevokeListedGrant(ctx, subject, server.ListedGrantID(id)); !errors.Is(err, errStoreDown) || errors.Is(err, server.ErrGrantNotListed) {
 		t.Fatalf("RevokeListedGrant(selected), the refresh token's revocation failing = %v, want the failure", err)
 	}
-	if err := h.server.RevokeListedGrant(ctx, subject, "another-id"); !errors.Is(err, server.ErrGrantNotListed) {
+	if err := h.server.RevokeListedGrant(ctx, subject, server.ListedGrantID(registryKey("another-id"))); !errors.Is(err, server.ErrGrantNotListed) {
 		t.Fatalf("RevokeListedGrant(absent) = %v, want ErrGrantNotListed", err)
 	}
 	if len(*deleted) != 0 || !c.stored(refreshToken) {

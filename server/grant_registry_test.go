@@ -650,7 +650,7 @@ func TestRevokeListedGrantPastAnUnreadableEntry(t *testing.T) {
 	registry := &stubRegistry{}
 	h := stubRegistryHarness(t, registry)
 	registry.entries = []storage.GrantEntry{
-		{Key: "bad", ClientID: testClientID, Record: json.RawMessage(`{`), ExpiresAt: h.now.Add(time.Hour)},
+		{Key: registryKey("bad"), ClientID: testClientID, Record: json.RawMessage(`{`), ExpiresAt: h.now.Add(time.Hour)},
 		registryEntry(t, h, "good", testIssuer, "user-1", h.now, nil),
 	}
 	if err := h.server.RevokeListedGrant(t.Context(), mustSubjectID(t, "user-2"), server.ListedGrantID(registryKey("good"))); !errors.Is(err, server.ErrGrantNotListed) || len(registry.deleted) != 0 {
@@ -659,10 +659,10 @@ func TestRevokeListedGrantPastAnUnreadableEntry(t *testing.T) {
 	if err := h.server.RevokeListedGrant(context.Background(), mustSubjectID(t, "user-1"), server.ListedGrantID(registryKey("good"))); err != nil {
 		t.Fatalf("RevokeListedGrant(readable) = %v, want nil", err)
 	}
-	if err := h.server.RevokeListedGrant(context.Background(), mustSubjectID(t, "user-1"), "bad"); err == nil || errors.Is(err, server.ErrGrantNotListed) {
+	if err := h.server.RevokeListedGrant(context.Background(), mustSubjectID(t, "user-1"), server.ListedGrantID(registryKey("bad"))); err == nil || errors.Is(err, server.ErrGrantNotListed) {
 		t.Fatalf("RevokeListedGrant(unreadable) = %v, want the unreadable entry reported", err)
 	}
-	if err := h.server.RevokeListedGrant(context.Background(), mustSubjectID(t, "user-1"), "absent"); !errors.Is(err, server.ErrGrantNotListed) {
+	if err := h.server.RevokeListedGrant(context.Background(), mustSubjectID(t, "user-1"), server.ListedGrantID(registryKey("absent"))); !errors.Is(err, server.ErrGrantNotListed) {
 		t.Fatalf("RevokeListedGrant(absent) = %v, want ErrGrantNotListed", err)
 	}
 }
@@ -819,10 +819,35 @@ func testWithdrawalLookup(t *testing.T, ignoreKey bool, wantEntries int) {
 	}
 }
 
-func TestRevokeListedGrantEmptyIDSkipsRegistry(t *testing.T) {
-	h := stubRegistryHarness(t, &stubRegistry{listErr: errors.New("unexpected registry lookup")})
-	if err := h.server.RevokeListedGrant(t.Context(), mustSubjectID(t, "user-1"), ""); !errors.Is(err, server.ErrGrantNotListed) {
-		t.Fatalf("empty ID: %v, want ErrGrantNotListed without a lookup", err)
+// TestRevokeListedGrantAsksTheRegistryOnlyForAKey: the ID is the
+// application's, often a form value, and is what the registry is asked
+// for. One that hasn't the form of an entry's key, 43 base64url
+// characters, names no grant and is answered without a lookup; one that
+// has is looked up, whether or not an entry has it.
+func TestRevokeListedGrantAsksTheRegistryOnlyForAKey(t *testing.T) {
+	lookedUp := errors.New("the registry was asked")
+	h := stubRegistryHarness(t, &stubRegistry{listErr: lookedUp})
+	subject := mustSubjectID(t, "user-1")
+	key := registryKey("absent")
+	for name, id := range map[string]string{
+		"empty":             "",
+		"short":             key[:len(key)-1],
+		"long":              key + "A",
+		"padded":            key[:len(key)-1] + "=",
+		"standard alphabet": "+" + key[1:],
+		"a slash":           "/" + key[1:],
+		"a line break":      key[:len(key)-1] + "\n",
+		"a space":           " " + key[1:],
+		"a NUL":             "\x00" + key[1:],
+		"not ASCII":         "\u00e9" + key[2:],
+		"a SQL quote":       "'" + key[1:],
+	} {
+		if err := h.server.RevokeListedGrant(t.Context(), subject, server.ListedGrantID(id)); !errors.Is(err, server.ErrGrantNotListed) {
+			t.Errorf("%s ID %q: %v, want ErrGrantNotListed without a lookup", name, id, err)
+		}
+	}
+	if err := h.server.RevokeListedGrant(t.Context(), subject, server.ListedGrantID(key)); !errors.Is(err, lookedUp) {
+		t.Errorf("an ID of a key's form: %v, want the registry asked", err)
 	}
 }
 

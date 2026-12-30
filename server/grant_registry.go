@@ -91,6 +91,25 @@ func grantEntryKey(refreshTokenHash [32]byte) string {
 	return base64.RawURLEncoding.EncodeToString(sum[:])
 }
 
+// isGrantEntryKey reports whether key has the form grantEntryKey gives
+// every entry's key: a SHA-256 digest in unpadded base64url, 43
+// characters. No entry of this server's has a key of another form.
+func isGrantEntryKey(key string) bool {
+	if len(key) != base64.RawURLEncoding.EncodedLen(sha256.Size) {
+		return false
+	}
+	for i := range len(key) {
+		if !isBase64URLCharacter(key[i]) {
+			return false
+		}
+	}
+	return true
+}
+
+func isBase64URLCharacter(c byte) bool {
+	return 'A' <= c && c <= 'Z' || 'a' <= c && c <= 'z' || '0' <= c && c <= '9' || c == '-' || c == '_'
+}
+
 // grantSubjectKey is the GrantRegistry SubjectKey for subject at this
 // server's issuer, so servers with different issuers sharing a registry
 // list only their own grants.
@@ -424,9 +443,14 @@ func (s *Server) refreshTokenExpiry(issuedAt, storedExpiry time.Time) time.Time 
 // already revoked, it finishes revoking its refresh token and removing
 // its registry entry before returning ErrGrantNotListed. A failure to
 // read or clean up that entry is returned. Retry with the same subject
-// and id to finish a partial withdrawal. An empty id returns
-// ErrGrantNotListed. Use RevokeSubjectGrants to withdraw all the subject's
-// grants and finish outstanding cleanup across the account.
+// and id to finish a partial withdrawal. Use RevokeSubjectGrants to
+// withdraw all the subject's grants and finish outstanding cleanup
+// across the account.
+//
+// id comes from the application, often straight from a form, and is
+// what the registry is asked for. One that hasn't the form of a
+// ListedGrant.ID, an empty one included, names no grant: it returns
+// ErrGrantNotListed, and never reaches the registry.
 //
 // Taking subject as well as id means an ID from a form can only revoke a
 // grant of the subject the application has authenticated: the
@@ -437,7 +461,7 @@ func (s *Server) RevokeListedGrant(ctx context.Context, subject SubjectID, id Li
 	if err := s.checkGrantListing("RevokeListedGrant", subject); err != nil {
 		return err
 	}
-	if id == "" {
+	if !isGrantEntryKey(string(id)) {
 		return ErrGrantNotListed
 	}
 	l, err := s.listGrants(ctx, subject, id)

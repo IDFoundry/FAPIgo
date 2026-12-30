@@ -168,5 +168,12 @@ func TestReleaseJobRequiresAnAdvertisedDefaultBranch(t *testing.T) {
 	r := newManifestRepo(t)
 	job, first := newReleaseCheckout(t, r)
 	r.git("checkout", "-q", "--detach", first)
-	job.publish(t, first, "origin did not report a default branch")
+	t.Run("detached HEAD", func(t *testing.T) {
+		job.publish(t, first, "origin did not report a default branch")
+	})
+	r.git("tag", "marker", first)
+	r.git("symbolic-ref", "HEAD", "refs/tags/marker")
+	t.Run("HEAD pointing to a tag", func(t *testing.T) {
+		job.publish(t, first, "origin did not report a default branch")
+	})
 }

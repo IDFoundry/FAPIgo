@@ -223,18 +223,20 @@ func remoteHead() (branch, tip string, err error) {
 		return "", "", fmt.Errorf("reading the default branch from origin: %w", err)
 	}
 	// Git's pattern can also match branch names ending in /HEAD.
+	var symref string
 	for line := range strings.Lines(string(out)) {
 		value, ok := strings.CutSuffix(strings.TrimSpace(line), "\tHEAD")
 		if !ok {
 			continue
 		}
-		if symref, ok := strings.CutPrefix(value, "ref: "); ok {
-			branch, _ = strings.CutPrefix(symref, "refs/heads/")
+		if name, ok := strings.CutPrefix(value, "ref: "); ok {
+			symref = name
 		} else {
 			tip = value
 		}
 	}
-	if branch == "" || tip == "" {
+	branch, ok := strings.CutPrefix(symref, "refs/heads/")
+	if !ok || branch == "" || tip == "" {
 		return "", "", errors.New("origin did not report a default branch and its commit")
 	}
 	return branch, tip, nil

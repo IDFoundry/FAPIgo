@@ -341,8 +341,20 @@ A version can be introduced more than once. Reverting a release merge
 request brings the manifest back to the version before it, and
 preparing that release again introduces its version a second time. A
 release that exists is accepted at any commit that introduced its
-version. One that doesn't exist is created only by the pipeline for the
-latest of those commits.
+version on the default branch. To create a missing release, the publisher
+reads the current tip of that branch from `origin`. Its manifest must
+still name the version for that component, and the job must belong to the
+latest commit that introduced it. Unrelated commits and releases of the
+other component leave that pipeline eligible. The publisher checks the
+remote tip again immediately before creation. If it moved during
+verification, retry the job to check the updated manifest.
+Each remote tip lookup has a 30-second deadline. Fetching missing
+history has a two-minute deadline. A transport failure stops publication
+and the job log includes Git's diagnostic with URLs and the job token masked.
+
+Run `go run .gitlab/scripts/release.go -dry-run` to preview the same
+decision and the release notes. It reads the default branch advertised
+by `origin` and needs full history. It makes no GitLab API requests.
 
 If the release job fails, check the reported commit and the protected
 tag before retrying. Retry the job in the pipeline for the commit that
@@ -354,7 +366,10 @@ That pipeline may be unable to pass: a job before `release` fails at
 its commit for a reason no retry cures, a vulnerability reported since
 the merge request's pipeline ran, say. No later pipeline publishes the
 version then, and `release-prep.sh` finds nothing to release, since the
-manifest names the version already. Revert the release merge request,
+manifest names the version already. If a release job is in flight when
+withdrawing a version, cancel it, wait for it to stop, and check whether
+the tag was already created. The branch check and GitLab's release
+request are separate operations. Revert the release merge request,
 merge the fix, and run `release-prep.sh` again. Once the revert is
 merged the release job passes, verifying the version before. The
 pipeline for the new release merge request's commit then publishes the

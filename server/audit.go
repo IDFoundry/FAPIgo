@@ -218,6 +218,11 @@ type AuditEvent struct {
 // AuditSink records AuditEvents. Under AssuranceProduction, New requires
 // one to be configured.
 //
+// The server records revocation endpoint events here. For [Server.RevokeGrant],
+// [Server.RevokeListedGrant] and [Server.RevokeSubjectGrants], the application
+// owns the audit record. It knows the authenticated actor, the authorized
+// target and the result, including the count returned with a bulk error.
+//
 // By default auditing is best-effort: an error from Record is discarded
 // and the operation it describes carries on as if the event had been
 // recorded. A sink that also implements FailClosedAuditSink, with

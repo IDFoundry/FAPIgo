@@ -617,8 +617,11 @@ use one until it ages out (RFC 9449 §11, the FAPI 2.0 attacker model's
 A5). See [docs/guides/dpop.md](docs/guides/dpop.md).
 
 `Dependencies.Audit` (required under `AssuranceProduction`) is a
-`server.AuditSink` the server hands an `AuditEvent` for every
-security-significant outcome. Auditing is best-effort by default: an
+`server.AuditSink` to which the server sends its protocol audit events.
+Your application records its own administrative grant withdrawals.
+[Auditing grant withdrawals](docs/guides/grant-withdrawal-audit.md)
+
+Auditing through `server.AuditSink` is best-effort by default: an
 error from `Record` is ignored. If your deployment must not hand out a
 token without a record of it, have the sink also implement
 `server.FailClosedAuditSink`, with `AuditFailsClosed` returning true:
@@ -1116,7 +1119,11 @@ grants already revoked that way. Either way, the revocation store keeps
 these records for those 400 days at least, one for every revoked grant,
 reused code and refresh token revoked.
 
-**Closing an account.** `srv.RevokeSubjectGrants(ctx, subject)` revokes
+**Closing an account.** Record the authenticated actor, the subject and
+the returned count even when withdrawal returns an error.
+[Account-closure audit example](docs/guides/grant-withdrawal-audit.md#account-closure-example)
+
+`srv.RevokeSubjectGrants(ctx, subject)` revokes
 every grant the registry lists for the user, ending the refresh tokens
 of any already revoked another way too; if it reports a failure,
 calling it again finishes the job. With a CIBA inbox,

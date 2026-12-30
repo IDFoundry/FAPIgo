@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.106.0](https://gitlab.com/idfoundry/fapigo/-/compare/v0.105.0...v0.106.0) (2026-12-30)
+
+
+### ⚠ BREAKING CHANGES
+
+* **server:** Server.RevokeListedGrant acts only on the grant its ID names. It no longer revokes the refresh tokens or removes the registry entries of the subject's other grants revoked another way (RevokeGrant, RevokeToken or a reused authorization code), and no longer reports their read or cleanup failures; RevokeSubjectGrants still does both. A storage.GrantRegistry of your own must answer a ListGrants with Key set with the whole entry, its Record included, not the key alone. UPGRADING.md has the steps
+
+
+### Bug Fixes
+
+* **fapitest:** send no-store on the test server's UserInfo responses ([933474e](https://gitlab.com/idfoundry/fapigo/-/commit/933474e47157e20c87390b09637ce601668c0b81))
+* **server:** scope listed-grant withdrawal to the selected entry ([ae5aeb7](https://gitlab.com/idfoundry/fapigo/-/commit/ae5aeb7fdf9f1ba4b0e6b97bcd12b5e2c2c102b6))
+* **server:** ask the grant registry only for an ID of a key's form ([09e3f6e](https://gitlab.com/idfoundry/fapigo/-/commit/09e3f6ec0801cec9a71a514e8af973be4f4eb07d))
+* **storage:** require the whole entry from a grant listing by key ([4aa0a44](https://gitlab.com/idfoundry/fapigo/-/commit/4aa0a449ac181ee9f6aaac6e1c7dd57a3b2b88bc))
+
 ## [0.105.0](https://gitlab.com/idfoundry/fapigo/-/compare/v0.104.1...v0.105.0) (2026-12-29)
 
 

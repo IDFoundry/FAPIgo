@@ -9,7 +9,7 @@
 // version introduced again, by the revert of a later release or by a
 // release prepared again after its own was reverted, is accepted where
 // any of those commits released it, and created only by the pipeline for
-// the latest of them.
+// the latest of them while the remote default branch still names it.
 // Each release takes its notes from the version's section of CHANGELOG.md. It
 // authenticates with the job's own CI_JOB_TOKEN: no stored token.
 //
@@ -90,19 +90,23 @@ func run(dryRun bool) error {
 		client:  &http.Client{Timeout: 30 * time.Second},
 	}
 	ref := os.Getenv("CI_COMMIT_SHA")
-	if !dryRun && (api.base == "" || api.project == "" || api.token == "" || ref == "") {
-		return errors.New("CI_API_V4_URL, CI_PROJECT_ID, CI_JOB_TOKEN and CI_COMMIT_SHA must be set (run in CI, or pass -dry-run)")
+	branch := os.Getenv("CI_DEFAULT_BRANCH")
+	if !dryRun && (api.base == "" || api.project == "" || api.token == "" || ref == "" || branch == "") {
+		return errors.New("CI_API_V4_URL, CI_PROJECT_ID, CI_JOB_TOKEN, CI_COMMIT_SHA and CI_DEFAULT_BRANCH must be set (run in CI, or pass -dry-run)")
 	}
-
+	if branch == "" {
+		branch = "main" // local dry run
+	}
+	history, err := currentReleaseHistory(branch)
 	if dryRun {
-		return previewReleases(manifest, ref)
+		return previewReleases(manifest, ref, history, err)
 	}
-	commits, err := manifestCommits(ref, manifest)
 	if err != nil {
 		return err
 	}
 	for _, c := range components {
-		if err := release(api, c, manifest[c.name], manifest[libraryComponent], ref, commits[c.name]); err != nil {
+		version := manifest[c.name]
+		if err := release(api, c, version, manifest[libraryComponent], ref, history.target(c.name, version), history.confirmHead); err != nil {
 			return err
 		}
 	}
@@ -113,13 +117,14 @@ func run(dryRun bool) error {
 // prints the notes and which commit's pipeline creates the release, as
 // the job acting for ref would find them, HEAD when ref is empty. It
 // calls no API, so it can't say whether a release exists already.
-func previewReleases(manifest map[string]string, ref string) error {
+func previewReleases(manifest map[string]string, ref string, history releaseHistory, historyErr error) error {
 	if ref == "" {
-		if head, err := gitOutput("rev-parse", "HEAD"); err == nil {
-			ref = strings.TrimSpace(string(head))
+		head, err := gitOutput("rev-parse", "--verify", "HEAD")
+		if err != nil {
+			return err
 		}
+		ref = strings.TrimSpace(string(head))
 	}
-	commits, commitsErr := manifestCommits(ref, manifest)
 	for _, c := range components {
 		version := manifest[c.name]
 		if version == "" {
@@ -130,19 +135,22 @@ func previewReleases(manifest map[string]string, ref string) error {
 		if err != nil {
 			return fmt.Errorf("%s: %w", tag, err)
 		}
-		fmt.Printf("%s: %s, with notes:\n%s\n\n", tag, releasePlan(ref, commits[c.name], commitsErr), notes)
+		target := releaseTarget{inactive: historyErr}
+		if historyErr == nil {
+			target = history.target(c.name, version)
+		}
+		fmt.Printf("%s: %s, with notes:\n%s\n\n", tag, releasePlan(ref, target), notes)
 	}
-	return nil
+	return historyErr
 }
 
 // releasePlan says which commit's pipeline creates a version's release,
-// for a dry run acting for ref: introduced is the commits that
-// introduced the version, the latest first, or err why they couldn't be
-// found here, in a shallow clone, say.
-func releasePlan(ref string, introduced []string, err error) string {
-	if err != nil || len(introduced) == 0 {
-		return fmt.Sprintf("the commit that introduced it can't be established here (%v)", err)
+// for a dry run acting for ref against the current default branch.
+func releasePlan(ref string, target releaseTarget) string {
+	if target.inactive != nil {
+		return fmt.Sprintf("cannot create a missing release (%v)", target.inactive)
 	}
+	introduced := target.introduced
 	plan := fmt.Sprintf("introduced by %s, whose pipeline alone creates the release: this commit's, %s, only verifies one", introduced[0], ref)
 	if ref == introduced[0] {
 		plan = fmt.Sprintf("introduced by this commit, %s, whose pipeline creates the release if there is none", ref)
@@ -202,13 +210,58 @@ func manifestAt(sha string) (manifestRevision, error) {
 	return manifestRevision{sha: sha, versions: versions}, nil
 }
 
-// manifestCommits finds, for each current version, the main-branch
-// commits that introduced it, the latest first: each revision that names
-// the version where the revision before it doesn't. There is more than
-// one when the manifest came back to a version, as it does when a release
-// merge request is reverted. Comparing manifest values ignores formatting
-// and sibling releases.
-func manifestCommits(ref string, versions map[string]string) (map[string][]string, error) {
+// releaseHistory is the manifest history at an immutable tip read from
+// origin. A checkout or a cached remote-tracking ref can predate a withdrawal.
+type releaseHistory struct {
+	branch, tip string
+	revisions   []manifestRevision
+}
+
+func remoteHead(branch string) (string, error) {
+	ref := "refs/heads/" + branch
+	// A transport error can mention an authenticated origin URL. Report the
+	// branch and exit status without copying Git's transport diagnostics.
+	out, err := exec.Command("git", "ls-remote", "--exit-code", "--refs", "origin", ref).Output()
+	if err != nil {
+		return "", fmt.Errorf("reading origin/%s: %w", branch, err)
+	}
+	fields := strings.Fields(string(out))
+	if len(fields) != 2 || fields[1] != ref {
+		return "", fmt.Errorf("origin did not report an exact tip for %s", ref)
+	}
+	return fields[0], nil
+}
+
+func currentReleaseHistory(branch string) (releaseHistory, error) {
+	tip, err := remoteHead(branch)
+	if err != nil {
+		return releaseHistory{}, err
+	}
+	if err := exec.Command("git", "cat-file", "-e", tip+"^{commit}").Run(); err != nil {
+		// Bring a newer tip into an old checkout without moving any refs.
+		// Read only the advertised SHA even if the branch moves during fetch.
+		if err := exec.Command("git", "fetch", "--no-tags", "--no-recurse-submodules", "--no-write-fetch-head", "--refmap=", "origin", "refs/heads/"+branch).Run(); err != nil {
+			return releaseHistory{}, fmt.Errorf("fetching history for origin/%s at %s: %w", branch, tip, err)
+		}
+	}
+	revisions, err := manifestRevisions(tip)
+	return releaseHistory{branch: branch, tip: tip, revisions: revisions}, err
+}
+
+// confirmHead is the last check before a release POST. If the branch
+// moved during verification, a retry makes a fresh per-component decision.
+func (h releaseHistory) confirmHead() error {
+	tip, err := remoteHead(h.branch)
+	if err != nil {
+		return err
+	}
+	if tip != h.tip {
+		return fmt.Errorf("origin/%s moved from %s to %s during release verification. Retry the job to check the updated manifest", h.branch, h.tip, tip)
+	}
+	return nil
+}
+
+func manifestRevisions(ref string) ([]manifestRevision, error) {
 	history, err := manifestHistory(ref)
 	if err != nil {
 		return nil, err
@@ -221,15 +274,25 @@ func manifestCommits(ref string, versions map[string]string) (map[string][]strin
 		}
 		revisions = append(revisions, revision)
 	}
-	commits := make(map[string][]string)
-	for name, version := range versions {
-		// The latest revision is ref's manifest: it names every version.
-		if len(revisions) == 0 || revisions[0].versions[name] != version {
-			return nil, fmt.Errorf("cannot establish the release commit for %s %s at %s", name, version, ref)
-		}
-		commits[name] = introductions(revisions, name, version)
+	if len(revisions) == 0 || revisions[0].versions == nil {
+		return nil, fmt.Errorf("cannot read the current release manifest at %s", ref)
 	}
-	return commits, nil
+	return revisions, nil
+}
+
+// A withdrawn version can still have a valid existing release. Only a
+// version the branch currently names is eligible for creation.
+type releaseTarget struct {
+	introduced []string
+	inactive   error
+}
+
+func (h releaseHistory) target(name, version string) releaseTarget {
+	target := releaseTarget{introduced: introductions(h.revisions, name, version)}
+	if current := h.revisions[0].versions[name]; current != version {
+		target.inactive = fmt.Errorf("origin/%s at %s names %q for %s, cannot publish %q", h.branch, h.tip, current, name, version)
+	}
+	return target
 }
 
 // introductions returns the commits among revisions, the latest first,
@@ -250,10 +313,9 @@ func introductions(revisions []manifestRevision, name, version string) []string 
 // release creates c's release at version, unless it exists already.
 // library is the library's version in .release-manifest.json: released
 // by now, or by this run before c.
-// introduced is the commits that introduced version, the latest first
-// (manifestCommits): an existing release must be at one of them, and only
-// the pipeline for the latest, ref being it, creates a missing one.
-func release(api gitlabAPI, c component, version, library, ref string, introduced []string) error {
+// An existing release must be at one of the introductions on the default
+// branch. Only the latest introduction of an active version may create it.
+func release(api gitlabAPI, c component, version, library, ref string, target releaseTarget, confirmHead func() error) error {
 	if version == "" {
 		return fmt.Errorf(".release-manifest.json has no version for %s", c.name)
 	}
@@ -262,7 +324,10 @@ func release(api gitlabAPI, c component, version, library, ref string, introduce
 	if err != nil {
 		return fmt.Errorf("%s: %w", tag, err)
 	}
-	released, err := api.alreadyReleased(tag, introduced)
+	if len(target.introduced) == 0 {
+		return fmt.Errorf("%s: %w", tag, target.inactive)
+	}
+	released, err := api.alreadyReleased(tag, target.introduced)
 	if err != nil {
 		return fmt.Errorf("%s: %w", tag, err)
 	}
@@ -270,10 +335,16 @@ func release(api gitlabAPI, c component, version, library, ref string, introduce
 		fmt.Printf("%s: verified existing release at %s\n", tag, released)
 		return nil
 	}
-	if latest := introduced[0]; ref != latest {
+	if target.inactive != nil {
+		return fmt.Errorf("%s: %w", tag, target.inactive)
+	}
+	if latest := target.introduced[0]; ref != latest {
 		return fmt.Errorf("%s: release is missing. Retry the release job for %s, the main commit that introduced this version, or, if its pipeline can't pass, revert that release and prepare it again (see CONTRIBUTING.md, Releasing)", tag, latest)
 	}
 	if err := checkRequiredLibrary(c.goMod, library); err != nil {
+		return fmt.Errorf("%s: %w", tag, err)
+	}
+	if err := confirmHead(); err != nil {
 		return fmt.Errorf("%s: %w", tag, err)
 	}
 	if err := api.createRelease(tag, ref, notes); err != nil {

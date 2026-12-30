@@ -91,13 +91,20 @@ func (r manifestRepo) merge(data string) string {
 	return r.git("rev-parse", "HEAD")
 }
 
-// checkManifestCommits checks what manifestCommits finds for the pipeline
-// of ref, whose manifest names versions.
+// checkManifestCommits checks the introductions for each component on a
+// default branch whose tip is ref.
 func checkManifestCommits(t *testing.T, ref string, versions map[string]string, want map[string][]string) {
 	t.Helper()
-	got, err := manifestCommits(ref, versions)
-	if err != nil || !reflect.DeepEqual(got, want) {
-		t.Errorf("at %s got %v, %v; want %v", ref, got, err, want)
+	revisions, err := manifestRevisions(ref)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := releaseHistory{branch: "main", tip: ref, revisions: revisions}
+	for name, version := range versions {
+		got := h.target(name, version)
+		if got.inactive != nil || !reflect.DeepEqual(got.introduced, want[name]) {
+			t.Errorf("%s at %s got %v, %v; want %v", name, ref, got.introduced, got.inactive, want[name])
+		}
 	}
 }
 
@@ -118,14 +125,11 @@ func TestManifestCommits(t *testing.T) {
 	later := r.git("rev-parse", "HEAD")
 	versions := map[string]string{"fapigo": "0.3.0", "sqlstore": "0.2.0"}
 	checkManifestCommits(t, later, versions, map[string][]string{"fapigo": {rootOnly}, "sqlstore": {joint}})
-	if _, err := manifestCommits(joint, versions); err == nil {
-		t.Error("accepted a manifest version absent at the pipeline commit")
-	}
 
 	shallow := filepath.Join(t.TempDir(), "shallow")
 	r.git("clone", "-q", "--depth=1", "file://"+r.dir, shallow)
 	t.Chdir(shallow)
-	if _, err := manifestCommits(later, versions); err == nil {
+	if _, err := manifestRevisions(later); err == nil {
 		t.Error("accepted an incomplete release history")
 	}
 	if _, err := os.Stat(exported); err == nil {
@@ -148,7 +152,7 @@ func TestManifestCommitsOfAVersionIntroducedAgain(t *testing.T) {
 	after := map[string]string{"fapigo": "0.2.0", "sqlstore": "0.1.0"}
 	checkManifestCommits(t, reverted, before, map[string][]string{"fapigo": {reverted, first}, "sqlstore": {first}})
 	checkManifestCommits(t, again, after, map[string][]string{"fapigo": {again, abandoned}, "sqlstore": {first}})
-	// The abandoned release's own pipeline, retried, knows nothing later.
+	// The abandoned release's checkout alone cannot see the replacement.
 	checkManifestCommits(t, abandoned, after, map[string][]string{"fapigo": {abandoned}, "sqlstore": {first}})
 }
 
@@ -162,7 +166,7 @@ func TestManifestCommitsAfterAnUnreadableRevision(t *testing.T) {
 	repaired := r.commit(`{"fapigo":"0.1.0","sqlstore":"0.1.0"}`)
 
 	checkManifestCommits(t, repaired, versions, map[string][]string{"fapigo": {repaired, first}, "sqlstore": {repaired, first}})
-	if _, err := manifestCommits(broken, versions); err == nil {
+	if _, err := manifestRevisions(broken); err == nil {
 		t.Error("established a release commit from a manifest that names no version")
 	}
 }
@@ -174,7 +178,7 @@ func TestGitFailureCarriesWhatGitSaid(t *testing.T) {
 	t.Setenv("LC_ALL", "C")
 	r := newManifestRepo(t)
 	r.commit(`{"fapigo":"0.1.0","sqlstore":"0.1.0"}`)
-	_, err := manifestCommits(strings.Repeat("0", 40), map[string]string{"fapigo": "0.1.0", "sqlstore": "0.1.0"})
+	_, err := manifestRevisions(strings.Repeat("0", 40))
 	if err == nil || !strings.Contains(err.Error(), "fatal:") {
 		t.Errorf("a commit the repository doesn't have: %v, want git's own message in the error", err)
 	}
@@ -204,10 +208,10 @@ func TestReleasePlan(t *testing.T) {
 		},
 		"where the history can't say": {
 			laterSHA, nil, errors.New("verifying release commits requires a full Git history"),
-			[]string{"can't be established here", "requires a full Git history"}, "introduced by",
+			[]string{"cannot create a missing release", "requires a full Git history"}, "introduced by",
 		},
 	} {
-		got := releasePlan(tc.ref, tc.introduced, tc.err)
+		got := releasePlan(tc.ref, releaseTarget{introduced: tc.introduced, inactive: tc.err})
 		for _, want := range tc.want {
 			if !strings.Contains(got, want) {
 				t.Errorf("%s: %q, want it to say %q", name, got, want)
@@ -231,6 +235,7 @@ type releaseTransport struct {
 	t       *testing.T
 	ref     string // the commit a release is created at
 	replies []releaseReply
+	after   func(releaseReply)
 }
 
 func (tr *releaseTransport) RoundTrip(req *http.Request) (*http.Response, error) {
@@ -252,6 +257,9 @@ func (tr *releaseTransport) RoundTrip(req *http.Request) (*http.Response, error)
 		if fields["tag_name"] != "sqlstore/v1.0.0" || fields["ref"] != tr.ref || fields["description"] == "" {
 			tr.t.Fatalf("unexpected release fields %v", fields)
 		}
+	}
+	if tr.after != nil {
+		tr.after(reply)
 	}
 	return &http.Response{StatusCode: reply.status, Body: io.NopCloser(strings.NewReader(reply.body))}, nil
 }
@@ -309,7 +317,7 @@ func runPublishCases(t *testing.T, cases []publishCase) {
 		t.Run(tc.name, func(t *testing.T) {
 			tr := &releaseTransport{t: t, ref: tc.ref, replies: tc.replies}
 			api := gitlabAPI{base: "https://gitlab.example", project: "42", client: &http.Client{Transport: tr}}
-			err := release(api, c, "1.0.0", "1.0.0", tc.ref, tc.introduced)
+			err := release(api, c, "1.0.0", "1.0.0", tc.ref, releaseTarget{introduced: tc.introduced}, func() error { return nil })
 			if tc.wantErr == "" && err != nil || tc.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tc.wantErr)) {
 				t.Errorf("got %v, want %q", err, tc.wantErr)
 			}

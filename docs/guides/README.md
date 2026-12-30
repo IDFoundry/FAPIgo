@@ -17,3 +17,4 @@ runnable demo. For wiring a whole deployment, start with
 | [Rich Authorization Requests in Go](rar.md) | Fine-grained `authorization_details` (RFC 9396): defining types, policies, consent and reading grants |
 | [OpenID Federation in Go](openid-federation.md) | Trust chains, automatic client registration, and running a Trust Anchor or Intermediate |
 | [Cryptographic agility in Go](crypto-agility.md) | Choosing algorithms per client, moving a client to another algorithm, an RSA key floor, key rotation, hybrid post-quantum TLS, and the audit events that track it |
+| [Auditing grant withdrawals](grant-withdrawal-audit.md) | The audit record your application keeps for `RevokeGrant`, `RevokeListedGrant` and `RevokeSubjectGrants`: who asked, what was withdrawn, the count when a bulk withdrawal partly fails, and audit delivery failures |

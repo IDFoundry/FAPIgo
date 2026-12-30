@@ -53,10 +53,11 @@ are things no constructor can check.
   (`Subject`), so store and expire them as personal data, or clear the
   field in the sink.
   [Step 4](../GETTING_STARTED.md#4-wire-dependencies-and-construct-the-server)
-- [ ] **Application audit for grant withdrawals.** Record the authenticated
-  actor, target and result of each `RevokeGrant`, `RevokeListedGrant` and
-  `RevokeSubjectGrants` command in a restricted, durable destination.
-  Keep the bulk count on error and handle audit delivery failures.
+- [ ] *(yours)* **Application audit for grant withdrawals.** Record the
+  authenticated actor, target and result of each `RevokeGrant`,
+  `RevokeListedGrant` and `RevokeSubjectGrants` command in a restricted,
+  durable destination. Keep the bulk count on error and handle audit
+  delivery failures.
   [Account-closure example](guides/grant-withdrawal-audit.md#account-closure-example)
 - [ ] **A revocation choice:** a revocation store the resource servers
   share, or `server.NoRevocation{}` with access tokens that last at most

@@ -348,6 +348,9 @@ latest commit that introduced it. Unrelated commits and releases of the
 other component leave that pipeline eligible. The publisher checks the
 remote tip again immediately before creation. If it moved during
 verification, retry the job to check the updated manifest.
+Each remote tip lookup has a 30-second deadline. Fetching missing
+history has a two-minute deadline. A transport failure stops publication
+and the job log includes Git's diagnostic with URLs and the job token masked.
 
 Run `go run .gitlab/scripts/release.go -dry-run` to preview the same
 decision and the release notes. It reads the default branch advertised

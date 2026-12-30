@@ -27,6 +27,7 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -36,6 +37,7 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -169,6 +171,64 @@ func gitOutput(args ...string) ([]byte, error) {
 	return out, err
 }
 
+// Git can print a credential-bearing URL or the job token in a transport
+// error. Keep the reason for the failure in the release log.
+var gitDiagnosticURL = regexp.MustCompile(`(?i)\b[a-z][a-z0-9+.-]*://\S+`)
+
+func remoteGitDiagnostic(stderr []byte) string {
+	const limit = 8 << 10
+	var prefix string
+	if len(stderr) > limit {
+		// Keep the final error lines. Dropping the first partial line also
+		// avoids printing a credential whose URL prefix was truncated.
+		_, stderr, _ = bytes.Cut(stderr[len(stderr)-limit:], []byte{'\n'})
+		prefix = "[earlier Git output omitted]\n"
+	}
+	message := gitDiagnosticURL.ReplaceAllStringFunc(strings.TrimSpace(string(stderr)), func(word string) string {
+		// Git commonly quotes a URL and follows it with a colon.
+		end := len(strings.TrimRight(word, "'\":"))
+		return "[remote URL]" + word[end:]
+	})
+	if token := os.Getenv("CI_JOB_TOKEN"); token != "" {
+		message = strings.ReplaceAll(message, token, "[redacted]")
+	}
+	return strings.TrimSpace(prefix + message)
+}
+
+func remoteGit(timeout time.Duration, operation string, args ...string) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "git", append([]string{operation}, args...)...)
+	// Let Git stop its transport, then bound the wait for Git and for helpers
+	// that still hold its output pipes. Interrupt is unsupported on Windows.
+	cmd.Cancel = func() error {
+		if err := cmd.Process.Signal(os.Interrupt); err != nil {
+			return cmd.Process.Kill()
+		}
+		return nil
+	}
+	cmd.WaitDelay = time.Second
+	cmd.Env = append(cmd.Environ(), "GIT_TRACE_REDACT=1")
+	out, err := cmd.Output()
+	if err == nil && ctx.Err() == nil {
+		return out, nil
+	}
+	var exit *exec.ExitError
+	var detail string
+	if errors.As(err, &exit) {
+		// Output bounds the captured stderr. Redact the wrapped error too.
+		detail = remoteGitDiagnostic(exit.Stderr)
+		exit.Stderr = []byte(detail)
+	}
+	if deadline := ctx.Err(); deadline != nil {
+		err = fmt.Errorf("%w after %s", deadline, timeout)
+	}
+	if detail != "" {
+		err = fmt.Errorf("%w: %s", err, detail)
+	}
+	return nil, fmt.Errorf("git %s: %w", operation, err)
+}
+
 // manifestHistory follows first parents to trace the revisions on main.
 func manifestHistory(ref string) ([]string, error) {
 	shallow, err := gitOutput("rev-parse", "--is-shallow-repository")
@@ -216,9 +276,7 @@ type releaseHistory struct {
 // Read the symbolic HEAD and its commit together. Even the default branch's
 // name recorded by an old pipeline may no longer be current.
 func remoteHead() (branch, tip string, err error) {
-	// A transport error can mention an authenticated origin URL. Report the
-	// exit status without copying Git's transport diagnostics.
-	out, err := exec.Command("git", "ls-remote", "--exit-code", "--symref", "origin", "HEAD").Output()
+	out, err := remoteGit(30*time.Second, "ls-remote", "--exit-code", "--symref", "origin", "HEAD")
 	if err != nil {
 		return "", "", fmt.Errorf("reading the default branch from origin: %w", err)
 	}
@@ -250,7 +308,7 @@ func currentReleaseHistory() (releaseHistory, error) {
 	if err := exec.Command("git", "cat-file", "-e", tip+"^{commit}").Run(); err != nil {
 		// Bring a newer tip into an old checkout without moving any refs.
 		// Read only the advertised SHA even if the branch moves during fetch.
-		if err := exec.Command("git", "fetch", "--no-tags", "--no-recurse-submodules", "--no-write-fetch-head", "--refmap=", "origin", "refs/heads/"+branch).Run(); err != nil {
+		if _, err := remoteGit(2*time.Minute, "fetch", "--no-tags", "--no-recurse-submodules", "--no-write-fetch-head", "--refmap=", "origin", "refs/heads/"+branch); err != nil {
 			return releaseHistory{}, fmt.Errorf("fetching history for origin/%s at %s: %w", branch, tip, err)
 		}
 	}

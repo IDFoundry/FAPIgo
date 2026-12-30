@@ -1,12 +1,18 @@
 package main
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 )
 
 // releaseCheckout is a detached CI checkout. Its origin can move without
@@ -53,7 +59,7 @@ func commitBody(sha string) string {
 
 // publish runs the actual entry point with GitLab's expected requests in
 // order. A POST on a refused run fails the test at the transport boundary.
-func (j releaseCheckout) publish(t *testing.T, sha, wantErr string, replies ...releaseReply) {
+func (j releaseCheckout) publish(t *testing.T, sha, wantErr string, replies ...releaseReply) error {
 	t.Helper()
 	t.Chdir(j.dir)
 	r := manifestRepo{t: t, dir: j.dir}
@@ -70,6 +76,7 @@ func (j releaseCheckout) publish(t *testing.T, sha, wantErr string, replies ...r
 	if len(tr.replies) != 0 {
 		t.Errorf("skipped %d expected API requests", len(tr.replies))
 	}
+	return err
 }
 
 func (j releaseCheckout) preview(t *testing.T, sha, want string, wantErr bool) {
@@ -176,4 +183,87 @@ func TestReleaseJobRequiresAnAdvertisedDefaultBranch(t *testing.T) {
 	t.Run("HEAD pointing to a tag", func(t *testing.T) {
 		job.publish(t, first, "origin did not report a default branch")
 	})
+}
+
+func TestReleaseReportsRemoteGitFailures(t *testing.T) {
+	r := newManifestRepo(t)
+	job, first := newReleaseCheckout(t, r)
+	r.commit(`{"fapigo":"0.1.1","sqlstore":"1.0.0"}`)
+	r.git("-C", job.dir, "remote", "set-url", "origin", "ssh://git.example/repo")
+	marker := filepath.Join(t.TempDir(), "serve-lookup")
+	t.Setenv("RELEASE_TEST_SERVE_ONCE", marker)
+	t.Setenv("RELEASE_TEST_ORIGIN", r.dir)
+	t.Setenv("GIT_SSH_VARIANT", "ssh")
+	t.Setenv("GIT_SSH_COMMAND", `transport() {
+		if test -f "$RELEASE_TEST_SERVE_ONCE"; then
+			rm "$RELEASE_TEST_SERVE_ONCE"
+			exec git upload-pack "$RELEASE_TEST_ORIGIN"
+		fi
+		echo "fatal: connection refused for 'https://user:fixture-password@git.example/repo?access_token=fixture-query' ($CI_JOB_TOKEN)" >&2
+		exit 1
+	}
+	transport`)
+	t.Run("ls-remote", func(t *testing.T) {
+		job.checkTransportError(t, first, "ls-remote")
+	})
+	t.Run("fetch", func(t *testing.T) {
+		// Allow the lookup to advertise the new tip missing from the checkout.
+		if err := os.WriteFile(marker, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		job.checkTransportError(t, first, "fetch")
+	})
+}
+
+func (j releaseCheckout) checkTransportError(t *testing.T, sha, op string) {
+	t.Helper()
+	const want = "fatal: connection refused for '[remote URL]' ([redacted])"
+	err := j.publish(t, sha, want)
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) || !strings.Contains(err.Error(), "git "+op) {
+		t.Fatalf("expected the Git operation and exit error, got %v", err)
+	}
+	for _, secret := range []string{"fixture-password", "fixture-query", os.Getenv("CI_JOB_TOKEN")} {
+		if strings.Contains(err.Error(), secret) || strings.Contains(string(exit.Stderr), secret) {
+			t.Error("Git diagnostic exposed a fixture credential")
+		}
+	}
+}
+
+func TestRemoteGitDeadline(t *testing.T) {
+	newManifestRepo(t)
+	t.Setenv("no_proxy", "*")
+	for _, op := range []string{"ls-remote", "fetch"} {
+		t.Run(op, func(t *testing.T) {
+			var contacted atomic.Bool
+			done := make(chan struct{})
+			origin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				contacted.Store(true)
+				select {
+				case <-done:
+				case <-time.After(8 * time.Second): // also bound a regression
+				}
+				http.Error(w, "fixture ended", http.StatusServiceUnavailable)
+			}))
+			defer origin.Close()
+			defer close(done)
+
+			start := time.Now()
+			_, err := remoteGit(time.Second, op, origin.URL)
+			if !contacted.Load() || !errors.Is(err, context.DeadlineExceeded) {
+				t.Fatalf("stalled git %s: contacted=%v, error=%v", op, contacted.Load(), err)
+			}
+			if elapsed := time.Since(start); elapsed > 5*time.Second {
+				t.Errorf("git %s returned after %s despite its 1s deadline", op, elapsed)
+			}
+		})
+	}
+}
+
+func TestRemoteGitDiagnosticKeepsCompleteLines(t *testing.T) {
+	longURL := "https://example.test/?" + strings.Repeat("fixture-secret", 8192)
+	got := remoteGitDiagnostic([]byte(longURL + "\nfatal: fetch failed\n"))
+	if got != "[earlier Git output omitted]\nfatal: fetch failed" {
+		t.Error("a truncated URL must be discarded and the final diagnostic preserved")
+	}
 }

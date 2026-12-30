@@ -1524,6 +1524,54 @@
     "why": "withdrawing a single grant asks the registry for its key so unrelated records need no reads or opens"
   },
   {
+    "id": "srv-listed-grant-skips-other-entries",
+    "file": "server/grant_registry.go",
+    "old": "\t\tif id != \"\" && entry.Key != string(id) {\n\t\t\tcontinue\n\t\t}\n",
+    "new": "",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestRevokeListedGrantUsesKey$",
+    "why": "withdrawing a single grant from a registry that ignores the key decodes and checks only the entry asked for"
+  },
+  {
+    "id": "srv-listed-grant-id-form-checked",
+    "file": "server/grant_registry.go",
+    "old": "\tif !isGrantEntryKey(string(id)) {\n\t\treturn ErrGrantNotListed\n\t}\n",
+    "new": "",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestRevokeListedGrantAsksTheRegistryOnlyForAKey$",
+    "why": "an ID that hasn't the form of an entry's key, an empty one included, is answered ErrGrantNotListed without asking the registry"
+  },
+  {
+    "id": "srv-listed-grant-id-length",
+    "file": "server/grant_registry.go",
+    "old": "\tif len(key) != base64.RawURLEncoding.EncodedLen(sha256.Size) {\n\t\treturn false\n\t}\n",
+    "new": "",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestRevokeListedGrantAsksTheRegistryOnlyForAKey$",
+    "why": "an ID shorter or longer than an entry's key never reaches the registry"
+  },
+  {
+    "id": "srv-listed-grant-id-alphabet",
+    "file": "server/grant_registry.go",
+    "old": "\t\tif !isBase64URLCharacter(key[i]) {\n",
+    "new": "\t\tif false && !isBase64URLCharacter(key[i]) {\n",
+    "module": "root",
+    "packages": [
+      "./server"
+    ],
+    "run": "^TestRevokeListedGrantAsksTheRegistryOnlyForAKey$",
+    "why": "an ID with a character no entry's key has never reaches the registry"
+  },
+  {
     "id": "srv-revoked-grants-sweep-reports",
     "file": "server/grant_registry.go",
     "old": "return errors.Join(failures...)",
@@ -11378,6 +11426,18 @@
     ],
     "run": "^TestContractsCatchFaultyStores$",
     "why": "the contract suite fails a replay store that ignores the namespace"
+  },
+  {
+    "id": "contract-grant-registry-list-by-key-whole",
+    "file": "storage/storagetest/contract.go",
+    "old": "\tt.Run(\"ListByKeyReturnsTheEntry\", func(t *testing.T) { testGrantRegistryListByKeyReturnsTheEntry(t, factory) })\n",
+    "new": "",
+    "module": "root",
+    "packages": [
+      "./storage/storagetest"
+    ],
+    "run": "^TestContractsCatchFaultyStores$",
+    "why": "the grant registry contract passes a store that lists an entry by key without its record, from which the server can withdraw no grant"
   },
   {
     "id": "fed-client-keys-size-capped",

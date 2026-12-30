@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.0.0](https://gitlab.com/idfoundry/fapigo/-/compare/v0.106.0...v1.0.0) (2026-12-30)
+
+No changes since v0.106.0: the same code, released as 1.0.0.
+
+FAPIgo is stable from this release. [COMPATIBILITY.md](https://gitlab.com/idfoundry/fapigo/-/blob/v1.0.0/COMPATIBILITY.md) says what every v1 release keeps: the Go API, what is sent and what is stored. `sqlstore` has versions of its own and is still v0.
+
 ## [0.106.0](https://gitlab.com/idfoundry/fapigo/-/compare/v0.105.0...v0.106.0) (2026-12-30)
 
 

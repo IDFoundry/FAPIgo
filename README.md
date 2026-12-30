@@ -70,7 +70,10 @@ variants and OAuth 2.0 attestation-based client authentication.
 > for the full list of certified profiles and links to each official
 > listing.
 
-> **⚠ Work in progress.** FAPIgo is under active development. APIs, package structure, and behavior may change without notice. We recommend waiting for the v1.0 release before considering it for production use.
+FAPIgo is stable from v1.0.0. [COMPATIBILITY.md](COMPATIBILITY.md) says
+what every v1 release keeps: the Go API, what is sent and what is
+stored. `sqlstore`, the SQL storage module, has versions of its own and
+is still v0.
 
 Requires Go 1.27.5+ (per `go.mod`'s `go` directive).
 
@@ -480,7 +483,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the conformance-first development
 philosophy and pre-PR checklist, [SECURITY.md](SECURITY.md) to report a
 vulnerability, [CHANGELOG.md](CHANGELOG.md) for release history,
 [UPGRADING.md](UPGRADING.md) for what to change when a release is breaking,
-and [COMPATIBILITY.md](COMPATIBILITY.md) for what stays stable from v1.0.0.
+and [COMPATIBILITY.md](COMPATIBILITY.md) for what every v1 release keeps
+stable.
 
 ## License
 

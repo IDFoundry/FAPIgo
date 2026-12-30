@@ -25,6 +25,12 @@ lives.
 - A breaking merge request (`feat!:`/`fix!:`) also adds its section to
   [UPGRADING.md](UPGRADING.md) in the same merge request — see
   CONTRIBUTING.md.
+- The library is v1, and [COMPATIBILITY.md](COMPATIBILITY.md) is in
+  force: every v1 release keeps the Go API, what is sent and what is
+  stored. A change that breaks one of those can't be released in v1,
+  whatever its commit is marked as, and the release scripts stop on it,
+  so raise it before making it. `sqlstore` is still v0, where a
+  breaking change is released as before.
 - Nothing is released until someone prepares a release merge request
   with `.gitlab/scripts/release-prep.sh` and it's merged (by a human,
   or on explicit instruction); the `release` job then tags it. See

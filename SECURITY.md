@@ -37,16 +37,18 @@ it: report on GitLab as above.
 
 ## Supported versions
 
-FAPIgo is pre-1.0 and under active development (see the README's
-work-in-progress notice). Security fixes land on `main` of the GitLab
-project and ship in the next release; earlier releases aren't patched
-separately. Releases are tags on the GitLab project, listed on its
-[releases page](https://gitlab.com/idfoundry/fapigo/-/releases):
+Security fixes land on `main` of the GitLab project and ship in the
+next release; earlier releases aren't patched separately. Within v1 the
+latest release of the library is a compatible upgrade from any other
+([COMPATIBILITY.md](COMPATIBILITY.md)), so taking a fix means updating
+the version you require. Releases are tags on the GitLab project, listed
+on its [releases page](https://gitlab.com/idfoundry/fapigo/-/releases):
 `vX.Y.Z` for the library, `go.idfoundry.dev/fapigo`, and
 `sqlstore/vX.Y.Z` for `go.idfoundry.dev/fapigo/sqlstore`, which is
-released separately. So report against the latest release of the
-module you use, or against `main` on GitLab, and upgrade to the release
-that carries a fix.
+released separately and is still v0: [UPGRADING.md](UPGRADING.md) says
+what each of its releases changes. So report against the latest release
+of the module you use, or against `main` on GitLab, and upgrade to the
+release that carries a fix.
 
 Releases up to v0.90.0 (and `sqlstore` up to v0.14.1) were published
 under the module path `github.com/idfoundry/fapigo`, and no fix is

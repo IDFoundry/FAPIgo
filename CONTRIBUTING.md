@@ -64,11 +64,13 @@ for anything that shouldn't bump the version at all.
 The release tooling reads these to compute the next version and
 `CHANGELOG.md` entry (see "Releasing" below). Only `feat`, `fix`,
 `perf` and `revert` commits, and any breaking change, release anything
-or appear in the changelog. FAPIgo is pre-1.0, so a breaking
-`feat!:`/`fix!:` bumps `0.x.0`, not straight to `1.0.0` — that jump is
-a deliberate, manual decision, not something a commit message alone
-should trigger (see "Releasing" below for how it is made, and for what
-a breaking commit means once a component is 1.0.0 or later).
+or appear in the changelog. The library is v1, and
+[COMPATIBILITY.md](COMPATIBILITY.md) allows no breaking change within a
+major version: a `feat!:`/`fix!:` to it doesn't work out a version, it
+stops the release scripts (see "Releasing" below for what to do then).
+`sqlstore` is still 0.x, where a breaking commit bumps `0.x.0`. Its
+1.0.0 will be a deliberate decision, as the library's was, not
+something a commit message triggers.
 
 `sqlstore/` is a Go module of its own, released and tagged separately
 (`sqlstore/vX.Y.Z`, its own `sqlstore/CHANGELOG.md`):
@@ -379,8 +381,8 @@ A version is worked out from the commits, except where it is a
 decision:
 
 - **1.0.0.** No commit makes it. Name it:
-  `release-prep.sh --version fapigo=1.0.0` (or `sqlstore=1.0.0`), with
-  or without commits to release since the last tag.
+  `release-prep.sh --version sqlstore=1.0.0`, with or without commits to
+  release since the last tag. The library's 1.0.0 was made this way.
 - **A new major version after 1.0.0.** Go serves a v2 only from a
   module path ending in `/v2`, so a `v2.0.0` tag on this module would
   be one nobody can use, and later versions would be worked out from

@@ -800,6 +800,28 @@ func TestSmokeUserInfoWithDPoPNonceChallenge(t *testing.T) {
 	if _, err := h.client.FetchUserInfo(ctx, success.Tokens); err != nil {
 		t.Fatalf("FetchUserInfo (second call): %v", err)
 	}
+	checkUserInfoNotStored(ctx, t, h, success.Tokens, "application/json")
+}
+
+// checkUserInfoNotStored requests UserInfo directly, for the response
+// headers FetchUserInfo doesn't return: a successful response, of the
+// content type the harness was built to answer with, that no cache may
+// store.
+func checkUserInfoNotStored(ctx context.Context, t *testing.T, h *smokeHarness, tokens client.TokenSet, contentType string) {
+	t.Helper()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, h.userinfo, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := h.client.ProtectedResource(tokens).Do(ctx, req)
+	if err != nil {
+		t.Fatalf("GET userinfo: %v", err)
+	}
+	_ = res.Body.Close()
+	if res.StatusCode != http.StatusOK || res.Header.Get("Content-Type") != contentType || res.Header.Get("Cache-Control") != "no-store" {
+		t.Errorf("GET userinfo = %d, Content-Type %q, Cache-Control %q, want 200, %s and no-store",
+			res.StatusCode, res.Header.Get("Content-Type"), res.Header.Get("Cache-Control"), contentType)
+	}
 }
 
 // TestSmokeSignedUserInfo confirms this binary's -userinfo-signing
@@ -832,6 +854,7 @@ func TestSmokeSignedUserInfo(t *testing.T) {
 	if info.Subject != smokeSubject {
 		t.Fatalf("UserInfo.Subject = %q, want %q", info.Subject, smokeSubject)
 	}
+	checkUserInfoNotStored(ctx, t, h, success.Tokens, "application/jwt")
 }
 
 func TestSmokeAuthorizationDenied(t *testing.T) {

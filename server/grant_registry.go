@@ -427,7 +427,9 @@ func (s *Server) refreshTokenExpiry(issuedAt, storedExpiry time.Time) time.Time 
 //
 // Taking subject as well as id means an ID from a form can only revoke a
 // grant of the subject the application has authenticated: the
-// application must still make sure the user is subject.
+// application must still make sure the user is subject. The caller audits
+// the authenticated actor, the subject, the listed grant and the outcome,
+// including ErrGrantNotListed or an incomplete withdrawal. See [AuditSink].
 func (s *Server) RevokeListedGrant(ctx context.Context, subject SubjectID, id ListedGrantID) error {
 	if err := s.checkGrantListing("RevokeListedGrant", subject); err != nil {
 		return err
@@ -591,7 +593,10 @@ func (s *Server) forgetRevokedRefreshToken(ctx context.Context, refreshTokenHash
 // doesn't, and an ID token, expire on their own.
 //
 // RevokeSubjectGrants doesn't check who is asking: the application must
-// make sure the request is subject's own, or an administrator's.
+// make sure the request is subject's own, or an administrator's. The caller
+// audits the authenticated actor and the subject and records the returned
+// count even on error. A zero count can accompany changes to grants already
+// revoked or a withdrawal that failed partway through. See [AuditSink].
 func (s *Server) RevokeSubjectGrants(ctx context.Context, subject SubjectID) (int, error) {
 	if err := s.checkGrantListing("RevokeSubjectGrants", subject); err != nil {
 		return 0, err

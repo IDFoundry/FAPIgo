@@ -172,7 +172,7 @@ lint:
       fi
     - .github/scripts/check-fuzz-matrix.sh
     - .github/scripts/check-postgres-pin.sh
-    # The release scripts' own tests: the release job's version check,
+    # The release scripts' own tests: the release job's version and commit checks,
     # the check of which commits release what, and release-prep.sh's
     # compatibility report.
     - go test ./.gitlab/scripts/...
@@ -860,7 +860,7 @@ conformance:
 # GitLab release from the version's CHANGELOG.md section. So merging a
 # release merge request (from .gitlab/scripts/release-prep.sh) releases
 # it, once everything else in that main pipeline has passed. Runs on
-# every push to main and does nothing when there's nothing new.
+# every push to main and verifies previously published versions.
 # Authenticates with CI_JOB_TOKEN only, and builds with caches of its
 # own (.private-caches).
 release:
@@ -872,6 +872,10 @@ release:
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE == "push"
   interruptible: false
   resource_group: release
+  variables:
+    # Identify each version's original main commit even on a later push.
+    GIT_STRATEGY: clone
+    GIT_DEPTH: "0"
   script:
     - go run .gitlab/scripts/release.go
 

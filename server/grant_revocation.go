@@ -128,6 +128,9 @@ func (s *Server) revokesGrants() bool {
 // To revoke one the user picked from a list, use RevokeListedGrant, which
 // reports one that isn't there.
 //
+// The caller audits the authenticated actor, the target grant and the
+// outcome. An error can follow a durable revocation. See [AuditSink].
+//
 // It fails when Dependencies.Revocation is NoRevocation, rather than
 // revoking nothing.
 func (s *Server) RevokeGrant(ctx context.Context, grantID string) error {

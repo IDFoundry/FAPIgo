@@ -51,6 +51,11 @@ import (
 // an empty request. An error from source is returned wrapped. Sign the
 // result with SignUserInfoResponse when the client registered for
 // signed UserInfo, or write it as JSON.
+//
+// The response is yours to write, and it holds the user's claims: set
+// Cache-Control: no-store on a successful one, whether JSON, signed or
+// encrypted, so that no cache keeps them. Nothing here writes the
+// response, so nothing sets the header for you.
 func UserInfoClaims(ctx context.Context, authz resource.AuthorizationContext, source server.IdentityClaimsSource) (map[string]json.RawMessage, error) {
 	if !slices.Contains(authz.Scopes, "openid") {
 		return nil, resource.NewInsufficientScopeError(authz, "the access token wasn't granted the openid scope")
@@ -140,6 +145,9 @@ func clientSubjectOf(authz resource.AuthorizationContext) string {
 // was cancelled or timed out) is a 500 server_error *resource.Error
 // instead. Either keeps the store's error as its cause. Any other
 // failure to sign is srv's *server.Error.
+//
+// Write the result as application/jwt, with Cache-Control: no-store as
+// for a JSON response (see UserInfoClaims).
 func SignUserInfoResponse(ctx context.Context, srv *server.Server, authz resource.AuthorizationContext, claims map[string]json.RawMessage) (string, error) {
 	var sub string
 	if raw, ok := claims["sub"]; !ok || json.Unmarshal(raw, &sub) != nil || sub != clientSubjectOf(authz) || sub == "" {

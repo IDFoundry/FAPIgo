@@ -22,31 +22,63 @@ and `keys/ephemeral` needs only the steps not marked *production only*.
 
 ## v0.106.0
 
-### Withdrawing one listed grant targets its own registry entry
+### Withdrawing one listed grant acts on that grant alone (server, storage)
 
-`Server.RevokeListedGrant(ctx, subject, id)` now looks up the grant by
-subject and listed ID. Earlier versions also attempted to clean up other
-grants already revoked for that subject. A lookup for an absent ID
-could consequently report a different entry's read or cleanup error.
-An empty ID or a successful lookup with no matching entry now returns
-`server.ErrGrantNotListed`.
+**Affects:** code that calls `Server.RevokeListedGrant`, and a
+`storage.GrantRegistry` of your own. `ListGrants` and
+`RevokeSubjectGrants` are unchanged, and `memstore` and `sqlstore` need
+nothing.
 
-Keep the subject and listed ID of each unfinished withdrawal. Retry that
-same pair after a store error. If the grant is already marked revoked,
-the retry finishes withdrawing its refresh token and deleting its entry
-before returning `server.ErrGrantNotListed`. Access tokens are still
-revoked through the grant ID, authorization code or CIBA request when
-the selected grant has one.
+**Why:** `RevokeListedGrant` listed every one of the subject's registry
+entries to find the one its ID names, decoded each record and checked
+each grant's revocation, and then cleaned up the others that were
+already revoked. One withdrawal cost as much as the subject had grants,
+and an ID naming no entry could report another entry's read or cleanup
+failure.
 
-Use `RevokeSubjectGrants` when the intention is to end **all** of the
-subject's grants, such as during account closure. It also cleans up
-previously revoked grants. For accounts that should keep their other
-grants, finish each outstanding withdrawal by its own ID.
+**What changes:**
 
-Custom grant registries can use the existing `storage.GrantListing.Key`
-together with `SubjectKey` for an indexed lookup. Registries that
-return all entries remain compatible, but still pay the cost of reading
-them. The server filters extra keys before decoding their records.
+- `RevokeListedGrant` asks the registry for the entry by subject and
+  key, and acts on it alone. A live grant is withdrawn as before. One
+  already revoked has its refresh token revoked and its entry removed,
+  and the answer is `server.ErrGrantNotListed`. A failure to read or
+  clean up that entry is reported.
+- It no longer revokes the refresh tokens, or removes the entries, of
+  the subject's other grants revoked another way (`RevokeGrant`,
+  `RevokeToken`, or the reuse of an authorization code), and no longer
+  reports their failures. `RevokeSubjectGrants` still does both.
+- An ID that names no entry answers `server.ErrGrantNotListed` whatever
+  state the subject's other entries are in. One that hasn't the form of
+  a `ListedGrant.ID` (43 base64url characters), an empty one included,
+  is answered the same without the registry being asked.
+
+**What to change:**
+
+- **Retries.** Keep the subject and listed ID of a withdrawal that
+  failed, and retry with the same pair. It finishes the job from
+  wherever it stopped, and answers `ErrGrantNotListed` once nothing is
+  left, which a caller can treat as done.
+- **Cleanup of grants revoked another way.** `ListGrants` doesn't list
+  a revoked grant, so there is no ID to pass for one unless your
+  application kept it from an earlier listing. If you relied on later
+  `RevokeListedGrant` calls to end such a grant's refresh token, that
+  now happens only in `RevokeSubjectGrants`, which also withdraws every
+  grant the subject has. It matters with a `GrantStore` that isn't a
+  `storage.GrantRefreshTokenRevoker`, and after a `RevokeGrant` that
+  failed part way. The token is refused all the while the grant's
+  revocation record lasts (see `RevokeGrant`), so what is left undone
+  is the cleanup for a refresh token lifetime longer than the record.
+- **A `storage.GrantRegistry` of your own.** `ListGrants` with
+  `GrantListing.Key` set must return the entry whole, with its `Record`,
+  `ClientID` and `ExpiresAt` as recorded, as a listing without `Key`
+  does. `Key` was documented as asking only whether the entry is
+  listed, and a registry that answers with the key alone now fails
+  every `RevokeListedGrant` with an entry it can't read.
+  `storagetest.TestGrantRegistryContract` checks it. A registry that
+  ignores `Key` and returns all of the subject's entries still works,
+  and still reads them all: the server sets the others aside before
+  decoding anything. To read one row, find the entry by `Key` and
+  `SubjectKey` together.
 
 ## v0.105.0
 

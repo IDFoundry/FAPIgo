@@ -443,9 +443,11 @@ func (s *Server) refreshTokenExpiry(issuedAt, storedExpiry time.Time) time.Time 
 // already revoked, it finishes revoking its refresh token and removing
 // its registry entry before returning ErrGrantNotListed. A failure to
 // read or clean up that entry is returned. Retry with the same subject
-// and id to finish a partial withdrawal. Use RevokeSubjectGrants to
-// withdraw all the subject's grants and finish outstanding cleanup
-// across the account.
+// and id to finish a partial withdrawal. It leaves the subject's other
+// grants alone: one revoked another way, which ListGrants doesn't list,
+// is cleaned up by RevokeSubjectGrants, which withdraws all the
+// subject's grants, or by RevokeListedGrant given an ID kept from an
+// earlier listing.
 //
 // id comes from the application, often straight from a form, and is
 // what the registry is asked for. One that hasn't the form of a

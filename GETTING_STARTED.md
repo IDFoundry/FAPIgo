@@ -1092,7 +1092,9 @@ with `server.ListedGrantID(r.FormValue("grant"))`.
 Keep that subject and listed ID if a withdrawal fails. Retrying the same
 pair finishes outstanding cleanup for the selected grant. For account
 closure, `RevokeSubjectGrants` withdraws every grant and cleans up entries
-for grants already revoked.
+for grants already revoked. `RevokeListedGrant` leaves the user's other
+grants alone, and a grant revoked another way isn't listed, so that
+cleanup is the only one such a grant gets unless you kept its ID.
 
 **How long a revoked grant stays revoked.** `srv.RevokeGrant` records
 the grant as revoked for at least 400 days, longer when the current

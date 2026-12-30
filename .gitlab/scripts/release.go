@@ -4,8 +4,12 @@
 // (from .gitlab/scripts/release-prep.sh) releases its versions, and a run
 // with nothing new verifies the existing releases.
 //
-// Each version is published by the pipeline for the first main commit
-// that names it in the manifest. Later pipelines verify that same commit.
+// Each version is published by the pipeline for the main commit that
+// introduced it in the manifest. Later pipelines verify that commit. A
+// version introduced again, by the revert of a later release or by a
+// release prepared again after its own was reverted, is accepted where
+// any of those commits released it, and created only by the pipeline for
+// the latest of them.
 // Each release takes its notes from the version's section of CHANGELOG.md. It
 // authenticates with the job's own CI_JOB_TOKEN: no stored token.
 //
@@ -28,11 +32,11 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"maps"
 	"net/http"
 	"net/url"
 	"os"
 	"os/exec"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -90,7 +94,7 @@ func run(dryRun bool) error {
 		return errors.New("CI_API_V4_URL, CI_PROJECT_ID, CI_JOB_TOKEN and CI_COMMIT_SHA must be set (run in CI, or pass -dry-run)")
 	}
 
-	var commits map[string]string
+	var commits map[string][]string
 	if !dryRun {
 		commits, err = manifestCommits(ref, manifest)
 		if err != nil {
@@ -121,55 +125,79 @@ func manifestHistory(ref string) ([]string, error) {
 	return strings.Fields(string(log)), nil
 }
 
-func manifestAt(sha string) (map[string]string, error) {
+// manifestRevision is the manifest as one commit on main left it.
+type manifestRevision struct {
+	sha      string
+	versions map[string]string
+}
+
+// manifestAt reads the manifest at sha. One that can't be decoded names
+// no version: it released nothing, and failing on it would fail every
+// later pipeline too, long after the manifest was repaired.
+func manifestAt(sha string) (manifestRevision, error) {
 	raw, err := exec.Command("git", "show", sha+":"+manifestPath).Output()
 	if err != nil {
-		return nil, fmt.Errorf("reading %s at %s: %w", manifestPath, sha, err)
+		return manifestRevision{}, fmt.Errorf("reading %s at %s: %w", manifestPath, sha, err)
 	}
 	var versions map[string]string
 	if err := json.Unmarshal(raw, &versions); err != nil {
-		return nil, fmt.Errorf("decoding %s at %s: %w", manifestPath, sha, err)
+		versions = nil
 	}
-	return versions, nil
+	return manifestRevision{sha: sha, versions: versions}, nil
 }
 
-// manifestCommits finds the main-branch commit that introduced each current
-// version. Comparing manifest values ignores formatting and sibling releases.
-func manifestCommits(ref string, versions map[string]string) (map[string]string, error) {
+// manifestCommits finds, for each current version, the main-branch
+// commits that introduced it, the latest first: each revision that names
+// the version where the revision before it doesn't. There is more than
+// one when the manifest came back to a version, as it does when a release
+// merge request is reverted. Comparing manifest values ignores formatting
+// and sibling releases.
+func manifestCommits(ref string, versions map[string]string) (map[string][]string, error) {
 	history, err := manifestHistory(ref)
 	if err != nil {
 		return nil, err
 	}
-	commits := make(map[string]string)
-	pending := maps.Clone(versions)
+	revisions := make([]manifestRevision, 0, len(history))
 	for _, sha := range history {
-		at, err := manifestAt(sha)
+		revision, err := manifestAt(sha)
 		if err != nil {
 			return nil, err
 		}
-		for name, version := range pending {
-			if at[name] != version {
-				delete(pending, name)
-				continue
-			}
-			commits[name] = sha
-		}
-		if len(pending) == 0 {
-			break
-		}
+		revisions = append(revisions, revision)
 	}
+	commits := make(map[string][]string)
 	for name, version := range versions {
-		if commits[name] == "" {
+		// The latest revision is ref's manifest: it names every version.
+		if len(revisions) == 0 || revisions[0].versions[name] != version {
 			return nil, fmt.Errorf("cannot establish the release commit for %s %s at %s", name, version, ref)
 		}
+		commits[name] = introductions(revisions, name, version)
 	}
 	return commits, nil
+}
+
+// introductions returns the commits among revisions, the latest first,
+// that introduced version for the component name.
+func introductions(revisions []manifestRevision, name, version string) []string {
+	var commits []string
+	for i, revision := range revisions {
+		if revision.versions[name] != version {
+			continue
+		}
+		if i+1 == len(revisions) || revisions[i+1].versions[name] != version {
+			commits = append(commits, revision.sha)
+		}
+	}
+	return commits
 }
 
 // release creates c's release at version, unless it exists already, or
 // with dryRun prints what it would be. library is the library's version
 // in .release-manifest.json: released by now, or by this run before c.
-func release(api gitlabAPI, c component, version, library, ref, expected string, dryRun bool) error {
+// introduced is the commits that introduced version, the latest first
+// (manifestCommits): an existing release must be at one of them, and only
+// the pipeline for the latest, ref being it, creates a missing one.
+func release(api gitlabAPI, c component, version, library, ref string, introduced []string, dryRun bool) error {
 	if version == "" {
 		return fmt.Errorf(".release-manifest.json has no version for %s", c.name)
 	}
@@ -182,16 +210,16 @@ func release(api gitlabAPI, c component, version, library, ref, expected string,
 		fmt.Printf("%s: would release at %s with notes:\n%s\n\n", tag, refOrHEAD(ref), notes)
 		return nil
 	}
-	exists, err := api.alreadyReleased(tag, expected)
+	released, err := api.alreadyReleased(tag, introduced)
 	if err != nil {
 		return fmt.Errorf("%s: %w", tag, err)
 	}
-	if exists {
-		fmt.Printf("%s: verified existing release at %s\n", tag, expected)
+	if released != "" {
+		fmt.Printf("%s: verified existing release at %s\n", tag, released)
 		return nil
 	}
-	if ref != expected {
-		return fmt.Errorf("%s: release is missing. Retry the release job for %s, the main commit that introduced this version", tag, expected)
+	if latest := introduced[0]; ref != latest {
+		return fmt.Errorf("%s: release is missing. Retry the release job for %s, the main commit that introduced this version, or, if its pipeline can't pass, revert that release and prepare it again (see CONTRIBUTING.md, Releasing)", tag, latest)
 	}
 	if err := checkRequiredLibrary(c.goMod, library); err != nil {
 		return fmt.Errorf("%s: %w", tag, err)
@@ -199,7 +227,7 @@ func release(api gitlabAPI, c component, version, library, ref, expected string,
 	if err := api.createRelease(tag, ref, notes); err != nil {
 		return fmt.Errorf("%s: %w", tag, err)
 	}
-	fmt.Printf("%s: verified new release at %s\n", tag, expected)
+	fmt.Printf("%s: verified new release at %s\n", tag, ref)
 	return nil
 }
 
@@ -414,60 +442,72 @@ func (a gitlabAPI) do(method, u string, body any) (int, []byte, error) {
 	return resp.StatusCode, out, err
 }
 
-// checkCommit uses commit.id for both kinds of GitLab response. On an
+// checkCommit returns the commit a GitLab response reports, which must be
+// one of expected. It uses commit.id for both kinds of response: on an
 // annotated tag, target can identify the tag object instead of its commit.
-func checkCommit(body []byte, expected string) error {
+func checkCommit(body []byte, expected []string) (string, error) {
 	var result struct {
 		Commit struct {
 			ID string `json:"id"`
 		} `json:"commit"`
 	}
 	if err := json.Unmarshal(body, &result); err != nil {
-		return fmt.Errorf("cannot read commit.id: %w", err)
+		return "", fmt.Errorf("cannot read commit.id: %w", err)
 	}
 	if result.Commit.ID == "" {
-		return errors.New("missing commit.id")
+		return "", errors.New("missing commit.id")
 	}
-	if result.Commit.ID != expected {
-		return fmt.Errorf("GitLab reported commit %q, expected %s", result.Commit.ID, expected)
+	if !slices.Contains(expected, result.Commit.ID) {
+		return "", fmt.Errorf("GitLab reported commit %q, expected %s", result.Commit.ID, strings.Join(expected, " or "))
 	}
-	return nil
+	return result.Commit.ID, nil
 }
 
-func (a gitlabAPI) lookupCommit(u, expected string) (bool, error) {
+// lookupCommit returns the commit GitLab reports at u, one of expected,
+// or "" when there is nothing at u.
+func (a gitlabAPI) lookupCommit(u string, expected []string) (string, error) {
 	status, body, err := a.do(http.MethodGet, u, nil)
 	switch {
 	case err != nil:
-		return false, err
+		return "", err
 	case status == http.StatusOK:
-		return true, checkCommit(body, expected)
+		return checkCommit(body, expected)
 	case status == http.StatusNotFound:
-		return false, nil
+		return "", nil
 	default:
-		return false, fmt.Errorf("HTTP %d: %s", status, body)
+		return "", fmt.Errorf("HTTP %d: %s", status, body)
 	}
 }
 
-func (a gitlabAPI) tagAt(tag, expected string) (bool, error) {
+func (a gitlabAPI) tagAt(tag string, expected []string) (string, error) {
 	u := fmt.Sprintf("%s/projects/%s/repository/tags/%s", a.base, url.PathEscape(a.project), url.PathEscape(tag))
-	exists, err := a.lookupCommit(u, expected)
+	commit, err := a.lookupCommit(u, expected)
 	if err != nil {
-		return false, fmt.Errorf("checking tag: %w", err)
+		return "", fmt.Errorf("checking tag: %w", err)
 	}
-	return exists, nil
+	return commit, nil
 }
 
-func (a gitlabAPI) alreadyReleased(tag, expected string) (bool, error) {
-	released, err := a.lookupCommit(a.releaseURL(tag), expected)
+// alreadyReleased returns the commit tag is released at, one of
+// introduced, or "" when it isn't released. The tag is checked either
+// way. A released tag is at its release's commit. One without a release
+// is the tag GitLab would release where it is, so it must be at the
+// latest of introduced, where a release is created.
+func (a gitlabAPI) alreadyReleased(tag string, introduced []string) (string, error) {
+	released, err := a.lookupCommit(a.releaseURL(tag), introduced)
 	if err != nil {
-		return false, fmt.Errorf("checking existing release: %w", err)
+		return "", fmt.Errorf("checking existing release: %w", err)
 	}
-	tagged, err := a.tagAt(tag, expected)
+	at := introduced[:1]
+	if released != "" {
+		at = []string{released}
+	}
+	tagged, err := a.tagAt(tag, at)
 	if err != nil {
-		return false, err
+		return "", err
 	}
-	if released && !tagged {
-		return false, errors.New("release exists but its tag is missing")
+	if released != "" && tagged == "" {
+		return "", errors.New("release exists but its tag is missing")
 	}
 	return released, nil
 }
@@ -487,14 +527,14 @@ func (a gitlabAPI) createRelease(tag, ref, notes string) error {
 	if status != http.StatusCreated {
 		return fmt.Errorf("creating the release: HTTP %d: %s", status, body)
 	}
-	if err := checkCommit(body, ref); err != nil {
+	if _, err := checkCommit(body, []string{ref}); err != nil {
 		return fmt.Errorf("checking created release: %w", err)
 	}
-	tagged, err := a.tagAt(tag, ref)
+	tagged, err := a.tagAt(tag, []string{ref})
 	if err != nil {
 		return err
 	}
-	if !tagged {
+	if tagged == "" {
 		return errors.New("created release but its tag is missing")
 	}
 	return nil

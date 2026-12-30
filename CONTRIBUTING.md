@@ -330,18 +330,35 @@ Releases go through a merge request like any other change:
    (`.gitlab/scripts/release.go`). It authenticates with the job's own
    token, so there's no secret to keep.
 
-The publisher checks each tag and release against the first commit on
-the first-parent history of `main` that introduced its current manifest
+The publisher checks each tag and release against the commit on the
+first-parent history of `main` that introduced its current manifest
 version. The library and `sqlstore` can have different release commits.
 An existing tag must match before the job creates a release. After
 creation the job verifies both the release response and the tag. Later
 pipelines check existing releases against those same commits.
+
+A version can be introduced more than once. Reverting a release merge
+request brings the manifest back to the version before it, and
+preparing that release again introduces its version a second time. A
+release that exists is accepted at any commit that introduced its
+version. One that doesn't exist is created only by the pipeline for the
+latest of those commits.
 
 If the release job fails, check the reported commit and the protected
 tag before retrying. Retry the job in the pipeline for the commit that
 introduced that version. A retry verifies a release GitLab already
 created, including when the original job lost the response. A conflicting
 tag or an unreadable commit keeps the job failed for investigation.
+
+That pipeline may be unable to pass: a job before `release` fails at
+its commit for a reason no retry cures, a vulnerability reported since
+the merge request's pipeline ran, say. No later pipeline publishes the
+version then, and `release-prep.sh` finds nothing to release, since the
+manifest names the version already. Revert the release merge request,
+merge the fix, and run `release-prep.sh` again. Once the revert is
+merged the release job passes, verifying the version before. The
+pipeline for the new release merge request's commit then publishes the
+version, with the fix in its notes.
 
 A version is worked out from the commits, except where it is a
 decision:

@@ -291,7 +291,7 @@ func (s *Server) ListGrants(ctx context.Context, subject SubjectID) ([]ListedGra
 	if err := s.checkGrantListing("ListGrants", subject); err != nil {
 		return nil, err
 	}
-	l, err := s.listGrants(ctx, subject)
+	l, err := s.listGrants(ctx, subject, "")
 	if err != nil {
 		return nil, err
 	}
@@ -320,16 +320,23 @@ func (s *Server) checkGrantListing(method string, subject SubjectID) error {
 	return nil
 }
 
-// listGrants reads subject's grants from Dependencies.GrantRegistry (see
-// grantListing). err is for a listing that failed as a whole.
-func (s *Server) listGrants(ctx context.Context, subject SubjectID) (grantListing, error) {
+// listGrants reads subject's grants, restricted to id when set. err is
+// for a listing that failed as a whole.
+func (s *Server) listGrants(ctx context.Context, subject SubjectID, id ListedGrantID) (grantListing, error) {
 	l := grantListing{now: s.deps.Clock.Now()}
-	entries, err := s.deps.GrantRegistry.ListGrants(ctx, storage.GrantListing{SubjectKey: s.grantSubjectKey(subject.String()), Now: l.now})
+	entries, err := s.deps.GrantRegistry.ListGrants(ctx, storage.GrantListing{
+		SubjectKey: s.grantSubjectKey(subject.String()), Now: l.now, Key: string(id),
+	})
 	if err != nil {
 		return grantListing{}, fmt.Errorf("server: list grants: %w", err)
 	}
 	var bad []error
 	for _, entry := range entries {
+		// A registry may return all of the subject's entries for a keyed
+		// lookup. Decode and check revocation only for the requested entry.
+		if id != "" && entry.Key != string(id) {
+			continue
+		}
 		g, state, err := s.listedGrantFrom(ctx, subject, entry, l.now)
 		switch {
 		case err != nil:
@@ -413,17 +420,13 @@ func (s *Server) refreshTokenExpiry(issuedAt, storedExpiry time.Time) time.Time 
 // Limits.RefreshTokenLifetime is revoked all the same: a longer lifetime
 // applying again would make that refresh token redeemable.
 //
-// It also revokes the refresh tokens of subject's grants revoked another
-// way that the GrantStore may still hold, as RevokeSubjectGrants does:
-// best effort when id names a listed grant, and otherwise reporting a
-// failure to, as it reports an entry it couldn't read, rather than
-// ErrGrantNotListed, since id may name that grant. A grant whose
-// revocation here failed after RevokeGrant had recorded its GrantID as
-// revoked is then one of those, so calling RevokeListedGrant again with
-// the same id still finishes the job, reporting any failure to: once it
-// has, it answers ErrGrantNotListed, as it does for any grant revoked
-// another way, which a caller can treat as done, since it never
-// answers that when something failed.
+// It looks up the selected entry by subject and id. If that grant was
+// already revoked, it finishes revoking its refresh token and removing
+// its registry entry before returning ErrGrantNotListed. A failure to
+// read or clean up that entry is returned. Retry with the same subject
+// and id to finish a partial withdrawal. An empty id returns
+// ErrGrantNotListed. Use RevokeSubjectGrants to withdraw all the subject's
+// grants and finish outstanding cleanup across the account.
 //
 // Taking subject as well as id means an ID from a form can only revoke a
 // grant of the subject the application has authenticated: the
@@ -434,14 +437,15 @@ func (s *Server) RevokeListedGrant(ctx context.Context, subject SubjectID, id Li
 	if err := s.checkGrantListing("RevokeListedGrant", subject); err != nil {
 		return err
 	}
-	l, err := s.listGrants(ctx, subject)
+	if id == "" {
+		return ErrGrantNotListed
+	}
+	l, err := s.listGrants(ctx, subject, id)
 	if err != nil {
 		return fmt.Errorf("server: revoke listed grant: %w", err)
 	}
-	if i := slices.IndexFunc(l.grants, func(g listedGrant) bool { return g.listed.ID == id }); i >= 0 {
-		revokeErr := s.revokeListed(ctx, l.grants[i])
-		_ = s.sweepRevokedGrants(ctx, l.revoked)
-		return revokeErr
+	if len(l.grants) != 0 {
+		return s.revokeListed(ctx, l.grants[0])
 	}
 	// id may name a grant revoked another way, or an entry that couldn't
 	// be read: a failure to revoke the first's refresh token, or to read
@@ -601,7 +605,7 @@ func (s *Server) RevokeSubjectGrants(ctx context.Context, subject SubjectID) (in
 	if err := s.checkGrantListing("RevokeSubjectGrants", subject); err != nil {
 		return 0, err
 	}
-	l, err := s.listGrants(ctx, subject)
+	l, err := s.listGrants(ctx, subject, "")
 	if err != nil {
 		return 0, fmt.Errorf("server: revoke subject grants: %w", err)
 	}

@@ -44,10 +44,10 @@ type GrantListing struct {
 	// entry whose ExpiresAt isn't after it is not listed.
 	Now time.Time
 
-	// Key, when set, asks only whether the entry with that Key is
-	// listed: the server sets it to confirm a grant it just recorded is
-	// still there, on each refresh token it issues. A store should then
-	// return at most that entry, found by its key, so the cost doesn't
+	// Key selects one entry within the subject's grants when set. The
+	// server sets it when withdrawing one listed grant and when confirming
+	// a grant it just recorded is still there. A store should return at
+	// most that entry, found by its key, so the cost doesn't
 	// grow with the subject's other grants. A store that ignores Key and
 	// lists all of the subject's entries is still correct, only slower.
 	Key string

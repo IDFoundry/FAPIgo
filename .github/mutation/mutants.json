@@ -1512,16 +1512,16 @@
     "why": "RevokeListedGrant naming a grant revoked another way revokes its refresh token"
   },
   {
-    "id": "srv-revoked-grants-swept-beside-listed-grant",
+    "id": "srv-listed-grant-uses-key",
     "file": "server/grant_registry.go",
-    "old": "_ = s.sweepRevokedGrants(ctx, l.revoked)",
-    "new": "_ = l.revoked",
+    "old": "Key: string(id),",
+    "new": "Key: \"\",",
     "module": "root",
     "packages": [
       "./server"
     ],
-    "run": "^TestRevokeListedGrantEndsRevokedGrantsRefreshTokens$",
-    "why": "RevokeListedGrant revoking a listed grant also revokes the refresh tokens of the user's grants revoked another way"
+    "run": "^TestRevokeListedGrantUsesKey$",
+    "why": "withdrawing a single grant asks the registry for its key so unrelated records need no reads or opens"
   },
   {
     "id": "srv-revoked-grants-sweep-reports",

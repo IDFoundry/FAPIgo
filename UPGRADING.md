@@ -20,6 +20,34 @@ Most production-assurance changes only affect `Config.Assurance =
 AssuranceProduction`. A development-assurance setup built on `memstore`
 and `keys/ephemeral` needs only the steps not marked *production only*.
 
+## v0.106.0
+
+### Withdrawing one listed grant targets its own registry entry
+
+`Server.RevokeListedGrant(ctx, subject, id)` now looks up the grant by
+subject and listed ID. Earlier versions also attempted to clean up other
+grants already revoked for that subject. A lookup for an absent ID
+could consequently report a different entry's read or cleanup error.
+An empty ID or a successful lookup with no matching entry now returns
+`server.ErrGrantNotListed`.
+
+Keep the subject and listed ID of each unfinished withdrawal. Retry that
+same pair after a store error. If the grant is already marked revoked,
+the retry finishes withdrawing its refresh token and deleting its entry
+before returning `server.ErrGrantNotListed`. Access tokens are still
+revoked through the grant ID, authorization code or CIBA request when
+the selected grant has one.
+
+Use `RevokeSubjectGrants` when the intention is to end **all** of the
+subject's grants, such as during account closure. It also cleans up
+previously revoked grants. For accounts that should keep their other
+grants, finish each outstanding withdrawal by its own ID.
+
+Custom grant registries can use the existing `storage.GrantListing.Key`
+together with `SubjectKey` for an indexed lookup. Registries that
+return all entries remain compatible, but still pay the cost of reading
+them. The server filters extra keys before decoding their records.
+
 ## v0.105.0
 
 ### `Ed25519` is accepted wherever a default accepted `EdDSA`

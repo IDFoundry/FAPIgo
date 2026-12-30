@@ -311,7 +311,7 @@ func TestListGrantsReadsEntries(t *testing.T) {
 // hiding a grant.
 func TestListGrantsRefusesUnreadableEntries(t *testing.T) {
 	for name, registry := range map[string]*stubRegistry{
-		"undecodable":        {entries: []storage.GrantEntry{{Key: "k", Record: json.RawMessage(`{`)}}},
+		"undecodable":        {entries: []storage.GrantEntry{{Key: registryKey("k"), Record: json.RawMessage(`{`)}}},
 		"bad details":        {},
 		"store can't answer": {listErr: errors.New("registry down")},
 	} {
@@ -644,10 +644,8 @@ func TestRevokeSubjectGrantsKeepsGoing(t *testing.T) {
 	}
 }
 
-// TestRevokeListedGrantPastAnUnreadableEntry: a readable grant is
-// revocable though another of the subject's entries can't be read; an
-// ID not among the readable ones reports the unreadable entry rather
-// than claiming it isn't listed.
+// A registry can ignore the requested key. Only a matching unreadable
+// entry can prevent the server from determining the selected grant's state.
 func TestRevokeListedGrantPastAnUnreadableEntry(t *testing.T) {
 	registry := &stubRegistry{}
 	h := stubRegistryHarness(t, registry)
@@ -655,11 +653,17 @@ func TestRevokeListedGrantPastAnUnreadableEntry(t *testing.T) {
 		{Key: "bad", ClientID: testClientID, Record: json.RawMessage(`{`), ExpiresAt: h.now.Add(time.Hour)},
 		registryEntry(t, h, "good", testIssuer, "user-1", h.now, nil),
 	}
+	if err := h.server.RevokeListedGrant(t.Context(), mustSubjectID(t, "user-2"), server.ListedGrantID(registryKey("good"))); !errors.Is(err, server.ErrGrantNotListed) || len(registry.deleted) != 0 {
+		t.Fatalf("another subject's ID: err = %v, deleted = %q, want ErrGrantNotListed and no deletion", err, registry.deleted)
+	}
 	if err := h.server.RevokeListedGrant(context.Background(), mustSubjectID(t, "user-1"), server.ListedGrantID(registryKey("good"))); err != nil {
 		t.Fatalf("RevokeListedGrant(readable) = %v, want nil", err)
 	}
 	if err := h.server.RevokeListedGrant(context.Background(), mustSubjectID(t, "user-1"), "bad"); err == nil || errors.Is(err, server.ErrGrantNotListed) {
 		t.Fatalf("RevokeListedGrant(unreadable) = %v, want the unreadable entry reported", err)
+	}
+	if err := h.server.RevokeListedGrant(context.Background(), mustSubjectID(t, "user-1"), "absent"); !errors.Is(err, server.ErrGrantNotListed) {
+		t.Fatalf("RevokeListedGrant(absent) = %v, want ErrGrantNotListed", err)
 	}
 }
 
@@ -762,21 +766,64 @@ func TestGrantRevokedWhileIssuedWithdrawalFails(t *testing.T) {
 	}
 }
 
-// keyRecordingRegistry records the GrantListing.Key of each listing,
-// and with ignoreKey lists every one of the subject's entries anyway, as
-// a store written before Key existed would.
+// keyRecordingRegistry records each lookup key and counts the returned
+// entries. With ignoreKey it behaves like a store written before Key existed.
 type keyRecordingRegistry struct {
 	*memstore.GrantRegistry
-	ignoreKey bool
-	keys      *[]string
+	ignoreKey   bool
+	keys        []string
+	entriesRead int
 }
 
-func (r keyRecordingRegistry) ListGrants(ctx context.Context, listing storage.GrantListing) ([]storage.GrantEntry, error) {
-	*r.keys = append(*r.keys, listing.Key)
+func (r *keyRecordingRegistry) ListGrants(ctx context.Context, listing storage.GrantListing) ([]storage.GrantEntry, error) {
+	r.keys = append(r.keys, listing.Key)
 	if r.ignoreKey {
 		listing.Key = ""
 	}
-	return r.GrantRegistry.ListGrants(ctx, listing)
+	entries, err := r.GrantRegistry.ListGrants(ctx, listing)
+	r.entriesRead += len(entries)
+	return entries, err
+}
+
+// Withdrawal asks for the selected entry once. Even a registry that
+// ignores the key cannot cause unrelated grants' revocations to be checked.
+func TestRevokeListedGrantUsesKey(t *testing.T) {
+	t.Run("indexed registry", func(t *testing.T) { testWithdrawalLookup(t, false, 1) })
+	t.Run("registry ignores key", func(t *testing.T) { testWithdrawalLookup(t, true, 9) })
+}
+
+func testWithdrawalLookup(t *testing.T, ignoreKey bool, wantEntries int) {
+	registry := &keyRecordingRegistry{GrantRegistry: memstore.NewGrantRegistry(), ignoreKey: ignoreKey}
+	sink := &batchRevocationSink{fakeRevocationSink: &fakeRevocationSink{}}
+	h, owner := registryHarness(t, registry, func(d *server.Dependencies) { d.Revocation = sink })
+	subject := mustSubjectID(t, "user-1")
+	for range 8 {
+		owner.issueRefreshToken()
+	}
+	token := owner.issueRefreshToken()
+	target := server.GrantEntryKey(server.RefreshTokenHash(testIssuer, token))
+
+	registry.keys, registry.entriesRead = nil, 0
+	before := len(sink.batches)
+	if err := h.server.RevokeListedGrant(t.Context(), subject, server.ListedGrantID(target)); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(registry.keys, []string{target}) || registry.entriesRead != wantEntries {
+		t.Errorf("lookups %q read %d entries, want one lookup for %q returning %d", registry.keys, registry.entriesRead, target, wantEntries)
+	}
+	if checks := len(sink.batches) - before; checks != 1 {
+		t.Errorf("revocation checks = %d, want one", checks)
+	}
+	if rest := listGrants(t, h, "user-1"); len(rest) != 8 {
+		t.Errorf("after withdrawal: %d listed grants, want 8", len(rest))
+	}
+}
+
+func TestRevokeListedGrantEmptyIDSkipsRegistry(t *testing.T) {
+	h := stubRegistryHarness(t, &stubRegistry{listErr: errors.New("unexpected registry lookup")})
+	if err := h.server.RevokeListedGrant(t.Context(), mustSubjectID(t, "user-1"), ""); !errors.Is(err, server.ErrGrantNotListed) {
+		t.Fatalf("empty ID: %v, want ErrGrantNotListed without a lookup", err)
+	}
 }
 
 // TestRefreshTokenIssuanceConfirmsItsOwnEntry: confirming a refresh
@@ -786,11 +833,11 @@ func (r keyRecordingRegistry) ListGrants(ctx context.Context, listing storage.Gr
 func TestRefreshTokenIssuanceConfirmsItsOwnEntry(t *testing.T) {
 	for name, ignoreKey := range map[string]bool{"store honours Key": false, "store ignores Key": true} {
 		t.Run(name, func(t *testing.T) {
-			var keys []string
-			h, owner := registryHarness(t, keyRecordingRegistry{memstore.NewGrantRegistry(), ignoreKey, &keys})
+			registry := &keyRecordingRegistry{GrantRegistry: memstore.NewGrantRegistry(), ignoreKey: ignoreKey}
+			h, owner := registryHarness(t, registry)
 			owner.issueRefreshToken()
 			owner.issueRefreshToken()
-			if len(keys) != 2 || keys[0] == "" || keys[1] == "" || keys[0] == keys[1] {
+			if keys := registry.keys; len(keys) != 2 || keys[0] == "" || keys[1] == "" || keys[0] == keys[1] {
 				t.Fatalf("issuance listed with keys %q, want each its own entry's key", keys)
 			}
 			if grants := listGrants(t, h, "user-1"); len(grants) != 2 {

@@ -128,11 +128,8 @@ func TestRevokeSubjectGrantsEndsRevokedGrantsRefreshTokens(t *testing.T) {
 	}
 }
 
-// TestRevokeListedGrantEndsRevokedGrantsRefreshTokens: RevokeListedGrant
-// revokes the refresh tokens of the user's grants RevokeGrant revoked,
-// and deletes their entries, answering as before: ErrGrantNotListed for
-// an ID naming one of them, and nil once it has revoked the listed grant
-// an ID names.
+// RevokeListedGrant cleans up a previously revoked grant when its ID is
+// selected. RevokeSubjectGrants handles outstanding cleanup for the account.
 func TestRevokeListedGrantEndsRevokedGrantsRefreshTokens(t *testing.T) {
 	for _, kind := range grantStoreKinds {
 		t.Run(kind.name, func(t *testing.T) { testRevokeListedGrantSweeps(t, kind) })
@@ -154,11 +151,19 @@ func testRevokeListedGrantSweeps(t *testing.T, kind grantStoreKind) {
 	c.checkSwept(first, firstID, *deleted)
 
 	h = c.revokeGrantAt("grant-2")
+	before := len(*deleted)
 	if err := h.server.RevokeListedGrant(ctx, subject, server.ListedGrantID(listedID)); err != nil {
 		t.Fatalf("RevokeListedGrant(a listed grant) = %v, want nil", err)
 	}
-	c.checkSwept(second, secondID, *deleted)
 	c.checkSwept(listed, listedID, *deleted)
+	c.checkStored(kind, second, "another grant's withdrawal")
+	if slices.Contains((*deleted)[before:], secondID) {
+		t.Error("single-grant withdrawal deleted an unrelated registry entry")
+	}
+	if n, err := h.server.RevokeSubjectGrants(ctx, subject); n != 0 || err != nil {
+		t.Fatalf("RevokeSubjectGrants = %d, %v, want cleanup with zero new revocations", n, err)
+	}
+	c.checkSwept(second, secondID, *deleted)
 	c.checkRecordLapsed("grant-1")
 	c.checkRefusedUnder(longRefreshLifetime, first, pastTheRecord)
 	c.checkRefusedUnder(longRefreshLifetime, second, pastTheRecord)
@@ -168,10 +173,8 @@ func testRevokeListedGrantSweeps(t *testing.T, kind grantStoreKind) {
 // TestRevokedGrantsSweepReportsFailures: a failure to revoke a revoked
 // grant's refresh token, or to delete its entry once the token is
 // revoked, leaves the entry for a later call. RevokeSubjectGrants
-// reports it, as RevokeListedGrant does for an ID naming no listed grant,
-// which may be that grant's, but not when it revokes the listed grant an
-// ID names: the others' are best effort then. Once the stores recover, a
-// call finishes the job.
+// reports it, as RevokeListedGrant does for the matching ID. With a
+// different ID the single withdrawal is independent of that failure.
 func TestRevokedGrantsSweepReportsFailures(t *testing.T) {
 	t.Run("GrantStore", testSweepWithTheGrantStoreFailing)
 	t.Run("GrantRegistry", testSweepWithTheGrantRegistryFailing)
@@ -190,10 +193,11 @@ func testSweepWithTheGrantStoreFailing(t *testing.T) {
 	if n, err := h.server.RevokeSubjectGrants(ctx, subject); n != 0 || !errors.Is(err, errStoreDown) {
 		t.Fatalf("RevokeSubjectGrants, the refresh token's revocation failing = %d, %v; want 0 and the failure", n, err)
 	}
-	for _, named := range []string{id, "another-id"} {
-		if err := h.server.RevokeListedGrant(ctx, subject, server.ListedGrantID(named)); !errors.Is(err, errStoreDown) || errors.Is(err, server.ErrGrantNotListed) {
-			t.Fatalf("RevokeListedGrant(%s), the refresh token's revocation failing = %v, want the failure", named, err)
-		}
+	if err := h.server.RevokeListedGrant(ctx, subject, server.ListedGrantID(id)); !errors.Is(err, errStoreDown) || errors.Is(err, server.ErrGrantNotListed) {
+		t.Fatalf("RevokeListedGrant(selected), the refresh token's revocation failing = %v, want the failure", err)
+	}
+	if err := h.server.RevokeListedGrant(ctx, subject, "another-id"); !errors.Is(err, server.ErrGrantNotListed) {
+		t.Fatalf("RevokeListedGrant(absent) = %v, want ErrGrantNotListed", err)
 	}
 	if len(*deleted) != 0 || !c.stored(refreshToken) {
 		t.Fatalf("after the failures, DeleteGrant calls = %v, and the refresh token stored: %v; want the entry kept for a retry", *deleted, c.stored(refreshToken))

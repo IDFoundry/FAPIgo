@@ -2559,8 +2559,9 @@ func testPushedRequestLookupFailsOnceExpired(t *testing.T, factory func() (stora
 // TestGrantRegistryContract exercises factory()'s behavior against the
 // guarantees storage.GrantRegistry's documentation promises: entries round-trip
 // unmodified, are listed only for their own subject and only until they
-// expire, are replaced by key, and are deleted by key. factory must
-// return a fresh, empty storage.GrantRegistry each call.
+// expire, are replaced by key, and are deleted by key, and a listing by
+// key returns its entry whole. factory must return a fresh, empty
+// storage.GrantRegistry each call.
 func TestGrantRegistryContract(t *testing.T, factory func() storage.GrantRegistry) {
 	t.Helper()
 
@@ -2570,6 +2571,7 @@ func TestGrantRegistryContract(t *testing.T, factory func() storage.GrantRegistr
 	t.Run("RecordReplacesByKey", func(t *testing.T) { testGrantRegistryRecordReplacesByKey(t, factory) })
 	t.Run("Delete", func(t *testing.T) { testGrantRegistryDelete(t, factory) })
 	t.Run("ListByKey", func(t *testing.T) { testGrantRegistryListByKey(t, factory) })
+	t.Run("ListByKeyReturnsTheEntry", func(t *testing.T) { testGrantRegistryListByKeyReturnsTheEntry(t, factory) })
 }
 
 func recordGrantEntry(t *testing.T, registry storage.GrantRegistry, entry storage.NewGrantEntry) {
@@ -2706,6 +2708,33 @@ func testGrantRegistryListByKey(t *testing.T, factory func() storage.GrantRegist
 	}
 	if got := keyed("s1", "g1", time.Now()); slices.Contains(got, "g1") {
 		t.Errorf("ListGrants(s1, key g1) after deleting it = %v, want g1 not listed", got)
+	}
+}
+
+// testGrantRegistryListByKeyReturnsTheEntry: a listing by key returns
+// the entry whole, as a listing without one does. The server withdraws
+// a grant (server.Server.RevokeListedGrant) from the Record a listing by
+// key returns: a store answering with the key alone, as if asked only
+// whether the entry is there, would leave no grant withdrawable.
+func testGrantRegistryListByKeyReturnsTheEntry(t *testing.T, factory func() storage.GrantRegistry) {
+	registry := factory()
+	expires := time.Now().Add(time.Hour).Truncate(time.Millisecond)
+	recordGrantEntry(t, registry, storage.NewGrantEntry{Key: "g1", SubjectKey: "s1", ClientID: "client-1", Record: contractPayload, ExpiresAt: expires})
+	recordGrantEntry(t, registry, storage.NewGrantEntry{Key: "g2", SubjectKey: "s1", ClientID: "client-2", Record: contractPayload, ExpiresAt: expires})
+	entries, err := registry.ListGrants(context.Background(), storage.GrantListing{SubjectKey: "s1", Now: time.Now(), Key: "g1"})
+	if err != nil {
+		t.Fatalf("ListGrants(s1, key g1): %v", err)
+	}
+	i := slices.IndexFunc(entries, func(e storage.GrantEntry) bool { return e.Key == "g1" })
+	if i < 0 {
+		t.Fatalf("ListGrants(s1, key g1) = %d entries, none of them g1", len(entries))
+	}
+	got := entries[i]
+	if got.ClientID != "client-1" || !got.ExpiresAt.Equal(expires) {
+		t.Errorf("entry listed by key = %q %v, want client-1 %v", got.ClientID, got.ExpiresAt, expires)
+	}
+	if !jsonEquivalent(got.Record, contractPayload) {
+		t.Errorf("Record listed by key = %s, want %s", got.Record, contractPayload)
 	}
 }
 

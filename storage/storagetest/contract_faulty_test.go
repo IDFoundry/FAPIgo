@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"go.idfoundry.dev/fapigo/storage"
+	"go.idfoundry.dev/fapigo/storage/memstore"
 	"go.idfoundry.dev/fapigo/storage/storagetest"
 )
 
@@ -140,6 +141,23 @@ func (s racyBackchannelStore) PollBackchannelAuthentication(ctx context.Context,
 	return storage.PolledBackchannelAuthentication{Status: storage.BackchannelAuthenticationApproved, ClientID: rec.record.ClientID, Request: rec.record.Request, Grant: rec.grant}, nil
 }
 
+// keyOnlyGrantRegistry answers a listing by key with the key alone, as
+// a store that took the lookup for a question of whether the entry is
+// there would. Issuance asks no more of it, but a grant is withdrawn
+// from the entry's Record.
+type keyOnlyGrantRegistry struct{ *memstore.GrantRegistry }
+
+func (r keyOnlyGrantRegistry) ListGrants(ctx context.Context, listing storage.GrantListing) ([]storage.GrantEntry, error) {
+	entries, err := r.GrantRegistry.ListGrants(ctx, listing)
+	if listing.Key == "" {
+		return entries, err
+	}
+	for i := range entries {
+		entries[i] = storage.GrantEntry{Key: entries[i].Key}
+	}
+	return entries, err
+}
+
 // faultyStore is a store with one fault: suite runs its contract against
 // it, and caught names the check that must fail.
 type faultyStore struct {
@@ -175,6 +193,9 @@ func faultyStores() map[string]faultyStore {
 				return racyBackchannelStore{newRefBackchannelAuthenticationStore()}
 			})
 		}, "ConcurrentPollAfterApprovedHasExactlyOneWinner"},
+		"grant_listed_by_key_without_its_record": {func(t *testing.T) {
+			storagetest.TestGrantRegistryContract(t, func() storage.GrantRegistry { return keyOnlyGrantRegistry{memstore.NewGrantRegistry()} })
+		}, "ListByKeyReturnsTheEntry"},
 	}
 }
 

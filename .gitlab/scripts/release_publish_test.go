@@ -11,12 +11,40 @@ import (
 	"testing"
 )
 
-func TestManifestCommits(t *testing.T) {
-	repo := t.TempDir()
-	t.Chdir(repo)
-	// Keep test commits independent of the developer's Git configuration.
+// isolateGit keeps the Git commands a test runs in the directory they run
+// in, and independent of the developer's Git configuration. Git exports
+// GIT_DIR and the variables like it to a hook and to the commands it runs
+// itself, and with them set every Git command acts on that repository,
+// whatever the working directory is.
+func isolateGit(t *testing.T) {
+	t.Helper()
+	names, err := exec.Command("git", "rev-parse", "--local-env-vars").Output()
+	if err != nil {
+		t.Fatalf("git rev-parse --local-env-vars: %v", err)
+	}
+	for _, name := range strings.Fields(string(names)) {
+		if _, set := os.LookupEnv(name); !set {
+			continue
+		}
+		// An empty GIT_DIR still names a repository, so the variable has
+		// to go: Setenv is what restores it when the test ends.
+		t.Setenv(name, "")
+		if err := os.Unsetenv(name); err != nil {
+			t.Fatal(err)
+		}
+	}
 	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
 	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+}
+
+func TestManifestCommits(t *testing.T) {
+	// As under a Git hook, which is where a test run can meet a GIT_DIR:
+	// nothing below may reach the repository it names.
+	exported := filepath.Join(t.TempDir(), "exported.git")
+	t.Setenv("GIT_DIR", exported)
+	isolateGit(t)
+	repo := t.TempDir()
+	t.Chdir(repo)
 	git := func(args ...string) string {
 		t.Helper()
 		out, err := exec.Command("git", args...).CombinedOutput()
@@ -64,6 +92,9 @@ func TestManifestCommits(t *testing.T) {
 	t.Chdir(shallow)
 	if _, err := manifestCommits(later, versions); err == nil {
 		t.Error("accepted an incomplete release history")
+	}
+	if _, err := os.Stat(exported); err == nil {
+		t.Error("the test's Git commands acted on the repository GIT_DIR named")
 	}
 }
 

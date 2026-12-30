@@ -76,6 +76,8 @@ func userinfoHandler(srv *server.Server, verifier *fapires.Verifier, identityCla
 		}
 
 		authCtx.SetDPoPNonce(w.Header())
+		// No cache keeps the user's claims, signed or not.
+		w.Header().Set("Cache-Control", "no-store")
 
 		if userinfoSigning {
 			signed, err := serverresource.SignUserInfoResponse(r.Context(), srv, authCtx, body)

@@ -2019,7 +2019,10 @@ next call already carries a current DPoP nonce when you've enabled them. A
 UserInfo endpoint hosted with the authorization server builds its
 response with `serverresource.UserInfoClaims(ctx, authCtx,
 identityClaims)`: only the claims the client requested and the user
-approved, plus `sub`. On failure, `err` is always a
+approved, plus `sub`. Set `Cache-Control: no-store` before writing a
+successful UserInfo response so caches do not retain the user's claims.
+Use the same header for JSON, signed and encrypted responses.
+On failure, `err` is always a
 `*resource.Error`, and `resource.WriteError` sends it as the RFC 6750 /
 RFC 9449 response: the status, a `WWW-Authenticate` challenge in the
 scheme the request used, and the error body. A request with no

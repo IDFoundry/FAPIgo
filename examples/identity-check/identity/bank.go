@@ -432,6 +432,7 @@ func (b *bank) userinfo(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	authz.SetDPoPNonce(w.Header())
+	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Content-Type", "application/jwt")
 	_, _ = w.Write([]byte(signed)) // #nosec G705 -- a signed compact JWT (application/jwt), never rendered as HTML
 }

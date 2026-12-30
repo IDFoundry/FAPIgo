@@ -3,6 +3,7 @@ package fapitest_test
 import (
 	"context"
 	"crypto/rand"
+	"net/http"
 	"strings"
 	"testing"
 	"time"
@@ -35,6 +36,31 @@ func TestFetchUserInfoOverRealHTTP(t *testing.T) {
 	}
 	if info.Subject != fapitest.Subject {
 		t.Errorf("Subject = %q, want %q", info.Subject, fapitest.Subject)
+	}
+}
+
+// TestUserInfoResponseIsNotStored: the harness's UserInfo endpoint
+// answers as an integrator's is told to (GETTING_STARTED.md), with
+// Cache-Control: no-store, so that no cache keeps the user's claims.
+// Requested directly, for the headers FetchUserInfo doesn't return.
+func TestUserInfoResponseIsNotStored(t *testing.T) {
+	h := fapitest.New(t, fapitest.Config{Profile: server.ProfileFAPISecurity})
+	ctx := context.Background()
+	tokens, err := h.RunAuthorizationCodeFlow(ctx, []string{"openid", "accounts"})
+	if err != nil {
+		t.Fatalf("RunAuthorizationCodeFlow: %v", err)
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, h.ServerURL()+"/userinfo", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := h.Client.ProtectedResource(tokens).Do(ctx, req)
+	if err != nil {
+		t.Fatalf("GET userinfo: %v", err)
+	}
+	_ = res.Body.Close()
+	if res.StatusCode != http.StatusOK || res.Header.Get("Cache-Control") != "no-store" {
+		t.Errorf("GET userinfo = %d, Cache-Control %q, want 200 and no-store", res.StatusCode, res.Header.Get("Cache-Control"))
 	}
 }
 

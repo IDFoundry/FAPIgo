@@ -360,6 +360,9 @@ func (a *authServer) handleUserInfo(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	authz.SetDPoPNonce(w.Header())
+	// As an integrator's UserInfo endpoint answers (GETTING_STARTED.md):
+	// no cache keeps the user's claims.
+	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set(contentTypeHeader, contentTypeJSON)
 	w.WriteHeader(http.StatusOK)
 	if err := json.NewEncoder(w).Encode(map[string]any{"sub": authz.ClientSubject}); err != nil {

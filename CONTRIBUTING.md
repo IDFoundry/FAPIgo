@@ -330,6 +330,19 @@ Releases go through a merge request like any other change:
    (`.gitlab/scripts/release.go`). It authenticates with the job's own
    token, so there's no secret to keep.
 
+The publisher checks each tag and release against the first commit on
+the first-parent history of `main` that introduced its current manifest
+version. The library and `sqlstore` can have different release commits.
+An existing tag must match before the job creates a release. After
+creation the job verifies both the release response and the tag. Later
+pipelines check existing releases against those same commits.
+
+If the release job fails, check the reported commit and the protected
+tag before retrying. Retry the job in the pipeline for the commit that
+introduced that version. A retry verifies a release GitLab already
+created, including when the original job lost the response. A conflicting
+tag or an unreadable commit keeps the job failed for investigation.
+
 A version is worked out from the commits, except where it is a
 decision:
 

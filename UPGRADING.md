@@ -20,6 +20,24 @@ Most production-assurance changes only affect `Config.Assurance =
 AssuranceProduction`. A development-assurance setup built on `memstore`
 and `keys/ephemeral` needs only the steps not marked *production only*.
 
+## v1.0.0
+
+### The library is stable from here
+
+**Affects:** nothing in your code. v1.0.0 is the code of v0.106.0: what
+builds against v0.106.0 builds against v1.0.0, and what it sends and
+stores is the same. Coming from an earlier release, follow the sections
+below, up to v0.106.0's, first.
+
+**What changes:** what later releases may do. From v1.0.0
+[COMPATIBILITY.md](COMPATIBILITY.md) applies: every v1 release keeps the
+Go API, what is sent and what is stored. This page still gains a section
+where that policy promises one, such as a fix that refuses something a
+deployment relies on, or a change to `serverconformance`.
+
+`sqlstore` stays v0, with versions of its own, and its sections continue
+below.
+
 ## v0.106.0
 
 ### Withdrawing one listed grant acts on that grant alone (server, storage)

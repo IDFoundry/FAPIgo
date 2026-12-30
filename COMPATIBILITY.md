@@ -1,8 +1,9 @@
 # Compatibility
 
-This is what FAPIgo will keep stable from v1.0.0. It isn't in force
-yet: until then a `v0.x.0` release may change anything, and
-[UPGRADING.md](UPGRADING.md) says what to do about each change.
+This is what every v1 release of FAPIgo keeps stable. The releases
+before v1.0.0 changed what they needed to, and
+[UPGRADING.md](UPGRADING.md) says what to do about each of those
+changes.
 
 It covers the root module, `go.idfoundry.dev/fapigo`. `sqlstore` has
 versions of its own, [below](#sqlstore).
@@ -50,8 +51,8 @@ Something marked `Deprecated` keeps working for the rest of v1.
 ## Stricter production checks
 
 `AssuranceProduction` refuses configurations, clients and requests that
-aren't safe to accept. Once v1 is out, a change that refuses something a
-v1 release accepted follows this rule:
+aren't safe to accept. A change that refuses something an earlier v1
+release accepted follows this rule:
 
 - **It ships in a minor or patch release only if it fixes a vulnerability
   or a violation of a specification.** UPGRADING.md has an entry saying
@@ -88,7 +89,7 @@ its own version.
 
 ## Security fixes
 
-Security fixes go into the latest release only, as they do now
+Security fixes go into the latest release only
 ([SECURITY.md](SECURITY.md)). Earlier releases aren't patched. Within v1
 the latest release is a compatible upgrade from any other, so taking a
 fix means updating the version you require. A fix may tighten a
@@ -120,7 +121,7 @@ import path. Once a v2 is out, v1 gets no more fixes.
 ## sqlstore
 
 `go.idfoundry.dev/fapigo/sqlstore` has versions of its own, and stays at
-v0 when the root module reaches v1: a release may change its API or its
+v0 while the root module is v1: a release may change its API or its
 tables. UPGRADING.md has a section for each release that does, and its
 [README](sqlstore/README.md) says how its `go.mod` chooses the FAPIgo
 release it is built against.

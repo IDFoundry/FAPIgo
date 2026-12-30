@@ -13480,6 +13480,18 @@
     "why": "the harness's UserInfo endpoint answers with the client's sub, not the user's internal subject"
   },
   {
+    "id": "fapitest-userinfo-no-store",
+    "file": "fapitest/authserver.go",
+    "old": "\tw.Header().Set(\"Cache-Control\", \"no-store\")\n",
+    "new": "",
+    "module": "root",
+    "packages": [
+      "./fapitest"
+    ],
+    "run": "^TestUserInfoResponseIsNotStored$",
+    "why": "the harness's UserInfo endpoint answers without Cache-Control: no-store, so a cache may keep the user's claims"
+  },
+  {
     "id": "fapitest-handler-failure-answers-the-request",
     "file": "fapitest/authserver.go",
     "old": "\thttp.Error(w, \"fapitest: the harness failed: see the test's log\", http.StatusInternalServerError)\n",

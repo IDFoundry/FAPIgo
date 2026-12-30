@@ -2,9 +2,11 @@ package identity_test
 
 import (
 	"io"
+	"maps"
 	"net"
 	"net/http"
 	"net/http/cookiejar"
+	"net/http/httptest"
 	"net/url"
 	"regexp"
 	"slices"
@@ -39,7 +41,7 @@ func start(t *testing.T) *demo {
 	if err != nil {
 		t.Fatalf("identity.New: %v", err)
 	}
-	srv := &http.Server{Handler: world.Handler(), TLSConfig: n.ServerTLS(), ReadHeaderTimeout: 5 * time.Second}
+	srv := &http.Server{Handler: checkUserInfoCaching(t, world.Handler()), TLSConfig: n.ServerTLS(), ReadHeaderTimeout: 5 * time.Second}
 	go func() { _ = srv.ServeTLS(listener, "", "") }()
 	t.Cleanup(func() { _ = srv.Close() })
 	jar, err := cookiejar.New(nil)
@@ -47,6 +49,27 @@ func start(t *testing.T) *demo {
 		t.Fatal(err)
 	}
 	return &demo{t: t, world: world, http: n.Browser(jar)}
+}
+
+// Inspect the headers committed by the bank for both the signed and the
+// encrypted response exercised by the sign-in tests.
+func checkUserInfoCaching(t *testing.T, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/userinfo" {
+			next.ServeHTTP(w, r)
+			return
+		}
+		rec := httptest.NewRecorder()
+		next.ServeHTTP(rec, r)
+		res := rec.Result()
+		defer func() { _ = res.Body.Close() }()
+		if res.StatusCode == http.StatusOK && res.Header.Get("Cache-Control") != "no-store" {
+			t.Errorf("UserInfo returned Cache-Control %q, want no-store", res.Header.Get("Cache-Control"))
+		}
+		maps.Copy(w.Header(), res.Header)
+		w.WriteHeader(res.StatusCode)
+		_, _ = io.Copy(w, res.Body)
+	})
 }
 
 func (d *demo) get(host, path string) string {

@@ -126,6 +126,7 @@ func (i *instance) userInfo(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	authz.SetDPoPNonce(w.Header())
+	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(claims)
 }

@@ -210,6 +210,12 @@ func TestSignInAcrossInstances(t *testing.T) {
 	if info.Subject != done.Tokens.Subject || string(info.Parameters["email"]) != `"conformance-test-user@example.com"` {
 		t.Errorf("UserInfo = %q %s, want the ID token's sub and the user's email", info.Subject, info.Parameters)
 	}
+	req := must(http.NewRequestWithContext(t.Context(), http.MethodGet, testIssuer+userInfoPath, nil))(t)
+	userInfo := must(c.ProtectedResource(refreshed).Do(t.Context(), req))(t)
+	defer func() { _ = userInfo.Body.Close() }()
+	if userInfo.StatusCode != http.StatusOK || userInfo.Header.Get("Cache-Control") != "no-store" {
+		t.Errorf("UserInfo returned HTTP %d, Cache-Control %q, want 200 and no-store", userInfo.StatusCode, userInfo.Header.Get("Cache-Control"))
+	}
 	for n := range d.served {
 		if d.served[n].Load() < 3 {
 			t.Errorf("instance %d served %d requests, want the sign-in spread over both", n, d.served[n].Load())

@@ -65,7 +65,7 @@ const (
 )
 
 func main() {
-	dryRun := flag.Bool("dry-run", false, "print what would be released without calling the API")
+	dryRun := flag.Bool("dry-run", false, "print each version's notes and which commit's pipeline releases it, without calling the API")
 	flag.Parse()
 	if err := run(*dryRun); err != nil {
 		fmt.Fprintln(os.Stderr, "release:", err)
@@ -94,31 +94,87 @@ func run(dryRun bool) error {
 		return errors.New("CI_API_V4_URL, CI_PROJECT_ID, CI_JOB_TOKEN and CI_COMMIT_SHA must be set (run in CI, or pass -dry-run)")
 	}
 
-	var commits map[string][]string
-	if !dryRun {
-		commits, err = manifestCommits(ref, manifest)
-		if err != nil {
-			return err
-		}
+	if dryRun {
+		return previewReleases(manifest, ref)
+	}
+	commits, err := manifestCommits(ref, manifest)
+	if err != nil {
+		return err
 	}
 	for _, c := range components {
-		if err := release(api, c, manifest[c.name], manifest[libraryComponent], ref, commits[c.name], dryRun); err != nil {
+		if err := release(api, c, manifest[c.name], manifest[libraryComponent], ref, commits[c.name]); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
+// previewReleases is the dry run: for each version the manifest names it
+// prints the notes and which commit's pipeline creates the release, as
+// the job acting for ref would find them, HEAD when ref is empty. It
+// calls no API, so it can't say whether a release exists already.
+func previewReleases(manifest map[string]string, ref string) error {
+	if ref == "" {
+		if head, err := gitOutput("rev-parse", "HEAD"); err == nil {
+			ref = strings.TrimSpace(string(head))
+		}
+	}
+	commits, commitsErr := manifestCommits(ref, manifest)
+	for _, c := range components {
+		version := manifest[c.name]
+		if version == "" {
+			return fmt.Errorf(".release-manifest.json has no version for %s", c.name)
+		}
+		tag := c.tagPrefix + version
+		notes, err := releaseNotes(c, version)
+		if err != nil {
+			return fmt.Errorf("%s: %w", tag, err)
+		}
+		fmt.Printf("%s: %s, with notes:\n%s\n\n", tag, releasePlan(ref, commits[c.name], commitsErr), notes)
+	}
+	return nil
+}
+
+// releasePlan says which commit's pipeline creates a version's release,
+// for a dry run acting for ref: introduced is the commits that
+// introduced the version, the latest first, or err why they couldn't be
+// found here, in a shallow clone, say.
+func releasePlan(ref string, introduced []string, err error) string {
+	if err != nil || len(introduced) == 0 {
+		return fmt.Sprintf("the commit that introduced it can't be established here (%v)", err)
+	}
+	plan := fmt.Sprintf("introduced by %s, whose pipeline alone creates the release: this commit's, %s, only verifies one", introduced[0], ref)
+	if ref == introduced[0] {
+		plan = fmt.Sprintf("introduced by this commit, %s, whose pipeline creates the release if there is none", ref)
+	}
+	if earlier := introduced[1:]; len(earlier) > 0 {
+		plan += fmt.Sprintf(" (one that exists is accepted at %s too, where the version was introduced before)", strings.Join(earlier, " or "))
+	}
+	return plan
+}
+
+// gitOutput runs git with args and returns what it printed. A failure
+// carries what git said: without it the job's log shows only an exit
+// status.
+func gitOutput(args ...string) ([]byte, error) {
+	out, err := exec.Command("git", args...).Output()
+	var exit *exec.ExitError
+	if errors.As(err, &exit) && len(bytes.TrimSpace(exit.Stderr)) > 0 {
+		return nil, fmt.Errorf("%w: %s", err, bytes.TrimSpace(exit.Stderr))
+	}
+	return out, err
+}
+
 // manifestHistory follows first parents to trace the revisions on main.
 func manifestHistory(ref string) ([]string, error) {
-	shallow, err := exec.Command("git", "rev-parse", "--is-shallow-repository").Output()
+	shallow, err := gitOutput("rev-parse", "--is-shallow-repository")
 	if err != nil {
 		return nil, fmt.Errorf("checking release history: %w", err)
 	}
 	if strings.TrimSpace(string(shallow)) != "false" {
 		return nil, errors.New("verifying release commits requires a full Git history")
 	}
-	log, err := exec.Command("git", "log", "--first-parent", "--format=%H", ref, "--", manifestPath).Output()
+	log, err := gitOutput("log", "--first-parent", "--format=%H", ref, "--", manifestPath)
 	if err != nil {
 		return nil, fmt.Errorf("reading manifest history at %s: %w", ref, err)
 	}
@@ -135,7 +191,7 @@ type manifestRevision struct {
 // no version: it released nothing, and failing on it would fail every
 // later pipeline too, long after the manifest was repaired.
 func manifestAt(sha string) (manifestRevision, error) {
-	raw, err := exec.Command("git", "show", sha+":"+manifestPath).Output()
+	raw, err := gitOutput("show", sha+":"+manifestPath)
 	if err != nil {
 		return manifestRevision{}, fmt.Errorf("reading %s at %s: %w", manifestPath, sha, err)
 	}
@@ -191,13 +247,13 @@ func introductions(revisions []manifestRevision, name, version string) []string 
 	return commits
 }
 
-// release creates c's release at version, unless it exists already, or
-// with dryRun prints what it would be. library is the library's version
-// in .release-manifest.json: released by now, or by this run before c.
+// release creates c's release at version, unless it exists already.
+// library is the library's version in .release-manifest.json: released
+// by now, or by this run before c.
 // introduced is the commits that introduced version, the latest first
 // (manifestCommits): an existing release must be at one of them, and only
 // the pipeline for the latest, ref being it, creates a missing one.
-func release(api gitlabAPI, c component, version, library, ref string, introduced []string, dryRun bool) error {
+func release(api gitlabAPI, c component, version, library, ref string, introduced []string) error {
 	if version == "" {
 		return fmt.Errorf(".release-manifest.json has no version for %s", c.name)
 	}
@@ -205,10 +261,6 @@ func release(api gitlabAPI, c component, version, library, ref string, introduce
 	notes, err := releaseNotes(c, version)
 	if err != nil {
 		return fmt.Errorf("%s: %w", tag, err)
-	}
-	if dryRun {
-		fmt.Printf("%s: would release at %s with notes:\n%s\n\n", tag, refOrHEAD(ref), notes)
-		return nil
 	}
 	released, err := api.alreadyReleased(tag, introduced)
 	if err != nil {
@@ -352,13 +404,6 @@ func checkServable(modulePath, version string) error {
 		return fmt.Errorf("Go serves a v%d only from a module path ending in %s, and this module is %s: a v%d tag would be one nobody can use. Give the module that path first (see CONTRIBUTING.md, Releasing)", major, suffix, modulePath, major)
 	}
 	return nil
-}
-
-func refOrHEAD(ref string) string {
-	if ref == "" {
-		return "HEAD"
-	}
-	return ref
 }
 
 // changelogSection returns the body of the "## [version]" (or "## version")

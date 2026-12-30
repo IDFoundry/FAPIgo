@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"os"
@@ -166,6 +167,58 @@ func TestManifestCommitsAfterAnUnreadableRevision(t *testing.T) {
 	}
 }
 
+// A git command that fails says why in the job's log: the exit status
+// alone tells an ownership check from a missing commit from a shallow
+// clone no better than it tells any of them from the others.
+func TestGitFailureCarriesWhatGitSaid(t *testing.T) {
+	t.Setenv("LC_ALL", "C")
+	r := newManifestRepo(t)
+	r.commit(`{"fapigo":"0.1.0","sqlstore":"0.1.0"}`)
+	_, err := manifestCommits(strings.Repeat("0", 40), map[string]string{"fapigo": "0.1.0", "sqlstore": "0.1.0"})
+	if err == nil || !strings.Contains(err.Error(), "fatal:") {
+		t.Errorf("a commit the repository doesn't have: %v, want git's own message in the error", err)
+	}
+}
+
+// The dry run names the commit whose pipeline creates each release, as
+// the job would find it, in place of the commit it happens to be run at.
+func TestReleasePlan(t *testing.T) {
+	for name, tc := range map[string]struct {
+		ref        string
+		introduced []string
+		err        error
+		want       []string
+		wantNot    string
+	}{
+		"at the commit that introduced the version": {
+			publishSHA, []string{publishSHA}, nil,
+			[]string{"introduced by this commit, " + publishSHA, "creates the release if there is none"}, "only verifies",
+		},
+		"at a later commit": {
+			laterSHA, []string{publishSHA}, nil,
+			[]string{"introduced by " + publishSHA, "this commit's, " + laterSHA + ", only verifies one"}, "if there is none",
+		},
+		"a version introduced again": {
+			laterSHA, []string{laterSHA, publishSHA}, nil,
+			[]string{"introduced by this commit, " + laterSHA, "accepted at " + publishSHA + " too"}, "only verifies",
+		},
+		"where the history can't say": {
+			laterSHA, nil, errors.New("verifying release commits requires a full Git history"),
+			[]string{"can't be established here", "requires a full Git history"}, "introduced by",
+		},
+	} {
+		got := releasePlan(tc.ref, tc.introduced, tc.err)
+		for _, want := range tc.want {
+			if !strings.Contains(got, want) {
+				t.Errorf("%s: %q, want it to say %q", name, got, want)
+			}
+		}
+		if strings.Contains(got, tc.wantNot) {
+			t.Errorf("%s: %q, want it not to say %q", name, got, tc.wantNot)
+		}
+	}
+}
+
 type releaseReply struct {
 	method string
 	path   string
@@ -256,7 +309,7 @@ func runPublishCases(t *testing.T, cases []publishCase) {
 		t.Run(tc.name, func(t *testing.T) {
 			tr := &releaseTransport{t: t, ref: tc.ref, replies: tc.replies}
 			api := gitlabAPI{base: "https://gitlab.example", project: "42", client: &http.Client{Transport: tr}}
-			err := release(api, c, "1.0.0", "1.0.0", tc.ref, tc.introduced, false)
+			err := release(api, c, "1.0.0", "1.0.0", tc.ref, tc.introduced)
 			if tc.wantErr == "" && err != nil || tc.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tc.wantErr)) {
 				t.Errorf("got %v, want %q", err, tc.wantErr)
 			}

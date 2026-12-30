@@ -4,8 +4,7 @@ Compares the importable packages of a component at its last tag and at HEAD
 with apidiff, each loaded as a dependent module would load it, and lists the
 incompatible changes with a link to the UPGRADING.md section that covers
 each. Then lists the commits marked as breaking, with the sections they
-added. Prints Markdown, and with --count writes how many incompatible
-changes it found, which release-prep.sh decides on.
+added. Prints Markdown and optionally writes the findings for release review.
 """
 
 import argparse
@@ -213,6 +212,7 @@ def main():
     parser.add_argument("context", type=Path, help="the component's git-cliff --context JSON")
     parser.add_argument("apidiff", type=Path)
     parser.add_argument("--count", type=Path, help="write the number of incompatible changes here")
+    parser.add_argument("--findings", type=Path, help="write the findings for the stable release check here")
     args = parser.parse_args()
     candidate = output("git", "rev-parse", "HEAD").strip()
     env = dict(os.environ, GOWORK="off", GOFLAGS="-mod=mod")
@@ -225,8 +225,14 @@ def main():
     if args.count:
         args.count.write_text(f"{len(changes)}\n")
     guide = sections(output("git", "show", f"{candidate}:{GUIDE}"))
+    recent = recent_sections(args.tag, candidate)
+    if args.findings:
+        args.findings.write_text(json.dumps({
+            "changes": [(package, change) for package, change, _ in changes],
+            "guide_updated": bool(recent),
+        }))
     print(render(args.tag, candidate, platform, (len(old[1]), len(new[1])), changes,
-                 json.loads(args.context.read_text()), guide, recent_sections(args.tag, candidate)))
+                 json.loads(args.context.read_text()), guide, recent))
 
 
 if __name__ == "__main__":

@@ -26,12 +26,13 @@
 #     path ending in /v2, so a v2.0.0 tag on this module would be a tag
 #     nobody can use. Commits marked as breaking after 1.0.0 stop the
 #     script. Give the module its /v2 path, or, when what they change is
-#     allowed within a major version (a security fix, say), name the
+#     allowed within a major version (a stricter production check that
+#     meets COMPATIBILITY.md's conditions, for example), name the
 #     version to release them as: --version fapigo=1.3.0.
-#   - An incompatible change to a component that is 1.0.0 or later. The
-#     compatibility report finds it whatever the commits are marked as,
-#     and the script stops. --accept-incompatible releases it, and the
-#     merge request's description says so.
+#   - An apidiff finding after 1.0.0 stops release preparation. A break
+#     to a covered Go signature needs the next major module path, even
+#     for a security fix. --accept-incompatible <file> records evidence
+#     for individual false positives or APIs the policy explicitly excludes.
 #
 # sqlstore is released only with a library it can be built against: the
 # fapigo version sqlstore/go.mod requires must be released already, or
@@ -43,11 +44,11 @@
 # git-cliff 2.14.2 binary), and builds the pinned apidiff. With --push,
 # also pushes the branch and opens the merge request with glab.
 #
-# Usage: .gitlab/scripts/release-prep.sh [--push] [--version <component>=<x.y.z>]... [--accept-incompatible]
+# Usage: .gitlab/scripts/release-prep.sh [--push] [--version <component>=<x.y.z>]... [--accept-incompatible <file>]
 set -euo pipefail
 
 usage() {
-	echo "usage: $0 [--push] [--version <component>=<x.y.z>]... [--accept-incompatible]" >&2
+	echo "usage: $0 [--push] [--version <component>=<x.y.z>]... [--accept-incompatible <file>]" >&2
 	exit 2
 }
 die() {
@@ -56,12 +57,19 @@ die() {
 }
 
 push=false
-accept_incompatible=false
+review_args=()
 overrides=()
 while [[ $# -gt 0 ]]; do
 	case "$1" in
 		--push) push=true ;;
-		--accept-incompatible) accept_incompatible=true ;;
+		--accept-incompatible)
+			[[ $# -ge 2 && "$2" != --* && ${#review_args[@]} -eq 0 ]] || usage
+			review_file=$2
+			[[ -f "$review_file" && -r "$review_file" ]] || die "cannot read review file: $review_file"
+			[[ "$review_file" == /* ]] || review_file="$PWD/$review_file"
+			review_args=(--accept-incompatible "$review_file")
+			shift
+			;;
 		--version)
 			[[ $# -ge 2 ]] || usage
 			overrides+=("$2")
@@ -177,7 +185,7 @@ cp .release-manifest.json "$prepared/manifest"
 
 released=()
 changelogs=()
-accepted=()
+stable_reports=()
 for entry in "${components[@]}"; do
 	IFS='|' read -r name prefix changelog paths <<<"$entry"
 	# shellcheck disable=SC2206 # the path arguments split on spaces, unglobbed
@@ -209,16 +217,11 @@ for entry in "${components[@]}"; do
 	fi
 	git_cliff "${args[@]}" --unreleased --context >"$prepared/context.json"
 	if ! python3 .gitlab/scripts/releasecompat/report.py "$prefix$current" "$(dirname "$changelog")" \
-		"$prepared/context.json" "$prepared/apidiff" --count "$prepared/$name.count" >"$prepared/$name.report"; then
+		"$prepared/context.json" "$prepared/apidiff" --findings "$prepared/$name.findings" >"$prepared/$name.report"; then
 		die "$name: its compatibility report couldn't be made (see above): $prefix$current and this checkout must each build as a module another depends on"
 	fi
-	incompatible=$(cat "$prepared/$name.count")
-	if ((incompatible > 0)) && [[ "$(major "$current")" != 0 ]]; then
-		if ! $accept_incompatible; then
-			cat "$prepared/$name.report" >&2
-			die "$name: $incompatible incompatible change(s) to its importable packages since $prefix$current, listed above. Releases within v$(major "$current") stay compatible with one another: restore what changed, or give the module a /v$(($(major "$current") + 1)) path. --accept-incompatible releases it as $prefix$next anyway, for a change a major version allows (see CONTRIBUTING.md, Releasing)"
-		fi
-		accepted+=("$name")
+	if [[ "$(major "$current")" != 0 ]]; then
+		stable_reports+=(--release "$current" "$next" "$prepared/$name.findings")
 	fi
 	if [[ -n "$named" ]]; then
 		section=$(git_cliff "${args[@]}" --unreleased --tag "$prefix$next" 2>/dev/null)
@@ -242,6 +245,16 @@ for entry in "${components[@]}"; do
 	released+=("$name $next")
 	changelogs+=("$changelog")
 done
+
+if ! python3 .gitlab/scripts/releasecompat/review.py \
+	${stable_reports[@]+"${stable_reports[@]}"} ${review_args[@]+"${review_args[@]}"} \
+	>"$prepared/review" 2>"$prepared/review.error"; then
+	for r in ${released[@]+"${released[@]}"}; do
+		cat "$prepared/${r%% *}.report" >&2
+	done
+	cat "$prepared/review.error" >&2
+	exit 1
+fi
 
 if [[ ${#released[@]} -eq 0 ]]; then
 	echo "Nothing to release."
@@ -273,10 +286,7 @@ description=$(git rev-parse --git-path "release-descriptions/${branch#release/}.
 mkdir -p "$(dirname "$description")"
 printf 'Releases %s. Merging tags each version and creates its GitLab release from the CHANGELOG section.\n' \
 	"${title#chore: release }" >"$description"
-for name in ${accepted[@]+"${accepted[@]}"}; do
-	# shellcheck disable=SC2016 # the backticks are Markdown
-	printf '\n**%s is released with the incompatible changes listed below** (`--accept-incompatible`). Say here why a major version allows each.\n' "$name" >>"$description"
-done
+cat "$prepared/review" >>"$description"
 for i in "${!released[@]}"; do
 	name=${released[$i]%% *}
 	cp "$prepared/$name.changelog" "${changelogs[$i]}"

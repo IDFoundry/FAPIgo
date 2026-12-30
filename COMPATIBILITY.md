@@ -91,8 +91,10 @@ its own version.
 Security fixes go into the latest release only, as they do now
 ([SECURITY.md](SECURITY.md)). Earlier releases aren't patched. Within v1
 the latest release is a compatible upgrade from any other, so taking a
-fix means updating the version you require. Once a v2 is out, v1 gets no
-more fixes.
+fix means updating the version you require. A fix may tighten a
+[production check](#stricter-production-checks) under the conditions
+above. A fix that breaks a covered Go signature requires v2 and its own
+import path. Once a v2 is out, v1 gets no more fixes.
 
 ## What isn't covered
 

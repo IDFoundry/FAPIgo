@@ -387,14 +387,41 @@ decision:
   it. Once a component is 1.0.0, a commit marked as breaking stops
   `release-prep.sh`, and the `release` job refuses such a version too.
   Either give the module its `/v2` path, or, when what the commit
-  changes is allowed within a major version, name the version to
-  release it as: `--version fapigo=1.3.0`.
-- **An incompatible change after 1.0.0.** From 1.0.0 the compatibility
-  report stops `release-prep.sh` when it finds one, however the commits
-  are marked: restore what changed. `--accept-incompatible` releases it
-  anyway, for the rare change a major version allows (a security fix
-  that can't keep a signature, say), and the merge request's
-  description says it was used: write there why.
+  changes is allowed within the major version, name the version to
+  release it as (`--version fapigo=1.3.0`). The compatibility check
+  still runs.
+- **An apidiff finding after 1.0.0.** Release preparation stops on each
+  finding, however the commits are marked. A v1 security fix can tighten
+  a production check under the [compatibility policy](COMPATIBILITY.md#stricter-production-checks).
+  Preserve covered Go signatures in v1. A fix that breaks one belongs
+  in v2 under the `/v2` module path.
+
+Use `--accept-incompatible <file>` only when every finding for a stable
+component is a false positive or concerns an API the policy explicitly
+excludes. Copy the package paths and change text from the report into
+a JSON array. You can save it under `/tmp` to keep the checkout clean.
+For example, a minor release that removes a conformance helper could
+supply the following entry.
+
+```json
+[
+  {
+    "package": "go.idfoundry.dev/fapigo/serverconformance",
+    "change": "OldHelper: removed",
+    "basis": "excluded-api",
+    "reason": "The serverconformance exclusion applies. The conformance helpers entry in UPGRADING.md describes the replacement."
+  }
+]
+```
+
+For `false-positive`, explain how callers using the old API still
+compile and give the reviewer evidence to check, such as a downstream
+compile test. For `excluded-api`, cite the [specific exclusion](COMPATIBILITY.md#what-isnt-covered)
+and show that its release conditions are met. Changes to
+`serverconformance` need a minor release and an entry in `UPGRADING.md`.
+The Go signatures of draft-backed features, `fapitest` and the
+`Test…Contract` suites are covered. The script copies each basis and
+reason into the release merge request for the reviewer to verify.
 
 When `sqlstore` needs a library change that's just been released,
 raise its `go.mod` requirement in a follow-up commit, then release

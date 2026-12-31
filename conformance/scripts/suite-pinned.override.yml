@@ -17,6 +17,6 @@ services:
   mongodb:
     image: mongo:6.0.13@sha256:b415b12f638e2685d06c58ab7fb5943577c50fadec6d9340ef67d21aeac72070
   nginx:
-    image: registry.gitlab.com/openid/conformance-suite/nginx:release-v5.3.6@sha256:71628b8fe29dabad0cb27ca73ba0a20689d9d0ffd56bf02b050fbff802e9cbe1
+    image: registry.gitlab.com/openid/conformance-suite/nginx:release-v5.3.7@sha256:5ed95e847cbf0dfc9da729ed220a5a468cdd0798aad3527c888870f8b005822e
   server:
-    image: registry.gitlab.com/openid/conformance-suite:release-v5.3.6@sha256:d138e9c6001468a676446ae817573203f824788b85cda968b7a998428f887510
+    image: registry.gitlab.com/openid/conformance-suite:release-v5.3.7@sha256:3cd41969bc11b874619c7750988c4ace7ec9d8b9dc985c2533a63aeaf62dd713

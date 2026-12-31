@@ -207,8 +207,13 @@ for entry in "${components[@]}"; do
 	if [[ -n "$named" ]] && ! later "$named" "$current"; then
 		die "$name: --version $named isn't later than the released $current"
 	fi
+	[[ "$computed" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "$name: git-cliff worked out no version (it printed \"$computed\")"
 	next=${named:-$computed}
-	if [[ "$next" == "$current" ]]; then
+	# With nothing to release git-cliff prints the last version it holds
+	# commits for. That is the current one, or an earlier one when the
+	# current release had no commits of its own: 1.0.0, the code of the
+	# release before it. Neither is a version to release.
+	if [[ -z "$named" ]] && ! later "$computed" "$current"; then
 		echo "$name: nothing to release since $prefix$current"
 		continue
 	fi

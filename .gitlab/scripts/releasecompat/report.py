@@ -4,7 +4,9 @@ Compares the importable packages of a component at its last tag and at HEAD
 with apidiff, each loaded as a dependent module would load it, and lists the
 incompatible changes with a link to the UPGRADING.md section that covers
 each. Then lists the commits marked as breaking, with the sections they
-added. Prints Markdown and optionally writes the findings for release review.
+added. Prints Markdown, and with --findings writes each change, and whether
+a section this release added to the guide names it, for release-prep.sh's
+review of a stable component (review.py).
 """
 
 import argparse
@@ -165,13 +167,32 @@ def added_sections(commit, diff):
             if any(start <= s[1] and end >= s[0] for start, end in additions)]
 
 
-def migration_link(candidate, names, guide, recent):
-    """The link for a change: its section among those this release added to, or
-    the one section of the whole guide that names it exactly."""
+def recent_section(names, recent):
+    """The section this release added to that names a change, if one does."""
     for name in names:
         for section in recent:
             if name in section[3]:
-                return guide_link(candidate, section)
+                return section
+    return None
+
+
+def findings(changes, recent):
+    """What the review of a stable component needs of each change: its package,
+    its text, and whether a section this release added to the guide names it.
+
+    A change to an API the policy excludes on condition of an UPGRADING.md entry
+    needs that entry to be about the change, not any edit to the guide.
+    """
+    return {"changes": [(package, change, recent_section(names, recent) is not None)
+                        for package, change, names in changes]}
+
+
+def migration_link(candidate, names, guide, recent):
+    """The link for a change: its section among those this release added to, or
+    the one section of the whole guide that names it exactly."""
+    section = recent_section(names, recent)
+    if section:
+        return guide_link(candidate, section)
     for name in names[:3]:
         matches = [s for s in guide if name in s[3]]
         if len(matches) == 1:
@@ -211,7 +232,6 @@ def main():
     parser.add_argument("directory", choices=[".", "sqlstore"])
     parser.add_argument("context", type=Path, help="the component's git-cliff --context JSON")
     parser.add_argument("apidiff", type=Path)
-    parser.add_argument("--count", type=Path, help="write the number of incompatible changes here")
     parser.add_argument("--findings", type=Path, help="write the findings for the stable release check here")
     args = parser.parse_args()
     candidate = output("git", "rev-parse", "HEAD").strip()
@@ -222,15 +242,10 @@ def main():
         old = consumer(args.tag, args.directory, scratch / "old", env)
         new = consumer(candidate, args.directory, scratch / "new", env)
         changes = list(api_changes(args.apidiff.resolve(), old, new, scratch, env))
-    if args.count:
-        args.count.write_text(f"{len(changes)}\n")
     guide = sections(output("git", "show", f"{candidate}:{GUIDE}"))
     recent = recent_sections(args.tag, candidate)
     if args.findings:
-        args.findings.write_text(json.dumps({
-            "changes": [(package, change) for package, change, _ in changes],
-            "guide_updated": bool(recent),
-        }))
+        args.findings.write_text(json.dumps(findings(changes, recent)))
     print(render(args.tag, candidate, platform, (len(old[1]), len(new[1])), changes,
                  json.loads(args.context.read_text()), guide, recent))
 

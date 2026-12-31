@@ -9,13 +9,19 @@ from pathlib import Path
 ROOT = "go.idfoundry.dev/fapigo/"
 
 
-def check_exclusion(package, current, next_version, guide_updated):
+def check_exclusion(package, current, next_version, named):
     # COMPATIBILITY.md, "What isn't covered", applies to the root module.
+    # named is whether a section this release added to UPGRADING.md names
+    # the change (report.py's findings): an edit elsewhere in the guide
+    # isn't the entry the policy asks for.
     if package == ROOT + "serverconformance":
         _, old_minor, _ = current.split(".")
         _, new_minor, patch = next_version.split(".")
-        if int(new_minor) <= int(old_minor) or patch != "0" or not guide_updated:
-            raise ValueError(f"{package} needs a minor release and an entry in UPGRADING.md")
+        if int(new_minor) <= int(old_minor) or patch != "0" or not named:
+            raise ValueError(
+                f"{package} needs a minor release and an entry in UPGRADING.md, "
+                "added in this release, that names what changed"
+            )
         return
     if package.startswith(ROOT) and package[len(ROOT):].split("/")[0] in {
         "internal", "cmd", "conformance", "interop", "examples",
@@ -69,8 +75,8 @@ def main():
     findings = {}
     for current, next_version, path in args.release:
         report = json.loads(Path(path).read_text())
-        for package, change in report["changes"]:
-            findings[package, change] = (current, next_version, report["guide_updated"])
+        for package, change, named in report["changes"]:
+            findings[package, change] = (current, next_version, named)
     try:
         entries = json.loads(args.accept_incompatible.read_text()) if args.accept_incompatible else []
         section = review(findings, entries)

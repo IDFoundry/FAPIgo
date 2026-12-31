@@ -223,6 +223,36 @@ func TestReleasePlan(t *testing.T) {
 	}
 }
 
+// A release branch that isn't merged yet names a version the default
+// branch never has. The dry run says so, and what merging it does: it
+// isn't the refusal a withdrawn version gets.
+func TestDryRunOfAReleaseNotMergedYet(t *testing.T) {
+	r := newManifestRepo(t)
+	r.commit(`{"fapigo":"0.1.0","sqlstore":"0.9.0"}`)
+	r.commit(`{"fapigo":"0.1.0","sqlstore":"1.0.0"}`)
+	tip := r.commit(`{"fapigo":"0.1.0","sqlstore":"0.9.0"}`)
+	revisions, err := manifestRevisions(tip)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := releaseHistory{branch: "main", tip: tip, revisions: revisions}
+	for version, want := range map[string]struct{ says, not string }{
+		"1.1.0": {"not on origin/main yet, which names \"0.9.0\" for sqlstore at " + tip + ": once this is merged", "cannot create"},
+		"1.0.0": {"cannot create a missing release (origin/main at " + tip + " names \"0.9.0\"", "once this is merged"},
+	} {
+		plan := releasePlan(laterSHA, h.target("sqlstore", version))
+		if !strings.Contains(plan, want.says) || strings.Contains(plan, want.not) {
+			t.Errorf("sqlstore %s: %q, want it to say %q and not %q", version, plan, want.says, want.not)
+		}
+	}
+	// The job itself still refuses to create either.
+	for _, version := range []string{"1.1.0", "1.0.0"} {
+		if target := h.target("sqlstore", version); target.inactive == nil {
+			t.Errorf("sqlstore %s is eligible for creation though the branch doesn't name it", version)
+		}
+	}
+}
+
 type releaseReply struct {
 	method string
 	path   string

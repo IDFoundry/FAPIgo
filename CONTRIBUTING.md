@@ -357,6 +357,9 @@ and the job log includes Git's diagnostic with URLs and the job token masked.
 Run `go run .gitlab/scripts/release.go -dry-run` to preview the same
 decision and the release notes. It reads the default branch advertised
 by `origin` and needs full history. It makes no GitLab API requests.
+On a release branch that isn't merged yet, it says the version isn't on
+the default branch yet: the pipeline of the commit that merges it
+creates the release.
 
 If the release job fails, check the reported commit and the protected
 tag before retrying. Retry the job in the pipeline for the commit that

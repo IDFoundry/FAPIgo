@@ -420,7 +420,9 @@ For `false-positive`, explain how callers using the old API still
 compile and give the reviewer evidence to check, such as a downstream
 compile test. For `excluded-api`, cite the [specific exclusion](COMPATIBILITY.md#what-isnt-covered)
 and show that its release conditions are met. Changes to
-`serverconformance` need a minor release and an entry in `UPGRADING.md`.
+`serverconformance` need a minor release and an entry in `UPGRADING.md`,
+added in that release, that names what changed: the script refuses the
+exclusion when no section the release added names it.
 The Go signatures of draft-backed features, `fapitest` and the
 `Test…Contract` suites are covered. The script copies each basis and
 reason into the release merge request for the reviewer to verify.

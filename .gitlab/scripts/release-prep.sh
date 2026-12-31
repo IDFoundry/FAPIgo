@@ -59,17 +59,27 @@ die() {
 push=false
 review_args=()
 overrides=()
+
+# accept_review takes the file --accept-incompatible names, once, and
+# makes its path absolute: the script works from the repository root.
+accept_review() {
+	local review_file=$1
+	[[ ${#review_args[@]} -eq 0 ]] || die "--accept-incompatible is given more than once"
+	[[ -n "$review_file" ]] || usage
+	[[ -f "$review_file" && -r "$review_file" ]] || die "cannot read review file: $review_file"
+	[[ "$review_file" == /* ]] || review_file="$PWD/$review_file"
+	review_args=(--accept-incompatible "$review_file")
+}
+
 while [[ $# -gt 0 ]]; do
 	case "$1" in
 		--push) push=true ;;
 		--accept-incompatible)
-			[[ $# -ge 2 && "$2" != --* && ${#review_args[@]} -eq 0 ]] || usage
-			review_file=$2
-			[[ -f "$review_file" && -r "$review_file" ]] || die "cannot read review file: $review_file"
-			[[ "$review_file" == /* ]] || review_file="$PWD/$review_file"
-			review_args=(--accept-incompatible "$review_file")
+			[[ $# -ge 2 && "$2" != --* ]] || usage
+			accept_review "$2"
 			shift
 			;;
+		--accept-incompatible=*) accept_review "${1#--accept-incompatible=}" ;;
 		--version)
 			[[ $# -ge 2 ]] || usage
 			overrides+=("$2")

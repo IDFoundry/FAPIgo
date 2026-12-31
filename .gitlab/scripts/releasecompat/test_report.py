@@ -4,8 +4,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from report import (api_changes, consumer, identifiers, migration_link, migration_sections, recent_sections, render,
-                    sections, unreleased_library)
+from report import (api_changes, consumer, findings, identifiers, migration_link, migration_sections, recent_sections,
+                    render, sections, unreleased_library)
 
 
 class ReleaseReportTest(unittest.TestCase):
@@ -82,6 +82,24 @@ class ReleaseReportTest(unittest.TestCase):
         # Outside this release's sections, only an exact name in one section counts.
         self.assertIn("#L7)", migration_link("head", identifiers("example.com/federation", "federation", "ResolvedEntity.Chain"), guide, ()))
         self.assertIn("Migration link needs review", migration_link("head", ["x.Chain", "x.Chain", "x.Chain", "Chain"], sections("## A\n`Chain`\n"), ()))
+
+    def test_findings_say_whether_this_release_names_each_change(self):
+        guide = sections(
+            "## v1.3.0\n### Conformance helpers\n`serverconformance.OldHelper` is replaced.\n"
+            "### Something else\nAn unrelated entry about `server.Config`.\n"
+            "## v1.2.0\n### Earlier\n`serverconformance.Other` moved.\n")
+        package = "example.com/serverconformance"
+        changes = [(package, change, identifiers(package, "serverconformance", change.partition(":")[0]))
+                   for change in ("OldHelper: removed", "Other: removed", "Unnamed: removed")]
+        self.assertEqual(findings(changes, guide[:3]), {"changes": [
+            (package, "OldHelper: removed", True),
+            # Named in an earlier release's section alone: this release's entries don't cover it.
+            (package, "Other: removed", False),
+            (package, "Unnamed: removed", False),
+        ]})
+        # The guide changed, but for something else: no change is named.
+        self.assertEqual([named for _, _, named in findings(changes, guide[2:3])["changes"]], [False, False, False])
+        self.assertEqual(findings([], guide[:3]), {"changes": []})
 
     def test_recent_sections_are_those_added_to_since_the_tag(self):
         guide = Path("UPGRADING.md")

@@ -88,7 +88,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        module: [examples/internal/demokit, examples/federated-union, examples/decoupled-checkout, examples/payment-consent, examples/payroll-run, examples/identity-check, examples/linked-accounts]
+        module: [examples/internal/demokit, examples/federated-union, examples/decoupled-checkout, examples/payment-consent, examples/payroll-run, examples/identity-check, examples/linked-accounts, examples/crypto-agility, conformance/server/production-as]
     defaults:
       run:
         working-directory: ${{ matrix.module }}

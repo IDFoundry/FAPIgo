@@ -317,6 +317,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Full history: the two pull request checks below compare with
+          # the commit the pull request branched from, and list its
+          # commits.
+          fetch-depth: 0
 
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
@@ -337,6 +342,26 @@ jobs:
       - name: Check the Postgres service image matches .github/postgres/Dockerfile
         run: .github/scripts/check-postgres-pin.sh
 
+      # The release scripts' own tests: the release job's version and
+      # commit checks, the check of which commits release what, and
+      # release-prep.sh's compatibility report.
+      - name: Release script tests
+        run: |
+          go test ./.gitlab/scripts/...
+          python3 -B -m unittest discover -s .gitlab/scripts/releasecompat
+
+      # The guides' snippets build an HTTP dependency with
+      # fapihttp.NewClient: a hand-built *http.Client has none of its
+      # dial-time address checks, and client.New refuses one under
+      # AssuranceProduction. The second pattern catches a literal split
+      # across lines.
+      - name: The guides build HTTP clients with fapihttp
+        run: |
+          if grep -rnE -e '&http\.Client\{[[:space:]]*Transport:' -e '&http\.Client\{[[:space:]]*$' docs; then
+            echo "docs/ builds an *http.Client by hand: use fapihttp.NewClient (TransportConfig.Certificates for a client certificate)"
+            exit 1
+          fi
+
       # Config lives in .golangci.yml — gosec (security), bodyclose,
       # plus golangci-lint's own "standard" set (errcheck, staticcheck,
       # govet, ineffassign, unused, gosimple). gofmt is enforced
@@ -353,6 +378,43 @@ jobs:
           version: v2.15.0
           install-mode: goinstall
 
+      # A pull request is checked out as its merge into the base branch,
+      # so where the two meet is the base branch's own tip: what the pull
+      # request changes, and the commits it adds, are counted from there.
+      #
+      # No function it adds, or changes, has a cognitive complexity over
+      # 15: SonarCloud reports the same, but analyses main only, so a
+      # finding would otherwise show up after the merge.
+      - name: Complexity of what the pull request changes
+        if: github.event_name == 'pull_request'
+        run: .github/scripts/check-complexity.sh "$(git merge-base "origin/$GITHUB_BASE_REF" HEAD)"
+
+      # No commit of the pull request releases both the library and
+      # sqlstore: each is released from the commits that touch its paths.
+      - name: No commit releases both the library and sqlstore
+        if: github.event_name == 'pull_request'
+        run: go run ./.gitlab/scripts/commitpaths "$(git merge-base "origin/$GITHUB_BASE_REF" HEAD)"
+
+  # The Go blocks in GETTING_STARTED.md, README.md and docs/, type-checked
+  # against this checkout's API (and sqlstore's), so a renamed function or
+  # field, or a changed signature, fails here rather than in a reader's
+  # code. A block marked <!-- docs-snippets: partial --> in the Markdown
+  # only has its pkg.Name references checked. The script's own comment
+  # says how a fragment is wrapped for checking.
+  docs-snippets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          check-latest: true
+          cache-dependency-path: go.mod
+
+      - name: Type-check the documentation's Go blocks
+        run: go run .github/scripts/docs-snippets.go
+
   # Each example, and the demokit package they share, is its own Go
   # module (building against this checkout through replace directives),
   # so the jobs above never see them. This keeps each one compiling,
@@ -363,7 +425,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        module: [examples/internal/demokit, examples/federated-union, examples/decoupled-checkout, examples/payment-consent, examples/payroll-run, examples/identity-check, examples/linked-accounts]
+        # conformance/server/production-as is not an example, but is built
+        # as one: on the public API alone.
+        module: [examples/internal/demokit, examples/federated-union, examples/decoupled-checkout, examples/payment-consent, examples/payroll-run, examples/identity-check, examples/linked-accounts, examples/crypto-agility, conformance/server/production-as]
     defaults:
       run:
         working-directory: ${{ matrix.module }}
@@ -386,7 +450,7 @@ jobs:
         run: |
           internal=$(go list -f '{{range .Imports}}{{.}} {{end}}{{range .TestImports}}{{.}} {{end}}{{range .XTestImports}}{{.}} {{end}}' ./... | tr ' ' '\n' | grep '^go.idfoundry.dev/fapigo/internal' || true)
           if [ -n "$internal" ]; then
-            echo "examples must use FAPIgo's public API only; found: $internal"
+            echo "this module must use FAPIgo's public API only; found: $internal"
             exit 1
           fi
 

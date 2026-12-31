@@ -357,6 +357,9 @@ and the job log includes Git's diagnostic with URLs and the job token masked.
 Run `go run .gitlab/scripts/release.go -dry-run` to preview the same
 decision and the release notes. It reads the default branch advertised
 by `origin` and needs full history. It makes no GitLab API requests.
+On a release branch that isn't merged yet, it says the version isn't on
+the default branch yet: the pipeline of the commit that merges it
+creates the release.
 
 If the release job fails, check the reported commit and the protected
 tag before retrying. Retry the job in the pipeline for the commit that
@@ -376,6 +379,24 @@ merge the fix, and run `release-prep.sh` again. Once the revert is
 merged the release job passes, verifying the version before. The
 pipeline for the new release merge request's commit then publishes the
 version, with the fix in its notes.
+
+Two rarer cases leave a version that no pipeline publishes:
+
+- **A later release of the same component is merged first.** The
+  manifest then names the later version, and the earlier one's job is
+  refused: `origin/main … names "1.2.1" …, cannot publish "1.2.0"`.
+  `release-prep.sh` stops while the version the manifest names has no
+  tag, so this takes a release made by hand. The earlier version stays
+  unpublished, and the later one carries its changes. Move its
+  `CHANGELOG.md` entries under the later version, and point that
+  section's comparison link at the last version that was tagged.
+- **A release of both components, and `main` moves while the job
+  runs.** The job publishes the library, then stops before `sqlstore`:
+  "default branch moved … Retry the job". A retry verifies the library
+  and publishes `sqlstore`, unless what moved `main` changed
+  `sqlstore`'s version as well. Then the retry is refused as above, and
+  the library's release stands. A tag is never moved or deleted: to undo
+  a published version, release another.
 
 A version is worked out from the commits, except where it is a
 decision:

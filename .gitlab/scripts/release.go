@@ -145,6 +145,9 @@ func previewReleases(manifest map[string]string, ref string, history releaseHist
 // releasePlan says which commit's pipeline creates a version's release,
 // for a dry run acting for ref against the current default branch.
 func releasePlan(ref string, target releaseTarget) string {
+	if target.pending != "" {
+		return target.pending + ": once this is merged, the pipeline of the commit that merges it creates the release"
+	}
 	if target.inactive != nil {
 		return fmt.Sprintf("cannot create a missing release (%v)", target.inactive)
 	}
@@ -353,12 +356,18 @@ func manifestRevisions(ref string) ([]manifestRevision, error) {
 type releaseTarget struct {
 	introduced []string
 	inactive   error
+	// pending says, for a dry run, that the branch has never named the
+	// version: a release prepared and not merged yet, which is no refusal.
+	pending string
 }
 
 func (h releaseHistory) target(name, version string) releaseTarget {
 	target := releaseTarget{introduced: introductions(h.revisions, name, version)}
 	if current := h.revisions[0].versions[name]; current != version {
 		target.inactive = fmt.Errorf("origin/%s at %s names %q for %s, cannot publish %q", h.branch, h.tip, current, name, version)
+		if len(target.introduced) == 0 {
+			target.pending = fmt.Sprintf("not on origin/%s yet, which names %q for %s at %s", h.branch, current, name, h.tip)
+		}
 	}
 	return target
 }

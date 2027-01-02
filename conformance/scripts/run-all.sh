@@ -299,6 +299,41 @@ wait_as_ready() {
 	exit 1
 }
 
+# wait_for_plan_id LOG_FILE RUNNER_PID — prints the id of the plan
+# run-test-plan.py (RUNNER_PID, writing LOG_FILE) creates, or nothing if
+# it ends without creating one.
+#
+# It waits as long as run-test-plan.py is running, with no limit of its
+# own. run-test-plan.py itself waits minutes for the suite, and creates
+# the plan only once it has reached it. Giving up sooner than it does
+# (this gave up after 30 seconds) leaves the plan to run with no poller:
+# every module that needs one then sits until it times out, and after
+# three the run is aborted as "server appears to be unhealthy". That is
+# how a three-minute failure to resolve the suite's host name cost a
+# whole configuration on 2027-01-01.
+wait_for_plan_id() {
+	local log_file="$1" runner_pid="$2" plan_id=""
+	while :; do
+		# `|| true` matters here under `set -eo pipefail`: grep finding
+		# nothing (true on every iteration until run-test-plan.py has
+		# logged its plan id) makes the whole pipeline "fail" even
+		# though head/awk succeed, and a bare failing assignment like
+		# this one kills the script outright, silently, with no error
+		# message — this exact bug was found live, not theorized.
+		plan_id="$(grep -oE 'Created test plan, new id: [A-Za-z0-9]+' "$log_file" 2>/dev/null | head -1 | awk '{print $NF}')" || true
+		if [[ -n "$plan_id" ]]; then
+			break
+		fi
+		# Checked after the log, so a plan created just before
+		# run-test-plan.py ended is still found.
+		if ! kill -0 "$runner_pid" 2>/dev/null; then
+			break
+		fi
+		sleep 0.1
+	done
+	printf '%s' "$plan_id"
+}
+
 # run_as_plan NAME PLAN_VARIANT CONFIG_JSON EXPECTED_WARNINGS EXPECTED_SKIPS
 run_as_plan() {
 	local name="$1" variant="$2" config="$3" warnings="$4" skips="$5"
@@ -322,27 +357,15 @@ run_as_plan() {
 	) >"$log_file" 2>&1 &
 	local runner_pid=$!
 
-	local plan_id=""
-	for _ in $(seq 1 300); do
-		# `|| true` matters here under `set -eo pipefail`: grep finding
-		# nothing (true on every iteration until run-test-plan.py has
-		# logged its plan id) makes the whole pipeline "fail" even
-		# though head/awk succeed, and a bare failing assignment like
-		# this one kills the script outright, silently, with no error
-		# message — this exact bug was found live, not theorized.
-		plan_id="$(grep -oE 'Created test plan, new id: [A-Za-z0-9]+' "$log_file" 2>/dev/null | head -1 | awk '{print $NF}')" || true
-		if [[ -n "$plan_id" ]]; then
-			break
-		fi
-		sleep 0.1
-	done
+	local plan_id
+	plan_id="$(wait_for_plan_id "$log_file" "$runner_pid")"
 
 	if [[ -n "$plan_id" ]]; then
 		log "AS $name: plan $plan_id — starting unblock poller"
 		CONFORMANCE_SERVER="$CONFORMANCE_SERVER" python3 "$POLLER" "$plan_id" >"$WORKDIR/as-$name-poller.log" 2>&1 &
 		POLLER_PIDS+=("$!")
 	else
-		log "AS $name: WARNING — could not find plan id in log within 30s, poller not started"
+		log "AS $name: WARNING — run-test-plan.py ended without creating a plan, poller not started"
 	fi
 
 	wait "$runner_pid" && exit_code=0 || exit_code=$?

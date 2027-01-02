@@ -834,6 +834,12 @@ conformance:
     - python3 -m venv .venv
     - . .venv/bin/activate
     - 'pip install --quiet --require-hashes --only-binary :all: -r conformance/requirements-suite.txt'
+    # Everything run-all.sh starts reaches the suite as
+    # localhost.emobix.co.uk, a public name for 127.0.0.1, and asks for
+    # it throughout the run. Answered from here, a run doesn't stop when
+    # the runner's resolver does. (The suite's own containers reach it
+    # through a network alias.)
+    - grep -q '[[:space:]]localhost\.emobix\.co\.uk$' /etc/hosts || echo '127.0.0.1 localhost.emobix.co.uk' >> /etc/hosts
     # Prebuilt images. suite-host-gateway.override.yml maps
     # host.docker.internal for the suite's server, which Linux Docker
     # doesn't define on its own.

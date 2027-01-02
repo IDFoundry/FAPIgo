@@ -127,6 +127,14 @@ jobs:
       - name: Install suite script dependencies
         run: "pip install --require-hashes --only-binary :all: -r conformance/requirements-suite.txt"
 
+      # Everything run-all.sh starts reaches the suite as
+      # localhost.emobix.co.uk, a public name for 127.0.0.1, and asks for
+      # it throughout the run. Answered from here, a run doesn't stop when
+      # the runner's resolver does. (The suite's own containers reach it
+      # through a network alias.)
+      - name: Resolve the suite's host name locally
+        run: grep -q '[[:space:]]localhost\.emobix\.co\.uk$' /etc/hosts || echo '127.0.0.1 localhost.emobix.co.uk' | sudo tee -a /etc/hosts
+
       # Prebuilt images — no Java/Maven build needed, mirrors this
       # repo's own conformance/server/scripts/README.md "Manual test
       # run" step 1. suite-host-gateway.override.yml maps
